@@ -182,7 +182,7 @@ basis and provenance.
 | `av_pp_init` | EUR | *Deckungskapital* per policy at the valuation date | 6, 7, 14 |
 | `annuity_pp_init` | EUR p.a. | Annual annuity already in payment, for a point that opens in the *Rentenphase* | 8 |
 | `rechnungszins` | rate p.a. | The contract's *Rechnungszins*, the cohort's guarantee vintage [REG-R15] | 6, 14 (2,25 %), 7 (1,75 %), 8 (2,75 %), rest 1,00 % |
-| `rentenfaktor_gtd` | EUR per month per 10 000 € | *Garantierter Rentenfaktor*, fixed at inception [R17] [S1] | 6, 14, 13 (all set above the current-factor scenario at their conversion age, so the guarantee binds) |
+| `rf_guar_pp` | EUR per month per 10 000 € | *Garantierter Rentenfaktor*, fixed at inception [R17] [S1] | 6, 14, 13 (all set above the current-factor scenario at their conversion age, so the guarantee binds) |
 | `guarantee_period_y` | int | *Rentengarantiezeit* in years from *Rentenbeginn*; 0 = none | 4 (10), 12 (20) |
 | `surv_annuity_rate` | rate | Survivor's annuity as a fraction of the main annuity; 0 = **rider off**, which is the base design | 3 (0.60), 12 (0.60) |
 | `buz_prem_share` | rate | Share of the **total** contribution attributable to a BUZ. Must satisfy `buz_prem_share < 0.50` [R1] | 11 (0.49, the boundary) |
@@ -256,7 +256,7 @@ point 7 (0,997071) and 0,992606 on point 8 (0,987282); the per-policy balances, 
 | 10 | **Boundary — a *Kleinbetragsrente* this model annuitises rather than commutes** | 30 → 67, 300 € p.a. monthly (25 €/month) |
 | 11 | **Boundary — the 50 % rule** | 42 → 67, quarterly, `buz_prem_share = 0.49` |
 | 12 | Deferral to 70 with **both options on** | 55 → 70, monthly, `surv_annuity_rate = 0.60`, `guarantee_period_y = 20` |
-| 13 | **Boundary — the guaranteed *Rentenfaktor* binds** | 46 → 67, `rentenfaktor_gtd = 34.00`, `rf_scenario_id = low` |
+| 13 | **Boundary — the guaranteed *Rentenfaktor* binds** | 46 → 67, `rf_guar_pp = 34.00`, `rf_scenario_id = low` |
 | 14 | **In-force and *beitragsfrei* since the valuation date** — point 6's premium-free cohort | as point 6, `paidup_at_init = 1`, `pols_if_init = 0,019896`, `av_pp_init = 81 656,79 €` |
 
 Between them the fourteen exercise both premium forms, all four payment frequencies, all three
@@ -315,7 +315,7 @@ class (c) is the modeller's view of experience.
 | Permitted survivors | Spouse or registered partner; children while *Kindergeld* or the *Kinderfreibetrag* runs | [R1] [REG-R39] |
 | *Rentengarantiezeit* | Remaining instalments to the end of the guaranteed period, **only to an eligible survivor**, **never commutable** | [R1] |
 | BUZ premium share | Supplementary covers strictly **below 50 %** of the total contribution | **not [R1]** — the statute requires only that the cover be *ergänzend*. The 50 % test is BMF-Schreiben v. 24.05.2017 Rz. 38, measured on the actual total premium payable [R18], and is a contract term in the GDV BUZ model conditions § 9 Abs. 2 [S12] |
-| Conversion rule | `ann_pp = fund / 10 000 × max(rentenfaktor_gtd, rf_curr) × 12`, reduced by the option factors | [R17] [S1] |
+| Conversion rule | `ann_pp = fund / 10 000 × max(rf_guar_pp, rf_curr) × 12`, reduced by the option factors | [R17] [S1] |
 | *Rechnungszins* (`rechnungszins`) | The cohort's *Höchstrechnungszins*: 1,00 % from 1 January 2025; 0,25 % 2022–2024; 0,90 % 2017–2021; 1,25 % 2015–2016; 1,75 % 2012–2014; 2,25 % 2007–2011; 2,75 % 2004–2006. **Fixed at conclusion for the whole term** | [R16] [REG-R14] [REG-R15] |
 | *Höchstzillmersatz* (`charge_acq_bsum_once`) | **25 ‰ of the *Beitragssumme***, from 1 January 2015 (40 ‰ before) | [R16] [REG-R16] [REG-R20] |
 | *Überschussbeteiligung* entitlement | Statutory, on the same terms as any German life contract; MindZV floor 90 % / 90 % / 50 % | [R15] [REG-R24] [REG-R18] |
@@ -412,7 +412,7 @@ surrender, no assignment, no provider transfer, no commutation. That is the prod
 | `i(k)` | `cred_rate(k)` | credited rate, `max(rechnungszins, decl_rate(k))` |
 | `σ` | `terminal_bonus_rate` | *Schlussüberschussanteil* rate at *Rentenbeginn* |
 | `F` | `fund_at_conv()` | the fund converted at *Rentenbeginn*, including the terminal bonus |
-| `R` | `rentenfaktor_applied()` | `max(rentenfaktor_gtd, rf_curr(ret_age)) × rf_option_factor()` |
+| `R` | `rentenfaktor_applied()` | `max(rf_guar_pp, rf_curr(ret_age)) × rf_option_factor()` |
 | `a(k)` | `ann_pp(k)` | **annual** annuity per surviving annuitant in year `k` |
 | `a(k)/12` | `ann_mth_pp(t)` | the monthly instalment actually paid, in advance, in month `t` |
 | `b(k)` | `ann_bonus_rate(k)` | the *Überschussrente* uplift applied at the end of payout year `k` |
@@ -586,7 +586,7 @@ fund carried out of year `T − 1`, and it is the model's only single-date event
 
 ```
 fund_at_conv()          = av_at(T, "BEF_PREM") × ( 1 + σ )
-rentenfaktor_applied()  = max( rentenfaktor_gtd , rf_curr(ret_age) ) × rf_option_factor()
+rentenfaktor_applied()  = max( rf_guar_pp , rf_curr(ret_age) ) × rf_option_factor()
 rf_option_factor()      = factor("guarantee_period", G) × factor("survivor", s)
 ann_pp(T)               = fund_at_conv() / l(12T) / rf_unit × rentenfaktor_applied() × ann_freq
 ann_mth_pp(t)           = ann_pp(k) / ann_freq                        the instalment actually paid
@@ -606,7 +606,7 @@ check_conversion_resid(T) = ann_pp(T) × l(12T) × rf_unit / ( rentenfaktor_appl
 and is zero at every other `k`. For a model point that opens in payment (`T < 0`) the conversion never
 occurs inside the projection, `ann_pp(0) = annuity_pp_init`, and the check is vacuously true.
 
-**The conversion basis is not the projection basis, and that is deliberate.** `rentenfaktor_gtd` was
+**The conversion basis is not the projection basis, and that is deliberate.** `rf_guar_pp` was
 struck at inception on **first-order** mortality with a prudential margin and a conservative interest
 basis [R17] [S1]; the projection runs on the **second-order** best estimate. The wedge between them is
 the *Risikoüberschuss* of the payout phase, and `ann_bonus_rate` is the mechanism that gives it back
@@ -881,7 +881,7 @@ a test.
     227 890,31 € on the anchor, 2,0 % of it.
 13. **Taking the guaranteed *Rentenfaktor* when the current one is higher, or the reverse.** The rule
     is `max(garantiert, aktuell)` [R17] [S1]. Assert the anchor converts at `rf_curr(67)` and model
-    point 13 at `rentenfaktor_gtd`, and that `rentenfaktor_applied()` is monotone in both inputs.
+    point 13 at `rf_guar_pp`, and that `rentenfaktor_applied()` is monotone in both inputs.
 14. **Getting the *Rentengarantiezeit* wrong in either of two ways.** It runs `G` years **from
     *Rentenbeginn***, not from each death, and it pays **only to an eligible survivor** and is **never
     commutable** [R1]. On the monthly grid the window is `12G` **instalments**, so assert
@@ -961,7 +961,7 @@ any of them, and the research file records the absence as gap 3.
 `pols_if_init = 1.0`; `prem_form = regular`; `prem_gross_level_pp = 6,000.00 €` p.a.; `prem_freq = annual`,
 so `prem_freq_load = 1.000`; `dyn_rate = 0.02`; `zuzahlung_pp = 4,000.00 €` p.a.;
 `zuzahlung_end_m = 264`, policy year 22; `paidup_at_init = 0`; `av_pp_init = 0.00 €`; `annuity_pp_init = 0.00 €`;
-`rechnungszins = 0.0100`; `rentenfaktor_gtd = 28.00 €` per month per 10 000 €; `guarantee_period_y = 0`;
+`rechnungszins = 0.0100`; `rf_guar_pp = 28.00 €` per month per 10 000 €; `guarantee_period_y = 0`;
 `surv_annuity_rate = 0.00`, so the survivor rider is **off** and `claims_death(t) = 0` at every `t`;
 `buz_prem_share = 0.00`; `cost_group = de_basis_std`; `beh_table_id = base`;
 `scenario_id = base`; `rf_scenario_id = base`. Hence `age(0) = 45`,
@@ -1295,7 +1295,7 @@ Pitfall 13 promises a cell on which the guaranteed factor binds, and model point
 6 000,00 € annual premium as the anchor, no *Dynamik*, no *Zuzahlung*, entry at 46 and
 `rf_scenario_id = low`, so that `rentenfaktor_curr()` is 27,72 € against a guaranteed 34,00 €.
 
-| Cell | `av(T)` | `fund_at_conv()` | per annuitant | `rentenfaktor_gtd` | `rentenfaktor_curr()` | applied | `ann_pp(T)` | a month |
+| Cell | `av(T)` | `fund_at_conv()` | per annuitant | `rf_guar_pp` | `rentenfaktor_curr()` | applied | `ann_pp(T)` | a month |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Anchor, `T = 22` | 185,249.53 | 192,659.51 | 199,987.08 | 28.00 | 31.50 | **31.50** | **7,559.51** | **629.96** |
 | Point 13, `T = 21` | 101,282.25 | 105,333.54 | 109,371.20 | 34.00 | 27.72 | **34.00** | **4,462.34** | **371.86** |

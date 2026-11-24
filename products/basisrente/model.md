@@ -252,7 +252,7 @@ One date in the contract's life, and nothing happens at it that the policyholder
 
 ```
 fund_at_conv()         = av_at(k_conv(), "BEF_PREM") x (1 + terminal_bonus_rate)
-rentenfaktor_applied() = max(rentenfaktor_gtd, rentenfaktor_curr()) x rf_option_factor()
+rentenfaktor_applied() = max(rf_guar_pp, rentenfaktor_curr()) x rf_option_factor()
 ann_pp(k_conv())        = fund_at_conv() / pols_if(t_conv()) / rf_unit
                          x rentenfaktor_applied() x ann_freq
 ann_mth_pp(t)          = ann_pp(proj_year(t)) / ann_freq
@@ -276,7 +276,7 @@ current 27,72 €, the guarantee there being worth 824,22 € a year against the
 3 638,12 €. Model point 6, a 2009 tariff converting at 60, is the second such cell.
 
 **The conversion basis is not the projection basis, and that is deliberate.**
-`rentenfaktor_gtd` was struck at inception on **first-order** DAV 2004 R [R17] [S1]; the
+`rf_guar_pp` was struck at inception on **first-order** DAV 2004 R [R17] [S1]; the
 projection runs on the best estimate, `mort_rate(t) = mort_be_factor × mort_rate_base(t)`, 1,15
 times the rate of the table factory's `dav2004r_proxy` on the insured's own sex. No cell of this
 model forms a tariff rate from that table: the guaranteed factor is a model-point fact and the

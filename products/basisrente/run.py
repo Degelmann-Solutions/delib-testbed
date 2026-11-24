@@ -37,7 +37,7 @@ print("Beitragssumme {:,.2f} EUR   Zillmerung {:,.2f} EUR over {} years   "
           mp["zuzahlung_pp"], proj.zuzahlung_end_dur()))
 print("Rentenfaktor: guaranteed {:.2f}, current {:.2f}, option factor {:.3f} "
       "-> applied {:.4f}".format(
-          mp["rentenfaktor_gtd"], proj.rentenfaktor_curr(),
+          mp["rf_guar_pp"], proj.rentenfaktor_curr(),
           proj.rf_option_factor(), proj.rentenfaktor_applied()))
 if proj.k_conv() >= 0:
     print("fund at Rentenbeginn {:,.2f} EUR -> Rente {:,.2f} EUR a month "

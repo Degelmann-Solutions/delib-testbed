@@ -313,7 +313,7 @@ annual terms: the factor is applied once and the uplift compounds once a year, s
 twelve instalments of a payout year are equal and the thirteenth is ``(1 + b)`` times the
 twelfth.
 
-``rentenfaktor_applied() = max(rentenfaktor_gtd, rentenfaktor_curr()) x
+``rentenfaktor_applied() = max(rf_guar_pp, rentenfaktor_curr()) x
 rf_option_factor()``. The ``max`` is the contract's own rule, and it means the projection
 is sensitive to whichever of the two factors is higher and completely insensitive to the
 other: the anchor converts at the current 31,50 € and model point 13 at its guaranteed
@@ -321,7 +321,7 @@ other: the anchor converts at the current 31,50 € and model point 13 at its gu
 the thirteenth pitfall.
 
 **The conversion basis is not the projection basis, and that is deliberate.**
-``rentenfaktor_gtd`` was struck at inception on first-order DAV 2004 R with a prudential
+``rf_guar_pp`` was struck at inception on first-order DAV 2004 R with a prudential
 margin and a conservative interest basis; the projection runs on the best estimate,
 ``mort_rate(t) = mort_be_factor x mort_rate_base(t)``, 1.15 times the rate of the table
 factory's ``dav2004r_proxy`` on the insured's own sex; no cell forms a tariff rate from it.
@@ -1244,7 +1244,7 @@ def rf_option_factor():
 def rentenfaktor_applied():
     """R: the *Rentenfaktor* actually applied at *Rentenbeginn*.
 
-    ``max(rentenfaktor_gtd, rentenfaktor_curr()) x rf_option_factor()``.
+    ``max(rf_guar_pp, rentenfaktor_curr()) x rf_option_factor()``.
 
     The ``max`` is the contract's own rule and it is a genuine discontinuity: the
     projection is sensitive to whichever factor is higher and completely insensitive to the
@@ -1253,11 +1253,11 @@ def rentenfaktor_applied():
     27,72 €, which is why that point exists.  Taking one when the other is higher is the
     thirteenth pitfall.  Monotone non-decreasing in both inputs.
 
-    ``rentenfaktor_gtd`` was struck at inception on **first-order** DAV 2004 R with a
+    ``rf_guar_pp`` was struck at inception on **first-order** DAV 2004 R with a
     prudential margin and a conservative interest basis; it is not, and must not be, the
     projection's own best-estimate basis.
     """
-    return max(float(model_point()["rentenfaktor_gtd"]),
+    return max(float(model_point()["rf_guar_pp"]),
                rentenfaktor_curr()) * rf_option_factor()
 
 

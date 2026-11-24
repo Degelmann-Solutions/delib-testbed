@@ -46,7 +46,7 @@ seven guarantee vintages it is worth a great deal.
 
 **The conversion basis is not the projection basis.** The whole *Deckungskapital*, plus
 a *Schlussüberschussanteil* allocated at that single date, converts at *Rentenbeginn* at
-``max(rentenfaktor_gtd, rf_curr(ret_age))`` — a contractual rate struck on first-order
+``max(rf_guar_pp, rf_curr(ret_age))`` — a contractual rate struck on first-order
 DAV 2004 R — while the projection runs on the best estimate. The wedge between the two
 is the payout phase's *Risikoüberschuss*, and ``ann_bonus_rate`` is what gives it back.
 Converting on the projection's own mortality abolishes it, which is the eleventh pitfall.

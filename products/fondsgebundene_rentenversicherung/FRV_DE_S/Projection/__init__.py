@@ -484,10 +484,14 @@ def topup_amount():
 def wd_month():
     """The 0-based policy month of a *Teilentnahme*; 0 = none.
 
-    A point on the frame's time axis, so it moved with the frame: model point 9 withdraws
-    at ``t = 240``.  **Zero is the "none" sentinel** rather than the inception month.
+    The model point carries the policy month of the *Teilentnahme*, the core's
+    :func:`wd_m`, counted from 1 with 0 for none; policy month ``m`` is ``t = m - 1`` on the
+    frame's time axis, so this is ``wd_m() - 1``: model point 9, with policy month 241,
+    withdraws at ``t = 240``.  **Zero is the "none" sentinel** rather than the inception
+    month; policy month 1 reads as none.
     """
-    return int(model_point()["wd_month"])
+    m = wd_m()
+    return m - 1 if m > 0 else 0
 
 
 def wd_amount():

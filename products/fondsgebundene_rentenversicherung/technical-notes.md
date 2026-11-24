@@ -136,7 +136,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `prem_cum_pp_init` | EUR | premiums paid before the valuation date — the *Beitragsrückgewähr* base | 6 (24,000.00) |
 | `topup_m` | int | policy month of a *Zuzahlung*, counted **from 1**; 0 = none. The model counts on the 0-based frame, `topup_month = topup_m − 1`; policy month 1 is computed as none | 9 (121, `t = 120`) |
 | `topup_amount` | EUR | the *Zuzahlung* | 9 (20,000.00) |
-| `wd_month` | int | 0-based month of a *Teilentnahme*; 0 = none (the sentinel) | 9 (240) |
+| `wd_m` | int | policy month of a *Teilentnahme*, counted **from 1**; 0 = none. The model counts on the 0-based frame, `wd_month = wd_m − 1`; policy month 1 is computed as none | 9 (241, `t = 240`) |
 | `wd_amount` | EUR | the *Teilentnahme* | 9 (15,000.00) |
 | `ablauf_flag` | bool | *Ablaufmanagement* return glide on | 8 |
 | `kapitalwahl` | bool | *Kapitalwahlrecht* elected at *Rentenbeginn* — a **reporting** split, since both routes release the same *Fondsguthaben* from this model | 13 |
@@ -850,7 +850,7 @@ unisex [REG-R34], so the *Risikobeitrag* does not read it);
 `dyn_rate = 0.00`; `pup_m = 0`; `death_benefit_form = premium_refund`, so `db_pct` and `sum_assured` are
 unused; `cost_group = std_gross`; `scenario_id = base`; `rentenfaktor_id = std_2026`;
 `unit_price_init = 100.00 EUR`; `fund_units_init = 0.0`; `prem_cum_pp_init = 0.00 EUR`;
-`topup_m = 0`, `topup_amount = 0.00`; `wd_month = 0`, `wd_amount = 0.00`;
+`topup_m = 0`, `topup_amount = 0.00`; `wd_m = 0`, `wd_amount = 0.00`;
 `ablauf_flag = False`; `kapitalwahl = False`. Hence `beitragssumme() = 200.00 × 12 × 30 =
 72 000,00 €`, the acquisition charge at the cap is `0.025 × 72 000 = 1 800,00 €`, and the
 instalment is `1 800,00 / 60 = 30,00 € per month` — **15 % of each of the first 60 premiums,

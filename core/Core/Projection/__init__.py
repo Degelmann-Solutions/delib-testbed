@@ -262,6 +262,16 @@ def topup_m():
     return int(model_point()["topup_m"])                             # noqa: F821
 
 
+def wd_m():
+    """The policy month of a partial withdrawal, counted from 1; 0 = none.
+
+    From the model point's ``wd_m`` column: the policy month in which the agreed
+    *Teilentnahme* falls.  Policy month ``m`` is month ``t = m - 1`` on the inception
+    clock.  A product maps it to the convention its own formulas count in.
+    """
+    return int(model_point()["wd_m"])                                # noqa: F821
+
+
 def deferment_period_m():
     """The agreed deferment period in months; 0 = no deferment or not used.
 

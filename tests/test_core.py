@@ -272,6 +272,12 @@ CORE_CELLS = {
                        "klassische_rentenversicherung": "derived",
                        "riester_rente": "derived",
                        "sofortrente": "derived"},
+        "duration_m_init": {"basisrente": "derived",
+                            "indexpolice": "derived",
+                            "kapitallebensversicherung": "derived",
+                            "klassische_rentenversicherung": "derived",
+                            "riester_rente": "derived",
+                            "risikolebensversicherung": "derived"},
         "duration_init": {"basisrente": "derived",
                           "indexpolice": "derived",
                           "kapitallebensversicherung": "derived",
@@ -1018,11 +1024,9 @@ def test_every_model_point_opens_at_the_valuation_date(product, product_models):
     year = model.Data.param("valuation_year")
     points = model.Data.model_point_table()
     for point_id, row in points.iterrows():
-        if "duration_init" in points.columns:
-            elapsed = int(row["duration_init"])
-        else:
-            assert int(row["duration_mth_init"]) % 12 == 0, point_id
-            elapsed = int(row["duration_mth_init"]) // 12
+        column = "duration_m_init" if "duration_m_init" in points.columns else "duration_mth_init"
+        assert int(row[column]) % 12 == 0, point_id
+        elapsed = int(row[column]) // 12
         assert int(row["issue_year"]) + elapsed == year, point_id
 
 

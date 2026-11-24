@@ -62,7 +62,7 @@ def test_rlv_age_and_policy_year_follow_the_inception_clock(product_models):
     assert projection.age._is_derived()
     assert projection.policy_year._is_derived()
     points = model.Data.model_point_table()
-    in_force = points.index[points["duration_init"] > 0]
+    in_force = points.index[points["duration_m_init"] > 0]
     assert len(in_force), "no in-force model point"
     for point_id in (points.index[0], in_force[0]):
         item = projection[point_id]
@@ -79,7 +79,7 @@ def test_the_valuation_clock_offsets_every_clock_cell(product, product_models):
     for name in ("k_start", "duration_mth", "duration_y", "age_y", "age"):
         assert projection.cells[name]._is_derived(), name
     points = model.Data.model_point_table()
-    in_force = points.index[points["duration_init"] > 0]
+    in_force = points.index[points["duration_m_init"] > 0]
     assert len(in_force), "no in-force model point"
     for point_id in in_force:
         item = projection[point_id]
@@ -97,7 +97,7 @@ def test_the_inception_clock_counts_from_issue(product_models):
     projection = model.Projection
     assert projection.clock_offset_mth._is_derived()
     points = model.Data.model_point_table()
-    in_force = points.index[points["duration_init"] > 0]
+    in_force = points.index[points["duration_m_init"] > 0]
     assert len(in_force), "no in-force model point"
     for point_id in in_force:
         item = projection[point_id]
@@ -181,7 +181,7 @@ def test_klv_in_force_point_reads_its_own_rechnungszins(product_models):
     projection = model.Projection
     assert projection.rechnungszins._is_derived()
     points = model.Data.model_point_table()
-    in_force = points.index[points["duration_init"] > 0]
+    in_force = points.index[points["duration_m_init"] > 0]
     assert len(in_force), "no in-force model point"
     for point_id in in_force:
         assert (projection[point_id].rechnungszins()
@@ -211,7 +211,7 @@ def test_pflege_monthly_discount_equals_the_annual_one_on_a_year_start(product_m
 def test_rlv_tariff_survivorship_is_one_at_issue_on_an_in_force_point(product_models):
     model = product_models("risikolebensversicherung")
     points = model.Data.model_point_table()
-    in_force = points.index[points["duration_init"] > 0]
+    in_force = points.index[points["duration_m_init"] > 0]
     assert len(in_force), "no in-force model point"
     item = model.Projection[in_force[0]]
     assert item.t_start() > 0
@@ -423,7 +423,7 @@ def test_rlv_opens_at_pols_if_init_on_new_and_in_force_points(product_models):
     projection = model.Projection
     assert projection.pols_if._is_derived()
     points = model.Data.model_point_table()
-    in_force = points.index[points["duration_init"] > 0]
+    in_force = points.index[points["duration_m_init"] > 0]
     assert len(in_force), "no in-force model point"
     for point_id in (points.index[0], in_force[0]):
         item = projection[point_id]

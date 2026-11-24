@@ -62,9 +62,9 @@ the library's retired-names register.
   policy years. **The first month is `t = 0`** and **the contractual policy year is
   `policy_year(t) = duration(t) + 1`** — the label the three schedule CSVs are keyed on, derived and
   never indexed by. A new-business model point opens at `t = 0`; **an in-force model point opens at
-  `t = 12 · duration_init`**, `duration_init` being completed policy years and therefore already a 0-based
-  elapsed count, so that everything keyed to duration — the § 161 three-year window, the lapse
-  table, the *Zillmerung* run-off — reads off one clock and needs no second. That is why `duration_init`
+  `t = 12 · duration_init`**, `duration_init` being completed policy years, the model point's
+  `duration_m_init // 12`, and therefore already a 0-based elapsed count, so that everything keyed to duration — the § 161 three-year window, the lapse
+  table, the *Zillmerung* run-off — reads off one clock and needs no second. That is why the elapsed duration
   is a model-point column rather than a re-based issue age.
 - **`proj_len()` is the number of projected policy months**, `12 · policy_term`, and it is the
   frame's **exclusive end**; `proj_len_y() = policy_term` is the *Versicherungsdauer* in whole years
@@ -172,7 +172,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `issue_age2` | int | *Eintrittsalter* of the second life; `0` where `lives = 1` | 10 |
 | `smoker2` | enum {N, R, -} | Smoker status of the second life; `-` where `lives = 1` | 10 |
 | `rating_factor` | float | *Risikozuschlag*: a multiplier on the **mortality basis**, both orders. 1.00 standard | 11 |
-| `duration_init` | int | Completed policy years at the valuation date; `0` for new business | 8 |
+| `duration_m_init` | int | Completed policy **months** at the valuation date; `0` for new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`; a value that is no multiple of 12 is accepted and computed as its completed years | 8 |
 | `rechnungszins` | float | *Rechnungszins* of the contract, fixed at conclusion for the whole term (DeckRV § 2 Abs. 2); 1,00 % on every shipped point, the DeckRV *Höchstzinssatz* adopted as the rate; a retrieved carrier prices its term tariff at 0,25 % instead [R10] [REG-R14] [REG-R15] [S3]; used only in the premium equivalence and the first-order reserve | all |
 | `pols_if_init` | float | Policy count the model point stands for, the opening value of `pols_if`; 1.0 on every shipped point, a per-policy projection. A model-point column since phase 3, where the count was the literal 1.0 | all |
 | `issue_date` | date | Reporting only; the model runs on integer durations | none |
@@ -204,7 +204,7 @@ anchor cell.**
 | 5 | 33 F N, 400 000 € `annuitaet_fallend_3pct`, 30/30 y, `quarterly` | *Darlehensabsicherung* schedule; the 3 % loading |
 | 6 | 45 M N, 200 000 € `konstant`, 20/**12** y, `half_yearly` | *Abgekürzte Beitragszahlungsdauer*; the largest *Deckungskapital*; the 2 % loading |
 | 7 | 50 M N, 100 000 € `konstant`, 10/**1** y, `single`, `annual` | The second premium form; the equivalence at its boundary |
-| 8 | 30 F N, 150 000 € `konstant`, 30/30 y, `duration_init = 12` | **In force.** The frame opens at `t = 144`; past the § 161 window and the elevated lapse durations |
+| 8 | 30 F N, 150 000 € `konstant`, 30/30 y, `duration_m_init = 144` | **In force.** The frame opens at `t = 144`; past the § 161 window and the elevated lapse durations |
 | 9 | 32 M N, 200 000 € `konstant`, 28/28 y, `nvg_zwei_erhoehungen` | *Nachversicherungsgarantie*; the § 161 clock restarting per increment |
 | 10 | 38 M N + 36 F N, 300 000 € `konstant`, 22/22 y, `monthly`, `lives = 2` | *Verbundene Leben*; the first-death rate |
 | 11 | 42 M R, 250 000 € `konstant`, 18/18 y, `rating_factor = 1.75` | *Risikozuschlag* on an impaired smoker |
@@ -925,7 +925,7 @@ evidence for any of them** (research gap 13).
 `instalments = 1`), `benefit_schedule_id = konstant` (`benefit_factor = 1.0` at every `t`),
 `nvg_schedule_id = keine` (`sum_uplift = 1.0` at every `t`),
 `surplus_form = beitragsverrechnung`, `lives = 1`, `issue_age2 = 0`, `smoker2 = -`,
-`rating_factor = 1.00`, `duration_init = 0`,
+`rating_factor = 1.00`, `duration_m_init = 0`,
 `issue_date = 2026-01-01`. Hence `t0 = 0`, `proj_len_y() = 25` and `proj_len() = 300` so the frame
 is `t = 0 … 299` **months**, cover to attained age 60, and the annual table below — the monthly
 frame summed into policy years by `result_cf_annual()` — is the **entire** projection.

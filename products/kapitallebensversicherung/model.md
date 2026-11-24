@@ -68,9 +68,9 @@ mortality table, what it is *not*.
 `t` is the **policy month index, 0-based and counted from issue**, and
 `proj_len() = 12 × policy_term` is the frame's **exclusive** end. The frame is
 `t = t_start() … proj_len() - 1`, contiguous, with `t_start() = 12 × duration_init()` —
-`duration_init` being an elapsed count of policy **years**, so the conversion is a multiplication.
+`duration_init()` being the completed policy **years**, the model point's `duration_m_init // 12`.
 The anchor cell publishes **300 rows, `t` = 0 to 299**, and the in-force point 10
-(`duration_init` = 15) **180 rows, `t` = 180 to 359**. There is no `t = proj_len()` row;
+(`duration_m_init` = 180) **180 rows, `t` = 180 to 359**. There is no `t = proj_len()` row;
 `pols_if(proj_len())` is defined for the closure identities and weights no cash flow.
 
 **Almost nothing on this product is monthly, and the argument of a cells says so.** Cells that
@@ -103,7 +103,7 @@ move to a 0-based frame. Every time-like key column keeps its own scale:
 |---|---|---|---|
 | `lapse_table.csv` | `policy_year` (1–40) | **unchanged**; read as `policy_year(t) = duration(t) + 1` | A contractual, 1-based policy-year label, not the frame's `t`. The 6,0 % spike belongs to *policy year* 12, which the model reads across months 132 to 143 |
 | `surplus_rate_table.csv` | `policy_year` (1–40 per scenario) | **unchanged**; read as `k + 1` | The same label, on the same scale, for `decl_rate`, `term_rate` and `ans_rate`, all of which are annual |
-| `model_point_table.csv` | `duration_init` | **unchanged** | An **elapsed count** of completed policy **years**; it *is* `k_start()`, and `t_start()` is twelve times it |
+| `model_point_table.csv` | `duration_m_init` | **in months** since the schema build, twelve times the former `duration_init` | An **elapsed count** of completed policy **months**; the model reads its completed years, `duration_init() = duration_m_init // 12`, which *is* `k_start()`, and `t_start()` is twelve times that |
 | `model_point_table.csv` | `bfz_year` | **unchanged**, still the 1-based policy year | 0 means "never" and has to stay free. The model maps it instead: the election falls at the end of the 0-based policy year `bfz_year - 1` — month `12(bfz_year - 1) + 11` — and `is_paid_up(k)` is `k >= bfz_year()` |
 | `model_point_table.csv` | `issue_year` | **unchanged** | A calendar year and a cohort key, not a point on the frame |
 | `deckrv_table.csv` | `issue_year` | **unchanged** | The same cohort key |

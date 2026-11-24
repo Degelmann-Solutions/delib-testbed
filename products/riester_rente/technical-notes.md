@@ -180,8 +180,8 @@ value; the thirteen points are described under *Worked example*.
 | `point_id` | int | Row key; `Projection` is parameterized by it | all |
 | `sex` | enum {M, F} | Pricing and the conversion are **unisex** [R23]; the best-estimate death rates are read on the own sex | all |
 | `issue_age` | int | Attained age at conclusion of the contract | all |
-| `issue_year` | int | Calendar year of conclusion, `2027 − duration_init`: every point opens at the 1 January 2027 valuation date, on its policy anniversary; the core's `issue_year()` reads it | 2 (2027), 3 (2018) |
-| `duration_init` | int | Completed contract years at the valuation date; 0 for a point projected from issue | 2, 6, 13 at 0 or 1 |
+| `issue_year` | int | Calendar year of conclusion, `2027 − duration_init`, the completed contract years: every point opens at the 1 January 2027 valuation date, on its policy anniversary; the core's `issue_year()` reads it | 2 (2027), 3 (2018) |
+| `duration_m_init` | int | Completed contract **months** at the valuation date; 0 for a point projected from issue. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`; a value that is no multiple of 12 is accepted and computed as its completed years | 2, 6, 13 at 0 or 12 |
 | `pols_if_init` | float | Policies represented; `result_cf()`'s first `pols_if` equals it exactly | all |
 | `ret_age` | int | Attained age at which the payout phase starts; bounded below by 62 for a contract concluded from 2012 [R1] | 13 (at the statutory floor, 62) |
 | `rechnungszins` | float | The tariff's guaranteed rate, at or below the *Höchstrechnungszins* of the vintage [R22] [REG-R15] | 3 (0,90 %), others 0,25 % |
@@ -219,7 +219,7 @@ contract carries, an at-issue point beside the in-force ones, and four boundary 
 | # | Cell | What it exercises |
 |---|---|---|
 | **1** | **Anchor** — F, issue age 47 in 2024, in force at duration 3, attained 50, *Rentenbeginn* 67, 0,25 %, one child born 2010, annual | The worked example. A live acquisition-charge window, a falling Zulage step, the 2 100 € ceiling binding from `t = 12`, a 30 % lump sum, a 10-year *Rentengarantiezeit*, and an account opening **below** the guarantee |
-| **2** | The same contract **at its own inception** — `duration_init = 0`, 2024 | Acquisition charge from contract year 1, the acquisition expense and initial commission cash at issue, and the **reconciliation of point 1's opening balances** |
+| **2** | The same contract **at its own inception** — `duration_m_init = 0`, 2024 | Acquisition charge from contract year 1, the acquisition expense and initial commission cash at issue, and the **reconciliation of point 1's opening balances** |
 | **3** | Family with children born **2006 and 2010** — M, issue age 38 in 2018, 0,90 %, monthly | Both *Kinderzulage* rates running **simultaneously** (660,00 € entitlement); an older *Rechnungszins* vintage; the monthly frequency loading |
 | **4** | **§ 86 case D** — income 20 000 €, two post-2008 children, quarterly | The *Sockelbeitrag* **floor** binding (boundary); a 12,92× subsidy multiple; and a *Kleinbetragsrente* **commutation** at *Rentenbeginn* |
 | **5** | ***Mittelbar* eligible spouse** — `contrib_form = fixed`, 60,00 € a year, *Grundzulage* only | The `fixed` contribution form; the economically extreme corner of the book; a second commutation |
@@ -904,7 +904,7 @@ Every formula here is **[std]**; there is no German Riester calibration evidence
 **Configuration.** Model point 1, the anchor: an in-force *klassische Riester-Rentenversicherung* at
 the **1 January 2027** valuation date. `point_id = 1`; `sex = F` (the tariff and the
 conversion are unisex [R23]; the best-estimate decrements are a woman's); `issue_age = 47`, the contract having been concluded on 1 January
-**2024**; `duration_init = 3`, so `age(0) = 50`, `duration(0) = 3` — contract year 4 — and
+**2024**; `duration_m_init = 36`, so `duration_init = 3`, `age(0) = 50`, `duration(0) = 3` — contract year 4 — and
 `calendar_year(0) = 2027`;
 `pols_if_init = 1.0`; `ret_age = 67`; `rechnungszins = 0.0025`, the *Höchstrechnungszins* of
 the 2024 vintage [R22] [REG-R15]; `beitragssumme = 33,600.00`; `contrib_form = mindest` with

@@ -68,7 +68,7 @@ runs from time `t` to time `t + 1`. `proj_len()` is the number of projected mont
 `range(t_start(), proj_len())`, so its last index is `proj_len() − 1` and it has
 `12 × (policy_term − duration_init)` rows — three hundred rows `t = 0 … 299` on the anchor,
 216 rows `t = 144 … 359` on the in-force point 8. `t_start()` is `12 × duration_init`,
-`duration_init` being an elapsed count of completed policy years that is already 0-based.
+`duration_init` being the completed policy years, the model point's `duration_m_init // 12`.
 
 **The product is annual and stays annual.** `duration_mth(t) = t`, `duration(t) = t // 12`
 and `policy_year(t) = duration(t) + 1` are derived and never indexed by, and everything the
@@ -84,7 +84,7 @@ to the year's rate and `pols_if` at every anniversary is the annual model's own 
 **What the CSVs are keyed on.** `benefit_schedule.csv`, `nvg_schedule.csv` and
 `lapse_table.csv` are keyed on `policy_year`, the contractual **1-based** label, and their
 values are unchanged by the monthly frame: the readers map through `policy_year(t)`. In
-`model_point_table.csv`, `duration_init` is an elapsed count of **years** and `policy_term` and
+`model_point_table.csv`, `duration_m_init` is an elapsed count of **months**, read as its completed years `duration_init`, and `policy_term` and
 `prem_term` are counts of years; no column there is a point on the frame's time axis, so no
 model-point value moves either. The death tables of the table factory are keyed on attained age, which is not a
 time index, and their rates stay **annual**. **No CSV value changed** in the move to the

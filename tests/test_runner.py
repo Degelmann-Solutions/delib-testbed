@@ -45,7 +45,7 @@ def runs(tmp_path_factory):
     """
     tmp_path = tmp_path_factory.mktemp("runner")
     false_check = product_copy(tmp_path, PRODUCT, "false_check")
-    edit_point(false_check, 1, duration_init="25")
+    edit_point(false_check, 1, duration_m_init="300")
     raises = product_copy(tmp_path, PRODUCT, "raises")
     edit_point(raises, 2, benefit_schedule_id="nosuch")
     edit_point(raises, 13, benefit_schedule_id="nosuch")

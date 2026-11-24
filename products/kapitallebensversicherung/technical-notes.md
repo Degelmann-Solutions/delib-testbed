@@ -63,8 +63,8 @@ keep their German form in prose.
 - **Where the frame starts, and `proj_len()`.** `proj_len_y() = policy_term` is the number of policy
   years and what every annual construction is written against; `proj_len() = 12 · proj_len_y()` is the
   frame's **exclusive** end. The frame runs `t = t_start() … proj_len() − 1` contiguously with
-  `t_start() = 12 · duration_init` — `duration_init` being an elapsed count of policy **years**, so the
-  conversion is a multiplication — and `k_start() = duration_init` is its annual counterpart. Hence
+  `t_start() = 12 · duration_init` — `duration_init` being the completed policy **years**, the model
+  point's `duration_m_init // 12` — and `k_start() = duration_init` is its annual counterpart. Hence
   `result_cf().index[-1] == proj_len() − 1`, `len(result_cf()) == proj_len() − t_start()`,
   `result_cf().index[0] == t_start()` and `pols_if(t_start()) == pols_if_init()` on every model point.
   This is lifelib's own `for t in range(proj_len())`. The *Ablauf* falls at the end of the last month;
@@ -132,7 +132,7 @@ Every column of `model_point_table.csv` is published as a cells of the same name
 | `smoker` | enum {N, S} | Feeds `rating_factor`; no published scale [R14] | 14 (S) |
 | `issue_year` | int | Cohort identity: fixes the DeckRV ceilings [REG-R15] and the tax cohort [R10] | 10 (2012) |
 | `issue_age` | int | Age last birthday at issue | all |
-| `duration_init` | int | Completed policy **years** at the valuation date 1 January 2027, `issue_year + duration_init = 2027`; 0 = new business. An **elapsed count**, so already 0-based: it *is* `k_start()`, and `t_start() = 12 ×` it | 10 (15) |
+| `duration_m_init` | int | Completed policy **months** at the valuation date 1 January 2027; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, with `issue_year + duration_init = 2027`: an **elapsed count**, so already 0-based, it *is* `k_start()`, and `t_start() = 12 ×` it. A value that is no multiple of 12 is accepted and computed as its completed years | 10 (180) |
 | `pols_if_init` | float | Policies represented at `t_start()` | all; 10 (0.971217) |
 | `policy_term` | int | *Versicherungsdauer*, in years; equals `proj_len_y()`, and `proj_len() = 12 ×` it | all |
 | `prem_term` | int | *Beitragszahlungsdauer* ≤ `policy_term`; **1 = *Einmalbeitrag*** | 2 (1), 3 (15) |
@@ -171,7 +171,7 @@ something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [R
 | 7 | Quarterly (3 % loading), female — the unisex-pricing pair with 1 | `prem_freq` quarterly, `sex` **F** |
 | 8 | ***Bonussystem*** — pairs with 1 for the [R28] maturity/death asymmetry | `surplus_use` **bonus** |
 | 9 | ***Beitragsverrechnung*** — the surplus reduces the *Zahlbeitrag* instead of a benefit | `surplus_use` **beitragsverrechnung** |
-| 10 | **In force**, a 2012 cohort on a 1,75 % guarantee, opening at `k_start()` = 15 (`t_start()` = 180) with an *Überschussguthaben* and an accrued *Schlussüberschussanteil* | issue 2012, M 40, term 30, `duration_init` 15, `pols_if_init` 0.971217, `rechnungszins` **1.75%**, `av_sur_pp_init` 6,363.97, `term_bonus_pp_init` 85.04 |
+| 10 | **In force**, a 2012 cohort on a 1,75 % guarantee, opening at `k_start()` = 15 (`t_start()` = 180) with an *Überschussguthaben* and an accrued *Schlussüberschussanteil* | issue 2012, M 40, term 30, `duration_m_init` 180, `pols_if_init` 0.971217, `rechnungszins` **1.75%**, `av_sur_pp_init` 6,363.97, `term_bonus_pp_init` 85.04 |
 | 11 | ***Beitragsfreistellung*** succeeding: premiums cease at the end of policy year 10 (`k` = 9, month 119), the contract stays in force | as 1 with `bfz_year` = **10** |
 | 12 | **Boundary.** *Beitragsfreistellung* **failing** the *Mindestversicherungsleistung*, so the election becomes a surrender at the end of policy year 3 — `k` = 2, and the whole cohort leaves in **month 35** [R3] | M 45, term 20, SI **6,000**, `bfz_year` = **3** |
 | 13 | **Non-*gezillmert*** — the § 169 floor is then slack and the three reserves coincide. **[std]**: all four retrieved wordings that state a method apply § 4 DeckRV *Zillmerung* [S7] [S9] [S18], so this point exercises the ceiling being a maximum rather than a market option anyone was observed taking | as 1 with `zillmer_on` = **0** |
@@ -928,7 +928,7 @@ All formulas are **[std]**; no German calibration evidence exists for any of the
 
 **Configuration.** Model point 1, the anchor cell of `model_point_table.csv`: `policy_id`
 `DE-KLV-0001`; `sex` **M**; `smoker` **N**; `issue_year` **2027**; `issue_age` **37**;
-`duration_init` **0**, so `t_start() = 0` and the projection opens at issue; `pols_if_init` **1.0**;
+`duration_m_init` **0**, so `t_start() = 0` and the projection opens at issue; `pols_if_init` **1.0**;
 `policy_term` **25**, so `proj_len_y() = 25` and `proj_len() = 300`, the frame is `t` = 0 … 299
 **months** and the annual table below — the monthly frame summed into policy years — is the
 **entire** projection, with the

@@ -63,8 +63,7 @@ shipped index path so that the mechanics are asserted against them cell by cell.
   steps on the **anniversary**, `age(t) = issue_age + duration(t)`, and `is_anniv(t)` is
   `t % 12 == 11`, the month the annual machinery acts in. A **new-business** point starts at `t = 0`;
   an **in-force** point starts at `t_start() = 12 × duration_init`, `duration_init` being a 0-based count of
-  completed policy **years**, so the conversion is a multiplication and no model point column
-  changed; `k_start() = duration_init` is the same instant on the annual clock. `result_cf()` is indexed
+  completed policy **years**, the model point's `duration_m_init // 12`; `k_start() = duration_init` is the same instant on the annual clock. `result_cf()` is indexed
   `t_start() … proj_len() − 1`, contiguous, and its first `pols_if` value is `pols_if_init()`.
 - **`proj_len()` is the exclusive end of the frame in months**, `proj_len() = 12 × proj_len_y()` with
   `proj_len_y() = ret_age − issue_age` the number of policy years, so
@@ -165,7 +164,7 @@ from its base value, so that no column is carried without being tested.
 | `policy_id` | str | label, `DE-IDX-nnnn`; reporting only | all |
 | `sex` | enum {M, F} | selects the sex the death table is read at; **never a rating factor** [REG-R34] | 3, 5, 7, 10, 12 |
 | `issue_age` | int | age last birthday at inception; `age(t) = issue_age + t` | 3–13 |
-| `duration_init` | int | completed policy years at the valuation date; 0 = new business; the frame starts at `t_start() = 12 × duration_init`, `duration_init` already being a 0-based elapsed count of policy **years** | 8, 13 |
+| `duration_m_init` | int | completed policy **months** at the valuation date; 0 = new business; the model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, and the frame starts at `t_start() = 12 × duration_init`; a value that is no multiple of 12 is accepted and computed as its completed years | 8, 13 |
 | `pols_if_init` | float | policies represented at `t_start()` | — (1.0 everywhere) |
 | `ret_age` | int | attained age at *Rentenbeginn*; `proj_len() = ret_age − issue_age` | 6 |
 | `prem_form` | enum {regular, single} | *laufender Beitrag* or *Einmalbeitrag* | 7 |
@@ -198,12 +197,12 @@ points, four *Rechnungszins* cohorts and four *Garantieniveaus*.
 | 5 | F 45 → 67, **quarterly** premiums of 3 600,00 € a year (22 years) |
 | 6 | M 50 → **65**, **half-yearly** premiums of 6 000,00 € a year, 80 % guarantee (15 years) |
 | 7 | F 55 → 67, ***Einmalbeitrag*** of 50 000,00 €, `ann_option = cash` — a 12-year term, which is also the § 20 Abs. 1 Nr. 6 EStG boundary [REG-R45] |
-| 8 | **In-force.** M 40 → 67 at `duration_init = 8`, `av_pp_init = 50 000,00 €`, 6 000,00 € a year, 0,90 % cohort rate — **its frame opens at `t = 96`, policy year `k = 8`, and that is its first projected *Indexjahr*, so it reproduces the research file's Examples A and B to the euro** |
+| 8 | **In-force.** M 40 → 67 at `duration_m_init = 96`, `av_pp_init = 50 000,00 €`, 6 000,00 € a year, 0,90 % cohort rate — **its frame opens at `t = 96`, policy year `k = 8`, and that is its first projected *Indexjahr*, so it reproduces the research file's Examples A and B to the euro** |
 | 9 | **Boundary — the guarantee binds.** M 55 → 67, 100 % *Beitragsgarantie*, `zero_path`: every credit is 0,00 € and the terminal capital falls **below** the guarantee |
 | 10 | F 40 → 67, `elect_id = switch_at_15` — index arm to policy year 15 (`t ≤ 14`), safe arm thereafter |
 | 11 | M 40 → 67, `elect_id = always_safe` — the *sichere Verzinsung* comparator, which reduces the contract to a *klassische Rentenversicherung* |
 | 12 | F 30 → 67 (**37 years**, the longest), 1 800,00 € a year, 60 % guarantee, `elect_id = half_half` — a partial election |
-| 13 | **In-force, boundary.** M 45 → 67 at `duration_init = 4`, `prem_term_y = 12` so premiums stop after policy year 12 (`k = 11`), `rechnungszins = 0,25 %` **equal to the reserve charge**, `death_min_rate = 0`, `surr_charge_on = 0` |
+| 13 | **In-force, boundary.** M 45 → 67 at `duration_m_init = 48`, `prem_term_y = 12` so premiums stop after policy year 12 (`k = 11`), `rechnungszins = 0,25 %` **equal to the reserve charge**, `death_min_rate = 0`, `surr_charge_on = 0` |
 
 ---
 
@@ -878,7 +877,7 @@ them, and none for this product specifically.
 ## Worked example
 
 **Configuration.** Model point 1, the anchor cell, in full: `point_id = 1`;
-`policy_id = "DE-IDX-0001"`; `sex = M`; `issue_age = 40`; `duration_init = 0`, so `t_start() = 0` and the
+`policy_id = "DE-IDX-0001"`; `sex = M`; `issue_age = 40`; `duration_m_init = 0`, so `t_start() = 0` and the
 table below is the **entire** projection; `pols_if_init = 1.0`; `ret_age = 67`, hence
 `proj_len_y() = 67 − 40 = 27` policy years and `proj_len() = 324` months, `t = 0 … 323`;
 `prem_form = regular`; `prem_gross_level_pp = 2 400,00 €` (the annual-mode

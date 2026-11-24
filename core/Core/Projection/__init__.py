@@ -186,9 +186,22 @@ def issue_year():
     return int(model_point()["issue_year"])                          # noqa: F821
 
 
+def duration_m_init():
+    """The completed policy months at the valuation date; 0 = new business.
+
+    From the model point's ``duration_m_init`` column.  The valuation date lies at the
+    start of policy month ``duration_m_init() + 1``.
+    """
+    return int(model_point()["duration_m_init"])                     # noqa: F821
+
+
 def duration_init():
-    """The completed policy years at the valuation date, from the model point."""
-    return int(model_point()["duration_init"])                       # noqa: F821
+    """The completed policy years at the valuation date, ``duration_m_init() // 12``.
+
+    The formulas that count the elapsed duration in whole years read this cell; the months
+    of a policy year begun at the valuation date are dropped by the integer division.
+    """
+    return duration_m_init() // 12                                   # noqa: F821
 
 
 def duration_mth_init():

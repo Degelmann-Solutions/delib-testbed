@@ -134,8 +134,8 @@ The right-hand column names the points that exercise each attribute away from it
 | `policy_id` | str | Label, `DE-RV-nnnn` | all |
 | `sex` | enum {M, F} | Decrement only; **never** priced [REG-R34] | 2, 4, 7, 9, 11, 13 are F |
 | `issue_age` | int | Age last birthday at inception | all |
-| `issue_year` | int | Calendar year of inception; with `issue_age` it gives the birth year the generational mortality table is read at, and it fixes the guarantee vintage [REG-R14] [REG-R49]. `issue_year + duration_init = 2027` on every point, so every point opens at the valuation date 1 January 2027 (decision of 2026-11-11) | 2027 on the twelve new-business points; 6 (2005), 14 (2017) |
-| `duration_init` | int | Complete policy years already elapsed; 0 = new business. Already 0-based, so the frame opens at `t_start() = 12 × duration_init` | 6 (22), 14 (10) |
+| `issue_year` | int | Calendar year of inception; with `issue_age` it gives the birth year the generational mortality table is read at, and it fixes the guarantee vintage [REG-R14] [REG-R49]. `issue_year` plus the completed policy years `duration_init` is 2027 on every point, so every point opens at the valuation date 1 January 2027 (decision of 2026-11-11) | 2027 on the twelve new-business points; 6 (2005), 14 (2017) |
+| `duration_m_init` | int | Complete policy **months** already elapsed; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, already 0-based, so the frame opens at `t_start() = 12 × duration_init`; a value that is no multiple of 12 is accepted and computed as its completed years | 6 (264), 14 (120) |
 | `pols_if_init` | float | Policies represented; `pols_if(t_start())` | 1.0 on the new-business points; 6 (0,931471), 14 (0,926181): one policy at durations 20 and 8, rolled forward two years by the model to 1 January 2027, before the mortality came from the table factory; the state is kept as the contract's state at the valuation date and is not rolled forward again on the new table (the model as it is would leave 0,932974 and 0,927442, and point 14 an account 5,72 € higher) |
 | `prem_form` | enum {regular, single} | Recurring or single premium [S11] [REG-R53] | 2 (`single`) |
 | `prem_gross_level_pp` | EUR p.a. | Annual *Bruttobeitrag* before the frequency loading; on `prem_form = single` the *Einmalbeitrag* | all; 2 (the *Einmalbeitrag*) |
@@ -940,7 +940,7 @@ Every formula here is **[std]**; nothing in the corpus calibrates any of it (gap
 ## Worked example
 
 **Configuration.** Model point 1, `point_id = 1`, `policy_id = DE-RV-0001`: `sex = M`;
-`issue_age = 50`; `issue_year = 2027`; `duration_init = 0`, so the frame opens at `t = 0`, the
+`issue_age = 50`; `issue_year = 2027`; `duration_m_init = 0`, so the frame opens at `t = 0`, the
 valuation date 1 January 2027;
 `pols_if_init = 1.0`; `prem_form = regular`; `prem_gross_level_pp = 3 000,00 €`, the annual
 premium; `prem_freq = annual`, hence `prem_freq_load = 1,000`; `prem_term_y = 17`;

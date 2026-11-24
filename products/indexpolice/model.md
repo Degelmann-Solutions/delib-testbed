@@ -69,7 +69,7 @@ is, how each index path was built and which rows a replacement must preserve.
 `proj_len() = 12 × proj_len_y()` is the frame's **exclusive** end, with
 `proj_len_y() = ret_age − issue_age` the number of policy years. The anchor publishes
 **324 rows, `t` = 0 to 323**, twenty-seven policy years; an in-force point opens at
-`t_start() = 12 × duration_init`, so model point 8 (`duration_init = 8`) runs `t = 96 … 323`, 228
+`t_start() = 12 × duration_init`, so model point 8 (`duration_m_init = 96`, `duration_init = 8`) runs `t = 96 … 323`, 228
 rows, and still reports `proj_len_y() = 27`.
 
 **Almost nothing on this product is monthly, and the argument of a cells says so.** Cells
@@ -121,8 +121,8 @@ year and is read through `duration(t)`; `index_return_table.csv` keeps one row p
 year and twelve return columns `m01 … m12`, which `index_month(t)` now selects directly;
 `election_table.csv` and `surplus_rate_table.csv` are keyed on the same 0-based policy year;
 the death rate of the table factory is read at the attained age, `age(t)`. On the model point
-table, `duration_init` is an elapsed count of policy **years** and is `k_start()`, with
-`t_start()` twelve times it.
+table, `duration_m_init` is an elapsed count of policy **months**; its completed years,
+`duration_init = duration_m_init // 12`, are `k_start()`, with `t_start()` twelve times that.
 
 ## The capital is in the *Sicherungsvermögen*, not an *Anlagestock*
 
@@ -368,8 +368,8 @@ row. Their contractual reading is `policy year = k + 1`: the lapse table's
 election path holds `w = 1` through `k = 14`, and the two constructed *Indexjahre* of
 `eqidx_vol17` are the rows `k = 8` (Example A) and `k = 9` (Example B).
 `prem_freq_table.csv` is keyed on `prem_freq`, no time axis, and the death rates are no file
-of this folder: the table factory gives them by sex and attained age. In `model_point_table.csv` nothing shifts: `duration_init` is an elapsed count
-of completed policy years and is 0-based by nature — it *is* `t_start()` — while
+of this folder: the table factory gives them by sex and attained age. In `model_point_table.csv` nothing shifts: `duration_m_init` is an elapsed count
+of completed policy months and is 0-based by nature — its completed years times twelve *are* `t_start()` — while
 `prem_term_y` is a term length, `issue_age` and `ret_age` are ages, and none of them
 is a point on the frame's axis.
 

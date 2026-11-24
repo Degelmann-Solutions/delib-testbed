@@ -169,7 +169,7 @@ basis and provenance.
 | `sex` | enum {M, F} | The best-estimate decrements only: the table is read on the own sex (values package of the table factory, open point 10). **Must not enter pricing**: unisex is mandatory for contracts concluded from 21 December 2012 [REG-R34], and no cell forms a tariff rate from the table, the guaranteed *Rentenfaktor* being a model-point fact | 1–14 |
 | `issue_age` | int | Age last birthday at conclusion (*Eintrittsalter*) | all |
 | `issue_year` | int | Calendar year the contract was concluded. Fixes the age-floor cohort (60 before 2012, 62 after) [R1] [R8], the guarantee vintage [REG-R15] and the generational mortality cohort [R17] | 6, 14, 7, 8 (pre-2012 / pre-2015 / pre-2010) |
-| `duration_init` | int | Completed policy years at the valuation date 1 January 2027, so `issue_year + duration_init = 2027`; 0 = new business | 6, 7, 8, 14 |
+| `duration_m_init` | int | Completed policy **months** at the valuation date 1 January 2027; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, so `issue_year + duration_init = 2027`; a value that is no multiple of 12 is accepted and computed as its completed years | 6, 7, 8, 14 |
 | `ret_age` | int | Attained age at *Rentenbeginn* | 6, 14 (60, the pre-2012 floor), 12 (70) |
 | `pols_if_init` | float | Policies the model point represents at the valuation date | all; below 1 on the in-force points 6, 7, 8, 14 |
 | `prem_form` | enum {regular, single} | *laufender Beitrag* against *Einmalbeitrag* | 5 (single) |
@@ -249,9 +249,9 @@ point 7 (0,997071) and 0,992606 on point 8 (0,987282); the per-policy balances, 
 | 3 | Quarterly premium with the **survivor's annuity** switched on | 48 → 67, quarterly, `surv_annuity_rate = 0.60` |
 | 4 | Half-yearly premium with a **10-year *Rentengarantiezeit*** | 52 → 67, half-yearly, `guarantee_period_y = 10` |
 | 5 | ***Einmalbeitrag*** — the late-career deferral of a high-income year | 58 → 67, `prem_form = single`, 60 000 € once |
-| 6 | **In-force, pre-2012 cohort, at the 60 age floor** — the premium-paying cohort | concluded 2009, `duration_init = 18`, `ret_age = 60`, `rechnungszins = 2,25 %`, `pols_if_init = 0,974919` |
-| 7 | **In-force and already *beitragsfrei*** | concluded 2014, `duration_init = 13`, `paidup_at_init = 1`, `rechnungszins = 1,75 %`, `av_pp_init = 42 908,19 €` |
-| 8 | **In-force and already in payment** — opens in the *Rentenphase*, `t_conv() < 0` | concluded 2006, `issue_age = 48`, `duration_init = 21`, `ret_age = 65`, `ann_pp_init = 7 272,00 €` |
+| 6 | **In-force, pre-2012 cohort, at the 60 age floor** — the premium-paying cohort | concluded 2009, `duration_m_init = 216`, `ret_age = 60`, `rechnungszins = 2,25 %`, `pols_if_init = 0,974919` |
+| 7 | **In-force and already *beitragsfrei*** | concluded 2014, `duration_m_init = 156`, `paidup_at_init = 1`, `rechnungszins = 1,75 %`, `av_pp_init = 42 908,19 €` |
+| 8 | **In-force and already in payment** — opens in the *Rentenphase*, `t_conv() < 0` | concluded 2006, `issue_age = 48`, `duration_m_init = 252`, `ret_age = 65`, `ann_pp_init = 7 272,00 €` |
 | 9 | **Boundary — the whole *Höchstbetrag*** | 50 → 67, 30 826 € p.a. annual [R2] [R20] — 124 800 € × 24,7 %, rounded up under § 10 Abs. 3 Satz 1 EStG, the 2026 ceiling, kept as the contract's premium on a 2027 issue |
 | 10 | **Boundary — a *Kleinbetragsrente* this model annuitises rather than commutes** | 30 → 67, 300 € p.a. monthly (25 €/month) |
 | 11 | **Boundary — the 50 % rule** | 42 → 67, quarterly, `buz_prem_share = 0.49` |
@@ -957,7 +957,7 @@ any of them, and the research file records the absence as gap 3.
 
 **Configuration.** Model point 1, the anchor cell, exactly as shipped in `model_point_table.csv`:
 `point_id = 1`; `policy_id = DE-BAS-0001`; `sex = M` (the best-estimate decrements are a man's; pricing is unisex [REG-R34]);
-`issue_age = 45`; `issue_year = 2027`, so the cell is new business at the valuation date 1 January 2027; `duration_init = 0`; `ret_age = 67`;
+`issue_age = 45`; `issue_year = 2027`, so the cell is new business at the valuation date 1 January 2027; `duration_m_init = 0`; `ret_age = 67`;
 `pols_if_init = 1.0`; `prem_form = regular`; `prem_gross_level_pp = 6,000.00 €` p.a.; `prem_freq = annual`,
 so `prem_freq_load = 1.000`; `prem_dyn_rate = 0.02`; `zuzahlung_pp = 4,000.00 €` p.a.;
 `zuzahlung_end_dur = 22`; `paidup_at_init = 0`; `av_pp_init = 0.00 €`; `ann_pp_init = 0.00 €`;

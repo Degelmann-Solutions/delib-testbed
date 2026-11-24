@@ -410,7 +410,7 @@ to a monthly grid re-keyed none of them: each is read through `k` rather than `t
 | `surplus_scenario.csv` | `t` | The model's own **annual** index `k`; values run **0 … 89** | `decl_rate(k)` reads the row at `k` directly |
 | `lapse_table.csv` | `policy_year` | **Values unchanged, 1 … 60; header renamed `duration` → `policy_year` in phase 3** | It is a contractual **contract-year band**, not the frame's `t` and not its `k` either. The projection maps into it with `policy_year(t) = duration(t) + 1 = duration_init() + t // 12 + 1`, which is 4 on the anchor's first period exactly as before; the cells `duration(t)` is itself the 0-based count of completed contract years, as in `Basis_DE_S` and `KLV_DE_S` |
 | `prem_freq_table.csv` | `prem_freq` | Unchanged | Not a time index |
-| `model_point_table.csv` | `duration_init` | **Unchanged** | An elapsed count of completed contract years, 0-based by nature |
+| `model_point_table.csv` | `duration_m_init` | **In months** since the schema build, twelve times the former `duration_init` | An elapsed count of completed contract months, 0-based by nature; the model reads its completed years, `duration_init() = duration_m_init // 12` |
 | `model_point_table.csv` | `bfs_year` | Shifted with the frame: point 10 moves from `4` to `3`, and the "never" sentinel from `0` to **`-1`** | It is a point on the frame's own **annual** axis, compared as `k >= bfs_year()`. The old sentinel `0` would now collide with the first projected period, so it had to move |
 
 ## The identities the model checks

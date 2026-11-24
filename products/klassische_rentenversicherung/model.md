@@ -57,9 +57,9 @@ what it is *not*.
 `proj_len() = 12 × proj_len_y()` is the frame's **exclusive** end, with
 `proj_len_y() = omega_age() − issue_age` the number of policy years. The frame is
 `t = t_start() … proj_len() − 1`, contiguous, with `t_start() = 12 × duration_init` — `duration_init`
-being an elapsed count of policy **years**, so the conversion is a multiplication. The anchor cell
+being the completed policy **years**, the model point's `duration_m_init // 12`. The anchor cell
 publishes **852 rows, `t` = 0 to 851**, seventy-one policy years running to attained age 121; the
-in-force point 6 (`duration_init` = 22) opens at `t = 264`. A life annuity has no term, so the
+in-force point 6 (`duration_m_init` = 264) opens at `t = 264`. A life annuity has no term, so the
 horizon is the age at which the annuitant cannot survive further.
 
 **Almost nothing on this product is monthly, and the argument of a cells says so.** Cells that state
@@ -109,8 +109,8 @@ it through `policy_year(t) = duration(t) + 1` — the § 20 EStG twelve-year ste
 which the model reads across months 132 to 143. `decl_rate_table.csv`'s `calendar_year` and the `age`
 key of `rentenfaktor_table.csv` are absolute and unaffected, as are the mortality table's age and birth year;
 `issue_year + duration_init = 2027` on every model point, so every point opens at the valuation date
-1 January 2027. On the model point table, `duration_init` is an elapsed count of **years** and is `k_start()`, with `t_start()` twelve
-times it; `aufschub_y`, `prem_term_y` and `rgz_years` are **counts of years**, so the comparisons
+1 January 2027. On the model point table, `duration_m_init` is an elapsed count of **months**; its completed years, `duration_init = duration_m_init // 12`, are `k_start()`, with `t_start()` twelve
+times that; `aufschub_y`, `prem_term_y` and `rgz_years` are **counts of years**, so the comparisons
 moved (`t < 12n` for the accumulation phase, `12m` guaranteed instalments) rather than the values;
 and `pup_year` stays the 1-based contractual policy year of the *Beitragsfreistellung*, with 0
 meaning "never", which the model maps to the paid-up policy year `k = pup_year − 1`.

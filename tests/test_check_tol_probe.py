@@ -41,7 +41,7 @@ from run_baseline import model_dir  # noqa: E402
 # it is not ``t_start()``.
 PROBES = {
     "basisrente": {"check": "check_pols_roll_fwd", "term": "pols_paying", "at": 1},
-    # BU's model point carries no duration_init, so t_start() is not defined; its check
+    # BU's model point carries no duration_m_init, so t_start() is not defined; its check
     # runs from t = 0.
     "berufsunfaehigkeit": {"check": "check_pols_roll_fwd", "term": "pols_if", "at": 1,
                            "t0": 0},

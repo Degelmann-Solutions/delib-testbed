@@ -1,4 +1,4 @@
-point_id,policy_id,sex,smoker,issue_year,issue_age,duration_init,pols_if_init,policy_term,prem_term,sum_assured,death_ratio,prem_freq,unterjaehrig_form,rechnungszins,zillmer_on,surplus_use,scenario_id,rating_factor,av_sur_pp_init,bonus_si_init,term_bonus_pp_init,bfz_year
+point_id,policy_id,sex,smoker,issue_year,issue_age,duration_m_init,pols_if_init,policy_term,prem_term,sum_assured,death_ratio,prem_freq,unterjaehrig_form,rechnungszins,zillmer_on,surplus_use,scenario_id,rating_factor,av_sur_pp_init,bonus_si_init,term_bonus_pp_init,bfz_year
 1,DE-KLV-0001,M,N,2027,37,0,1.0,25,25,50000.0,1.0,annual,unecht,0.01,1,ansammlung,base,1.0,0.0,0.0,0.0,0
 2,DE-KLV-0002,M,N,2027,37,0,1.0,25,1,50000.0,1.0,annual,unecht,0.01,1,ansammlung,base,1.0,0.0,0.0,0.0,0
 3,DE-KLV-0003,M,N,2027,37,0,1.0,25,15,50000.0,1.0,annual,unecht,0.01,1,ansammlung,low,1.0,0.0,0.0,0.0,0
@@ -8,7 +8,7 @@ point_id,policy_id,sex,smoker,issue_year,issue_age,duration_init,pols_if_init,po
 7,DE-KLV-0007,F,N,2027,37,0,1.0,25,25,50000.0,1.0,quarterly,unecht,0.01,1,ansammlung,base,1.0,0.0,0.0,0.0,0
 8,DE-KLV-0008,M,N,2027,37,0,1.0,25,25,50000.0,1.0,annual,unecht,0.01,1,bonus,base,1.0,0.0,0.0,0.0,0
 9,DE-KLV-0009,M,N,2027,37,0,1.0,25,25,50000.0,1.0,annual,unecht,0.01,1,beitragsverrechnung,base,1.0,0.0,0.0,0.0,0
-10,DE-KLV-0010,M,N,2012,40,15,0.9712169652322312,30,30,50000.0,1.0,annual,unecht,0.0175,1,ansammlung,base,1.0,6363.967363310438,0.0,85.03888981492132,0
+10,DE-KLV-0010,M,N,2012,40,180,0.9712169652322312,30,30,50000.0,1.0,annual,unecht,0.0175,1,ansammlung,base,1.0,6363.967363310438,0.0,85.03888981492132,0
 11,DE-KLV-0011,M,N,2027,37,0,1.0,25,25,50000.0,1.0,annual,unecht,0.01,1,ansammlung,base,1.0,0.0,0.0,0.0,10
 12,DE-KLV-0012,M,N,2027,45,0,1.0,20,20,6000.0,1.0,annual,unecht,0.01,1,ansammlung,base,1.0,0.0,0.0,0.0,3
 13,DE-KLV-0013,M,N,2027,37,0,1.0,25,25,50000.0,1.0,annual,unecht,0.01,0,ansammlung,base,1.0,0.0,0.0,0.0,0

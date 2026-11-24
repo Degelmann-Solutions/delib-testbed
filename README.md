@@ -29,7 +29,8 @@ The repository serves two purposes:
 ## Rules for the history
 
 - **One change per commit.** The history is the measurement material.
-- **Phase-2 commits leave the results of every product unchanged, and prove it.** A commit that changes results anyway is not reverted: it stays in the history and is labelled as result-changing.
+- **No stored results, and no remark on results.** From the branch `vorbau/schema` on the repository holds no baseline files and no pinned hashes or result values, and a commit message describes what was changed, not whether results change: no `Result-Change` or `Performance` trailer, no "byte-identical". That a commit leaves the results as they are is shown by comparing the working tree with the parent commit, before and after the commit, with `tools/compare_parent.py`; hashes and outcomes are written nowhere in the repository ([docs/core.md](docs/core.md), "Commit trailers"; [docs/vorbau.md](docs/vorbau.md)). The earlier history keeps its trailers and its claims.
+- A commit that changes results unintended is not reverted: it stays in the history, and the commit that repairs it names it with `Fixes: <full SHA>`.
 - Refactor commits of phase 3 stay in the history, including those that break something unnoticed.
 - The interpreter is pinned to its patch version, Python 3.12.13 (`.python-version`).
 - Fund products run on one fixed scenario, without stochastics, at first.
@@ -76,7 +77,7 @@ MIT, see [LICENSE](LICENSE). Files copied from lifelib keep lifelib's licence no
 
 Phases 1 to 3 are done; phase 4 is under way, and its first initiative, *parameter tables*, is built: each tariff's parameters in layered files read through one loader, then a mortality table factory.
 
-- **Phase 1.** The ten products are imported unchanged from lifelib at commit `fb1d195ab5423031cfd6d2548fe25a86b76cd0a1` (2026-09-26); the `delib` tree is identical at `b706d8bbab530cc9ef94e06600e9c9d1468d8cb1` (v0.17.2, 2026-10-10). Every product runs on its own shipped model points with all built-in checks true, and its results are stored as its baseline.
+- **Phase 1.** The ten products are imported unchanged from lifelib at commit `fb1d195ab5423031cfd6d2548fe25a86b76cd0a1` (2026-09-26); the `delib` tree is identical at `b706d8bbab530cc9ef94e06600e9c9d1468d8cb1` (v0.17.2, 2026-10-10). Every product runs on its own shipped model points with all built-in checks true; its results were stored as its baseline until the branch `vorbau/schema` removed the stored results ([docs/vorbau.md](docs/vorbau.md)).
 - **Phases 2 and 3.** The runner, the common core and the night run are delivered on `main` (table above).
 - **Phase 4.** The initiative *parameter tables* is built, both of its epics: the parameters of all ten products are in layered files, read through `param()` ([docs/core.md](docs/core.md), "The parameter files"); every death rate of the ten products comes through `q(...)` from the mortality table factory, eleven shared parametric tables that each tariff chooses by name ([docs/core.md](docs/core.md), "The table factory"); and the cost tables of KLV, Basis, RV and FRV have one shape, each cost item on one level ([docs/core.md](docs/core.md), "Contract data and charges"). M = 5,341 (M_core = 266, Σ M_p = 5,075; [docs/roadmap.md](docs/roadmap.md), "Where the parameter tables stand"); the night forecast is 5.4 h at `7533922` (2026-11-19, [docs/performance.md](docs/performance.md), "Mortality table factory: night forecast after the last switch").
 

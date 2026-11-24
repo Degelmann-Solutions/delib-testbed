@@ -818,21 +818,13 @@ Rules for a story built as a stack of pull requests, learnt in epic-parameter-fi
 
 ## Commit trailers
 
-Every commit that touches the core or a product model follows these rules from the first phase-3 commit on. Trailers stand in the last paragraph of the commit message, before `Co-Authored-By`.
+From the branch `vorbau/schema` on, the repository holds no stored results, and no commit message and no file says whether results change (owner, 2026-11-24; [vorbau.md](vorbau.md), "Departures from the rules of the repository"). Every commit that touches the core, a product model or a tool follows these rules. A trailer stands in the last paragraph of the commit message, before `Co-Authored-By`.
 
-- **Byte-identical commit** (refactor, unification without result change, reasoned override, tests, docs): no result trailer. A commit without `Result-Change` claims that every product's results are byte-identical to the commit before; the `pytest` gate (`tests/test_baseline.py` with its pinned hashes) proves it. A value commit that changes no baseline (a check tolerance aligned) carries `Reason` and `Checked-By` as below but no `Result-Change`, which the tool would report as `NO CHANGE`, and its body says "Results are byte-identical."
-- **Result-changing commit**: one trailer naming every product whose results change, the reason, and the agent check:
-
-  ```text
-  Result-Change: risikolebensversicherung, kapitallebensversicherung
-  Reason: products/kapitallebensversicherung/technical-notes.md, section …
-  Checked-By: <agent>: <verdict>
-  ```
-
-  `Reason` points to the document and place that justify the change (product docs, a decision); `Checked-By` names the agent that checked the change and its verdict. The same commit updates the affected baselines and their pins. Every deviation from the tag `phase-2-baseline` leads to exactly one such commit.
-- **Performance commit** (epic-night-run), in one of two forms:
-  - `Performance: byte-identical`. Results stay byte-identical; the trailer marks the commit as a speed-up rather than a refactor.
-  - `Performance: within-rounding`. The commit changes results within rounding and is also a result-changing commit: it rewrites the affected baselines and their pins and carries `Result-Change`, `Reason` and `Checked-By`, with `Performance` in the same trailer block (the trailing paragraphs of `Key: value` lines). Every changed value stays within the tolerance: a euro amount by less than one cent (`|new − old| < 0.005`, taken exactly from the written decimals), every other column (`point_id`, `t`, the `pols_*` counts) only by floating-point noise (`|new − old| ≤ 1e-12 · max(|old|, |new|)`, so zero stays zero and the keys stay equal).
+- **No stored results.** There are no baseline files and no pinned hashes, result values or lists of results, in tests or anywhere else in the repository. A test that needs a result to compare with takes it from a second run in the same session, never from a stored number.
+- **A commit message describes what was changed.** It carries no remark on whether, or for which products, results change: no `Result-Change`, `Reason` or `Checked-By` trailer, no `Performance` trailer, no "byte-identical" in subject or body. The same holds for every file of the repository, the build report included. What there is to say about results is said outside the repository, in the closing message of the session that made the commits.
+- **Equality is shown by comparing with the parent commit, not by lists.** Before every commit the working tree is compared with `HEAD` and after it with `HEAD~1`, with `tools/compare_parent.py` ([README](../README.md), "Layout"). A commit that touches the folder of one product only compares that product; a commit that touches `core/`, `tools/` or several products compares all ten. A commit meant to leave the results as they are needs `hash equal` for every product compared; one that adds result columns or points needs `values equal`, every value the parent has unchanged. Neither the hashes nor the outcome of a comparison are written into the repository.
+- **A change of unit that cannot be undone bit for bit is not built.** Where the comparison shows a difference for any point after a column's unit was converted, the column keeps its unit and its name, and the build report names it ([vorbau.md](vorbau.md)).
+- **The trailers of the earlier history stay as they are.** Up to the branch point the history marks a commit that changed results with `Result-Change`, `Reason` and `Checked-By`, and a speed-up with `Performance: byte-identical` or `Performance: within-rounding`; a commit without them claimed byte-identical results, which pinned hashes in `tests/test_baseline.py` proved at the time. These commits are not rewritten, and what this file says about them in other sections describes that history.
 - **Fix forward**: a commit that repairs an earlier commit is not a revert; it names the repaired commit with its full SHA:
 
   ```text

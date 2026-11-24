@@ -175,7 +175,7 @@ basis and provenance.
 | `prem_form` | enum {regular, single} | *laufender Beitrag* against *Einmalbeitrag* | 5 (single) |
 | `prem_gross_level_pp` | EUR p.a. | The contractual *laufender Beitrag* at inception, before the *Ratenzahlungszuschlag* and before any *Dynamik*; for `single`, the *Einmalbeitrag* | all but 7, 8 |
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | Payment frequency; keys `prem_freq_table.csv` for the *Ratenzahlungszuschlag* | 1, 5, 7, 8, 9, 13 annual · 4 half-yearly · 3, 11 quarterly · 2, 6, 10, 12, 14 monthly |
-| `prem_dyn_rate` | rate p.a. | *Beitragsdynamik*, the contractual annual escalation | 1, 2, 3, 4, 6, 9, 11, 12, 14 |
+| `dyn_rate` | rate p.a. | *Beitragsdynamik*, the contractual annual escalation | 1, 2, 3, 4, 6, 9, 11, 12, 14 |
 | `zuzahlung_pp` | EUR p.a. | The nominal annual *Zuzahlung* before take-up | 1, 3, 11 |
 | `zuzahlung_end_dur` | int | Policy duration at which the *Zuzahlung* stops: it is paid while `duration(t) < zuzahlung_end_dur`, i.e. through policy year `zuzahlung_end_dur` | 1, 3, 11 |
 | `paidup_at_init` | bool | The model point is already *beitragsfrei* at the valuation date | 7, 14 |
@@ -405,7 +405,7 @@ surrender, no assignment, no provider transfer, no commutation. That is the prod
 | `g(t)` | `pols_gtd(t)` | *Rentengarantiezeit* continuations running at the start of month `t` |
 | `A(k)`, `Aᵖ(k)`, `Aᶠ(k)` | `av_at(k, ·)`, `av_pp_at(k, ·)`, `av_pu_at(k, ·)` | *Deckungskapital*: fund level, per paying policy, and premium-free block at fund level |
 | `P(k)`, `Z(k)` | `prem_pp(k)`, `zuz_pp(k)` | the *laufender Beitrag* charged and the *Zuzahlung* paid, per paying policy, per year |
-| `P₀`, `δ`, `φ` | `prem_gross_level_pp`, `prem_dyn_rate`, `prem_freq_load()` | base premium at inception, *Beitragsdynamik*, *Ratenzahlungszuschlag* |
+| `P₀`, `δ`, `φ` | `prem_gross_level_pp`, `dyn_rate`, `prem_freq_load()` | base premium at inception, *Beitragsdynamik*, *Ratenzahlungszuschlag* |
 | `S` | `beitragssumme()` | the *Beitragssumme* at inception |
 | `α`, `α_z`, `β`, `γ`, `u(k)` | `alpha_amort_pp(k)`, `alpha_zuz_pp(k)`, `charge_admin_prem_inst`, `charge_admin_av_ann`, `unit_cost_pp(k)` | the four charges struck against the account, all annual |
 | `N(k)` | `prem_to_av_pp(k)` | premium credited to the account after all four charges |
@@ -959,7 +959,7 @@ any of them, and the research file records the absence as gap 3.
 `point_id = 1`; `policy_id = DE-BAS-0001`; `sex = M` (the best-estimate decrements are a man's; pricing is unisex [REG-R34]);
 `issue_age = 45`; `issue_year = 2027`, so the cell is new business at the valuation date 1 January 2027; `duration_m_init = 0`; `ret_age = 67`;
 `pols_if_init = 1.0`; `prem_form = regular`; `prem_gross_level_pp = 6,000.00 €` p.a.; `prem_freq = annual`,
-so `prem_freq_load = 1.000`; `prem_dyn_rate = 0.02`; `zuzahlung_pp = 4,000.00 €` p.a.;
+so `prem_freq_load = 1.000`; `dyn_rate = 0.02`; `zuzahlung_pp = 4,000.00 €` p.a.;
 `zuzahlung_end_dur = 22`; `paidup_at_init = 0`; `av_pp_init = 0.00 €`; `ann_pp_init = 0.00 €`;
 `rechnungszins = 0.0100`; `rentenfaktor_gtd = 28.00 €` per month per 10 000 €; `guarantee_period_y = 0`;
 `surv_annuity_rate = 0.00`, so the survivor rider is **off** and `claims_death(t) = 0` at every `t`;
@@ -1414,7 +1414,7 @@ grid. The valuation layers consume them and are cited, not reproduced.
   and the *Zuzahlung* is discretionary — which raises a boundary question this library does not
   resolve: whether the projected *Zuzahlungen* and *Dynamik* increments fall inside the contract
   boundary at all. The model projects the whole stream and publishes it; a boundary-truncated view is
-  obtained by zeroing `zuzahlung_pp` and `prem_dyn_rate` on the model point, not by editing formulas.
+  obtained by zeroing `zuzahlung_pp` and `dyn_rate` on the model point, not by editing formulas.
 - **IFRS 17.** A profit-participating Basisrente is a direct-participating contract that would be
   measured under the variable fee approach [REG-R55]; the same expected-cash-flow engine feeds it, and
   grouping, CSM and risk adjustment are out of scope.

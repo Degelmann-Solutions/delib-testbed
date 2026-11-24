@@ -491,7 +491,7 @@ def beitragssumme():
     **including** the *Beitragsdynamik* and **excluding** *Zuzahlungen* and the
     *Ratenzahlungszuschlag*::
 
-        S = sum_{u=0}^{m-1} prem_gross_level_pp x (1 + prem_dyn_rate)^u,   m = ret_age - issue_age
+        S = sum_{u=0}^{m-1} prem_gross_level_pp x (1 + dyn_rate)^u,   m = ret_age - issue_age
 
     and simply ``prem_gross_level_pp`` for a single premium.  Excluding *Zuzahlungen* is the
     conservative reading of a question no retrieved source settles, and it matters twice:
@@ -506,7 +506,7 @@ def beitragssumme():
     Override reason: the premiums escalate with the *Beitragsdynamik*, so the sum runs over
     the schedule, not a level premium times the years, products/basisrente/technical-notes.md:481
     """
-    dyn = float(model_point()["prem_dyn_rate"])
+    dyn = float(model_point()["dyn_rate"])
     base = float(model_point()["prem_gross_level_pp"])
     if prem_form() == "single":
         return base
@@ -517,7 +517,7 @@ def beitragssumme():
 def prem_gross_pp(k):
     """The contractual *laufender Beitrag* in year k, before the *Ratenzahlungszuschlag*.
 
-    ``prem_gross_level_pp x (1 + prem_dyn_rate)^duration_y(k)`` on the ``regular`` form: the
+    ``prem_gross_level_pp x (1 + dyn_rate)^duration_y(k)`` on the ``regular`` form: the
     *Beitragsdynamik* compounds on the base premium from **inception**, so it is keyed to
     the policy duration and not to the projection year.  For ``prem_form = "single"`` it is
     the *Einmalbeitrag* itself, which carries no *Dynamik*.
@@ -529,7 +529,7 @@ def prem_gross_pp(k):
     if prem_form() == "single":
         return float(model_point()["prem_gross_level_pp"])
     return (float(model_point()["prem_gross_level_pp"])
-            * (1.0 + float(model_point()["prem_dyn_rate"])) ** duration_y(k))
+            * (1.0 + float(model_point()["dyn_rate"])) ** duration_y(k))
 
 
 def prem_pp(k):

@@ -30,7 +30,7 @@ print("Aufschubphase to Rentenbeginn at age {} (k = {}, t = {}), projection to a
 print("premium form = {} {}   Beitrag {:,.2f} EUR p.a. x freq load {:.3f}   "
       "Dynamik {:.1%}".format(
           mp["prem_form"], mp["prem_freq"], mp["prem_gross_level_pp"],
-          proj.prem_freq_load(), mp["prem_dyn_rate"]))
+          proj.prem_freq_load(), mp["dyn_rate"]))
 print("Beitragssumme {:,.2f} EUR   Zillmerung {:,.2f} EUR over {} years   "
       "Zuzahlung {:,.2f} EUR p.a. to duration {}".format(
           proj.beitragssumme(), proj.zillmer_amount(), proj.data.param("acq_spread_years"),

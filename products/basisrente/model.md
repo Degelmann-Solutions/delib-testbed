@@ -224,7 +224,7 @@ A Basisrente model that offers only a level regular premium models the wrong pro
 [REG-R39]. The contribution has three components and only the first two are contract facts:
 
 ```
-prem_gross_pp(k) = prem_gross_level_pp x (1 + prem_dyn_rate)^duration_y(k)  # contractual
+prem_gross_pp(k) = prem_gross_level_pp x (1 + dyn_rate)^duration_y(k)  # contractual
 prem_pp(k)       = prem_gross_pp(k) x prem_freq_load()  if prem_due(12 k) else 0   # contractual
 zuz_pp(k)        = zuzahlung_pp x zuz_take_up(duration_y(k) + 1)     # behavioural
 premiums(t)      = (prem_pp(k) + zuz_pp(k)) x pols_paying(t)  if t % 12 == 0 else 0,  k = proj_year(t)

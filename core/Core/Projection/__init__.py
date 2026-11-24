@@ -307,6 +307,15 @@ def annuity_pp_init():
     return float(model_point()["annuity_pp_init"])                   # noqa: F821
 
 
+def annuity_esc_rate():
+    """The contractual annual escalation of an annuity in payment; 0 = none.
+
+    From the model point's ``annuity_esc_rate`` column, a rate per year.  When the annuity
+    steps with it, and on which clock, stays the product's.
+    """
+    return float(model_point()["annuity_esc_rate"])                  # noqa: F821
+
+
 def occupation_class():
     """The occupational rating class of the insured person, a key of the product's table.
 

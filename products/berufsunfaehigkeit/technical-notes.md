@@ -109,7 +109,7 @@ German ones, and each now carries a document that was read.
 | `cover_end_age` | int | *Endalter* — the *Versicherungsdauer* ends at this attained age | 8 (60); 67 elsewhere |
 | `benefit_end_age` | int | *Leistungsendalter* — the *Leistungsdauer* ends here | 9 (63 against a cover end of 67) |
 | `karenz_m` | int | *Karenzzeit*, months of deferment of payment | 5 (6), 8 (3), 13 (12) |
-| `leistungsdyn_rate` | float p.a. | *Leistungsdynamik*, escalation of the *BU-Rente* **in payment**, on each anniversary of onset | all at 0,02; 12 at 0,00 |
+| `annuity_esc_rate` | float p.a. | *Leistungsdynamik*, escalation of the *BU-Rente* **in payment**, on each anniversary of onset | all at 0,02; 12 at 0,00 |
 | `premium_form` | enum {`level`, `dynamik`} | Level *Bruttobeitrag*, or *Beitragsdynamik* | 4 (`dynamik`) |
 | `beitragsdyn_rate` | float p.a. | Effective *Beitragsdynamik*, net of declined increases; 0 on the `level` form | 4 (0,03) |
 | `prem_freq` | enum {`monthly`,`quarterly`,`half_yearly`,`annual`} | Payment frequency; keys `prem_freq_table.csv` | 1 (monthly), 4 (annual), 5 (quarterly), 6 (half-yearly) |
@@ -129,7 +129,7 @@ and `result_cf()`'s first `pols_if` value is that. A column since phase 3, where
 
 **The shipped model point table.** Thirteen points, `bu_rente_mth` in EUR per month, `LD` the
 *Leistungsdynamik* and `WE` the *Wiedereingliederungshilfe* in monthly *Renten*. Every column not
-shown takes its base value (`leistungsdyn_rate` 0,02, `premium_form` `level`, `beitragsdyn_rate`
+shown takes its base value (`annuity_esc_rate` 0,02, `premium_form` `level`, `beitragsdyn_rate`
 0,00, `prem_gross_level_std_pp` 0, `beitragsverrechnung` 0,70, `rating_factor` 1,00, `au_klausel` false,
 `au_uplift` 1,00, `WE` 6, `duration_m_init` 0, `claim_duration_init` 0).
 
@@ -146,7 +146,7 @@ shown takes its base value (`leistungsdyn_rate` 0,02, `premium_form` `level`, `b
 | 9 | none | 45 | F | BG2 | 1 500 | 67 / **63** | 0 | **boundary** — *Leistungsendalter* below the *Versicherungsdauer* |
 | 10 | none | 33 | M | BG1 | 1 500 | 67 / 67 | 0 | *AU-Klausel* **on** with `au_uplift` 1,00 — an invariance test |
 | 11 | none | 38 | F | BG2 | 1 500 | 67 / 67 | 0 | *Risikozuschlag* `rating_factor` 1,50 |
-| 12 | none | 30 | M | BG1 | 1 500 | 67 / 67 | 0 | **options off** — `leistungsdyn_rate` 0,00, `WE` 0 |
+| 12 | none | 30 | M | BG1 | 1 500 | 67 / 67 | 0 | **options off** — `annuity_esc_rate` 0,00, `WE` 0 |
 | 13 | none | 50 | F | BG1 | 2 500 | 67 / 67 | 12 | premium **override** 2 400,00 € p.a., `beitragsverrechnung` 0,55, longest *Karenzzeit* |
 
 Model point 1 is the worked example's anchor cell, as the house style requires. Points 2 and 3 are
@@ -157,7 +157,7 @@ loading can each be measured against the anchor rather than inferred.
 and so reaches the premium only through the equivalence, while `rating_factor` loads **the premium
 alone** and leaves every claim untouched — they are not two spellings of the same thing.
 `benefit_end_age` is a separate contractual term from `cover_end_age`, not a synonym.
-And `leistungsdyn_rate` escalates the *BU-Rente* **in payment on the anniversary of onset**, while
+And `annuity_esc_rate` escalates the *BU-Rente* **in payment on the anniversary of onset**, while
 `beitragsdyn_rate` escalates the **insured** *BU-Rente* and the premium together on the policy
 anniversary, before any claim: different quantities, different clocks.
 
@@ -392,7 +392,7 @@ Space (the `annuallife/TradLife_A` layout). Every one but `model_point_table.csv
 | `R` | `bu_rente_mth`, the agreed monthly *BU-Rente* |
 | `R(t)` | `bu_rente_pp(t)` — the **insured** monthly *BU-Rente*, `= R × (1 + g_B)^(y(t) − 1)` |
 | `R_p(t, z)` | `rente_pay_pp(t, z)` — the monthly *BU-Rente* **in payment** for cohort `z` |
-| `K` | `karenz_m`; `g_L` = `leistungsdyn_rate`; `g_B` = `beitragsdyn_rate` |
+| `K` | `karenz_m`; `g_L` = `annuity_esc_rate`; `g_B` = `beitragsdyn_rate` |
 | `θ` | `beitragsverrechnung`; `ρ` = `rating_factor`; `φ` = `prem_freq_load`; `M` = `prem_cycle` |
 | `κ` | `occ_factor` for the model point's `occupation_class`; `α` = `accept_factor` = 0,75; `υ` = `au_uplift` |
 | `P` | `prem_gross_level_pp()`, the **level annual** *Bruttobeitrag* |
@@ -740,7 +740,7 @@ for any of them, and the two that would matter most are the two no source suppli
 
 **Configuration.** Model point 1, the anchor cell, in full: `claim_status = none`, `issue_age = 30`,
 `sex = F`, `occupation_class = BG1` (*Bürotätigkeit*, `occ_factor` 1,00), `bu_rente_mth = 1 500,00 €`,
-`cover_end_age = 67`, `benefit_end_age = 67`, `karenz_m = 0`, `leistungsdyn_rate = 0,02`,
+`cover_end_age = 67`, `benefit_end_age = 67`, `karenz_m = 0`, `annuity_esc_rate = 0,02`,
 `premium_form = level`, `beitragsdyn_rate = 0,00`, `prem_freq = monthly` (`prem_cycle = 1`,
 `prem_freq_load = 1,05`), `prem_gross_level_std_pp = 0` so the *Bruttobeitrag* is **derived by equivalence**,
 `beitragsverrechnung = 0,70`, `rating_factor = 1,00`, `au_klausel = false`, `au_uplift = 1,00`,
@@ -976,7 +976,7 @@ a 42-year escalating *Beitragssumme* is 82 times the first year's premium, not 4
 the *Zillmerung* base grows with the escalation rate as well as with the term [R13] [REG-R16].
 
 **What the two options cost.** Model point 12 is the anchor with both escalations off —
-`leistungsdyn_rate = 0,00` and `wiedereingliederung_months = 0`, everything else identical — and
+`annuity_esc_rate = 0,00` and `wiedereingliederung_months = 0`, everything else identical — and
 its equivalence gives `P = 824,13 €` against the anchor's 964,76 €. The *Leistungsdynamik* and
 the *Wiedereingliederungshilfe* together are therefore worth **140,63 € p.a.**, 14,6 % of the
 anchor's *Bruttobeitrag*, and the split between them is not additive because both are paid out of

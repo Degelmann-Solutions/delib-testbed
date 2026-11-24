@@ -391,7 +391,7 @@ differences are worth naming rather than glossing:
 |---|---|---|---|
 | `pols_pg(t, g)`, `g = 1 … 5` | `pols_part` / `pols_tot` | `pols_dis_dur(t, z)` | The **ledger dimension** differs: a *Pflegegrad* here, a two-level French severity there, a claim-duration cohort in BU. Only this model's is a benefit *schedule* |
 | `wartezeit_months` | `carence_months(cause)` | — | Both run from **inception**; the French one forks by cause of onset. `karenz_m` / `franchise_months` / `karenz_m` all run from **onset** instead |
-| `leistungsdynamik` | in-claim revalorisation | `leistungsdyn_rate` | The escalation of the annuity in payment |
+| `leistungsdynamik` | in-claim revalorisation | `annuity_esc_rate` | The escalation of the annuity in payment |
 | `mort_force_care(t, g)` | `mort_rate_partial` / `mort_rate_total` | `mort_rate_dis(t, z)` | Impaired-life mortality by state; only this model's tables state it as a multiple of the active **force**. `pols_prem` — in force less waived — means the same on all three |
 | `check_net_cf`, `check_pols_roll_fwd`, `check_states` | same names | same names | The three identities mean the same thing on all three models |
 

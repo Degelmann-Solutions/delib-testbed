@@ -75,7 +75,7 @@ def test_bu_cohort_arrays_equal_the_list_recursion(product_models, first):
         item = model.Projection[point_id]
         end, cohorts, exits, length, age, mort_year, ry, inception, rente = (
             _bu_ledger_cells(item, first))
-        g = 1.0 + item.leistungsdyn_rate()
+        g = 1.0 + item.annuity_esc_rate()
         months = {0, 1, 13, 121, end}
         ref = None
         for t in range(end + 1):
@@ -138,7 +138,7 @@ def test_bu_cohort_arrays_seed_age_and_step(product_models):
 
     keep = [(1.0 - q) * (1.0 - r) for q, r in zip(item.mort_rate_dis_mth_year(item.age(130)),
                                                   item.recov_rate_mth_year())]
-    g = 1.0 + item.leistungsdyn_rate()
+    g = 1.0 + item.annuity_esc_rate()
     assert g != 1.0
     ppols, pval = item.dis_cohorts(130)
     pols, val = item.dis_cohorts(131)
@@ -177,7 +177,7 @@ def test_bu_cohort_index_and_step_sliced_equal_the_vectors_by_month(product_mode
     model = product_models("berufsunfaehigkeit")
     for point_id in model.Data.model_point_table().index:
         item = model.Projection[point_id]
-        g = 1.0 + item.leistungsdyn_rate()
+        g = 1.0 + item.annuity_esc_rate()
         for n in (item.max_claim_dur(), item.first_len() + 1):
             idx, step = item.cohort_year_idx(n), item.cohort_anniv_step(n)
             assert len(idx) == len(step) == n

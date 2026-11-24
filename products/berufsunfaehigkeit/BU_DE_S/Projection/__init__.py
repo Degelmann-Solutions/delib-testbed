@@ -82,7 +82,7 @@ R                          bu_rente_mth()                  Agreed monthly BU-Ren
 R(t)                       bu_rente_pp(t)                  Insured BU-Rente at t
 R_p(t, z)                  rente_pay_pp(t, z)              BU-Rente in payment, cohort z
 K                          karenz_m()                      Karenzzeit, months
-g_L                        leistungsdyn_rate()             Leistungsdynamik p.a.
+g_L                        annuity_esc_rate()              Leistungsdynamik p.a.
 g_B                        beitragsdyn_rate()              Beitragsdynamik p.a.
 (1 + g_B)^(y-1)            dyn_factor(t)                   Beitragsdynamik factor at t
 (1 + g_L)^((z-1)//12)      leistungsdyn_factor(z)          Leistungsdynamik factor at z
@@ -151,7 +151,7 @@ modelled cost. The direction is stated rather than corrected.
 ``bu_rente_pp`` and ``rente_pay_pp`` run on **different clocks**. :func:`bu_rente_pp` is
 the *insured* monthly *BU-Rente*, escalating at ``beitragsdyn_rate`` on each **policy**
 anniversary before any claim; :func:`rente_pay_pp` is the amount **in payment**,
-escalating at ``leistungsdyn_rate`` on each anniversary of the **onset**. Escalating the
+escalating at ``annuity_esc_rate`` on each anniversary of the **onset**. Escalating the
 *BU-Rente* in payment on the policy anniversary is a numbered pitfall.
 
 ``pols_prem`` is not ``pols_if``. It is ``pols_actv(t)`` **plus** the disabled cohorts
@@ -378,15 +378,6 @@ def benefit_end_age():
     so both state identities still close.
     """
     return int(model_point()["benefit_end_age"])
-
-
-def leistungsdyn_rate():
-    """g_L: the *Leistungsdynamik* — annual escalation of the *BU-Rente* **in payment**.
-
-    Steps on each anniversary of the **onset**, not of the policy.  Compounding 2 % over
-    a claim that can run thirty years raises the final payment to about 1.70x the first.
-    """
-    return float(model_point()["leistungsdyn_rate"])
 
 
 def premium_form():
@@ -625,13 +616,13 @@ def cohort_year_idx(n):
 def cohort_anniv_step(n):
     """The *Leistungsdynamik* step of the first ``n`` cohorts as they age one month.
 
-    ``np.where(np.arange(1, n + 1) % 12 == 0, 1.0 + leistungsdyn_rate(), 1.0)``: the value
-    of a cohort moving into slot ``z + 1`` steps up by ``1 + leistungsdyn_rate()`` where
+    ``np.where(np.arange(1, n + 1) % 12 == 0, 1.0 + annuity_esc_rate(), 1.0)``: the value
+    of a cohort moving into slot ``z + 1`` steps up by ``1 + annuity_esc_rate()`` where
     ``z + 1`` is a claim anniversary.  Read at the full length and sliced like
     :func:`cohort_year_idx`, and read-only like it (``setflags(write=False)``).
     """
     step = np.where(np.arange(1, n + 1) % 12 == 0,
-                    1.0 + leistungsdyn_rate(), 1.0)
+                    1.0 + annuity_esc_rate(), 1.0)
     step.setflags(write=False)
     return step
 
@@ -921,8 +912,12 @@ def leistungsdyn_factor(z):
     Steps on each anniversary of the **onset**: cohorts ``z = 1 ... 12`` are paid the
     amount they came in on, ``z = 13 ... 24`` are paid 1.02 times it, and so on.  A model
     that steps this on the policy anniversary has the wrong clock.
+
+    ``g_L`` is the core's ``annuity_esc_rate()``, the model point's column of that name: the
+    annual escalation of the *BU-Rente* **in payment**.  Compounding 2 % over a claim that
+    can run thirty years raises the final payment to about 1.70x the first.
     """
-    return (1.0 + leistungsdyn_rate()) ** ((z - 1) // 12)
+    return (1.0 + annuity_esc_rate()) ** ((z - 1) // 12)
 
 
 def bu_rente_pp(t):
@@ -1128,7 +1123,7 @@ def dis_cohorts_first(s):
 
     Element ``z - 1`` of each numpy array is the state at claim duration ``z``.  The
     second array is a **population times the monthly *BU-Rente* it is paid**, rolled with
-    the same survival factors and stepped by ``1 + leistungsdyn_rate()`` at each
+    the same survival factors and stepped by ``1 + annuity_esc_rate()`` at each
     anniversary of onset, so the month's benefit is one sum over an array.  The survival
     factor ``(1 - q) x (1 - r)`` is formed once per claim year and spread over the
     cohorts.  The shadow chain starts empty: at ``s <= 0`` both arrays are zeros, because
@@ -1391,7 +1386,7 @@ def dis_cohorts(t):
     ``z = 1 ... cohort_len(t)``.  The second array is a **population times the monthly
     *BU-Rente* it is being paid** rather than a population, so that the month's benefit is
     one sum over a slice rather than a lookup per cohort; it rolls with the same survival
-    factors and is stepped by ``1 + leistungsdyn_rate()`` exactly when a cohort crosses an
+    factors and is stepped by ``1 + annuity_esc_rate()`` exactly when a cohort crosses an
     anniversary of its own onset, which is when ``z`` is a multiple of 12.
 
     At ``t <= 0`` the vectors are the seeded state: all zeros on a ``none`` model point,

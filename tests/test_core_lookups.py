@@ -262,6 +262,7 @@ PRODUCT_DICT_READERS = {
     },
     "sofortrente": {
         "surplus_scale_table": "surplus_scale_file",
+        "ann_freq_table": "ann_freq_file",
     },
     "berufsunfaehigkeit": {
         "inception_table": "inception_file",

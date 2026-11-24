@@ -106,7 +106,7 @@ repeated in prose.
 | `issue_age2` | int | Second life's age last birthday at *Vertragsbeginn* | 4, 5 |
 | `birth_year2` | int | Second life's *Geburtsjahr* | 4, 5 |
 | `sex2` | enum {M, F} | Second life's sex, decrement only | 4, 5 |
-| `ann_freq` | int, a key of `ann_freq_table.csv` {12, 4, 2, 1} | Instalments per year, `m` | 7 (4), 8 (1), 11 (2) |
+| `annuity_freq` | enum {monthly, quarterly, half_yearly, annual}, a key of `ann_freq_table.csv` | Payment frequency of the annuity; its instalments per year, `m` = `ann_freq()`, 12, 4, 2 or 1, are the table's `instalments` | 7 (quarterly), 8 (annual), 11 (half_yearly) |
 | `payment_timing` | enum {advance, arrears} | *vorschüssig* / *nachschüssig* **[std]** | 9 |
 | `rechnungszins` | float | The tariff *Rechnungszins* `i`, at or below the vintage cap | 10, 13 |
 | `surplus_form` | enum {none, konstant, teildynamisch, volldynamisch} | *Überschussverwendung* | 5, 8, 11, 13 (konstant); 6, 12 (voll); 14 (none) |
@@ -383,7 +383,7 @@ Inputs are **external CSVs in the model folder's parent**, read once per model b
 | `model_point_table.csv` | `point_id` | the 21 attributes above | `Data.model_point_table()` |
 | `surplus_scale_table.csv` | `surplus_form` | `surplus_init_pct`, `surplus_growth` | `Data.surplus_scale_table()` |
 | `hoechstrechnungszins_table.csv` | `year_from` | `year_to`, `max_rate` | `Data.hoechstrechnungszins_table()` |
-| `ann_freq_table.csv` | `ann_freq` | — | `Data.ann_freq_table()` |
+| `ann_freq_table.csv` | `annuity_freq` | `instalments` | `Data.ann_freq_table()` |
 | `param_tariff_type.csv` | `item` | `value` | `Data.param()`, the core's loader |
 
 No mortality file is read here: the death rates come from the core's table factory, the table
@@ -828,7 +828,7 @@ with every attribute stated: `policy_id = SOF-000001`; `prem_form = single`; `pr
 `issue_age = 65`; `issue_year = 2027`; `birth_year = 1962`; `sex = M`; `deferment_period_m = 0`, so
 `defer_mths() = 0` and `first_pay_mth() = 0`; `guarantee_period_m = 120`, ten years, so `guar_end_mth() = 120` and the
 first 120 monthly instalments are certain; `annuity_death_form = none`; `survivor_share = 0.00`, with `issue_age2`,
-`birth_year2` and `sex2` unused and carried as zeros; `ann_freq = 12` and
+`birth_year2` and `sex2` unused and carried as zeros; `annuity_freq = monthly`, `ann_freq() = 12`, and
 `payment_timing = advance`, so an instalment falls at the start of every month from `t = 0`;
 `rechnungszins = 0.0100`, the *Höchstrechnungszins* in force for 2027 business, 1,00 % since 2025 [REG-R15];
 `surplus_form = teildynamisch`; `annuity_pp_init = 0.00`, so the guaranteed annuity is **derived by

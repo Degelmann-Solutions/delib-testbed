@@ -6,7 +6,8 @@
   ``instalments`` an ``int`` a year, and every model point's ``prem_freq`` is a key; Basis'
   single premium reads no loading, Pflege's is the premium form ``single``, not a frequency.
   ``prem_form`` is ``regular`` or ``single`` in the seven products that have it, and an
-  unknown form raises. Sofort's annuity frequencies are the keys of its ``ann_freq_table.csv``. A
+  unknown form raises. Sofort's annuity frequencies are the keys of its ``ann_freq_table.csv``, each with its
+  ``instalments`` a year. A
   frequency outside its table raises (FRV, Pflege, Sofort), and a row added to a scratch copy
   admits it.
 - A single premium is annual and carries no frequency loading; RV's sits in the one premium
@@ -127,9 +128,11 @@ def test_an_unknown_premium_form_raises(tmp_path):
         copy.close()
 
 
-# The payment frequencies a product allows, a table of its own: product -> (keys cell, keys).
+# The payment frequencies a product allows, a table of its own: product -> (dict cell, the
+# instalments a year by key).
 FREQUENCY_KEYS = {
-    "sofortrente": ("ann_freq_table_keys", frozenset({1, 2, 4, 12})),
+    "sofortrente": ("ann_freq_table_dict",
+                    {"monthly": 12, "quarterly": 4, "half_yearly": 2, "annual": 1}),
 }
 
 # A frequency the shipped table lacks: product -> (table file, model-point column, value,
@@ -142,8 +145,8 @@ FREQUENCY_PROBES = {
         "prem_freq_table.csv", "prem_freq", "bimonthly", 'bimonthly,6,"[std] test fixture"',
         "prem_freq", "invalid prem_freq bimonthly", "bimonthly"),
     "sofortrente": (
-        "ann_freq_table.csv", "ann_freq", 3, '3,"[std] test fixture"',
-        "ann_freq", "invalid ann_freq", 3),
+        "ann_freq_table.csv", "annuity_freq", "bimonthly", 'bimonthly,6,"[std] test fixture"',
+        "annuity_freq", "invalid annuity_freq", "bimonthly"),
 }
 
 
@@ -291,8 +294,8 @@ def test_basis_zuzahlung_is_not_bounded_by_the_premium_term(tmp_path):
 def test_annuity_frequencies_are_the_keys_of_their_table(product, product_models):
     data = product_models(product).Data
     cell, keys = FREQUENCY_KEYS[product]
-    assert data.cells[cell]() == keys
-    assert all(type(key) is int for key in data.cells[cell]())
+    assert data.cells[cell]()["instalments"] == keys
+    assert all(type(n) is int for n in data.cells[cell]()["instalments"].values())
 
 
 @pytest.mark.parametrize("product", sorted(FREQUENCY_PROBES))

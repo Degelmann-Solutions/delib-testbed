@@ -40,8 +40,8 @@ param_file                    param()                         param_tariff_type.
 Beside each reader stands a dict cell ``<reader>_dict()``, the same table as plain Python
 dicts by column, built once per model, which the projection's lookups read instead of
 ``DataFrame.loc``: the core's for ``model_point_table`` and ``hoechstrechnungszins_table``,
-this space's ``surplus_scale_table_dict``, and ``ann_freq_table_keys``, the payment
-frequencies the table allows.
+this space's ``surplus_scale_table_dict`` and ``ann_freq_table_dict``, the payment
+frequencies the table allows with their instalments a year.
 
 Every file but ``model_point_table.csv`` carries a final ``provenance`` column, one tag
 per row, per the library's second ruling. A model point is a *configuration* rather than
@@ -129,13 +129,14 @@ def surplus_scale_table():
 
 
 def ann_freq_table():
-    """The payment frequencies an annuity may have, in instalments a year.
+    """The payment frequencies an annuity may have, with their instalments a year.
 
-    Read from *ann_freq_table.csv*, one row per frequency, keyed by ``ann_freq``:
-    12, 4, 2 and 1, monthly, quarterly, half-yearly and annual.
+    Read from *ann_freq_table.csv*, one row per frequency, keyed by ``annuity_freq``:
+    ``monthly``, ``quarterly``, ``half_yearly`` and ``annual``, the words of a premium
+    frequency, with ``instalments`` 12, 4, 2 and 1.
     """
     return pd.read_csv(                                              # noqa: F821
-        input_dir() / ann_freq_file, index_col="ann_freq")           # noqa: F821
+        input_dir() / ann_freq_file, index_col="annuity_freq")       # noqa: F821
 
 
 def surplus_scale_table_dict():
@@ -147,13 +148,14 @@ def surplus_scale_table_dict():
     return surplus_scale_table().to_dict()
 
 
-def ann_freq_table_keys():
-    """The keys of ``ann_freq_table()`` as a ``frozenset`` of ``int``: 12, 4, 2 and 1.
+def ann_freq_table_dict():
+    """The annuity frequencies as a dict by column: ``{column: {annuity_freq: value}}``.
 
-    Built once per model; ``Projection.ann_freq`` checks the model point's frequency
-    against it.
+    Built once per model from ``ann_freq_table()``; ``Projection.annuity_freq`` checks the
+    model point's frequency against its keys and ``Projection.ann_freq`` reads
+    ``instalments``.
     """
-    return frozenset(int(m) for m in ann_freq_table().index)
+    return ann_freq_table().to_dict()
 
 
 # ---------------------------------------------------------------------------

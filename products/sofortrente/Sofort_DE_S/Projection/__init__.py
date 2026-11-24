@@ -372,19 +372,28 @@ def annuity_death_form():
     return v
 
 
+def annuity_freq():
+    """The annuity payment frequency, a key of *ann_freq_table.csv*.
+
+    ``monthly``, ``quarterly``, ``half_yearly`` or ``annual``, from the model point's
+    ``annuity_freq`` column.  Raises ``ValueError`` for a frequency the table has no row
+    for.
+    """
+    v = model_point()["annuity_freq"]
+    if v not in data.ann_freq_table_dict()["instalments"]:           # noqa: F821
+        raise ValueError("invalid annuity_freq")
+    return v
+
+
 def ann_freq():
-    """m: instalments per year, one of 12, 4, 2 or 1, the keys of *ann_freq_table.csv*.
+    """m: instalments per year, 12, 4, 2 or 1, from *ann_freq_table.csv* at ``annuity_freq()``.
 
     Monthly is the market standard and the product's whole commercial proposition — an
     income replacing a salary.  The other frequencies exist as options; no carrier's menu,
     and no loading or discount for choosing one, was established, so this model prices
-    them on the same basis and lets the timing of the instalments do the work.  Raises
-    ``ValueError`` for a frequency ``data.ann_freq_table_keys()`` does not hold.
+    them on the same basis and lets the timing of the instalments do the work.
     """
-    v = int(model_point()["ann_freq"])
-    if v not in data.ann_freq_table_keys():                          # noqa: F821
-        raise ValueError("invalid ann_freq")
-    return v
+    return int(data.ann_freq_table_dict()["instalments"][annuity_freq()])   # noqa: F821
 
 
 def payment_timing():

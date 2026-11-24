@@ -1,7 +1,7 @@
 """The measuring tool ``tools/measure_marginal.py``.
 
 Pure tests cover the arithmetic, the forecast, the replicated table and the comparison of
-replicas and the baseline. One session fixture starts the tool's runs together in separate processes; the
+replicas. One session fixture starts the tool's runs together in separate processes; the
 tests assert no timings, since those depend on the machine.
 """
 from __future__ import annotations
@@ -31,7 +31,6 @@ mm = load_tool("measure_marginal", TOOL)
 
 def guarded() -> dict[str, str]:
     hashes = {f"products/{k}": v for k, v in folder_hashes(ROOT / "products").items()}
-    hashes.update({f"baseline/{k}": v for k, v in folder_hashes(ROOT / "baseline").items()})
     hashes.update({f"core/{k}": v for k, v in folder_hashes(ROOT / "core").items()})
     hashes["tools/run_baseline.py"] = hashlib.sha256(
         (ROOT / "tools" / "run_baseline.py").read_bytes()).hexdigest()
@@ -224,25 +223,23 @@ def _result(points, failures=(), n=None, originals=2):
             "digests": {str(k): _digest(v) for k, v in points.items()}}
 
 
-BASE = b"point_id,t,v\n1,0,1.0\n1,1,2.0\n2,0,3.0\n"
 GOOD = {1: ["0,1.0", "1,2.0"], 2: ["0,3.0"], 3: ["0,1.0", "1,2.0"], 4: ["0,3.0"]}
 
 
-def test_comparison_accepts_equal_replicas_and_the_baseline():
-    assert mm.verify_run(_result(GOOD), size=4, n=2, baseline=BASE) == []
-    assert mm.verify_run(_result({1: GOOD[1], 2: GOOD[2]}), size=2, n=2, baseline=BASE) == []
+def test_comparison_accepts_equal_replicas():
+    assert mm.verify_run(_result(GOOD), size=4, n=2) == []
+    assert mm.verify_run(_result({1: GOOD[1], 2: GOOD[2]}), size=2, n=2) == []
 
 
 def test_comparison_names_a_differing_replica_by_its_digest():
     points = {**GOOD, 3: ["0,1.0", "1,2.0000000000000004"]}
-    assert mm.verify_run(_result(points), 4, 2, BASE) == [
+    assert mm.verify_run(_result(points), 4, 2) == [
         "point 3: result_cf differs from its original, point 1"]
 
 
-def test_comparison_finds_baseline_mismatch_missing_points_and_failures():
-    assert "do not reproduce the baseline" in mm.verify_run(_result(GOOD), 4, 2, BASE + b"x")[0]
+def test_comparison_finds_missing_points_and_failures():
     missing = {k: v for k, v in GOOD.items() if k != 4}
-    problems = mm.verify_run(_result(missing, failures=["point 4: check_x is false"], n=4), 4, 2, BASE)
+    problems = mm.verify_run(_result(missing, failures=["point 4: check_x is false"], n=4), 4, 2)
     assert "run_product failure: point 4: check_x is false" in problems
     assert "points missing from result_cf: 4" in problems
 
@@ -480,19 +477,16 @@ def test_usage_errors_exit_2(runs, name, needle):
     assert stdout == ""
 
 
-def test_runs_leave_products_baseline_and_runner_untouched(runs):
+def test_runs_leave_products_core_and_runner_untouched(runs):
     assert runs["after"] == runs["before"]
 
 
 # --------------------------------------------------------------------------- matrix rows in process
 
-def _baseline_points() -> tuple[str, dict[str, list[str]]]:
-    lines = (ROOT / "baseline" / PRODUCT / "result_cf.csv").read_bytes().decode("ascii").splitlines()
-    points: dict[str, list[str]] = {}
-    for line in lines[1:]:
-        pid, _, rest = line.partition(",")
-        points.setdefault(pid, []).append(rest)
-    return lines[0], points
+def _fake_points() -> tuple[str, dict[str, list[str]]]:
+    """A header and the lines of ``N_POINTS`` points, each its own, for a faked child run."""
+    return "point_id,t,v", {str(pid): [f"0,{pid}.0", f"1,{pid}.5"]
+                            for pid in range(1, N_POINTS + 1)}
 
 
 def _measure(argv):
@@ -504,7 +498,7 @@ def _measure(argv):
 
 
 def test_a_failing_point_in_the_child_fails_the_product(monkeypatch, capsys):
-    header, points = _baseline_points()
+    header, points = _fake_points()
     del points["3"]
     monkeypatch.setattr(mm, "run_child", lambda folder, n, cleanup, engine, workers: {
         "n": N_POINTS, "failures": ["point 3: check_x is false"], "header": header,
@@ -531,7 +525,7 @@ def test_a_crashing_child_fails_the_product(monkeypatch, capsys, returncode, std
 
 
 def test_a_non_positive_slope_is_unreliable_and_exits_1(monkeypatch, capsys):
-    header, points = _baseline_points()
+    header, points = _fake_points()
 
     def fake(folder, n, cleanup, engine, workers):
         size = mm.count_points((folder / mm.TABLE).read_bytes().decode("ascii"))
@@ -720,7 +714,7 @@ def test_transform_cache_mutant_warms_once_and_misses_one_piece_per_run(tmp_path
 
 def test_transform_cache_mutant_without_warm_entries_measures_with_an_empty_cache(
         tmp_path, monkeypatch, capsys):
-    header, points = _baseline_points()
+    header, points = _fake_points()
     calls = []
 
     def fake_run_child(folder, originals, cleanup, engine="export", workers=1, cache=None):

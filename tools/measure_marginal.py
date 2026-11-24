@@ -77,11 +77,12 @@ Verification
 ------------
 Every run is checked by the parent, and a failed check is an error (exit 1, no slope):
 no point failed and every id is present; every replicated point's ``result_cf`` equals
-that of its original exactly; the first ``n`` points reproduce
-``baseline/<product>/result_cf.csv`` byte for byte. The child asks the runner for the CSV
-lines of the ids ``1 … n`` only, and for a digest of every point's hash bytes without the
-``point_id`` line (``point_digest`` in the runner); replicas are compared with their
-originals by digest. So the child's memory does not grow with collected lines.
+that of its original exactly. The run is compared with no stored result: the repository
+holds none (``docs/vorbau.md``). The child asks the runner for the CSV lines of the ids
+``1 … n`` only, as it did while they were compared with a stored file, and for a digest of
+every point's hash bytes without the ``point_id`` line (``point_digest`` in the runner);
+replicas are compared with their originals by digest. So the child's memory does not grow
+with collected lines.
 
 Forecast
 --------
@@ -130,7 +131,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PRODUCTS_DIR = ROOT / "products"
-BASELINE_DIR = ROOT / "baseline"
 THIS = Path(__file__).resolve()
 TABLE = "model_point_table.csv"
 NIGHT_HOURS = 10.0
@@ -207,10 +207,9 @@ def original_of(point_id: int, n: int) -> int:
     return (point_id - 1) % n + 1
 
 
-def verify_run(result: dict, size: int, n: int, baseline: bytes) -> list[str]:
+def verify_run(result: dict, size: int, n: int) -> list[str]:
     """The failed checks of one child run, empty if it verifies (see module docstring)."""
     problems = [f"run_product failure: {f}" for f in result["failures"]]
-    points = {int(k): v for k, v in result["points"].items()}
     digests = {int(k): v for k, v in result["digests"].items()}
     if result["n"] != size:
         problems.append(f"{result['n']} points run, expected {size}")
@@ -224,16 +223,7 @@ def verify_run(result: dict, size: int, n: int, baseline: bytes) -> list[str]:
         orig = original_of(pid, n)
         if pid in digests and orig in digests and digests[pid] != digests[orig]:
             problems.append(f"point {pid}: result_cf differs from its original, point {orig}")
-    if all(pid in points for pid in range(1, n + 1)):
-        csv = baseline_text(result["header"], points, n)
-        if csv.encode("ascii") != baseline:
-            problems.append(f"points 1-{n} do not reproduce the baseline result_cf.csv byte for byte")
     return problems
-
-
-def baseline_text(header: str, points: dict[int, list[str]], n: int) -> str:
-    lines = [header] + [f"{pid},{rest}" for pid in range(1, n + 1) for rest in points[pid]]
-    return "\n".join(lines) + "\n"
 
 
 def derive(n: int, factor: int, import_s: float, t_n: float, t_kn: float,
@@ -478,7 +468,6 @@ def measure(product: str, args, ram_mb: float, workers: int = 1) -> dict:
         return record
 
     source = PRODUCTS_DIR / product
-    baseline = (BASELINE_DIR / product / "result_cf.csv").read_bytes()
     table = (source / TABLE).read_bytes().decode("ascii")
     n = count_points(table)
     size_kn = factor * n
@@ -508,7 +497,7 @@ def measure(product: str, args, ram_mb: float, workers: int = 1) -> dict:
                 result = run_child(folder_n, n, cleanup, engine, workers, warm)
             except VerificationError as exc:
                 return fail(f"warming the transform cache: {exc}")
-            problems = verify_run(result, n, n, baseline)
+            problems = verify_run(result, n, n)
             if problems:
                 return fail(f"warming the transform cache: {problems[0]}")
             if not cache_entries(warm):
@@ -526,7 +515,7 @@ def measure(product: str, args, ram_mb: float, workers: int = 1) -> dict:
                               else run_child(folder, n, cleanup, engine, workers, cache))
                 except VerificationError as exc:
                     return fail(f"size {size} ({label}), run {repeat}: {exc}")
-                problems = verify_run(result, size, n, baseline)
+                problems = verify_run(result, size, n)
                 if problems:
                     for problem in problems:
                         fail(f"size {size} ({label}), run {repeat}: {problem}")

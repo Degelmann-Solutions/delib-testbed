@@ -18,7 +18,6 @@ from helpers import (ROOT, RUNNER, edit_point, folder_hashes, load_runner, parse
 PRODUCT = "risikolebensversicherung"
 FOLDER = ROOT / "products" / PRODUCT
 N_POINTS = 14
-BASELINE = ROOT / "baseline" / PRODUCT / "result_cf.csv"
 
 
 def guarded() -> dict[str, str]:
@@ -36,7 +35,8 @@ def runs(tmp_path_factory):
     ``false_check`` is a scratch copy whose point 1 is in force for its whole term, so its
     policy roll-forward check is false; it also asks for ``--write``. ``raises`` is a
     scratch copy in which points 2 and 13 name a benefit schedule that does not exist.
-    ``path_write`` is a scratch copy named like the product, with ``--write`` and no ``--out``.
+    ``path_write`` is a scratch copy named like the product, with ``--write`` and no ``--out``,
+    ``name_write`` the product by name with the same.
     ``write_nc`` and ``raises_nc`` repeat ``write_a`` and ``raises`` with ``--no-cleanup``.
     ``write_mx`` and ``raises_mx`` repeat them with ``--engine modelx``, ``write_mx_nc`` also
     with ``--no-cleanup``; ``bad_engine`` names an engine that does not exist. ``write_w4``
@@ -70,9 +70,9 @@ def runs(tmp_path_factory):
         "workers_nc": [PRODUCT, "--workers", "2", "--no-cleanup"],
         "unknown": ["nosuch"],
         "path_write": [str(named), "--write"],
+        "name_write": [PRODUCT, "--write"],
     }
     before = guarded()
-    baseline_before = BASELINE.read_bytes()
     processes = {
         name: subprocess.Popen([sys.executable, str(RUNNER), *args], cwd=ROOT,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -84,7 +84,6 @@ def runs(tmp_path_factory):
     results["before"] = before
     results["after"] = guarded()
     results["out"] = out
-    results["baseline_unchanged"] = BASELINE.read_bytes() == baseline_before
     return results
 
 
@@ -179,13 +178,15 @@ def test_runs_leave_the_product_folder_untouched(runs):
     assert runs["after"] == runs["before"]
 
 
-def test_write_from_a_path_without_out_is_a_usage_error(runs):
-    code, output, stderr = runs["path_write"]
+@pytest.mark.parametrize("name", ["path_write", "name_write"])
+def test_write_without_out_is_a_usage_error_and_writes_nothing(runs, name):
+    code, output, stderr = runs[name]
     assert code == 2
     assert stderr.startswith("usage: run_baseline.py")
-    assert "--out" in stderr
+    assert "--write needs --out" in stderr
     assert output == {}
-    assert runs["baseline_unchanged"]
+    assert not (ROOT / "baseline").exists()
+    assert not list(ROOT.glob("result_cf.csv")) and not list(FOLDER.glob("result_cf.csv"))
 
 
 def test_no_cleanup_gives_the_same_hash_and_bytes(runs):

@@ -1,7 +1,7 @@
 """Run every shipped model point of one product and print one hash over the results.
 
     uv run python tools/run_baseline.py basisrente
-    uv run python tools/run_baseline.py basisrente --write            # baseline/basisrente/
+    uv run python tools/run_baseline.py basisrente --write --out DIR  # DIR/result_cf.csv
     uv run python tools/run_baseline.py path/to/scratch --write --out DIR
     uv run python tools/run_baseline.py basisrente --engine modelx     # phase-2b behaviour
     uv run python tools/run_baseline.py basisrente --engine modelx --no-cleanup  # phase 2a
@@ -117,10 +117,12 @@ each point these bytes enter, in this order:
 
 Nothing is rounded, so any change in any value, row, column or point changes the hash.
 
-Baseline file
--------------
-With ``--write`` the runner writes ``result_cf.csv`` to ``--out`` (default
-``baseline/<product>``; a path needs ``--out``), and only if every point ran and every check is true. The writer is
+Result file
+-----------
+With ``--write`` the runner writes ``result_cf.csv`` to the folder ``--out`` names, and only
+if every point ran and every check is true. ``--write`` without ``--out`` is a usage error:
+the runner writes nowhere it is not told to, and the repository holds no result files
+(``docs/vorbau.md``). The writer is
 explicit: the header ``point_id,t,<result_cf columns>``, then one line per point and ``t``,
 points ascending and rows in the frame's order, each value as ``repr(float(value))``, which
 round-trips exactly (``-0.0`` and ``nan`` are written as ``repr`` gives them), and ``\\n``
@@ -157,7 +159,6 @@ import modelx as mx  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PRODUCTS_DIR = ROOT / "products"
-BASELINE_DIR = ROOT / "baseline"
 CSV_NAME = "result_cf.csv"
 ENGINES = ("export", "modelx")
 
@@ -179,7 +180,7 @@ def frame_bytes(point_id: int, frame) -> bytes:
 
 
 def csv_lines(point_id: int, frame) -> list[str]:
-    """The data lines one ``result_cf`` frame contributes to the baseline file."""
+    """The data lines one ``result_cf`` frame contributes to the result file."""
     index = frame.index.to_numpy(dtype="<i8")
     values = frame.to_numpy(dtype="<f8")
     return [",".join([str(point_id), str(int(t))] + [repr(float(v)) for v in row])
@@ -675,7 +676,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Run every shipped model point of one product and hash the results.")
     parser.add_argument("product", help="a product name under products/, or a path to a product folder")
     parser.add_argument("--write", action="store_true", help=f"write {CSV_NAME} to --out")
-    parser.add_argument("--out", type=Path, help="output folder for --write (default baseline/<product>)")
+    parser.add_argument("--out", type=Path, help="output folder for --write")
     parser.add_argument("--no-cleanup", action="store_true",
                         help="keep every point's ItemSpace alive until the end (phase-2a behaviour)")
     parser.add_argument("--engine", choices=ENGINES, default="export",
@@ -697,8 +698,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--workers > 1 needs per-contract cleanup, not --no-cleanup")
     if args.transform_cache is not None and args.workers < 2:
         parser.error("--transform-cache needs --workers > 1")
-    if args.write and args.out is None and is_path(args.product):
-        parser.error("--write with a path needs --out; only a product name writes to baseline/")
+    if args.write and args.out is None:
+        parser.error("--write needs --out, the folder to write to")
     try:
         folder = resolve_product(args.product)
         model_dir(folder)
@@ -728,9 +729,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print("checks: all true")
     if args.write:
-        out = args.out if args.out is not None else BASELINE_DIR / folder.name
-        out.mkdir(parents=True, exist_ok=True)
-        target = out / CSV_NAME
+        args.out.mkdir(parents=True, exist_ok=True)
+        target = args.out / CSV_NAME
         target.write_bytes(("\n".join(lines) + "\n").encode("ascii"))
         print(f"written: {target}")
     return 0

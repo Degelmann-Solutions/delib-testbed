@@ -461,7 +461,7 @@ example reproduces while the machinery stays visible and testable.
 | *Ratenzuschlag* — raises `premiums` by `E(k)(φ − 1)` and nothing else | `prem_freq` | `annual`, `φ = 1.0000` | points 3, 4, 6, 7, 10, 13 |
 | *Berufseinsteiger-Bonus* — the once-in-a-lifetime addition to the *Grundzulage* [R9] | the `bonus` column of `zulage_schedule.csv`, and `zulage_init_pp` | `0` | point 6, 200,00 € inside a 375,00 € opening credit |
 | The low declared-rate stress — the only lever deciding whether the guarantee costs anything | `scenario_id` | `base`, 2,30 % | point 11, `low` at 0,50 % |
-| *Teilkapitalauszahlung* election, and the *Rentengarantiezeit* that pays on `pols_conv()` rather than `pols_if(t)` — both **on** by default | `teilkapital_share`, `rentengarantie_years` | `0.30`, `10` | point 12, at 0.00 and 0 |
+| *Teilkapitalauszahlung* election, and the *Rentengarantiezeit* that pays on `pols_conv()` rather than `pols_if(t)` — both **on** by default | `teilkapital_share`, `guarantee_period_m` | `0.30`, `120` (ten years, `rentengarantie_years()`) | point 12, at 0.00 and 0 |
 
 Two parameters are worth naming because a user will want to move them: the core item `zulage_lag = 1` of `param_core.csv`,
 which is the statutory timing rather than a convention — §§ 88 to 90 EStG put the credit in the

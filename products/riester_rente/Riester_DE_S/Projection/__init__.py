@@ -502,8 +502,12 @@ def rentengarantie_years():
 
     It changes **who is paid** — payments continue to beneficiaries — and never **how
     much**.  :func:`annuity_pp` does not read it.
+
+    ``guarantee_period_m() // 12``, the whole years of the core's
+    :func:`guarantee_period_m`, the model point's period in months: a period that is no
+    whole number of years is rounded down, a period below twelve months to none.
     """
-    return int(model_point()["rentengarantie_years"])
+    return guarantee_period_m() // 12
 
 
 # === the time axis and the two phases

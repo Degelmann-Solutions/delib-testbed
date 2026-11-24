@@ -202,7 +202,7 @@ value; the thirteen points are described under *Worked example*.
 | `guar_pp_init` | EUR | *Beitragsgarantie* accumulator at the valuation date | all |
 | `teilkapital_share` | float | Elected *Teilkapitalauszahlung*, 0 to the statutory 0.30 [R1] | 12 (0.00) |
 | `rf_guar_pp` | float | Guaranteed *Rentenfaktor*, € of monthly annuity per 10 000 € of capital, struck at inception | all |
-| `rentengarantie_years` | int | *Rentengarantiezeit*; payments continue to beneficiaries for this many years from *Rentenbeginn* | 12 (0) |
+| `guarantee_period_m` | int | *Rentengarantiezeit* in **months** from *Rentenbeginn*, over which payments continue to beneficiaries; 0 = none. The model counts it in whole years, `rentengarantie_years = guarantee_period_m // 12`; a period that is no whole number of years is rounded down | all at 120 but 12 (0) |
 | `scenario_id` | str | Key into `surplus_scenario.csv`; names the `decl_rate` path | 11 (`low`) |
 
 Three of these are the ones a reader from another market is most likely to mis-set. `zulage_init_pp`
@@ -229,7 +229,7 @@ contract carries, an at-issue point beside the in-force ones, and four boundary 
 | **9** | **Rider carve-out at the cap** — `rider_prem_pp = 400,00 €` on a 1 200,00 € contribution | The **20 % cap** on the biometric carve-out binding (boundary) |
 | **10** | ***Beitragsfreistellung*** — `pup_m = 49`, so `bfs_year = 3`, monthly | The book's dominant exit as a state change: guarantee frozen, Zulagen stopped, account rolling, acquisition charge still biting |
 | **11** | **Low declared rate on a short deferral** — F, issue age 57 in 2024, in force at duration 3, attained 60, *Rentenbeginn* 67, income 60 000 € so the 2 100 € ceiling binds, `scenario_id = low` (0,50 %) | A **positive *Garantielücke*** at *Rentenbeginn* — the product's signature output. The deferral is seven years rather than seventeen because on the anchor's own term 0,50 % still does not open a gap; that result is reported under *Worked example* as the sensitivity it is |
-| **12** | **No lump sum, no guarantee period** — `teilkapital_share = 0`, `rentengarantie_years = 0` | The pure lifelong annuity, and the invariance of `annuity_pp` to the guarantee period |
+| **12** | **No lump sum, no guarantee period** — `teilkapital_share = 0`, `guarantee_period_m = 0` | The pure lifelong annuity, and the invariance of `annuity_pp` to the guarantee period |
 | **13** | **Late entrant at the statutory floor** — issue age 60 in 2026, *Rentenbeginn* **62**, monthly | The earliest certifiable payout age for a post-2012 contract (boundary); the shortest accumulation and the least guarantee headroom |
 
 **Model point 1 is the worked example's anchor cell** and is `Projection[1]`. The opening state of the in-force points (`pols_if_init`, `av_pp_init`, `av_sur_pp_init`, `guar_pp_init`) was rolled forward on the mortality files the model read before its switch to the table factory and is kept as contract data.
@@ -920,7 +920,7 @@ the entitlement is 475,00 € in contribution years 2027 and 2028 and 175,00 €
 which is **above** the account, so the anchor opens with a positive `garantieluecke_pp(0)` of
 358,94 €;
 `teilkapital_share = 0.30`, the statutory maximum lump sum; `rf_guar_pp = 29.00`;
-`rentengarantie_years = 10`; and `scenario_id = base`. Hence `t_conv() = 67 − 50 = 17`, so
+`guarantee_period_m = 120`, ten years; and `scenario_id = base`. Hence `t_conv() = 67 − 50 = 17`, so
 accumulation runs `t = 0 … 16` (attained ages 50 to 66, calendar 2027 to 2043), conversion falls at
 `t = 17` (age 67, calendar 2044), the payout phase runs `t = 17 … 70`, and
 `proj_len() = 121 − 50 = 71` periods; the birth year is `2024 − 47 = 1977`. The opening balances are **[std]** seeds produced by the
@@ -1204,7 +1204,7 @@ binds from `k = 0` and `E(k) = 2 100 − Z*(k)`; `zulage_id = k1_2010` and
 `zulage_init_pp = 475,00` as on the anchor; `beitragssumme = 17 500,00`; `prem_freq = annual`;
 opening balances `av_pp_init = 4 900,00`, `av_sur_pp_init = 200,00`, `guar_pp_init = 5 825,00`,
 so the cell opens 725,00 € under water; `teilkapital_share = 0.30`,
-`rf_guar_pp = 29,00`, `rentengarantie_years = 10`; `proj_len_y() = 61` years and
+`rf_guar_pp = 29,00`, `guarantee_period_m = 120`; `proj_len_y() = 61` years and
 `proj_len() = 732` months.
 
 | k | pols_if | premiums | zulagen | int_credited | claims_death | claims_lapse | claims_transfer | claims_commutation | expenses | commissions | net_cf |

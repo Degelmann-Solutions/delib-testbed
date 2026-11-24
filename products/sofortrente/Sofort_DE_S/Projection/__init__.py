@@ -285,13 +285,13 @@ def birth_year(life=1):
     cohorts, which is this product's classic mortality error.
 
     Override reason: a joint-life contract has two lives, one birth year per life from the
-    model point; ``life=2`` reads the survivor's ``surv_birth_year``,
+    model point; ``life=2`` reads the survivor's ``birth_year2``,
     products/sofortrente/technical-notes.md:100
     """
     if life == 1:
         return int(model_point()["birth_year"])
     if life == 2:
-        return int(model_point()["surv_birth_year"])
+        return int(model_point()["birth_year2"])
     raise ValueError("invalid life")
 
 

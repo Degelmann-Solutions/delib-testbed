@@ -107,7 +107,7 @@ repeated in prose.
 | `birth_year2` | int | Second life's *Geburtsjahr* | 4, 5 |
 | `sex2` | enum {M, F} | Second life's sex, decrement only | 4, 5 |
 | `annuity_freq` | enum {monthly, quarterly, half_yearly, annual}, a key of `ann_freq_table.csv` | Payment frequency of the annuity; its instalments per year, `m` = `ann_freq()`, 12, 4, 2 or 1, are the table's `instalments` | 7 (quarterly), 8 (annual), 11 (half_yearly) |
-| `payment_timing` | enum {advance, arrears} | *vorschüssig* / *nachschüssig* **[std]** | 9 |
+| `annuity_timing` | enum {advance, arrears} | *vorschüssig* / *nachschüssig* **[std]** | 9 |
 | `rechnungszins` | float | The tariff *Rechnungszins* `i`, at or below the vintage cap | 10, 13 |
 | `surplus_form` | enum {none, konstant, teildynamisch, volldynamisch} | *Überschussverwendung* | 5, 8, 11, 13 (konstant); 6, 12 (voll); 14 (none) |
 | `annuity_pp_init` | EUR | Guaranteed instalment carried on an in-force point; **0 = derive by equivalence** | 10 |
@@ -829,7 +829,7 @@ with every attribute stated: `policy_id = SOF-000001`; `prem_form = single`; `pr
 `defer_mths() = 0` and `first_pay_mth() = 0`; `guarantee_period_m = 120`, ten years, so `guar_end_mth() = 120` and the
 first 120 monthly instalments are certain; `annuity_death_form = none`; `survivor_share = 0.00`, with `issue_age2`,
 `birth_year2` and `sex2` unused and carried as zeros; `annuity_freq = monthly`, `ann_freq() = 12`, and
-`payment_timing = advance`, so an instalment falls at the start of every month from `t = 0`;
+`annuity_timing = advance`, so an instalment falls at the start of every month from `t = 0`;
 `rechnungszins = 0.0100`, the *Höchstrechnungszins* in force for 2027 business, 1,00 % since 2025 [REG-R15];
 `surplus_form = teildynamisch`; `annuity_pp_init = 0.00`, so the guaranteed annuity is **derived by
 equivalence**; `duration_m_init = 0`, so the frame opens at `t = 0`, the valuation date 1 January 2027; and
@@ -1048,7 +1048,7 @@ model that added the certain floor instead of taking a `max` — pitfall 3 — w
 
 ### The variant the notes promised: the same cell *nachschüssig*
 
-Model point 9 is model point 1 with `payment_timing = arrears` and nothing else changed. The
+Model point 9 is model point 1 with `annuity_timing = arrears` and nothing else changed. The
 first instalment moves from `t = 0` to `t = 1`, the guarantee window from `0 … 119` to
 `1 … 120`, and the tariff factor falls from 299.8501045469 to **298.8963990879**, by 0.9537054591 — and that
 difference is itself checkable in one line. Arrears does not pay the instalment at `t = 0`, worth
@@ -1181,7 +1181,7 @@ guess which side moved.
    which the first instalment on the immediate form falls "ein Jahr, ein halbes Jahr, ein viertel
    Jahr oder einen Monat nach dem vereinbarten Versicherungsbeginn" according to frequency [S6]. The
    GDV template pays "an den vereinbarten Fälligkeitstagen" and does not settle it [S1]. **The model
-   keeps `payment_timing = advance` on the anchor and every other shipped point.** Changing the
+   keeps `annuity_timing = advance` on the anchor and every other shipped point.** Changing the
    default would move the worked example, the printed identities and the golden tests together, which
    is a decision to take deliberately rather than as a side effect of a provenance pass. What changes
    here is the label: *vorschüssig* is no longer an **unestablished** convention filling a gap, it is

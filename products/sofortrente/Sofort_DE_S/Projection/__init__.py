@@ -396,7 +396,7 @@ def ann_freq():
     return int(data.ann_freq_table_dict()["instalments"][annuity_freq()])   # noqa: F821
 
 
-def payment_timing():
+def annuity_timing():
     """*vorschüssig* (``advance``) or *nachschüssig* (``arrears``) — a **[std]** convention.
 
     Every arithmetic in the research file uses an annuity-due, and advance payment is the
@@ -405,9 +405,9 @@ def payment_timing():
     assumption changes anyone would argue about, so model point 9 is the anchor cell in
     arrears and exists to make the difference measurable rather than assumed.
     """
-    v = str(model_point()["payment_timing"])
+    v = str(model_point()["annuity_timing"])
     if v not in ("advance", "arrears"):
-        raise ValueError("invalid payment_timing")
+        raise ValueError("invalid annuity_timing")
     return v
 
 
@@ -695,7 +695,7 @@ def first_pay_mth():
     require the payee to be alive then.  The two conventions therefore differ only in
     *which months carry an instalment*.
     """
-    if payment_timing() == "advance":
+    if annuity_timing() == "advance":
         return defer_mths()
     return defer_mths() + pay_period_mths()
 

@@ -23,7 +23,7 @@ print("options: Aufschubzeit {} mth, Rentengarantiezeit {} y, refund {}, "
       "Hinterbliebenenrente {:.0%}".format(
           proj.defer_mths(), proj.guar_years(), proj.annuity_death_form(), proj.survivor_share()))
 print("payment: {} per year, {}, first instalment at t = {}, guarantee ends at t = {}".format(
-    proj.ann_freq(), proj.payment_timing(), proj.first_pay_mth(),
+    proj.ann_freq(), proj.annuity_timing(), proj.first_pay_mth(),
     proj.guar_end_mth()))
 print("tariff:  i = {:.4f} (cap {:.4f} for {}), alpha = {:.3f}, beta = {:.3f}, "
       "surplus = {}".format(

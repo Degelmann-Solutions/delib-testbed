@@ -911,7 +911,7 @@ say which is which.
 
 ## Riders and options
 
-**In scope and parameterized.** The **death-benefit shape** `db_form`, carried as a model-point
+**In scope and parameterized.** The **death-benefit shape** `death_benefit_form`, carried as a model-point
 parameter across all four market shapes, with the *Beitragsrückgewähr* form as the base [S2];
 ***Beitragsfreistellung***, as a stated month at which premiums cease and the fund-based charges
 continue [R3]; ***Zuzahlung*** and ***Teilentnahme***, as a stated month and amount;

@@ -125,9 +125,9 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `prem_term_m` | int | premium payment term in **months**; 0 for `single`. The model counts it in whole years, `prem_term_y = prem_term_m // 12`; a term that is no whole number of years is rounded down | 12 (24, 2 years against a 12-year deferment) |
 | `dyn_rate` | float | *Beitragsdynamik*, annual premium increase at each anniversary; 0 = off | 10 (3 %) |
 | `pup_m` | int | first policy month in which the contract is *beitragsfrei*, counted **from 1**; 0 = never. The model counts on the 0-based frame, `pup_month = pup_m − 1`; policy month 1, paid-up from inception, is computed as never | 7 (121, `t = 120`) |
-| `db_form` | enum {`fund`, `prem_return`, `pct_fund`, `sum_assured`} | *Todesfallleistung* shape | 2, 13 (`fund`); 4, 12 (`pct_fund`); 7 (`sum_assured`); rest `prem_return` |
-| `db_pct` | float | multiple of the fund used by `pct_fund` | 4, 12 (1.10) |
-| `sum_assured` | EUR | *garantierte Mindesttodesfallleistung* used by `sum_assured` | 7 (40,000) |
+| `death_benefit_form` | enum {`account`, `premium_refund`, `pct_account`, `sum`} | *Todesfallleistung* shape: the *Fondsguthaben* itself, the *Beitragsrückgewähr*, a multiple of the *Fondsguthaben*, a fixed sum | 2, 13 (`account`); 4, 12 (`pct_account`); 7 (`sum`); rest `premium_refund` |
+| `db_pct` | float | multiple of the fund used by `pct_account` | 4, 12 (1.10) |
+| `sum_assured` | EUR | *garantierte Mindesttodesfallleistung* used by the form `sum` | 7 (40,000) |
 | `cost_group` | str | key into `charge_table.csv` | 5 (`std_high`), 11 (`std_netto`), 13 (`std_low`) |
 | `scenario_id` | str | key into `fund_scenario_table.csv` | 7 (`zero`), 11 (`etf`), 12 (`stress`) |
 | `rentenfaktor_id` | str | key into `rentenfaktor_table.csv` | 13 (`rich_current`) |
@@ -174,7 +174,7 @@ twelve-year deferment on the stress path, which is the acquisition-spread bounda
 | `av_at(t, timing)` | `av_pp_at(t, timing) × pols_if(t)` — the in-force fund at that point | derived |
 | `prem_cum_end_pp(t)` | cumulative **gross** premiums paid to and including month `t`, seeded at `prem_cum_pp_init` | monthly |
 | `cum_charge_acq_pp(t)` | cumulative acquisition charge withheld — the ledger `check_acq_charge()` closes | monthly |
-| `db_floor_pp(t)` | guaranteed minimum death benefit under `db_form` | monthly |
+| `db_floor_pp(t)` | guaranteed minimum death benefit under `death_benefit_form` | monthly |
 | `nar_pp(t)` | *riskiertes Kapital*, `max(db_floor_pp(t) − av_pp_at(t, "AFT_WD"), 0)` | monthly |
 | `pols_if(t)` | policies in force at the **start** of month `t`; `pols_if(t_start()) = pols_if_init()` | monthly decrements |
 | `pols_if_at(t, timing)` | `"BEF_DECR"`, `"AFT_DEATH"`, `"AFT_DECR"`; `"AFT_DECR"` is the end-of-month count | within month |
@@ -496,14 +496,14 @@ the thirteen shipped model points triggers one**, and a model point that did wou
 have its cover terminated; the safeguard exists so that a user's own model point cannot produce a
 negative fund silently.
 
-The death-benefit floor is the model point's `db_form`:
+The death-benefit floor is the model point's `death_benefit_form`:
 
-    fund          D(t) = 0                                     → K(t) ≡ 0, no Risikobeitrag
-    prem_return   D(t) = C(t)                                   Beitragsrückgewähr        [S2]
-    pct_fund      D(t) = db_pct × F_AFT_WD(t)
-    sum_assured   D(t) = sum_assured
+    account         D(t) = 0                                   → K(t) ≡ 0, no Risikobeitrag
+    premium_refund  D(t) = C(t)                                 Beitragsrückgewähr        [S2]
+    pct_account     D(t) = db_pct × F_AFT_WD(t)
+    sum             D(t) = sum_assured
 
-`prem_return` is the composite. The net amount at risk is then `max(C(t) − F_AFT_WD(t), 0)`,
+`premium_refund` is the composite. The net amount at risk is then `max(C(t) − F_AFT_WD(t), 0)`,
 positive early and after a market fall and vanishing once the fund overtakes the premiums paid,
 which is why **`prem_cum_end_pp` is a state variable of this product** and why the charge has to be
 recomputed every month. It is the premiums **paid**, gross — not the premiums invested.
@@ -740,7 +740,7 @@ one becomes a test.
    the floor the contract pays the insurer a negative charge in every month the fund is above the
    floor, and the death strain turns negative — the model silently books the fund's growth as
    insurance profit. Assert `nar_pp(t) ≥ 0` at every `t`, and that on model points 2 and 13
-   (`db_form = fund`) `charge_risk(t) = 0.00` at every `t`.
+   (`death_benefit_form = account`) `charge_risk(t) = 0.00` at every `t`.
 7. **Running the acquisition instalment past its window, or spreading it over sixty months when
    the premium term is shorter.** Assert that the **instalment** is zero for `t ≥ 60` on every
    model point, and that on model point 12 the instalment count is **24**, not 60. Two
@@ -847,7 +847,7 @@ unisex [REG-R34], so the *Risikobeitrag* does not read it);
 `ret_age = 67`, so `proj_len() = 12 × (67 − 37) = 360` months and the frame is
 `t = 0 … 359`;
 `prem_form = regular`; `prem_charged_inst_level_pp = 200.00 EUR`; `prem_freq = monthly`; `prem_term_m = 360`, 30 years;
-`dyn_rate = 0.00`; `pup_m = 0`; `db_form = prem_return`, so `db_pct` and `sum_assured` are
+`dyn_rate = 0.00`; `pup_m = 0`; `death_benefit_form = premium_refund`, so `db_pct` and `sum_assured` are
 unused; `cost_group = std_gross`; `scenario_id = base`; `rentenfaktor_id = std_2026`;
 `unit_price_init = 100.00 EUR`; `units_init = 0.0`; `prem_cum_pp_init = 0.00 EUR`;
 `topup_month = 0`, `topup_amount = 0.00`; `wd_month = 0`, `wd_amount = 0.00`;
@@ -1064,7 +1064,7 @@ understate the pension by 2.2 %.
 
 Model point 2 is the *Einmalbeitrag* the notes promise beside the recurring form: 50,000.00
 EUR at age 50, *Rentenbeginn* at 67 so `proj_len() = 204` months and the frame is
-`t = 0 … 203`, a `fund` death benefit — the
+`t = 0 … 203`, an `account` death benefit — the
 *Fondsguthaben* itself, so there is no net amount at risk and `charge_risk` is **0.00 at
 every month** — and the same `std_gross` scale and `base` fund otherwise. There is no
 *Beitragssumme* to zillmer against and no five-year spreading to obey, so the acquisition

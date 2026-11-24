@@ -247,10 +247,10 @@ on the anchor cell ``prem_cum_end_pp(59) = 12 000,00 €`` against ``sum of prem
 the same months of 9 720,00 €, so reading the floor off the premiums *invested* would
 understate the death benefit by 19 %.
 
-The floor is chosen by ``db_form``: ``fund`` gives no floor and therefore no
-*Risikobeitrag* at all (model points 2 and 13); ``prem_return`` is the composite;
-``pct_fund`` is a multiple of the fund, so the net amount at risk grows with it; and
-``sum_assured`` is a fixed *garantierte Mindesttodesfallleistung*, which on a decaying
+The floor is chosen by ``death_benefit_form``: ``account`` gives no floor and therefore no
+*Risikobeitrag* at all (model points 2 and 13); ``premium_refund`` is the composite;
+``pct_account`` is a multiple of the fund, so the net amount at risk grows with it; and
+``sum`` is a fixed *garantierte Mindesttodesfallleistung*, which on a decaying
 paid-up fund makes the risk charge grow without limit — model point 7 exists to show
 that. The floor at zero in :func:`nar_pp` is not decoration: without it the contract
 would pay the insurer a negative charge in every month the fund is above the floor and
@@ -401,22 +401,24 @@ def pup_month():
     return m - 1 if m > 0 else 0
 
 
-def db_form():
-    """The *Todesfallleistung* shape: ``fund``, ``prem_return``, ``pct_fund`` or ``sum_assured``.
+def death_benefit_form():
+    """The *Todesfallleistung* shape: ``account``, ``premium_refund``, ``pct_account`` or ``sum``.
 
     The four shapes German insurers use, in ascending order of the risk they impose:
     the fund itself (no net amount at risk, no *Risikobeitrag* at all), *Beitragsrückgewähr*
     (the composite, and the only shape with any corroboration in this library's corpus), a
-    percentage of the fund, and a fixed *garantierte Mindesttodesfallleistung*.
+    percentage of the fund, and a fixed *garantierte Mindesttodesfallleistung*.  From the
+    model point's ``death_benefit_form`` column, in the common spelling of its values;
+    raises ``ValueError`` for a form this product does not compute.
     """
-    v = model_point()["db_form"]
-    if v not in ("fund", "prem_return", "pct_fund", "sum_assured"):
-        raise ValueError("invalid db_form")
+    v = model_point()["death_benefit_form"]
+    if v not in ("account", "premium_refund", "pct_account", "sum"):
+        raise ValueError("invalid death_benefit_form")
     return v
 
 
 def db_pct():
-    """The multiple of the *Fondsguthaben* used by the ``pct_fund`` death benefit.
+    """The multiple of the *Fondsguthaben* used by the ``pct_account`` death benefit.
 
     **[std]** at 1.10 on the two model points that carry it, chosen to give a positive net
     amount at risk that grows with the fund rather than vanishing as the
@@ -1078,7 +1080,7 @@ def charge_risk_pp(t):
     decrement, because the difference between the two is the *Risikoergebnis*.
 
     It is recomputed every month because both the death benefit and the *Fondsguthaben*
-    move.  On the ``fund`` death-benefit shape it is identically zero, there being no net
+    move.  On the ``account`` death-benefit shape it is identically zero, there being no net
     amount at risk to price.
     """
     return min(mort_rate_tariff_mth(t) * nar_pp(t), av_pp_at(t, "AFT_WD"))
@@ -1115,26 +1117,27 @@ def withdrawals_pp(t):
 def db_floor_pp(t):
     """The guaranteed minimum *Todesfallleistung* in month t, per policy.
 
-    The floor the fund is compared against, by ``db_form``:
+    The floor the fund is compared against, by ``death_benefit_form``:
 
-    ``fund``
+    ``account``
         0.00 — the benefit is the *Fondsguthaben* itself, so there is nothing to
         guarantee and no *Risikobeitrag*.
-    ``prem_return``
+    ``premium_refund``
         the *Beitragsrückgewähr*: ``prem_cum_end_pp(t)``, the gross premiums paid.  The
         composite, and the only shape with corroboration anywhere in this corpus.
-    ``pct_fund``
+    ``pct_account``
         ``db_pct()`` times the *Fondsguthaben*, so the floor and the net amount at risk
         both grow with the fund.
-    ``sum_assured``
-        a fixed *garantierte Mindesttodesfallleistung*, independent of the fund.
+    ``sum``
+        a fixed *garantierte Mindesttodesfallleistung*, ``sum_assured()``, independent of
+        the fund.
     """
-    form = db_form()
-    if form == "fund":
+    form = death_benefit_form()
+    if form == "account":
         return 0.0
-    elif form == "prem_return":
+    elif form == "premium_refund":
         return prem_cum_end_pp(t)
-    elif form == "pct_fund":
+    elif form == "pct_account":
         return db_pct() * av_pp_at(t, "AFT_WD")
     return sum_assured()
 

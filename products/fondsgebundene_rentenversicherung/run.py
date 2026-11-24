@@ -37,7 +37,7 @@ print("fund: scenario {}  gross {:.2%} p.a.  TER {:.2%} p.a.  "
       "net {:.6%} per month   death benefit: {}".format(
           proj.scenario_id(), proj.fund_return_gross_ann(proj.t_start()),
           proj.fund_ter_ann(proj.t_start()),
-          proj.fund_return_net_mth(proj.t_start()), proj.db_form()))
+          proj.fund_return_net_mth(proj.t_start()), proj.death_benefit_form()))
 print()
 
 df = proj.result_cf()

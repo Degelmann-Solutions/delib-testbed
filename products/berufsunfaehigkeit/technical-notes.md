@@ -104,7 +104,7 @@ German ones, and each now carries a document that was read.
 | `claim_status` | enum {`none`, `claim`} | State at `t = 0`: `none` an active life, `claim` a claim in payment | 7 (`claim`) |
 | `issue_age` | int | *Eintrittsalter*, age last birthday at inception | all; 25 – 50 across the table |
 | `sex` | enum {M, F} | Decrement and reporting only — **never prices** [REG-R34] | 1 / 2 (the unisex twin) |
-| `berufsgruppe` | str | Key into `occupation_table.csv`; BG1 … BG5 | 1 / 3 (BG1 vs BG4), 5, 8, 9, 11 |
+| `occupation_class` | str | Key into `occupation_table.csv`; BG1 … BG5 | 1 / 3 (BG1 vs BG4), 5, 8, 9, 11 |
 | `bu_rente_mth` | EUR/month | The agreed *BU-Rente* at inception | all; 1 000 – 2 500 |
 | `cover_end_age` | int | *Endalter* — the *Versicherungsdauer* ends at this attained age | 8 (60); 67 elsewhere |
 | `benefit_end_age` | int | *Leistungsendalter* — the *Leistungsdauer* ends here | 9 (63 against a cover end of 67) |
@@ -137,7 +137,7 @@ shown takes its base value (`leistungsdyn_rate` 0,02, `premium_form` `level`, `b
 |---|---|---|---|---|---|---|---|---|
 | **1** | none | 30 | F | BG1 | 1 500 | 67 / 67 | 0 | **the anchor cell**, monthly mode |
 | 2 | none | 30 | M | BG1 | 1 500 | 67 / 67 | 0 | the anchor's **unisex twin** — differs in `sex` and nothing else |
-| 3 | none | 30 | F | BG4 | 1 500 | 67 / 67 | 0 | the **occupational factor** — differs from the anchor in `berufsgruppe` alone |
+| 3 | none | 30 | F | BG4 | 1 500 | 67 / 67 | 0 | the **occupational factor** — differs from the anchor in `occupation_class` alone |
 | 4 | none | 25 | F | BG2 | 1 200 | 67 / 67 | 0 | the second **premium form**, `dynamik` at 3 %, **annual** mode |
 | 5 | none | 40 | M | BG3 | 2 000 | 67 / 67 | 6 | *Karenzzeit* 6, **quarterly** mode |
 | 6 | none | 30 | F | BG1 | 1 500 | 67 / 67 | 0 | **in-force active**, `duration_m_init` 180, **half-yearly** mode |
@@ -153,7 +153,7 @@ Model point 1 is the worked example's anchor cell, as the house style requires. 
 deliberately one-attribute neighbours of it, so that the unisex premium and the occupational
 loading can each be measured against the anchor rather than inferred.
 
-**Three columns a reader is most likely to get wrong.** `berufsgruppe` loads **the inception rate**,
+**Three columns a reader is most likely to get wrong.** `occupation_class` loads **the inception rate**,
 and so reaches the premium only through the equivalence, while `rating_factor` loads **the premium
 alone** and leaves every claim untouched — they are not two spellings of the same thing.
 `benefit_end_age` is a separate contractual term from `cover_end_age`, not a synonym.
@@ -370,7 +370,7 @@ Space (the `annuallife/TradLife_A` layout). Every one but `model_point_table.csv
 | `model_point_table.csv` | `point_id` | the 22 model-point attributes above (no `provenance` — a model point is a configuration, not an assumption) |
 | `inception_table.csv` | `age` (18 – 66) | `inc_rate`, `provenance` |
 | `claim_duration_table.csv` | `dur_year` (1 – 11, the last being ultimate) | `recov_rate`, `provenance` |
-| `occupation_table.csv` | `berufsgruppe` (BG1 – BG5) | `occ_factor`, `label`, `provenance` |
+| `occupation_table.csv` | `occupation_class` (BG1 – BG5) | `occ_factor`, `label`, `provenance` |
 | `lapse_table.csv` | `policy_year` (1 – 6, the last being ultimate) | `lapse_rate`, `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments`, `prem_freq_load`, `provenance` |
 | `param_tariff_type.csv` | `item` | `value`, `basis`, `provenance`: the tariff-type parameters, the two table choices `mort_table` and `mort_dis_table` among them, whose tables' parameters are rows of `core/Core/Data/param_tables.csv`; the house-wide, technical and statutory items, `runoff_months` and `check_tol`, the tolerance of the `check_*` identities, among them, are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py berufsunfaehigkeit` lists every item the tariff reads with its value, layer, basis and provenance |
@@ -394,7 +394,7 @@ Space (the `annuallife/TradLife_A` layout). Every one but `model_point_table.csv
 | `R_p(t, z)` | `rente_pay_pp(t, z)` — the monthly *BU-Rente* **in payment** for cohort `z` |
 | `K` | `karenz_months`; `g_L` = `leistungsdyn_rate`; `g_B` = `beitragsdyn_rate` |
 | `θ` | `beitragsverrechnung`; `ρ` = `rating_factor`; `φ` = `prem_freq_load`; `M` = `prem_cycle` |
-| `κ` | `occ_factor` for the model point's `berufsgruppe`; `α` = `accept_factor` = 0,75; `υ` = `au_uplift` |
+| `κ` | `occ_factor` for the model point's `occupation_class`; `α` = `accept_factor` = 0,75; `υ` = `au_uplift` |
 | `P` | `prem_gross_level_pp()`, the **level annual** *Bruttobeitrag* |
 | `P_b(t)` | `prem_charged_inst_pp(t)` — the *Bruttobeitrag* instalment due at `t`; `P_z(t)` the *Zahlbeitrag* instalment |
 | `i(x)`, `i_m(t)` | inception, annual and monthly |
@@ -739,7 +739,7 @@ for any of them, and the two that would matter most are the two no source suppli
 ## Worked example
 
 **Configuration.** Model point 1, the anchor cell, in full: `claim_status = none`, `issue_age = 30`,
-`sex = F`, `berufsgruppe = BG1` (*Bürotätigkeit*, `occ_factor` 1,00), `bu_rente_mth = 1 500,00 €`,
+`sex = F`, `occupation_class = BG1` (*Bürotätigkeit*, `occ_factor` 1,00), `bu_rente_mth = 1 500,00 €`,
 `cover_end_age = 67`, `benefit_end_age = 67`, `karenz_months = 0`, `leistungsdyn_rate = 0,02`,
 `premium_form = level`, `beitragsdyn_rate = 0,00`, `prem_freq = monthly` (`prem_cycle = 1`,
 `prem_freq_load = 1,05`), `prem_gross_level_std_pp = 0` so the *Bruttobeitrag* is **derived by equivalence**,
@@ -935,7 +935,7 @@ figures. It has to be, because `prem_freq_load` scales the *Bruttobeitrag* and t
 only one of the two premiums would have no way to show it.
 
 **The *Beitragsdynamik* variant.** Model point 4 is the second premium form: `issue_age = 25`,
-`berufsgruppe = BG2` (`occ_factor` 1,40), `bu_rente_mth = 1 200,00 €`, `premium_form = dynamik`
+`occupation_class = BG2` (`occ_factor` 1,40), `bu_rente_mth = 1 200,00 €`, `premium_form = dynamik`
 with `beitragsdyn_rate = 0,03`, and **annual** payment (`prem_cycle = 12`,
 `prem_freq_load = 1,00`). Everything else is the anchor's. Hence `proj_len() = 12 × (67 − 25) = 504`,
 so the frame is `t = 0 … 503`; `BS_unit = Σ_{y=1..42} 1,03^(y−1) = 82.0231964511`, and the

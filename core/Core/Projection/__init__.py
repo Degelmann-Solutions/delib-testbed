@@ -307,6 +307,15 @@ def annuity_pp_init():
     return float(model_point()["annuity_pp_init"])                   # noqa: F821
 
 
+def occupation_class():
+    """The occupational rating class of the insured person, a key of the product's table.
+
+    From the model point's ``occupation_class`` column.  The classes and what they load
+    stay the product's.
+    """
+    return model_point()["occupation_class"]                         # noqa: F821
+
+
 def deferment_period_m():
     """The agreed deferment period in months; 0 = no deferment or not used.
 

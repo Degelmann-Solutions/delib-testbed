@@ -17,7 +17,7 @@ proj = model.Projection[point_id]
 print("model point {}: {} - {}{} {} ({}) - BU-Rente {:,.2f} EUR/month, "
       "cover to {}, benefit to {}".format(
           point_id, proj.claim_status(), proj.sex(), proj.issue_age(),
-          proj.berufsgruppe(), proj.occ_factor(), proj.bu_rente_mth(),
+          proj.occupation_class(), proj.occ_factor(), proj.bu_rente_mth(),
           proj.cover_end_age(), proj.benefit_end_age()))
 print("premium form = {}   mode = {} (M = {}, freq_load {:.2f})   "
       "Karenzzeit = {} m   Beitragsverrechnung = {:.2f}   Risikozuschlag = {:.2f}".format(

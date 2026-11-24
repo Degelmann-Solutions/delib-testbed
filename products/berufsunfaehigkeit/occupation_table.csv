@@ -1,4 +1,4 @@
-berufsgruppe,occ_factor,label,provenance
+occupation_class,occ_factor,label,provenance
 BG1,1.00,academic and pure office,"[std] reference class, factor 1.00 by construction; five-class cut and the classification shape from insurer Berufsgruppenverzeichnisse [S6]"
 BG2,1.40,qualified commercial and technical,[std] interpolated geometrically between the BG1 and BG4 anchors and extrapolated to BG5; carrier classifications are not comparable [S6]
 BG3,2.10,skilled trades with light physical content,[std] interpolated geometrically between the BG1 and BG4 anchors and extrapolated to BG5; carrier classifications are not comparable [S6]

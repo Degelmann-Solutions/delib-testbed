@@ -146,13 +146,13 @@ def occupation_table():
     ``occ_factor`` multiplies the **inception rate** and reaches the premium only through
     the equivalence — it is not the *Risikozuschlag*, which loads the premium alone.  The
     ``label`` column carries the class description so that a model point's
-    ``berufsgruppe`` is readable without the product specification open.  **[std]**: one
+    ``occupation_class`` is readable without the product specification open.  **[std]**: one
     base table with occupational loadings is how German BU pricing works, but no
     insurer's *Berufsgruppenverzeichnis* was retrievable and carrier classifications are
     not comparable with one another.
     """
     return pd.read_csv(                                              # noqa: F821
-        input_dir() / occupation_file, index_col="berufsgruppe")     # noqa: F821
+        input_dir() / occupation_file, index_col="occupation_class") # noqa: F821
 
 
 def inception_table_dict():
@@ -174,7 +174,7 @@ def claim_duration_table_dict():
 
 
 def occupation_table_dict():
-    """The occupational loadings as a dict by column: ``{column: {berufsgruppe: value}}``.
+    """The occupational loadings as a dict by column: ``{column: {occupation_class: value}}``.
 
     Built once per model from ``occupation_table()``; ``Projection.occ_factor`` reads its
     ``occ_factor`` column.

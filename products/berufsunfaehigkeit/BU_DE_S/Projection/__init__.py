@@ -330,11 +330,6 @@ def claim_status():
     return v
 
 
-def berufsgruppe():
-    """The occupational rating class, BG1 - BG5; the key into *occupation_table.csv*."""
-    return model_point()["berufsgruppe"]
-
-
 def occ_factor():
     """kappa: the occupational loading on the **inception rate**, from the table.
 
@@ -344,9 +339,12 @@ def occ_factor():
     Because the flat administration and assessment costs do not scale with the risk, a
     model point three times the anchor's inception rate carries a premium slightly
     **below** three times the anchor's.
+
+    The class is the core's ``occupation_class()``, the model point's column of that name,
+    BG1 - BG5, the key into *occupation_table.csv*.
     """
     return float(data.occupation_table_dict()["occ_factor"][         # noqa: F821
-        berufsgruppe()])
+        occupation_class()])
 
 
 def bu_rente_mth():

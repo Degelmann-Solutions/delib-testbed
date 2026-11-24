@@ -2135,7 +2135,7 @@ def test_rv_tariff_rate_is_the_unisex_blend_at_the_cohort(product_models):
             by_key.setdefault((x, cohort), {})[item.sex()] = mixed
         # the output column and the risk charge hold it
         frame = item.result_pols()
-        aufschub = int(item.model_point()["aufschub_y"])
+        aufschub = item.aufschub_y()
         for k in range(item.k_start(), item.proj_len_y()):
             assert frame.at[k + 1, "mort_rate_guar"] == item.mort_rate_tariff(12 * k)
             assert frame.at[k + 1, "mort_rate"] == item.mort_rate(12 * k)
@@ -2171,7 +2171,7 @@ def test_rv_points_that_differ_in_sex_alone_share_the_charges_and_not_the_decrem
         her, him = woman.Projection[1], man.Projection[1]
         assert (her.sex(), him.sex()) == ("F", "M")
         assert her.birth_year() == him.birth_year() == 1977
-        aufschub = int(him.model_point()["aufschub_y"])
+        aufschub = him.aufschub_y()
         for k in range(aufschub):
             assert her.mort_rate_tariff(12 * k) == him.mort_rate_tariff(12 * k)
             assert her.charge_risk_pp(k) == him.charge_risk_pp(k) > 0.0

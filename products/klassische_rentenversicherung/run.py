@@ -19,7 +19,7 @@ point_id = int(sys.argv[1]) if len(sys.argv) > 1 else 1
 
 proj = model.Projection[point_id]
 mp = proj.model_point()
-n = int(mp["aufschub_y"])
+n = proj.aufschub_y()
 
 print("model point {}: {} - {}{} issued {}, duration {}, {} EUR {} to age {}".format(
     point_id, mp["policy_id"], mp["sex"], mp["issue_age"], mp["issue_year"],

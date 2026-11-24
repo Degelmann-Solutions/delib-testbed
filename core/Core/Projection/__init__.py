@@ -234,6 +234,15 @@ def rf_guar_pp():
     return float(model_point()["rf_guar_pp"])                        # noqa: F821
 
 
+def deferment_period_m():
+    """The agreed deferment period in months; 0 = no deferment or not used.
+
+    From the model point's ``deferment_period_m`` column: the months from inception to the
+    *Rentenbeginn*.  A product maps it to the unit its own formulas count in.
+    """
+    return int(model_point()["deferment_period_m"])                  # noqa: F821
+
+
 def prem_term_y():
     """The premium payment term in whole years, ``prem_term_m() // 12``, without a check.
 

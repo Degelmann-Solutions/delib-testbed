@@ -273,6 +273,7 @@ CORE_CELLS = {
                       "risikolebensversicherung": "derived"},
         "pup_m": {"kapitallebensversicherung": "derived",
                   "riester_rente": "derived"},
+        "deferment_period_m": {"klassische_rentenversicherung": "derived"},
         "guarantee_period_m": {"basisrente": "derived",
                                "riester_rente": "derived"},
         "av_pp_init": {"indexpolice": "derived",

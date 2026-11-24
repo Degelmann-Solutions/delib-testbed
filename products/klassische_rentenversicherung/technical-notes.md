@@ -141,7 +141,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `prem_gross_level_pp` | EUR p.a. | Annual *Bruttobeitrag* before the frequency loading; on `prem_form = single` the *Einmalbeitrag* | all; 2 (the *Einmalbeitrag*) |
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | *Zahlweise*; keys `prem_freq_table.csv` for the *Ratenzahlungszuschlag*. The **collection** is annual in advance whatever the elected frequency, § 12 Abs. 1 VVG making the *Versicherungsperiode* the year for this tariff | 3 (monthly), 4 (quarterly), 5 (half-yearly) |
 | `prem_term_m` | int | Premium payment term in **months** from inception. The model counts it in whole years, `prem_term_y = prem_term_m // 12`: premiums fall in policy years `k < prem_term_y`; a term that is no whole number of years is rounded down | 4 (240, 20 of 22 years), 5 (300, 25 of 27) |
-| `aufschub_y` | int | Deferment in **years**, a count: *Rentenbeginn* at the end of month `t = 12 × aufschub_y − 1` | all |
+| `deferment_period_m` | int | Deferment period in **months** from inception. The model counts it in whole years, `aufschub_y = deferment_period_m // 12`: *Rentenbeginn* at the end of month `t = 12 × aufschub_y − 1`; a period that is no whole number of years is rounded down | all |
 | `rechnungszins` | rate | The contract's *Rechnungszins* — **a model-point attribute, not a global assumption** [R7] [REG-R14] [REG-R15] | 6 (2,75 %), 14 (0,90 %) |
 | `cost_group` | str | Key into `charge_table.csv`; `zillmer_25` or the pre-2015 `zillmer_40` [REG-R16] | 6 (`zillmer_40`) |
 | `annuity_rate_guar` | EUR/month per 10 000 € | *garantierter Rentenfaktor*, fixed at inception [S8] [R24] | all (levels **[std]**) |
@@ -944,7 +944,7 @@ Every formula here is **[std]**; nothing in the corpus calibrates any of it (gap
 valuation date 1 January 2027;
 `pols_if_init = 1.0`; `prem_form = regular`; `prem_gross_level_pp = 3 000,00 €`, the annual
 premium; `prem_freq = annual`, hence `prem_freq_load = 1,000`; `prem_term_m = 204`, 17 years;
-`aufschub_y = 17`, so the *Rentenbeginn* falls at the end of month `t = 203` — the end of the
+`deferment_period_m = 204`, so `aufschub_y = 17` and the *Rentenbeginn* falls at the end of month `t = 203` — the end of the
 seventeenth policy year — at attained age 67;
 `rechnungszins = 1,00 %`, the 2027 vintage [REG-R15]; `cost_group = zillmer_25`;
 `annuity_rate_guar = 28,00 €` per month per 10 000 €; `rf_scenario_id = base`;

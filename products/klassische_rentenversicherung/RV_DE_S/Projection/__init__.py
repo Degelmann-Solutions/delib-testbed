@@ -161,7 +161,7 @@ x(t)                        age(t)                          The same, read at a 
 tau(k)                      calendar_year_y(k)              Calendar year of policy year k
 tau(t)                      calendar_year(t)                The same, read at a month
 omega                       omega_age()                     End age of the table
-n                           (model point aufschub_y)        Deferment years
+n                           aufschub_y()                    Deferment years
 m                           (model point rgz_years)         Rentengarantiezeit years
 kappa                       (model point kapitalwahl_rate)  Commutation take-up
 l(t)                        pols_if(t)                      In force at the start of month t
@@ -547,6 +547,16 @@ def prem_pp(k):
     return 0.0 if paid_up(k) else prem_pp_sched(k)
 
 
+def aufschub_y():
+    """n: the deferment period in whole years, from inception to the *Rentenbeginn*.
+
+    ``deferment_period_m() // 12``, the years of the core's :func:`deferment_period_m`, the
+    model point's period in months: the *Rentenbeginn* falls at the end of month
+    ``12 x aufschub_y() - 1``.  A period that is no whole number of years is rounded down.
+    """
+    return deferment_period_m() // 12
+
+
 def beitragssumme():
     """The *Beitragssumme*: the sum of the premiums payable under the contract as written.
 
@@ -558,8 +568,7 @@ def beitragssumme():
     Override reason: the sum runs over the premium schedule up to the *Aufschubzeit*, the
     frequency loading inside it, products/klassische_rentenversicherung/technical-notes.md:462
     """
-    mp = model_point()
-    last = min(prem_term_y(), int(mp["aufschub_y"]))
+    last = min(prem_term_y(), aufschub_y())
     return sum(prem_pp_sched(u) for u in range(last))
 
 
@@ -621,7 +630,7 @@ def prem_due(t):
     if duration_mth(t) % 12 != 0:
         return False
     k = duration(t)
-    if k < 0 or k >= int(model_point()["aufschub_y"]) or k >= prem_term_y():
+    if k < 0 or k >= aufschub_y() or k >= prem_term_y():
         return False
     if prem_form() == "single":
         return k == 0
@@ -721,7 +730,7 @@ def charge_risk_pp(k):
     at every month of that year, so the argument selects the year and not a month, and the
     charge is the annual one the tariff strikes.
     """
-    if k >= int(model_point()["aufschub_y"]):
+    if k >= aufschub_y():
         return 0.0
     return mort_rate_tariff(12 * k) * nar_pp(k)
 
@@ -792,7 +801,7 @@ def av_pp(k):
     mp = model_point()
     if k <= k_start():
         return float(mp["av_pp_init"])
-    if k >= int(mp["aufschub_y"]):
+    if k >= aufschub_y():
         return 0.0
     if int(mp["pup_year"]) > 0 and k == int(mp["pup_year"]) - 1 and not pup_cashout():
         return pup_value_pp()
@@ -874,7 +883,7 @@ def av_release(k):
     with a premium payable in advance for the whole period: the policy paid for the period and
     is credited with it.
     """
-    n = int(model_point()["aufschub_y"])
+    n = aufschub_y()
     if k >= n:
         return 0.0
     if k == n - 1:
@@ -897,7 +906,7 @@ def av_sur_pp(k):
     mp = model_point()
     if k <= k_start():
         return float(mp["av_sur_pp_init"])
-    if k >= int(mp["aufschub_y"]):
+    if k >= aufschub_y():
         return 0.0
     return av_sur_pp_at(k - 1, "AFT_INT")
 
@@ -929,7 +938,7 @@ def bonus_credited_pp(k):
     and never more.  On a 2,75 % vintage against a 2,55 % declaration the term is zero at
     every k, and that is the correct answer rather than a missing credit.
     """
-    if k >= int(model_point()["aufschub_y"]):
+    if k >= aufschub_y():
         return 0.0
     return bonus_rate(k) * av_pp_at(k, "AFT_PREM") + decl_rate(k) * av_sur_pp(k)
 
@@ -955,7 +964,7 @@ def av_sur_release(k):
     The same shape as :func:`av_release`: the balance carried out by the policies that leave,
     and the whole balance at ``k = n - 1``.  Read by :func:`check_av_sur_roll_fwd` alone.
     """
-    n = int(model_point()["aufschub_y"])
+    n = aufschub_y()
     if k >= n:
         return 0.0
     if k == n - 1:
@@ -984,7 +993,7 @@ def spread_diff_pp(k):
     mp = model_point()
     if k <= k_start():
         return 0.0
-    if k >= int(mp["aufschub_y"]):
+    if k >= aufschub_y():
         return 0.0
     if int(mp["pup_year"]) > 0 and k == int(mp["pup_year"]) - 1 and not pup_cashout():
         return 0.0
@@ -1079,7 +1088,7 @@ def lapse_rate(t):
     *Rentenbeginn*, products/klassische_rentenversicherung/technical-notes.md:244
     """
     mp = model_point()
-    if duration(t) >= int(mp["aufschub_y"]):
+    if duration(t) >= aufschub_y():
         return 0.0
     pup = int(mp["pup_year"])
     if pup > 0 and duration(t) == pup - 2 and pup_cashout():
@@ -1125,7 +1134,7 @@ def db_pp(k):
     modelled in :func:`pols_annuity`.
     """
     mp = model_point()
-    if k >= int(mp["aufschub_y"]):
+    if k >= aufschub_y():
         return 0.0
     form = mp["death_benefit_form"]
     paid = prem_cum_pp(k) + prem_pp(k)
@@ -1329,7 +1338,7 @@ def pols_surv_rb():
     **month** ``t = 12n - 1``, after that month's decrements and before the commutation — the
     same instant as the annual-step model's end of row ``n - 1``, and the same number.
     """
-    t_rb = 12 * int(model_point()["aufschub_y"]) - 1
+    t_rb = 12 * aufschub_y() - 1
     return pols_if(t_rb) - pols_death(t_rb) - pols_lapse(t_rb)
 
 
@@ -1342,7 +1351,7 @@ def pols_commutation(t):
     each instalment against half the *Unterschiedsbetrag* taxed once — and this model computes
     no tax, so the rate stands in for a calculation it does not perform.
     """
-    if t != 12 * int(model_point()["aufschub_y"]) - 1:
+    if t != 12 * aufschub_y() - 1:
         return 0.0
     return float(model_point()["kapitalwahl_rate"]) * pols_surv_rb()
 
@@ -1354,7 +1363,7 @@ def pols_annuitization(t):
     and zero elsewhere.  It is ``pols_if(12n)`` by construction, and it is the count the
     *Rentengarantiezeit* instalments are paid on however many annuitants are still alive.
     """
-    if t != 12 * int(model_point()["aufschub_y"]) - 1:
+    if t != 12 * aufschub_y() - 1:
         return 0.0
     return (1.0 - float(model_point()["kapitalwahl_rate"])) * pols_surv_rb()
 
@@ -1373,7 +1382,7 @@ def pols_annuity(t):
     state them as ten annual lumps.
     """
     mp = model_point()
-    n_mth = 12 * int(mp["aufschub_y"])
+    n_mth = 12 * aufschub_y()
     if t < n_mth:
         return 0.0
     if t < n_mth + 12 * int(mp["rgz_years"]):
@@ -1394,7 +1403,7 @@ def capital_gross_pp():
     by the conversion: the *Rentenbeginn* is an anniversary — month ``12n`` — and both accounts
     are annual constructions struck there.
     """
-    k_rb = int(model_point()["aufschub_y"]) - 1
+    k_rb = aufschub_y() - 1
     return av_pp_at(k_rb, "AFT_INT") + av_sur_pp_at(k_rb, "AFT_INT")
 
 
@@ -1450,7 +1459,7 @@ def annuity_rate_curr():
     """
     mp = model_point()
     return float(data.rentenfaktor_table_dict()["annuity_rate_curr"][  # noqa: F821
-        (mp["rf_scenario_id"], issue_age() + int(mp["aufschub_y"]))])
+        (mp["rf_scenario_id"], issue_age() + aufschub_y())])
 
 
 def annuity_rate_appl():
@@ -1504,7 +1513,7 @@ def annuity_sur_mth_pp(k):
     established for any of them**, so all three parameters are **[std]**.
     """
     mp = model_point()
-    n = int(mp["aufschub_y"])
+    n = aufschub_y()
     if k < n:
         return 0.0
     rate = data.param("sur_ann_rate")                                # noqa: F821
@@ -1543,7 +1552,7 @@ def annuity_pp(t):
     *Rentenfaktor* is exogenous here and already carries the
     tariff's payout loading, so deducting again would charge it twice.
     """
-    if duration(t) < int(model_point()["aufschub_y"]):
+    if duration(t) < aufschub_y():
         return 0.0
     return annuity_guar_mth_pp() + annuity_sur_mth_pp(duration(t))
 
@@ -1577,7 +1586,7 @@ def annuity_due_factor():
     rather than hidden.  Anyone substituting a real DAV 2004 R must re-strike the
     *Rentenfaktoren* with it or accept an inconsistency the model will not flag.
     """
-    n_mth = 12 * int(model_point()["aufschub_y"])
+    n_mth = 12 * aufschub_y()
     disc = (1.0 / (1.0 + rechnungszins())) ** (1.0 / 12.0)
     surv = 1.0
     total = 0.0
@@ -1679,7 +1688,7 @@ def expenses_pp(t):
     leaves mid-year is now borne only for the months it was there, which is the refinement the
     finer grid buys here.
     """
-    level = (expense_admin_pp_ann() if duration(t) < int(model_point()["aufschub_y"])
+    level = (expense_admin_pp_ann() if duration(t) < aufschub_y()
              else expense_annuity_pp_ann())
     return level / 12.0 * inflation_factor(t)
 
@@ -1712,8 +1721,7 @@ def expenses_maint(t):
     Override reason: the administration falls on the in-force before *Rentenbeginn* and on
     the annuitants after it, products/klassische_rentenversicherung/technical-notes.md:658
     """
-    mp = model_point()
-    n_mth = 12 * int(mp["aufschub_y"])
+    n_mth = 12 * aufschub_y()
     return expenses_pp(t) * (pols_if(t) if t < n_mth else pols_annuity(t))
 
 
@@ -1989,7 +1997,7 @@ def check_annuity_guarantee_resid(t):
     window where a death has occurred.
     """
     mp = model_point()
-    n_mth = 12 * int(mp["aufschub_y"])
+    n_mth = 12 * aufschub_y()
     if t < n_mth:
         return pols_annuity(t)
     guaranteed = (pols_annuitization(n_mth - 1)

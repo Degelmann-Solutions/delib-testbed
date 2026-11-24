@@ -770,7 +770,7 @@ Prevalence beyond that pair is [unverified].
 implementing next, being the only one that changes the benefit rather than the premium. A
 **non-participating** tariff is possible in law — § 153 VVG permits exclusion by express agreement
 [R5] — is **not** the market form and **none was located** [unverified]; it ships as a model-point
-value (`surplus_form = keine`) so the participating machinery can be switched off and tested against.
+value (`surplus_use = none`) so the participating machinery can be switched off and tested against.
 
 ---
 

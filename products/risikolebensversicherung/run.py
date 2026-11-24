@@ -30,7 +30,7 @@ print("model point {}: {} - {}{} {}{} - Versicherungssumme {:,.0f} EUR {}, "
 print("premium form = {}   Zahlweise = {} ({} instalments, load {:.3f})   "
       "surplus = {}".format(
           proj.prem_form(), proj.prem_freq(), proj.instalments(),
-          proj.prem_freq_load(), proj.surplus_form()))
+          proj.prem_freq_load(), proj.surplus_use()))
 print("rating factor = {:.2f}   NVG schedule = {}   duration = {} y   "
       "frame t = {} .. {} months ({} policy years)".format(
           proj.rating_factor(), proj.nvg_schedule_id(), proj.duration_init(),

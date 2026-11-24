@@ -2959,7 +2959,7 @@ def test_rlv_declares_on_the_margin_of_the_tables_over_the_best_estimate(product
     assert "1.0 - mort_be_factor()" in source and "data.param(\"mort_be" not in source
     declared = 0
     for item in rlv_points(model):
-        if item.surplus_form() == "keine":
+        if item.surplus_use() == "none":
             assert item.beitragsverrechnung_rate() == 0.0
             continue
         share = 1.0 - item.mort_be_factor()

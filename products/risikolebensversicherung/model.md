@@ -133,8 +133,8 @@ never used on this product [R6] [unverified]. The lever that matters is `decl_sc
 setting it to **0** raises `premiums` to the guaranteed stream at every `t` — 13 830,34 € against
 11 301,77 €, a **22,4 %** increase in the bill with no change to any benefit, decrement or
 guaranteed term, and so with no § 163 procedure, no *Treuhänder* and no remedy. That is
-the largest policyholder risk here, and it is a one-row change in `param_tariff_type.csv`. `surplus_form =
-keine` is the § 153-excluded non-participating tariff [R5]: `v_d` is zero and the billed
+the largest policyholder risk here, and it is a one-row change in `param_tariff_type.csv`. `surplus_use =
+none` is the § 153-excluded non-participating tariff [R5]: `v_d` is zero and the billed
 premium *is* the guaranteed one — model point 12, shipped so the zero branch is exercised
 rather than merely reachable.
 

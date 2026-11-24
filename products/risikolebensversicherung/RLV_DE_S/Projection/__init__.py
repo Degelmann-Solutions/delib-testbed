@@ -240,7 +240,7 @@ rather than by assumption**. ``mort_be_factor`` moves ``v_d`` and the claims and
 ``G`` where it is: the *Bruttobeitrag* stands on the first-order tables alone — the reason
 the billed premium is derived.
 
-``surplus_form = keine`` is the § 153-excluded non-participating tariff: ``v_d`` is zero
+``surplus_use = none`` is the § 153-excluded non-participating tariff: ``v_d`` is zero
 and the billed premium *is* the guaranteed one, which is model point 12.
 
 .. rubric:: Modules that are off in the base run
@@ -434,20 +434,20 @@ def nvg_schedule_id():
     return model_point()["nvg_schedule_id"]
 
 
-def surplus_form():
-    """``beitragsverrechnung`` or ``keine``.
+def surplus_use():
+    """``beitragsverrechnung`` or ``none``.
 
     ``beitragsverrechnung`` is the market form and the base design: the declared surplus
-    is netted against the *Bruttobeitrag* before billing.  ``keine`` is the § 153-excluded
+    is netted against the *Bruttobeitrag* before billing.  ``none`` is the § 153-excluded
     non-participating tariff — lawful, since participation may be excluded by express
     agreement, and not the market form; none was located.  It sets
     :func:`beitragsverrechnung_rate` to zero, so the billed premium *is* the guaranteed
     one, which is model point 12 and the cleanest available control on the whole surplus
     mechanic.
     """
-    v = model_point()["surplus_form"]
-    if v not in ("beitragsverrechnung", "keine"):
-        raise ValueError("invalid surplus_form")
+    v = model_point()["surplus_use"]
+    if v not in ("beitragsverrechnung", "none"):
+        raise ValueError("invalid surplus_use")
     return v
 
 
@@ -968,9 +968,9 @@ def beitragsverrechnung_rate():
     shipped model points; it exists so that an extreme margin cannot drive the billed
     premium negative and so that :func:`check_prem_split` has a stated domain.
 
-    Zero where ``surplus_form = keine``, the § 153-excluded non-participating tariff.
+    Zero where ``surplus_use = none``, the § 153-excluded non-participating tariff.
     """
-    if surplus_form() == "keine":
+    if surplus_use() == "none":
         return 0.0
     raw = (data.param("decl_scale") * data.param("surplus_share")    # noqa: F821
            * (1.0 - mort_be_factor())
@@ -1028,7 +1028,7 @@ def prem_rebate_pp(t):
     The declared surplus, netted against the *Bruttobeitrag* **before billing** rather
     than credited to an account — which is what § 153 VVG's *verursachungsorientiert*
     allocation looks like on a product with no account to credit.  Zero where
-    ``surplus_form = keine`` and zero once the paying term is over.  An annual amount,
+    ``surplus_use = none`` and zero once the paying term is over.  An annual amount,
     like :func:`prem_pp`; :func:`prem_rebate_inst_pp` is what is netted off each
     instalment.
     """

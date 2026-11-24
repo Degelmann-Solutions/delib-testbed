@@ -167,7 +167,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | *Zahlweise*; drives the *Ratenzahlungszuschlag* | 4, 5, 6, 10 |
 | `benefit_schedule_id` | str | Key into `benefit_schedule.csv`: `konstant`, `linear_fallend`, `annuitaet_fallend_3pct` | 4, 5 |
 | `nvg_schedule_id` | str | Key into `nvg_schedule.csv`: `keine`, `nvg_zwei_erhoehungen` | 9 |
-| `surplus_form` | enum {beitragsverrechnung, keine} | Participating with *Beitragsverrechnung*, or the § 153-excluded non-participating tariff [R5] | 12 |
+| `surplus_use` | enum {beitragsverrechnung, none} | Participating with *Beitragsverrechnung*, or the § 153-excluded non-participating tariff [R5] | 12 |
 | `lives` | int {1, 2} | Single life, or *verbundene Leben* paying on the **first** death | 10 |
 | `issue_age2` | int | *Eintrittsalter* of the second life; `0` where `lives = 1` | 10 |
 | `smoker2` | enum {N, R, -} | Smoker status of the second life; `-` where `lives = 1` | 10 |
@@ -208,7 +208,7 @@ anchor cell.**
 | 9 | 32 M N, 200 000 € `konstant`, 28/28 y, `nvg_zwei_erhoehungen` | *Nachversicherungsgarantie*; the § 161 clock restarting per increment |
 | 10 | 38 M N + 36 F N, 300 000 € `konstant`, 22/22 y, `monthly`, `lives = 2` | *Verbundene Leben*; the first-death rate |
 | 11 | 42 M R, 250 000 € `konstant`, 18/18 y, `rating_factor = 1.75` | *Risikozuschlag* on an impaired smoker |
-| 12 | 36 F N, 300 000 € `konstant`, 25/25 y, `surplus_form = keine` | The § 153-excluded tariff: `prem_rebate_inst_pp ≡ 0`, billed = guaranteed |
+| 12 | 36 F N, 300 000 € `konstant`, 25/25 y, `surplus_use = none` | The § 153-excluded tariff: `prem_rebate_inst_pp ≡ 0`, billed = guaranteed |
 | 13 | 60 M N, 50 000 € `konstant`, 5/5 y | **Boundary.** Oldest entry, shortest term; the § 161 window covers three of five years |
 | 14 | 18 M N, 100 000 € `konstant`, 40/40 y | **Boundary.** Youngest entry, longest term; cumulative lapse at its largest |
 
@@ -533,7 +533,7 @@ struck once, at issue, to return `surplus_share` of it over the premium-paying t
 
     v_d = min( v_max,  decl_scale · surplus_share · (1 − κ) · A / (G · ä) )
 
-and is **0** where `surplus_form = keine`. Then, at every `t < k`,
+and is **0** where `surplus_use = none`. Then, at every `t < k`,
 
     prem_pp(t)  = G · φ
     prem_rebate_pp(t) = v_d · G · φ
@@ -785,7 +785,7 @@ one becomes a test** in `tests/test_risikolebensversicherung_de.py`.
 2. **Carrying only one premium stream.** A model with a single premium cannot represent this product
    [R6]. Assert `prem_pp(t) > prem_paid_pp(t)` at every `t` on model point 1 and
    `prem_charged_inst_pp(t) > prem_inst_pp(t)` in every month an instalment is collected, and
-   `prem_charged_inst_pp(t) == prem_inst_pp(t)` on model point 12, where `surplus_form = keine`.
+   `prem_charged_inst_pp(t) == prem_inst_pp(t)` on model point 12, where `surplus_use = none`.
 3. **Treating the *Zahlbeitrag* as guaranteed.** Only the *Bruttobeitrag* is [R6] [REG-R27]. Assert
    that setting `decl_scale = 0` raises `premiums` to the guaranteed stream at every `t` and changes **no**
    claim, no decrement and no expense other than the collection cost that scales with the billed
@@ -924,7 +924,7 @@ evidence for any of them** (research gap 13).
 `prem_form = regular`, `prem_freq = annual` (`prem_freq_load = 1.000`,
 `instalments = 1`), `benefit_schedule_id = konstant` (`benefit_factor = 1.0` at every `t`),
 `nvg_schedule_id = keine` (`sum_uplift = 1.0` at every `t`),
-`surplus_form = beitragsverrechnung`, `lives = 1`, `issue_age2 = 0`, `smoker2 = -`,
+`surplus_use = beitragsverrechnung`, `lives = 1`, `issue_age2 = 0`, `smoker2 = -`,
 `rating_factor = 1.00`, `duration_m_init = 0`,
 `issue_date = 2026-01-01`. Hence `t0 = 0`, `proj_len_y() = 25` and `proj_len() = 300` so the frame
 is `t = 0 … 299` **months**, cover to attained age 60, and the annual table below — the monthly

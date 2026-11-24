@@ -79,7 +79,7 @@ G                guar_years()                          Rentengarantiezeit in yea
 (none)           guar_end_mth()                        First month after the guarantee
 gamma(t)         certain_floor(t)                      1 inside the guarantee, else 0
 (none)           is_payment_mth(t)                     Whether an instalment falls at t
-delta            surv_pct()                            Hinterbliebenenrente percentage
+delta            survivor_share()                      Hinterbliebenenrente percentage
 (none)           omega_age()                           End age of the table, 121
 q(x, s, g)       mort_rate_gen(x, s, g)                Table rate; s = M, F or U
 (none)           mort_be_factor()                      Best-estimate factor, 1.2
@@ -260,7 +260,7 @@ def issue_age(life=1):
     """Age last birthday at *Vertragsbeginn*: the annuitant's, or the second life's.
 
     ``life = 1`` is the annuitant and ``life = 2`` the *mitversicherte Person* of a
-    *Hinterbliebenenrente*.  Where ``surv_pct() == 0`` the second life's columns are
+    *Hinterbliebenenrente*.  Where ``survivor_share() == 0`` the second life's columns are
     carried as zeros and are never read, because every cells that would read them returns
     early.
 
@@ -372,18 +372,6 @@ def annuity_death_form():
     return v
 
 
-def surv_pct():
-    """delta: the *Hinterbliebenenrente* as a fraction of the annuitant's instalment.
-
-    0 switches the rider off, and the second life's attributes are then never read.  60 %
-    and 100 % are the market's two standard levels; no carrier's menu was established.
-    The German market treats the survivor's annuity as a *Zusatzversicherung* — a rider
-    with its own condition set — which is why it is a gated leg here rather than a term in
-    the main annuity's benefit formula.
-    """
-    return float(model_point()["surv_pct"])
-
-
 def ann_freq():
     """m: instalments per year, one of 12, 4, 2 or 1, the keys of *ann_freq_table.csv*.
 
@@ -480,7 +468,7 @@ def proj_len():
 
         max( horizon_mths(1),                      the annuitant's survival horizon
              guar_end_mth(),                       the Rentengarantiezeit's own end
-             horizon_mths(2)  if surv_pct() > 0 )  the second life's horizon
+             horizon_mths(2)  if survivor_share() > 0 )  the second life's horizon
 
     Stopping on the annuitant's horizon alone truncates a younger survivor's tail — on
     model point 4 the second life is three years younger and outlives the frame by three
@@ -492,7 +480,7 @@ def proj_len():
     period and the second life's survival, products/sofortrente/technical-notes.md:448
     """
     n = max(horizon_mths(1), guar_end_mth())
-    if surv_pct() > 0.0:
+    if survivor_share() > 0.0:
         n = max(n, horizon_mths(2))
     return n
 
@@ -585,7 +573,7 @@ def mort_rate(t, life=1):
     Override reason: the rate is read for each life, the argument ``life``, on the
     generational surface at its birth cohort, products/sofortrente/technical-notes.md:465
     """
-    if life == 2 and surv_pct() == 0.0:
+    if life == 2 and survivor_share() == 0.0:
         return 0.0
     q = mort_rate_gen(age(t, life), sex(life), birth_year(life))
     if q >= 1.0:
@@ -621,7 +609,7 @@ def mort_rate_tariff(t, life=1):
     Override reason: the tariff rate is generational and unisex, read at each life's birth
     cohort with the argument ``life`` for the second life, products/sofortrente/model.md:213
     """
-    if life == 2 and surv_pct() == 0.0:
+    if life == 2 and survivor_share() == 0.0:
         return 0.0
     return mort_rate_gen(age(t, life), "U", birth_year(life))
 
@@ -641,7 +629,7 @@ def lives_if(t, life=1):
     lapsing on the second life's prior death need no separate rule: ``l_s(t)`` is already
     zero then.
     """
-    if life == 2 and surv_pct() == 0.0:
+    if life == 2 and survivor_share() == 0.0:
         return 0.0
     if t <= t_start():
         return 1.0
@@ -665,7 +653,7 @@ def tariff_lives(k, life=1):
     inception; an in-force point does not use it, its annuity having been struck on a basis
     this model does not reproduce.
     """
-    if life == 2 and surv_pct() == 0.0:
+    if life == 2 and survivor_share() == 0.0:
         return 0.0
     if k <= 0:
         return 1.0
@@ -748,7 +736,7 @@ def annuity_factor():
     depend on ``surplus_form``, so :func:`annuity_pp_derived` is invariant to it.
     """
     v = 1.0 / (1.0 + rechnungszins())
-    d = surv_pct()
+    d = survivor_share()
     total = 0.0
     for k in range(0, proj_len()):
         if not is_payment_mth(k):
@@ -968,11 +956,18 @@ def payment_factor(t):
 
     Defined at every ``t``, not only at payment months; the cash flows carry the
     payment-month indicator themselves.
+
+    ``delta`` is the core's :func:`survivor_share`, the *Hinterbliebenenrente* as a fraction
+    of the annuitant's instalment.  0 switches the rider off, and the second life's
+    attributes are then never read.  60 % and 100 % are the market's two standard levels;
+    no carrier's menu was established.  The German market treats the survivor's annuity as
+    a *Zusatzversicherung* — a rider with its own condition set — which is why it is a
+    gated leg here rather than a term in the main annuity's benefit formula.
     """
     g = certain_floor(t)
     la = lives_if(t, 1)
     return (max(g, la)
-            + surv_pct() * (1.0 - la) * lives_if(t, 2) * (1.0 - g))
+            + survivor_share() * (1.0 - la) * lives_if(t, 2) * (1.0 - g))
 
 
 def pols_if(t):
@@ -1002,7 +997,7 @@ def pols_if(t):
     g = certain_floor(t)
     la = lives_if(t, 1)
     x = max(g, la)
-    if surv_pct() > 0.0:
+    if survivor_share() > 0.0:
         x = x + (1.0 - la) * lives_if(t, 2)
     return pols_if_init() * min(1.0, x)
 
@@ -1056,7 +1051,7 @@ def annuity_payments(t, kind=None):
     ``"SURVIVOR"``
         the *Hinterbliebenenrente*, ``pols_if_init x A(t) x delta (1 - l_a(t)) l_s(t)``,
         gated by ``(1 - gamma(t))`` so that it never runs on top of a guaranteed
-        instalment.  Zero throughout wherever ``surv_pct() == 0``.
+        instalment.  Zero throughout wherever ``survivor_share() == 0``.
 
     Payments to a *beneficiary* inside the guarantee period are not here: they are
     ``claims(t, "GUARANTEE")``, because they are paid on the strength of a death rather
@@ -1072,7 +1067,7 @@ def annuity_payments(t, kind=None):
     if kind == "ANNUITANT":
         return pols_if_init() * annuity_pp(t) * lives_if(t, 1)
     if kind == "SURVIVOR":
-        return (pols_if_init() * annuity_pp(t) * surv_pct()
+        return (pols_if_init() * annuity_pp(t) * survivor_share()
                 * (1.0 - lives_if(t, 1)) * lives_if(t, 2)
                 * (1.0 - certain_floor(t)))
     raise ValueError("invalid kind")
@@ -1248,7 +1243,7 @@ def check_lives_roll_fwd_resid(t):
     the monthly rate at the wrong end of the month.
     """
     lives = [1]
-    if surv_pct() > 0.0:
+    if survivor_share() > 0.0:
         lives.append(2)
     vals = [lives_if(t + 1, life)
             - lives_if(t, life) * (1.0 - mort_rate_mth(t, life))
@@ -1273,7 +1268,7 @@ def check_lives_roll_fwd():
                for t in range(t_start(), proj_len())):
         return False
     lives = [1]
-    if surv_pct() > 0.0:
+    if survivor_share() > 0.0:
         lives.append(2)
     for life in lives:
         deaths = sum(lives_death(t, life)
@@ -1456,7 +1451,7 @@ def check_equivalence():
 def check_death_option_xor():
     """True when at most one death-benefit family is in force on the model point.
 
-    ``annuity_death_form() == "none"`` **or** (``guar_years() == 0`` and ``surv_pct() == 0``).
+    ``annuity_death_form() == "none"`` **or** (``guar_years() == 0`` and ``survivor_share() == 0``).
 
     The *Kapitalrückgewähr* and the *Rentengarantiezeit* both protect against early death —
     one with a declining lump sum, the other with a fixed number of payments — and a buyer
@@ -1467,7 +1462,7 @@ def check_death_option_xor():
     guarantee the solve does not see.
     """
     return bool(annuity_death_form() == "none"
-                or (guar_years() == 0 and surv_pct() == 0.0))
+                or (guar_years() == 0 and survivor_share() == 0.0))
 
 
 def check_tariff_int_rate():

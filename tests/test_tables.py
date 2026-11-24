@@ -3512,7 +3512,7 @@ def test_sofort_rates_are_the_values_packages(shipped_tables, sex, x, birth_year
 def sofort_lives(item) -> tuple[int, ...]:
     """The lives of a point: the annuitant, and the second life where a survivor's annuity
     is in force."""
-    return (1, 2) if item.surv_pct() > 0.0 else (1,)
+    return (1, 2) if item.survivor_share() > 0.0 else (1,)
 
 
 def test_sofort_best_estimate_is_the_tables_rate_times_its_factor_and_trend_term(
@@ -3622,7 +3622,7 @@ def test_sofort_reads_no_rate_past_the_end_age_of_a_joint_life_frame(product_mod
     past = 0
     for point_id, older in ((4, 1), (5, 2)):
         item = projection[point_id]
-        assert item.surv_pct() > 0.0
+        assert item.survivor_share() > 0.0
         assert item.proj_len() == SOFORT_PROJ_LEN[point_id]
         last = item.proj_len() - 1
         assert item.age(last, older) > 120
@@ -3651,7 +3651,7 @@ def test_sofort_second_life_without_a_survivors_annuity_reads_nothing(product_mo
     without = 0
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
-        if item.surv_pct() > 0.0:
+        if item.survivor_share() > 0.0:
             continue
         without += 1
         for t in (item.t_start(), item.t_start() + 12, item.proj_len() - 1):

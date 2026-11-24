@@ -47,7 +47,7 @@ def test_sofort_issue_age_reads_the_second_life_from_surv_age(product_models):
     projection = model.Projection
     assert projection.issue_age._is_defined()
     points = model.Data.model_point_table()
-    joint = points.index[points["surv_pct"] > 0]
+    joint = points.index[points["survivor_share"] > 0]
     assert len(joint), "no joint-life model point"
     for point_id in joint:
         item = projection[point_id]
@@ -127,7 +127,7 @@ def test_sofort_age_reads_the_second_life_from_surv_age(product_models):
     projection = model.Projection
     assert projection.age._is_defined()
     points = model.Data.model_point_table()
-    joint = points.index[points["surv_pct"] > 0]
+    joint = points.index[points["survivor_share"] > 0]
     assert len(joint), "no joint-life model point"
     for point_id in joint:
         item = projection[point_id]

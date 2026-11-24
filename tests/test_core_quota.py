@@ -211,7 +211,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
                       if "mort" in name) == [
             "mort_be_factor", "mort_be_trend", "mort_rate", "mort_rate_gen", "mort_rate_mth",
             "mort_rate_tariff", "mort_rate_tariff_mth"]
-        assert (figures["executed"], figures["core"]) == (109, 37)
+        assert (figures["executed"], figures["core"]) == (109, 38)
         return
     if product == "riester_rente":
         # two roles on two kinds of table: the period table of the accumulation through the

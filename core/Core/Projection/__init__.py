@@ -290,6 +290,14 @@ def prem_cum_pp_init():
     return float(model_point()["prem_cum_pp_init"])                  # noqa: F821
 
 
+def survivor_share():
+    """The survivor's annuity as a share of the annuitant's, 0 to 1; 0 = no survivor's annuity.
+
+    From the model point's ``survivor_share`` column.
+    """
+    return float(model_point()["survivor_share"])                    # noqa: F821
+
+
 def deferment_period_m():
     """The agreed deferment period in months; 0 = no deferment or not used.
 

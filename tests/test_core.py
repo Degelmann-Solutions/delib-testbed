@@ -293,6 +293,7 @@ CORE_CELLS = {
         "rf_guar_pp": {"klassische_rentenversicherung": "derived",
                        "riester_rente": "derived"},
         "topup_m": {"fondsgebundene_rentenversicherung": "derived"},
+        "survivor_share": {"sofortrente": "derived"},
         "prem_term_y": {"fondsgebundene_rentenversicherung": "derived",
                         "indexpolice": "derived",
                         "klassische_rentenversicherung": "derived"},

@@ -102,7 +102,7 @@ repeated in prose.
 | `deferment_period_m` | int | *Aufschubzeit* in **months**, 0 for a pure *Sofortrente*. The model counts it in whole years, `defer_mths = 12 × (deferment_period_m // 12)`; a period that is no whole number of years is rounded down | 6 (60, 5 years) |
 | `guarantee_period_m` | int | *Rentengarantiezeit* in **months**, 0 = none. The model counts it in whole years, `guar_years = guarantee_period_m // 12`; a period that is no whole number of years is rounded down | 1, 5, 7–10, 12–14 (120 to 360) |
 | `annuity_death_form` | enum {none, premium_refund_less_annuity} | the benefit on death in the annuity phase: none, or the *Kapital-/Beitragsrückgewähr*, the *Einmalbeitrag* less the guaranteed instalments paid | 3, 6 |
-| `surv_pct` | float 0–1 | *Hinterbliebenenrente* as a fraction of the annuitant's annuity; 0 = rider off | 4, 5 |
+| `survivor_share` | float 0–1 | *Hinterbliebenenrente* as a fraction of the annuitant's annuity; 0 = rider off | 4, 5 |
 | `surv_age` | int | Second life's age last birthday at *Vertragsbeginn* | 4, 5 |
 | `surv_birth_year` | int | Second life's *Geburtsjahr* | 4, 5 |
 | `surv_sex` | enum {M, F} | Second life's sex, decrement only | 4, 5 |
@@ -123,7 +123,7 @@ and is therefore carried. Model point 10 is the second kind. On it the pricing i
 `check_equivalence()` is not asserted, and the notes say so rather than letting the check pass
 vacuously without explanation.
 
-`surv_age`, `surv_birth_year` and `surv_sex` are ignored where `surv_pct == 0`, and the shipped table
+`surv_age`, `surv_birth_year` and `surv_sex` are ignored where `survivor_share == 0`, and the shipped table
 carries zeros there. `sex` is carried but **must not** enter the annuity factor [REG-R34].
 
 **The fourteen shipped model points.** Between them they exercise every option, all four payment
@@ -226,7 +226,7 @@ minimum [REG-R18] [REG-R24]; class (c) is the modeller's view of experience.
 | Payment frequency and timing | Monthly, *vorschüssig*, first instalment at inception. Frequencies read at four sources; **timing contradicted — two AVB pay in arrears**, and the model's convention is retained in this pass | [S1] [S2] [S6] [S7]; timing **[std]**, contradicted by [S4] [S6] |
 | *Rentengarantiezeit* | `guar_years × ann_freq` instalments payable **regardless of survival** from *Rentenbeginn*: "Stirbt die versicherte Person während der Rentengarantiezeit, so wird die monatliche Rente bis zum Ablauf der Rentengarantiezeit weiter gezahlt" | [S4]; also [S1] [S5] [S6] [S8] [R23] |
 | *Kapital-/Beitragsrückgewähr* | `max(SP − guaranteed instalments already paid, 0)` on death — and two AVB confirm the netting is on the **guaranteed** annuity, so this is no longer a **[std]** argument | [S2] [S6] [R23] |
-| *Hinterbliebenenrente* | `surv_pct` of the annuitant's annuity to a named second life, from the annuitant's death, for that life's remaining lifetime; lapses if the second life predeceases; and it begins only **after** any *Rentengarantiezeit* has expired | [S1] [S9]; percentages [unverified] — the model conditions state none |
+| *Hinterbliebenenrente* | `survivor_share` of the annuitant's annuity to a named second life, from the annuitant's death, for that life's remaining lifetime; lapses if the second life predeceases; and it begins only **after** any *Rentengarantiezeit* has expired | [S1] [S9]; percentages [unverified] — the model conditions state none |
 | Death-benefit exclusivity | The refund is **not** combined with a guarantee period or a survivor's annuity | **[std]**, research gap 10 |
 | Surrender / paid-up / lapse | **None**, once the *Rentenbezug* has begun — "Eine sofort beginnende Rentenversicherung können Sie nicht kündigen" [S4], "Sie können Ihren Vertrag nicht kündigen. Die Rückzahlung des Einmalbeitrages können Sie nicht verlangen" [S1]. § 168 Abs. 1 and 2 VVG never engage on a single-premium *Leibrente*, and § 169 falls with them | [S1] [S2] [S4]; [R1] [R2] [R5] [REG-R28] |
 | *Überschussbeteiligung* | A statutory entitlement continuing through the payout phase, *Bewertungsreserven* *hälftig* under § 153 Abs. 3 VVG; method not prescribed. In payment the surplus is "jeweils nur für ein Versicherungsjahr zugesagt" [S2] | [S2] [S3] [S4] [S10] [REG-R24] |
@@ -422,7 +422,7 @@ tagged in the tables above.
 | `l̃` | `tariff_lives` | first-order survival, used only in the pricing sums |
 | `d_a`, `d_s` | `lives_death(t, life)` | deaths during month `t`, `= l(t) − l(t + 1)` |
 | `γ(t)` | `certain_floor` | 1 while the *Rentengarantiezeit* runs, else 0 |
-| `δ` | `surv_pct` | survivor's percentage; 0 when the rider is off |
+| `δ` | `survivor_share` | survivor's percentage; 0 when the rider is off |
 | `F(t)` | `payment_factor` | expected instalments payable at `t`, per unit of `pols_if_init` |
 | `C(t)`, `K(t)` | `cum_annuity_guar_pp`, `refund_pp` | cumulative guaranteed instalments; the refund then due |
 | `ä` | `annuity_factor` | value at `t = 0` of one unit of instalment on the tariff basis |
@@ -440,7 +440,7 @@ tagged in the tables above.
     t_start()          = duration_m_init()
     proj_len()         = max( horizon_mths(1),
                               first_pay_mth() + 12 × guar_years(),
-                              horizon_mths(2)   if surv_pct > 0 )
+                              horizon_mths(2)   if survivor_share > 0 )
 
 `proj_len()` is the **exclusive end** of the frame, counted in months from *Vertragsbeginn*, so
 `result_cf()` is indexed `range(t₀, n)`, `result_cf().index[-1] == proj_len() − 1` and the frame
@@ -673,7 +673,7 @@ product's own roll-forward and pricing identities.
 | `check_payment_factor` | `annuity_payments(t) + claims(t,"GUARANTEE") == pols_if_init · A(t) · payment_factor(t)` at every payment month, and zero at every other |
 | `check_guarantee_certain` | `payment_factor(t) == 1.0` at every payment month with `t < guar_end_mth()`, whatever `δ` — the instalment is certain inside the *Rentengarantiezeit* [R23] |
 | `check_equivalence` | `net_single_prem() == annuity_pp_derived()·ä·(1 + β) + refund_pv()` to `roll_fwd_tol` scaled by `net_single_prem()` — the identity is an equality between euro amounts of the order of 10⁵ and the refund solve converges on `R` rather than on the residual. Returns `True` where `annuity_pp_init() > 0`, the annuity having been struck on a basis this model does not reproduce; the notes say so rather than letting it pass silently |
-| `check_death_option_xor` | `annuity_death_form() == "none"` **or** (`guar_years() == 0` **and** `surv_pct() == 0`) — the **[std]** exclusivity of research gap 10, asserted rather than assumed |
+| `check_death_option_xor` | `annuity_death_form() == "none"` **or** (`guar_years() == 0` **and** `survivor_share() == 0`) — the **[std]** exclusivity of research gap 10, asserted rather than assumed |
 | `check_tariff_int_rate` | `rechnungszins() ≤ hoechstrechnungszins() + roll_fwd_tol`, the cap read at `issue_year()` [REG-R14] [REG-R15]. An inequality, not an equality: a carrier may price below the cap and one is observed doing so [S6] |
 
 ### Monthly processing order
@@ -723,7 +723,7 @@ becomes a test.
    pols_if_init() × annuity_pp(t)` for every payment month with `t < guar_end_mth()`, exactly.
 3. **Adding the certain floor instead of taking a max.** `γ + l_a` pays `1 + l_a` for the whole
    guarantee — on the anchor cell, nearly double the outgo for ten years. Assert `payment_factor(t)
-   == 1.0` inside the guarantee where `surv_pct == 0`, and `≤ 1 + surv_pct` everywhere.
+   == 1.0` inside the guarantee where `survivor_share == 0`, and `≤ 1 + survivor_share` everywhere.
 4. **Paying the survivor's annuity on top during the guarantee.** The survivor leg carries a
    `(1 − γ(t))` gate. Assert `annuity_payments(t, "SURVIVOR") == 0` for every `t < guar_end_mth()` on
    model point 5, and `> 0` for some `t` after it.
@@ -827,7 +827,7 @@ Behaviour enters the **basis**, not the projection, as selection effects **[std]
 with every attribute stated: `policy_id = SOF-000001`; `prem_form = single`; `prem_gross_level_pp = 100,000.00 €`;
 `issue_age = 65`; `issue_year = 2027`; `birth_year = 1962`; `sex = M`; `deferment_period_m = 0`, so
 `defer_mths() = 0` and `first_pay_mth() = 0`; `guarantee_period_m = 120`, ten years, so `guar_end_mth() = 120` and the
-first 120 monthly instalments are certain; `annuity_death_form = none`; `surv_pct = 0.00`, with `surv_age`,
+first 120 monthly instalments are certain; `annuity_death_form = none`; `survivor_share = 0.00`, with `surv_age`,
 `surv_birth_year` and `surv_sex` unused and carried as zeros; `ann_freq = 12` and
 `payment_timing = advance`, so an instalment falls at the start of every month from `t = 0`;
 `rechnungszins = 0.0100`, the *Höchstrechnungszins* in force for 2027 business, 1,00 % since 2025 [REG-R15];

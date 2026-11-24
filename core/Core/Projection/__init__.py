@@ -235,8 +235,14 @@ def rf_guar_pp():
 
 
 def prem_term_y():
-    """The premium payment term in whole years, from the model point's ``prem_term_y``."""
-    return int(model_point()["prem_term_y"])                         # noqa: F821
+    """The premium payment term in whole years, ``prem_term_m() // 12``, without a check.
+
+    The years of the model point's ``prem_term_m`` for the products that count the term in
+    years and hold it against no policy term; 0 stays 0, the term of a single premium that
+    carries none.  A term that is no whole number of years is accepted and its months are
+    dropped.
+    """
+    return prem_term_m() // 12
 
 
 def issue_year():

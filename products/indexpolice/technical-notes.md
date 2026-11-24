@@ -170,7 +170,7 @@ from its base value, so that no column is carried without being tested.
 | `prem_form` | enum {regular, single} | *laufender Beitrag* or *Einmalbeitrag* | 7 |
 | `prem_gross_level_pp` | EUR | the **annual-mode** premium (the *Jahresbeitrag*), or the single premium | 5, 6, 7, 8, 12, 13 |
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | payment frequency; drives `prem_freq_load()` | 4, 5, 6 |
-| `prem_term_y` | int | *Beitragszahlungsdauer* in policy years, ≤ `proj_len()` | 6, 7, 9, 13 |
+| `prem_term_m` | int | *Beitragszahlungsdauer* in **months**. The model counts it in whole policy years, `prem_term_y = prem_term_m // 12`, ≤ `proj_len()`; a term that is no whole number of years is rounded down | 6 (180), 7 (12), 9 (144), 13 (144) |
 | `av_pp_init` | EUR | *Deckungskapital* per policy at the valuation date; 0 for new business | 8, 13 |
 | `guar_locked_init` | EUR | the *Höchststandsicherung* ledger already accumulated — credits made before the valuation date | 8, 13 |
 | `prem_gross_cum_pp_init` | EUR | premiums already paid, on the annual-mode basis; the base of the *Beitragsgarantie* so far | 8, 13 |
@@ -202,7 +202,7 @@ points, four *Rechnungszins* cohorts and four *Garantieniveaus*.
 | 10 | F 40 → 67, `elect_id = switch_at_15` — index arm to policy year 15 (`t ≤ 14`), safe arm thereafter |
 | 11 | M 40 → 67, `elect_id = always_safe` — the *sichere Verzinsung* comparator, which reduces the contract to a *klassische Rentenversicherung* |
 | 12 | F 30 → 67 (**37 years**, the longest), 1 800,00 € a year, 60 % guarantee, `elect_id = half_half` — a partial election |
-| 13 | **In-force, boundary.** M 45 → 67 at `duration_m_init = 48`, `prem_term_y = 12` so premiums stop after policy year 12 (`k = 11`), `rechnungszins = 0,25 %` **equal to the reserve charge**, `death_min_rate = 0`, `surr_charge_on = 0` |
+| 13 | **In-force, boundary.** M 45 → 67 at `duration_m_init = 48`, `prem_term_m = 144` so premiums stop after policy year 12 (`k = 11`), `rechnungszins = 0,25 %` **equal to the reserve charge**, `death_min_rate = 0`, `surr_charge_on = 0` |
 
 ---
 
@@ -882,7 +882,7 @@ table below is the **entire** projection; `pols_if_init = 1.0`; `ret_age = 67`, 
 `proj_len_y() = 67 − 40 = 27` policy years and `proj_len() = 324` months, `t = 0 … 323`;
 `prem_form = regular`; `prem_gross_level_pp = 2 400,00 €` (the annual-mode
 *Jahresbeitrag*, i.e. the research file's 200,00 € a month taken annually); `prem_freq = annual`, so
-`prem_freq_load() = 1,000` and the premium collected equals the premium due; `prem_term_y = 27`, premiums
+`prem_freq_load() = 1,000` and the premium collected equals the premium due; `prem_term_m = 324`, 27 years, premiums
 payable throughout, so `beitragssumme() = 27 × 2 400,00 = 64 800,00 €`; `av_pp_init = 0,00 €`;
 `guar_locked_init = 0,00 €`; `prem_gross_cum_pp_init = 0,00 €`; `guar_level = 0,90`, a *Beitragsgarantie* of
 `0,90 × 64 800,00 = 58 320,00 €` at *Rentenbeginn* plus every locked-in credit; `rechnungszins = 0,0100`,

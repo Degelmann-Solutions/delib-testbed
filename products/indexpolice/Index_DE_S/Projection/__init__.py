@@ -403,8 +403,8 @@ def prem_gross_level_pp():
 def beitragssumme_years():
     """The premium years of the *Beitragssumme*: ``prem_term_y()``, 1 for an *Einmalbeitrag*.
 
-    Override reason: the premium term is the model point's ``prem_term_y``, and a single
-    premium is counted once, products/indexpolice/technical-notes.md:431
+    Override reason: the premium term is the model point's ``prem_term_m`` in whole years,
+    and a single premium is counted once, products/indexpolice/technical-notes.md:431
     """
     if prem_form() == "single":
         return 1

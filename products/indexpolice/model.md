@@ -370,7 +370,7 @@ election path holds `w = 1` through `k = 14`, and the two constructed *Indexjahr
 `prem_freq_table.csv` is keyed on `prem_freq`, no time axis, and the death rates are no file
 of this folder: the table factory gives them by sex and attained age. In `model_point_table.csv` nothing shifts: `duration_m_init` is an elapsed count
 of completed policy months and is 0-based by nature — its completed years times twelve *are* `t_start()` — while
-`prem_term_y` is a term length, `issue_age` and `ret_age` are ages, and none of them
+`prem_term_m` is a term length in months, read as its whole years `prem_term_y()`, `issue_age` and `ret_age` are ages, and none of them
 is a point on the frame's axis.
 
 | File | Contents | Provenance |

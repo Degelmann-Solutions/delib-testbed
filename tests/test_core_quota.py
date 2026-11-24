@@ -288,7 +288,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert {"birth_year", "horizon_age"} <= set(figures["executed_cells"])
         assert not {"birth_year", "horizon_age"} & set(figures["core_cells"])
         assert "improve_rate" not in figures["executed_cells"]
-        assert (figures["executed"], figures["core"]) == (175, 76)
+        assert (figures["executed"], figures["core"]) == (176, 77)
     elif product == "kapitallebensversicherung":
         # the tariff rate that prices and reserves is the core's, on the unisex blend; of
         # its own mortality cells only the factor is left
@@ -309,7 +309,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == ["mort_be_factor", "mort_rate_mth",
                                              "mort_rate_tariff_mth"]
-        assert (figures["executed"], figures["core"]) == (158, 57)
+        assert (figures["executed"], figures["core"]) == (159, 58)
     else:
         assert not blend & set(figures["executed_cells"])
 

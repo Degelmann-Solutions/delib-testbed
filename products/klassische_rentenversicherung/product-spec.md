@@ -193,7 +193,7 @@ wording [S1] [R24], conversion at `max(garantierter, aktueller Rentenfaktor)` [S
    *Beitragssumme*, the sum of all premiums payable [REG-R16], so the loading enters the
    acquisition-charge base as well as the premium.
 6. No source establishes whether German tariffs permit a paying term shorter than the deferment; the
-   representative design equates them and the model carries `prem_term_y` separately.
+   representative design equates them and the model carries `prem_term_m` separately.
 7. The *Dynamik* option is **established from a primary document** — a named section of the Zurich
    pack with its own condition set [S4] — but **its increase percentage, its basis, whether fresh
    underwriting applies and how many refusals end it are all unestablished** (gap 15). The

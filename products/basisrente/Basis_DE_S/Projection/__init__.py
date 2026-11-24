@@ -1318,7 +1318,7 @@ def ann_pp(k):
     *Rentenbeginn*.
 
     For a model point that opens in the *Rentenphase* (``k_conv() < 0``) the conversion
-    never occurs inside the projection and ``ann_pp(0) = ann_pp_init``.
+    never occurs inside the projection and ``ann_pp(0) = annuity_pp_init``.
 
     This is an **annual** amount and is not what anybody is paid: ``ann_freq = 12`` because
     the *Rentenfaktor* is quoted in euro a **month**, and :func:`ann_mth_pp` is the
@@ -1333,7 +1333,7 @@ def ann_pp(k):
         return 0.0
     if k == start:
         if k_conv() < 0:
-            return float(model_point()["ann_pp_init"])
+            return float(model_point()["annuity_pp_init"])
         if pols_if(max(0, t_conv())) <= 0.0:
             return 0.0
         return (fund_at_conv() / pols_if(max(0, t_conv())) / data.param("rf_unit")  # noqa: F821

@@ -86,7 +86,7 @@ reproduce the projection of a year before from its month 12 within 1,2e-13 € o
 are read one year on, and without that their run moves by at most 0,40 € a month — 34,41 € less
 `net_cf` outgo on points 6 and 14, 96,01 € more on point 7, 21,22 € less on point 8. The shift is
 accepted and kept; the technical notes, *Model point attributes*, give the roll-forward. The
-opening state of the four in-force points (`pols_if_init`, `av_pp_init`, `ann_pp_init`) was rolled
+opening state of the four in-force points (`pols_if_init`, `av_pp_init`, `annuity_pp_init`) was rolled
 forward on the mortality of the model before its switch to the table factory and is kept as
 contract data; the figures of this paragraph are those of that roll-forward.
 

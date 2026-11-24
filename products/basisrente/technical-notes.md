@@ -180,7 +180,7 @@ basis and provenance.
 | `zuzahlung_end_m` | int | The last policy **month** with a *Zuzahlung*, counted from 1; 0 = none. The model counts the end in policy years, `zuzahlung_end_dur = zuzahlung_end_m // 12`: the *Zuzahlung* is paid while `duration(t) < zuzahlung_end_dur`, i.e. through policy year `zuzahlung_end_dur`; a month that does not close a policy year is rounded down to the end of the year before | 1 (264), 3 (228), 11 (300) |
 | `paidup_at_init` | bool | The model point is already *beitragsfrei* at the valuation date | 7, 14 |
 | `av_pp_init` | EUR | *Deckungskapital* per policy at the valuation date | 6, 7, 14 |
-| `ann_pp_init` | EUR p.a. | Annual annuity already in payment, for a point that opens in the *Rentenphase* | 8 |
+| `annuity_pp_init` | EUR p.a. | Annual annuity already in payment, for a point that opens in the *Rentenphase* | 8 |
 | `rechnungszins` | rate p.a. | The contract's *Rechnungszins*, the cohort's guarantee vintage [REG-R15] | 6, 14 (2,25 %), 7 (1,75 %), 8 (2,75 %), rest 1,00 % |
 | `rentenfaktor_gtd` | EUR per month per 10 000 € | *Garantierter Rentenfaktor*, fixed at inception [R17] [S1] | 6, 14, 13 (all set above the current-factor scenario at their conversion age, so the guarantee binds) |
 | `guarantee_period_y` | int | *Rentengarantiezeit* in years from *Rentenbeginn*; 0 = none | 4 (10), 12 (20) |
@@ -209,7 +209,7 @@ the premium-free share as point 14, with the same contract facts and `policy_id`
 `issue_year + duration_init = 2027` on all fourteen. The ten new-business points are business of
 2027. The in-force points keep their year of issue and every contract fact and carry their state at
 that date, rolled forward one year by the model itself from the state they had at 1 January 2026:
-`pols_if_init`, `av_pp_init` and `ann_pp_init` are the model's own `pols_paying(12)` and `av_pp(1)`
+`pols_if_init`, `av_pp_init` and `annuity_pp_init` are the model's own `pols_paying(12)` and `av_pp(1)`
 (point 6), `pols_paidup(12)` and `av_pu_at(1, "BEF_PREM") / pols_paidup(12)` (point 14),
 `pols_if(12)` and `av_pu_at(1, "BEF_PREM") / pols_if(12)` (point 7), and `pols_if(12)` and `ann_pp(1)`
 (point 8), written at full precision. Point 14's policies all froze together at the end of policy
@@ -238,7 +238,7 @@ figures of the paragraph above are on that mortality. The state is kept as contr
 forward again on the switched model, from the same points of 1 January 2026, the counts would be
 `pols_if_init` 0,977701 on point 6 (shipped 0,974919), 0,019953 on point 14 (0,019896), 0,999322 on
 point 7 (0,997071) and 0,992606 on point 8 (0,987282); the per-policy balances, `av_pp_init` and
-`ann_pp_init`, would be the shipped ones to the last bit, a death releasing its reserve to the fund.
+`annuity_pp_init`, would be the shipped ones to the last bit, a death releasing its reserve to the fund.
 
 ### The shipped model point table
 
@@ -251,7 +251,7 @@ point 7 (0,997071) and 0,992606 on point 8 (0,987282); the per-policy balances, 
 | 5 | ***Einmalbeitrag*** — the late-career deferral of a high-income year | 58 → 67, `prem_form = single`, 60 000 € once |
 | 6 | **In-force, pre-2012 cohort, at the 60 age floor** — the premium-paying cohort | concluded 2009, `duration_m_init = 216`, `ret_age = 60`, `rechnungszins = 2,25 %`, `pols_if_init = 0,974919` |
 | 7 | **In-force and already *beitragsfrei*** | concluded 2014, `duration_m_init = 156`, `paidup_at_init = 1`, `rechnungszins = 1,75 %`, `av_pp_init = 42 908,19 €` |
-| 8 | **In-force and already in payment** — opens in the *Rentenphase*, `t_conv() < 0` | concluded 2006, `issue_age = 48`, `duration_m_init = 252`, `ret_age = 65`, `ann_pp_init = 7 272,00 €` |
+| 8 | **In-force and already in payment** — opens in the *Rentenphase*, `t_conv() < 0` | concluded 2006, `issue_age = 48`, `duration_m_init = 252`, `ret_age = 65`, `annuity_pp_init = 7 272,00 €` |
 | 9 | **Boundary — the whole *Höchstbetrag*** | 50 → 67, 30 826 € p.a. annual [R2] [R20] — 124 800 € × 24,7 %, rounded up under § 10 Abs. 3 Satz 1 EStG, the 2026 ceiling, kept as the contract's premium on a 2027 issue |
 | 10 | **Boundary — a *Kleinbetragsrente* this model annuitises rather than commutes** | 30 → 67, 300 € p.a. monthly (25 €/month) |
 | 11 | **Boundary — the 50 % rule** | 42 → 67, quarterly, `buz_prem_share = 0.49` |
@@ -604,7 +604,7 @@ check_conversion_resid(T) = ann_pp(T) × l(12T) × rf_unit / ( rentenfaktor_appl
 ```
 
 and is zero at every other `k`. For a model point that opens in payment (`T < 0`) the conversion never
-occurs inside the projection, `ann_pp(0) = ann_pp_init`, and the check is vacuously true.
+occurs inside the projection, `ann_pp(0) = annuity_pp_init`, and the check is vacuously true.
 
 **The conversion basis is not the projection basis, and that is deliberate.** `rentenfaktor_gtd` was
 struck at inception on **first-order** mortality with a prudential margin and a conservative interest
@@ -616,7 +616,7 @@ and, with it, the whole German payout-phase surplus mechanic (pitfall 11).
 ### The annuity in payment, and the Rentengarantiezeit ledger
 
 ```
-ann_pp(k)     = ann_pp_init                             if k = 0 and T < 0
+ann_pp(k)     = annuity_pp_init                             if k = 0 and T < 0
               = fund_at_conv() / l(12T) / rf_unit × R × ann_freq    if k = T ≥ 0
               = ann_pp(k − 1) × ( 1 + b(k − 1) )        if k > max(0, T)
               = 0                                       otherwise
@@ -960,7 +960,7 @@ any of them, and the research file records the absence as gap 3.
 `issue_age = 45`; `issue_year = 2027`, so the cell is new business at the valuation date 1 January 2027; `duration_m_init = 0`; `ret_age = 67`;
 `pols_if_init = 1.0`; `prem_form = regular`; `prem_gross_level_pp = 6,000.00 €` p.a.; `prem_freq = annual`,
 so `prem_freq_load = 1.000`; `dyn_rate = 0.02`; `zuzahlung_pp = 4,000.00 €` p.a.;
-`zuzahlung_end_m = 264`, policy year 22; `paidup_at_init = 0`; `av_pp_init = 0.00 €`; `ann_pp_init = 0.00 €`;
+`zuzahlung_end_m = 264`, policy year 22; `paidup_at_init = 0`; `av_pp_init = 0.00 €`; `annuity_pp_init = 0.00 €`;
 `rechnungszins = 0.0100`; `rentenfaktor_gtd = 28.00 €` per month per 10 000 €; `guarantee_period_y = 0`;
 `surv_annuity_rate = 0.00`, so the survivor rider is **off** and `claims_death(t) = 0` at every `t`;
 `buz_prem_share = 0.00`; `cost_group = de_basis_std`; `beh_table_id = base`;

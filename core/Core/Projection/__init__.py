@@ -272,6 +272,15 @@ def wd_m():
     return int(model_point()["wd_m"])                                # noqa: F821
 
 
+def lockin_pp_init():
+    """The locked-in guarantee ledger per policy at the valuation date, in euros.
+
+    From the model point's ``lockin_pp_init`` column: the credits already made and
+    guaranteed for good before the valuation date; 0 for new business.
+    """
+    return float(model_point()["lockin_pp_init"])                    # noqa: F821
+
+
 def deferment_period_m():
     """The agreed deferment period in months; 0 = no deferment or not used.
 

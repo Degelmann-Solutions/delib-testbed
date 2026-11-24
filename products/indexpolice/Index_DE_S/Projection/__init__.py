@@ -265,17 +265,6 @@ _spaces = []
 
 # --- the model point ---------------------------------------------------------
 
-def guar_locked_init():
-    """The *Höchststandsicherung* ledger already accumulated at ``t_start()``.
-
-    Every credit — index or safe-arm — made before the valuation date.  Zero for new
-    business.  It is carried separately from :func:`av_pp_init` because the two answer
-    different questions: the account says what the policy is worth, the ledger says how
-    much of it can never be lost.
-    """
-    return float(model_point()["guar_locked_init"])
-
-
 def prem_gross_cum_pp_init():
     """Annual-mode premiums already paid at ``t_start()``; the base of the guarantee so far."""
     return float(model_point()["prem_gross_cum_pp_init"])
@@ -1046,10 +1035,16 @@ def av_min_pp_at(k, timing):
 def credit_cum_pp(k):
     """``K(k)``: the *Höchststandsicherung* ledger — every credit ever made, cumulated.
 
-    ``guar_locked_init()`` at ``k_start()``, then ``K(k) = K(k - 1) + X(k - 1) +
+    ``lockin_pp_init()`` at ``k_start()``, then ``K(k) = K(k - 1) + X(k - 1) +
     U(k - 1)``.  Both index and safe-arm credits enter it, because both are guaranteed
     from the moment they are credited.  Monotone non-decreasing by construction, credits
     being non-negative.
+
+    The core's :func:`lockin_pp_init` is the ledger already accumulated at ``t_start()``:
+    every credit — index or safe-arm — made before the valuation date, zero for new
+    business.  It is carried separately from :func:`av_pp_init` because the two answer
+    different questions: the account says what the policy is worth, the ledger says how
+    much of it can never be lost.
 
     This is the quantity that makes the annual floor add up to something: a plain maturity
     guarantee lets the insurer recover a bad year with a good one, while here every
@@ -1058,7 +1053,7 @@ def credit_cum_pp(k):
     allocated".
     """
     if k <= k_start():
-        return guar_locked_init()
+        return lockin_pp_init()
     return credit_cum_pp(k - 1) + index_credit_pp(k - 1) + surplus_credit_pp(k - 1)
 
 

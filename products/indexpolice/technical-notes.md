@@ -172,7 +172,7 @@ from its base value, so that no column is carried without being tested.
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | payment frequency; drives `prem_freq_load()` | 4, 5, 6 |
 | `prem_term_m` | int | *Beitragszahlungsdauer* in **months**. The model counts it in whole policy years, `prem_term_y = prem_term_m // 12`, ≤ `proj_len()`; a term that is no whole number of years is rounded down | 6 (180), 7 (12), 9 (144), 13 (144) |
 | `av_pp_init` | EUR | *Deckungskapital* per policy at the valuation date; 0 for new business | 8, 13 |
-| `guar_locked_init` | EUR | the *Höchststandsicherung* ledger already accumulated — credits made before the valuation date | 8, 13 |
+| `lockin_pp_init` | EUR | the *Höchststandsicherung* ledger already accumulated — credits made before the valuation date | 8, 13 |
 | `prem_gross_cum_pp_init` | EUR | premiums already paid, on the annual-mode basis; the base of the *Beitragsgarantie* so far | 8, 13 |
 | `guar_level` | float | *Garantieniveau*: the *Beitragsgarantie* as a fraction of the *Beitragssumme* | 6, 9, 12 |
 | `rechnungszins` | float | the contract's *Rechnungszins*; a **cohort** fact, not today's rate [REG-R15] | 8, 13 |
@@ -529,7 +529,7 @@ neither. `check_surplus_alloc()` asserts it.
 
 **The lock-in ledger and the guarantee:**
 
-    K(k+1) = K(k) + X(k) + U(k),          K(k₀) = guar_locked_init
+    K(k+1) = K(k) + X(k) + U(k),          K(k₀) = lockin_pp_init
     Γ(k)   = guar_level · Π(k) + K(k)
 
 `Γ` is monotone non-decreasing by construction, because both terms are; `check_lock_in()` asserts that,
@@ -884,7 +884,7 @@ table below is the **entire** projection; `pols_if_init = 1.0`; `ret_age = 67`, 
 *Jahresbeitrag*, i.e. the research file's 200,00 € a month taken annually); `prem_freq = annual`, so
 `prem_freq_load() = 1,000` and the premium collected equals the premium due; `prem_term_m = 324`, 27 years, premiums
 payable throughout, so `beitragssumme() = 27 × 2 400,00 = 64 800,00 €`; `av_pp_init = 0,00 €`;
-`guar_locked_init = 0,00 €`; `prem_gross_cum_pp_init = 0,00 €`; `guar_level = 0,90`, a *Beitragsgarantie* of
+`lockin_pp_init = 0,00 €`; `prem_gross_cum_pp_init = 0,00 €`; `guar_level = 0,90`, a *Beitragsgarantie* of
 `0,90 × 64 800,00 = 58 320,00 €` at *Rentenbeginn* plus every locked-in credit; `rechnungszins = 0,0100`,
 the *Höchstrechnungszins* for 2025–2026 [R7] [R18] [REG-R15]; `payoff_form = "cap"`;
 `index_id = "eqidx_vol17"`, so the Cap is 3,00 % a month and the *Indexjahre* at `k = 8` and `k = 9`

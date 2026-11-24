@@ -447,15 +447,6 @@ def unit_price_init():
     return float(model_point()["unit_price_init"])
 
 
-def prem_cum_pp_init():
-    """Gross premiums paid before the valuation date — the *Beitragsrückgewähr* base.
-
-    Seeds :func:`prem_cum_end_pp`.  Nonzero only on the in-force cell, where getting it wrong
-    would silently mis-state the death benefit for the whole remaining term.
-    """
-    return float(model_point()["prem_cum_pp_init"])
-
-
 def topup_month():
     """The 0-based policy month of a *Zuzahlung*; 0 = none.
 
@@ -867,7 +858,10 @@ def prem_to_av_pp(t):
 def prem_cum_end_pp(t):
     """Cumulative **gross** premiums paid to and including month t, per policy.
 
-    The *Beitragsrückgewähr* base, seeded at :func:`prem_cum_pp_init`.  It is the premiums
+    The *Beitragsrückgewähr* base, seeded at the core's :func:`prem_cum_pp_init`, the gross
+    premiums paid before the valuation date: nonzero only on the in-force cell, where
+    getting it wrong would silently mis-state the death benefit for the whole remaining
+    term.  It is the premiums
     **paid**, not the premiums invested: on the anchor cell ``prem_cum_end_pp(59) =
     12 000,00 EUR`` against 9 720,00 EUR actually put into units, so reading the death
     benefit off the invested amount would understate it by 19 %.  A *Zuzahlung* counts.

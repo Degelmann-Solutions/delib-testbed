@@ -265,11 +265,6 @@ _spaces = []
 
 # --- the model point ---------------------------------------------------------
 
-def prem_gross_cum_pp_init():
-    """Annual-mode premiums already paid at ``t_start()``; the base of the guarantee so far."""
-    return float(model_point()["prem_gross_cum_pp_init"])
-
-
 def guar_level():
     """*Garantieniveau*: the *Beitragsgarantie* as a fraction of the *Beitragssumme*.
 
@@ -503,13 +498,15 @@ def prem_to_av(k):
 def prem_gross_cum_pp(k):
     """``Pi(k)``: cumulative annual-mode premiums paid to time k, the start of period k.
 
-    Starts at ``prem_gross_cum_pp_init()`` and adds ``P_b(k)`` in each year
+    Starts at the core's ``prem_cum_pp_init()``, the premiums already paid at
+    ``t_start()``, here on the annual-mode basis, the base of the guarantee so far, and
+    adds ``P_b(k)`` in each year
     :func:`prem_due` makes it payable, so ``Pi(n)`` — the value at *Rentenbeginn* — is the
     whole *Beitragssumme* for a policy that pays throughout.  Non-decreasing by
     construction, which is half of why :func:`guar_cap_pp` is monotone.
     """
     if k <= k_start():
-        return prem_gross_cum_pp_init()
+        return prem_cum_pp_init()
     if not prem_due(12 * (k - 1)):
         return prem_gross_cum_pp(k - 1)
     return prem_gross_cum_pp(k - 1) + prem_gross_pp(k - 1)

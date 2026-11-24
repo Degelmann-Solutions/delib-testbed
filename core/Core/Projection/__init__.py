@@ -281,6 +281,15 @@ def lockin_pp_init():
     return float(model_point()["lockin_pp_init"])                    # noqa: F821
 
 
+def prem_cum_pp_init():
+    """The premiums paid per policy before the valuation date, in euros; 0 for new business.
+
+    From the model point's ``prem_cum_pp_init`` column.  Whether the amount stands before
+    or after the *Ratenzahlungszuschlag*, and what it is the base of, is the product's.
+    """
+    return float(model_point()["prem_cum_pp_init"])                  # noqa: F821
+
+
 def deferment_period_m():
     """The agreed deferment period in months; 0 = no deferment or not used.
 

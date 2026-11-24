@@ -282,6 +282,8 @@ CORE_CELLS = {
                                "klassische_rentenversicherung": "derived",
                                "riester_rente": "derived"},
         "lockin_pp_init": {"indexpolice": "derived"},
+        "prem_cum_pp_init": {"fondsgebundene_rentenversicherung": "derived",
+                             "indexpolice": "derived"},
         "av_pp_init": {"indexpolice": "derived",
                        "riester_rente": "derived"},
         "av_sur_pp_init": {"kapitallebensversicherung": "derived",

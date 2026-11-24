@@ -173,7 +173,7 @@ from its base value, so that no column is carried without being tested.
 | `prem_term_m` | int | *Beitragszahlungsdauer* in **months**. The model counts it in whole policy years, `prem_term_y = prem_term_m // 12`, ≤ `proj_len()`; a term that is no whole number of years is rounded down | 6 (180), 7 (12), 9 (144), 13 (144) |
 | `av_pp_init` | EUR | *Deckungskapital* per policy at the valuation date; 0 for new business | 8, 13 |
 | `lockin_pp_init` | EUR | the *Höchststandsicherung* ledger already accumulated — credits made before the valuation date | 8, 13 |
-| `prem_gross_cum_pp_init` | EUR | premiums already paid, on the annual-mode basis; the base of the *Beitragsgarantie* so far | 8, 13 |
+| `prem_cum_pp_init` | EUR | premiums already paid, on the annual-mode basis, before the *Ratenzahlungszuschlag*; the base of the *Beitragsgarantie* so far | 8, 13 |
 | `guar_level` | float | *Garantieniveau*: the *Beitragsgarantie* as a fraction of the *Beitragssumme* | 6, 9, 12 |
 | `rechnungszins` | float | the contract's *Rechnungszins*; a **cohort** fact, not today's rate [REG-R15] | 8, 13 |
 | `payoff_form` | enum {cap, quote} | Cap design or *Partizipationsquote* | 2, 3 |
@@ -220,7 +220,7 @@ points, four *Rechnungszins* cohorts and four *Garantieniveaus*.
 | `av_pp(k)` | *Deckungskapital* per policy at time `k`, the **start** of policy year `k`; `av_pp(k_start()) = av_pp_init` | annual recursion |
 | `av_pp_at(k, timing)` | `"BEF_PREM"`, `"AFT_PREM"`, `"AFT_CHARGE"`, `"AFT_GUAR"`, `"AFT_CREDIT"` | within policy year `k` |
 | `av_at(k, timing)`, `av(k)` | the same balances at fund level, `× pols_if(12k)` | within policy year `k` |
-| `prem_gross_cum_pp(k)` | cumulative annual-mode premiums paid to time `k`, including `prem_gross_cum_pp_init` | annual, non-decreasing |
+| `prem_gross_cum_pp(k)` | cumulative annual-mode premiums paid to time `k`, including `prem_cum_pp_init` | annual, non-decreasing |
 | `credit_cum_pp(k)` | the ***Höchststandsicherung*** ledger: every index and safe-arm credit made, cumulated | annual, non-decreasing |
 | `guar_floor_pp(k)` | the *Beitragsgarantie*, `guar_level × prem_gross_cum_pp(k)` | annual, non-decreasing |
 | `guar_cap_pp(k)` | the guaranteed capital, `guar_floor_pp(k) + credit_cum_pp(k)` | annual, non-decreasing |
@@ -465,7 +465,7 @@ amount times the count it is struck on.
              years, 0 afterwards
     α₅(k)  = the same with acq_spread_years replaced by 5, unconditionally
     P⁺(k)  = P(k) − α(k) − charge_admin_prem_inst · P(k)
-    Π(k+1) = Π(k) + P_b(k) where due(k),      Π(k₀) = prem_gross_cum_pp_init
+    Π(k+1) = Π(k) + P_b(k) where due(k),      Π(k₀) = prem_cum_pp_init
 
     prem_due(t) = ( t mod 12 == 0 ) and due(duration(t))     the first month of a paying policy year, and no other
     premiums(t) = P(duration(t)) · l(t) where prem_due(t), else 0
@@ -884,7 +884,7 @@ table below is the **entire** projection; `pols_if_init = 1.0`; `ret_age = 67`, 
 *Jahresbeitrag*, i.e. the research file's 200,00 € a month taken annually); `prem_freq = annual`, so
 `prem_freq_load() = 1,000` and the premium collected equals the premium due; `prem_term_m = 324`, 27 years, premiums
 payable throughout, so `beitragssumme() = 27 × 2 400,00 = 64 800,00 €`; `av_pp_init = 0,00 €`;
-`lockin_pp_init = 0,00 €`; `prem_gross_cum_pp_init = 0,00 €`; `guar_level = 0,90`, a *Beitragsgarantie* of
+`lockin_pp_init = 0,00 €`; `prem_cum_pp_init = 0,00 €`; `guar_level = 0,90`, a *Beitragsgarantie* of
 `0,90 × 64 800,00 = 58 320,00 €` at *Rentenbeginn* plus every locked-in credit; `rechnungszins = 0,0100`,
 the *Höchstrechnungszins* for 2025–2026 [R7] [R18] [REG-R15]; `payoff_form = "cap"`;
 `index_id = "eqidx_vol17"`, so the Cap is 3,00 % a month and the *Indexjahre* at `k = 8` and `k = 9`

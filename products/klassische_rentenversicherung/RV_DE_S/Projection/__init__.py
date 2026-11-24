@@ -602,7 +602,7 @@ def prem_cum_pp(k):
     """The premiums paid per policy before the **start** of period k.
 
     ``prem_cum_pp_init`` at the frame's start, then a running total of :func:`prem_pp`.  The
-    *Beitragsrückgewähr* base: on the ``prem_refund`` death-benefit form the benefit is
+    *Beitragsrückgewähr* base: on the ``premium_refund`` death-benefit form the benefit is
     ``prem_cum_pp(k) + prem_pp(k)``, the premiums paid including the year of death, because
     the year's premium fell due at the start of it.
     """
@@ -705,10 +705,10 @@ def nar_pp(k):
     """The net amount at risk at the start of period k: ``max(0, db_base_pp - av_pp)``.
 
     What the insurer would have to find out of its own funds if the policyholder died: the
-    death benefit less the reserve already held against it.  On the ``deckungskapital``
+    death benefit less the reserve already held against it.  On the ``reserve``
     death-benefit form it is **identically zero**, because the benefit *is* the reserve — a
     good invariance test, and the reason :func:`charge_risk_pp` vanishes on points 2 and 12.
-    On the ``prem_refund`` form it falls towards zero as the *Deckungskapital* catches up
+    On the ``premium_refund`` form it falls towards zero as the *Deckungskapital* catches up
     with the premiums paid.
     """
     return max(0.0, db_base_pp(k) - av_pp(k))
@@ -1110,9 +1110,9 @@ def db_base_pp(k):
     mp = model_point()
     form = mp["death_benefit_form"]
     paid = prem_cum_pp(k) + prem_pp(k)
-    if form == "prem_refund":
+    if form == "premium_refund":
         return paid
-    if form == "deckungskapital":
+    if form == "reserve":
         return av_pp(k)
     if form == "max":
         return max(paid, av_pp(k))
@@ -1136,9 +1136,9 @@ def db_pp(k):
         return 0.0
     form = mp["death_benefit_form"]
     paid = prem_cum_pp(k) + prem_pp(k)
-    if form == "prem_refund":
+    if form == "premium_refund":
         base = paid
-    elif form == "deckungskapital":
+    elif form == "reserve":
         base = av_pp_at(k, "AFT_INT")
     elif form == "max":
         base = max(paid, av_pp_at(k, "AFT_INT"))

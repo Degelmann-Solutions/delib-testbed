@@ -148,7 +148,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `rf_scenario_id` | str | Key into `rentenfaktor_table.csv` for the *aktueller Rentenfaktor* | 5 (`high`), 13 (`low`) |
 | `scenario_id` | str | Key into `decl_rate_table.csv` for the declared *laufende Verzinsung* | 14 (`low`) |
 | `guar_capital_pp` | EUR | Minimum guaranteed contract value at *Rentenbeginn* [S9]; 0 = not stated | 13 (60 000) |
-| `death_benefit_form` | enum {prem_refund, deckungskapital, max} | The three documented designs [S1] [R24]; `max` **[std]** [S19] | 2, 12 (`deckungskapital`); 5, 13 (`max`) |
+| `death_benefit_form` | enum {premium_refund, reserve, max} | The three documented designs [S1] [R24]; `max` **[std]** [S19] | 2, 12 (`reserve`); 5, 13 (`max`) |
 | `db_incl_surplus` | int 0/1 | Whether the *Ansammlungsguthaben* is added to the death benefit [R24] | 4, 12 |
 | `guarantee_period_m` | int | *Rentengarantiezeit* in **months** [R24] [S9] [S13]; 0 = none. The model counts it in whole years, `rgz_years = guarantee_period_m // 12`, and pays `12 × rgz_years` guaranteed instalments; a period that is no whole number of years is rounded down | 9 (0), 11 (60), 3/14 (180), 5/10 (240), the rest 120 |
 | `kapitalwahl_rate` | float | Fraction electing the *Kapitalwahlrecht* at *Rentenbeginn* [S12] [R6] [R21] | 9 (1.00), 2/10 (0.00), 5 (0.20) |
@@ -473,8 +473,8 @@ frequency loading is inside `P`, so it is inside the *Beitragssumme* too.
     α̃(k)  = zillmer_amount / surr_spread_years   for k < 5, else 0      § 169 Abs. 3 [REG-R28]
     β(k)  = charge_admin_prem_inst × P(k)
     γ(k)  = (paid_up(k) ? charge_admin_pup_av_ann : charge_admin_av_ann) × V(k)
-    Ď(k)  = prem_cum_pp(k) + P(k)                     if death_benefit_form = prem_refund
-          = V(k)                                      if death_benefit_form = deckungskapital
+    Ď(k)  = prem_cum_pp(k) + P(k)                     if death_benefit_form = premium_refund
+          = V(k)                                      if death_benefit_form = reserve
           = max(of the two)                           if death_benefit_form = max
     ρ(k)  = q*(12k) × max(0, Ď(k) − V(k))             for k < n, else 0
     charge_due_pp(k)      = α(k) + β(k) + γ(k) + ρ(k)
@@ -491,7 +491,7 @@ are met from the premium where there is one and from the *Deckungskapital* where
 [S11] describes premium-based deductions, but a premium-free contract still bears administration and
 mortality cost, and `C(k)` is what makes *Beitragsfreistellung* cost something instead of being
 free. Note that for
-`death_benefit_form = deckungskapital` the net amount at risk is identically zero, so `ρ ≡ 0` — which
+`death_benefit_form = reserve` the net amount at risk is identically zero, so `ρ ≡ 0` — which
 is correct, and is a good invariance test.
 
 ### The *Deckungskapital* and the *Ansammlungsguthaben*
@@ -581,8 +581,8 @@ own order taken a twelfth at a time. Accumulation phase, `t < 12n`:
     w^m(t) = 1 − (1 − w(t))^(1/12)
     pols_death(t) = l(t) × q^m(t)
     pols_lapse(t) = ( l(t) − pols_death(t) ) × w^m(t)
-    D(k)          = ( prem_refund ? prem_cum_pp(k) + P(k)
-                    : deckungskapital ? av_pp_at(k,"AFT_INT")
+    D(k)          = ( premium_refund ? prem_cum_pp(k) + P(k)
+                    : reserve ? av_pp_at(k,"AFT_INT")
                     : max(of the two) )  + ( db_incl_surplus ? av_sur_pp_at(k,"AFT_INT") : 0 )
     claims(t,"DEATH") = D(duration(t)) × pols_death(t)
     claims(t,"LAPSE") = R(duration(t)) × pols_lapse(t)
@@ -843,7 +843,7 @@ becomes a test in `tests/test_klassische_rentenversicherung_de.py`.
     `age(t)`: on the anchor, born 1977, `mort_rate_tariff` at attained age 67 in 2044 must be
     **strictly below** the same age's rate for a life born 1960, who reaches 67 in 2027.
 11. **Charging the risk premium on a zero net amount at risk.** With
-    `death_benefit_form = deckungskapital` the death benefit **is** the reserve, so there is nothing
+    `death_benefit_form = reserve` the death benefit **is** the reserve, so there is nothing
     at risk. Assert `charge_risk_pp(k) = 0` in every policy year on points 2 and 12, and that
     `charge_risk_pp(k) > 0` in every accumulation year on the anchor, where the benefit is the
     premiums paid. On that cell the net amount at risk **rises** to a peak of 4 570,46 € at `k = 5`
@@ -949,7 +949,7 @@ seventeenth policy year — at attained age 67;
 `rechnungszins = 1,00 %`, the 2027 vintage [REG-R15]; `cost_group = zillmer_25`;
 `rf_guar_pp = 28,00 €` per month per 10 000 €; `rf_scenario_id = base`;
 `scenario_id = base`; `guar_capital_pp = 0,00 €`, so the guaranteed-contract-value floor is
-inoperative on this cell; `death_benefit_form = prem_refund`; `db_incl_surplus = 0`;
+inoperative on this cell; `death_benefit_form = premium_refund`; `db_incl_surplus = 0`;
 `guarantee_period_m = 120`, ten years; `kapitalwahl_rate = 0,30`; `pup_m = 0`; `dyn_rate = 0,0000`;
 `surplus_use_payout = konstant`; `av_pp_init = 0,00 €`; `av_sur_pp_init = 0,00 €`;
 `prem_cum_pp_init = 0,00 €`; `alpha_amort_pp_init = 0,00 €`. Hence `proj_len_y() = 121 − 50 = 71`
@@ -1177,7 +1177,7 @@ month of every model point.
 #### Variant A — the *Einmalbeitrag* form (model point 2)
 
 A 55-year-old woman paying a single 50 000,00 € premium for a twelve-year deferment to the same
-attained age 67, with `death_benefit_form = deckungskapital` and `kapitalwahl_rate = 0.00`.
+attained age 67, with `death_benefit_form = reserve` and `kapitalwahl_rate = 0.00`.
 
 | k | pols_if | av | av_sur | premiums | claims_death | claims_lapse | annuity_payments | expenses | net_cf |
 |---|---|---|---|---|---|---|---|---|---|

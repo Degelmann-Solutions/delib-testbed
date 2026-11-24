@@ -150,7 +150,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `guar_capital_pp` | EUR | Minimum guaranteed contract value at *Rentenbeginn* [S9]; 0 = not stated | 13 (60 000) |
 | `death_benefit_form` | enum {prem_refund, deckungskapital, max} | The three documented designs [S1] [R24]; `max` **[std]** [S19] | 2, 12 (`deckungskapital`); 5, 13 (`max`) |
 | `db_incl_surplus` | int 0/1 | Whether the *Ansammlungsguthaben* is added to the death benefit [R24] | 4, 12 |
-| `rgz_years` | int | *Rentengarantiezeit* in years [R24] [S9] [S13]; the model pays `12 × rgz_years` guaranteed instalments | 9 (0), 11 (5), 3/14 (15), 5/10 (20) |
+| `guarantee_period_m` | int | *Rentengarantiezeit* in **months** [R24] [S9] [S13]; 0 = none. The model counts it in whole years, `rgz_years = guarantee_period_m // 12`, and pays `12 × rgz_years` guaranteed instalments; a period that is no whole number of years is rounded down | 9 (0), 11 (60), 3/14 (180), 5/10 (240), the rest 120 |
 | `kapitalwahl_rate` | float | Fraction electing the *Kapitalwahlrecht* at *Rentenbeginn* [S12] [R6] [R21] | 9 (1.00), 2/10 (0.00), 5 (0.20) |
 | `pup_year` | int | **Contractual policy year** of *Beitragsfreistellung*, 1-based; 0 = never [R2]. The contract is paid up from policy year `k = pup_year − 1` | 7 (10), 8 (3, trips the minimum) |
 | `dynamik_rate` | rate | *Dynamik* annual premium increase [S4]; 0 = option off | 12 (5 %) |
@@ -950,7 +950,7 @@ seventeenth policy year — at attained age 67;
 `rf_guar_pp = 28,00 €` per month per 10 000 €; `rf_scenario_id = base`;
 `scenario_id = base`; `guar_capital_pp = 0,00 €`, so the guaranteed-contract-value floor is
 inoperative on this cell; `death_benefit_form = prem_refund`; `db_incl_surplus = 0`;
-`rgz_years = 10`; `kapitalwahl_rate = 0,30`; `pup_year = 0`; `dynamik_rate = 0,0000`;
+`guarantee_period_m = 120`, ten years; `kapitalwahl_rate = 0,30`; `pup_year = 0`; `dynamik_rate = 0,0000`;
 `payout_system = konstant`; `av_pp_init = 0,00 €`; `av_sur_pp_init = 0,00 €`;
 `prem_cum_pp_init = 0,00 €`; `alpha_amort_pp_init = 0,00 €`. Hence `proj_len_y() = 121 − 50 = 71`
 and `proj_len() = 852`, so the frame is `t = 0 … 851`: the accumulation phase is `t = 0 … 203`, the

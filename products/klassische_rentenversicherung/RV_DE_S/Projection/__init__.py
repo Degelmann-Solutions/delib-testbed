@@ -162,7 +162,7 @@ tau(k)                      calendar_year_y(k)              Calendar year of pol
 tau(t)                      calendar_year(t)                The same, read at a month
 omega                       omega_age()                     End age of the table
 n                           aufschub_y()                    Deferment years
-m                           (model point rgz_years)         Rentengarantiezeit years
+m                           rgz_years()                     Rentengarantiezeit years
 kappa                       (model point kapitalwahl_rate)  Commutation take-up
 l(t)                        pols_if(t)                      In force at the start of month t
 l(t) - D, l(t+1)            pols_if_at(t, timing)           BEF_DECR / AFT_DEATH / AFT_DECR
@@ -1368,6 +1368,16 @@ def pols_annuitization(t):
     return (1.0 - float(model_point()["kapitalwahl_rate"])) * pols_surv_rb()
 
 
+def rgz_years():
+    """m: the *Rentengarantiezeit* in whole years from the *Rentenbeginn*; 0 = none.
+
+    ``guarantee_period_m() // 12``, the years of the core's :func:`guarantee_period_m`, the
+    model point's period in months: the model pays ``12 x rgz_years()`` guaranteed
+    instalments.  A period that is no whole number of years is rounded down.
+    """
+    return guarantee_period_m() // 12
+
+
 def pols_annuity(t):
     """a(t): the count the annuity instalment is **paid on** in period t.
 
@@ -1381,11 +1391,10 @@ def pols_annuity(t):
     guaranteed years are 120 guaranteed monthly instalments, and the annual grid could only
     state them as ten annual lumps.
     """
-    mp = model_point()
     n_mth = 12 * aufschub_y()
     if t < n_mth:
         return 0.0
-    if t < n_mth + 12 * int(mp["rgz_years"]):
+    if t < n_mth + 12 * rgz_years():
         return pols_annuitization(n_mth - 1)
     return pols_if(t)
 
@@ -1985,12 +1994,11 @@ def check_annuity_guarantee_resid(t):
     weighted the guaranteed months by survivors would fail here at every ``t`` inside the
     window where a death has occurred.
     """
-    mp = model_point()
     n_mth = 12 * aufschub_y()
     if t < n_mth:
         return pols_annuity(t)
     guaranteed = (pols_annuitization(n_mth - 1)
-                  if t < n_mth + 12 * int(mp["rgz_years"]) else 0.0)
+                  if t < n_mth + 12 * rgz_years() else 0.0)
     return pols_annuity(t) - max(pols_if(t), guaranteed)
 
 

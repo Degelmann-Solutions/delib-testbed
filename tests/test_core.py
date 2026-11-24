@@ -275,6 +275,7 @@ CORE_CELLS = {
                   "riester_rente": "derived"},
         "deferment_period_m": {"klassische_rentenversicherung": "derived"},
         "guarantee_period_m": {"basisrente": "derived",
+                               "klassische_rentenversicherung": "derived",
                                "riester_rente": "derived"},
         "av_pp_init": {"indexpolice": "derived",
                        "riester_rente": "derived"},

@@ -110,7 +110,7 @@ which the model reads across months 132 to 143. `decl_rate_table.csv`'s `calenda
 key of `rentenfaktor_table.csv` are absolute and unaffected, as are the mortality table's age and birth year;
 `issue_year + duration_init = 2027` on every model point, so every point opens at the valuation date
 1 January 2027. On the model point table, `duration_m_init` is an elapsed count of **months**; its completed years, `duration_init = duration_m_init // 12`, are `k_start()`, with `t_start()` twelve
-times that; `prem_term_m` and `deferment_period_m` are counts of **months** read as their whole years, `prem_term_y = prem_term_m // 12` and `aufschub_y = deferment_period_m // 12`; `aufschub_y`, `prem_term_y` and `rgz_years` are **counts of years**, so the comparisons
+times that; `prem_term_m`, `deferment_period_m` and `guarantee_period_m` are counts of **months** read as their whole years, `prem_term_y = prem_term_m // 12`, `aufschub_y = deferment_period_m // 12` and `rgz_years = guarantee_period_m // 12`; `aufschub_y`, `prem_term_y` and `rgz_years` are **counts of years**, so the comparisons
 moved (`t < 12n` for the accumulation phase, `12m` guaranteed instalments) rather than the values;
 and `pup_year` stays the 1-based contractual policy year of the *Beitragsfreistellung*, with 0
 meaning "never", which the model maps to the paid-up policy year `k = pup_year − 1`.

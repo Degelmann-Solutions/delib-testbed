@@ -39,7 +39,7 @@ print("Rentenbeginn: last accumulation month t = {} (age {}):  capital {:,.2f}  
           proj.rf_guar_pp(), proj.annuity_rate_curr(),
           proj.annuity_rate_appl(), proj.annuity_guar_mth_pp()))
 print("Rentengarantiezeit {} y = {} instalments   Kapitalwahl {:.0%}   payout system {}"
-      .format(mp["rgz_years"], 12 * int(mp["rgz_years"]),
+      .format(proj.rgz_years(), 12 * proj.rgz_years(),
               float(mp["kapitalwahl_rate"]), mp["payout_system"]))
 print("frame t = {} .. {} months ({} policy years; policy_year = t // 12 + 1)   "
       "implied Rentenfaktor on the shipped proxy {:.2f}".format(

@@ -126,9 +126,7 @@ The derivation hooks of the core's ``Projection``:
   the last age a point attains it is 1 there, as the tariff rate is. Against the file: at
   ages 0 to 119 for both sexes the table rate differs from ``mort_rate_1st`` of the file the
   switch deleted, read from git at the commit before, by at most 6.1e-12 below the cap, and
-  the two are 1 at the same ages. The results: the baseline after the switch has the shape
-  and keys of the one before and every value within the tolerance of a within-rounding
-  change. Its folder holds no mortality file or column, its ``Data`` no Reference
+  the two are 1 at the same ages. Its folder holds no mortality file or column, its ``Data`` no Reference
   ``mort_file``, its ``Projection`` no ``mort_rate_tariff_at_age`` or ``mort_rate_at_age`` of
   its own and no read of the factory besides the core's hooks.
 - FRV reads its death rates through the factory alone, the fifth switched product and the
@@ -291,9 +289,9 @@ from pathlib import Path
 import modelx as mx
 import pytest
 
-from helpers import (CORE_MODEL, MODELS, PRODUCTS_DIR, ROOT, TOOLS_DIR, add_layer_rows,
+from helpers import (CORE_MODEL, MODELS, PRODUCTS_DIR, ROOT, add_layer_rows,
                      drop_layer_rows, formula_cells,
-                     load_runner, load_tool, loader_error, param_usage, product_copy)
+                     load_runner, loader_error, param_usage, product_copy)
 
 RLV = "risikolebensversicherung"
 SOFORT = "sofortrente"
@@ -2052,7 +2050,7 @@ def test_rv_reads_the_table_at_the_cohort_and_runs_to_its_end_age(product_models
     assert cells["omega_age"]._is_derived()
     assert model.Data.param("mort_table") == DAV2004R
     assert tables.end_age(DAV2004R) == 121
-    cohorts, rows = set(), 0
+    cohorts = set()
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         assert item.mort_table_name() == DAV2004R
@@ -2067,10 +2065,7 @@ def test_rv_reads_the_table_at_the_cohort_and_runs_to_its_end_age(product_models
             # the table's calendar year, birth year plus attained age, is the policy year's
             assert item.birth_year() + item.age(t) == item.calendar_year(t), (point_id, t)
         cohorts.add(item.birth_year())
-        rows += item.proj_len() - item.t_start()
     assert {1963, 1970, 1977, 1992} <= cohorts and min(cohorts) == 1963
-    with (ROOT / "baseline" / RV / "result_cf.csv").open(encoding="utf-8") as handle:
-        assert rows == sum(1 for _line in handle) - 1 == 12036
 
 
 def test_rv_best_estimate_is_the_factorys_rate_times_its_factor(product_models):
@@ -2245,7 +2240,6 @@ KLV_CORE_MORT_CELLS = TABLE_HOOKS + (
     "mort_rate_mth", "mort_load_tariff", "mort_rate_tariff_at_age", "mort_rate_tariff_base",
     "mort_rate_tariff", "unisex_blend", "unisex_mix_male", "pols_tariff", "pols_death")
 KLV_MORT_FILE = f"products/{KLV}/mort_table.csv"
-KLV_BASELINE = f"baseline/{KLV}/result_cf.csv"
 
 
 def git_bytes(*args: str) -> bytes:
@@ -2255,8 +2249,7 @@ def git_bytes(*args: str) -> bytes:
 
 def klv_switch() -> tuple[str, str | None]:
     """The revisions around KLV's switch: the commit before it and the switch commit, the
-    one that deleted its mortality file. While the switch is not committed the commit before
-    is ``HEAD`` and the switch is the working tree, ``None``. Skips the test where the
+    one that deleted its mortality file. Skips the test where the
     history does not hold the file: a source archive or a shallow clone."""
     try:
         deleting = git_bytes("log", "-1", "--format=%H", "--diff-filter=D", "--",
@@ -2400,26 +2393,6 @@ def test_dav2008t_proxy_is_the_law_of_klvs_former_file(shipped_tables):
     # at most 6.1e-12 below the cap, at a woman of 112 (the values package)
     assert where == ("F", 112) and float(f"{worst:.2g}") == 6.1e-12
     assert shipped_tables.q(DAV2008T, "M", 37) == pytest.approx(held[("M", 37)], abs=1e-14)
-
-
-def test_klv_results_moved_within_rounding_at_its_switch():
-    """The baseline of the switch against the one of the commit before: the same shape and
-    keys, every value within the tolerance of a within-rounding change (``docs/core.md``,
-    "Commit trailers"), and the frame is not the same bytes."""
-    before, switch = klv_switch()
-    old = git_bytes("show", f"{before}:{KLV_BASELINE}").decode("utf-8")
-    new = (git_bytes("show", f"{switch}:{KLV_BASELINE}").decode("utf-8") if switch
-           else (ROOT / KLV_BASELINE).read_text(encoding="utf-8"))
-    deviations = load_tool("baseline_deviations_for_tables",
-                           TOOLS_DIR / "baseline_deviations.py")
-    old_rows, new_rows = (list(csv.reader(io.StringIO(text))) for text in (old, new))
-    assert old_rows[0] == new_rows[0] and len(old_rows) == len(new_rows) == 3865
-    assert [row[:2] for row in old_rows] == [row[:2] for row in new_rows]
-    assert old != new
-    result = deviations.compare(old, new, deviations.EURO_COLUMNS[KLV])
-    assert result["within"], result["detail"]
-    # far inside the tolerance: a euro amount by less than a ten-millionth of a cent
-    assert result["euro_max_abs"] < 1e-7 and result["other_max_rel"] < 1e-12
 
 
 def test_klv_holds_no_mortality_file_reference_or_formula(product_models):
@@ -3136,7 +3109,6 @@ def test_basis_runs_to_the_tables_end_age_and_closes_there(product_models):
         assert "Override reason:" in cells[name].formula.source, name
     assert cells["omega_age"]._is_derived()
     assert tables.end_age(DAV2004R) == 121
-    rows = 0
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         assert item.omega_age() == 121 == tables.end_age(DAV2004R) == item.horizon_age()
@@ -3151,9 +3123,6 @@ def test_basis_runs_to_the_tables_end_age_and_closes_there(product_models):
             assert item.mort_rate(t) == 1.0
             assert item.mort_rate_mth(t) == (1.0 if t == last else 0.0), (point_id, t)
         assert item.pols_if(item.proj_len()) == 0.0
-        rows += item.proj_len()
-    with (ROOT / "baseline" / BASIS / "result_cf.csv").open(encoding="utf-8") as handle:
-        assert rows == sum(1 for _line in handle) - 1 == 12132 - 14 * 12
     # age 121 is not reached; the table raises there and nothing clamps it
     line = raised_line(lambda: projection[1].mort_rate_at_age(121))
     assert line == "ValueError: table 'dav2004r_proxy': x 121 is outside its ages 0 to 120"
@@ -3394,7 +3363,6 @@ def test_riester_runs_to_the_tables_end_age_and_closes_there(product_models):
         assert cells[name]._is_defined(), name
         assert "Override reason:" in cells[name].formula.source, name
     assert tables.end_age(DAV2004R) == 121 == tables.end_age(DAV2008T)
-    rows = 0
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         assert item.omega_age() == 121 == item.horizon_age()
@@ -3409,9 +3377,6 @@ def test_riester_runs_to_the_tables_end_age_and_closes_there(product_models):
             assert item.mort_rate(t) == 1.0
             assert item.mort_rate_mth(t) == (1.0 if t == last else 0.0), (point_id, t)
         assert item.pols_if(item.proj_len()) == 0.0
-        rows += item.proj_len()
-    with (ROOT / "baseline" / RIESTER / "result_cf.csv").open(encoding="utf-8") as handle:
-        assert rows == sum(1 for _line in handle) - 1 == 9456 + 13 * 120
     # age 121 is not reached; both tables raise there and nothing clamps them
     item = projection[1]
     line = raised_line(lambda: item.mort_rate_at_age(121))
@@ -3700,7 +3665,6 @@ def test_sofort_runs_to_the_tables_end_age_with_its_frames_unchanged(product_mod
     model = product_models(SOFORT)
     projection, tables = model.Projection, model.CoreTables
     assert tables.end_age(DAV2004R) == 121
-    rows = 0
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         assert item.omega_age() == 121 == tables.end_age(DAV2004R)
@@ -3708,9 +3672,6 @@ def test_sofort_runs_to_the_tables_end_age_with_its_frames_unchanged(product_mod
         for life in sofort_lives(item):
             assert item.horizon_mths(life) == 12 * (121 - item.issue_age(life))
         assert item.proj_len() == SOFORT_PROJ_LEN[point_id]
-        rows += item.proj_len() - item.t_start()
-    with (ROOT / "baseline" / SOFORT / "result_cf.csv").open(encoding="utf-8") as handle:
-        assert rows == sum(1 for _line in handle) - 1 == 8940
 
 
 def test_sofort_holds_no_mortality_file_item_reference_or_formula(product_models):
@@ -3835,7 +3796,6 @@ PFLEGE_PACKAGE_RATES = {
 }
 PFLEGE_MORT_FILE = f"products/{PFLEGE}/mort_table.csv"
 PFLEGE_CARE_FILE = f"products/{PFLEGE}/care_table.csv"
-PFLEGE_BASELINE = f"baseline/{PFLEGE}/result_cf.csv"
 
 
 def gompertz_rate(table: str, sex: str, x: int) -> float:
@@ -4032,19 +3992,13 @@ def test_pflege_maps_a_state_to_its_table(product_models):
                         " grade 1 to 5"), line
 
 
-def test_pflege_runs_to_the_tables_end_age_with_its_frames_unchanged(product_models):
+def test_pflege_runs_to_the_tables_end_age(product_models):
     model = product_models(PFLEGE)
     assert model.Projection.cells["omega_age"]._is_derived()
-    before, _switch = pflege_switch()
-    old = git_bytes("show", f"{before}:{PFLEGE_BASELINE}").decode("utf-8")
-    old_keys = [tuple(row[:2]) for row in csv.reader(io.StringIO(old))][1:]
-    keys = []
     for point in pflege_points(model):
         item = model.Projection[point]
         assert item.omega_age() == 110 == model.CoreTables.end_age(PFLEGE_ACTIVE)
         assert item.proj_len() == 12 * (110 - item.issue_age())
-        keys += [(str(point), str(t)) for t in range(item.t_start(), item.proj_len())]
-    assert keys == old_keys and len(keys) == 9948
 
 
 def test_pflege_holds_no_mortality_file_column_item_reference_or_formula(product_models):

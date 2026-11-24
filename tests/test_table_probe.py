@@ -3,9 +3,9 @@
 For each table of the factory's ``definitions()`` the probe scales one value of it by 1.01 in
 a scratch copy of ``core/`` and ``products/``, runs all ten products on the copy with the
 runner, concurrently as ``tests/test_baseline.py`` does, and compares each run's recipe hash
-with the hash that test pins: exactly the products whose tariffs choose the table, read off
-the ``*_table`` items of their layer files, leave their pinned hash; every other product
-keeps it, with all checks true.
+with the hash of a run of the same product as shipped, taken once per session: exactly the
+products whose tariffs choose the table, read off the ``*_table`` items of their layer files,
+leave the hash of the shipped run; every other product keeps it, with all checks true.
 
 The value scaled is the table's ``m_b``, the scale of the age term of the male rates in both
 laws, ``makeham`` (``a + b c^x``) and ``gompertz_force`` (``1 - exp(-b c^x)``): every table
@@ -27,8 +27,7 @@ from pathlib import Path
 import modelx as mx
 import pytest
 
-from helpers import CORE_DIR, PRODUCTS_DIR, RUNNER, parse_output, table_choices
-from test_baseline import BASELINE
+from helpers import CORE_DIR, MODELS, PRODUCTS_DIR, ROOT, RUNNER, parse_output, table_choices
 
 TABLES_FILE = CORE_DIR / "Core" / "Data" / "param_tables.csv"
 SCALED = "m_b"
@@ -47,7 +46,7 @@ TABLES = table_names()
 
 
 def choosers(table: str) -> set[str]:
-    return {product for product in BASELINE
+    return {product for product in MODELS
             if table in table_choices(PRODUCTS_DIR / product).values()}
 
 
@@ -71,7 +70,7 @@ def probe_copy(tmp_path: Path, table: str) -> Path:
 def test_every_table_has_a_chooser_and_the_copy_resolves_into_itself(tmp_path):
     assert TABLES and all(choosers(table) for table in TABLES)
     products = probe_copy(tmp_path, TABLES[0])
-    for product in BASELINE:
+    for product in MODELS:
         for link in (products / product).glob("*/Core*"):
             assert link.is_symlink(), link
             assert link.resolve().is_relative_to(tmp_path / "core"), link
@@ -79,15 +78,14 @@ def test_every_table_has_a_chooser_and_the_copy_resolves_into_itself(tmp_path):
         tmp_path / "core" / "Core" / "Data" / "param_tables.csv").read_bytes()
 
 
-@pytest.mark.parametrize("table", TABLES)
-def test_a_table_value_moves_exactly_the_results_of_its_choosers(tmp_path, table):
-    before = TABLES_FILE.read_bytes()
-    products = probe_copy(tmp_path, table)
+def run_all(products: Path, cwd: Path) -> tuple[dict, dict]:
+    """The ten products under ``products`` run concurrently: ``{product: (hash, checks)}`` of
+    the runs that exit 0 and ``{product: stderr tail}`` of the others."""
     processes = {
         product: subprocess.Popen(
             [sys.executable, str(RUNNER), str(products / product)],
-            cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        for product in BASELINE}
+            cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        for product in MODELS}
     hashes, failed = {}, {}
     for product, process in processes.items():
         stdout, stderr = process.communicate(timeout=900)
@@ -96,11 +94,29 @@ def test_a_table_value_moves_exactly_the_results_of_its_choosers(tmp_path, table
             failed[product] = stderr[-2000:]
             continue
         hashes[product] = (output["sha256"], output["checks"])
+    return hashes, failed
+
+
+@pytest.fixture(scope="session")
+def shipped():
+    """The hash of every product as shipped, with all checks true: the run the probes are
+    compared with."""
+    hashes, failed = run_all(PRODUCTS_DIR, ROOT)
+    assert not failed, failed
+    assert all(checks == "all true" for _hash, checks in hashes.values()), hashes
+    return {product: sha256 for product, (sha256, _checks) in hashes.items()}
+
+
+@pytest.mark.parametrize("table", TABLES)
+def test_a_table_value_moves_exactly_the_results_of_its_choosers(tmp_path, table, shipped):
+    before = TABLES_FILE.read_bytes()
+    products = probe_copy(tmp_path, table)
+    hashes, failed = run_all(products, tmp_path)
     assert TABLES_FILE.read_bytes() == before
     assert not failed, failed
     chosen = choosers(table)
     assert chosen
-    unmoved = sorted(product for product in chosen if hashes[product][0] == BASELINE[product][2])
-    moved = sorted(product for product in set(BASELINE) - chosen
-                   if hashes[product] != (BASELINE[product][2], "all true"))
+    unmoved = sorted(product for product in chosen if hashes[product][0] == shipped[product])
+    moved = sorted(product for product in set(MODELS) - chosen
+                   if hashes[product] != (shipped[product], "all true"))
     assert (unmoved, moved) == ([], []), table

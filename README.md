@@ -48,7 +48,7 @@ The repository serves two purposes:
 - `docs/vorbau.md`: the build report of the branch `vorbau/schema`, which widens the input and output of all ten products to one schema: its purpose, the rules of this repository it departs from, and the stand of each build stage.
 - `docs/performance.md`: the phase-2a reference measurement of all products with the measuring tool and, next to it, the phase-2b measurement with per-contract cleanup, the phase-2c measurement with the export engine and the phase-2d measurement with process parallelism at several worker counts, each with date, machine, commit and command.
 - `baseline/<product>/result_cf.csv`: the baseline of each product, all points, columns `point_id,t,<result_cf columns>`, every value written so that it reads back exactly.
-- `tests/`: provenance against the recorded hashes, the runner on scratch copies, the baseline with its pinned hashes, the core's conventions (grep test, override reasons), the core quota, the baseline deviations and the measuring tool.
+- `tests/`: provenance against the recorded hashes, the runner on scratch copies, every product's run on its shipped points with the written file read back, the core's conventions (grep test, override reasons), the core quota, the baseline deviations and the measuring tool.
 
 ## Quick start
 

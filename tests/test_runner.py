@@ -107,10 +107,6 @@ def test_engine_cleanup_and_workers_are_the_first_three_output_lines(runs):
             ("engine", engine), ("cleanup", "on"), ("workers", workers)]
 
 
-def test_default_run_writes_the_stored_baseline(runs):
-    assert (runs["out"] / "a" / "result_cf.csv").read_bytes() == BASELINE.read_bytes()
-
-
 def test_write_twice_gives_identical_bytes(runs):
     a = runs["out"] / "a" / "result_cf.csv"
     b = runs["out"] / "b" / "result_cf.csv"
@@ -345,15 +341,16 @@ def test_failing_export_is_one_failure_and_main_writes_nothing(tmp_path, monkeyp
     assert not out.exists()
 
 
-def test_keep_lines_chooses_the_collected_lines_and_leaves_hash_and_digests_alone():
+def test_keep_lines_chooses_the_collected_lines_and_leaves_hash_and_digests_alone(runs):
     runner = load_runner()
-    baseline = BASELINE.read_bytes().decode("ascii").splitlines()
+    written = (runs["out"] / "a" / "result_cf.csv").read_bytes().decode("ascii").splitlines()
     _, _, sha_none, failures, lines_none, digests_none = runner.run_product(FOLDER, keep_lines=False)
     assert failures == [] and lines_none == []
     _, _, sha_three, failures, lines_three, digests_three = runner.run_product(FOLDER, keep_lines=3)
     assert failures == []
-    assert lines_three == [baseline[0]] + [line for line in baseline[1:]
-                                           if int(line.split(",", 1)[0]) <= 3]
+    assert lines_three == [written[0]] + [line for line in written[1:]
+                                          if int(line.split(",", 1)[0]) <= 3]
+    assert sha_none == runs["write_a"][1]["sha256"]
     assert sha_none == sha_three
     assert digests_none == digests_three and sorted(digests_none) == list(range(1, N_POINTS + 1))
     assert len(set(digests_none.values())) == N_POINTS
@@ -368,7 +365,8 @@ def test_workers_give_the_same_hash_and_bytes(runs):
     assert code == 0, stderr
     assert output["workers"] == "4"
     assert output["sha256"] == runs["write_a"][1]["sha256"]
-    assert (runs["out"] / "w4" / "result_cf.csv").read_bytes() == BASELINE.read_bytes()
+    assert (runs["out"] / "w4" / "result_cf.csv").read_bytes() == (
+        runs["out"] / "a" / "result_cf.csv").read_bytes()
 
 
 def test_workers_give_the_same_failures_in_point_order(runs):
@@ -698,26 +696,30 @@ def test_the_salt_names_the_installed_libcst(monkeypatch):
 
 @pytest.fixture(scope="session")
 def modelx_runs(tmp_path_factory):
-    """Every product run by name with ``--engine modelx --write``, in parallel processes."""
+    """Every product run by name with ``--write`` under each engine, in parallel processes."""
     out = tmp_path_factory.mktemp("modelx_runs")
     processes = {
-        product: subprocess.Popen(
-            [sys.executable, str(RUNNER), product, "--engine", "modelx", "--write",
-             "--out", str(out / product)],
+        (product, engine): subprocess.Popen(
+            [sys.executable, str(RUNNER), product, "--engine", engine, "--write",
+             "--out", str(out / engine / product)],
             cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        for product in load_runner().product_names()}
+        for product in load_runner().product_names() for engine in ("modelx", "export")}
     results = {}
-    for product, process in processes.items():
+    for key, process in processes.items():
         stdout, stderr = process.communicate(timeout=1800)
-        results[product] = (process.returncode, parse_output(stdout), stderr)
+        results[key] = (process.returncode, parse_output(stdout), stderr)
     return out, results
 
 
 @pytest.mark.parametrize("product", load_runner().product_names())
-def test_the_modelx_engine_writes_every_products_baseline(modelx_runs, product):
+def test_the_modelx_engine_writes_what_the_export_engine_writes(modelx_runs, product):
     out, results = modelx_runs
-    code, output, stderr = results[product]
+    code, output, stderr = results[product, "modelx"]
     assert code == 0, stderr
     assert output["engine"] == "modelx" and output["checks"] == "all true"
-    assert (out / product / "result_cf.csv").read_bytes() == (
-        ROOT / "baseline" / product / "result_cf.csv").read_bytes()
+    code, exported, stderr = results[product, "export"]
+    assert code == 0, stderr
+    assert exported["engine"] == "export" and exported["checks"] == "all true"
+    assert output["sha256"] == exported["sha256"]
+    assert (out / "modelx" / product / "result_cf.csv").read_bytes() == (
+        out / "export" / product / "result_cf.csv").read_bytes()

@@ -154,9 +154,18 @@ def smoker():
     return v
 
 
+def policy_term_m():
+    """The policy term in months, from the model point's ``policy_term_m`` column."""
+    return int(model_point()["policy_term_m"])                       # noqa: F821
+
+
 def policy_term():
-    """The policy term in years, from the model point."""
-    return int(model_point()["policy_term"])                         # noqa: F821
+    """The policy term in whole years, ``policy_term_m() // 12``.
+
+    The formulas count the term in years; the months of a term that is no whole number of
+    years are dropped by the integer division.
+    """
+    return policy_term_m() // 12                                     # noqa: F821
 
 
 def prem_term():

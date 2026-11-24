@@ -161,7 +161,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `sex` | enum {M, F} | Sex of the first life. **Decrement only — must never enter pricing** [R13] [REG-R34] | 1 vs 2 |
 | `smoker` | enum {N, R} | *Nichtraucher* / *Raucher* of the first life; selects its death table; the largest rating split after age | 1 vs 3 |
 | `sum_assured` | float EUR | Initial *Versicherungssumme*, `S0` | all |
-| `policy_term` | int | *Versicherungsdauer* in whole years; equals `proj_len_y()`, and `proj_len() = 12 × it` | all |
+| `policy_term_m` | int | *Versicherungsdauer* in **months**. The model counts the term in whole years, `policy_term = policy_term_m // 12`, which equals `proj_len_y()`, and `proj_len() = 12 × it`; a value that is no multiple of 12 is accepted and computed as its whole years | all |
 | `prem_term` | int | *Beitragszahlungsdauer* in whole years, `≤ policy_term` | 6 (12 < 20) |
 | `prem_form` | enum {regular, single} | Level *Bruttobeitrag* over `prem_term`, or a single *Einmalbeitrag* at issue | 7 |
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | *Zahlweise*; drives the *Ratenzahlungszuschlag* | 4, 5, 6, 10 |
@@ -920,7 +920,7 @@ evidence for any of them** (research gap 13).
 
 **Configuration.** Model point 1, the anchor cell, in full: `point_id = 1`,
 `policy_id = RLV-000001`, `issue_age = 35`, `sex = M`, `smoker = N`,
-`sum_assured = 300 000 €`, `policy_term = 25`, `prem_term = 25`,
+`sum_assured = 300 000 €`, `policy_term_m = 300`, `prem_term = 25`,
 `prem_form = regular`, `prem_freq = annual` (`prem_freq_load = 1.000`,
 `instalments = 1`), `benefit_schedule_id = konstant` (`benefit_factor = 1.0` at every `t`),
 `nvg_schedule_id = keine` (`sum_uplift = 1.0` at every `t`),

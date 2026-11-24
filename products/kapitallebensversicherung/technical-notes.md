@@ -134,7 +134,7 @@ Every column of `model_point_table.csv` is published as a cells of the same name
 | `issue_age` | int | Age last birthday at issue | all |
 | `duration_m_init` | int | Completed policy **months** at the valuation date 1 January 2027; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, with `issue_year + duration_init = 2027`: an **elapsed count**, so already 0-based, it *is* `k_start()`, and `t_start() = 12 ×` it. A value that is no multiple of 12 is accepted and computed as its completed years | 10 (180) |
 | `pols_if_init` | float | Policies represented at `t_start()` | all; 10 (0.971217) |
-| `policy_term` | int | *Versicherungsdauer*, in years; equals `proj_len_y()`, and `proj_len() = 12 ×` it | all |
+| `policy_term_m` | int | *Versicherungsdauer*, in **months**. The model counts the term in whole years, `policy_term = policy_term_m // 12`, which equals `proj_len_y()`, and `proj_len() = 12 ×` it; a value that is no multiple of 12 is accepted and computed as its whole years | all |
 | `prem_term` | int | *Beitragszahlungsdauer* ≤ `policy_term`; **1 = *Einmalbeitrag*** | 2 (1), 3 (15) |
 | `sum_assured` | EUR | Guaranteed *Erlebensfallleistung* (*Versicherungssumme*) | all |
 | `death_ratio` | float | *Todesfallleistung* ÷ *Erlebensfallleistung*; 1.00 = the endowment proper | 14 (0.60) |
@@ -929,7 +929,7 @@ All formulas are **[std]**; no German calibration evidence exists for any of the
 **Configuration.** Model point 1, the anchor cell of `model_point_table.csv`: `policy_id`
 `DE-KLV-0001`; `sex` **M**; `smoker` **N**; `issue_year` **2027**; `issue_age` **37**;
 `duration_m_init` **0**, so `t_start() = 0` and the projection opens at issue; `pols_if_init` **1.0**;
-`policy_term` **25**, so `proj_len_y() = 25` and `proj_len() = 300`, the frame is `t` = 0 … 299
+`policy_term_m` **300**, so `proj_len_y() = 25` and `proj_len() = 300`, the frame is `t` = 0 … 299
 **months** and the annual table below — the monthly frame summed into policy years — is the
 **entire** projection, with the
 *Ablauf* at attained age **62** — the age the half-income tax rule requires for a contract concluded

@@ -84,8 +84,8 @@ to the year's rate and `pols_if` at every anniversary is the annual model's own 
 **What the CSVs are keyed on.** `benefit_schedule.csv`, `nvg_schedule.csv` and
 `lapse_table.csv` are keyed on `policy_year`, the contractual **1-based** label, and their
 values are unchanged by the monthly frame: the readers map through `policy_year(t)`. In
-`model_point_table.csv`, `duration_m_init` is an elapsed count of **months**, read as its completed years `duration_init`, and `policy_term` and
-`prem_term` are counts of years; no column there is a point on the frame's time axis, so no
+`model_point_table.csv`, `duration_m_init` is an elapsed count of **months**, read as its completed years `duration_init`, `policy_term_m` is a count of months, read as its whole years `policy_term`, and
+`prem_term` is a count of years; no column there is a point on the frame's time axis, so no
 model-point value moves either. The death tables of the table factory are keyed on attained age, which is not a
 time index, and their rates stay **annual**. **No CSV value changed** in the move to the
 monthly grid, and none changed in the earlier move to the 0-based frame. Phase 3 appended the model-point column `pols_if_init`, the policy count a point stands for and the opening value of `pols_if`, 1.0 on every point.

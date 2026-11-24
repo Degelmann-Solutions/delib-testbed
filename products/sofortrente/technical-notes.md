@@ -50,7 +50,7 @@ repeated in prose.
   the **exclusive end** of the frame, so the frame is `range(t_start(), proj_len())`, its last month
   index is `proj_len() − 1` and it carries `proj_len() − t_start()` rows. `t = 0` is both the month
   the *Einmalbeitrag* is received and — under the representative *vorschüssig* convention — the
-  month the first instalment is paid. An in-force model point opens at `t = duration_mth_init()`,
+  month the first instalment is paid. An in-force model point opens at `t = duration_m_init()`,
   the number of months the contract has already run.
 - **The model carries duration, not the calendar.** Every step in this product falls on a **policy
   anniversary**: the *Überschussrente* increase [S15], the expense inflation index, the attained-age
@@ -111,7 +111,7 @@ repeated in prose.
 | `rechnungszins` | float | The tariff *Rechnungszins* `i`, at or below the vintage cap | 10, 13 |
 | `surplus_form` | enum {none, konstant, teildynamisch, volldynamisch} | *Überschussverwendung* | 5, 8, 11, 13 (konstant); 6, 12 (voll); 14 (none) |
 | `annuity_pp_init` | EUR | Guaranteed instalment carried on an in-force point; **0 = derive by equivalence** | 10 |
-| `duration_mth_init` | int | Months already elapsed at the valuation date; the frame's first `t` | 10 |
+| `duration_m_init` | int | Months already elapsed at the valuation date; the frame's first `t` | 10 |
 | `pols_if_init` | float | Policies the point represents | all |
 
 **Two configurations, not two premium forms.** A *Sofortrente* has exactly one premium form — a
@@ -144,7 +144,7 @@ fifteen years in. Model point 1 is the worked example's anchor cell.
 | 7 | 100,000 | 65 / 2027 / 1962 / M | guar 10 y | **4** / adv | 1,00 % | teildyn. | quarterly instalments |
 | 8 | 200,000 | 72 / 2027 / 1955 / M | guar 15 y | **1** / adv | 1,00 % | konstant | annual instalments |
 | 9 | 100,000 | 65 / 2027 / 1962 / M | guar 10 y | 12 / **arr** | 1,00 % | teildyn. | *nachschüssig*, the timing switch of research gap 11 |
-| 10 | 100,000 | 65 / **2012** / 1947 / M | guar 15 y | 12 / adv | **1,75 %** | konstant | **in force** at fifteen years: `annuity_pp_init = 430.00`, `duration_mth_init = 180`, `pols_if_init = 0.918857`, the guarantee just run out |
+| 10 | 100,000 | 65 / **2012** / 1947 / M | guar 15 y | 12 / adv | **1,75 %** | konstant | **in force** at fifteen years: `annuity_pp_init = 430.00`, `duration_m_init = 180`, `pols_if_init = 0.918857`, the guarantee just run out |
 | 11 | **25,000** | **85** / 2027 / 1942 / F | none | **2** / adv | 1,00 % | konstant | boundary: oldest entry, smallest ticket, half-yearly |
 | 12 | **500,000** | **60** / 2027 / 1967 / F | guar 30 y | 12 / adv | 1,00 % | volldyn. | boundary: youngest entry, largest ticket, longest guarantee |
 | 13 | 250,000 | 70 / 2027 / 1957 / M | guar 10 y | 12 / adv | **0,25 %** | konstant | the 0,25 % of the 2022–2024 *Höchstrechnungszins* vintage, kept on a 2027 issue below that year's 1,00 % cap (decision of 2026-11-11) [REG-R15] |
@@ -166,7 +166,7 @@ basis would give 0,946156 over the same months, and the point is not re-struck o
 
 | Variable | Description | Updated |
 |---|---|---|
-| `t_start()` | First projected month = `duration_mth_init()`; 0 for new business | once |
+| `t_start()` | First projected month = `duration_m_init()`; 0 for new business | once |
 | `proj_len()` | **Exclusive end** of the frame, so `result_cf().index[-1] == proj_len() − 1` | once |
 | `horizon_mths(life)` | `12 × (omega_age − issue_age(life))`, the month at which that life's survival reaches zero | once |
 | `age(t, life)` | Attained age = `issue_age(life) + t // 12` | monthly |
@@ -437,7 +437,7 @@ tagged in the tables above.
 ### The projection frame, `t` and `proj_len()`
 
     horizon_mths(life) = 12 × ( omega_age − issue_age(life) )
-    t_start()          = duration_mth_init()
+    t_start()          = duration_m_init()
     proj_len()         = max( horizon_mths(1),
                               first_pay_mth() + 12 × guar_years(),
                               horizon_mths(2)   if surv_pct > 0 )
@@ -755,7 +755,7 @@ becomes a test.
     `t` in model point 10's frame, and `Σ premiums == prem_gross_level_pp() × pols_if_init()` on model
     point 1.
 12. **Opening an in-force point at `t = 0`.** The frame starts at the duration already run. Assert
-    `result_cf().index[0] == duration_mth_init()` and `pols_if(t_start()) == pols_if_init()` on model
+    `result_cf().index[0] == duration_m_init()` and `pols_if(t_start()) == pols_if_init()` on model
     point 10, and that the acquisition expense appears nowhere in its frame.
 13. **Getting the arrears offset wrong.** Under `arrears` the first instalment falls at
     `defer_mths() + p`, and a `G`-year guarantee still covers `G × m` instalments. Assert that model
@@ -832,7 +832,7 @@ first 120 monthly instalments are certain; `refund_form = none`; `surv_pct = 0.0
 `payment_timing = advance`, so an instalment falls at the start of every month from `t = 0`;
 `rechnungszins = 0.0100`, the *Höchstrechnungszins* in force for 2027 business, 1,00 % since 2025 [REG-R15];
 `surplus_form = teildynamisch`; `annuity_pp_init = 0.00`, so the guaranteed annuity is **derived by
-equivalence**; `duration_mth_init = 0`, so the frame opens at `t = 0`, the valuation date 1 January 2027; and
+equivalence**; `duration_m_init = 0`, so the frame opens at `t = 0`, the valuation date 1 January 2027; and
 `pols_if_init = 1.0`.
 Hence `horizon_mths(1) = 12 × (121 − 65) = 672`, `proj_len() = 672`, and the frame runs
 `t = 0 … 671` — **672 monthly rows**, the whole of the projection.
@@ -1084,7 +1084,7 @@ not 5 %: see the correction recorded at the end of this section.
 
 A *Sofortrente* has one premium form, so the pair this model must serve is *derived* against
 *given*. Model point 10 carries an annuity struck in 2012 on a 1,75 % tariff —
-`annuity_pp_init = 430.00`, `duration_mth_init = 180`, `pols_if_init = 0.918857`,
+`annuity_pp_init = 430.00`, `duration_m_init = 180`, `pols_if_init = 0.918857`,
 `surplus_form = konstant` — and the model uses it rather than striking one. Fifteen years have run
 at the valuation date 1 January 2027, so its frame opens at `t = 180` and runs to 671: **492 rows,
 and no `t = 0` in them.** The 15-year *Rentengarantiezeit* covered months 0 … 179 and has just run

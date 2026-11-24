@@ -483,7 +483,7 @@ def horizon_age():
     """The attained age at which the projection ends: ``cover_end_age()``, the *Endalter*.
 
     So the core's ``proj_len() = 12 x (cover_end_age() - issue_age()) -
-    duration_mth_init()``: cover ceases at attained age ``cover_end_age()``, so the last
+    duration_m_init()``: cover ceases at attained age ``cover_end_age()``, so the last
     projected month is the last month of attained age ``cover_end_age() - 1``, index
     ``proj_len() - 1``.  On the anchor cell that is ``12 x (67 - 30) = 444`` monthly rows,
     the last of them ``t = 443``.
@@ -497,7 +497,7 @@ def first_len():
     """The **number of months** in the **first-order pricing run**, from inception.
 
     ``12 x (cover_end_age() - issue_age())``, which is ``proj_len() +
-    duration_mth_init()``, so the run is ``s = 0 ... first_len() - 1``.
+    duration_m_init()``, so the run is ``s = 0 ... first_len() - 1``.
     :func:`pols_actv_first` admits ``s == first_len()`` as well, the month past the end,
     exactly as the roll-forward checks read ``t == proj_len()`` on the main frame.  The
     shadow ledgers run over the contract's original term whatever duration the model point
@@ -508,18 +508,18 @@ def first_len():
 
 
 def clock_offset_mth():
-    """The policy months completed at ``t = 0``, ``duration_mth_init()``.
+    """The policy months completed at ``t = 0``, ``duration_m_init()``.
 
-    So the core's ``duration_mth(t) = duration_mth_init() + t``, u(t), the elapsed policy
+    So the core's ``duration_mth(t) = duration_m_init() + t``, u(t), the elapsed policy
     months at the start of month t.  Defined for negative ``t`` as well, because
     :func:`bu_rente_pp` reads it there to recover the insured *BU-Rente* at the onset of a
     claim that began before the valuation date.
 
     Override reason: ``t = 0`` is the valuation month for an in-force point, not the month
-    of issue, so the completed months add ``duration_mth_init()``,
+    of issue, so the completed months add ``duration_m_init()``,
     products/berufsunfaehigkeit/technical-notes.md:56
     """
-    return duration_mth_init()
+    return duration_m_init()
 
 
 def duration(t):
@@ -542,7 +542,7 @@ def age_first(s):
     """The attained age at month s of the **first-order pricing run**.
 
     ``issue_age() + s // 12``: the shadow ledgers run from inception, so their age clock
-    ignores ``duration_mth_init()``.
+    ignores ``duration_m_init()``.
     """
     return issue_age() + max(0, s) // 12
 
@@ -1754,7 +1754,7 @@ def expenses(t):
     ``acq + maint + claim`` would reassociate, products/berufsunfaehigkeit/technical-notes.md:545
     """
     acq = 0.0
-    if t == 0 and duration_mth_init() == 0:
+    if t == 0 and duration_m_init() == 0:
         acq = (data.param("load_acq_bsum_once")                      # noqa: F821
                * prem_gross_level_pp() * beitragssumme_unit())
     admin_prop = (data.param("load_admin_prem_inst")                 # noqa: F821
@@ -1857,8 +1857,9 @@ def check_net_cf():
 
     The months are ``0 .. proj_len() - 1``, each within ``check_net_cf_tol(t)``.
 
-    The model point carries no ``duration_init``, so the core's ``t_start()`` is not defined
-    here and the months are counted from the valuation month.
+    The months are counted from the valuation month, ``t = 0`` whatever the elapsed
+    duration, so the frame opens at 0 and not at the core's ``t_start()``, the first
+    projected month on the clock from issue.
 
     Override reason: the frame is indexed t = 0 ... proj_len() - 1,
     products/berufsunfaehigkeit/technical-notes.md:60
@@ -2057,8 +2058,9 @@ def result_cf_columns():
 def result_cf():
     """The frame of :func:`result_cf_columns` over ``range(0, proj_len())``.
 
-    The model point carries no ``duration_init``, so the core's ``t_start()`` is not defined
-    here and the months are counted from the valuation month.
+    The months are counted from the valuation month, ``t = 0`` whatever the elapsed
+    duration, so the frame opens at 0 and not at the core's ``t_start()``, the first
+    projected month on the clock from issue.
 
     Override reason: the frame is indexed t = 0 ... proj_len() - 1,
     products/berufsunfaehigkeit/technical-notes.md:60
@@ -2107,8 +2109,9 @@ def result_states_columns():
 def result_states():
     """The frame of :func:`result_states_columns` over ``range(0, proj_len())``.
 
-    The model point carries no ``duration_init``, so the core's ``t_start()`` is not defined
-    here and the months are counted from the valuation month.
+    The months are counted from the valuation month, ``t = 0`` whatever the elapsed
+    duration, so the frame opens at 0 and not at the core's ``t_start()``, the first
+    projected month on the clock from issue.
 
     Override reason: the frame is indexed t = 0 ... proj_len() - 1,
     products/berufsunfaehigkeit/technical-notes.md:60

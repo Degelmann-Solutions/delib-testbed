@@ -114,7 +114,7 @@ def test_bu_duration_is_floored_before_inception(product_models):
     assert projection.policy_year._is_derived()
     assert projection.age._is_derived()
     points = model.Data.model_point_table()
-    new = points.index[points["duration_mth_init"] == 0]
+    new = points.index[points["duration_m_init"] == 0]
     assert len(new), "no new-business model point"
     item = projection[new[0]]
     assert item.duration(-30) == 0

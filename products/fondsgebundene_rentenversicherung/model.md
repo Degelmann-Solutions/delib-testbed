@@ -64,8 +64,8 @@ so the frame's **exclusive** end, so `result_cf()` covers `range(t_start(), proj
 (`basiclife/BasicTerm_S`, `savings/CashValue_SE`: `for t in range(proj_len())`), and it is
 what the conventions suite asserts for every model point.
 
-`t_start() = duration_mth_init` — **0** for new business and **96** for the in-force cell.
-`duration_mth_init` is an elapsed count and is therefore already 0-based, so it is the first
+`t_start() = duration_m_init` — **0** for new business and **96** for the in-force cell.
+`duration_m_init` is an elapsed count and is therefore already 0-based, so it is the first
 projected index itself and needs no `+ 1`; an in-force model point simply opens partway
 through a frame whose origin is still inception. `pols_if(t_start()) == pols_if_init()`
 exactly, and `pols_if(proj_len()) = 0`, one past the last row.
@@ -81,7 +81,7 @@ t // 12`. Because a 0-based frame has no `t = −1`, the opening *Anteilspreis* 
 
 | File | Column | Decision |
 |---|---|---|
-| `model_point_table.csv` | `duration_mth_init` | **Unchanged.** An elapsed count, 0-based by nature; 96 stays 96 and is now `t_start()` itself |
+| `model_point_table.csv` | `duration_m_init` | **Unchanged.** An elapsed count, 0-based by nature; 96 stays 96 and is now `t_start()` itself |
 | `model_point_table.csv` | `pup_m` | **The policy month, counted from 1**, the common column of the schema build: model point 7 carries 121 and goes *beitragsfrei* at `t = 120`, which `pup_month() = pup_m() − 1` gives on the frame's time axis. `0` stays the "never" **sentinel** |
 | `model_point_table.csv` | `topup_m` | **The policy month, counted from 1**, the common column of the schema build: model point 9 carries 121 and tops up at `t = 120`, `topup_month() = topup_m() − 1`. `0` stays the "none" sentinel |
 | `model_point_table.csv` | `wd_m` | **The policy month, counted from 1**, the common column of the schema build: model point 9 carries 241 and withdraws at `t = 240`, `wd_month() = wd_m() − 1`. `0` stays the "none" sentinel |

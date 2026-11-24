@@ -67,8 +67,8 @@ charge rate and not one *Rentenfaktor* was established at any carrier.
   **`t = 0` the inception month**, so `t = 60` means the same thing on every model point: the
   first month after the acquisition-charge instalment ends. Period `t` runs from time `t` to time
   `t + 1`. The frame is `range(t_start(), proj_len())` — `t = t_start() … proj_len() − 1` —
-  with `t_start() = duration_mth_init`, which is `0` for new business and `96` for the in-force
-  cell; `duration_mth_init` is an elapsed count and is already 0-based, so it **is** the first
+  with `t_start() = duration_m_init`, which is `0` for new business and `96` for the in-force
+  cell; `duration_m_init` is an elapsed count and is already 0-based, so it **is** the first
   projected index. That is what lets a single `charge_acq_pp(t)` rule serve both without a
   duration offset, and it is why the library's conventions suite asserts frame **contiguity** and
   the last index rather than the first. **The contractual policy year is the 1-based label
@@ -116,7 +116,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `policy_id` | str | label, e.g. `DE-FRV-0001` | all |
 | `sex` | enum {M, F} | **the best-estimate death rate only.** German tariffs are unisex for contracts from 21 December 2012 [REG-R34], so this must not enter pricing: the *Risikobeitrag* is priced on the unisex blend of the death table, and only the projection's own decrement reads the table on the policy's sex | 1, 4, 9 |
 | `issue_age` | int (ALB) | age at inception | all |
-| `duration_mth_init` | int | policy months already elapsed at the valuation date; 0 for new business. An **elapsed count**, already 0-based, so it is `t_start()` itself | 6 |
+| `duration_m_init` | int | policy months already elapsed at the valuation date; 0 for new business. An **elapsed count**, already 0-based, so it is `t_start()` itself | 6 |
 | `pols_if_init` | float | policies the model point represents | all |
 | `ret_age` | int | age at *Rentenbeginn*; fixes `proj_len()` and the *Rentenfaktor* row | 13 (70), all others 67 |
 | `prem_form` | enum {`regular`, `single`} | recurring or single premium | 2 (`single`) |
@@ -163,7 +163,7 @@ twelve-year deferment on the stress path, which is the acquisition-spread bounda
 
 | Variable | Description | Updated |
 |---|---|---|
-| `t_start()` | first projected month, `duration_mth_init` (0-based) | once |
+| `t_start()` | first projected month, `duration_m_init` (0-based) | once |
 | `proj_len()` | projected months from inception, `12 × (ret_age − issue_age)`; the frame's **exclusive** end, so the last month is `proj_len() − 1` | once |
 | `beitragssumme()` | sum of premiums **payable** over the premium term at the initial level — the acquisition-charge base [R12] [REG-R16] | once |
 | `unit_price(t)` | *Anteilspreis* at the **end** of month `t`, `= unit_price_open(t) × (1 + i(t))` | monthly |
@@ -423,7 +423,7 @@ with a PRIIPs performance scenario**.
 | Symbol | Cells | Meaning |
 |---|---|---|
 | `t` | — | **0-based** policy month index from inception, `t = 0` at inception; `t = t₀ … n − 1` |
-| `t₀`, `n` | `t_start()`, `proj_len()` | `duration_mth_init`; `12 × (ret_age − issue_age)`, the month **count** and so the frame's exclusive end |
+| `t₀`, `n` | `t_start()`, `proj_len()` | `duration_m_init`; `12 × (ret_age − issue_age)`, the month **count** and so the frame's exclusive end |
 | `y(t)`, `x(t)` | `policy_year(t)`, `age(t)` | `t // 12 + 1` (the contractual 1-based label); `issue_age + y(t) − 1` |
 | `p(t)`, `p_open(t)` | `unit_price(t)`, `unit_price_open(t)` | *Anteilspreis* at the **end** and at the **start** of month `t`; `p_open(t₀) = unit_price_init`, `p_open(t) = p(t−1)` for `t > t₀` |
 | `i(t)` | `fund_return_net_mth(t)` | monthly return net of the fund's TER |
@@ -843,7 +843,7 @@ any of them, and the research file's gaps register records that as gaps 18 and 1
 **Configuration.** Model point 1, the anchor cell of `model_point_table.csv`:
 `policy_id = DE-FRV-0001`; `sex = M` (the best-estimate death rate is a man's; the tariff is
 unisex [REG-R34], so the *Risikobeitrag* does not read it);
-`issue_age = 37`; `duration_mth_init = 0`, so `t_start() = 0`; `pols_if_init = 1.0`;
+`issue_age = 37`; `duration_m_init = 0`, so `t_start() = 0`; `pols_if_init = 1.0`;
 `ret_age = 67`, so `proj_len() = 12 × (67 − 37) = 360` months and the frame is
 `t = 0 … 359`;
 `prem_form = regular`; `prem_charged_inst_level_pp = 200.00 EUR`; `prem_freq = monthly`; `prem_term_m = 360`, 30 years;

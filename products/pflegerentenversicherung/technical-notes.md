@@ -41,9 +41,9 @@ German terms of art keep their German form in prose.
 - **What `t` counts, and the frame.** `t` is the **policy month index, 0-based**: `t = 0` is the
   month of issue, and `t` counts complete months elapsed since issue. `age(t) = issue_age + t //
   12`, so the attained age steps at the policy anniversary. The frame **starts** at
-  `t = duration_mth_init()`, which is `0` for new business and the elapsed duration for an in-force
+  `t = duration_m_init()`, which is `0` for new business and the elapsed duration for an in-force
   model point, and **ends** at `proj_len() - 1`, so the frame is
-  `range(duration_mth_init(), proj_len())` and the policy year is the 1-based label
+  `range(duration_m_init(), proj_len())` and the policy year is the 1-based label
   `y(t) = t // 12 + 1`. Where the frame starts is a product fact and is not asserted by the
   conventions suite; contiguity is.
 - **`proj_len()` is the number of projected periods**, the **exclusive end** of the frame counted
@@ -51,11 +51,11 @@ German terms of art keep their German form in prose.
 
       proj_len() = 12 * (omega_age() - issue_age())
 
-  which depends only on the entry age and the terminal age, **not** on `duration_mth_init()`. The
+  which depends only on the entry age and the terminal age, **not** on `duration_m_init()`. The
   anchor cell (entry age 45, `omega_age = 110`) therefore has `proj_len() = 780` and runs to
-  `t = 779`, 780 monthly rows, attained ages 45 to 109. A point opening at `duration_mth_init() = d0`
+  `t = 779`, 780 monthly rows, attained ages 45 to 109. A point opening at `duration_m_init() = d0`
   publishes `proj_len() - d0` rows and still ends at its own `proj_len() - 1`:
-  `duration_mth_init` shortens the frame at the front, never at the back.
+  `duration_m_init` shortens the frame at the front, never at the back.
 - **Terminal age.** `omega_age = 110` **[std]**, the end age of `pflege_aktive_proxy`, every death
   table closing with a rate of 1.0 at 109 so the model is a closed system rather than a truncated one
   and the decrement closure holds exactly. It is a modelling choice, not a table fact — the DAV tables run higher [R15] [REG-R51] —
@@ -98,7 +98,7 @@ German terms of art keep their German form in prose.
 | `policy_id` | str | Human-readable identifier, `PFL-0000NN` | all |
 | `sex` | enum {M, F} | The **projection** basis. Pricing is unisex [REG-R34], so this must not reach `premium_mth_pp()` | 1 (F) vs 2 (M), identical otherwise |
 | `issue_age` | int | Age last birthday at issue; drives `proj_len()` and every rate lookup | 14 (18, the youngest permitted), 13 (65, the oldest) |
-| `duration_mth_init` | int | Complete months elapsed at the projection start; `0` for new business. The frame opens at this `t` | 11 (240), 12 (336) |
+| `duration_m_init` | int | Complete months elapsed at the projection start; `0` for new business. The frame opens at this `t` | 11 (240), 12 (336) |
 | `status` | enum {aktiv, pg1…pg5} | State at the projection start | 12 (`pg3`, in claim) |
 | `rente_mth` | float | The *vereinbarte Pflegerente* at *Pflegegrad* 5, EUR per month — the scaling constant of the whole benefit | 13 (1 500), 14 (500) |
 | `staffel_id` | str | Key into `benefit_scale_table.csv`: `delib_std` or `bahr` | 5 (`bahr`) |
@@ -116,7 +116,7 @@ German terms of art keep their German form in prose.
 
 **The three attributes most easily got wrong**, each a numbered pitfall: `sex` is a *projection*
 input and must not touch the price [REG-R34]; `premium_mth = 0.0` is a sentinel, not a free contract;
-and `duration_mth_init` shifts where the frame **starts** without changing `proj_len()`.
+and `duration_m_init` shifts where the frame **starts** without changing `proj_len()`.
 
 ### The fourteen model points
 
@@ -132,8 +132,8 @@ and `duration_mth_init` shifts where the frame **starts** without changing `proj
 | 8 | F, entry 45, `leistungsdynamik = 0.02`, monthly | The escalation ledger; `esc_pg` diverges from `pols_pg` |
 | 9 | M, entry 45, `beitragsrueckgewaehr = True`, premiums to age 65, monthly | The death-benefit stream, `claims_death` non-zero |
 | 10 | F, entry 48, `premium_mth = 75.00`, `stornoabzug_rate = 0.05` | A supplied premium instead of a derived one; a non-zero *Stornoabzug* |
-| 11 | M, entry 42, `duration_mth_init = 240`, aktiv, monthly | An in-force point opening at `t = 240` with 20 years run |
-| 12 | F, entry 55, `duration_mth_init = 336`, `status = pg3` | An in-force point **in claim**: waived premium and a paying state at the frame's first row |
+| 11 | M, entry 42, `duration_m_init = 240`, aktiv, monthly | An in-force point opening at `t = 240` with 20 years run |
+| 12 | F, entry 55, `duration_m_init = 336`, `status = pg3` | An in-force point **in claim**: waived premium and a paying state at the frame's first row |
 | 13 | **Boundary.** M, entry 65 (top of the observed band), 1 500 €/mth, `rating_factor = 1.50` | Shortest pre-claim period, highest premium, a *Risikozuschlag* |
 | 14 | **Boundary.** F, entry 18 (bottom of the band), 500 €/mth, monthly | Longest projection (`proj_len() = 1104`, `t = 0 … 1103`), smallest benefit, expense-dominated |
 
@@ -440,7 +440,7 @@ a 50 / 50 mix while writing 60 / 40" is model risk 7 [REG-R34].
 
 | Symbol | Meaning |
 |---|---|
-| `t`, `x(t)`, `y(t)`, `g` | policy month, 0-based, `t = d0 … n − 1` with `d0 = duration_mth_init` and `n = proj_len` the number of projected months; attained age `issue_age + t // 12`; policy year `t // 12 + 1`; *Pflegegrad* `1 … 5` |
+| `t`, `x(t)`, `y(t)`, `g` | policy month, 0-based, `t = d0 … n − 1` with `d0 = duration_m_init` and `n = proj_len` the number of projected months; attained age `issue_age + t // 12`; policy year `t // 12 + 1`; *Pflegegrad* `1 … 5` |
 | `π_g` | `benefit_pct(g)`, the *Leistungsstaffel* percentage |
 | `R` | `rente_mth`, the *vereinbarte Pflegerente* at *Pflegegrad* 5 |
 | `P` | `premium_mth_pp()`, the level monthly gross *Beitrag* per policy |
@@ -598,7 +598,7 @@ relative to the market-standard form — is stated rather than hidden, and pitfa
     liability_cf(t)        = -net_cf(t)
 
 The acquisition charge falls at `t = 0` only, so **an in-force model point never incurs it** — its
-frame opens at `t = duration_mth_init > 0`. That is correct (the cost was incurred before the
+frame opens at `t = duration_m_init > 0`. That is correct (the cost was incurred before the
 valuation date) and it is worth knowing before comparing an in-force point's first row with a
 new-business point's.
 
@@ -641,7 +641,7 @@ makes it fail.
 ### `result_cf()`
 
 `result_cf()` returns a `DataFrame` indexed by `t` (`df.index.name == "t"`), contiguous from
-`duration_mth_init()` to `proj_len() - 1`, in this column order — eleven cash-flow and exposure columns
+`duration_m_init()` to `proj_len() - 1`, in this column order — eleven cash-flow and exposure columns
 and then `liability_cf`:
 
 | # | Column | Meaning |
@@ -690,7 +690,7 @@ Inside month `t`, in this order. Nothing here is optional: several of the pitfal
 this list executed in a different sequence.
 
 1. **Set the clocks.** `x(t) = issue_age + t // 12`; `y(t) = t // 12 + 1`. At
-   `t = duration_mth_init()` seed the ledgers from `status` and `pols_if_init()` instead of rolling
+   `t = duration_m_init()` seed the ledgers from `status` and `pols_if_init()` instead of rolling
    them in — an active point seeds `pols_act`, a point in claim seeds `pols_pg(·, g)` at its grade
    with the *Karenz* already served.
 2. **Classify the in-force.** `pols_in_term(t)`, then `pols_waived(t)` from the paying grades, then
@@ -812,7 +812,7 @@ payment-frequency difference as a price difference**: the model folds the *Raten
 into the administration assumption, so annual mode prices slightly *below* monthly, the opposite
 sign to a real tariff. And **treating `proj_len()` as the last projected index**: it is the number
 of projected months, the frame's exclusive end, so the last index is `proj_len() - 1`; and because
-the frame starts at `duration_mth_init()`, an in-force point publishes `proj_len() - duration_mth_init()`
+the frame starts at `duration_m_init()`, an in-force point publishes `proj_len() - duration_m_init()`
 rows, not `proj_len()`.
 
 ---
@@ -850,7 +850,7 @@ for any of them exists in this corpus** (research gap 20).
 ## Worked example
 
 **Configuration.** Model point 1, the anchor cell, in full: `point_id = 1`;
-`policy_id = "PFL-000001"`; `sex = F`; `issue_age = 45`; `duration_mth_init = 0`;
+`policy_id = "PFL-000001"`; `sex = F`; `issue_age = 45`; `duration_m_init = 0`;
 `status = aktiv`; `rente_mth = 1,000.00` EUR per month, the *vereinbarte Pflegerente* at
 *Pflegegrad* 5; `staffel_id = delib_std`, so the *Leistungsstaffel* is
 0 / 30 / 50 / 75 / 100 % across grades 1 to 5; `prem_end_age = 110`, equal to `omega_age`, so the

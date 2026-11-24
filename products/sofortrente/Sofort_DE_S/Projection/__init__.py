@@ -12,7 +12,7 @@ projecting model point 1::
     >>> Projection.point_id = 5            # or switch the default
 
 ``t`` counts **months from Vertragsbeginn**, 0-based: ``t = t_start()`` is the first
-projected month — 0 for a new-business point, ``duration_mth_init()`` for one already in
+projected month — 0 for a new-business point, ``duration_m_init()`` for one already in
 force — and ``t = proj_len() - 1`` the last. ``proj_len()`` is the **exclusive end** of
 the frame, counted from inception, so ``result_cf()`` is indexed
 ``range(t_start(), proj_len())`` and carries ``proj_len() - t_start()`` rows.
@@ -435,16 +435,16 @@ def annuity_pp_init():
 
 
 def t_start():
-    """t0: the first projected month index, ``duration_mth_init()``.
+    """t0: the first projected month index, ``duration_m_init()``.
 
     Where the frame *starts* is a product fact rather than a house convention: a
     new-business point opens at 0 and an in-force point at the duration it has already run.
     What the library asserts instead is contiguity and the frame's *end*.
 
     Override reason: the model point carries the elapsed duration in months, so the frame
-    opens at ``duration_mth_init()``, products/sofortrente/technical-notes.md:53
+    opens at ``duration_m_init()``, products/sofortrente/technical-notes.md:53
     """
-    return duration_mth_init()
+    return duration_m_init()
 
 
 def horizon_mths(life=1):

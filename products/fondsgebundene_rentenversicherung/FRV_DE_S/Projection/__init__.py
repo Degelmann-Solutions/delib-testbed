@@ -14,7 +14,7 @@ projecting model point 1::
 ``t`` counts **policy months from the contract's own inception** and is **0-based**:
 ``t = 0`` is the inception month, so ``t = 60`` means the same thing on every model point —
 the first month after the acquisition-charge instalment ends. The frame runs
-``t = t_start() ... proj_len() - 1`` with ``t_start() = duration_mth_init`` — 0 for new
+``t = t_start() ... proj_len() - 1`` with ``t_start() = duration_m_init`` — 0 for new
 business, 96 for the in-force cell — and ``proj_len() = 12 x (ret_age - issue_age)``,
 which is the **number** of policy months from inception and so the frame's **exclusive
 end**. There is nothing after ``t = proj_len() - 1``: the end of that month is
@@ -70,7 +70,7 @@ notes use compact actuarial symbols. The mapping is:
 Notes symbol               Cells                            Meaning
 =========================  ===============================  =========================
 (none)                     model_point()                    The selected model point row
-t0                         t_start()                        duration_mth_init (0-based)
+t0                         t_start()                        duration_m_init (0-based)
 n                          proj_len()                       Policy months from inception;
                                                             the frame's exclusive end
 y(t)                       policy_year(t)                   t // 12 + 1 (1-based label)
@@ -545,7 +545,7 @@ def kapitalwahl():
 # ----------------------------------------  the frame
 
 def t_start():
-    """The first projected policy month, ``duration_mth_init()`` — 0-based.
+    """The first projected policy month, ``duration_m_init()`` — 0-based.
 
     0 for new business, 96 for the in-force cell: ``t`` counts policy months from the
     contract's own inception with ``t = 0`` the inception month, so the elapsed-month count
@@ -554,9 +554,9 @@ def t_start():
     new-business and the in-force cell without a duration offset.
 
     Override reason: the model point carries the elapsed duration in months, so the frame
-    opens at ``duration_mth_init()``, products/fondsgebundene_rentenversicherung/technical-notes.md:70
+    opens at ``duration_m_init()``, products/fondsgebundene_rentenversicherung/technical-notes.md:70
     """
-    return duration_mth_init()
+    return duration_m_init()
 
 
 def horizon_age():

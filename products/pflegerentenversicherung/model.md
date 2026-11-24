@@ -50,21 +50,21 @@ them and the four annual rates beside it. `model.Projection.doc` holds the full 
 
 The grid is **monthly** and `t` is **0-based**: `t = 0` is the month of issue and
 `age(t) = issue_age + t // 12`, so the attained age steps at the policy anniversary. The frame
-**starts** at `duration_mth_init()` — `0` for new business, the elapsed duration for an in-force
+**starts** at `duration_m_init()` — `0` for new business, the elapsed duration for an in-force
 point — and runs to `proj_len() - 1`, where `proj_len()` is the **number of projected months**, the
 frame's **exclusive end** counted from `t = 0`: `12 × (110 − 45) = 780` on the anchor cell, so
 `range(0, 780)` — 780 rows, `t = 0 … 779`, attained ages 45 to 109, in about seven seconds. It
 depends on the entry age and the terminal age alone, so an in-force point opening at
-`duration_mth_init() = d0` publishes a **shorter** frame of `proj_len() - d0` rows and still ends at
-its own `proj_len() - 1`: `duration_mth_init` shortens the frame at the front, never at the back —
+`duration_m_init() = d0` publishes a **shorter** frame of `proj_len() - d0` rows and still ends at
+its own `proj_len() - 1`: `duration_m_init` shortens the frame at the front, never at the back —
 and since `proj_len()` depends on the entry age, that last index is the point's own, not the
-anchor's 779. Reading `proj_len()` as the last index, or as a horizon `duration_mth_init` shifts,
+anchor's 779. Reading `proj_len()` as the last index, or as a horizon `duration_m_init` shifts,
 is a listed pitfall.
 
 The input CSVs carry **no column keyed by `t`**. `lapse_table.csv` and `surrender_table.csv` are
 keyed by `policy_year`, the 1-based contractual *Versicherungsjahr* that the model reaches through
 `policy_year(t) = t // 12 + 1`; the death tables and `incidence_table.csv` are keyed by attained
-age; and `model_point_table.csv`'s `duration_mth_init` is an elapsed count of complete months,
+age; and `model_point_table.csv`'s `duration_m_init` is an elapsed count of complete months,
 0-based by nature. `wartezeit_months` and `karenz_months` are contractual **lengths** in months,
 not frame indices, so they do not shift either: the gate stays `t < wartezeit_months`, and month
 `wartezeit_months` is the first covered month. None of them moved with this change.
@@ -239,7 +239,7 @@ lifelong-premium contract has no finite *Beitragssumme* without a convention, an
 one. On the anchor cell that is 31 088,08 € and a charge of 777,20 €, all of it at `t = 0`.
 Charging the rate on an *annual* premium instead understates it by a factor of the paying term
 — here forty-fold — and is a listed pitfall. Because the charge falls at `t = 0` only, an
-**in-force model point never incurs it**: its frame opens at `duration_mth_init() > 0` and the cost
+**in-force model point never incurs it**: its frame opens at `duration_m_init() > 0` and the cost
 was incurred before the valuation date, which is worth knowing before comparing an in-force point's
 first row with a new-business point's.
 

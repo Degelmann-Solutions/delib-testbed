@@ -65,7 +65,7 @@ the model and its inputs must travel together.
 **Projection basis.** Monthly steps, which are the contract's own grid rather than a
 refinement of an annual one: the *Pflegerente* is a monthly annuity, the *Beitrag* a
 monthly instalment, and the *Pflegegrad* can change in any month. ``t`` is the policy
-month index, 0-based; the frame starts at ``duration_mth_init()`` — ``0`` for new
+month index, 0-based; the frame starts at ``duration_m_init()`` — ``0`` for new
 business, the elapsed duration for an in-force point — and runs to ``proj_len() - 1``,
 where ``proj_len() = 12 * (omega_age - issue_age)`` is the **number of projected
 months**, the exclusive end of the frame. The *Beitrag*, the *Pflegerente*

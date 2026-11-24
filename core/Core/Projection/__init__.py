@@ -321,11 +321,6 @@ def duration_init():
     return duration_m_init() // 12                                   # noqa: F821
 
 
-def duration_mth_init():
-    """The completed policy months at the valuation date, from the model point."""
-    return int(model_point()["duration_mth_init"])                   # noqa: F821
-
-
 def clock_offset_mth():
     """The months from issue to ``t = 0``: 0, ``t`` counts policy months from issue.
 

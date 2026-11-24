@@ -13,7 +13,7 @@ projecting model point 1::
 
 ``t`` counts **policy months**, 0-based: ``t = 0`` is the month of issue and
 ``age(t) = issue_age + t // 12``, so the attained age steps at the policy anniversary.
-The frame **starts** at ``t_start() = duration_mth_init()`` — ``0`` for new business,
+The frame **starts** at ``t_start() = duration_m_init()`` — ``0`` for new business,
 the elapsed duration for an in-force model point — and runs to ``proj_len() - 1``, where
 ``proj_len() = 12 * (omega_age() - issue_age())`` is the **number of projected months**,
 the exclusive end of ``range(t_start(), proj_len())``, and depends on the entry
@@ -423,12 +423,12 @@ def stornoabzug_rate():
 
 
 def t_start():
-    """The month the frame opens at, ``duration_mth_init()``; 0 for new business.
+    """The month the frame opens at, ``duration_m_init()``; 0 for new business.
 
     Override reason: the model point carries the elapsed duration in months, so the frame
-    opens at ``duration_mth_init()``, products/pflegerentenversicherung/technical-notes.md:43
+    opens at ``duration_m_init()``, products/pflegerentenversicherung/technical-notes.md:43
     """
-    return duration_mth_init()
+    return duration_m_init()
 
 
 def horizon_age():
@@ -437,7 +437,7 @@ def horizon_age():
     So ``proj_len() = 12 (omega_age - issue_age)``, the **exclusive end** of the frame
     counted from ``t = 0``.  On the anchor cell — entry age 45, ``omega_age`` 110 — it is
     780, so the frame runs ``t = 0 … 779``, attained ages 45 to 109.  It does **not**
-    depend on :func:`duration_mth_init`: a point opening partway through shortens the
+    depend on :func:`duration_m_init`: a point opening partway through shortens the
     frame at the front (``t_start``), never at the back.
 
     Override reason: the horizon is fixed by the entry age and the terminal age in months, with no
@@ -1321,7 +1321,7 @@ def alpha_rate():
     annual premium understates it by a factor of the paying term and is a listed pitfall.
 
     Because it falls at ``t = 0`` only, an in-force model point never incurs it: its frame
-    opens at ``duration_mth_init() > 0`` and the cost was incurred before the valuation
+    opens at ``duration_m_init() > 0`` and the cost was incurred before the valuation
     date.  That is correct, and it is worth knowing before comparing an in-force point's
     first row with a new-business point's.
     """

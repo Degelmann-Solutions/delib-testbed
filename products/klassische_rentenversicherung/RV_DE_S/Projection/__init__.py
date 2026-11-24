@@ -803,7 +803,7 @@ def av_pp(k):
         return float(mp["av_pp_init"])
     if k >= aufschub_y():
         return 0.0
-    if int(mp["pup_year"]) > 0 and k == int(mp["pup_year"]) - 1 and not pup_cashout():
+    if pup_year() > 0 and k == pup_year() - 1 and not pup_cashout():
         return pup_value_pp()
     return av_pp_at(k - 1, "AFT_INT")
 
@@ -990,12 +990,11 @@ def spread_diff_pp(k):
     treatments.  Zero again from the paid-up row ``k = pup_year - 1`` on a converting
     contract, the two accounts having merged at the paid-up value.
     """
-    mp = model_point()
     if k <= k_start():
         return 0.0
     if k >= aufschub_y():
         return 0.0
-    if int(mp["pup_year"]) > 0 and k == int(mp["pup_year"]) - 1 and not pup_cashout():
+    if pup_year() > 0 and k == pup_year() - 1 and not pup_cashout():
         return 0.0
     return spread_diff_pp_at(k - 1, "AFT_INT")
 
@@ -1087,10 +1086,9 @@ def lapse_rate(t):
     at the surrender value, a rate of 1 in that year, and there is no surrender from
     *Rentenbeginn*, products/klassische_rentenversicherung/technical-notes.md:244
     """
-    mp = model_point()
     if duration(t) >= aufschub_y():
         return 0.0
-    pup = int(mp["pup_year"])
+    pup = pup_year()
     if pup > 0 and duration(t) == pup - 2 and pup_cashout():
         return 1.0
     return lapse_rate_base(t)
@@ -1196,6 +1194,19 @@ def cv_pp(k):
     return max(cv_tariff_pp(k), cv_floor_pp(k))
 
 
+def pup_year():
+    """The contractual policy year of the *Beitragsfreistellung*, 1-based; 0 = never.
+
+    The model point carries the election as its first paid-up policy month, the core's
+    :func:`pup_m`, counted from 1 with 0 for never: the contract is premium-free from the
+    start of policy year ``pup_year``, month ``12 (pup_year - 1) + 1``, so the year is
+    ``(pup_m() - 1) // 12 + 1``.  A month inside a policy year is rounded down to the start
+    of that year.
+    """
+    m = pup_m()
+    return (m - 1) // 12 + 1 if m > 0 else 0
+
+
 def paid_up(k):
     """True where the contract has been made premium-free by ``pup_year``.
 
@@ -1208,7 +1219,7 @@ def paid_up(k):
     no source establishes a rate.  A portfolio model needs the sub-population split this one
     does not have.
     """
-    pup = int(model_point()["pup_year"])
+    pup = pup_year()
     return bool(pup > 0 and k >= pup - 1)
 
 
@@ -1221,7 +1232,7 @@ def pup_value_pp():
     is taken on this route **[std]**: Abs. 5 is drafted for a payout on *Kündigung*, and here
     the contract continues.
     """
-    pup = int(model_point()["pup_year"])
+    pup = pup_year()
     if pup <= 0:
         return 0.0
     return max(av_pp_at(pup - 2, "AFT_INT"), av_spread_pp_at(pup - 2, "AFT_INT"))
@@ -1237,7 +1248,7 @@ def pup_cashout():
     the paid-up value would buy at the **guaranteed** factor, against a 30,00 € threshold
     **[std]**.  True on model point 8, whose paid-up value at duration 2 buys 5,45 € a month.
     """
-    pup = int(model_point()["pup_year"])
+    pup = pup_year()
     if pup <= 0:
         return False
     threshold = data.param("min_annuity_mth")                        # noqa: F821
@@ -1259,7 +1270,7 @@ def pup_uplift(k):
     whose roll-forward needs it; the technical notes describe the same amount from the
     receiving row's point of view.
     """
-    pup = int(model_point()["pup_year"])
+    pup = pup_year()
     if pup <= 0 or k != pup - 2 or pup_cashout():
         return 0.0
     return (pup_value_pp() - av_pp_at(k, "AFT_INT")) * pols_if(12 * (k + 1))

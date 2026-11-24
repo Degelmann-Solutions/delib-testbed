@@ -112,8 +112,9 @@ key of `rentenfaktor_table.csv` are absolute and unaffected, as are the mortalit
 1 January 2027. On the model point table, `duration_m_init` is an elapsed count of **months**; its completed years, `duration_init = duration_m_init // 12`, are `k_start()`, with `t_start()` twelve
 times that; `prem_term_m`, `deferment_period_m` and `guarantee_period_m` are counts of **months** read as their whole years, `prem_term_y = prem_term_m // 12`, `aufschub_y = deferment_period_m // 12` and `rgz_years = guarantee_period_m // 12`; `aufschub_y`, `prem_term_y` and `rgz_years` are **counts of years**, so the comparisons
 moved (`t < 12n` for the accumulation phase, `12m` guaranteed instalments) rather than the values;
-and `pup_year` stays the 1-based contractual policy year of the *Beitragsfreistellung*, with 0
-meaning "never", which the model maps to the paid-up policy year `k = pup_year − 1`.
+and `pup_m` is the first paid-up policy month of the *Beitragsfreistellung*, 1-based with 0
+meaning "never", read as the 1-based contractual policy year `pup_year = (pup_m − 1) // 12 + 1`,
+which the model maps to the paid-up policy year `k = pup_year − 1`.
 `prem_freq_table.csv`'s `instalments` column remains documentation: see *The
 Ratenzahlungszuschlag*, below.
 
@@ -442,7 +443,7 @@ ever stop being the same arithmetic — the failure it exists to catch.
 | Module | Switch | Off value | What it does when switched on |
 |---|---|---|---|
 | *Dynamik* (*Anpassungsversicherung*) | `dynamik_rate` on the model point | `0.0000` | Grows the scheduled premium by `(1 + rate)^k` and the *Beitragssumme* with it. On at 5 % on model point 12, where it lifts the *Beitragssumme* from 33 000,00 € to 57 757,82 € [S4] |
-| *Beitragsfreistellung* | `pup_year` | `0` | The § 165 election, in both branches — conversion on point 7, cash-out on point 8 [R2] |
+| *Beitragsfreistellung* | `pup_m`, read as `pup_year()` | `0` | The § 165 election, in both branches — conversion on point 7, cash-out on point 8 [R2] |
 | *Kapitalwahlrecht* | `kapitalwahl_rate` | `0.30` on the anchor | The commutation take-up. `0.00` on points 2 and 10, `1.00` on point 9, which empties the cohort at `t = 12n − 1` [R6] [R21] |
 | Death benefit including surplus | `db_incl_surplus` | `0` | Adds the *Ansammlungsguthaben* to the death benefit, the "premiums plus the attributable *Überschussbeteiligung*" form. On on points 4 and 12 [R24] |
 | Guaranteed contract value | `guar_capital_pp` | `0.00` | The minimum guaranteed contract value floor at conversion. Binds on point 13 at 60 000,00 € [S9] |

@@ -329,8 +329,12 @@ def defer_mths():
     who died, and the annuity starts at an older age.  All three fall out of the pricing
     sum without a second mechanic.  No carrier's terms for the variant were established,
     so the base run leaves it off and model point 6 switches it on.
+
+    The model point carries the period in months, the core's :func:`deferment_period_m`.
+    This model counts it in whole years, ``12 x (deferment_period_m() // 12)``: the months
+    of a period that is no whole number of years are dropped.
     """
-    return 12 * int(model_point()["defer_years"])
+    return 12 * (deferment_period_m() // 12)
 
 
 def guar_years():

@@ -225,6 +225,15 @@ def av_sur_pp_init():
     return float(model_point()["av_sur_pp_init"])                    # noqa: F821
 
 
+def rf_guar_pp():
+    """The guaranteed *Rentenfaktor*, euros of monthly annuity per 10 000 € of capital.
+
+    From the model point's ``rf_guar_pp`` column: struck at inception and contractual
+    thereafter, an independent contract term and no function of the model's annuity basis.
+    """
+    return float(model_point()["rf_guar_pp"])                        # noqa: F821
+
+
 def prem_term_y():
     """The premium payment term in whole years, from the model point's ``prem_term_y``."""
     return int(model_point()["prem_term_y"])                         # noqa: F821

@@ -201,7 +201,7 @@ value; the thirteen points are described under *Worked example*.
 | `av_sur_pp_init` | EUR | *Überschussguthaben* at the valuation date | all |
 | `guar_pp_init` | EUR | *Beitragsgarantie* accumulator at the valuation date | all |
 | `teilkapital_share` | float | Elected *Teilkapitalauszahlung*, 0 to the statutory 0.30 [R1] | 12 (0.00) |
-| `rentenfaktor_guar` | float | Guaranteed *Rentenfaktor*, € of monthly annuity per 10 000 € of capital, struck at inception | all |
+| `rf_guar_pp` | float | Guaranteed *Rentenfaktor*, € of monthly annuity per 10 000 € of capital, struck at inception | all |
 | `rentengarantie_years` | int | *Rentengarantiezeit*; payments continue to beneficiaries for this many years from *Rentenbeginn* | 12 (0) |
 | `scenario_id` | str | Key into `surplus_scenario.csv`; names the `decl_rate` path | 11 (`low`) |
 
@@ -260,7 +260,7 @@ contract carries, an at-issue point beside the in-force ones, and four boundary 
 | `pool_gefoerdert_pp(k)`, `pool_ungefoerdert_pp(k)` | Cumulative subsidised and unsubsidised contributions credited. **Contributions only** — the model does not apportion investment return between the pools and says so | annual |
 | `zulage_cum_pp(k)` | Cumulative Zulagen credited: the ZfA-reclaimable limb of the *Rückzahlungsbetrag*. A diagnostic, never netted from a benefit | annual |
 | `capital_conv_pp()`, `garantieluecke_conv_pp()` | Conversion capital and the *Garantielücke* the insurer funds at *Rentenbeginn* — the product's signature output | once, at `t_conv()` |
-| `ann_factor()`, `rentenfaktor_curr()`, `rentenfaktor_applied()` | `ä⁽¹²⁾` on the **first-order** annuity basis; the current factor derived from it; the higher of it and `rentenfaktor_guar` | once |
+| `ann_factor()`, `rentenfaktor_curr()`, `rentenfaktor_applied()` | `ä⁽¹²⁾` on the **first-order** annuity basis; the current factor derived from it; the higher of it and `rf_guar_pp` | once |
 | `is_kleinbetrag()`, `teilkapital_pp()`, `annuity_capital_pp()`, `annuity_pp(k)`, `annuity_month_pp()` | The commutation test and its consequences | once |
 | `db_pp(k)`, `cv_pp(k)`, `transfer_value_pp(k)`, `exit_charge_pp(t)` | Death benefit, *Rückkaufswert*, *Anbieterwechsel* transfer value, and the *Stornoabzug* plus transfer charge the insurer retains | annual |
 
@@ -380,7 +380,7 @@ consequential, because the declared rate is what decides whether the guarantee c
    per-policy expense cash flow — **which is not what the market does**: AltZertG § 2a Satz 1 Nr. 1
    Buchst. f permits a charge as a percentage of the benefit paid and one carrier levies 1,5 % of the
    annual annuity [S4]. The consequence to check is unchanged: `rentenfaktor_curr()` and the annuity
-   table are **consistent by construction** while `rentenfaktor_guar` is an independent contract
+   table are **consistent by construction** while `rf_guar_pp` is an independent contract
    term, and the **higher** applies when they disagree. **That rule is no longer [std] by default** —
    Debeka drafts it in terms, "Die höhere Rente wird ausgezahlt (Günstigerprüfung)" [S6] — but the
    **level** of both factors is, and the design is not universal: neither the GDV model wording nor
@@ -466,7 +466,7 @@ not from data.
 | `Λ` | `garantieluecke_conv_pp()` | The *Garantielücke* funded at *Rentenbeginn* |
 | `V` | `capital_conv_pp()` | The conversion capital |
 | `ä` | `ann_factor()` | `ä⁽¹²⁾(x(T))` on the **first-order** annuity basis, the unisex blend at the birth year, at `annuity_rechnungszins` |
-| `R`, `R_g`, `R_c` | `rentenfaktor_applied`, `rentenfaktor_guar`, `rentenfaktor_curr` | Applied, guaranteed and current *Rentenfaktor* |
+| `R`, `R_g`, `R_c` | `rentenfaktor_applied`, `rf_guar_pp`, `rentenfaktor_curr` | Applied, guaranteed and current *Rentenfaktor* |
 | `a(k)` | `annuity_pp(k)` | The **annual** annuity, a reporting figure: twelve monthly instalments |
 | `a(k)/12` | `annuity_month_pp()` | The monthly instalment, which is what is paid |
 
@@ -919,7 +919,7 @@ the entitlement is 475,00 € in contribution years 2027 and 2028 and 175,00 €
 *Eigenbeiträge* on the same income path plus the two Zulagen of 475,00 € credited in 2025 and 2026 —
 which is **above** the account, so the anchor opens with a positive `garantieluecke_pp(0)` of
 358,94 €;
-`teilkapital_share = 0.30`, the statutory maximum lump sum; `rentenfaktor_guar = 29.00`;
+`teilkapital_share = 0.30`, the statutory maximum lump sum; `rf_guar_pp = 29.00`;
 `rentengarantie_years = 10`; and `scenario_id = base`. Hence `t_conv() = 67 − 50 = 17`, so
 accumulation runs `t = 0 … 16` (attained ages 50 to 66, calendar 2027 to 2043), conversion falls at
 `t = 17` (age 67, calendar 2044), the payout phase runs `t = 17 … 70`, and
@@ -1204,7 +1204,7 @@ binds from `k = 0` and `E(k) = 2 100 − Z*(k)`; `zulage_id = k1_2010` and
 `zulage_init_pp = 475,00` as on the anchor; `beitragssumme = 17 500,00`; `prem_freq = annual`;
 opening balances `av_pp_init = 4 900,00`, `av_sur_pp_init = 200,00`, `guar_pp_init = 5 825,00`,
 so the cell opens 725,00 € under water; `teilkapital_share = 0.30`,
-`rentenfaktor_guar = 29,00`, `rentengarantie_years = 10`; `proj_len_y() = 61` years and
+`rf_guar_pp = 29,00`, `rentengarantie_years = 10`; `proj_len_y() = 61` years and
 `proj_len() = 732` months.
 
 | k | pols_if | premiums | zulagen | int_credited | claims_death | claims_lapse | claims_transfer | claims_commutation | expenses | commissions | net_cf |

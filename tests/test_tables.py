@@ -3352,7 +3352,7 @@ def test_riester_annuity_factor_runs_on_the_unisex_blend_of_the_annuitant_table(
     # the guaranteed Rentenfaktor binds on every point, as before the switch
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
-        assert item.rentenfaktor_curr() < item.rentenfaktor_guar() == item.rentenfaktor_applied()
+        assert item.rentenfaktor_curr() < item.rf_guar_pp() == item.rentenfaktor_applied()
 
 
 def test_riester_runs_to_the_tables_end_age_and_closes_there(product_models):

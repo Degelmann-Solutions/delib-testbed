@@ -191,7 +191,7 @@ V                          capital_conv_pp()               Conversion capital
 Lambda                     garantieluecke_conv_pp()        Garantieluecke the insurer funds
 a-double-dot               ann_factor()                    First-order annuity-due factor
 R_c                        rentenfaktor_curr()             Current Rentenfaktor
-R_g                        rentenfaktor_guar()             Guaranteed Rentenfaktor
+R_g                        rf_guar_pp()                    Guaranteed Rentenfaktor
 R                          rentenfaktor_applied()          max(R_g, R_c)
 (none)                     annuity_month_pp()              Monthly instalment per policy
 (none)                     is_kleinbetrag()                The commutation test
@@ -495,16 +495,6 @@ def teilkapital_share():
     commuted contract: a *Kleinbetragsrenten-Abfindung* is the whole capital in one payment.
     """
     return float(model_point()["teilkapital_share"])
-
-
-def rentenfaktor_guar():
-    """R_g: the guaranteed *Rentenfaktor*, euros of monthly annuity per 10 000 € of capital.
-
-    Struck at inception and contractual thereafter.  It is an **independent contract term**
-    rather than a function of the model's own annuity basis, so it and
-    :func:`rentenfaktor_curr` can disagree; :func:`rentenfaktor_applied` says which wins.
-    """
-    return float(model_point()["rentenfaktor_guar"])
 
 
 def rentengarantie_years():
@@ -1392,7 +1382,7 @@ def rentenfaktor_curr():
 
 
 def rentenfaktor_applied():
-    """R: the *Rentenfaktor* actually applied, ``max(rentenfaktor_guar(), rentenfaktor_curr())``.
+    """R: the *Rentenfaktor* actually applied, ``max(rf_guar_pp(), rentenfaktor_curr())``.
 
     The German market's own construction: the guaranteed factor is a floor struck at
     inception, and a provider whose current basis has become more generous applies the
@@ -1400,7 +1390,7 @@ def rentenfaktor_applied():
     of the shipped annuity table — so the model states which is authoritative when they
     disagree instead of leaving it to be inferred.
     """
-    return max(rentenfaktor_guar(), rentenfaktor_curr())
+    return max(rf_guar_pp(), rentenfaktor_curr())
 
 
 def annuity_month_pp():

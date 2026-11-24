@@ -43,7 +43,7 @@ print("conversion: account {:,.2f}  guarantee {:,.2f}  capital {:,.2f}  "
 print("            ann_factor {:.8f}  rentenfaktor curr {:.6f} / guar {:.2f} "
       "-> applied {:.6f}".format(
           proj.ann_factor(), proj.rentenfaktor_curr(),
-          proj.rentenfaktor_guar(), proj.rentenfaktor_applied()))
+          proj.rf_guar_pp(), proj.rentenfaktor_applied()))
 print("            Kleinbetragsrente {}  Teilkapital {:,.2f}  "
       "Abfindung {:,.2f}  Rente {:,.2f} a month ({:,.2f} p.a.)".format(
           proj.is_kleinbetrag(), proj.teilkapital_pp(),

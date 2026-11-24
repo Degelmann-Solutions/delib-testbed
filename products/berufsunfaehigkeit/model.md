@@ -179,7 +179,7 @@ contract [S1] [S2] — and in a multi-state model that is not a cash flow at all
 *absence* of one. It falls out only if the premium is weighted by the right count:
 
 ```
-pols_prem(t) = pols_actv(t) + Σ_{z ≤ karenz_months} pols_dis_dur(t, z)
+pols_prem(t) = pols_actv(t) + Σ_{z ≤ karenz_m} pols_dis_dur(t, z)
 premiums(t)  = prem_inst_pp(t) x pols_prem(t)
 ```
 
@@ -189,7 +189,7 @@ plausible, and it is why `check_net_cf()` rebuilds the premium leg from
 `prem_inst_pp(t) × pols_prem(t)` rather than reading `premiums(t)` off the frame.
 
 A life inside the *Karenzzeit* is *berufsunfähig*, is **not** yet paid, and **still pays
-premium** **[std]** — the waiver runs with the benefit. On the anchor `karenz_months = 0`, so
+premium** **[std]** — the waiver runs with the benefit. On the anchor `karenz_m = 0`, so
 `pols_prem(t) == pols_actv(t)` everywhere; on model point 5 (`K = 6`) they differ at 323 of 324
 months. The *Karenzzeit* is **not** the *Prognosezeitraum* and **not** the *Sechs-Monats-Fiktion*;
 both of those are part of the *definition* of BU, and the *Karenzzeit* defers the pension alone —

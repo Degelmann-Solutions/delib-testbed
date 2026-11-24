@@ -71,7 +71,7 @@ German ones, and each now carries a document that was read.
   `age(t) = issue_age + duration_mth(t) // 12` **[std]** (product spec, footnote 5).
 - **Claim duration.** `z` is **months since the onset of the BU**, `z ≥ 1`; a life whose BU incepts
   at end of month `t` is in duration cohort `z = 1` at the start of month `t + 1`, which is when its
-  first *BU-Rente* is due if `karenz_months = 0`. The *Karenzzeit* clock and the *Leistungsdynamik*
+  first *BU-Rente* is due if `karenz_m = 0`. The *Karenzzeit* clock and the *Leistungsdynamik*
   clock both run on `z`.
 - **No cash value is modelled.** § 169 VVG through § 176 gives this contract a real *Rückkaufswert*
   and § 165 a real *beitragsfreie BU-Rente* [R8] [R9] [R5] [REG-R28], but both are the release of a
@@ -108,7 +108,7 @@ German ones, and each now carries a document that was read.
 | `bu_rente_mth` | EUR/month | The agreed *BU-Rente* at inception | all; 1 000 – 2 500 |
 | `cover_end_age` | int | *Endalter* — the *Versicherungsdauer* ends at this attained age | 8 (60); 67 elsewhere |
 | `benefit_end_age` | int | *Leistungsendalter* — the *Leistungsdauer* ends here | 9 (63 against a cover end of 67) |
-| `karenz_months` | int | *Karenzzeit*, months of deferment of payment | 5 (6), 8 (3), 13 (12) |
+| `karenz_m` | int | *Karenzzeit*, months of deferment of payment | 5 (6), 8 (3), 13 (12) |
 | `leistungsdyn_rate` | float p.a. | *Leistungsdynamik*, escalation of the *BU-Rente* **in payment**, on each anniversary of onset | all at 0,02; 12 at 0,00 |
 | `premium_form` | enum {`level`, `dynamik`} | Level *Bruttobeitrag*, or *Beitragsdynamik* | 4 (`dynamik`) |
 | `beitragsdyn_rate` | float p.a. | Effective *Beitragsdynamik*, net of declined increases; 0 on the `level` form | 4 (0,03) |
@@ -174,7 +174,7 @@ anniversary, before any claim: different quantities, different clocks.
 | `runoff_val(t, k)` | The same population **times the monthly *BU-Rente* it is being paid** — a value ledger, because the run-off carries amounts frozen at the *Nachprüfung* date | monthly |
 | `pols_runoff(t)` | `Σ_k pols_runoff_slot(t, k)` | derived |
 | `pols_if(t)` | `pols_actv(t) + pols_dis(t) + pols_runoff(t)` — the count at the **start** of month `t` and the weight on that same `result_cf()` row | derived |
-| `pols_prem(t)` | The **premium-paying** count: `pols_actv(t)` plus disabled cohorts still inside the *Karenzzeit*, `Σ_{z ≤ karenz_months} pols_dis_dur(t, z)` | derived |
+| `pols_prem(t)` | The **premium-paying** count: `pols_actv(t)` plus disabled cohorts still inside the *Karenzzeit*, `Σ_{z ≤ karenz_m} pols_dis_dur(t, z)` | derived |
 | `pols_inception(t)` | Transitions *aktiv* → *leistungspflichtig* at end of month `t` | monthly |
 | `pols_recovery(t)` | Claim terminations other than death at end of month `t` — recovery **and** *konkrete Verweisung*, which this model does not separate — entering run-off slot 1 | monthly |
 | `pols_reactivation(t)` | Run-off completions returning to *aktiv* at end of month `t` | monthly |
@@ -392,7 +392,7 @@ Space (the `annuallife/TradLife_A` layout). Every one but `model_point_table.csv
 | `R` | `bu_rente_mth`, the agreed monthly *BU-Rente* |
 | `R(t)` | `bu_rente_pp(t)` — the **insured** monthly *BU-Rente*, `= R × (1 + g_B)^(y(t) − 1)` |
 | `R_p(t, z)` | `rente_pay_pp(t, z)` — the monthly *BU-Rente* **in payment** for cohort `z` |
-| `K` | `karenz_months`; `g_L` = `leistungsdyn_rate`; `g_B` = `beitragsdyn_rate` |
+| `K` | `karenz_m`; `g_L` = `leistungsdyn_rate`; `g_B` = `beitragsdyn_rate` |
 | `θ` | `beitragsverrechnung`; `ρ` = `rating_factor`; `φ` = `prem_freq_load`; `M` = `prem_cycle` |
 | `κ` | `occ_factor` for the model point's `occupation_class`; `α` = `accept_factor` = 0,75; `υ` = `au_uplift` |
 | `P` | `prem_gross_level_pp()`, the **level annual** *Bruttobeitrag* |
@@ -740,7 +740,7 @@ for any of them, and the two that would matter most are the two no source suppli
 
 **Configuration.** Model point 1, the anchor cell, in full: `claim_status = none`, `issue_age = 30`,
 `sex = F`, `occupation_class = BG1` (*Bürotätigkeit*, `occ_factor` 1,00), `bu_rente_mth = 1 500,00 €`,
-`cover_end_age = 67`, `benefit_end_age = 67`, `karenz_months = 0`, `leistungsdyn_rate = 0,02`,
+`cover_end_age = 67`, `benefit_end_age = 67`, `karenz_m = 0`, `leistungsdyn_rate = 0,02`,
 `premium_form = level`, `beitragsdyn_rate = 0,00`, `prem_freq = monthly` (`prem_cycle = 1`,
 `prem_freq_load = 1,05`), `prem_gross_level_std_pp = 0` so the *Bruttobeitrag* is **derived by equivalence**,
 `beitragsverrechnung = 0,70`, `rating_factor = 1,00`, `au_klausel = false`, `au_uplift = 1,00`,
@@ -800,7 +800,7 @@ occupation at these terms `[unverified]` [S15], which is a plausibility check on
 construction and not a calibration: every input to it is **[std]**.
 
 **The projection.** `pols_actv(t) = pols_if(t) − pols_dis(t) − pols_runoff(t)` and, because the
-anchor cell has `karenz_months = 0`, `pols_prem(t) = pols_actv(t)` at every `t`; both are columns
+anchor cell has `karenz_m = 0`, `pols_prem(t) = pols_actv(t)` at every `t`; both are columns
 of `result_cf()` and are omitted here for width. `claims_lapse(t) = 0.00` at every `t` — there is
 no surrender or paid-up cash flow in this model — and is likewise a required column of
 `result_cf()` omitted for width. `liability_cf(t) = −net_cf(t)` exactly. Amounts in euros,

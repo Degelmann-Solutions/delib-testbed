@@ -274,14 +274,14 @@ def test_pflege_entries_and_graduations_are_the_ledgers_own(product_models):
     On every point and every month of the frame, the last one included, whose flows the
     ledger forms at ``proj_len()``: the entrants are ``pols_act(t)`` times the ``care``
     component of ``p_act_age`` times ``inc_share(g)``; the graduations equal the entrants
-    where ``karenz_months() == 0`` and are the ``z = K`` cohort carried one month through
+    where ``karenz_m() == 0`` and are the ``z = K`` cohort carried one month through
     ``p_pg_age`` at ``age(t)`` where it is positive (point 7).
     """
     model = product_models("pflegerentenversicherung")
     seen = set()
     for point_id in model.Data.model_point_table().index:
         item = model.Projection[point_id]
-        k = item.karenz_months()
+        k = item.karenz_m()
         seen.add(k > 0)
         for t in range(item.t_start(), item.proj_len()):
             state = item.pols_ledger(t)

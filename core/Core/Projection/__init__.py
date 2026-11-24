@@ -55,9 +55,9 @@ def scenario_id():
     return model_point()["scenario_id"]                              # noqa: F821
 
 
-def karenz_months():
+def karenz_m():
     """K: the *Karenzzeit*, the deferment of payment from the onset of a claim, in months."""
-    return int(model_point()["karenz_months"])                       # noqa: F821
+    return int(model_point()["karenz_m"])                            # noqa: F821
 
 
 def pols_if_init():

@@ -81,7 +81,7 @@ k                          (the run-off slot)              Months into the § 17
 R                          bu_rente_mth()                  Agreed monthly BU-Rente
 R(t)                       bu_rente_pp(t)                  Insured BU-Rente at t
 R_p(t, z)                  rente_pay_pp(t, z)              BU-Rente in payment, cohort z
-K                          karenz_months()                 Karenzzeit, months
+K                          karenz_m()                      Karenzzeit, months
 g_L                        leistungsdyn_rate()             Leistungsdynamik p.a.
 g_B                        beitragsdyn_rate()              Beitragsdynamik p.a.
 (1 + g_B)^(y-1)            dyn_factor(t)                   Beitragsdynamik factor at t
@@ -1232,7 +1232,7 @@ def pols_prem_first(s):
     life inside the *Karenzzeit* still pays.
     """
     dis = dis_cohorts_first(s)[0]
-    return pols_actv_first(s) + sum(dis[:karenz_months()].tolist())
+    return pols_actv_first(s) + sum(dis[:karenz_m()].tolist())
 
 
 def pols_if_first(s):
@@ -1272,7 +1272,7 @@ def pv_rente_first():
         if age_first(s) >= benefit_end_age():
             continue
         val = dis_cohorts_first(s)[1]
-        total += disc_factor_mth(s) * (sum(val[karenz_months():].tolist())
+        total += disc_factor_mth(s) * (sum(val[karenz_m():].tolist())
                                   + sum(runoff_cohorts_first(s)[1]))
     return total
 
@@ -1306,10 +1306,10 @@ def pv_claim_cost_first():
         total += (disc_factor_mth(s) * data.param("load_claim_assess_pp_once")  # noqa: F821
                   * pols_inception_first(s))
         if age_first(s) < benefit_end_age():
-            if karenz_months() == 0:
+            if karenz_m() == 0:
                 in_payment = pols_dis_first(s)
             else:
-                in_payment = sum(dis_cohorts_first(s)[0][karenz_months():].tolist())
+                in_payment = sum(dis_cohorts_first(s)[0][karenz_m():].tolist())
             paying = in_payment + pols_runoff_first(s)
             total += (disc_factor_mth(s) * data.param("load_claim_admin_pp_mth")  # noqa: F821
                       * paying)
@@ -1630,7 +1630,7 @@ def pols_prem(t):
     """L_p(t): the **premium-paying** count at the start of month t.
 
     ``pols_actv(t)`` plus the disabled cohorts still inside the *Karenzzeit*,
-    ``sum over z <= karenz_months() of pols_dis_dur(t, z)``.  A life inside the
+    ``sum over z <= karenz_m() of pols_dis_dur(t, z)``.  A life inside the
     *Karenzzeit* is *berufsunfaehig* but is not yet being paid, so the
     *Beitragsbefreiung* has not started **[std]**.
 
@@ -1645,7 +1645,7 @@ def pols_prem(t):
     *Karenzzeit*, products/berufsunfaehigkeit/technical-notes.md:177
     """
     dis = dis_cohorts(t)[0]
-    return pols_actv(t) + sum(dis[:karenz_months()].tolist())
+    return pols_actv(t) + sum(dis[:karenz_m()].tolist())
 
 
 # --- the cash flows ---
@@ -1714,7 +1714,7 @@ def claims_other(t, kind):
         if age(t) >= benefit_end_age():
             return 0.0
         val = dis_cohorts(t)[1]
-        return sum(val[karenz_months():].tolist()) + sum(runoff_cohorts(t)[1])
+        return sum(val[karenz_m():].tolist()) + sum(runoff_cohorts(t)[1])
     if kind == "REINTEGRATION":
         if wiedereingliederung_months() == 0:
             return 0.0
@@ -1778,10 +1778,10 @@ def claim_expenses(t):
     assess = data.param("load_claim_assess_pp_once") * pols_inception(t)  # noqa: F821
     maint = 0.0
     if age(t) < benefit_end_age():
-        if karenz_months() == 0:
+        if karenz_m() == 0:
             in_payment = pols_dis(t)
         else:
-            in_payment = sum(dis_cohorts(t)[0][karenz_months():].tolist())
+            in_payment = sum(dis_cohorts(t)[0][karenz_m():].tolist())
         paying = in_payment + pols_runoff(t)
         maint = data.param("load_claim_admin_pp_mth") * paying       # noqa: F821
     return assess + maint

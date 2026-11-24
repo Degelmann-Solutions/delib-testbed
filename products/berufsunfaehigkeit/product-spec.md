@@ -233,7 +233,7 @@ Footnotes to **[std]** rows:
 10. **The *Karenzzeit* is an option, not a feature, and the standard sale does not carry one.**
     It is taken to cut the premium, typically by a buyer with employer sick pay or a professional
     scheme covering the first period [S16]. The composite therefore runs at 0 and carries
-    `karenz_months` as a model-point column, with two model points exercising 3, 6 and 12.
+    `karenz_m` as a model-point column, with two model points exercising 3, 6 and 12.
     **The *Karenzzeit* is not the six-month prognosis period**, and the two are constantly
     confused: the prognosis is part of the *definition* of BU, the *Karenzzeit* a deferment of
     *payment* on a BU that is already established.

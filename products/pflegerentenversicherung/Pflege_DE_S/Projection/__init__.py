@@ -246,7 +246,7 @@ best-estimate rate into one leg, or dropping the *Zillmerung* term, makes it fai
 
 Five constructions are implemented and switched off through the model point, so the base
 run reproduces the worked example while the machinery stays visible and testable:
-the *Wartezeit* (``wartezeit_months = 0``), the *Karenzzeit* (``karenz_months = 0``, in
+the *Wartezeit* (``wartezeit_months = 0``), the *Karenzzeit* (``karenz_m = 0``, in
 which case the ledger is empty and a life graduates in the month it enters), the
 *Leistungsdynamik* (``leistungsdynamik = 0``, in which case ``esc_pg == pols_pg``), the
 *Beitragsrückgewähr* (``beitragsrueckgewaehr = False``, in which case ``claims_death`` is
@@ -780,7 +780,7 @@ def pols_ledger(t):
 
     ``(act, pg, esc, karenz, entry, grad)``: :func:`pols_act`, :func:`pols_pg` and
     :func:`esc_pg` for ``g = 1 .. 5`` and :func:`pols_karenz` for ``g = 1 .. 5`` and
-    ``z = 1 .. karenz_months()``, rolled forward from the state at ``t - 1`` by the
+    ``z = 1 .. karenz_m()``, rolled forward from the state at ``t - 1`` by the
     recursions those cells state, with the same operations in the same order.  ``entry``
     and ``grad`` are month ``t - 1``'s entrants into *Pflegegrad* ``g`` and graduations out
     of the *Karenz* ledger into it, ``g = 1 .. 5``, which the roll forward forms from the
@@ -790,7 +790,7 @@ def pols_ledger(t):
     component.
     """
     n = data.pflegegrad_count()                                      # noqa: F821
-    k = karenz_months()
+    k = karenz_m()
     if t <= t_start():
         status = status_init()
         act = pols_if_init() if status == "aktiv" else 0.0
@@ -891,7 +891,7 @@ def pols_entry(t, g):
 def pols_karenz(t, g, z):
     """W_{g,z}(t): lives in *Pflegegrad* ``g`` whose *Karenzzeit* clock stands at ``z``.
 
-    The ledger exists only when ``karenz_months() > 0``; otherwise it is empty and a life
+    The ledger exists only when ``karenz_m() > 0``; otherwise it is empty and a life
     graduates in the month it enters.  Entrants join at ``z = 1`` and advance one month at
     a time, subject to the **same** transitions as a served life — they die, deteriorate
     and recover exactly as if the annuity were running, they simply are not paid.
@@ -905,7 +905,7 @@ def pols_karenz(t, g, z):
     :func:`pols_care`, receives no annuity, and **pays its Beitrag**, because the waiver
     runs with the annuity and not with the diagnosis.
     """
-    k = karenz_months()
+    k = karenz_m()
     if k <= 0 or z < 1 or z > k:
         return 0.0
     if t <= t_start():
@@ -916,7 +916,7 @@ def pols_karenz(t, g, z):
 def pols_grad(t, g):
     """Lives graduating out of the *Karenz* ledger into *Pflegegrad* ``g`` in month ``t``.
 
-    Where ``karenz_months() == 0`` this is exactly :func:`pols_entry` — the degenerate case
+    Where ``karenz_m() == 0`` this is exactly :func:`pols_entry` — the degenerate case
     the base run runs in — and where it is positive it is the ``z = K`` cohort carried one
     more month through the same transitions.
 
@@ -945,7 +945,7 @@ def pols_reactiv(t):
     """
     state = pols_ledger(t)
     total = state[1][0]
-    for z in range(1, karenz_months() + 1):
+    for z in range(1, karenz_m() + 1):
         total += state[3][0][z - 1]
     return total * p_pg_age(age(t), 1)[3]
 
@@ -1001,7 +1001,7 @@ def pols_care(t):
     for g in range(1, n + 1):
         total += state[1][g - 1]
     for g in range(1, n + 1):
-        for z in range(1, karenz_months() + 1):
+        for z in range(1, karenz_m() + 1):
             total += state[3][g - 1][z - 1]
     return total
 
@@ -1087,7 +1087,7 @@ def pols_death(t):
     total = state[0] * p_act_age(age(t), duration_mth(t) < wartezeit_months())[1]
     for g in range(1, n + 1):
         in_grade = state[1][g - 1]
-        for z in range(1, karenz_months() + 1):
+        for z in range(1, karenz_m() + 1):
             in_grade += state[3][g - 1][z - 1]
         total += in_grade * p_pg_age(age(t), g)[1]
     return total
@@ -1608,14 +1608,14 @@ def tar_ledger(t):
 
     ``(act, pg, esc, karenz)``: :func:`tar_pols_act`, :func:`tar_pols_pg` and
     :func:`tar_esc_pg` for ``g = 1 .. 5`` and :func:`tar_pols_karenz` for ``g = 1 .. 5``
-    and ``z = 1 .. karenz_months()``, rolled forward from the state at ``t - 1`` by the
+    and ``z = 1 .. karenz_m()``, rolled forward from the state at ``t - 1`` by the
     recursions those cells state, with the same operations in the same order: the month's
     entrants and graduations (:func:`tar_pols_grad`) are formed inline from the previous
     state.  One evaluation per month instead of one per month, grade and clock; the
     published cells read their component.
     """
     n = data.pflegegrad_count()                                      # noqa: F821
-    k = karenz_months()
+    k = karenz_m()
     if t <= 0:
         zero = (0.0,) * n
         return (1.0, zero, zero, tuple((0.0,) * k for g in range(1, n + 1)))
@@ -1693,14 +1693,14 @@ def tar_pols_act(t):
 
 
 def tar_pols_karenz(t, g, z):
-    """The first-order *Karenz* ledger, empty unless ``karenz_months() > 0``.
+    """The first-order *Karenz* ledger, empty unless ``karenz_m() > 0``.
 
     Present so that the tariff basis prices the benefit the contract actually pays: a
     *Karenzzeit* removes a material share of claims, more than its length suggests, and
     omitting it from the pricing basis would load the premium with a benefit the contract
     does not provide.
     """
-    k = karenz_months()
+    k = karenz_m()
     if k <= 0 or z < 1 or z > k or t <= 0:
         return 0.0
     return tar_ledger(t)[3][g - 1][z - 1]
@@ -1710,7 +1710,7 @@ def tar_pols_grad(t, g):
     """First-order graduations into *Pflegegrad* ``g``; the entrants themselves when K = 0."""
     n = data.pflegegrad_count()                                      # noqa: F821
     state = tar_ledger(t)
-    k = karenz_months()
+    k = karenz_m()
     if k <= 0:
         return state[0] * tar_p_act(t)[2] * inc_share(g)
     total = 0.0
@@ -1750,7 +1750,7 @@ def tar_pols_if(t):
     total = state[0]
     for g in range(1, n + 1):
         total += state[1][g - 1]
-        for z in range(1, karenz_months() + 1):
+        for z in range(1, karenz_m() + 1):
             total += state[3][g - 1][z - 1]
     return total
 
@@ -1785,7 +1785,7 @@ def tar_pols_death(t):
     total = state[0] * tar_p_act(t)[1]
     for g in range(1, n + 1):
         in_grade = state[1][g - 1]
-        for z in range(1, karenz_months() + 1):
+        for z in range(1, karenz_m() + 1):
             in_grade += state[3][g - 1][z - 1]
         total += in_grade * tar_p_pg(age(t), g)[1]
     return total
@@ -2008,7 +2008,7 @@ def check_states_resid(t):
     total = state[0] + pols_dead_cum(t) + pols_lapse_cum(t)
     for g in range(1, n + 1):
         total += state[1][g - 1]
-        for z in range(1, karenz_months() + 1):
+        for z in range(1, karenz_m() + 1):
             total += state[3][g - 1][z - 1]
     return total - pols_if_init()
 
@@ -2212,7 +2212,7 @@ def result_states_columns():
         ("pols_karenz",
          lambda t: sum(pols_karenz(t, g, z)                          # noqa: F821
                        for g in range(1, n + 1)
-                       for z in range(1, karenz_months() + 1))),     # noqa: F821
+                       for z in range(1, karenz_m() + 1))),     # noqa: F821
         ("pols_entry",
          lambda t: sum(pols_entry(t, g) for g in range(1, n + 1))),  # noqa: F821
         ("pols_grad",

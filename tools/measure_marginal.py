@@ -147,7 +147,7 @@ M_PRODUCT = {
     "berufsunfaehigkeit": 500,
     "fondsgebundene_rentenversicherung": 416,
     "indexpolice": 338,
-    "kapitallebensversicherung": 419,
+    "kapitallebensversicherung": 425,
     "klassische_rentenversicherung": 583,
     "pflegerentenversicherung": 821,
     "riester_rente": 601,

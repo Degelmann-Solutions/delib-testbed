@@ -268,6 +268,7 @@ CORE_CELLS = {
                         "risikolebensversicherung": "derived"},
         "prem_term": {"kapitallebensversicherung": "derived",
                       "risikolebensversicherung": "derived"},
+        "pup_m": {"kapitallebensversicherung": "derived"},
         "prem_term_y": {"fondsgebundene_rentenversicherung": "derived",
                         "indexpolice": "derived",
                         "klassische_rentenversicherung": "derived"},

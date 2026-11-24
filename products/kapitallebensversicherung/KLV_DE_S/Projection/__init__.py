@@ -518,6 +518,13 @@ def bfz_year():
     itself as ``bfz_year() - 1``.  A value at or below :func:`duration_init` means the
     contract was already *beitragsfrei* when the frame opened.
 
+    The model point carries the election as its first paid-up policy month, the core's
+    :func:`pup_m`, counted from 1 with 0 for never: an election at the end of policy year
+    ``y`` makes month ``12 y + 1`` the first paid-up one, so the year is
+    ``(pup_m() - 1) // 12``.  A month inside a policy year is rounded down to the election
+    at the end of the year before, and a month of the first policy year, 1 to 12, to 0:
+    this convention holds no election before the end of policy year 1.
+
     A **deterministic model point column, not a decrement**.  The corpus establishes the § 165
     VVG right in full and gives **no take-up rate at all**, and the one market aggregate that
     would bear on it mixes the paid-up route in with surrenders and cannot be split - so
@@ -526,7 +533,8 @@ def bfz_year():
     duration-dependent share to *beitragsfrei*, and this model shows that path only where a
     model point elects it.
     """
-    return int(model_point()["bfz_year"])
+    m = pup_m()
+    return (m - 1) // 12 if m > 0 else 0
 
 
 # --- the projection frame --------------------------------------------------

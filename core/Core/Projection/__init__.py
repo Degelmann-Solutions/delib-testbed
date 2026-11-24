@@ -186,6 +186,17 @@ def prem_term():
     return k
 
 
+def pup_m():
+    """The first paid-up policy month, counted from 1; 0 = never.
+
+    From the model point's ``pup_m`` column: the first policy month in which the contract
+    is *beitragsfrei* by an agreed *Beitragsfreistellung*.  Policy month ``m`` is month
+    ``t = m - 1`` on the inception clock.  A product maps it to the convention its own
+    formulas count in.
+    """
+    return int(model_point()["pup_m"])                               # noqa: F821
+
+
 def prem_term_y():
     """The premium payment term in whole years, from the model point's ``prem_term_y``."""
     return int(model_point()["prem_term_y"])                         # noqa: F821

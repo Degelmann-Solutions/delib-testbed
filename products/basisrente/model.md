@@ -293,7 +293,7 @@ which there can be none.
 
 ## Death, the survivor channel and the *Rentengarantiezeit*
 
-With the survivor rider off — `surv_annuity_rate = 0`, the base design and the anchor's setting
+With the survivor rider off — `survivor_share = 0`, the base design and the anchor's setting
 — a death in the *Aufschubphase* pays **nothing**, and `claims_death` is a column of zeros,
 published rather than dropped, because a column of zeros states the product fact where a missing
 column would only hide it. With the rider on,
@@ -462,7 +462,7 @@ worked example while the machinery stays visible and testable.
 
 | Module | Switch | Off | What it does |
 |---|---|---|---|
-| Survivor's annuity | `surv_annuity_rate` (model point) | `0.00` | Turns on `claims_death` at `elig_surv_prob × mort_rate_mth(t) × av_at(proj_year(t), "AFT_INT")` and reduces the *Rentenfaktor* through `rf_option_factor()`. Model points 3 and 12 set it to 0.60 |
+| Survivor's annuity | `survivor_share` (model point) | `0.00` | Turns on `claims_death` at `elig_surv_prob × mort_rate_mth(t) × av_at(proj_year(t), "AFT_INT")` and reduces the *Rentenfaktor* through `rf_option_factor()`. Model points 3 and 12 set it to 0.60 |
 | *Rentengarantiezeit* | `guarantee_period_m` (model point, in months) | `0` | Turns on the `pols_gtd` ledger and `claims_survivor`, and reduces the *Rentenfaktor*. Model points 4 and 12 set it to 120 and 240, 10 and 20 years; the model counts in whole years, `guarantee_period_y() = guarantee_period_m // 12` |
 | BUZ | `buz_prem_share` (model point) | `0.00` | Read by `prem_total_pp` alone, which enters no cash flow. Model point 11 sits at 0.49, the statutory boundary [R1] |
 

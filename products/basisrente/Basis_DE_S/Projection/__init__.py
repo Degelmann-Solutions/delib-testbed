@@ -334,7 +334,7 @@ whole German payout-phase surplus mechanic, which is the eleventh pitfall.
 
 .. rubric:: Death before Rentenbeginn pays nothing in the base design
 
-With the survivor rider off — ``surv_annuity_rate = 0``, which is the base design and the
+With the survivor rider off — ``survivor_share = 0``, which is the base design and the
 anchor's setting — a death in the *Aufschubphase* pays **nothing**: the reserve is
 released as a mortality profit, because the entitlement is *nicht vererblich*. With the
 rider on, the released reserve is payable **only where an eligible survivor exists**, and
@@ -368,7 +368,7 @@ sum. Getting either limb wrong is the fourteenth pitfall.
 Three constructions are implemented and are inert on the anchor, so the base run
 reproduces the worked example while the machinery stays visible and testable:
 
-- **The survivor's annuity**, ``surv_annuity_rate = 0`` on the anchor, which makes
+- **The survivor's annuity**, ``survivor_share = 0`` on the anchor, which makes
   ``claims_death`` structurally zero at every ``t``. Model points 3 and 12 switch it on.
   With it off, ``elig_surv_prob`` has no effect on any cash flow.  Where it is on, the
   reserve released per death is the **annual** ``db_pp(k)``, struck at the end of the
@@ -1237,7 +1237,7 @@ def rf_option_factor():
     """The multiplicative reduction in the *Rentenfaktor* bought by the two options.
 
     ``factor("guarantee_period", guarantee_period_y) x factor("survivor",
-    surv_annuity_rate)`` from *option_table.csv*: 1,000 for no *Rentengarantiezeit*, 0,995
+    survivor_share)`` from *option_table.csv*: 1,000 for no *Rentengarantiezeit*, 0,995
     for ten years and 0,974 for twenty; 1,000 for no survivor's annuity and 0,930 for one
     at 60 % of the main annuity.  All **[std]**.
 
@@ -1247,7 +1247,7 @@ def rf_option_factor():
     """
     factor = data.option_table_dict()["factor"]                      # noqa: F821
     g = "%d" % guarantee_period_y()
-    s = "%.2f" % float(model_point()["surv_annuity_rate"])
+    s = "%.2f" % float(model_point()["survivor_share"])
     return (float(factor[("guarantee_period", g)])
             * float(factor[("survivor", s)]))
 
@@ -1424,7 +1424,7 @@ def claims(t, kind=None):
         and the year's total is the annual-step model's to the last bit.  What the month
         decides is **when** it is released, not how much.
 
-        **Structurally zero where ``surv_annuity_rate = 0``**, which is the base design and
+        **Structurally zero where ``survivor_share = 0``**, which is the base design and
         the anchor's setting: the entitlement is *nicht vererblich*, so a death before
         *Rentenbeginn* pays nothing and the reserve is released as a mortality profit.  Zero
         from ``t = t_conv()`` in every case.
@@ -1454,7 +1454,7 @@ def claims(t, kind=None):
     if kind is None:
         return sum(claims(t, k) for k in claim_kinds())
     if kind == "DEATH":
-        if float(model_point()["surv_annuity_rate"]) <= 0.0:
+        if float(model_point()["survivor_share"]) <= 0.0:
             return 0.0
         if t < 0 or t >= t_conv() or t >= proj_len():
             return 0.0
@@ -1720,7 +1720,7 @@ def check_no_capital_resid(t):
 
     A **non-negative** residual with two limbs:
 
-    * ``|claims(t, "DEATH")|`` wherever the survivor rider is off (``surv_annuity_rate =
+    * ``|claims(t, "DEATH")|`` wherever the survivor rider is off (``survivor_share =
       0``) or ``t >= t_conv()``.  A death before *Rentenbeginn* pays **nothing** in the base
       design, and after *Rentenbeginn* the annuity simply stops; paying anything there is
       the ninth pitfall.
@@ -1741,7 +1741,7 @@ def check_no_capital_resid(t):
     """
     resid = abs(claims(t) - claims(t, "DEATH") - claims(t, "ANNUITY")
                 - claims(t, "SURVIVOR"))
-    if float(model_point()["surv_annuity_rate"]) <= 0.0 or t >= t_conv():
+    if float(model_point()["survivor_share"]) <= 0.0 or t >= t_conv():
         resid += abs(claims(t, "DEATH"))
     return resid
 
@@ -1809,7 +1809,7 @@ def result_cf_columns():
     A balance in a monthly cash flow statement would invite exactly the summation that is a
     category error.
 
-    ``claims_death`` is structurally zero wherever ``surv_annuity_rate = 0`` and
+    ``claims_death`` is structurally zero wherever ``survivor_share = 0`` and
     ``claims_survivor`` wherever ``guarantee_period_y = 0``; both are published rather than
     dropped, because a column of zeros states the product fact where a missing column
     would only hide it.  There is **no ``claims_lapse`` column and no surrender column of

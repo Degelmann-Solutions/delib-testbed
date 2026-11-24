@@ -138,7 +138,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `topup_amount` | EUR | the *Zuzahlung* | 9 (20,000.00) |
 | `wd_m` | int | policy month of a *Teilentnahme*, counted **from 1**; 0 = none. The model counts on the 0-based frame, `wd_month = wd_m − 1`; policy month 1 is computed as none | 9 (241, `t = 240`) |
 | `wd_amount` | EUR | the *Teilentnahme* | 9 (15,000.00) |
-| `ablauf_flag` | bool | *Ablaufmanagement* return glide on | 8 |
+| `glide_rule_id` | str | key into `glide_rule_table.csv`, the rule of the *Ablaufmanagement*: `none`, or `standard` for the return glide the model computes | 8 (`standard`) |
 | `kapitalwahl` | bool | *Kapitalwahlrecht* elected at *Rentenbeginn* — a **reporting** split, since both routes release the same *Fondsguthaben* from this model | 13 |
 
 Two columns are assumptions in disguise and are tagged where they are used rather than in the
@@ -221,7 +221,7 @@ declared rate.
 | Charge variants | `std_netto` (α 0, β 1.00 %, γ 0.20 %, fee 2.00); `std_high` (β 10.00 %, γ 1.20 %, fee 5.00, *Stornoabzug* 2.00 %); `std_low` (α 1.00 %, β 2.00 %, γ 0.10 %, fee 0.00) | **[std]** (1) |
 | *Kickback* credited back | **0.00 % p.a.** — the composite's fund is passive and pays no trail | **[std]** (2) |
 | Current *Rentenfaktor* | `std_2026`: equal to the guaranteed factor, so the `max()` is exercised without injecting an unsourced uplift. `rich_current`: 12 % above it | **[std]** (3) |
-| *Ablaufmanagement* | A linear glide of the **gross** return from the scenario's rate to `mmkt_return_ann` = 1.50 % p.a. over the last 60 months; off unless `ablauf_flag` | **[std]** (4) |
+| *Ablaufmanagement* | A linear glide of the **gross** return from the scenario's rate to `mmkt_return_ann` = 1.50 % p.a. over the last 60 months; off unless the policy's `glide_rule_id` names a rule that glides, `standard` | **[std]** (4) |
 | *Überschuss* credit | **None.** Omitting it biases the projected *Fondsguthaben* **downward** | [R5] [R14]; omission **[std]** |
 
 1. **Every level here is still [std], and it can now be calibrated against one real tariff and
@@ -851,7 +851,7 @@ unisex [REG-R34], so the *Risikobeitrag* does not read it);
 unused; `cost_group = std_gross`; `scenario_id = base`; `rentenfaktor_id = std_2026`;
 `unit_price_init = 100.00 EUR`; `fund_units_init = 0.0`; `prem_cum_pp_init = 0.00 EUR`;
 `topup_m = 0`, `topup_amount = 0.00`; `wd_m = 0`, `wd_amount = 0.00`;
-`ablauf_flag = False`; `kapitalwahl = False`. Hence `beitragssumme() = 200.00 × 12 × 30 =
+`glide_rule_id = none`; `kapitalwahl = False`. Hence `beitragssumme() = 200.00 × 12 × 30 =
 72 000,00 €`, the acquisition charge at the cap is `0.025 × 72 000 = 1 800,00 €`, and the
 instalment is `1 800,00 / 60 = 30,00 € per month` — **15 % of each of the first 60 premiums,
 `t = 0 … 59`, and nothing from `t = 60`**.

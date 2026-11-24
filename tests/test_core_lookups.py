@@ -252,7 +252,8 @@ PRODUCT_DICT_READERS = {
         "deckrv_table": "deckrv_file",
     },
     "basisrente": {"behaviour_table": "behaviour_file", "option_table": "option_file"},
-    "fondsgebundene_rentenversicherung": {"fund_scenario_table": "fund_scenario_file"},
+    "fondsgebundene_rentenversicherung": {"fund_scenario_table": "fund_scenario_file",
+                                          "glide_rule_table": "glide_rule_file"},
     "indexpolice": {
         "index_return_table": "index_return_file",
         "index_param_table": "index_param_file",

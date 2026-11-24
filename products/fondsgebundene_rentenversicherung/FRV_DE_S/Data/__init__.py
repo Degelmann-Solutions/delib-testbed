@@ -5,7 +5,7 @@
 
 """Input data shared by every by-policy projection.
 
-The seven input CSVs are read here, **once per model**, and referenced from
+The eight input CSVs are read here, **once per model**, and referenced from
 :mod:`~.FRV_DE_S.Projection` as ``data``. :mod:`~.FRV_DE_S.Projection` is parameterized
 by ``point_id``, so each ``Projection[N]`` is a separate ItemSpace with its own cells
 cache; if the readers lived there, every model point would re-read every file. Holding
@@ -36,6 +36,7 @@ charge_file               charge_table()                charge_table.csv
 fund_scenario_file        fund_scenario_table()         fund_scenario_table.csv
 rentenfaktor_file         rentenfaktor_table()          rentenfaktor_table.csv
 prem_freq_file            prem_freq_table()             prem_freq_table.csv
+glide_rule_file           glide_rule_table()            glide_rule_table.csv
 param_file                param()                       param_tariff_type.csv
 ========================  ============================  ==========================
 
@@ -43,7 +44,8 @@ Beside each reader stands a dict cell ``<reader>_dict()``, the same table as pla
 dicts by column, built once per model, which the projection's lookups read instead of
 ``DataFrame.loc``: the core's for ``model_point_table``,
 ``lapse_table``, ``rentenfaktor_table`` and ``prem_freq_table``, this space's
-``fund_scenario_table_dict`` and ``charge_table_rows``, the charge table by row.
+``fund_scenario_table_dict``, ``glide_rule_table_dict`` and ``charge_table_rows``, the
+charge table by row.
 
 **Every file but ``model_point_table.csv`` carries a ``provenance`` column**, one tag per
 row, and the library's conventions suite asserts it. That is this library's second
@@ -137,6 +139,19 @@ def fund_scenario_table():
         index_col=["scenario_id", "policy_year"])
 
 
+def glide_rule_table():
+    """The rules of the *Ablaufmanagement* by key, from *glide_rule_table.csv*.
+
+    Indexed by ``glide_rule_id``, the key a model point carries.  ``glide`` says whether
+    the rule glides at all, 0 or 1: ``none`` does not, ``standard`` is the one glide the
+    model computes, a linear ramp of the gross return whose length ``glide_months`` and
+    target ``mmkt_return_ann`` are items of the parameter files.  **[std]**: no ramp
+    length, destination or opt-in rule was established.
+    """
+    return pd.read_csv(                                              # noqa: F821
+        input_dir() / glide_rule_file, index_col="glide_rule_id")    # noqa: F821
+
+
 def rentenfaktor_table_index():
     """The index columns of *rentenfaktor_table.csv*: ``factor_id`` and ``annuity_age``.
 
@@ -160,6 +175,15 @@ def fund_scenario_table_dict():
     use.
     """
     return fund_scenario_table().to_dict()
+
+
+def glide_rule_table_dict():
+    """The glide rules as a dict by column: ``{column: {glide_rule_id: value}}``.
+
+    Built once per model from ``glide_rule_table()``; ``Projection.glide_rule_id`` checks
+    the model point's key against it and ``Projection.ablauf_flag`` reads ``glide``.
+    """
+    return glide_rule_table().to_dict()
 
 
 def charge_table_rows():
@@ -186,6 +210,8 @@ fund_scenario_file = "fund_scenario_table.csv"
 rentenfaktor_file = "rentenfaktor_table.csv"
 
 prem_freq_file = "prem_freq_table.csv"
+
+glide_rule_file = "glide_rule_table.csv"
 
 param_file = "param_tariff_type.csv"
 

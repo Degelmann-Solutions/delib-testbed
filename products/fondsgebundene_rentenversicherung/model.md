@@ -311,13 +311,13 @@ period [R7] [R9] [REG-R31] [REG-R32]; this model implements neither.
 
 ## Inputs are external files
 
-The seven input CSVs live **in this directory**, beside `run.py` — not inside the model folder.
+The eight input CSVs live **in this directory**, beside `run.py` — not inside the model folder.
 `FRV_DE_S/` holds nothing but formulas:
 
 ```
 products/fondsgebundene_rentenversicherung/
   model_point_table.csv  lapse_table.csv  prem_freq_table.csv  charge_table.csv  <- inputs live here
-  fund_scenario_table.csv  rentenfaktor_table.csv  param_tariff_type.csv
+  fund_scenario_table.csv  rentenfaktor_table.csv  glide_rule_table.csv  param_tariff_type.csv
   run.py
   product-spec.md  technical-notes.md  model.md  sources.md  <- the documents
   FRV_DE_S/                                                  <- formulas only
@@ -349,6 +349,7 @@ wherever the repository is checked out.
 | `charge_file` | `charge_table()` | `charge_table.csv` |
 | `fund_scenario_file` | `fund_scenario_table()` | `fund_scenario_table.csv` |
 | `rentenfaktor_file` | `rentenfaktor_table()` | `rentenfaktor_table.csv` |
+| `glide_rule_file` | `glide_rule_table()` | `glide_rule_table.csv` |
 | `param_file` | `param()` | `param_tariff_type.csv` |
 
 **The trade-off:** the model is not portable on its own — copy `FRV_DE_S/` without the CSVs and
@@ -367,6 +368,7 @@ being a *configuration* and not an assumption.
 | `charge_table.csv` | Four cost groups, keyed by `cost_group`: `std_gross`, `std_netto`, `std_high`, `std_low`, with the charges they differ in; the five-year spread `acq_spread_years`, equal in all four, is a row of `param_tariff_type.csv` | **[std]** but for `charge_acq_bsum_once` on `std_gross`, the 25 ‰ cap [R12] [R13] [REG-R16], and the five-year spread [R1] [REG-R28]. **One carrier's levels are now known** — 2,50 % acquisition, 6,90 % of premium, 0,42 % p.a. of fund, 18 €/yr [S15] — and `std_gross` is lighter than that on every line but the policy fee; nine other named carriers still supply none. The `std_gross`-to-`std_netto` gap is the acquisition load [S18] |
 | `fund_scenario_table.csv` | Gross return and TER by `(scenario_id, policy_year)`: `base`, `etf`, `zero`, `stress` | **[std]** deterministic paths. Not forecasts and **not PRIIPs scenarios** [R8] [R9] [REG-R32] — and note that on the profession's own standard a German Schicht-3 unit-linked annuity is a **PRIIP Kategorie 4** product whose scenarios come from a stochastic capital-market model, not from an underlying's own return history [R18] |
 | `rentenfaktor_table.csv` | Guaranteed and current factors by `(factor_id, annuity_age)`, ages 60–75 | **[std] and derived, not observed**: `10 000 / (12 · T_eff(x))` with `T_eff(x) = 100/3 − 0.75 (x − 67)` at a 0 % *Rechnungszins* — confirmed for a fondsgebundene tariff on DAV 2004 R [S2] [S10] [R16] [R22] [REG-R49] — giving exactly **25,00 at 67**. **Observed guaranteed factors at *Rentenbeginn* 67 are 25,22 / 24,12 / 22,91 / 21,83 € at deferments of 12 / 20 / 30 / 40 years** [S15], so the shipped table is about 9 % generous at the anchor cell and, being flat in the deferment, cannot reproduce the generational gradient. `std_2026` sets the current factor equal to the guaranteed one; `rich_current` 12 % higher |
+| `glide_rule_table.csv` | The rules of the *Ablaufmanagement* by `glide_rule_id`: `none`, and `standard`, the linear glide of the gross return; `glide` says whether a rule glides | **[std]**: no ramp length, destination or opt-in rule was established; length and target of the glide are `glide_months` and `mmkt_return_ann` of the parameter files |
 | `param_tariff_type.csv` | The tariff-type parameters by `item`, each with its `value`, `basis` and `provenance`; the house-wide, technical and statutory items, the money-market rate `mmkt_return_ann`, the tax step's `tax_step_min_year` and `tax_step_age` and the check tolerance `check_tol` among them, are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py fondsgebundene_rentenversicherung` lists every item the tariff reads with its value, layer, basis and provenance | `mort_be_factor` 0.75 **[std]**, the flat step from the first-order death table to the best estimate [REG-R47]; every other row with its basis tags in its provenance |
 
 ## Modules that are off in the base run
@@ -374,7 +376,7 @@ being a *configuration* and not an assumption.
 | Module | Switch | Off value | What it does |
 |---|---|---|---|
 | Dynamic lapse | `lapse_dyn_beta` | `0.0` | `lapse_dyn_add(t) = β · max(0, 1 − av_pp(t)/prem_cum_end_pp(t))` raises the lapse rate while the contract is under water against the premiums paid — unit-linked lapse is market-sensitive precisely because the exit is at fund value on short notice [R1] [R2]. 0.15 is the reference value; **no German calibration for a coefficient of any size exists in this corpus.** Switched on it bites hardest on model point 12, whose stress path leaves the fund far below premiums paid for years |
-| *Ablaufmanagement* | `ablauf_flag` (model point) | `False` on twelve of thirteen | A linear ramp of the **gross** return from the scenario's rate to `mmkt_return_ann = 1.50 %` over the last `glide_months = 60` months. With one fund and a deterministic return a reallocation and a change of assumed return are the same thing, so this is the honest representation of what is known — and **nothing about a real *Ablaufmanagement* was established**: not whether it is opt-in, not the ramp length, not the destination. Model point 8 switches it on |
+| *Ablaufmanagement* | `glide_rule_id` (model point) | `none` on twelve of thirteen | A linear ramp of the **gross** return from the scenario's rate to `mmkt_return_ann = 1.50 %` over the last `glide_months = 60` months. With one fund and a deterministic return a reallocation and a change of assumed return are the same thing, so this is the honest representation of what is known — and **nothing about a real *Ablaufmanagement* was established**: not whether it is opt-in, not the ramp length, not the destination. Model point 8 switches it on |
 | *Überschussbeteiligung* | — | not implemented | A unit-linked contract's surplus arises from the risk and cost results only [R5] [R14] [REG-R9] [REG-R18]; the model computes the risk result and credits none of it back. The omission biases the projected *Fondsguthaben* **downward**, the honest direction for a charge demonstration |
 
 Hybrid and guarantee designs — *statisches* and *dynamisches Hybrid*, *Zwei-* and
@@ -481,7 +483,7 @@ Every entry is **[std]**, and the rationale is what makes it honest.
 | Expenses and commission (`expenses` excludes commission; `commissions` is its own column) | acquisition commission 2.50 % of `S` + 200,00 € issue; 4,00 €/month at 2 % inflation; renewal 1.5 %; 150 / 50 / 100 € per event | **No German commission scale was established.** The acquisition commission equals the acquisition charge, so the model shows the financing problem the *Höchstzillmersatz* and the five-year spread exist to regulate. `comm_acq_bsum_once` is a flat scalar, so on `std_netto` and `std_low` the assumed commission exceeds the tariff's own charge and those cells carry a projected loss — the flat assumption showing, not a product fact |
 | Timing, processing order and the negative-fund safeguards | premium in advance, return, fund charges, *Teilentnahme*, *Risikobeitrag*, deaths before lapses; `min(.., remaining)` on the *Stückkosten* and the *Risikobeitrag* | The *Bewertungsstichtag* lag disappears on a monthly grid; observing the amount at risk before the charge that prices it makes `death_strain` exactly the *riskiertes Kapital*. The floors are safeguards, not tariff terms, and **no shipped model point triggers one** |
 | *Beitragsfreistellung* as an election | `pup_m`, no cohort paid-up rate | A cohort rate needs one sub-cohort per paid-up month for a second-order effect; the **[std]** 1 % p.a. is recorded, not implemented, and the omission biases charge income upward |
-| Modules off in the base run | `lapse_dyn_beta = 0`, `ablauf_flag = False`, no *Überschuss* credit | Base-run values, so the worked example reproduces with the machinery still there |
+| Modules off in the base run | `lapse_dyn_beta = 0`, `glide_rule_id = none`, no *Überschuss* credit | Base-run values, so the worked example reproduces with the machinery still there |
 | The thirteen model points | see the input table above | Configurations, not assumptions — which is why they are the one provenance-exempt file |
 
 The quantities that are **not** standardizations are the acquisition-charge cap, § 4 Abs. 1

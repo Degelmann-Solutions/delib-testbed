@@ -315,7 +315,7 @@ worked example while the machinery stays visible and testable:
   market-sensitive precisely because the exit is at fund value on short notice. Switched
   on it bites hardest on model point 12, whose stress path leaves the fund far below the
   premiums paid for years.
-- **The *Ablaufmanagement* glide**, off unless ``ablauf_flag``. A linear ramp of the
+- **The *Ablaufmanagement* glide**, off unless ``ablauf_flag()``. A linear ramp of the
   **gross** return from the scenario's rate to ``mmkt_return_ann = 1.50 %`` over the last
   ``glide_months = 60`` months. With one fund and a deterministic return, a reallocation
   and a change of assumed return are the same thing, so this is the honest representation
@@ -504,15 +504,29 @@ def wd_amount():
     return float(model_point()["wd_amount"])
 
 
+def glide_rule_id():
+    """The key of the policy's *Ablaufmanagement* rule, a row of *glide_rule_table.csv*.
+
+    From the model point's ``glide_rule_id`` column: ``none`` for no *Ablaufmanagement*,
+    ``standard`` for the glide this model computes.  Raises ``ValueError`` for a key the
+    table has no row for.
+    """
+    v = model_point()["glide_rule_id"]
+    if v not in data.glide_rule_table_dict()["glide"]:               # noqa: F821
+        raise ValueError("invalid glide_rule_id " + str(v))
+    return v
+
+
 def ablauf_flag():
     """Whether *Ablaufmanagement* — the de-risking glide before *Rentenbeginn* — is on.
 
+    The column ``glide`` of *glide_rule_table.csv* at the policy's :func:`glide_rule_id`.
     Represented as a linear ramp of the **gross** return down to ``mmkt_return_ann`` over
     the last ``glide_months`` months.  With one fund and a deterministic return that is
     arithmetically the same thing as a reallocation, and it is the honest representation
     of what is known: no ramp length, destination or opt-in rule was established.
     """
-    return bool(model_point()["ablauf_flag"])
+    return bool(data.glide_rule_table_dict()["glide"][glide_rule_id()])   # noqa: F821
 
 
 def kapitalwahl():
@@ -878,7 +892,7 @@ def fund_return_gross_ann(t):
     return, and PRIIPs deliberately does not — its scenarios are derived from an
     underlying's own return history, so nothing here may be compared with one.
 
-    Where ``ablauf_flag`` is set, the *Ablaufmanagement* glide overrides it in the last
+    Where ``ablauf_flag()`` is set, the *Ablaufmanagement* glide overrides it in the last
     ``glide_months`` months with a linear ramp down to ``mmkt_return_ann``, reaching the
     money-market rate exactly in the final month.
     """

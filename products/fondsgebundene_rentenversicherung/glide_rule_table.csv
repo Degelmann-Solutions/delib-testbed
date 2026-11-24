@@ -1,0 +1,3 @@
+glide_rule_id,glide,provenance
+none,0,"[std] no Ablaufmanagement: the scenario's gross return runs to Rentenbeginn unchanged; was the value False of the model point's ablauf_flag"
+standard,1,"[std] [S2] [S3] the Ablaufmanagement the model computes: a linear glide of the gross return to mmkt_return_ann over the last glide_months months, length and target items of the parameter files; was the value True of the model point's ablauf_flag"

@@ -273,6 +273,8 @@ CORE_CELLS = {
         "guarantee_period_m": {"basisrente": "derived"},
         "av_pp_init": {"indexpolice": "derived",
                        "riester_rente": "derived"},
+        "av_sur_pp_init": {"kapitallebensversicherung": "derived",
+                           "riester_rente": "derived"},
         "prem_term_y": {"fondsgebundene_rentenversicherung": "derived",
                         "indexpolice": "derived",
                         "klassische_rentenversicherung": "derived"},

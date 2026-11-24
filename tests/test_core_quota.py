@@ -230,7 +230,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == [
             "annuity_mort_rate", "mort_be_factor", "mort_rate", "mort_rate_table"]
-        assert (figures["executed"], figures["core"]) == (176, 73)
+        assert (figures["executed"], figures["core"]) == (176, 74)
         return
     if product == "risikolebensversicherung":
         # its table depends on the life: the hook on the factory and the cell that maps the
@@ -298,7 +298,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == ["mort_be_factor"]
         assert "cost_id" not in figures["executed_cells"]   # went with its cost table
-        assert (figures["executed"], figures["core"]) == (187, 98)
+        assert (figures["executed"], figures["core"]) == (187, 99)
     elif product == "fondsgebundene_rentenversicherung":
         # the tariff rate below the Risikobeitrag is the core's, on the unisex blend, and the
         # base of the best estimate the core's, on the own sex; its own mortality cells are

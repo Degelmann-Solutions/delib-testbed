@@ -393,7 +393,7 @@ with `q = 1` at 120, so `omega_age()` is 121, the end age of the annuitant table
 parameters are rows of `core/Core/Data/param_tables.csv`, and `uv run python tools/params.py
 riester_rente` lists them beside the tariff's items. What a replacement must preserve is that the
 annuitant table stays generational. The opening state of the in-force points (`pols_if_init`,
-`av_pp_init`, `surplus_pp_init`, `guar_pp_init`) was rolled forward on the mortality files the model
+`av_pp_init`, `av_sur_pp_init`, `guar_pp_init`) was rolled forward on the mortality files the model
 read before its switch to the table factory and is kept as contract data.
 
 ### How the time-like input columns are keyed

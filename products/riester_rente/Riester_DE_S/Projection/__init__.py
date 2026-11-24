@@ -474,11 +474,6 @@ def bfs_year():
     return max(0, (m - 1 - duration_m_init()) // 12)
 
 
-def surplus_pp_init():
-    """U(0): the *Überschussguthaben* per policy at the valuation date, in euros."""
-    return float(model_point()["surplus_pp_init"])
-
-
 def guar_pp_init():
     """G(0): the *Beitragsgarantie* accumulator per policy at the valuation date.
 
@@ -1145,7 +1140,7 @@ def surplus_acct_pp(k):
     if k < 0 or k > k_conv():
         return 0.0
     if k == 0:
-        return surplus_pp_init()
+        return av_sur_pp_init()
     return surplus_acct_pp(k - 1) + int_surplus_pp(k - 1)
 
 

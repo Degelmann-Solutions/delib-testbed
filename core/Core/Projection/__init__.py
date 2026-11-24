@@ -216,6 +216,15 @@ def av_pp_init():
     return float(model_point()["av_pp_init"])                        # noqa: F821
 
 
+def av_sur_pp_init():
+    """The *Überschussguthaben* per policy at the valuation date, in euros; 0 for new business.
+
+    From the model point's ``av_sur_pp_init`` column: the surplus accumulated at interest
+    beside the *Deckungskapital*, which a point in force opens with.
+    """
+    return float(model_point()["av_sur_pp_init"])                    # noqa: F821
+
+
 def prem_term_y():
     """The premium payment term in whole years, from the model point's ``prem_term_y``."""
     return int(model_point()["prem_term_y"])                         # noqa: F821

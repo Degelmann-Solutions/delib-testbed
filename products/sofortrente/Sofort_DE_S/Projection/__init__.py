@@ -428,7 +428,7 @@ def surplus_use_payout():
     return v
 
 
-def annuity_pp_init():
+def annuity_inst_pp_init():
     """The guaranteed instalment carried on an in-force point; 0 means derive it.
 
     This is the model's one structural fork, and it is **not** two premium forms — a
@@ -438,8 +438,12 @@ def annuity_pp_init():
     not reproduce, and the model uses it as given.  On the second kind
     :func:`check_equivalence` returns True without asserting anything, because there is no
     equivalence here to assert.
+
+    The model point carries the guaranteed annuity of a year, the core's
+    :func:`annuity_pp_init`; the instalment is that amount over the instalments a year,
+    ``annuity_pp_init() / ann_freq()``.
     """
-    return float(model_point()["annuity_pp_init"])
+    return annuity_pp_init() / ann_freq()
 
 
 def t_start():
@@ -863,14 +867,14 @@ def surplus_growth():
 def annuity_guar_pp(t):
     """R: the *garantierte Rente* in force in month ``t`` — level for life.
 
-    ``annuity_pp_init()`` where the model point carries one, else
+    ``annuity_inst_pp_init()`` where the model point carries one, else
     :func:`annuity_pp_derived`.  It is immutable: § 163 VVG is the only channel by which a
     German insurer could change it after conclusion, it is narrow, and the courts have
     narrowed it further by holding a low-interest phase to be entrepreneurial risk that
     cannot be passed to policyholders.  It takes ``t`` because the notes' ``R`` does and
     because a variant that steps would have somewhere to live; here it does not step.
     """
-    r = annuity_pp_init()
+    r = annuity_inst_pp_init()
     if r > 0.0:
         return r
     return annuity_pp_derived()
@@ -1428,7 +1432,7 @@ def check_equivalence_resid():
     it belongs to is struck once at inception rather than holding period by period.  Zero
     by construction on an in-force point, where there is no equivalence to assert.
     """
-    if annuity_pp_init() > 0.0:
+    if annuity_inst_pp_init() > 0.0:
         return 0.0
     return net_single_prem() - (annuity_pp_derived() * annuity_factor()
                                 * (1.0 + data.param("load_admin_annval_once"))  # noqa: F821
@@ -1451,7 +1455,7 @@ def check_equivalence():
     identity is an equality between euro amounts of that size and the refund solve
     converges on ``R`` rather than on the residual.
     """
-    if annuity_pp_init() > 0.0:
+    if annuity_inst_pp_init() > 0.0:
         return True
     tol = roll_fwd_tol() * max(net_single_prem(), 1.0)               # noqa: F821
     return bool(abs(check_equivalence_resid()) <= tol)

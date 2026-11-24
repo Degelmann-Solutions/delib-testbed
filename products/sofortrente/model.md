@@ -95,7 +95,7 @@ so § 169 VVG is displaced by § 168 Abs. 3 VVG and § 165 VVG has nothing to ap
   the valuation date.
 
 The model's one structural fork is therefore not two premium forms but **derived against
-given**: `annuity_pp_init() == 0` strikes the *garantierte Rente* by equivalence, and a
+given**: `annuity_inst_pp_init() == 0` strikes the *garantierte Rente* by equivalence, and a
 positive value takes an annuity struck years ago on a basis this model does not reproduce, on
 which `check_equivalence()` returns `True` without asserting anything and says so in its own
 docstring rather than passing silently. Model point 10's annuity and its opening state, rolled forward before the switch to the table factory, are kept as contract data and not re-struck on the switched basis.

@@ -110,7 +110,7 @@ repeated in prose.
 | `annuity_timing` | enum {advance, arrears} | *vorschüssig* / *nachschüssig* **[std]** | 9 |
 | `rechnungszins` | float | The tariff *Rechnungszins* `i`, at or below the vintage cap | 10, 13 |
 | `surplus_use_payout` | enum {none, konstant, teildynamisch, volldynamisch} | *Überschussverwendung* | 5, 8, 11, 13 (konstant); 6, 12 (voll); 14 (none) |
-| `annuity_pp_init` | EUR | Guaranteed instalment carried on an in-force point; **0 = derive by equivalence** | 10 |
+| `annuity_pp_init` | EUR a year | Guaranteed annuity of a year carried on an in-force point, its instalment times the instalments a year; **0 = derive by equivalence**. The model counts in the instalment, `annuity_inst_pp_init() = annuity_pp_init / ann_freq()` | 10 |
 | `duration_m_init` | int | Months already elapsed at the valuation date; the frame's first `t` | 10 |
 | `pols_if_init` | float | Policies the point represents | all |
 
@@ -144,7 +144,7 @@ fifteen years in. Model point 1 is the worked example's anchor cell.
 | 7 | 100,000 | 65 / 2027 / 1962 / M | guar 10 y | **4** / adv | 1,00 % | teildyn. | quarterly instalments |
 | 8 | 200,000 | 72 / 2027 / 1955 / M | guar 15 y | **1** / adv | 1,00 % | konstant | annual instalments |
 | 9 | 100,000 | 65 / 2027 / 1962 / M | guar 10 y | 12 / **arr** | 1,00 % | teildyn. | *nachschüssig*, the timing switch of research gap 11 |
-| 10 | 100,000 | 65 / **2012** / 1947 / M | guar 15 y | 12 / adv | **1,75 %** | konstant | **in force** at fifteen years: `annuity_pp_init = 430.00`, `duration_m_init = 180`, `pols_if_init = 0.918857`, the guarantee just run out |
+| 10 | 100,000 | 65 / **2012** / 1947 / M | guar 15 y | 12 / adv | **1,75 %** | konstant | **in force** at fifteen years: `annuity_pp_init = 5160.00`, twelve instalments of 430.00, `duration_m_init = 180`, `pols_if_init = 0.918857`, the guarantee just run out |
 | 11 | **25,000** | **85** / 2027 / 1942 / F | none | **2** / adv | 1,00 % | konstant | boundary: oldest entry, smallest ticket, half-yearly |
 | 12 | **500,000** | **60** / 2027 / 1967 / F | guar 30 y | 12 / adv | 1,00 % | volldyn. | boundary: youngest entry, largest ticket, longest guarantee |
 | 13 | 250,000 | 70 / 2027 / 1957 / M | guar 10 y | 12 / adv | **0,25 %** | konstant | the 0,25 % of the 2022–2024 *Höchstrechnungszins* vintage, kept on a 2027 issue below that year's 1,00 % cap (decision of 2026-11-11) [REG-R15] |
@@ -536,7 +536,7 @@ where `F̃(k)` is `payment_factor(k)` computed on the **first-order** survival p
     net_single_prem() = SP × (1 − α)
     annuity_pp_derived() = SP_net / ( ä × (1 + β) )
 
-and `annuity_guar_pp(t) = annuity_pp_init()` where that is positive, else `annuity_pp_derived()`,
+and `annuity_guar_pp(t) = annuity_inst_pp_init()` where that is positive, else `annuity_pp_derived()`,
 level for the whole of the annuity's life [S6] [REG-R27].
 
 `ä` is a **pricing quantity and must stay acyclic**: it depends on the tariff basis, the elected
@@ -672,7 +672,7 @@ product's own roll-forward and pricing identities.
 | `check_refund_run_off` | `refund_pp(t) == max(refund_pp(t − 1) − R·1{payment month}, 0)`, non-increasing and reaching zero at `⌈SP / R⌉` instalments; identically zero where `annuity_death_form == "none"` |
 | `check_payment_factor` | `annuity_payments(t) + claims(t,"GUARANTEE") == pols_if_init · A(t) · payment_factor(t)` at every payment month, and zero at every other |
 | `check_guarantee_certain` | `payment_factor(t) == 1.0` at every payment month with `t < guar_end_mth()`, whatever `δ` — the instalment is certain inside the *Rentengarantiezeit* [R23] |
-| `check_equivalence` | `net_single_prem() == annuity_pp_derived()·ä·(1 + β) + refund_pv()` to `roll_fwd_tol` scaled by `net_single_prem()` — the identity is an equality between euro amounts of the order of 10⁵ and the refund solve converges on `R` rather than on the residual. Returns `True` where `annuity_pp_init() > 0`, the annuity having been struck on a basis this model does not reproduce; the notes say so rather than letting it pass silently |
+| `check_equivalence` | `net_single_prem() == annuity_pp_derived()·ä·(1 + β) + refund_pv()` to `roll_fwd_tol` scaled by `net_single_prem()` — the identity is an equality between euro amounts of the order of 10⁵ and the refund solve converges on `R` rather than on the residual. Returns `True` where `annuity_inst_pp_init() > 0`, the annuity having been struck on a basis this model does not reproduce; the notes say so rather than letting it pass silently |
 | `check_death_option_xor` | `annuity_death_form() == "none"` **or** (`guar_years() == 0` **and** `survivor_share() == 0`) — the **[std]** exclusivity of research gap 10, asserted rather than assumed |
 | `check_tariff_int_rate` | `rechnungszins() ≤ hoechstrechnungszins() + roll_fwd_tol`, the cap read at `issue_year()` [REG-R14] [REG-R15]. An inequality, not an equality: a carrier may price below the cap and one is observed doing so [S6] |
 
@@ -683,7 +683,7 @@ For `t = t₀ … n − 1`, in this order:
 1. **Once, before the loop:** read the model point; check `rechnungszins()` against the vintage cap
    [REG-R15]; compute `first_pay_mth()`, `guar_end_mth()` and `pay_period_mths()`; build the tariff
    survival path `l̃` on the first-order unisex basis; compute `ä`; and strike `R` — directly where
-   `annuity_pp_init() > 0`, by `SP_net / (ä (1 + β))` where no refund is elected, and by bisection on
+   `annuity_inst_pp_init() > 0`, by `SP_net / (ä (1 + β))` where no refund is elected, and by bisection on
    the implicit equation where one is.
 2. Set the attained ages `x_a(t)`, `x_s(t)` from `issue_age + t // 12`, and read `q⁽²⁾` from the
    generational surface at each life's own cohort and sex.
@@ -1084,7 +1084,7 @@ not 5 %: see the correction recorded at the end of this section.
 
 A *Sofortrente* has one premium form, so the pair this model must serve is *derived* against
 *given*. Model point 10 carries an annuity struck in 2012 on a 1,75 % tariff —
-`annuity_pp_init = 430.00`, `duration_m_init = 180`, `pols_if_init = 0.918857`,
+`annuity_pp_init = 5160.00`, 430.00 a month, `duration_m_init = 180`, `pols_if_init = 0.918857`,
 `surplus_use_payout = konstant` — and the model uses it rather than striking one. Fifteen years have run
 at the valuation date 1 January 2027, so its frame opens at `t = 180` and runs to 671: **492 rows,
 and no `t = 0` in them.** The 15-year *Rentengarantiezeit* covered months 0 … 179 and has just run

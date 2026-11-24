@@ -8,7 +8,7 @@ point_id,policy_id,prem_form,prem_gross_level_pp,issue_age,issue_year,birth_year
 7,SOF-000007,single,100000.00,65,2027,1962,M,0,120,none,0.00,0,0,M,quarterly,advance,0.0100,teildynamisch,0.00,0,1.0
 8,SOF-000008,single,200000.00,72,2027,1955,M,0,180,none,0.00,0,0,M,annual,advance,0.0100,konstant,0.00,0,1.0
 9,SOF-000009,single,100000.00,65,2027,1962,M,0,120,none,0.00,0,0,M,monthly,arrears,0.0100,teildynamisch,0.00,0,1.0
-10,SOF-000010,single,100000.00,65,2012,1947,M,0,180,none,0.00,0,0,M,monthly,advance,0.0175,konstant,430.00,180,0.918856527011293
+10,SOF-000010,single,100000.00,65,2012,1947,M,0,180,none,0.00,0,0,M,monthly,advance,0.0175,konstant,5160.00,180,0.918856527011293
 11,SOF-000011,single,25000.00,85,2027,1942,F,0,0,none,0.00,0,0,M,half_yearly,advance,0.0100,konstant,0.00,0,1.0
 12,SOF-000012,single,500000.00,60,2027,1967,F,0,360,none,0.00,0,0,M,monthly,advance,0.0100,volldynamisch,0.00,0,1.0
 13,SOF-000013,single,250000.00,70,2027,1957,M,0,120,none,0.00,0,0,M,monthly,advance,0.0025,konstant,0.00,0,1.0

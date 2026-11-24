@@ -294,6 +294,7 @@ CORE_CELLS = {
                        "riester_rente": "derived"},
         "topup_m": {"fondsgebundene_rentenversicherung": "derived"},
         "survivor_share": {"sofortrente": "derived"},
+        "annuity_pp_init": {"sofortrente": "derived"},
         "prem_term_y": {"fondsgebundene_rentenversicherung": "derived",
                         "indexpolice": "derived",
                         "klassische_rentenversicherung": "derived"},

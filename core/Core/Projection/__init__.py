@@ -298,6 +298,15 @@ def survivor_share():
     return float(model_point()["survivor_share"])                    # noqa: F821
 
 
+def annuity_pp_init():
+    """The guaranteed annuity per policy at the valuation date, in euros a year; 0 = none.
+
+    From the model point's ``annuity_pp_init`` column: the annual amount of an annuity in
+    payment or already struck.  A product maps it to the instalment its formulas count in.
+    """
+    return float(model_point()["annuity_pp_init"])                   # noqa: F821
+
+
 def deferment_period_m():
     """The agreed deferment period in months; 0 = no deferment or not used.
 

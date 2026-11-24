@@ -105,7 +105,7 @@ repeated in prose.
 | `survivor_share` | float 0–1 | *Hinterbliebenenrente* as a fraction of the annuitant's annuity; 0 = rider off | 4, 5 |
 | `issue_age2` | int | Second life's age last birthday at *Vertragsbeginn* | 4, 5 |
 | `birth_year2` | int | Second life's *Geburtsjahr* | 4, 5 |
-| `surv_sex` | enum {M, F} | Second life's sex, decrement only | 4, 5 |
+| `sex2` | enum {M, F} | Second life's sex, decrement only | 4, 5 |
 | `ann_freq` | int, a key of `ann_freq_table.csv` {12, 4, 2, 1} | Instalments per year, `m` | 7 (4), 8 (1), 11 (2) |
 | `payment_timing` | enum {advance, arrears} | *vorschüssig* / *nachschüssig* **[std]** | 9 |
 | `rechnungszins` | float | The tariff *Rechnungszins* `i`, at or below the vintage cap | 10, 13 |
@@ -123,7 +123,7 @@ and is therefore carried. Model point 10 is the second kind. On it the pricing i
 `check_equivalence()` is not asserted, and the notes say so rather than letting the check pass
 vacuously without explanation.
 
-`issue_age2`, `birth_year2` and `surv_sex` are ignored where `survivor_share == 0`, and the shipped table
+`issue_age2`, `birth_year2` and `sex2` are ignored where `survivor_share == 0`, and the shipped table
 carries zeros there. `sex` is carried but **must not** enter the annuity factor [REG-R34].
 
 **The fourteen shipped model points.** Between them they exercise every option, all four payment
@@ -828,7 +828,7 @@ with every attribute stated: `policy_id = SOF-000001`; `prem_form = single`; `pr
 `issue_age = 65`; `issue_year = 2027`; `birth_year = 1962`; `sex = M`; `deferment_period_m = 0`, so
 `defer_mths() = 0` and `first_pay_mth() = 0`; `guarantee_period_m = 120`, ten years, so `guar_end_mth() = 120` and the
 first 120 monthly instalments are certain; `annuity_death_form = none`; `survivor_share = 0.00`, with `issue_age2`,
-`birth_year2` and `surv_sex` unused and carried as zeros; `ann_freq = 12` and
+`birth_year2` and `sex2` unused and carried as zeros; `ann_freq = 12` and
 `payment_timing = advance`, so an instalment falls at the start of every month from `t = 0`;
 `rechnungszins = 0.0100`, the *Höchstrechnungszins* in force for 2027 business, 1,00 % since 2025 [REG-R15];
 `surplus_form = teildynamisch`; `annuity_pp_init = 0.00`, so the guaranteed annuity is **derived by

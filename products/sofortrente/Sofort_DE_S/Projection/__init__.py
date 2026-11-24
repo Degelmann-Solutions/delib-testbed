@@ -307,12 +307,12 @@ def sex(life=1):
     portfolio sits above the population share.
 
     Override reason: a joint-life contract has two lives; ``life=2`` reads the survivor's
-    ``surv_sex``, products/sofortrente/technical-notes.md:108
+    ``sex2``, products/sofortrente/technical-notes.md:108
     """
     if life == 1:
         v = str(model_point()["sex"])
     elif life == 2:
-        v = str(model_point()["surv_sex"])
+        v = str(model_point()["sex2"])
     else:
         raise ValueError("invalid life")
     if v not in ("M", "F"):

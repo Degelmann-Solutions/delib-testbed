@@ -1529,7 +1529,7 @@ def annuity_sur_mth_pp(k):
     growth = data.param("sur_ann_growth")                            # noqa: F821
     theta = data.param("sur_ann_theta")                              # noqa: F821
     j = k - n
-    system = mp["payout_system"]
+    system = mp["surplus_use_payout"]
     guar = annuity_guar_mth_pp()
     if system == "konstant":
         return rate * guar
@@ -1538,7 +1538,7 @@ def annuity_sur_mth_pp(k):
     if system == "teildynamisch":
         return (theta * rate * guar
                 + guar * ((1.0 + theta * growth) ** j - 1.0))
-    raise ValueError("invalid payout_system")
+    raise ValueError("invalid surplus_use_payout")
 
 
 def annuity_pp(t):

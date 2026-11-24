@@ -154,7 +154,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `kapitalwahl_rate` | float | Fraction electing the *Kapitalwahlrecht* at *Rentenbeginn* [S12] [R6] [R21] | 9 (1.00), 2/10 (0.00), 5 (0.20) |
 | `pup_m` | int | The **first paid-up policy month** of the *Beitragsfreistellung*, counted from 1; 0 = never [R2]. The model counts the election as the **contractual policy year**, 1-based, `pup_year = (pup_m − 1) // 12 + 1`, 0 for 0: the contract is paid up from policy year `k = pup_year − 1`; a month inside a policy year is rounded down to the start of that year | 7 (109, year 10), 8 (25, year 3, trips the minimum) |
 | `dyn_rate` | rate | *Dynamik* annual premium increase [S4]; 0 = option off | 12 (5 %) |
-| `payout_system` | enum {konstant, teildynamisch, volldynamisch} | *Überschussverwendung* in payment [R19] [R20] [R24] | 4, 11 (`teildynamisch`); 5, 10 (`volldynamisch`) |
+| `surplus_use_payout` | enum {konstant, teildynamisch, volldynamisch} | *Überschussverwendung* in payment [R19] [R20] [R24] | 4, 11 (`teildynamisch`); 5, 10 (`volldynamisch`) |
 | `av_pp_init` | EUR | Opening *Deckungskapital* | 6, 14 |
 | `av_sur_pp_init` | EUR | Opening *Ansammlungsguthaben* | 6, 14 |
 | `prem_cum_pp_init` | EUR | Premiums paid before the valuation date — the *Beitragsrückgewähr* base | 6, 14 |
@@ -951,7 +951,7 @@ seventeenth policy year — at attained age 67;
 `scenario_id = base`; `guar_capital_pp = 0,00 €`, so the guaranteed-contract-value floor is
 inoperative on this cell; `death_benefit_form = prem_refund`; `db_incl_surplus = 0`;
 `guarantee_period_m = 120`, ten years; `kapitalwahl_rate = 0,30`; `pup_m = 0`; `dyn_rate = 0,0000`;
-`payout_system = konstant`; `av_pp_init = 0,00 €`; `av_sur_pp_init = 0,00 €`;
+`surplus_use_payout = konstant`; `av_pp_init = 0,00 €`; `av_sur_pp_init = 0,00 €`;
 `prem_cum_pp_init = 0,00 €`; `alpha_amort_pp_init = 0,00 €`. Hence `proj_len_y() = 121 − 50 = 71`
 and `proj_len() = 852`, so the frame is `t = 0 … 851`: the accumulation phase is `t = 0 … 203`, the
 *Rentengarantiezeit* covers `t = 204 … 323` — a hundred and twenty guaranteed instalments — and the

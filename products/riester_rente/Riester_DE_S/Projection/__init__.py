@@ -460,8 +460,18 @@ def bfs_year():
     keeps rolling, the guarantee accumulator freezes once the last Zulage has landed, and
     the acquisition charge keeps biting for its five contract years — which is what drives
     :func:`prem_to_av_pp` negative on model point 10.
+
+    The model point carries the *Beitragsfreistellung* as its first paid-up contract month,
+    the core's :func:`pup_m`, counted from 1 from inception with 0 for never.  The frame
+    opens after ``duration_m_init()`` completed months, so the index is
+    ``(pup_m() - 1 - duration_m_init()) // 12`` and ``-1`` for 0: a month inside a projection
+    year is rounded down to the start of that year, and a month before the valuation date,
+    which this axis cannot hold, gives 0, paid-up from the outset.
     """
-    return int(model_point()["bfs_year"])
+    m = pup_m()
+    if m == 0:
+        return -1
+    return max(0, (m - 1 - duration_m_init()) // 12)
 
 
 def dk_pp_init():

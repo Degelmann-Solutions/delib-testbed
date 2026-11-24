@@ -322,7 +322,7 @@ leaves as a benefit or stays with the insurer; dropping it leaves exactly that r
 *Beitragsfreistellung* is **not** a decrement. It is the book's dominant exit [R25] and a
 **state change**: `pols_if` is continuous across it, the account keeps rolling, the guarantee
 accumulator freezes once the last Zulage has landed, the Zulage stream stops. It is a
-per-model-point switch (`bfs_year`) rather than a rate, because a paid-up policy and a
+per-model-point switch (`pup_m`, read as `bfs_year()`) rather than a rate, because a paid-up policy and a
 premium-paying one have different account values and different guarantee accumulators from the
 moment they diverge, and a scalar projection cannot carry two of each without doubling every
 recursion. Model point 10 shows the mechanic on one policy; a book projection needs the cohort
@@ -411,7 +411,7 @@ to a monthly grid re-keyed none of them: each is read through `k` rather than `t
 | `lapse_table.csv` | `policy_year` | **Values unchanged, 1 … 60; header renamed `duration` → `policy_year` in phase 3** | It is a contractual **contract-year band**, not the frame's `t` and not its `k` either. The projection maps into it with `policy_year(t) = duration(t) + 1 = duration_init() + t // 12 + 1`, which is 4 on the anchor's first period exactly as before; the cells `duration(t)` is itself the 0-based count of completed contract years, as in `Basis_DE_S` and `KLV_DE_S` |
 | `prem_freq_table.csv` | `prem_freq` | Unchanged | Not a time index |
 | `model_point_table.csv` | `duration_m_init` | **In months** since the schema build, twelve times the former `duration_init` | An elapsed count of completed contract months, 0-based by nature; the model reads its completed years, `duration_init() = duration_m_init // 12` |
-| `model_point_table.csv` | `bfs_year` | Shifted with the frame: point 10 moves from `4` to `3`, and the "never" sentinel from `0` to **`-1`** | It is a point on the frame's own **annual** axis, compared as `k >= bfs_year()`. The old sentinel `0` would now collide with the first projected period, so it had to move |
+| `model_point_table.csv` | `pup_m` | **A contract month** since the schema build: the first paid-up month, counted from 1 from inception, `0` for never; point 10 carries `49`. It was `bfs_year`, shifted with the frame, point 10 from `4` to `3` and the "never" sentinel from `0` to **`-1`** | The model reads it back to the point on the frame's own **annual** axis, `bfs_year() = (pup_m − 1 − duration_m_init) // 12` and `-1` for `0`, compared as `k >= bfs_year()`. On that axis the sentinel `0` would collide with the first projected period |
 
 ## The identities the model checks
 
@@ -456,7 +456,7 @@ example reproduces while the machinery stays visible and testable.
 |---|---|---|---|
 | Unsubsidised second contribution pool — enters the account **and** the guarantee while drawing no Zulage [R12] | `contrib_extra_pp` | `0.00` | point 8, 900,00 € |
 | Biometric-rider carve-out — capped at 20 % of total contributions [REG-R43]; never a cash flow here | `rider_prem_pp` | `0.00` | point 9, 400,00 € |
-| *Beitragsfreistellung* — contribution and Zulage stop, the account rolls on, the acquisition charge keeps biting | `bfs_year` | `-1` (never) | point 10, `k = 3` |
+| *Beitragsfreistellung* — contribution and Zulage stop, the account rolls on, the acquisition charge keeps biting | `pup_m` | `0` (never) | point 10, at 49, `bfs_year() = 3`, `k = 3` |
 | § 86 proportional Kürzung — halves the contribution and, in proportion, the subsidy [R10] | `contrib_ratio` | `1.00` | point 7, 0.50 |
 | *Ratenzuschlag* — raises `premiums` by `E(k)(φ − 1)` and nothing else | `prem_freq` | `annual`, `φ = 1.0000` | points 3, 4, 6, 7, 10, 13 |
 | *Berufseinsteiger-Bonus* — the once-in-a-lifetime addition to the *Grundzulage* [R9] | the `bonus` column of `zulage_schedule.csv`, and `zulage_init_pp` | `0` | point 6, 200,00 € inside a 375,00 € opening credit |

@@ -196,7 +196,7 @@ value; the thirteen points are described under *Worked example*.
 | `zulage_id` | str | Key into `zulage_schedule.csv` | all |
 | `zulage_init_pp` | EUR | The Zulage credited at `t = 0`, earned in the year before it | 6 (375,00, including the bonus) |
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | Payment frequency; keys `prem_freq_table.csv` | 3, 4, 6, 7, 10, 13 |
-| `bfs_year` | int | The 0-based period index `t` from which contributions stop (*Beitragsfreistellung*); **−1 = never**, because `0` is now the first projected period | 10 (`t = 3`) |
+| `pup_m` | int | The first paid-up contract **month** (*Beitragsfreistellung*), counted from 1 from inception; **0 = never**. The model counts the election as the 0-based period index from which contributions stop, `bfs_year = (pup_m − 1 − duration_m_init) // 12`, **−1** for never, because `0` is the first projected period; a month inside a projection year is rounded down to the start of that year, and a month before the valuation date gives 0 | 10 (49, `bfs_year = 3`) |
 | `dk_pp_init` | EUR | *Deckungskapital* at the valuation date | all |
 | `surplus_pp_init` | EUR | *Überschussguthaben* at the valuation date | all |
 | `guar_pp_init` | EUR | *Beitragsgarantie* accumulator at the valuation date | all |
@@ -227,7 +227,7 @@ contract carries, an at-issue point beside the in-force ones, and four boundary 
 | **7** | **Under-payer** — `contrib_ratio = 0.50`, half-yearly | The § 86 **proportional Kürzung**: half the contribution, half the Zulagen |
 | **8** | **Two pools** — `contrib_form = fixed` at the ceiling plus `contrib_extra_pp = 900,00 €` | `pool_ungefoerdert_pp`; unsubsidised money entering the **guarantee** while drawing no Zulage |
 | **9** | **Rider carve-out at the cap** — `rider_prem_pp = 400,00 €` on a 1 200,00 € contribution | The **20 % cap** on the biometric carve-out binding (boundary) |
-| **10** | ***Beitragsfreistellung*** — `bfs_year = 3`, monthly | The book's dominant exit as a state change: guarantee frozen, Zulagen stopped, account rolling, acquisition charge still biting |
+| **10** | ***Beitragsfreistellung*** — `pup_m = 49`, so `bfs_year = 3`, monthly | The book's dominant exit as a state change: guarantee frozen, Zulagen stopped, account rolling, acquisition charge still biting |
 | **11** | **Low declared rate on a short deferral** — F, issue age 57 in 2024, in force at duration 3, attained 60, *Rentenbeginn* 67, income 60 000 € so the 2 100 € ceiling binds, `scenario_id = low` (0,50 %) | A **positive *Garantielücke*** at *Rentenbeginn* — the product's signature output. The deferral is seven years rather than seventeen because on the anchor's own term 0,50 % still does not open a gap; that result is reported under *Worked example* as the sensitivity it is |
 | **12** | **No lump sum, no guarantee period** — `teilkapital_share = 0`, `rentengarantie_years = 0` | The pure lifelong annuity, and the invariance of `annuity_pp` to the guarantee period |
 | **13** | **Late entrant at the statutory floor** — issue age 60 in 2026, *Rentenbeginn* **62**, monthly | The earliest certifiable payout age for a post-2012 contract (boundary); the shortest accumulation and the least guarantee headroom |
@@ -914,7 +914,7 @@ guarantee carries no carve-out; `income_id = grow2` and `income_init = 42,000.00
 `zulage_id = k1_2010`, a household with **one child born in 2010** drawing *Kindergeld* to 2028, so
 the entitlement is 475,00 € in contribution years 2027 and 2028 and 175,00 € thereafter;
 `zulage_init_pp = 475.00`, the Zulage earned in 2026 and credited at `t = 0`;
-`prem_freq = annual`, so `prem_freq_load = 1.0000`; `bfs_year = −1` (never); `dk_pp_init = 3,860.50`;
+`prem_freq = annual`, so `prem_freq_load = 1.0000`; `pup_m = 0` (never, `bfs_year = −1`); `dk_pp_init = 3,860.50`;
 `surplus_pp_init = 150.48`, so `av_total_pp(0) = 4,010.98`; `guar_pp_init = 4,369.92` — three
 *Eigenbeiträge* on the same income path plus the two Zulagen of 475,00 € credited in 2025 and 2026 —
 which is **above** the account, so the anchor opens with a positive `garantieluecke_pp(0)` of

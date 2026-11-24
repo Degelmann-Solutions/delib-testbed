@@ -150,7 +150,7 @@ M_PRODUCT = {
     "kapitallebensversicherung": 425,
     "klassische_rentenversicherung": 583,
     "pflegerentenversicherung": 821,
-    "riester_rente": 601,
+    "riester_rente": 609,
     "risikolebensversicherung": 298,
     "sofortrente": 478,
 }

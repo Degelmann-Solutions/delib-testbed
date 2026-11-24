@@ -459,11 +459,15 @@ def prem_cum_pp_init():
 def topup_month():
     """The 0-based policy month of a *Zuzahlung*; 0 = none.
 
-    A point on the frame's time axis, so it moved with the frame: model point 9 tops up at
-    ``t = 120``.  **Zero is the "none" sentinel** rather than the inception month, a
-    *Zuzahlung* at inception being indistinguishable from a larger first *Beitrag*.
+    The model point carries the policy month of the *Zuzahlung*, the core's
+    :func:`topup_m`, counted from 1 with 0 for none; policy month ``m`` is ``t = m - 1`` on
+    the frame's time axis, so this is ``topup_m() - 1``: model point 9, with policy month
+    121, tops up at ``t = 120``.  **Zero is the "none" sentinel** rather than the inception
+    month, a *Zuzahlung* at inception being indistinguishable from a larger first
+    *Beitrag*; policy month 1 reads as none.
     """
-    return int(model_point()["topup_month"])
+    m = topup_m()
+    return m - 1 if m > 0 else 0
 
 
 def topup_amount():

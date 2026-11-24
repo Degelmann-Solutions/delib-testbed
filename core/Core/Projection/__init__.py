@@ -252,6 +252,16 @@ def fund_units_init():
     return float(model_point()["fund_units_init"])                   # noqa: F821
 
 
+def topup_m():
+    """The policy month of a *Zuzahlung*, counted from 1; 0 = none.
+
+    From the model point's ``topup_m`` column: the policy month in which the agreed
+    additional payment falls.  Policy month ``m`` is month ``t = m - 1`` on the inception
+    clock.  A product maps it to the convention its own formulas count in.
+    """
+    return int(model_point()["topup_m"])                             # noqa: F821
+
+
 def deferment_period_m():
     """The agreed deferment period in months; 0 = no deferment or not used.
 

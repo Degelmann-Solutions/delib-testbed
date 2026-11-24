@@ -287,6 +287,7 @@ CORE_CELLS = {
                            "riester_rente": "derived"},
         "rf_guar_pp": {"klassische_rentenversicherung": "derived",
                        "riester_rente": "derived"},
+        "topup_m": {"fondsgebundene_rentenversicherung": "derived"},
         "prem_term_y": {"fondsgebundene_rentenversicherung": "derived",
                         "indexpolice": "derived",
                         "klassische_rentenversicherung": "derived"},

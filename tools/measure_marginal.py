@@ -145,7 +145,7 @@ M_CORE = 274
 M_PRODUCT = {
     "basisrente": 625,
     "berufsunfaehigkeit": 500,
-    "fondsgebundene_rentenversicherung": 420,
+    "fondsgebundene_rentenversicherung": 424,
     "indexpolice": 338,
     "kapitallebensversicherung": 425,
     "klassische_rentenversicherung": 594,

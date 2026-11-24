@@ -207,6 +207,15 @@ def guarantee_period_m():
     return int(model_point()["guarantee_period_m"])                  # noqa: F821
 
 
+def av_pp_init():
+    """The account value per policy at the valuation date, in euros; 0 for new business.
+
+    From the model point's ``av_pp_init`` column: the *Deckungskapital* a point in force
+    opens with.
+    """
+    return float(model_point()["av_pp_init"])                        # noqa: F821
+
+
 def prem_term_y():
     """The premium payment term in whole years, from the model point's ``prem_term_y``."""
     return int(model_point()["prem_term_y"])                         # noqa: F821

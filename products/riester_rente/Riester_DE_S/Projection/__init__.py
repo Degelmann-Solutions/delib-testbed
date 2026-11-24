@@ -474,11 +474,6 @@ def bfs_year():
     return max(0, (m - 1 - duration_m_init()) // 12)
 
 
-def dk_pp_init():
-    """D(0): the *Deckungskapital* per policy at the valuation date, in euros."""
-    return float(model_point()["dk_pp_init"])
-
-
 def surplus_pp_init():
     """U(0): the *Überschussguthaben* per policy at the valuation date, in euros."""
     return float(model_point()["surplus_pp_init"])
@@ -1137,7 +1132,7 @@ def dk_pp(k):
     if k < 0 or k > k_conv():
         return 0.0
     if k == 0:
-        return dk_pp_init()
+        return av_pp_init()
     return (dk_pp(k - 1) + prem_to_av_pp(k - 1)) * (1.0 + rechnungszins())
 
 

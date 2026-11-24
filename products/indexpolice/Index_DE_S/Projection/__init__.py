@@ -265,11 +265,6 @@ _spaces = []
 
 # --- the model point ---------------------------------------------------------
 
-def av_pp_init():
-    """The *Deckungskapital* per policy at ``t_start()``; 0 for new business."""
-    return float(model_point()["av_pp_init"])
-
-
 def guar_locked_init():
     """The *Höchststandsicherung* ledger already accumulated at ``t_start()``.
 

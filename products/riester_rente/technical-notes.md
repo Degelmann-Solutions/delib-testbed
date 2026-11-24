@@ -197,7 +197,7 @@ value; the thirteen points are described under *Worked example*.
 | `zulage_init_pp` | EUR | The Zulage credited at `t = 0`, earned in the year before it | 6 (375,00, including the bonus) |
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | Payment frequency; keys `prem_freq_table.csv` | 3, 4, 6, 7, 10, 13 |
 | `pup_m` | int | The first paid-up contract **month** (*Beitragsfreistellung*), counted from 1 from inception; **0 = never**. The model counts the election as the 0-based period index from which contributions stop, `bfs_year = (pup_m − 1 − duration_m_init) // 12`, **−1** for never, because `0` is the first projected period; a month inside a projection year is rounded down to the start of that year, and a month before the valuation date gives 0 | 10 (49, `bfs_year = 3`) |
-| `dk_pp_init` | EUR | *Deckungskapital* at the valuation date | all |
+| `av_pp_init` | EUR | *Deckungskapital* at the valuation date | all |
 | `surplus_pp_init` | EUR | *Überschussguthaben* at the valuation date | all |
 | `guar_pp_init` | EUR | *Beitragsgarantie* accumulator at the valuation date | all |
 | `teilkapital_share` | float | Elected *Teilkapitalauszahlung*, 0 to the statutory 0.30 [R1] | 12 (0.00) |
@@ -232,7 +232,7 @@ contract carries, an at-issue point beside the in-force ones, and four boundary 
 | **12** | **No lump sum, no guarantee period** — `teilkapital_share = 0`, `rentengarantie_years = 0` | The pure lifelong annuity, and the invariance of `annuity_pp` to the guarantee period |
 | **13** | **Late entrant at the statutory floor** — issue age 60 in 2026, *Rentenbeginn* **62**, monthly | The earliest certifiable payout age for a post-2012 contract (boundary); the shortest accumulation and the least guarantee headroom |
 
-**Model point 1 is the worked example's anchor cell** and is `Projection[1]`. The opening state of the in-force points (`pols_if_init`, `dk_pp_init`, `surplus_pp_init`, `guar_pp_init`) was rolled forward on the mortality files the model read before its switch to the table factory and is kept as contract data.
+**Model point 1 is the worked example's anchor cell** and is `Projection[1]`. The opening state of the in-force points (`pols_if_init`, `av_pp_init`, `surplus_pp_init`, `guar_pp_init`) was rolled forward on the mortality files the model read before its switch to the table factory and is kept as contract data.
 
 ---
 
@@ -533,7 +533,7 @@ the majority of `C(k)`. The model's **[std]** is now a level, not a structural g
 
 Both balances are **annual**, credited once a *Versicherungsjahr*, and take `k`.
 
-    D(0) = dk_pp_init,  U(0) = surplus_pp_init,  A(k) = D(k) + U(k)
+    D(0) = av_pp_init,  U(0) = surplus_pp_init,  A(k) = D(k) + U(k)
 
     int_guar_pp(k)    = i · ( D(k) + S(k) )
     int_surplus_pp(k) = ( j(k) − i ) · ( D(k) + S(k) )  +  j(k) · U(k)
@@ -914,7 +914,7 @@ guarantee carries no carve-out; `income_id = grow2` and `income_init = 42,000.00
 `zulage_id = k1_2010`, a household with **one child born in 2010** drawing *Kindergeld* to 2028, so
 the entitlement is 475,00 € in contribution years 2027 and 2028 and 175,00 € thereafter;
 `zulage_init_pp = 475.00`, the Zulage earned in 2026 and credited at `t = 0`;
-`prem_freq = annual`, so `prem_freq_load = 1.0000`; `pup_m = 0` (never, `bfs_year = −1`); `dk_pp_init = 3,860.50`;
+`prem_freq = annual`, so `prem_freq_load = 1.0000`; `pup_m = 0` (never, `bfs_year = −1`); `av_pp_init = 3,860.50`;
 `surplus_pp_init = 150.48`, so `av_total_pp(0) = 4,010.98`; `guar_pp_init = 4,369.92` — three
 *Eigenbeiträge* on the same income path plus the two Zulagen of 475,00 € credited in 2025 and 2026 —
 which is **above** the account, so the anchor opens with a positive `garantieluecke_pp(0)` of
@@ -925,7 +925,7 @@ accumulation runs `t = 0 … 16` (attained ages 50 to 66, calendar 2027 to 2043)
 `t = 17` (age 67, calendar 2044), the payout phase runs `t = 17 … 70`, and
 `proj_len() = 121 − 50 = 71` periods; the birth year is `2024 − 47 = 1977`. The opening balances are **[std]** seeds produced by the
 same charge basis over contract years 2024 to 2026. **Model point 2 is this contract projected from
-its own inception. It reconciles the two account seeds to the cent — `dk_pp_init` to 3 860,499285 €
+its own inception. It reconciles the two account seeds to the cent — `av_pp_init` to 3 860,499285 €
 and `surplus_pp_init` to 150,483132 € — and from its own `t = 3` onward reproduces every
 per-policy quantity of the anchor's `t = 0` onward exactly; it does *not* reconcile
 `guar_pp_init`, because the two seeds were struck on different income paths.** The discrepancy is
@@ -1202,7 +1202,7 @@ point 11 is `F`, `issue_age = 57`, `duration_init = 3`, so `age(0) = 60` and
 `k_conv() = 7`; `income_id = grow2_60k` with `income_init = 60 000,00`, so the 2 100 € ceiling
 binds from `k = 0` and `E(k) = 2 100 − Z*(k)`; `zulage_id = k1_2010` and
 `zulage_init_pp = 475,00` as on the anchor; `beitragssumme = 17 500,00`; `prem_freq = annual`;
-opening balances `dk_pp_init = 4 900,00`, `surplus_pp_init = 200,00`, `guar_pp_init = 5 825,00`,
+opening balances `av_pp_init = 4 900,00`, `surplus_pp_init = 200,00`, `guar_pp_init = 5 825,00`,
 so the cell opens 725,00 € under water; `teilkapital_share = 0.30`,
 `rentenfaktor_guar = 29,00`, `rentengarantie_years = 10`; `proj_len_y() = 61` years and
 `proj_len() = 732` months.
@@ -1324,7 +1324,7 @@ Six, each because the model and the notes as drafted disagreed and the model was
    more interesting of the two results.
 6. **Model point 2 reconciles the anchor's account seeds and not its guarantee seed.** Projected
    from its own inception on the contract-clock income path `grow2_pre`, it reproduces
-   `dk_pp_init` as 3 860,499285 € against 3 860,50 €, `surplus_pp_init` as 150,483132 € against
+   `av_pp_init` as 3 860,499285 € against 3 860,50 €, `surplus_pp_init` as 150,483132 € against
    150,48 € and `av_total_pp(0)` as 4 010,982418 € against 4 010,98 €, and from its `k = 3` onward every
    per-policy quantity coincides with the anchor's from `k = 0`. Its guarantee accumulator at the
    same point is **4 565,00 €** against the seed's 4 369,92 €. The two seeds were struck on

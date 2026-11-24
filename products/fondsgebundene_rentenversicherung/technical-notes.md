@@ -132,7 +132,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `scenario_id` | str | key into `fund_scenario_table.csv` | 7 (`zero`), 11 (`etf`), 12 (`stress`) |
 | `rentenfaktor_id` | str | key into `rentenfaktor_table.csv` | 13 (`rich_current`) |
 | `unit_price_init` | EUR | *Anteilspreis* at the projection's opening, i.e. `unit_price_open(t_start())` | 6 (118.40); 100.00 elsewhere |
-| `units_init` | float | units held at the projection's opening | 6 (190.0); 0 elsewhere |
+| `fund_units_init` | float | units held at the projection's opening | 6 (190.0); 0 elsewhere |
 | `prem_cum_pp_init` | EUR | premiums paid before the valuation date — the *Beitragsrückgewähr* base | 6 (24,000.00) |
 | `topup_month` | int | 0-based month of a *Zuzahlung*; 0 = none (the sentinel) | 9 (120) |
 | `topup_amount` | EUR | the *Zuzahlung* | 9 (20,000.00) |
@@ -849,7 +849,7 @@ unisex [REG-R34], so the *Risikobeitrag* does not read it);
 `prem_form = regular`; `prem_charged_inst_level_pp = 200.00 EUR`; `prem_freq = monthly`; `prem_term_m = 360`, 30 years;
 `dyn_rate = 0.00`; `pup_m = 0`; `death_benefit_form = premium_refund`, so `db_pct` and `sum_assured` are
 unused; `cost_group = std_gross`; `scenario_id = base`; `rentenfaktor_id = std_2026`;
-`unit_price_init = 100.00 EUR`; `units_init = 0.0`; `prem_cum_pp_init = 0.00 EUR`;
+`unit_price_init = 100.00 EUR`; `fund_units_init = 0.0`; `prem_cum_pp_init = 0.00 EUR`;
 `topup_month = 0`, `topup_amount = 0.00`; `wd_month = 0`, `wd_amount = 0.00`;
 `ablauf_flag = False`; `kapitalwahl = False`. Hence `beitragssumme() = 200.00 × 12 × 30 =
 72 000,00 €`, the acquisition charge at the cap is `0.025 × 72 000 = 1 800,00 €`, and the

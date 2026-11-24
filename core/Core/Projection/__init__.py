@@ -243,6 +243,15 @@ def dyn_rate():
     return float(model_point()["dyn_rate"])                          # noqa: F821
 
 
+def fund_units_init():
+    """The fund units held per policy at the valuation date; 0 for new business.
+
+    From the model point's ``fund_units_init`` column: the *Anteileinheiten* a point in
+    force opens with.
+    """
+    return float(model_point()["fund_units_init"])                   # noqa: F821
+
+
 def deferment_period_m():
     """The agreed deferment period in months; 0 = no deferment or not used.
 

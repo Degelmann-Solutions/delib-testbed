@@ -447,16 +447,6 @@ def unit_price_init():
     return float(model_point()["unit_price_init"])
 
 
-def units_init():
-    """*Anteileinheiten* held at the projection's opening.
-
-    Zero on new business.  On the in-force cell, 190.0 units at 118.40 EUR — a
-    *Fondsguthaben* of 22 496,00 EUR against 24 000,00 EUR of premiums paid, so the cell
-    opens with a positive net amount at risk and a live *Risikobeitrag*.
-    """
-    return float(model_point()["units_init"])
-
-
 def prem_cum_pp_init():
     """Gross premiums paid before the valuation date — the *Beitragsrückgewähr* base.
 
@@ -960,11 +950,15 @@ def units_pp(t):
 
     **The state variable of the product**: what the insurer guarantees is the number of
     units, not their value, so the recursion is carried in units and euro are derived.
-    ``units_pp(t_start()) = units_init()``; thereafter the closing fund of month
-    ``t - 1`` divided by that month's closing price.
+    ``units_pp(t_start()) = fund_units_init()``, the core's read of the units held at the
+    projection's opening; thereafter the closing fund of month ``t - 1`` divided by that
+    month's closing price.  The opening units are zero on new business; on the in-force
+    cell, 190.0 units at 118.40 EUR — a *Fondsguthaben* of 22 496,00 EUR against
+    24 000,00 EUR of premiums paid, so the cell opens with a positive net amount at risk
+    and a live *Risikobeitrag*.
     """
     if t <= t_start():
-        return units_init()
+        return fund_units_init()
     return av_pp_at(t - 1, "BEF_DECR") / unit_price(t - 1)
 
 

@@ -34,7 +34,7 @@ print("premium form = {} {}   Beitrag {:,.2f} EUR p.a. x freq load {:.3f}   "
 print("Beitragssumme {:,.2f} EUR   Zillmerung {:,.2f} EUR over {} years   "
       "Zuzahlung {:,.2f} EUR p.a. to duration {}".format(
           proj.beitragssumme(), proj.zillmer_amount(), proj.data.param("acq_spread_years"),
-          mp["zuzahlung_pp"], mp["zuzahlung_end_dur"]))
+          mp["zuzahlung_pp"], proj.zuzahlung_end_dur()))
 print("Rentenfaktor: guaranteed {:.2f}, current {:.2f}, option factor {:.3f} "
       "-> applied {:.4f}".format(
           mp["rentenfaktor_gtd"], proj.rentenfaktor_curr(),

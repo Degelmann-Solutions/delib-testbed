@@ -407,8 +407,9 @@ not moved. Neither file was re-keyed when the grid went monthly: both are annual
 annual contract, and both are read through the annual clock. `rentenfaktor_table.csv` is keyed on the
 conversion `age`, which is no time index. On `model_point_table.csv`, `duration_m_init` is the
 **elapsed count of policy months**, read as its completed years `duration_init = duration_m_init // 12`,
-and `zuzahlung_end_dur` an **elapsed policy-year count**; both are already 0-based by nature, so
-neither shifts; `issue_year` is a calendar year, and `issue_age` and `ret_age` are ages.
+and `zuzahlung_end_m` the **last policy month** with a *Zuzahlung*, read as the elapsed
+policy-year count `zuzahlung_end_dur = zuzahlung_end_m // 12`; both counts of years are already
+0-based by nature, so neither shifts; `issue_year` is a calendar year, and `issue_age` and `ret_age` are ages.
 
 | File | Contents | Provenance |
 |---|---|---|

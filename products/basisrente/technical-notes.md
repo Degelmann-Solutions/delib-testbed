@@ -177,7 +177,7 @@ basis and provenance.
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | Payment frequency; keys `prem_freq_table.csv` for the *Ratenzahlungszuschlag* | 1, 5, 7, 8, 9, 13 annual · 4 half-yearly · 3, 11 quarterly · 2, 6, 10, 12, 14 monthly |
 | `dyn_rate` | rate p.a. | *Beitragsdynamik*, the contractual annual escalation | 1, 2, 3, 4, 6, 9, 11, 12, 14 |
 | `zuzahlung_pp` | EUR p.a. | The nominal annual *Zuzahlung* before take-up | 1, 3, 11 |
-| `zuzahlung_end_dur` | int | Policy duration at which the *Zuzahlung* stops: it is paid while `duration(t) < zuzahlung_end_dur`, i.e. through policy year `zuzahlung_end_dur` | 1, 3, 11 |
+| `zuzahlung_end_m` | int | The last policy **month** with a *Zuzahlung*, counted from 1; 0 = none. The model counts the end in policy years, `zuzahlung_end_dur = zuzahlung_end_m // 12`: the *Zuzahlung* is paid while `duration(t) < zuzahlung_end_dur`, i.e. through policy year `zuzahlung_end_dur`; a month that does not close a policy year is rounded down to the end of the year before | 1 (264), 3 (228), 11 (300) |
 | `paidup_at_init` | bool | The model point is already *beitragsfrei* at the valuation date | 7, 14 |
 | `av_pp_init` | EUR | *Deckungskapital* per policy at the valuation date | 6, 7, 14 |
 | `ann_pp_init` | EUR p.a. | Annual annuity already in payment, for a point that opens in the *Rentenphase* | 8 |
@@ -960,7 +960,7 @@ any of them, and the research file records the absence as gap 3.
 `issue_age = 45`; `issue_year = 2027`, so the cell is new business at the valuation date 1 January 2027; `duration_m_init = 0`; `ret_age = 67`;
 `pols_if_init = 1.0`; `prem_form = regular`; `prem_gross_level_pp = 6,000.00 €` p.a.; `prem_freq = annual`,
 so `prem_freq_load = 1.000`; `dyn_rate = 0.02`; `zuzahlung_pp = 4,000.00 €` p.a.;
-`zuzahlung_end_dur = 22`; `paidup_at_init = 0`; `av_pp_init = 0.00 €`; `ann_pp_init = 0.00 €`;
+`zuzahlung_end_m = 264`, policy year 22; `paidup_at_init = 0`; `av_pp_init = 0.00 €`; `ann_pp_init = 0.00 €`;
 `rechnungszins = 0.0100`; `rentenfaktor_gtd = 28.00 €` per month per 10 000 €; `guarantee_period_y = 0`;
 `surv_annuity_rate = 0.00`, so the survivor rider is **off** and `claims_death(t) = 0` at every `t`;
 `buz_prem_share = 0.00`; `cost_group = de_basis_std`; `beh_table_id = base`;

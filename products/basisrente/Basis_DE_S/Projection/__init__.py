@@ -570,14 +570,34 @@ def zuz_take_up(k):
     return float(data.behaviour_table_dict()["zuz_take_up"][(key, max(d, 1))])   # noqa: F821
 
 
+def zuzahlung_end_m():
+    """The last policy month with a *Zuzahlung*, counted from 1; 0 = no *Zuzahlung* runs.
+
+    From the model point's ``zuzahlung_end_m`` column.  The formulas count the end in
+    elapsed policy years, :func:`zuzahlung_end_dur`.
+    """
+    return int(model_point()["zuzahlung_end_m"])
+
+
+def zuzahlung_end_dur():
+    """The policy duration in years at which the *Zuzahlung* stops.
+
+    ``zuzahlung_end_m() // 12``: the *Zuzahlung* is paid while ``duration_y(k)`` is below
+    it, through policy year ``zuzahlung_end_dur``, whose last month is ``12 x
+    zuzahlung_end_dur``.  A last month that does not close a policy year is rounded down to
+    the end of the year before.
+    """
+    return zuzahlung_end_m() // 12
+
+
 def zuz_pp(k):
     """Z(k): the *Zuzahlung* paid per premium-paying policy in year k.
 
     ``zuzahlung_pp x zuz_take_up(k)``, taken at the start of the year alongside the
     *laufender Beitrag* and carrying **no** *Ratenzahlungszuschlag*.  Zero from
-    ``k = k_conv()``, zero once ``duration_y(k) >= zuzahlung_end_dur``, and zero on a
+    ``k = k_conv()``, zero once ``duration_y(k) >= zuzahlung_end_dur()``, and zero on a
     model point that opens *beitragsfrei*.  The *Zuzahlung* is not bounded by the premium
-    term: its end is ``zuzahlung_end_dur`` and *Rentenbeginn*, not :func:`prem_due`, so a
+    term: its end is :func:`zuzahlung_end_dur` and *Rentenbeginn*, not :func:`prem_due`, so a
     single-premium contract may top up in any year of its *Aufschubphase*.
 
     The *Zuzahlung* is the product's signature premium form — a self-employed buyer tops
@@ -591,7 +611,7 @@ def zuz_pp(k):
         return 0.0
     if int(model_point()["paidup_at_init"]) == 1:
         return 0.0
-    if duration_y(k) >= int(model_point()["zuzahlung_end_dur"]):
+    if duration_y(k) >= zuzahlung_end_dur():
         return 0.0
     return float(model_point()["zuzahlung_pp"]) * zuz_take_up(k)
 

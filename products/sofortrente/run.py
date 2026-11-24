@@ -21,7 +21,7 @@ print("model point {}: {} - Einmalbeitrag {:,.2f} EUR, {}{} born {}, entry {}".f
     proj.birth_year(1), proj.issue_year()))
 print("options: Aufschubzeit {} mth, Rentengarantiezeit {} y, refund {}, "
       "Hinterbliebenenrente {:.0%}".format(
-          proj.defer_mths(), proj.guar_years(), proj.refund_form(), proj.surv_pct()))
+          proj.defer_mths(), proj.guar_years(), proj.annuity_death_form(), proj.surv_pct()))
 print("payment: {} per year, {}, first instalment at t = {}, guarantee ends at t = {}".format(
     proj.ann_freq(), proj.payment_timing(), proj.first_pay_mth(),
     proj.guar_end_mth()))

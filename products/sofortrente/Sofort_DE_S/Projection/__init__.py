@@ -166,10 +166,10 @@ earned rather than priced into the guarantee.
 
 .. rubric:: The Kapitalrückgewähr is solved, not evaluated
 
-Where ``refund_form() == "full"`` the death benefit is the *Einmalbeitrag* less the
-**guaranteed** instalments already paid, floored at zero. Because a larger refund means a
-smaller annuity, and a smaller annuity means the refund runs off more slowly, the pricing
-equation is **implicit in R**::
+Where ``annuity_death_form() == "premium_refund_less_annuity"`` the death benefit is the
+*Einmalbeitrag* less the **guaranteed** instalments already paid, floored at zero. Because
+a larger refund means a smaller annuity, and a smaller annuity means the refund runs off
+more slowly, the pricing equation is **implicit in R**::
 
     g(R) = R x annuity_factor() x (1 + beta)
          + sum over t of v^(t/12) d~_a(t) max(SP - n(t) R, 0)   =   net_single_prem()
@@ -187,7 +187,7 @@ answer.** :func:`refund_pv` is published so the identity can be seen, and
 
 During an *Aufschubzeit* no instalment has been paid, so the refund is the whole
 *Einmalbeitrag*: the same machinery gives the *Beitragsrückgewähr* on death before
-*Rentenbeginn* without a second mechanic, and ``refund_form() == "none"`` on a deferred
+*Rentenbeginn* without a second mechanic, and ``annuity_death_form() == "none"`` on a deferred
 point gives the pure deferred annuity in which the fund of those who die is forfeited to
 the survivors.
 
@@ -354,18 +354,21 @@ def guar_years():
     return guarantee_period_m() // 12
 
 
-def refund_form():
-    """The *Kapital-* / *Beitragsrückgewähr* election: ``none`` or ``full``.
+def annuity_death_form():
+    """The *Kapital-* / *Beitragsrückgewähr* election: ``none`` or ``premium_refund_less_annuity``.
 
-    ``full`` refunds the *Einmalbeitrag* less the **guaranteed** instalments already paid,
-    floored at zero.  Measuring the refund against the guaranteed rather than the total
-    annuity is a **[std]** reading, argued from the principle that a guaranteed benefit
-    cannot be defined by reference to a discretionary quantity; which reading a German
-    carrier uses was not established, and the two diverge materially over twenty years.
+    From the model point's ``annuity_death_form`` column, the form of the benefit on death
+    in the annuity phase, in the common spelling of its values.
+    ``premium_refund_less_annuity`` refunds the *Einmalbeitrag* less the **guaranteed**
+    instalments already paid, floored at zero.  Measuring the refund against the guaranteed
+    rather than the total annuity is a **[std]** reading, argued from the principle that a
+    guaranteed benefit cannot be defined by reference to a discretionary quantity; which
+    reading a German carrier uses was not established, and the two diverge materially over
+    twenty years.
     """
-    v = str(model_point()["refund_form"])
-    if v not in ("none", "full"):
-        raise ValueError("invalid refund_form")
+    v = str(model_point()["annuity_death_form"])
+    if v not in ("none", "premium_refund_less_annuity"):
+        raise ValueError("invalid annuity_death_form")
     return v
 
 
@@ -764,9 +767,9 @@ def annuity_pp_derived():
 
         R = net_single_prem() / ( annuity_factor() x (1 + load_admin_annval_once) )
 
-    Where ``refund_form() == "full"`` it is **implicit**, because the death benefit is the
-    *Einmalbeitrag* less the instalments already paid and a smaller annuity runs that
-    refund off more slowly.  The equation
+    Where ``annuity_death_form() == "premium_refund_less_annuity"`` it is **implicit**,
+    because the death benefit is the *Einmalbeitrag* less the instalments already paid and
+    a smaller annuity runs that refund off more slowly.  The equation
 
         g(R) = R ä (1 + beta) + sum_t v^(t/12) d~_a(t) max(SP - n(t) R, 0) = SP_net
 
@@ -781,7 +784,7 @@ def annuity_pp_derived():
     a = annuity_factor()
     load = 1.0 + data.param("load_admin_annval_once")                # noqa: F821
     r_max = net_single_prem() / (a * load)
-    if refund_form() == "none":
+    if annuity_death_form() == "none":
         return r_max
     v = 1.0 / (1.0 + rechnungszins())
     p = pay_period_mths()
@@ -823,7 +826,7 @@ def refund_pv():
     ``R ä (1 + beta) + refund_pv()``, and on model point 3 the refund leg is a fifth of the
     *Nettoeinmalbeitrag*.
     """
-    if refund_form() == "none":
+    if annuity_death_form() == "none":
         return 0.0
     v = 1.0 / (1.0 + rechnungszins())
     p = pay_period_mths()
@@ -944,7 +947,7 @@ def refund_pp(t):
     whole *Einmalbeitrag*: the *Beitragsrückgewähr* on death before *Rentenbeginn* falls
     out of the same machinery without a second mechanic.
     """
-    if refund_form() == "none":
+    if annuity_death_form() == "none":
         return 0.0
     return max(prem_gross_level_pp() - cum_annuity_guar_pp(t), 0.0)
 
@@ -1339,7 +1342,7 @@ def check_refund_run_off():
     *Überschussrente* would retire the capital sooner and the count would not match.
     """
     tol = roll_fwd_tol() * max(prem_gross_level_pp() * pols_if_init(), 1.0)  # noqa: F821
-    if refund_form() == "none":
+    if annuity_death_form() == "none":
         return bool(all(refund_pp(t) == 0.0
                         for t in range(t_start(), proj_len())))
     if not all(abs(check_refund_run_off_resid(t)) <= tol
@@ -1453,7 +1456,7 @@ def check_equivalence():
 def check_death_option_xor():
     """True when at most one death-benefit family is in force on the model point.
 
-    ``refund_form() == "none"`` **or** (``guar_years() == 0`` and ``surv_pct() == 0``).
+    ``annuity_death_form() == "none"`` **or** (``guar_years() == 0`` and ``surv_pct() == 0``).
 
     The *Kapitalrückgewähr* and the *Rentengarantiezeit* both protect against early death —
     one with a declining lump sum, the other with a fixed number of payments — and a buyer
@@ -1463,7 +1466,7 @@ def check_death_option_xor():
     against a plain annuity leg, and a model point combining the two would price a
     guarantee the solve does not see.
     """
-    return bool(refund_form() == "none"
+    return bool(annuity_death_form() == "none"
                 or (guar_years() == 0 and surv_pct() == 0.0))
 
 

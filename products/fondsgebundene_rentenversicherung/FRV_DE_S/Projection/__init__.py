@@ -384,10 +384,12 @@ def prem_charged_inst_level_pp():
 def pup_month():
     """The 0-based policy month from which the contract is *beitragsfrei*; 0 = never.
 
-    The column carries a point on the frame's own time axis, so it moved with the frame:
-    model point 7 goes paid-up at ``t = 120``.  **Zero is the "never" sentinel**, not the
+    The model point carries the election as its first paid-up policy month, the core's
+    :func:`pup_m`, counted from 1 with 0 for never; policy month ``m`` is ``t = m - 1`` on
+    the frame's own time axis, so this is ``pup_m() - 1``: model point 7, with policy
+    month 121, goes paid-up at ``t = 120``.  **Zero is the "never" sentinel**, not the
     inception month — a contract *beitragsfrei* from inception is not a contract, so
-    nothing is lost by spending the value that way.
+    nothing is lost by spending the value that way, and policy month 1 reads as never.
 
     *Beitragsfreistellung* is a **model point election** on this chassis, not a cohort
     decrement, and the reason is in the Space docstring.  From ``pup_month`` the premium
@@ -395,7 +397,8 @@ def pup_month():
     and the *Risikobeitrag* continue by unit cancellation — which is why a paid-up
     unit-linked contract decays.
     """
-    return int(model_point()["pup_month"])
+    m = pup_m()
+    return m - 1 if m > 0 else 0
 
 
 def db_form():

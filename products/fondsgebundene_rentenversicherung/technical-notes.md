@@ -124,7 +124,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly}, a key of `prem_freq_table.csv` | payment frequency; `prem_cycle = 12 // instalments` months between premiums | 3 (quarterly), 4 (half_yearly), 5 (annual) |
 | `prem_term_m` | int | premium payment term in **months**; 0 for `single`. The model counts it in whole years, `prem_term_y = prem_term_m // 12`; a term that is no whole number of years is rounded down | 12 (24, 2 years against a 12-year deferment) |
 | `dyn_rate` | float | *Beitragsdynamik*, annual premium increase at each anniversary; 0 = off | 10 (3 %) |
-| `pup_month` | int | 0-based policy month from which the contract is *beitragsfrei*; 0 = never (the sentinel, not the inception month) | 7 (120) |
+| `pup_m` | int | first policy month in which the contract is *beitragsfrei*, counted **from 1**; 0 = never. The model counts on the 0-based frame, `pup_month = pup_m − 1`; policy month 1, paid-up from inception, is computed as never | 7 (121, `t = 120`) |
 | `db_form` | enum {`fund`, `prem_return`, `pct_fund`, `sum_assured`} | *Todesfallleistung* shape | 2, 13 (`fund`); 4, 12 (`pct_fund`); 7 (`sum_assured`); rest `prem_return` |
 | `db_pct` | float | multiple of the fund used by `pct_fund` | 4, 12 (1.10) |
 | `sum_assured` | EUR | *garantierte Mindesttodesfallleistung* used by `sum_assured` | 7 (40,000) |
@@ -823,7 +823,7 @@ any of them, and the research file's gaps register records that as gaps 18 and 1
   deliberate limitation.** A paid-up policy's fund and its *Beitragsrückgewähr* base both depend
   on the month it went paid-up, so a cohort-level paid-up rate would need one sub-cohort per
   month — a two-dimensional recursion over 360 months for a second-order effect. The model
-  therefore carries `pup_month` on the model point and reproduces the mechanic exactly on one
+  therefore carries `pup_m` on the model point and reproduces the mechanic exactly on one
   cell (point 7) rather than approximately on all of them. A **[std]** paid-up rate of **1 % p.a.**
   is what a cohort implementation would use; it is recorded and **not implemented**, and omitting
   it biases the projected charge income **upward**, because a paid-up contract stops paying the
@@ -847,7 +847,7 @@ unisex [REG-R34], so the *Risikobeitrag* does not read it);
 `ret_age = 67`, so `proj_len() = 12 × (67 − 37) = 360` months and the frame is
 `t = 0 … 359`;
 `prem_form = regular`; `prem_charged_inst_level_pp = 200.00 EUR`; `prem_freq = monthly`; `prem_term_m = 360`, 30 years;
-`dyn_rate = 0.00`; `pup_month = 0`; `db_form = prem_return`, so `db_pct` and `sum_assured` are
+`dyn_rate = 0.00`; `pup_m = 0`; `db_form = prem_return`, so `db_pct` and `sum_assured` are
 unused; `cost_group = std_gross`; `scenario_id = base`; `rentenfaktor_id = std_2026`;
 `unit_price_init = 100.00 EUR`; `units_init = 0.0`; `prem_cum_pp_init = 0.00 EUR`;
 `topup_month = 0`, `topup_amount = 0.00`; `wd_month = 0`, `wd_amount = 0.00`;

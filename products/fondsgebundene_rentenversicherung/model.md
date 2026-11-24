@@ -82,7 +82,7 @@ t // 12`. Because a 0-based frame has no `t = −1`, the opening *Anteilspreis* 
 | File | Column | Decision |
 |---|---|---|
 | `model_point_table.csv` | `duration_mth_init` | **Unchanged.** An elapsed count, 0-based by nature; 96 stays 96 and is now `t_start()` itself |
-| `model_point_table.csv` | `pup_month` | **Shifted −1**: a point on the frame's time axis. Model point 7 goes *beitragsfrei* at `t = 120` (was 121). `0` stays the "never" **sentinel**, not the inception month |
+| `model_point_table.csv` | `pup_m` | **The policy month, counted from 1**, the common column of the schema build: model point 7 carries 121 and goes *beitragsfrei* at `t = 120`, which `pup_month() = pup_m() − 1` gives on the frame's time axis. `0` stays the "never" **sentinel** |
 | `model_point_table.csv` | `topup_month` | **Shifted −1**: model point 9 tops up at `t = 120` (was 121). `0` stays the "none" sentinel |
 | `model_point_table.csv` | `wd_month` | **Shifted −1**: model point 9 withdraws at `t = 240` (was 241). `0` stays the "none" sentinel |
 | `model_point_table.csv` | `issue_age`, `ret_age`, `prem_term_m`, `prem_freq` | **Unchanged** but for the unit of the term, months since the schema build, read as its whole years `prem_term_y()`. Ages, a term and a payment frequency (a key of `prem_freq_table.csv`, read by `prem_freq_table()` beside the files below, the months between premiums `12 // instalments`) — none is a point on the frame |
@@ -271,7 +271,7 @@ a flat rate on the *Fondsguthaben* and deliberately **not** a function of
 recovering through the deduction what the five-year spreading denies it. Only `std_high`
 carries a rate and only model point 5 uses it.
 
-*Beitragsfreistellung* is a **model point election**, `pup_month`, not a cohort decrement —
+*Beitragsfreistellung* is a **model point election**, `pup_m`, not a cohort decrement —
 the one place the model reproduces a mechanic exactly on one cell rather than approximately on
 all of them. A paid-up policy's fund and its *Beitragsrückgewähr* base both depend on the
 month it went paid-up, so a cohort rate would need one sub-cohort per month: a
@@ -480,7 +480,7 @@ Every entry is **[std]**, and the rationale is what makes it honest.
 | Current *Rentenfaktor* | equal to guaranteed (`std_2026`); +12 % (`rich_current`) | Exercises the `max()` without an unsourced uplift, and makes it visibly bite on one cell. Consumer sources describe real guaranteed factors at 50–70 % of the current one `[unverified]` [R22], so both settings are conservative |
 | Expenses and commission (`expenses` excludes commission; `commissions` is its own column) | acquisition commission 2.50 % of `S` + 200,00 € issue; 4,00 €/month at 2 % inflation; renewal 1.5 %; 150 / 50 / 100 € per event | **No German commission scale was established.** The acquisition commission equals the acquisition charge, so the model shows the financing problem the *Höchstzillmersatz* and the five-year spread exist to regulate. `comm_acq_bsum_once` is a flat scalar, so on `std_netto` and `std_low` the assumed commission exceeds the tariff's own charge and those cells carry a projected loss — the flat assumption showing, not a product fact |
 | Timing, processing order and the negative-fund safeguards | premium in advance, return, fund charges, *Teilentnahme*, *Risikobeitrag*, deaths before lapses; `min(.., remaining)` on the *Stückkosten* and the *Risikobeitrag* | The *Bewertungsstichtag* lag disappears on a monthly grid; observing the amount at risk before the charge that prices it makes `death_strain` exactly the *riskiertes Kapital*. The floors are safeguards, not tariff terms, and **no shipped model point triggers one** |
-| *Beitragsfreistellung* as an election | `pup_month`, no cohort paid-up rate | A cohort rate needs one sub-cohort per paid-up month for a second-order effect; the **[std]** 1 % p.a. is recorded, not implemented, and the omission biases charge income upward |
+| *Beitragsfreistellung* as an election | `pup_m`, no cohort paid-up rate | A cohort rate needs one sub-cohort per paid-up month for a second-order effect; the **[std]** 1 % p.a. is recorded, not implemented, and the omission biases charge income upward |
 | Modules off in the base run | `lapse_dyn_beta = 0`, `ablauf_flag = False`, no *Überschuss* credit | Base-run values, so the worked example reproduces with the machinery still there |
 | The thirteen model points | see the input table above | Configurations, not assumptions — which is why they are the one provenance-exempt file |
 

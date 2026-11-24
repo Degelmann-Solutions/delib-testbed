@@ -12,4 +12,4 @@ point_id,policy_id,sex,smoker,issue_year,issue_age,duration_m_init,pols_if_init,
 11,DE-KLV-0011,M,N,2027,37,0,1.0,300,300,50000.0,1.0,annual,unecht,0.01,1,ansammlung,base,1.0,0.0,0.0,0.0,121
 12,DE-KLV-0012,M,N,2027,45,0,1.0,240,240,6000.0,1.0,annual,unecht,0.01,1,ansammlung,base,1.0,0.0,0.0,0.0,37
 13,DE-KLV-0013,M,N,2027,37,0,1.0,300,300,50000.0,1.0,annual,unecht,0.01,0,ansammlung,base,1.0,0.0,0.0,0.0,0
-14,DE-KLV-0014,M,S,2027,55,0,1.0,144,144,30000.0,0.6,annual,unecht,0.01,1,ansammlung,nil,1.5,0.0,0.0,0.0,0
+14,DE-KLV-0014,M,R,2027,55,0,1.0,144,144,30000.0,0.6,annual,unecht,0.01,1,ansammlung,nil,1.5,0.0,0.0,0.0,0

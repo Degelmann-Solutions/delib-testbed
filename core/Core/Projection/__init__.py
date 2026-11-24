@@ -139,8 +139,8 @@ def sex():
 
 
 def smoker_codes():
-    """The model point's codes for a non-smoker and a smoker: ``N`` and ``S``."""
-    return ("N", "S")
+    """The model point's codes for a non-smoker and a smoker: ``N`` and ``R`` (*Raucher*)."""
+    return ("N", "R")
 
 
 def smoker():

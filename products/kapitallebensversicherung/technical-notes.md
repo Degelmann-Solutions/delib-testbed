@@ -129,7 +129,7 @@ Every column of `model_point_table.csv` is published as a cells of the same name
 | `point_id` | int | Row key; `Projection`'s only parameter | all |
 | `policy_id` | str | Human-readable identifier | all |
 | `sex` | enum {M, F} | Decrement lookup only; **never** a pricing input [REG-R34] | 7 (F) |
-| `smoker` | enum {N, S} | Feeds `rating_factor`; no published scale [R14] | 14 (S) |
+| `smoker` | enum {N, R} | *Nichtraucher* / *Raucher*. Feeds `rating_factor`; no published scale [R14] | 14 (R) |
 | `issue_year` | int | Cohort identity: fixes the DeckRV ceilings [REG-R15] and the tax cohort [R10] | 10 (2012) |
 | `issue_age` | int | Age last birthday at issue | all |
 | `duration_m_init` | int | Completed policy **months** at the valuation date 1 January 2027; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, with `issue_year + duration_init = 2027`: an **elapsed count**, so already 0-based, it *is* `k_start()`, and `t_start() = 12 ×` it. A value that is no multiple of 12 is accepted and computed as its completed years | 10 (180) |

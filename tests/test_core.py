@@ -257,7 +257,7 @@ CORE_CELLS = {
                 "risikolebensversicherung": "derived",
                 "sofortrente": "override"},
         "smoker_codes": {"kapitallebensversicherung": "derived",
-                         "risikolebensversicherung": "override"},
+                         "risikolebensversicherung": "derived"},
         "smoker": {"kapitallebensversicherung": "derived",
                    "risikolebensversicherung": "derived"},
         "policy_term_m": {"kapitallebensversicherung": "derived",

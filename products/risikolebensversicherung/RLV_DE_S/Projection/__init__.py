@@ -403,22 +403,6 @@ _spaces = []
 # ---------------------------------------------------------------------------
 # Cells
 
-def smoker_codes():
-    """The codes of the *Nichtraucher* / *Raucher* status, N and R.
-
-    The largest rating split after age, and unlike ``sex`` it is a lawful one: the DAV
-    *Richtlinie* states that DAV 2008 T R and DAV 2008 T NR are in principle suitable for
-    premium calculation differentiated by smoking status — **but not for policies written
-    without a *Gesundheitsprüfung***, which is why simplified-issue German death covers
-    are aggregate-rated.  It enters both mortality bases, so a smoker pays more *and* is
-    expected to claim more.
-
-    Override reason: the product codes a smoker as ``R`` (*Raucher*), the status that
-    selects its death table, products/risikolebensversicherung/technical-notes.md:162
-    """
-    return ("N", "R")
-
-
 def prem_form():
     """The premium form: ``regular`` or ``single``.
 

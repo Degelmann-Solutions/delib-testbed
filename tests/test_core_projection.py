@@ -140,7 +140,7 @@ def test_rlv_smoker_reads_its_codes_and_rejects_others(tmp_path, product_models)
     model = product_models("risikolebensversicherung")
     projection = model.Projection
     assert projection.smoker._is_derived()
-    assert projection.smoker_codes._is_defined()
+    assert projection.smoker_codes._is_derived()
     points = model.Data.model_point_table().copy()
     smokers = points.index[points["smoker"] == "R"]
     assert len(smokers), "no smoker model point"

@@ -265,12 +265,12 @@ def issue_age(life=1):
     early.
 
     Override reason: a joint-life contract has two lives; ``life=2`` reads the survivor's
-    ``surv_age``, products/sofortrente/technical-notes.md:106
+    ``issue_age2``, products/sofortrente/technical-notes.md:106
     """
     if life == 1:
         return int(model_point()["issue_age"])
     if life == 2:
-        return int(model_point()["surv_age"])
+        return int(model_point()["issue_age2"])
     raise ValueError("invalid life")
 
 

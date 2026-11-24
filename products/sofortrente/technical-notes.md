@@ -103,7 +103,7 @@ repeated in prose.
 | `guarantee_period_m` | int | *Rentengarantiezeit* in **months**, 0 = none. The model counts it in whole years, `guar_years = guarantee_period_m // 12`; a period that is no whole number of years is rounded down | 1, 5, 7–10, 12–14 (120 to 360) |
 | `annuity_death_form` | enum {none, premium_refund_less_annuity} | the benefit on death in the annuity phase: none, or the *Kapital-/Beitragsrückgewähr*, the *Einmalbeitrag* less the guaranteed instalments paid | 3, 6 |
 | `survivor_share` | float 0–1 | *Hinterbliebenenrente* as a fraction of the annuitant's annuity; 0 = rider off | 4, 5 |
-| `surv_age` | int | Second life's age last birthday at *Vertragsbeginn* | 4, 5 |
+| `issue_age2` | int | Second life's age last birthday at *Vertragsbeginn* | 4, 5 |
 | `surv_birth_year` | int | Second life's *Geburtsjahr* | 4, 5 |
 | `surv_sex` | enum {M, F} | Second life's sex, decrement only | 4, 5 |
 | `ann_freq` | int, a key of `ann_freq_table.csv` {12, 4, 2, 1} | Instalments per year, `m` | 7 (4), 8 (1), 11 (2) |
@@ -123,7 +123,7 @@ and is therefore carried. Model point 10 is the second kind. On it the pricing i
 `check_equivalence()` is not asserted, and the notes say so rather than letting the check pass
 vacuously without explanation.
 
-`surv_age`, `surv_birth_year` and `surv_sex` are ignored where `survivor_share == 0`, and the shipped table
+`issue_age2`, `surv_birth_year` and `surv_sex` are ignored where `survivor_share == 0`, and the shipped table
 carries zeros there. `sex` is carried but **must not** enter the annuity factor [REG-R34].
 
 **The fourteen shipped model points.** Between them they exercise every option, all four payment
@@ -776,7 +776,7 @@ becomes a test.
     lives_if(t₀, life)` for each life in scope.
 18. **Running the projection past the annuitant but not past the second life.** `proj_len()` takes the
     **maximum** of the two horizons and the guarantee's end. Assert that on model point 4 — annuitant
-    65, second life 62 — `proj_len() == 12 × (omega_age − surv_age)`, the survivor's horizon and
+    65, second life 62 — `proj_len() == 12 × (omega_age − issue_age2)`, the survivor's horizon and
     not the annuitant's, and that `annuity_payments(proj_len() − 1)` is finite and non-negative there.
 
 ---
@@ -827,7 +827,7 @@ Behaviour enters the **basis**, not the projection, as selection effects **[std]
 with every attribute stated: `policy_id = SOF-000001`; `prem_form = single`; `prem_gross_level_pp = 100,000.00 €`;
 `issue_age = 65`; `issue_year = 2027`; `birth_year = 1962`; `sex = M`; `deferment_period_m = 0`, so
 `defer_mths() = 0` and `first_pay_mth() = 0`; `guarantee_period_m = 120`, ten years, so `guar_end_mth() = 120` and the
-first 120 monthly instalments are certain; `annuity_death_form = none`; `survivor_share = 0.00`, with `surv_age`,
+first 120 monthly instalments are certain; `annuity_death_form = none`; `survivor_share = 0.00`, with `issue_age2`,
 `surv_birth_year` and `surv_sex` unused and carried as zeros; `ann_freq = 12` and
 `payment_timing = advance`, so an instalment falls at the start of every month from `t = 0`;
 `rechnungszins = 0.0100`, the *Höchstrechnungszins* in force for 2027 business, 1,00 % since 2025 [REG-R15];

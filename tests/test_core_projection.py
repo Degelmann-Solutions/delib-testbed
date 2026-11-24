@@ -42,7 +42,7 @@ import pytest
 from helpers import MODELS, PRODUCTS_DIR, drop_layer_rows, product_copy, raised_value_error
 
 
-def test_sofort_issue_age_reads_the_second_life_from_surv_age(product_models):
+def test_sofort_issue_age_reads_the_second_life_from_issue_age2(product_models):
     model = product_models("sofortrente")
     projection = model.Projection
     assert projection.issue_age._is_defined()
@@ -53,7 +53,7 @@ def test_sofort_issue_age_reads_the_second_life_from_surv_age(product_models):
         item = projection[point_id]
         assert item.issue_age() == int(points.at[point_id, "issue_age"])
         assert item.issue_age(1) == int(points.at[point_id, "issue_age"])
-        assert item.issue_age(2) == int(points.at[point_id, "surv_age"])
+        assert item.issue_age(2) == int(points.at[point_id, "issue_age2"])
 
 
 def test_rlv_age_and_policy_year_follow_the_inception_clock(product_models):
@@ -122,7 +122,7 @@ def test_bu_duration_is_floored_before_inception(product_models):
     assert item.age(-30) == item.issue_age()
 
 
-def test_sofort_age_reads_the_second_life_from_surv_age(product_models):
+def test_sofort_age_reads_the_second_life_from_issue_age2(product_models):
     model = product_models("sofortrente")
     projection = model.Projection
     assert projection.age._is_defined()
@@ -132,8 +132,8 @@ def test_sofort_age_reads_the_second_life_from_surv_age(product_models):
     for point_id in joint:
         item = projection[point_id]
         assert item.age(0) == int(points.at[point_id, "issue_age"])
-        assert item.age(0, 2) == int(points.at[point_id, "surv_age"])
-        assert item.age(24, 2) == int(points.at[point_id, "surv_age"]) + 2
+        assert item.age(0, 2) == int(points.at[point_id, "issue_age2"])
+        assert item.age(24, 2) == int(points.at[point_id, "issue_age2"]) + 2
 
 
 def test_rlv_smoker_reads_its_codes_and_rejects_others(tmp_path, product_models):

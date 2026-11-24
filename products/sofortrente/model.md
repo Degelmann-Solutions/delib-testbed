@@ -306,7 +306,7 @@ CSV byte-identical. The time-like columns and why each stands: the table factory
 **attained age** read at `age(t, life)` and a **birth year** read at `birth_year(life)`;
 `hoechstrechnungszins_table.csv` keys on `year_from`/`year_to`, **calendar years** matched
 against `issue_year()`; and in `model_point_table.csv`, `issue_year`, `birth_year` and
-`surv_birth_year` are calendar years, `issue_age` and `surv_age` are ages, `deferment_period_m`
+`surv_birth_year` are calendar years, `issue_age` and `issue_age2` are ages, `deferment_period_m`
 is a contractual **duration in months** since the schema build, read in whole years, as is `guarantee_period_m`, and `duration_m_init` is an **elapsed
 count** of months — already 0-based by nature, and the frame's first `t` exactly because a
 count of completed months and a 0-based month index are the same number.

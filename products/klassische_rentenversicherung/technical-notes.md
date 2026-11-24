@@ -144,7 +144,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `deferment_period_m` | int | Deferment period in **months** from inception. The model counts it in whole years, `aufschub_y = deferment_period_m // 12`: *Rentenbeginn* at the end of month `t = 12 × aufschub_y − 1`; a period that is no whole number of years is rounded down | all |
 | `rechnungszins` | rate | The contract's *Rechnungszins* — **a model-point attribute, not a global assumption** [R7] [REG-R14] [REG-R15] | 6 (2,75 %), 14 (0,90 %) |
 | `cost_group` | str | Key into `charge_table.csv`; `zillmer_25` or the pre-2015 `zillmer_40` [REG-R16] | 6 (`zillmer_40`) |
-| `annuity_rate_guar` | EUR/month per 10 000 € | *garantierter Rentenfaktor*, fixed at inception [S8] [R24] | all (levels **[std]**) |
+| `rf_guar_pp` | EUR/month per 10 000 € | *garantierter Rentenfaktor*, fixed at inception [S8] [R24] | all (levels **[std]**) |
 | `rf_scenario_id` | str | Key into `rentenfaktor_table.csv` for the *aktueller Rentenfaktor* | 5 (`high`), 13 (`low`) |
 | `scenario_id` | str | Key into `decl_rate_table.csv` for the declared *laufende Verzinsung* | 14 (`low`) |
 | `guar_capital_pp` | EUR | Minimum guaranteed contract value at *Rentenbeginn* [S9]; 0 = not stated | 13 (60 000) |
@@ -193,7 +193,7 @@ amortised under both treatments, so every in-force point has `duration_init ≥ 
 | `av_spread_pp(k)`, `av_spread_pp_at(k, timing)` | The parallel *Deckungskapital* in which the acquisition charge is spread evenly over the first five contract years — the § 169 Abs. 3 VVG floor [REG-R28] | annual recursion |
 | `spread_diff_pp(k)` | `av_spread_pp(k) − av_pp(k)`; the only quantity by which the two accounts differ | annual recursion |
 | `capital_conv_pp` | Conversion capital struck at *Rentenbeginn* | once |
-| `annuity_rate_appl` | `max(annuity_rate_guar, annuity_rate_curr)` [S4] | once |
+| `annuity_rate_appl` | `max(rf_guar_pp, annuity_rate_curr)` [S4] | once |
 | `annuity_guar_mth_pp` | *garantierte Rente*, monthly, struck at *Rentenbeginn* | once |
 | `annuity_sur_mth_pp(k)` | *Überschussrente*, monthly, by payout system; steps on the anniversary | annual |
 | `annuity_pp(t)` | The instalment actually paid in month `t`: `G + U(duration(t))` | monthly |
@@ -443,7 +443,7 @@ instalment stream is therefore in the frame.
 | `R(k)`, `R̄(k)`, `R̲(k)` | `cv_pp`, `cv_tariff_pp`, `cv_floor_pp` | surrender value; the tariff value net of the *Stornoabzug*; the § 169 Abs. 3 floor |
 | `q*(t)`, `q(t)`, `w(t)` | `mort_rate_tariff`, `mort_rate`, `lapse_rate` | first-order and best-estimate mortality, and the surrender rate — all three **annual**, flat across a policy year |
 | `q^m(t)`, `w^m(t)` | `mort_rate_mth`, `lapse_rate_mth` | the **monthly** rates the recursion applies, each `1 − (1 − r)^(1/12)` |
-| `K`, `f_g`, `f_c`, `f` | `capital_conv_pp`, `annuity_rate_guar`, `annuity_rate_curr`, `annuity_rate_appl` | conversion capital; the two *Rentenfaktoren* and the applied one |
+| `K`, `f_g`, `f_c`, `f` | `capital_conv_pp`, `rf_guar_pp`, `annuity_rate_curr`, `annuity_rate_appl` | conversion capital; the two *Rentenfaktoren* and the applied one |
 | `G`, `U(k)` | `annuity_guar_mth_pp`, `annuity_sur_mth_pp` | *garantierte Rente* and *Überschussrente*, monthly amounts stepping once a year |
 
 Rates are per annum and dimensionless; `V`, `A`, `P`, `D`, `R`, `K` are EUR per policy; every cash
@@ -743,7 +743,7 @@ A6. **Roll the spread account and strike the year's values.** `spread_diff_pp_at
     These are what a claim in **any** month of the year is paid.
 A7. **End of month `12n − 1` — the *Rentenbeginn*.** Strike `capital_gross_pp`, add `val_reserve_pp`,
     apply `max(guar_capital_pp, ·)` to get `K`; determine
-    `f = max(annuity_rate_guar, annuity_rate_curr)`; split the survivors between
+    `f = max(rf_guar_pp, annuity_rate_curr)`; split the survivors between
     `pols_commutation(12n−1)` and `pols_annuitization(12n−1)`; pay `claims(12n−1,"COMMUTATION")`;
     strike `G`. Both account balances go to zero.
 
@@ -793,8 +793,8 @@ becomes a test in `tests/test_klassische_rentenversicherung_de.py`.
    `av_pp_at(k,"AFT_INT") ≠ (av_pp(k))·(1+i) + S(k)` on the anchor cell.
 3. **Applying only the guaranteed *Rentenfaktor*.** The rule is `max(guaranteed, current)` [S4]
    [R24]. Assert `annuity_rate_appl() = 32.00` on the anchor (the current factor wins) and
-   `= annuity_rate_guar` on point 13 (the guarantee binds), and that
-   `annuity_rate_appl() ≥ annuity_rate_guar` on every point. A model taking the guaranteed factor
+   `= rf_guar_pp` on point 13 (the guarantee binds), and that
+   `annuity_rate_appl() ≥ rf_guar_pp` on every point. A model taking the guaranteed factor
    alone understates the anchor's annuity by 12,5 %.
 4. **Weighting the guaranteed annuity by survivors.** Inside the *Rentengarantiezeit* the instalment
    is due whether the annuitant lives or not [R17] [R24]. Assert
@@ -947,7 +947,7 @@ premium; `prem_freq = annual`, hence `prem_freq_load = 1,000`; `prem_term_m = 20
 `deferment_period_m = 204`, so `aufschub_y = 17` and the *Rentenbeginn* falls at the end of month `t = 203` — the end of the
 seventeenth policy year — at attained age 67;
 `rechnungszins = 1,00 %`, the 2027 vintage [REG-R15]; `cost_group = zillmer_25`;
-`annuity_rate_guar = 28,00 €` per month per 10 000 €; `rf_scenario_id = base`;
+`rf_guar_pp = 28,00 €` per month per 10 000 €; `rf_scenario_id = base`;
 `scenario_id = base`; `guar_capital_pp = 0,00 €`, so the guaranteed-contract-value floor is
 inoperative on this cell; `death_benefit_form = prem_refund`; `db_incl_surplus = 0`;
 `rgz_years = 10`; `kapitalwahl_rate = 0,30`; `pup_year = 0`; `dynamik_rate = 0,0000`;

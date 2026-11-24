@@ -290,7 +290,7 @@ an anniversary, so every quantity below is the annual-step model's to the last b
 ```
 capital_gross_pp   = av_pp_at(n−1, "AFT_INT") + av_sur_pp_at(n−1, "AFT_INT")
 capital_conv_pp    = max(guar_capital_pp, capital_gross_pp + val_reserve_pp)
-annuity_rate_appl  = max(annuity_rate_guar, annuity_rate_curr)
+annuity_rate_appl  = max(rf_guar_pp, annuity_rate_curr)
 annuity_guar_mth_pp = capital_conv_pp / 10 000 × annuity_rate_appl
 ```
 

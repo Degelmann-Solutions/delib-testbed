@@ -36,7 +36,7 @@ print("Rentenbeginn: last accumulation month t = {} (age {}):  capital {:,.2f}  
       "Rentenfaktor max({:.2f}, {:.2f}) = {:.2f}  ->  garantierte Rente {:,.2f} "
       "EUR/month".format(
           12 * n - 1, int(mp["issue_age"]) + n, proj.capital_conv_pp(),
-          proj.annuity_rate_guar(), proj.annuity_rate_curr(),
+          proj.rf_guar_pp(), proj.annuity_rate_curr(),
           proj.annuity_rate_appl(), proj.annuity_guar_mth_pp()))
 print("Rentengarantiezeit {} y = {} instalments   Kapitalwahl {:.0%}   payout system {}"
       .format(mp["rgz_years"], 12 * int(mp["rgz_years"]),

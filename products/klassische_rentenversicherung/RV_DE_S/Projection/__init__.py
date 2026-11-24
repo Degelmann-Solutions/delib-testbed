@@ -208,7 +208,7 @@ D(k)                        benefit_death_pp(t)             db_pp(duration(t))
 R(k)                        benefit_lapse_pp(t)             cv_pp(duration(t))
 (none)                      claim_kinds()                   DEATH / LAPSE / COMMUTATION
 K x commuters               claims_other(t, kind)           COMMUTATION outgo
-f_g                         annuity_rate_guar()             Garantierter Rentenfaktor
+f_g                         rf_guar_pp()                    Garantierter Rentenfaktor
 f_c                         annuity_rate_curr()             Aktueller Rentenfaktor
 f                           annuity_rate_appl()             max(f_g, f_c)
 G                           annuity_guar_mth_pp()           Garantierte Rente, monthly
@@ -373,7 +373,7 @@ end of policy year ``k = n - 1`` — on the survivors of that month's decrements
 
     capital_gross_pp = av_pp_at(n - 1, "AFT_INT") + av_sur_pp_at(n - 1, "AFT_INT")
     capital_conv_pp  = max(guar_capital_pp, capital_gross_pp + val_reserve_pp)
-    annuity_rate_appl = max(annuity_rate_guar, annuity_rate_curr)
+    annuity_rate_appl = max(rf_guar_pp, annuity_rate_curr)
     annuity_guar_mth_pp = capital_conv_pp / 10 000 * annuity_rate_appl
 
 ``val_reserve_pp`` is the *Bewertungsreserven* crystallisation, which § 153 Abs. 3 VVG makes
@@ -1233,7 +1233,7 @@ def pup_cashout():
     § 165 VVG gives the conversion right only where the agreed minimum insurance benefit is
     reached; below it the insurer must pay the surrender value attributable to the insurance,
     **including profit shares**, under § 169.  The test here is
-    ``pup_value_pp() / 10 000 x annuity_rate_guar() < min_annuity_mth``: the monthly annuity
+    ``pup_value_pp() / 10 000 x rf_guar_pp() < min_annuity_mth``: the monthly annuity
     the paid-up value would buy at the **guaranteed** factor, against a 30,00 € threshold
     **[std]**.  True on model point 8, whose paid-up value at duration 2 buys 5,45 € a month.
     """
@@ -1241,7 +1241,7 @@ def pup_cashout():
     if pup <= 0:
         return False
     threshold = data.param("min_annuity_mth")                        # noqa: F821
-    return bool(pup_value_pp() / data.param("rf_unit") * annuity_rate_guar()  # noqa: F821
+    return bool(pup_value_pp() / data.param("rf_unit") * rf_guar_pp()  # noqa: F821
                 < threshold)
 
 
@@ -1437,17 +1437,6 @@ def capital_conv_pp():
                capital_gross_pp() + val_reserve_pp())
 
 
-def annuity_rate_guar():
-    """f_g: the *garantierter Rentenfaktor*, in euro a month per 10 000 € of capital.
-
-    Fixed **at inception** on the tariff bases — a recognised mortality table (DAV 2004 R) and
-    an interest basis the carrier chooses, in the one document that states it below the
-    then-current *Höchstrechnungszins*.  A model-point attribute, because it is a property of
-    the contract's vintage and not of the projection.  It is a floor, not the applied factor.
-    """
-    return float(model_point()["annuity_rate_guar"])
-
-
 def annuity_rate_curr():
     """f_c: the *aktueller Rentenfaktor* at the annuitant's attained age at *Rentenbeginn*.
 
@@ -1463,7 +1452,7 @@ def annuity_rate_curr():
 
 
 def annuity_rate_appl():
-    """f: the applied *Rentenfaktor*, ``max(annuity_rate_guar(), annuity_rate_curr())``.
+    """f: the applied *Rentenfaktor*, ``max(rf_guar_pp(), annuity_rate_curr())``.
 
     At the start of annuity payments a second *Rentenfaktor* is compared with the guaranteed
     one and **the higher of the two is guaranteed for the annuity payment period**.  That
@@ -1474,7 +1463,7 @@ def annuity_rate_appl():
     guaranteed 28,00 €, and the guarantee binding on point 13.  A model applying the
     guaranteed factor alone understates the anchor cell's annuity by 12,5 %.
     """
-    return max(annuity_rate_guar(), annuity_rate_curr())
+    return max(rf_guar_pp(), annuity_rate_curr())
 
 
 def annuity_guar_mth_pp():
@@ -1959,11 +1948,11 @@ def check_annuity_conv_resid(t):
 
     A scalar identity — the conversion is struck once, at the *Rentenbeginn* — evaluated at
     every ``t`` so that it has the same shape as the other checks.  ``f`` is rebuilt here as
-    ``max(annuity_rate_guar(), annuity_rate_curr())`` rather than read from
+    ``max(rf_guar_pp(), annuity_rate_curr())`` rather than read from
     :func:`annuity_rate_appl`, so the check is independent of the cells it is checking.
     """
     return (annuity_guar_mth_pp() * data.param("rf_unit")             # noqa: F821
-            - capital_conv_pp() * max(annuity_rate_guar(), annuity_rate_curr()))
+            - capital_conv_pp() * max(rf_guar_pp(), annuity_rate_curr()))
 
 
 def check_annuity_conv():
@@ -1978,7 +1967,7 @@ def check_annuity_conv():
     tol = roll_fwd_tol() * scale * data.param("rf_unit")             # noqa: F821
     if abs(check_annuity_conv_resid(result_cf().index[0])) > tol:
         return False
-    if annuity_rate_appl() < annuity_rate_guar() - roll_fwd_tol():
+    if annuity_rate_appl() < rf_guar_pp() - roll_fwd_tol():
         return False
     if capital_conv_pp() < float(model_point()["guar_capital_pp"]) - roll_fwd_tol() * scale:
         return False

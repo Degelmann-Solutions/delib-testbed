@@ -122,11 +122,11 @@ def test_bu_cohort_arrays_seed_age_and_step(product_models):
     """The seeded state, claim year 11, the onset anniversary, the full length, ``pols_dis_dur``."""
     model = product_models("berufsunfaehigkeit")
     points = model.Data.model_point_table()
-    aktiv = model.Projection[points.index[points["status"] == "aktiv"][0]]
+    aktiv = model.Projection[points.index[points["claim_status"] == "none"][0]]
     pols, val = aktiv.dis_cohorts(0)
     assert aktiv.seed_claim_dur() == 0
     assert pols.tolist() == [0.0] and val.tolist() == [0.0]
-    leistung = points.index[points["status"] == "leistung"]
+    leistung = points.index[points["claim_status"] == "claim"]
     assert len(leistung), "no in-claim model point"
     item = model.Projection[leistung[0]]
     z0 = item.seed_claim_dur()

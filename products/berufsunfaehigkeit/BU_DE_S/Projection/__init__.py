@@ -315,18 +315,18 @@ _spaces = []
 # ---------------------------------------------------------------------------
 # Cells
 
-def status():
-    """The state at ``t = 0``: ``aktiv`` or ``leistung``.
+def claim_status():
+    """The state at ``t = 0``: ``none`` (active) or ``claim``.
 
-    ``aktiv`` seeds the whole policy into :func:`pols_actv`; ``leistung`` seeds it into
+    ``none`` seeds the whole policy into :func:`pols_actv`; ``claim`` seeds it into
     the disabled ledger at duration :func:`seed_claim_dur` instead, which is how an
     in-force claim is valued.  It does **not** affect the first-order shadow used to
     price the contract: that always runs from inception as an active life, because the
     *Bruttobeitrag* was struck there.
     """
-    v = model_point()["status"]
-    if v not in ("aktiv", "leistung"):
-        raise ValueError("invalid status")
+    v = model_point()["claim_status"]
+    if v not in ("none", "claim"):
+        raise ValueError("invalid claim_status")
     return v
 
 
@@ -470,9 +470,9 @@ def wiedereingliederung_months():
 
 
 def claim_duration_init():
-    """Months since the onset of the BU at ``t = 0``, for a ``leistung`` model point.
+    """Months since the onset of the BU at ``t = 0``, for a ``claim`` model point.
 
-    Zero on every ``aktiv`` point.  See :func:`seed_claim_dur` for the cohort it seeds.
+    Zero on every ``none`` point.  See :func:`seed_claim_dur` for the cohort it seeds.
     """
     return int(model_point()["claim_duration_init"])
 
@@ -566,12 +566,12 @@ def claim_year(z):
 def seed_claim_dur():
     """The claim-duration cohort the initial population occupies, or 0 if it is not seeded.
 
-    ``claim_duration_init() + 1`` on a ``leistung`` model point, 0 on an ``aktiv`` one: a
+    ``claim_duration_init() + 1`` on a ``claim`` model point, 0 on a ``none`` one: a
     claim whose onset was ``claim_duration_init()`` months before the valuation month is
     in its next month of duration at the start of it, exactly as a claim recognised at the
     end of month ``t`` sits at ``z = 1`` at the start of month ``t + 1``.
     """
-    return claim_duration_init() + 1 if status() == "leistung" else 0
+    return claim_duration_init() + 1 if claim_status() == "claim" else 0
 
 
 def max_claim_dur():
@@ -1060,7 +1060,7 @@ def prem_rebate_inst_pp(t):
 def pols_actv_first(s):
     """The *aktiv* population at the start of month s of the first-order pricing run.
 
-    Unit size at ``s = 0`` whatever the model point's own ``status``, because the
+    Unit size at ``s = 0`` whatever the model point's ``claim_status``, because the
     *Bruttobeitrag* was struck at inception on a new-business active life.  Thereafter
     ``- deaths - inceptions + reactivations``, with **no lapse**: a prudent German pricing
     basis does not anticipate a decrement that releases the liability.
@@ -1337,14 +1337,14 @@ def pols_actv(t):
     """l_a(t): the *aktiv* population at the **start** of month t.
 
     Premium-paying and exposed to inception, active-lives mortality and lapse.  Seeded
-    with :func:`pols_if_init` on an ``aktiv`` model point and with zero on a ``leistung``
+    with :func:`pols_if_init` on a ``none`` model point and with zero on a ``claim``
     one.  Thereafter ``- deaths - lapses - inceptions + reactivations``, the last of them
     being the § 174 return arc three months behind the recovery that produced it.
     """
     if t < 0 or t > proj_len():
         return 0.0
     if t == 0:
-        return pols_if_init() if status() == "aktiv" else 0.0
+        return pols_if_init() if claim_status() == "none" else 0.0
     return (pols_actv(t - 1) - pols_death_actv(t - 1) - pols_lapse(t - 1)
             - pols_inception(t - 1) + pols_reactivation(t - 1))
 
@@ -1396,8 +1396,8 @@ def dis_cohorts(t):
     factors and is stepped by ``1 + leistungsdyn_rate()`` exactly when a cohort crosses an
     anniversary of its own onset, which is when ``z`` is a multiple of 12.
 
-    At ``t <= 0`` the vectors are the seeded state: all zeros on an ``aktiv`` model point,
-    and :func:`pols_if_init` at cohort :func:`seed_claim_dur` on a ``leistung`` one, whose
+    At ``t <= 0`` the vectors are the seeded state: all zeros on a ``none`` model point,
+    and :func:`pols_if_init` at cohort :func:`seed_claim_dur` on a ``claim`` one, whose
     value is the *BU-Rente* that claim came into payment on.  Thereafter cohort 1 is the
     previous month's inceptions and every other cohort is the previous cohort survived one
     month of disabled-lives mortality and one month of reactivation; the survival factor

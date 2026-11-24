@@ -420,7 +420,7 @@ Five names needed care:
 | `i(x)` vs the composed rate | `inc_rate_base` / `inc_rate` | The table rate and the rate after κ, α and υ, published separately so a substituted table already net of declinature is visible |
 | `l_r(t,k)` vs `V_r(t,k)` | `pols_runoff_slot` / `runoff_val` | A count and a value: the run-off carries frozen *BU-Renten*, so both are needed |
 
-`status`, `au_klausel` and `claim_duration_init` drive little or nothing in the base
+`claim_status`, `au_klausel` and `claim_duration_init` drive little or nothing in the base
 parameterization and are exposed as documented cells rather than dropped: a silently missing
 column is worse than an inert one. `sex` selects the sex both mortality tables are read at for
 the best estimate and never reaches the premium.

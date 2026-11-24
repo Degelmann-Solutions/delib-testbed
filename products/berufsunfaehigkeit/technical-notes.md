@@ -101,7 +101,7 @@ German ones, and each now carries a document that was read.
 | Attribute | Type | Meaning | Exercised by |
 |---|---|---|---|
 | `point_id` | int | Index of `model_point_table.csv`; `Projection.parameters == ("point_id",)` | all |
-| `status` | enum {`aktiv`, `leistung`} | State at `t = 0` | 7 (`leistung`) |
+| `claim_status` | enum {`none`, `claim`} | State at `t = 0`: `none` an active life, `claim` a claim in payment | 7 (`claim`) |
 | `issue_age` | int | *Eintrittsalter*, age last birthday at inception | all; 25 – 50 across the table |
 | `sex` | enum {M, F} | Decrement and reporting only — **never prices** [REG-R34] | 1 / 2 (the unisex twin) |
 | `berufsgruppe` | str | Key into `occupation_table.csv`; BG1 … BG5 | 1 / 3 (BG1 vs BG4), 5, 8, 9, 11 |
@@ -120,7 +120,7 @@ German ones, and each now carries a document that was read.
 | `au_uplift` | float | Inception uplift when the clause is on. **Shipped at 1,00 everywhere** — no source quantifies it (gap 12) | 10, inertly |
 | `wiedereingliederung_months` | int | *Wiedereingliederungshilfe*, in monthly *Renten*; 0 = off | all at 6; 12 at 0 |
 | `duration_m_init` | int | Elapsed policy months at `t = 0`; 0 for new business | 6 (180), 7 (200) |
-| `claim_duration_init` | int | Months since onset at `t = 0`, for a `leistung` point | 7 (8) |
+| `claim_duration_init` | int | Months since onset at `t = 0`, for a `claim` point | 7 (8) |
 | `rechnungszins` | float p.a. | *Rechnungszins*, the *Höchstrechnungszins* of 1,00 %: DeckRV § 2 Abs. 1 fixes it at 1 Prozent and § 2 Abs. 2 makes the rate used at conclusion apply for the whole term; the 1 January 2025 commencement is [unverified] [R13] [REG-R14] [REG-R15]; used only in the equivalence | all at 0,01 |
 
 `pols_if_init` is the model-point column read by `pols_if_init()`, **1.0 on every model point**: the
@@ -133,21 +133,21 @@ shown takes its base value (`leistungsdyn_rate` 0,02, `premium_form` `level`, `b
 0,00, `prem_gross_level_std_pp` 0, `beitragsverrechnung` 0,70, `rating_factor` 1,00, `au_klausel` false,
 `au_uplift` 1,00, `WE` 6, `duration_m_init` 0, `claim_duration_init` 0).
 
-| # | status | entry | sex | BG | *BU-Rente* | cover/benefit end | K | what it exercises |
+| # | claim_status | entry | sex | BG | *BU-Rente* | cover/benefit end | K | what it exercises |
 |---|---|---|---|---|---|---|---|---|
-| **1** | aktiv | 30 | F | BG1 | 1 500 | 67 / 67 | 0 | **the anchor cell**, monthly mode |
-| 2 | aktiv | 30 | M | BG1 | 1 500 | 67 / 67 | 0 | the anchor's **unisex twin** — differs in `sex` and nothing else |
-| 3 | aktiv | 30 | F | BG4 | 1 500 | 67 / 67 | 0 | the **occupational factor** — differs from the anchor in `berufsgruppe` alone |
-| 4 | aktiv | 25 | F | BG2 | 1 200 | 67 / 67 | 0 | the second **premium form**, `dynamik` at 3 %, **annual** mode |
-| 5 | aktiv | 40 | M | BG3 | 2 000 | 67 / 67 | 6 | *Karenzzeit* 6, **quarterly** mode |
-| 6 | aktiv | 30 | F | BG1 | 1 500 | 67 / 67 | 0 | **in-force active**, `duration_m_init` 180, **half-yearly** mode |
-| 7 | leistung | 35 | M | BG3 | 1 800 | 67 / 67 | 0 | **in-force in claim**, `duration_m_init` 200, `claim_duration_init` 8 |
-| 8 | aktiv | 50 | M | BG5 | 1 000 | 60 / 60 | 3 | **boundary** — short term, heaviest class, *Endalter* 60 |
-| 9 | aktiv | 45 | F | BG2 | 1 500 | 67 / **63** | 0 | **boundary** — *Leistungsendalter* below the *Versicherungsdauer* |
-| 10 | aktiv | 33 | M | BG1 | 1 500 | 67 / 67 | 0 | *AU-Klausel* **on** with `au_uplift` 1,00 — an invariance test |
-| 11 | aktiv | 38 | F | BG2 | 1 500 | 67 / 67 | 0 | *Risikozuschlag* `rating_factor` 1,50 |
-| 12 | aktiv | 30 | M | BG1 | 1 500 | 67 / 67 | 0 | **options off** — `leistungsdyn_rate` 0,00, `WE` 0 |
-| 13 | aktiv | 50 | F | BG1 | 2 500 | 67 / 67 | 12 | premium **override** 2 400,00 € p.a., `beitragsverrechnung` 0,55, longest *Karenzzeit* |
+| **1** | none | 30 | F | BG1 | 1 500 | 67 / 67 | 0 | **the anchor cell**, monthly mode |
+| 2 | none | 30 | M | BG1 | 1 500 | 67 / 67 | 0 | the anchor's **unisex twin** — differs in `sex` and nothing else |
+| 3 | none | 30 | F | BG4 | 1 500 | 67 / 67 | 0 | the **occupational factor** — differs from the anchor in `berufsgruppe` alone |
+| 4 | none | 25 | F | BG2 | 1 200 | 67 / 67 | 0 | the second **premium form**, `dynamik` at 3 %, **annual** mode |
+| 5 | none | 40 | M | BG3 | 2 000 | 67 / 67 | 6 | *Karenzzeit* 6, **quarterly** mode |
+| 6 | none | 30 | F | BG1 | 1 500 | 67 / 67 | 0 | **in-force active**, `duration_m_init` 180, **half-yearly** mode |
+| 7 | claim | 35 | M | BG3 | 1 800 | 67 / 67 | 0 | **in-force in claim**, `duration_m_init` 200, `claim_duration_init` 8 |
+| 8 | none | 50 | M | BG5 | 1 000 | 60 / 60 | 3 | **boundary** — short term, heaviest class, *Endalter* 60 |
+| 9 | none | 45 | F | BG2 | 1 500 | 67 / **63** | 0 | **boundary** — *Leistungsendalter* below the *Versicherungsdauer* |
+| 10 | none | 33 | M | BG1 | 1 500 | 67 / 67 | 0 | *AU-Klausel* **on** with `au_uplift` 1,00 — an invariance test |
+| 11 | none | 38 | F | BG2 | 1 500 | 67 / 67 | 0 | *Risikozuschlag* `rating_factor` 1,50 |
+| 12 | none | 30 | M | BG1 | 1 500 | 67 / 67 | 0 | **options off** — `leistungsdyn_rate` 0,00, `WE` 0 |
+| 13 | none | 50 | F | BG1 | 2 500 | 67 / 67 | 12 | premium **override** 2 400,00 € p.a., `beitragsverrechnung` 0,55, longest *Karenzzeit* |
 
 Model point 1 is the worked example's anchor cell, as the house style requires. Points 2 and 3 are
 deliberately one-attribute neighbours of it, so that the unisex premium and the occupational
@@ -738,7 +738,7 @@ for any of them, and the two that would matter most are the two no source suppli
 
 ## Worked example
 
-**Configuration.** Model point 1, the anchor cell, in full: `status = aktiv`, `issue_age = 30`,
+**Configuration.** Model point 1, the anchor cell, in full: `claim_status = none`, `issue_age = 30`,
 `sex = F`, `berufsgruppe = BG1` (*Bürotätigkeit*, `occ_factor` 1,00), `bu_rente_mth = 1 500,00 €`,
 `cover_end_age = 67`, `benefit_end_age = 67`, `karenz_months = 0`, `leistungsdyn_rate = 0,02`,
 `premium_form = level`, `beitragsdyn_rate = 0,00`, `prem_freq = monthly` (`prem_cycle = 1`,

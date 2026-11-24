@@ -39,7 +39,7 @@ A fifth determination stands beside the four departures (owner, 2026-11-24); it 
 | Stage | Content | Stand |
 |---|---|---|
 | A0 | Remove the stored results; comparison tool | built |
-| A1 | Rename columns and unify time | not begun |
+| A1 | Rename columns and unify time | begun: KLV built, with the three core columns it carries in every product that has them; nine products open |
 | A2 | Common columns, read and checked in the core | not begun |
 | A3 | Class-specific columns | not begun |
 | A4 | Result columns | not begun |
@@ -75,3 +75,60 @@ Built; what stays open stands at the end of this section.
 - **Departure 1 is not yet recorded in `docs/core.md`;** stage A2, which builds the check in the core, records it.
 - **`docs/core.md`, "Measuring rules", and the measuring tool stand unchanged,** though departure 3 suspends them on this branch.
 - **The comparison tool is tried on what this stage has:** the ten products with equal results, and scratch trees for `values equal` and `DIFFERENT`. It has not yet met a commit that adds result columns (A4) or points (A5), nor one that changes `uv.lock`.
+
+### A1
+
+Begun. Built is the first product of the renaming table, the Kapitallebensversicherung, with the columns of other products that its three core columns carry along. What is missing stands under "Open" at the end of this section.
+
+**What is built**
+
+| Column, was | Column, now | Products | Values | Read cell | Cell the formulas keep |
+|---|---|---|---|---|---|
+| `duration_init`, completed policy years | `duration_m_init`, completed policy months | KLV, Basis, Riester, RV, Index, RLV | 12 × old | core `duration_m_init()` | core `duration_init() = duration_m_init() // 12` |
+| `policy_term`, years | `policy_term_m`, months | KLV, RLV | 12 × old | core `policy_term_m()` | core `policy_term() = policy_term_m() // 12` |
+| `prem_term`, years | `prem_term_m`, months | KLV, RLV | 12 × old | core `prem_term_m()` | core `prem_term() = prem_term_m() // 12`, with its check `1 <= prem_term <= policy_term` |
+| `bfz_year`, policy year at whose end the election falls, 0 = never | `pup_m`, first paid-up policy month from 1, 0 = never | KLV | 12 × old + 1, 0 stays 0 | core `pup_m()` | KLV `bfz_year() = (pup_m() - 1) // 12`, 0 for 0 |
+| `smoker`, value `S` | `smoker`, value `R` | KLV (point 14) | `S` → `R` | core `smoker()`, unchanged | core `smoker_codes()` gives `N`, `R` |
+
+The model point table of KLV carries no old name of the renaming table any more.
+
+**The pattern of a renaming with a change of unit**
+
+1. *Table.* The header and every value of the column, in every product that carries it; the other columns keep their text byte for byte.
+2. *Read cell.* A cell named like the new column reads `model_point()["<new column>"]` and nothing else. It stands in the core where a core cell read the old column or where the column is a common one that several products will carry (`pup_m`).
+3. *Derived cell.* The cell of the old name stays, where it stood, and converts back: the read cell divided by 12 as an integer. Every formula, every other cell and every `run.py` that called the old cell is untouched. A check the old read cell held stays in the derived cell (`prem_term`).
+4. *`CORE_CELLS`.* A new core cell gets an entry with `"derived"` for the products that carry the column; a product not named inherits it unused. The entry of the old cell stays as it is.
+5. *Tests.* A test that reads or writes the column by name takes the new name and the new unit (`points["duration_m_init"] > 0`, `edit_point(..., duration_m_init="300")`); a test that calls the old cell is untouched.
+6. *Counts that follow the code.* A new cell is one executed formula more in every product that evaluates it and, where it computes, mutants more: the pairs of executed and core formulas pinned per product in `tests/test_core_quota.py`, `M_CORE` and `M_PRODUCT` in `tools/measure_marginal.py` with the figures `tests/test_measure_marginal.py` derives from them, and the default M the `README.md` names for the measuring tool. They are recounted with the roadmap's counting command and the quota tool in the commit that adds the cell, and `docs/core.md`, "The core quota", records the step.
+7. *Documents.* The row of the column in "Model point attributes" of `technical-notes.md` takes the new name, the unit and the rule of rounding; the table of the points and the configuration of the worked example give the new name and value; `model.md` where it speaks of the column; the rows of `UPSTREAM.md` for every changed file, as end state against upstream; `docs/core.md` for the core cells. Where a document speaks of the quantity the formulas count in ("`t_start() = 12 × duration_init`", "`duration_init = 0`" in a formula, "`k < prem_term`"), the old name stays: it is the name of the derived cell, which exists and means what it meant.
+
+**Rounding per column** (a value the conversion does not produce is accepted and computed as follows)
+
+| Column | Rule | Effect |
+|---|---|---|
+| `duration_m_init` | `// 12` | the months of the policy year begun at the valuation date are dropped; the frame opens at the last anniversary |
+| `policy_term_m` | `// 12` | the months beyond the last whole year of the term are dropped |
+| `prem_term_m` | `// 12` | the months beyond the last whole year are dropped; a value below 12 gives 0 years and fails the check `1 <= prem_term`, as 0 years did |
+| `pup_m` (KLV) | `(pup_m - 1) // 12`, 0 for 0 | a month inside a policy year is computed as the election at the end of the year before; the months 1 to 12 give 0, never: KLV's formulas know no election before the end of policy year 1 |
+
+**Decisions of the build** (taken without asking)
+
+1. *One commit per column, and the two duration columns are two commits.* `duration_init` (years, six products) and `duration_mth_init` (months, four products) both become `duration_m_init`, but they are two columns with two core cells today. The commit of this stage converts the six tables in years. The four tables in months stay for a commit of their own: it renames their header, has their product cells (`t_start` of FRV, Pflege and Sofort, `clock_offset_mth` and the others of BU) call `duration_m_init()` in place of `duration_mth_init()`, removes the core cell `duration_mth_init` with its entry in `CORE_CELLS` and adds the four products to the entry of `duration_m_init`. Until then the core carries both read cells, and `tests/test_core.py` reads the elapsed duration from whichever of the two columns a table has.
+2. *The same for the premium term.* `prem_term` (KLV, RLV) is converted; `prem_term_y` (FRV, Index, RV) and its core cell stay for their commit, in which `prem_term_y()` becomes `prem_term_m() // 12` beside `prem_term()`, the two derived cells differing in the check only `prem_term()` holds.
+3. *`pup_m` is read in the core.* The renaming table names KLV's `bfz_year` as the read cell. The column is a common one that RV, Riester and FRV get in this stage too, each with its own convention to convert back to; so the plain read stands once, in the core (departure 1), and each product keeps the cell of its old name as the conversion. `CORE_CELLS` lists `pup_m` for KLV; the three others are added with their commits.
+4. *RLV's override of `smoker_codes` is removed.* With `R` as the core's code of a smoker the override returned what the core returns, and its reason no longer held. RLV derives the cell.
+5. *The old names in the prose.* See point 7 of the pattern. The review of stage A6 has to decide whether a document may go on naming the derived cells `duration_init`, `policy_term`, `prem_term` and `bfz_year`, which are no column names any more.
+6. *RV's `run.py`* printed the elapsed years from the model point's column; it prints them from `duration_init()`.
+
+**Where the schema and the code lie apart**
+
+- The renaming table could be built as written for all five changes of KLV, the conversions and the rules to convert back included.
+- `smoker`: the schema counts it among the columns a core cell reads and names "the place that maps the code to the table". KLV has no such place: its `smoker` is read by `run.py` only and feeds no formula. The place is RLV's `mort_table_smoker`, which maps `R` already.
+- The "places concerned" of the renaming table are a word search and list every cell whose text holds the old name, docstrings included. With the derived cell kept, none of the listed formulas had to change; what had to change beyond the list were the pinned counts (point 6 of the pattern), which the list does not know, `tests/test_runner.py` (`duration_init`), `tests/test_core.py` (the test of the valuation date) and RV's `run.py`.
+
+**Open in A1**
+
+- **Every product but KLV.** Basis 6 of 7 renamings (all but `duration_init`), Riester 5 of 6, RV 7 of 8 and its values of `death_benefit_form`, FRV 9, Index 3 of 4, Sofort 11 and the unit of `annuity_pp_init`, RLV 1 of 4 (`surplus_form`), BU 9, Pflege 6; with the fifth determination, `aufschub_y` of RV and `defer_years` of Sofort become `deferment_period_m`.
+- **The core columns still to convert:** `duration_mth_init` (FRV, Sofort, BU, Pflege; decision 1), `prem_term_y` (FRV, Index, RV; decision 2), `karenz_months` (BU, Pflege).
+- **BU and the frame start.** BU's docstrings, `docs/core.md` ("The outputs and checks") and a comment in `tests/test_check_tol_probe.py` give as the reason for BU's own frames that its model point carries no column of the elapsed years, so that the core's `t_start()` is not defined there. Once BU's column is `duration_m_init`, the core's `duration_init()` and `t_start()` evaluate on BU. The commit that renames the column has to restate the reason (BU counts `t` from the valuation month, the core's `t_start()` is the month from issue) and must not let BU's frames derive.
+- **Riester's `bfs_year`** converts with the elapsed duration, `12 × (duration_init + bfs_year) + 1`; its table now holds `duration_m_init`, so the conversion of the values reads `duration_m_init // 12`.

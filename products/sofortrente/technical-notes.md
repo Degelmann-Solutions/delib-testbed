@@ -100,7 +100,7 @@ repeated in prose.
 | `birth_year` | int | Annuitant's *Geburtsjahr* — the generational table key | all |
 | `sex` | enum {M, F} | **Decrement only**; the tariff is unisex [REG-R34] | 11, 12 (F) |
 | `deferment_period_m` | int | *Aufschubzeit* in **months**, 0 for a pure *Sofortrente*. The model counts it in whole years, `defer_mths = 12 × (deferment_period_m // 12)`; a period that is no whole number of years is rounded down | 6 (60, 5 years) |
-| `guar_years` | int | *Rentengarantiezeit*, 0 = none | 1, 5, 7–10, 12–14 |
+| `guarantee_period_m` | int | *Rentengarantiezeit* in **months**, 0 = none. The model counts it in whole years, `guar_years = guarantee_period_m // 12`; a period that is no whole number of years is rounded down | 1, 5, 7–10, 12–14 (120 to 360) |
 | `refund_form` | enum {none, full} | *Kapital-/Beitragsrückgewähr* | 3, 6 |
 | `surv_pct` | float 0–1 | *Hinterbliebenenrente* as a fraction of the annuitant's annuity; 0 = rider off | 4, 5 |
 | `surv_age` | int | Second life's age last birthday at *Vertragsbeginn* | 4, 5 |
@@ -826,7 +826,7 @@ Behaviour enters the **basis**, not the projection, as selection effects **[std]
 **Configuration.** Model point 1, the anchor cell, is the representative design of `product-spec.md`
 with every attribute stated: `policy_id = SOF-000001`; `prem_form = single`; `prem_gross_level_pp = 100,000.00 €`;
 `issue_age = 65`; `issue_year = 2027`; `birth_year = 1962`; `sex = M`; `deferment_period_m = 0`, so
-`defer_mths() = 0` and `first_pay_mth() = 0`; `guar_years = 10`, so `guar_end_mth() = 120` and the
+`defer_mths() = 0` and `first_pay_mth() = 0`; `guarantee_period_m = 120`, ten years, so `guar_end_mth() = 120` and the
 first 120 monthly instalments are certain; `refund_form = none`; `surv_pct = 0.00`, with `surv_age`,
 `surv_birth_year` and `surv_sex` unused and carried as zeros; `ann_freq = 12` and
 `payment_timing = advance`, so an instalment falls at the start of every month from `t = 0`;

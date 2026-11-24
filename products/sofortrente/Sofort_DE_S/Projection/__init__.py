@@ -346,8 +346,12 @@ def guar_years():
     10 years above it, and most policyholders choose 10 to 20.  It is carried in the tariff
     name at one carrier and has a settable contractual minimum at another, so a
     *Sofortrente* with **no** guarantee period is a configuration rather than the default.
+
+    The model point carries the period in months, the core's :func:`guarantee_period_m`;
+    this is its whole years, ``guarantee_period_m() // 12``: the months of a period that is
+    no whole number of years are dropped.
     """
-    return int(model_point()["guar_years"])
+    return guarantee_period_m() // 12
 
 
 def refund_form():

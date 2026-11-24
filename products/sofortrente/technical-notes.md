@@ -109,7 +109,7 @@ repeated in prose.
 | `annuity_freq` | enum {monthly, quarterly, half_yearly, annual}, a key of `ann_freq_table.csv` | Payment frequency of the annuity; its instalments per year, `m` = `ann_freq()`, 12, 4, 2 or 1, are the table's `instalments` | 7 (quarterly), 8 (annual), 11 (half_yearly) |
 | `annuity_timing` | enum {advance, arrears} | *vorschüssig* / *nachschüssig* **[std]** | 9 |
 | `rechnungszins` | float | The tariff *Rechnungszins* `i`, at or below the vintage cap | 10, 13 |
-| `surplus_form` | enum {none, konstant, teildynamisch, volldynamisch} | *Überschussverwendung* | 5, 8, 11, 13 (konstant); 6, 12 (voll); 14 (none) |
+| `surplus_use_payout` | enum {none, konstant, teildynamisch, volldynamisch} | *Überschussverwendung* | 5, 8, 11, 13 (konstant); 6, 12 (voll); 14 (none) |
 | `annuity_pp_init` | EUR | Guaranteed instalment carried on an in-force point; **0 = derive by equivalence** | 10 |
 | `duration_m_init` | int | Months already elapsed at the valuation date; the frame's first `t` | 10 |
 | `pols_if_init` | float | Policies the point represents | all |
@@ -381,7 +381,7 @@ Inputs are **external CSVs in the model folder's parent**, read once per model b
 | File | Index columns | Value columns | Read by |
 |---|---|---|---|
 | `model_point_table.csv` | `point_id` | the 21 attributes above | `Data.model_point_table()` |
-| `surplus_scale_table.csv` | `surplus_form` | `surplus_init_pct`, `surplus_growth` | `Data.surplus_scale_table()` |
+| `surplus_scale_table.csv` | `surplus_use_payout` | `surplus_init_pct`, `surplus_growth` | `Data.surplus_scale_table()` |
 | `hoechstrechnungszins_table.csv` | `year_from` | `year_to`, `max_rate` | `Data.hoechstrechnungszins_table()` |
 | `ann_freq_table.csv` | `annuity_freq` | `instalments` | `Data.ann_freq_table()` |
 | `param_tariff_type.csv` | `item` | `value` | `Data.param()`, the core's loader |
@@ -541,9 +541,9 @@ level for the whole of the annuity's life [S6] [REG-R27].
 
 `ä` is a **pricing quantity and must stay acyclic**: it depends on the tariff basis, the elected
 options and the tariff interest rate, and on nothing that depends on the path. In particular it does
-**not** depend on `surplus_form` — the *Überschussrente* is financed out of surplus actually earned,
+**not** depend on `surplus_use_payout` — the *Überschussrente* is financed out of surplus actually earned,
 not priced into the guarantee (pitfall 1's neighbour), so `annuity_pp_derived()` is invariant to
-`surplus_form` and `check_equivalence()` closes on every derived point regardless of it.
+`surplus_use_payout` and `check_equivalence()` closes on every derived point regardless of it.
 
 `check_tariff_int_rate()` asserts `rechnungszins() ≤ hoechstrechnungszins() + roll_fwd_tol`, the cap
 being read from `hoechstrechnungszins_table.csv` at `issue_year()` [REG-R14] [REG-R15]. The cap binds
@@ -595,7 +595,7 @@ those who die is forfeited to the survivors.
          = 0                                                        otherwise
     A(t) = R + U(t)
 
-with `u₀` and `ψ` read from `surplus_scale_table.csv` at `surplus_form()`. Two properties are
+with `u₀` and `ψ` read from `surplus_scale_table.csv` at `surplus_use_payout()`. Two properties are
 asserted. **It steps at the policy anniversary, not monthly**: `U(t)` is constant across each block of
 twelve months (pitfall 14). And **it ratchets**: `A(t) ≥ A(t − 1)` at every `t`, which is what the
 *Bonusrente* crediting mechanic means arithmetically — an increment bought as paid-up annuity does not
@@ -715,7 +715,7 @@ becomes a test.
    the RfB-funded part is "jeweils nur für ein Versicherungsjahr zugesagt" [S2] — but it **is** a
    projected cash flow, on typical market designs 15 % to 25 % of the payment [unverified] [R21]. A
    model publishing only `annuity_guar_pp` models less than the payment. Assert `annuity_pp(t) >
-   annuity_guar_pp(t)` at every `t` on any point with `surplus_form != "none"`, and exact equality on
+   annuity_guar_pp(t)` at every `t` on any point with `surplus_use_payout != "none"`, and exact equality on
    model point 14, which switches surplus off.
 2. **Decrementing the guaranteed instalments during the *Rentengarantiezeit*.** Inside the guarantee
    the payment is **certain**: "Stirbt die versicherte Person während der Rentengarantiezeit, so wird
@@ -732,7 +732,7 @@ becomes a test.
    the naive `SP_net/(ä(1 + β))` less a refund cost computed at that annuity — the two answers are
    not the same number and the difference is not a rounding.
 6. **Measuring the refund against the total annuity.** It is netted against the **guaranteed**
-   instalments [std]. Assert `refund_pp(t)` is invariant to `surplus_form` — compare model point 3
+   instalments [std]. Assert `refund_pp(t)` is invariant to `surplus_use_payout` — compare model point 3
    against a copy of it with the surplus switched off.
 7. **Indexing the mortality surface by projection year instead of by birth year.** A period-table
    implementation reads age 66 in calendar year 2028 and walks diagonally across cohorts; a
@@ -831,7 +831,7 @@ first 120 monthly instalments are certain; `annuity_death_form = none`; `survivo
 `birth_year2` and `sex2` unused and carried as zeros; `annuity_freq = monthly`, `ann_freq() = 12`, and
 `annuity_timing = advance`, so an instalment falls at the start of every month from `t = 0`;
 `rechnungszins = 0.0100`, the *Höchstrechnungszins* in force for 2027 business, 1,00 % since 2025 [REG-R15];
-`surplus_form = teildynamisch`; `annuity_pp_init = 0.00`, so the guaranteed annuity is **derived by
+`surplus_use_payout = teildynamisch`; `annuity_pp_init = 0.00`, so the guaranteed annuity is **derived by
 equivalence**; `duration_m_init = 0`, so the frame opens at `t = 0`, the valuation date 1 January 2027; and
 `pols_if_init = 1.0`.
 Hence `horizon_mths(1) = 12 × (121 − 65) = 672`, `proj_len() = 672`, and the frame runs
@@ -849,7 +849,7 @@ best estimate the own sex's rate times `mort_be_factor = 1.2` and the trend term
 `mort_be_trend_factor = 0.8` **[std]**; limiting age `omega_age() = 121`, the table's end age, with
 `q = 1` at attained age 120. Monthly rates by `1 − (1 − q)^(1/12)` **[std]**. The tariff factor `ä` is computed
 on the **first-order unisex** path and the projection decrements on the **second-order male** path
-[REG-R34] [REG-R47]. *Surplus.* `surplus_form = teildynamisch` gives `surplus_init_pct = 10 %` and
+[REG-R34] [REG-R47]. *Surplus.* `surplus_use_payout = teildynamisch` gives `surplus_init_pct = 10 %` and
 `surplus_growth = 1,0 %` p.a. **[std]**, so the *Überschussrente* opens at a tenth of the *garantierte
 Rente* and steps up 1 % at each policy anniversary, ratcheting under the *Bonusrente* mechanic [R23].
 *Expenses.* Acquisition `2,0 % of prem_gross_level_pp + 200 € = 2,200.00 €` at `t = 0` **[std]**; maintenance
@@ -1085,7 +1085,7 @@ not 5 %: see the correction recorded at the end of this section.
 A *Sofortrente* has one premium form, so the pair this model must serve is *derived* against
 *given*. Model point 10 carries an annuity struck in 2012 on a 1,75 % tariff —
 `annuity_pp_init = 430.00`, `duration_m_init = 180`, `pols_if_init = 0.918857`,
-`surplus_form = konstant` — and the model uses it rather than striking one. Fifteen years have run
+`surplus_use_payout = konstant` — and the model uses it rather than striking one. Fifteen years have run
 at the valuation date 1 January 2027, so its frame opens at `t = 180` and runs to 671: **492 rows,
 and no `t = 0` in them.** The 15-year *Rentengarantiezeit* covered months 0 … 179 and has just run
 out, so what remains is the annuitant's survival alone and `claims_guarantee` is zero in every
@@ -1117,9 +1117,9 @@ basis this model does not reproduce.
 
 ### And the cell with the *Überschussrente* switched off
 
-Model point 14 is the anchor with `surplus_form = none`. It derives the **identical** guaranteed
+Model point 14 is the anchor with `surplus_use_payout = none`. It derives the **identical** guaranteed
 instalment — 318.7867332531 € — which is the arithmetic statement that `ä` does not depend on
-`surplus_form`, the *Überschussrente* being financed out of surplus actually earned rather than
+`surplus_use_payout`, the *Überschussrente* being financed out of surplus actually earned rather than
 priced into the guarantee. Everything else differs:
 
 | Over the whole 672-month frame | point 1, *teildynamisch* | point 14, surplus off | difference |

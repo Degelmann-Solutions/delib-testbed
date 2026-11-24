@@ -161,7 +161,7 @@ unlawful in Germany since 21 December 2012.
 corresponds to ``annuity_factor() = 245.11``. It is a pricing quantity and stays acyclic:
 it depends on the tariff basis, the elected options and the tariff interest rate, and on
 nothing that depends on the projected path. In particular it does **not** depend on
-``surplus_form``, because the *Überschussrente* is financed out of surplus actually
+``surplus_use_payout``, because the *Überschussrente* is financed out of surplus actually
 earned rather than priced into the guarantee.
 
 .. rubric:: The Kapitalrückgewähr is solved, not evaluated
@@ -411,7 +411,7 @@ def annuity_timing():
     return v
 
 
-def surplus_form():
+def surplus_use_payout():
     """The *Überschussverwendung*: ``none``, ``konstant``, ``teildynamisch`` or ``volldynamisch``.
 
     Elected once, at inception.  The constant form fixes the total annuity from a
@@ -422,9 +422,9 @@ def surplus_form():
     intermediate on both axes.  All four distribute the same expected surplus and differ
     only in *when*.
     """
-    v = str(model_point()["surplus_form"])
+    v = str(model_point()["surplus_use_payout"])
     if v not in ("none", "konstant", "teildynamisch", "volldynamisch"):
-        raise ValueError("invalid surplus_form")
+        raise ValueError("invalid surplus_use_payout")
     return v
 
 
@@ -742,7 +742,7 @@ def annuity_factor():
     ``a12 = annuity_factor() / ann_freq()``.  It is a pricing quantity and stays
     acyclic — it depends on the tariff basis, the elected options and the tariff interest
     rate, and on nothing that depends on the projected path.  In particular it does not
-    depend on ``surplus_form``, so :func:`annuity_pp_derived` is invariant to it.
+    depend on ``surplus_use_payout``, so :func:`annuity_pp_derived` is invariant to it.
     """
     v = 1.0 / (1.0 + rechnungszins())
     d = survivor_share()
@@ -843,21 +843,21 @@ def refund_pv():
 def surplus_init_pct():
     """u0: the *Überschussrente* at outset, as a fraction of the *garantierte Rente*.
 
-    Read from *surplus_scale_table.csv* at ``surplus_form()``.  **[std]** — no
+    Read from *surplus_scale_table.csv* at ``surplus_use_payout()``.  **[std]** — no
     *Überschussanteilsatz* was established at any carrier for any year.
     """
     return float(
-        data.surplus_scale_table_dict()["surplus_init_pct"][surplus_form()])   # noqa: F821
+        data.surplus_scale_table_dict()["surplus_init_pct"][surplus_use_payout()])   # noqa: F821
 
 
 def surplus_growth():
     """psi: the annual increase in the *Überschussrente*, at the policy anniversary.
 
-    Read from *surplus_scale_table.csv* at ``surplus_form()``.  **[std]** — the shape is
+    Read from *surplus_scale_table.csv* at ``surplus_use_payout()``.  **[std]** — the shape is
     established and no level is.
     """
     return float(
-        data.surplus_scale_table_dict()["surplus_growth"][surplus_form()])   # noqa: F821
+        data.surplus_scale_table_dict()["surplus_growth"][surplus_use_payout()])   # noqa: F821
 
 
 def annuity_guar_pp(t):
@@ -918,7 +918,7 @@ def cum_annuity_guar_pp(t):
 
     It accumulates the **guaranteed** annuity and not the total one **[std]**: a guaranteed
     benefit cannot be defined by reference to a discretionary quantity, so
-    :func:`refund_pp` is invariant to ``surplus_form``.
+    :func:`refund_pp` is invariant to ``surplus_use_payout``.
     """
     if t < t_start():
         return 0.0

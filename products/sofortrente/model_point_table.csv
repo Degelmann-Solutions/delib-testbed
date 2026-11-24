@@ -1,4 +1,4 @@
-point_id,policy_id,prem_form,prem_gross_level_pp,issue_age,issue_year,birth_year,sex,deferment_period_m,guarantee_period_m,annuity_death_form,survivor_share,issue_age2,birth_year2,sex2,annuity_freq,annuity_timing,rechnungszins,surplus_form,annuity_pp_init,duration_m_init,pols_if_init
+point_id,policy_id,prem_form,prem_gross_level_pp,issue_age,issue_year,birth_year,sex,deferment_period_m,guarantee_period_m,annuity_death_form,survivor_share,issue_age2,birth_year2,sex2,annuity_freq,annuity_timing,rechnungszins,surplus_use_payout,annuity_pp_init,duration_m_init,pols_if_init
 1,SOF-000001,single,100000.00,65,2027,1962,M,0,120,none,0.00,0,0,M,monthly,advance,0.0100,teildynamisch,0.00,0,1.0
 2,SOF-000002,single,100000.00,65,2027,1962,M,0,0,none,0.00,0,0,M,monthly,advance,0.0100,teildynamisch,0.00,0,1.0
 3,SOF-000003,single,100000.00,65,2027,1962,M,0,0,premium_refund_less_annuity,0.00,0,0,M,monthly,advance,0.0100,teildynamisch,0.00,0,1.0

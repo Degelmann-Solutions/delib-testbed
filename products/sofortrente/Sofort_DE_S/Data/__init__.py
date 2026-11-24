@@ -114,7 +114,7 @@ _spaces = []
 def surplus_scale_table():
     """The *Überschussverwendung* scale by form, from *surplus_scale_table.csv*.
 
-    Indexed by ``surplus_form``.  ``surplus_init_pct`` is the *Überschussrente* at outset
+    Indexed by ``surplus_use_payout``.  ``surplus_init_pct`` is the *Überschussrente* at outset
     as a fraction of the *garantierte Rente* and ``surplus_growth`` its annual increase,
     for the four forms ``none`` / ``konstant`` / ``teildynamisch`` / ``volldynamisch``.
 
@@ -125,7 +125,7 @@ def surplus_scale_table():
     equal present value here, and a user who needs them to be must do that calibration.
     """
     return pd.read_csv(                                              # noqa: F821
-        input_dir() / surplus_scale_file, index_col="surplus_form")  # noqa: F821
+        input_dir() / surplus_scale_file, index_col="surplus_use_payout")  # noqa: F821
 
 
 def ann_freq_table():
@@ -140,7 +140,7 @@ def ann_freq_table():
 
 
 def surplus_scale_table_dict():
-    """The *Überschussverwendung* scale as a dict by column: ``{column: {surplus_form: value}}``.
+    """The *Überschussverwendung* scale as a dict by column, keyed by ``surplus_use_payout``.
 
     Built once per model from ``surplus_scale_table()``; ``Projection.surplus_init_pct`` and
     ``surplus_growth`` read the columns of their names.

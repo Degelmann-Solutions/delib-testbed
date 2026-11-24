@@ -162,7 +162,7 @@ def rentenfaktor_table_index():
     attained age in the last projected month, which is one lower.
 
     Override reason: the table carries a guaranteed and a current factor per ``factor_id``
-    and ``annuity_age``, products/fondsgebundene_rentenversicherung/model.md:369
+    and ``annuity_age``, products/fondsgebundene_rentenversicherung/model.md:370
     """
     return ["factor_id", "annuity_age"]
 

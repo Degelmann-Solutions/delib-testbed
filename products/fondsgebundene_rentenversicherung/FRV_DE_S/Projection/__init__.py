@@ -1197,7 +1197,7 @@ def mort_be_factor():
 
     Override reason: the best estimate is a flat 0.75 of the first-order death table on
     the policy's own sex, a tariff parameter in *param_tariff_type.csv*,
-    products/fondsgebundene_rentenversicherung/model.md:473
+    products/fondsgebundene_rentenversicherung/model.md:475
     """
     return data.param("mort_be_factor")                              # noqa: F821
 
@@ -1585,7 +1585,7 @@ def expenses(t):
 
     Override reason: five expenses are added left to right, the issue and maintenance
     expense and the per-event expenses of a death, a surrender and an annuitisation,
-    products/fondsgebundene_rentenversicherung/model.md:405, a sum the core's three terms
+    products/fondsgebundene_rentenversicherung/model.md:407, a sum the core's three terms
     would reassociate
     """
     return (expense_acq_pp(t) * pols_if(t)

@@ -123,7 +123,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `prem_charged_inst_level_pp` | EUR | the **instalment the policy states**, or the *Einmalbeitrag*. Already contains whatever *Ratenzahlungszuschlag* the tariff applied | all |
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly}, a key of `prem_freq_table.csv` | payment frequency; `prem_cycle = 12 // instalments` months between premiums | 3 (quarterly), 4 (half_yearly), 5 (annual) |
 | `prem_term_m` | int | premium payment term in **months**; 0 for `single`. The model counts it in whole years, `prem_term_y = prem_term_m // 12`; a term that is no whole number of years is rounded down | 12 (24, 2 years against a 12-year deferment) |
-| `dynamik_rate` | float | *Beitragsdynamik*, annual premium increase at each anniversary; 0 = off | 10 (3 %) |
+| `dyn_rate` | float | *Beitragsdynamik*, annual premium increase at each anniversary; 0 = off | 10 (3 %) |
 | `pup_month` | int | 0-based policy month from which the contract is *beitragsfrei*; 0 = never (the sentinel, not the inception month) | 7 (120) |
 | `db_form` | enum {`fund`, `prem_return`, `pct_fund`, `sum_assured`} | *Todesfallleistung* shape | 2, 13 (`fund`); 4, 12 (`pct_fund`); 7 (`sum_assured`); rest `prem_return` |
 | `db_pct` | float | multiple of the fund used by `pct_fund` | 4, 12 (1.10) |
@@ -144,7 +144,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 Two columns are assumptions in disguise and are tagged where they are used rather than in the
 file, because `model_point_table.csv` is the library's one provenance-exempt input: `sum_assured`
 and `db_pct` are **[std]** levels chosen to exercise the two death-benefit shapes with a positive
-net amount at risk, and `dynamik_rate` is **[std]** at 3 % because no carrier's dynamic step was
+net amount at risk, and `dyn_rate` is **[std]** at 3 % because no carrier's dynamic step was
 established.
 
 **The thirteen model points.** 1 anchor (new business, monthly, *Beitragsrückgewähr*); 2 single
@@ -448,7 +448,7 @@ with a PRIIPs performance scenario**.
 
     B(t) = prem_charged_inst_level_pp · d(t)   if prem_due(t): t < 12·prem_term_y, (t − t₀) mod prem_cycle = 0; and (pup_month > 0 ⇒ t < pup_month)
          = 0                     otherwise
-    d(t) = (1 + dynamik_rate)^(y(t) − 1)                        Beitragsdynamik, 1.0 when off
+    d(t) = (1 + dyn_rate)^(y(t) − 1)                            Beitragsdynamik, 1.0 when off
 
     S    = prem_charged_inst_level_pp × instalments × prem_term_y                  regular
          = prem_charged_inst_level_pp                                              single
@@ -758,7 +758,7 @@ one becomes a test.
 9. **Letting the *Beitragssumme* follow the premiums actually paid.** `S` is the sum of premiums
    **payable**, at the **initial** level; it does not shrink on lapse or *Beitragsfreistellung*
    and does not grow with a *Beitragsdynamik* increment [R12] [REG-R16]. Assert `beitragssumme()`
-   is invariant to `pup_month`, to `lapse_rate` and to `dynamik_rate`.
+   is invariant to `pup_month`, to `lapse_rate` and to `dyn_rate`.
 10. **Conflating *Storno* with *Beitragsfreistellung*.** They are two different things: one is an
     exit paying the *Rückkaufswert*, the other a change of state paying nothing [R2] [R3]
     [REG-R28]. Assert that on model point 7 `pols_if` is continuous across `t = 120` while
@@ -847,7 +847,7 @@ unisex [REG-R34], so the *Risikobeitrag* does not read it);
 `ret_age = 67`, so `proj_len() = 12 × (67 − 37) = 360` months and the frame is
 `t = 0 … 359`;
 `prem_form = regular`; `prem_charged_inst_level_pp = 200.00 EUR`; `prem_freq = monthly`; `prem_term_m = 360`, 30 years;
-`dynamik_rate = 0.00`; `pup_month = 0`; `db_form = prem_return`, so `db_pct` and `sum_assured` are
+`dyn_rate = 0.00`; `pup_month = 0`; `db_form = prem_return`, so `db_pct` and `sum_assured` are
 unused; `cost_group = std_gross`; `scenario_id = base`; `rentenfaktor_id = std_2026`;
 `unit_price_init = 100.00 EUR`; `units_init = 0.0`; `prem_cum_pp_init = 0.00 EUR`;
 `topup_month = 0`, `topup_amount = 0.00`; `wd_month = 0`, `wd_amount = 0.00`;

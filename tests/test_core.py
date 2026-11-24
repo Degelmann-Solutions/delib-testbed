@@ -275,6 +275,7 @@ CORE_CELLS = {
                   "klassische_rentenversicherung": "derived",
                   "riester_rente": "derived"},
         "deferment_period_m": {"klassische_rentenversicherung": "derived"},
+        "dyn_rate": {"fondsgebundene_rentenversicherung": "derived"},
         "guarantee_period_m": {"basisrente": "derived",
                                "klassische_rentenversicherung": "derived",
                                "riester_rente": "derived"},

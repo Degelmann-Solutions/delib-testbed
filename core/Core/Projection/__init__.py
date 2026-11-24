@@ -234,6 +234,15 @@ def rf_guar_pp():
     return float(model_point()["rf_guar_pp"])                        # noqa: F821
 
 
+def dyn_rate():
+    """The *Dynamik*: the contractual annual escalation of the premium; 0 = off.
+
+    From the model point's ``dyn_rate`` column, a rate per year.  How the premium steps
+    with it stays the product's.
+    """
+    return float(model_point()["dyn_rate"])                          # noqa: F821
+
+
 def deferment_period_m():
     """The agreed deferment period in months; 0 = no deferment or not used.
 

@@ -381,17 +381,6 @@ def prem_charged_inst_level_pp():
     return float(model_point()["prem_charged_inst_level_pp"])
 
 
-def dynamik_rate():
-    """*Beitragsdynamik*: the contractual annual premium increase; 0 when off.
-
-    **[std]** at 3 % on the one model point that carries it — no carrier's dynamic step
-    was established.  It raises the premium and therefore the *Anlagebeitrag*, but it does
-    **not** raise :func:`beitragssumme`, because a real tariff re-zillmers each accepted
-    increment over its own sixty months and an increment cannot be assumed at inception.
-    """
-    return float(model_point()["dynamik_rate"])
-
-
 def pup_month():
     """The 0-based policy month from which the contract is *beitragsfrei*; 0 = never.
 
@@ -681,13 +670,19 @@ def stornoabzug_rate():
 # ----------------------------------------  premium and the Beitragsverrechnung
 
 def dynamik_factor(t):
-    """The *Beitragsdynamik* multiplier in month t, ``(1 + dynamik_rate())^(y(t) - 1)``.
+    """The *Beitragsdynamik* multiplier in month t, ``(1 + dyn_rate())^(y(t) - 1)``.
 
     Steps at each policy anniversary, so it is 1.0 for the whole of policy year 1,
     ``t = 0 ... 11``.  Off
     (identically 1.0) on twelve of the thirteen model points.
+
+    The core's :func:`dyn_rate` is the contractual annual premium increase, 0 when off:
+    **[std]** at 3 % on the one model point that carries it — no carrier's dynamic step
+    was established.  It raises the premium and therefore the *Anlagebeitrag*, but it does
+    **not** raise :func:`beitragssumme`, because a real tariff re-zillmers each accepted
+    increment over its own sixty months and an increment cannot be assumed at inception.
     """
-    return (1.0 + dynamik_rate()) ** (policy_year(t) - 1)
+    return (1.0 + dyn_rate()) ** (policy_year(t) - 1)
 
 
 def prem_due(t):

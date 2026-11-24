@@ -135,7 +135,7 @@ Every column of `model_point_table.csv` is published as a cells of the same name
 | `duration_m_init` | int | Completed policy **months** at the valuation date 1 January 2027; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, with `issue_year + duration_init = 2027`: an **elapsed count**, so already 0-based, it *is* `k_start()`, and `t_start() = 12 ×` it. A value that is no multiple of 12 is accepted and computed as its completed years | 10 (180) |
 | `pols_if_init` | float | Policies represented at `t_start()` | all; 10 (0.971217) |
 | `policy_term_m` | int | *Versicherungsdauer*, in **months**. The model counts the term in whole years, `policy_term = policy_term_m // 12`, which equals `proj_len_y()`, and `proj_len() = 12 ×` it; a value that is no multiple of 12 is accepted and computed as its whole years | all |
-| `prem_term` | int | *Beitragszahlungsdauer* ≤ `policy_term`; **1 = *Einmalbeitrag*** | 2 (1), 3 (15) |
+| `prem_term_m` | int | *Beitragszahlungsdauer*, in **months**, ≤ `policy_term_m`; **12 = *Einmalbeitrag***. The model counts the term in whole years, `prem_term = prem_term_m // 12`, at least 1 and at most `policy_term`; a value that is no multiple of 12 is accepted and computed as its whole years | 2 (12), 3 (180) |
 | `sum_assured` | EUR | Guaranteed *Erlebensfallleistung* (*Versicherungssumme*) | all |
 | `death_ratio` | float | *Todesfallleistung* ÷ *Erlebensfallleistung*; 1.00 = the endowment proper | 14 (0.60) |
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | Payment frequency | 4–7 |
@@ -162,9 +162,9 @@ something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [R
 
 | # | What it adds | Key columns |
 |---|---|---|
-| 1 | **Anchor.** New-business *gemischte Versicherung*, level annual premium over the full term | M 37, term 25, `prem_term` 25, SI 50,000, ratio 1.00, annual, 1.00%, zillmered, `ansammlung`, `base` |
-| 2 | *Einmalbeitrag* — the other premium form; the 25 ‰ *Zillmersatz* then buys almost nothing | as 1 with `prem_term` = **1** |
-| 3 | *Abgekürzte Beitragszahlungsdauer*: premiums stop at 15, cover runs to 25; on the `low` scenario | as 1 with `prem_term` = **15**, `scenario_id` = `low` |
+| 1 | **Anchor.** New-business *gemischte Versicherung*, level annual premium over the full term | M 37, term 25, `prem_term_m` 300, SI 50,000, ratio 1.00, annual, 1.00%, zillmered, `ansammlung`, `base` |
+| 2 | *Einmalbeitrag* — the other premium form; the 25 ‰ *Zillmersatz* then buys almost nothing | as 1 with `prem_term_m` = **12** |
+| 3 | *Abgekürzte Beitragszahlungsdauer*: premiums stop at 15, cover runs to 25; on the `low` scenario | as 1 with `prem_term_m` = **180**, `scenario_id` = `low` |
 | 4 | Monthly, ***unecht*** — the 5 % *Ratenzahlungszuschlag* applies | `prem_freq` monthly, `unterjaehrig_form` **unecht** |
 | 5 | Monthly, ***echt*** — a genuine monthly *Versicherungsperiode*, so **no** loading [R28] | `prem_freq` monthly, `unterjaehrig_form` **echt** |
 | 6 | Half-yearly (2 % loading) | `prem_freq` half_yearly, unecht |
@@ -933,7 +933,7 @@ All formulas are **[std]**; no German calibration evidence exists for any of the
 **months** and the annual table below — the monthly frame summed into policy years — is the
 **entire** projection, with the
 *Ablauf* at attained age **62** — the age the half-income tax rule requires for a contract concluded
-after 31 December 2011 [R10] [REG-R45]; `prem_term` **25**, the full term, so the contract is
+after 31 December 2011 [R10] [REG-R45]; `prem_term_m` **300**, the full term, so the contract is
 premium-paying to the *Ablauf*; `sum_assured` **50,000.00 EUR**; `death_ratio` **1.00**, so the
 guaranteed death sum equals the guaranteed survival sum and the contract is the *gemischte Versicherung
 auf den Todes- und Erlebensfall* proper; `prem_freq` **annual** and `unterjaehrig_form` **unecht**, so
@@ -1167,7 +1167,7 @@ policy year 12, 1 353,591433 − 78,012539 − 0 − 876,440599 − 41,738473 �
 
 ### The variant: the *Einmalbeitrag*
 
-Model point 2 is the anchor cell with `prem_term` changed from 25 to 1 and nothing else, so it
+Model point 2 is the anchor cell with `prem_term_m` changed from 300 to 12 and nothing else, so it
 isolates the second premium form. The single premium is **43 273,05 €**; the *Beitragssumme* is
 that same amount, so the 25 ‰ *Zillmersatz* buys only 1 081,83 € of zillmered cost against
 1 252,53 € on the level-premium form, and `tariff_annuity` collapses to exactly 1.

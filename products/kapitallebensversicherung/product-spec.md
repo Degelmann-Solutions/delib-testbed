@@ -154,7 +154,7 @@ source carries a **[std]** tag with the observed range beside it.
 | Design type | *Gemischte Versicherung auf den Todes- und Erlebensfall*; Sparte 19 (Leben); *überschussberechtigt*; *Neubestand* | [S3] [S7] [S11]; [REG-R5]; [R1]; [REG-R11] |
 | Legal wrapper | Individual contract on a single life against an individual *Versicherungsschein*; document pair *Bedingungen* + *Verbraucherinformationen*, with an IPID and a PRIIP-*Basisinformationsblatt* alongside | [S3] [S4] [S5] [S7] [S8]; [S18]; [S6] [S10] [R19] |
 | Benefit form (model-point parameter) | `death_ratio` = *Todesfallleistung* ÷ *Erlebensfallleistung*; 1.00 for the endowment proper, lower for a savings-dominant design | 1.00 [S3] [S7] [S11]; ratio as a parameter **[std]** (1) |
-| Premium form (model-point parameter) | (i) `prem_term = policy_term` — level *Beitrag* over the whole term; (ii) `prem_term < policy_term` — *abgekürzte Beitragszahlungsdauer*; (iii) `prem_term = 1` — *Einmalbeitrag* | form (i)–(ii) [S3] [R28-family]; the single-premium point **[std]** (2) |
+| Premium form (model-point parameter) | (i) `prem_term_m = policy_term_m` — level *Beitrag* over the whole term; (ii) `prem_term_m < policy_term_m` — *abgekürzte Beitragszahlungsdauer*; (iii) `prem_term_m = 12` — *Einmalbeitrag* | form (i)–(ii) [S3] [R28-family]; the single-premium point **[std]** (2) |
 | Lives basis, entry age | Single life — no joint-life basis appears in any located German endowment wording; entry age 25 to 60, an envelope chosen so a 25-year contract issued at the top still matures before age 90 and one at the bottom after the age-62 tax threshold | [S3] [S4] [S5] [S7] [S8]; entry age **not established** for any carrier, envelope **[std]** |
 | *Versicherungsdauer* | 12 to 40 years; the composite runs 25 years | tax minimum 12 [R10] [REG-R45]; 20–40 as sold and a 25–35 maximum, both from one fused consumer summary [S11] [S12] [S13] [S15] group; term choice **[std]** (3) |
 | *Versicherungssumme* | 50,000 EUR | **not established**; observed minima 2,500 / 5,000 EUR from the same fused summary and probably belonging to a different product; level **[std]** (4) |
@@ -634,8 +634,8 @@ extends the period was not established; no carrier's suicide clause was obtained
 
 **In scope (modeled or parameterized).** The three *Überschussverwendung* systems the corpus
 establishes [R28], as a model-point enum with the base run on *verzinsliche Ansammlung* and one point
-on each of the others; the ***abgekürzte Beitragszahlungsdauer***, as a `prem_term` shorter than
-`policy_term` [S3] [R28-family]; the ***Einmalbeitrag***, as `prem_term = 1` [REG-R53]; the
+on each of the others; the ***abgekürzte Beitragszahlungsdauer***, as a `prem_term_m` shorter than
+`policy_term_m` [S3] [R28-family]; the ***Einmalbeitrag***, as `prem_term_m = 12` [REG-R53]; the
 ***Beitragsfreistellung*** election of § 165 VVG, as a scheduled policy year with both branches of the
 *Mindestversicherungsleistung* test exercised [R3]; the ***Stornoabzug***, as a pre-declared duration
 schedule [S3] [R22] [R24] [R30]; the ***Risikozuschlag***, as a multiplier on the risk premium [R5];

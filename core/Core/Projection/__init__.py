@@ -168,12 +168,19 @@ def policy_term():
     return policy_term_m() // 12                                     # noqa: F821
 
 
-def prem_term():
-    """The premium payment term in whole years, from the model point.
+def prem_term_m():
+    """The premium payment term in months, from the model point's ``prem_term_m`` column."""
+    return int(model_point()["prem_term_m"])                         # noqa: F821
 
-    Checked against ``1 <= prem_term <= policy_term()``; raises ``ValueError`` outside it.
+
+def prem_term():
+    """The premium payment term in whole years, ``prem_term_m() // 12``.
+
+    The formulas count the term in years; the months of a term that is no whole number of
+    years are dropped by the integer division.  Checked against
+    ``1 <= prem_term <= policy_term()``; raises ``ValueError`` outside it.
     """
-    k = int(model_point()["prem_term"])                              # noqa: F821
+    k = prem_term_m() // 12                                          # noqa: F821
     if k < 1 or k > policy_term():                                   # noqa: F821
         raise ValueError("prem_term outside 1 .. policy_term")
     return k

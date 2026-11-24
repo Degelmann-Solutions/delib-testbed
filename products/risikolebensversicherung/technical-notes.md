@@ -162,7 +162,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `smoker` | enum {N, R} | *Nichtraucher* / *Raucher* of the first life; selects its death table; the largest rating split after age | 1 vs 3 |
 | `sum_assured` | float EUR | Initial *Versicherungssumme*, `S0` | all |
 | `policy_term_m` | int | *Versicherungsdauer* in **months**. The model counts the term in whole years, `policy_term = policy_term_m // 12`, which equals `proj_len_y()`, and `proj_len() = 12 × it`; a value that is no multiple of 12 is accepted and computed as its whole years | all |
-| `prem_term` | int | *Beitragszahlungsdauer* in whole years, `≤ policy_term` | 6 (12 < 20) |
+| `prem_term_m` | int | *Beitragszahlungsdauer* in **months**, `≤ policy_term_m`. The model counts the term in whole years, `prem_term = prem_term_m // 12`, at least 1 and at most `policy_term`; a value that is no multiple of 12 is accepted and computed as its whole years | 6 (144 < 240) |
 | `prem_form` | enum {regular, single} | Level *Bruttobeitrag* over `prem_term`, or a single *Einmalbeitrag* at issue | 7 |
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | *Zahlweise*; drives the *Ratenzahlungszuschlag* | 4, 5, 6, 10 |
 | `benefit_schedule_id` | str | Key into `benefit_schedule.csv`: `konstant`, `linear_fallend`, `annuitaet_fallend_3pct` | 4, 5 |
@@ -920,7 +920,7 @@ evidence for any of them** (research gap 13).
 
 **Configuration.** Model point 1, the anchor cell, in full: `point_id = 1`,
 `policy_id = RLV-000001`, `issue_age = 35`, `sex = M`, `smoker = N`,
-`sum_assured = 300 000 €`, `policy_term_m = 300`, `prem_term = 25`,
+`sum_assured = 300 000 €`, `policy_term_m = 300`, `prem_term_m = 300`,
 `prem_form = regular`, `prem_freq = annual` (`prem_freq_load = 1.000`,
 `instalments = 1`), `benefit_schedule_id = konstant` (`benefit_factor = 1.0` at every `t`),
 `nvg_schedule_id = keine` (`sum_uplift = 1.0` at every `t`),

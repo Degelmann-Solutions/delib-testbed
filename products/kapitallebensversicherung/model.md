@@ -169,7 +169,7 @@ floor's 22 413,46 € against a Zillmer reserve of 21 722,40 €: 691,06 € the
 a model that published the Zillmer reserve alone as the surrender value.
 
 Model point 13 (`zillmer_on = 0`) makes all three coincide at every duration and the floor
-slack, which is the invariance test; model point 2 (`prem_term = 1`) reverses the ordering
+slack, which is the invariance test; model point 2 (`prem_term_m = 12`, `prem_term = 1`) reverses the ordering
 from the first anniversary, a single premium leaving almost nothing to amortise. Both are
 the right answer rather than degenerate cases. Note that the acquisition cost is charged
 in the **premium** either way: `zillmer_on` enters `zillmer_amount`, a *reserving* quantity,

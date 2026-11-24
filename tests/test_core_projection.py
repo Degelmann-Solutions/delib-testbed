@@ -166,7 +166,7 @@ def test_core_prem_term_rejects_a_term_beyond_the_policy_term(tmp_path, product_
     assert model.Projection[point_id].prem_term() <= model.Projection[point_id].policy_term()
 
     folder = product_copy(tmp_path, "risikolebensversicherung")
-    points.loc[point_id, "prem_term"] = points.loc[point_id, "policy_term_m"] // 12 + 1
+    points.loc[point_id, "prem_term_m"] = points.loc[point_id, "policy_term_m"] + 12
     points.to_csv(folder / "model_point_table.csv")
     copy = mx.read_model(folder / MODELS["risikolebensversicherung"], name="PremTermProbe")
     try:

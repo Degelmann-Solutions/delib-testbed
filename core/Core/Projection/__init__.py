@@ -197,6 +197,16 @@ def pup_m():
     return int(model_point()["pup_m"])                               # noqa: F821
 
 
+def guarantee_period_m():
+    """The *Rentengarantiezeit* in months; 0 = none.
+
+    From the model point's ``guarantee_period_m`` column: the agreed period from
+    *Rentenbeginn* over which the annuity is paid whether or not the annuitant lives.  A
+    product maps it to the unit its own formulas count in.
+    """
+    return int(model_point()["guarantee_period_m"])                  # noqa: F821
+
+
 def prem_term_y():
     """The premium payment term in whole years, from the model point's ``prem_term_y``."""
     return int(model_point()["prem_term_y"])                         # noqa: F821

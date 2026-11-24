@@ -47,9 +47,9 @@ if proj.k_conv() >= 0:
 else:
     print("opens in payment: Rente {:,.2f} EUR a month ({:,.2f} EUR p.a.) per "
           "annuitant".format(proj.ann_mth_pp(0), proj.ann_pp(0)))
-if int(mp["guarantee_period_y"]) > 0:
+if proj.guarantee_period_y() > 0:
     print("Rentengarantiezeit {} y = {} monthly instalments, t = {} .. {}".format(
-        mp["guarantee_period_y"], 12 * int(mp["guarantee_period_y"]),
+        proj.guarantee_period_y(), 12 * proj.guarantee_period_y(),
         max(0, proj.t_conv()), proj.gtd_end_t()))
 print()
 

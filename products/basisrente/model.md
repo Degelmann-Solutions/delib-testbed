@@ -463,7 +463,7 @@ worked example while the machinery stays visible and testable.
 | Module | Switch | Off | What it does |
 |---|---|---|---|
 | Survivor's annuity | `surv_annuity_rate` (model point) | `0.00` | Turns on `claims_death` at `elig_surv_prob × mort_rate_mth(t) × av_at(proj_year(t), "AFT_INT")` and reduces the *Rentenfaktor* through `rf_option_factor()`. Model points 3 and 12 set it to 0.60 |
-| *Rentengarantiezeit* | `guarantee_period_y` (model point) | `0` | Turns on the `pols_gtd` ledger and `claims_survivor`, and reduces the *Rentenfaktor*. Model points 4 and 12 set it to 10 and 20 years |
+| *Rentengarantiezeit* | `guarantee_period_m` (model point, in months) | `0` | Turns on the `pols_gtd` ledger and `claims_survivor`, and reduces the *Rentenfaktor*. Model points 4 and 12 set it to 120 and 240, 10 and 20 years; the model counts in whole years, `guarantee_period_y() = guarantee_period_m // 12` |
 | BUZ | `buz_prem_share` (model point) | `0.00` | Read by `prem_total_pp` alone, which enters no cash flow. Model point 11 sits at 0.49, the statutory boundary [R1] |
 
 `elig_surv_prob = 0.55` is a row of `param_tariff_type.csv` and is **inert on the anchor**, carried so

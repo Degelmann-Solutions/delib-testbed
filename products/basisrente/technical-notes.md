@@ -183,7 +183,7 @@ basis and provenance.
 | `annuity_pp_init` | EUR p.a. | Annual annuity already in payment, for a point that opens in the *Rentenphase* | 8 |
 | `rechnungszins` | rate p.a. | The contract's *Rechnungszins*, the cohort's guarantee vintage [REG-R15] | 6, 14 (2,25 %), 7 (1,75 %), 8 (2,75 %), rest 1,00 % |
 | `rf_guar_pp` | EUR per month per 10 000 € | *Garantierter Rentenfaktor*, fixed at inception [R17] [S1] | 6, 14, 13 (all set above the current-factor scenario at their conversion age, so the guarantee binds) |
-| `guarantee_period_y` | int | *Rentengarantiezeit* in years from *Rentenbeginn*; 0 = none | 4 (10), 12 (20) |
+| `guarantee_period_m` | int | *Rentengarantiezeit* in **months** from *Rentenbeginn*; 0 = none. The model counts it in whole years, `guarantee_period_y = guarantee_period_m // 12`, which also keys `option_table.csv`; a period that is no whole number of years is rounded down | 4 (120), 12 (240) |
 | `surv_annuity_rate` | rate | Survivor's annuity as a fraction of the main annuity; 0 = **rider off**, which is the base design | 3 (0.60), 12 (0.60) |
 | `buz_prem_share` | rate | Share of the **total** contribution attributable to a BUZ. Must satisfy `buz_prem_share < 0.50` [R1] | 11 (0.49, the boundary) |
 | `cost_group` | str | Key into `charge_table.csv` | all |
@@ -247,7 +247,7 @@ point 7 (0,997071) and 0,992606 on point 8 (0,987282); the per-policy balances, 
 | 1 | **Anchor** — the worked example. A self-employed buyer at the product's typical entry age | 45 → 67, 2027, 6 000 € annual + 4 000 € *Zuzahlung*, 2 % *Dynamik*, no riders |
 | 2 | Monthly premium, long deferment | 35 → 67, 3 000 € p.a. monthly, 3 % *Dynamik*, no *Zuzahlung* |
 | 3 | Quarterly premium with the **survivor's annuity** switched on | 48 → 67, quarterly, `surv_annuity_rate = 0.60` |
-| 4 | Half-yearly premium with a **10-year *Rentengarantiezeit*** | 52 → 67, half-yearly, `guarantee_period_y = 10` |
+| 4 | Half-yearly premium with a **10-year *Rentengarantiezeit*** | 52 → 67, half-yearly, `guarantee_period_m = 120` |
 | 5 | ***Einmalbeitrag*** — the late-career deferral of a high-income year | 58 → 67, `prem_form = single`, 60 000 € once |
 | 6 | **In-force, pre-2012 cohort, at the 60 age floor** — the premium-paying cohort | concluded 2009, `duration_m_init = 216`, `ret_age = 60`, `rechnungszins = 2,25 %`, `pols_if_init = 0,974919` |
 | 7 | **In-force and already *beitragsfrei*** | concluded 2014, `duration_m_init = 156`, `paidup_at_init = 1`, `rechnungszins = 1,75 %`, `av_pp_init = 42 908,19 €` |
@@ -255,7 +255,7 @@ point 7 (0,997071) and 0,992606 on point 8 (0,987282); the per-policy balances, 
 | 9 | **Boundary — the whole *Höchstbetrag*** | 50 → 67, 30 826 € p.a. annual [R2] [R20] — 124 800 € × 24,7 %, rounded up under § 10 Abs. 3 Satz 1 EStG, the 2026 ceiling, kept as the contract's premium on a 2027 issue |
 | 10 | **Boundary — a *Kleinbetragsrente* this model annuitises rather than commutes** | 30 → 67, 300 € p.a. monthly (25 €/month) |
 | 11 | **Boundary — the 50 % rule** | 42 → 67, quarterly, `buz_prem_share = 0.49` |
-| 12 | Deferral to 70 with **both options on** | 55 → 70, monthly, `surv_annuity_rate = 0.60`, `guarantee_period_y = 20` |
+| 12 | Deferral to 70 with **both options on** | 55 → 70, monthly, `surv_annuity_rate = 0.60`, `guarantee_period_m = 240` |
 | 13 | **Boundary — the guaranteed *Rentenfaktor* binds** | 46 → 67, `rf_guar_pp = 34.00`, `rf_scenario_id = low` |
 | 14 | **In-force and *beitragsfrei* since the valuation date** — point 6's premium-free cohort | as point 6, `paidup_at_init = 1`, `pols_if_init = 0,019896`, `av_pp_init = 81 656,79 €` |
 
@@ -418,7 +418,7 @@ surrender, no assignment, no provider transfer, no commutation. That is the prod
 | `b(k)` | `ann_bonus_rate(k)` | the *Überschussrente* uplift applied at the end of payout year `k` |
 | `π` | `elig_surv_prob` | probability an eligible survivor exists at the moment of death |
 | `s` | `surv_annuity_rate` | the survivor's annuity as a fraction of the main annuity; `0` = rider off |
-| `G` | `guarantee_period_y` | *Rentengarantiezeit* in years from *Rentenbeginn* |
+| `G` | `guarantee_period_y()` | *Rentengarantiezeit* in years from *Rentenbeginn*, `guarantee_period_m // 12` |
 | `E(t)`, `C(t)` | `expenses(t)`, `commissions(t)` | insurer expense and commission outgo, fund level, per month |
 
 `q`, `f`, `i`, `b` are per-annum rates and `q_mth` is the only monthly one; `A`, `P`, `Z`, `F`, `a`,
@@ -961,7 +961,7 @@ any of them, and the research file records the absence as gap 3.
 `pols_if_init = 1.0`; `prem_form = regular`; `prem_gross_level_pp = 6,000.00 €` p.a.; `prem_freq = annual`,
 so `prem_freq_load = 1.000`; `dyn_rate = 0.02`; `zuzahlung_pp = 4,000.00 €` p.a.;
 `zuzahlung_end_m = 264`, policy year 22; `paidup_at_init = 0`; `av_pp_init = 0.00 €`; `annuity_pp_init = 0.00 €`;
-`rechnungszins = 0.0100`; `rf_guar_pp = 28.00 €` per month per 10 000 €; `guarantee_period_y = 0`;
+`rechnungszins = 0.0100`; `rf_guar_pp = 28.00 €` per month per 10 000 €; `guarantee_period_m = 0`;
 `surv_annuity_rate = 0.00`, so the survivor rider is **off** and `claims_death(t) = 0` at every `t`;
 `buz_prem_share = 0.00`; `cost_group = de_basis_std`; `beh_table_id = base`;
 `scenario_id = base`; `rf_scenario_id = base`. Hence `age(0) = 45`,

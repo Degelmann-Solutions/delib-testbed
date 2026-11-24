@@ -279,7 +279,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if name.startswith("mort")) == ["mort_be_factor"]
         assert "calendar_year" not in figures["executed_cells"]
-        assert (figures["executed"], figures["core"]) == (129, 63)
+        assert (figures["executed"], figures["core"]) == (131, 64)
     elif generational:
         # the tariff rate is the core's, on the unisex blend, and the end age the table's
         tariff = {"mort_rate_tariff", "mort_rate_tariff_base", "mort_load_tariff"}

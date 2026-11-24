@@ -468,6 +468,17 @@ def clock_offset_mth():
     return 12 * duration_init()
 
 
+def guarantee_period_y():
+    """The *Rentengarantiezeit* in whole years from *Rentenbeginn*; 0 = none.
+
+    ``guarantee_period_m() // 12``, the years of the core's :func:`guarantee_period_m`, the
+    model point's period in months: the ledger :func:`pols_gtd`, its end
+    :func:`gtd_end_t` and the key of *option_table.csv* count in years.  A period that is
+    no whole number of years is rounded down, a period below twelve months to none.
+    """
+    return guarantee_period_m() // 12
+
+
 def gtd_end_t():
     """The last projection **month** in which a *Rentengarantiezeit* continuation is payable.
 
@@ -481,7 +492,7 @@ def gtd_end_t():
     monthly **instalments** — where the annual grid could only offer ``m`` payments of a
     whole year's annuity each.
     """
-    return max(0, t_conv()) + 12 * int(model_point()["guarantee_period_y"]) - 1
+    return max(0, t_conv()) + 12 * guarantee_period_y() - 1
 
 
 def beitragssumme():
@@ -1022,7 +1033,7 @@ def pols_gtd(t):
     ``t`` where ``guarantee_period_y = 0``, which is the base design and the anchor's
     setting.
     """
-    if int(model_point()["guarantee_period_y"]) == 0:
+    if guarantee_period_y() == 0:
         return 0.0
     start = max(0, t_conv())
     if t < start or t > gtd_end_t() or t > proj_len():
@@ -1235,7 +1246,7 @@ def rf_option_factor():
     anchor cell, where both options are off.
     """
     factor = data.option_table_dict()["factor"]                      # noqa: F821
-    g = "%d" % int(model_point()["guarantee_period_y"])
+    g = "%d" % guarantee_period_y()
     s = "%.2f" % float(model_point()["surv_annuity_rate"])
     return (float(factor[("guarantee_period", g)])
             * float(factor[("survivor", s)]))

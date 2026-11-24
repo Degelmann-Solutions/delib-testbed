@@ -153,7 +153,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `guarantee_period_m` | int | *Rentengarantiezeit* in **months** [R24] [S9] [S13]; 0 = none. The model counts it in whole years, `rgz_years = guarantee_period_m // 12`, and pays `12 × rgz_years` guaranteed instalments; a period that is no whole number of years is rounded down | 9 (0), 11 (60), 3/14 (180), 5/10 (240), the rest 120 |
 | `kapitalwahl_rate` | float | Fraction electing the *Kapitalwahlrecht* at *Rentenbeginn* [S12] [R6] [R21] | 9 (1.00), 2/10 (0.00), 5 (0.20) |
 | `pup_m` | int | The **first paid-up policy month** of the *Beitragsfreistellung*, counted from 1; 0 = never [R2]. The model counts the election as the **contractual policy year**, 1-based, `pup_year = (pup_m − 1) // 12 + 1`, 0 for 0: the contract is paid up from policy year `k = pup_year − 1`; a month inside a policy year is rounded down to the start of that year | 7 (109, year 10), 8 (25, year 3, trips the minimum) |
-| `dynamik_rate` | rate | *Dynamik* annual premium increase [S4]; 0 = option off | 12 (5 %) |
+| `dyn_rate` | rate | *Dynamik* annual premium increase [S4]; 0 = option off | 12 (5 %) |
 | `payout_system` | enum {konstant, teildynamisch, volldynamisch} | *Überschussverwendung* in payment [R19] [R20] [R24] | 4, 11 (`teildynamisch`); 5, 10 (`volldynamisch`) |
 | `av_pp_init` | EUR | Opening *Deckungskapital* | 6, 14 |
 | `av_sur_pp_init` | EUR | Opening *Ansammlungsguthaben* | 6, 14 |
@@ -454,7 +454,7 @@ flow in `result_cf()` is EUR for the model point as a whole.
     P(k) = 0                                                 if not prem_due(12 k),
                                                              or (pup_year > 0 and k ≥ pup_year − 1)
          = prem_gross_level_pp                               if prem_form = single
-         = prem_gross_level_pp × prem_freq_load × (1 + dynamik_rate)^k   if prem_form = regular
+         = prem_gross_level_pp × prem_freq_load × (1 + dyn_rate)^k   if prem_form = regular
 
     prem_due(t) = ( t mod 12 == 0 ) and k < n and k < prem_term_y, k = duration(t); single form: k = 0 only
     premiums(t) = P(duration(t)) × l(t)    where prem_due(t), else 0
@@ -950,7 +950,7 @@ seventeenth policy year — at attained age 67;
 `rf_guar_pp = 28,00 €` per month per 10 000 €; `rf_scenario_id = base`;
 `scenario_id = base`; `guar_capital_pp = 0,00 €`, so the guaranteed-contract-value floor is
 inoperative on this cell; `death_benefit_form = prem_refund`; `db_incl_surplus = 0`;
-`guarantee_period_m = 120`, ten years; `kapitalwahl_rate = 0,30`; `pup_m = 0`; `dynamik_rate = 0,0000`;
+`guarantee_period_m = 120`, ten years; `kapitalwahl_rate = 0,30`; `pup_m = 0`; `dyn_rate = 0,0000`;
 `payout_system = konstant`; `av_pp_init = 0,00 €`; `av_sur_pp_init = 0,00 €`;
 `prem_cum_pp_init = 0,00 €`; `alpha_amort_pp_init = 0,00 €`. Hence `proj_len_y() = 121 − 50 = 71`
 and `proj_len() = 852`, so the frame is `t = 0 … 851`: the accumulation phase is `t = 0 … 203`, the

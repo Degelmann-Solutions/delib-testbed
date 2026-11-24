@@ -442,7 +442,7 @@ ever stop being the same arithmetic — the failure it exists to catch.
 
 | Module | Switch | Off value | What it does when switched on |
 |---|---|---|---|
-| *Dynamik* (*Anpassungsversicherung*) | `dynamik_rate` on the model point | `0.0000` | Grows the scheduled premium by `(1 + rate)^k` and the *Beitragssumme* with it. On at 5 % on model point 12, where it lifts the *Beitragssumme* from 33 000,00 € to 57 757,82 € [S4] |
+| *Dynamik* (*Anpassungsversicherung*) | `dyn_rate` on the model point | `0.0000` | Grows the scheduled premium by `(1 + rate)^k` and the *Beitragssumme* with it. On at 5 % on model point 12, where it lifts the *Beitragssumme* from 33 000,00 € to 57 757,82 € [S4] |
 | *Beitragsfreistellung* | `pup_m`, read as `pup_year()` | `0` | The § 165 election, in both branches — conversion on point 7, cash-out on point 8 [R2] |
 | *Kapitalwahlrecht* | `kapitalwahl_rate` | `0.30` on the anchor | The commutation take-up. `0.00` on points 2 and 10, `1.00` on point 9, which empties the cohort at `t = 12n − 1` [R6] [R21] |
 | Death benefit including surplus | `db_incl_surplus` | `0` | Adds the *Ansammlungsguthaben* to the death benefit, the "premiums plus the attributable *Überschussbeteiligung*" form. On on points 4 and 12 [R24] |

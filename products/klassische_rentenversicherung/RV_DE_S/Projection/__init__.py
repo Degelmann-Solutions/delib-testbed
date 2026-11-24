@@ -534,7 +534,7 @@ def prem_pp_sched(k):
     if prem_form() == "single":
         return float(mp["prem_gross_level_pp"])
     return (float(mp["prem_gross_level_pp"]) * prem_freq_load()
-            * (1.0 + float(mp["dynamik_rate"])) ** k)
+            * (1.0 + float(mp["dyn_rate"])) ** k)
 
 
 def prem_pp(k):

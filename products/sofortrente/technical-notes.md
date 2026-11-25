@@ -256,7 +256,7 @@ repeated in prose.
 | `rf_int` | number ≥ 0 | The interest rate of the annuity factor; 0 for the technical interest rate. Neutral value `0.0` on every point | none |
 | `rf_clause` | enum {fixed, trustee} | Whether the annuity factor is fixed or may be changed with a trustee. Neutral value `fixed` on every point | none |
 | `rf_reduced` | int, 0 to 1 | 1 where the annuity factor has been reduced, 0 otherwise. Neutral value `0` on every point | none |
-| `annuity_guar_pp` | number ≥ 0 | The guaranteed annual annuity at the agreed start; 0 for the annuity from the factor. Neutral value `0.0` on every point | none |
+| `annuity_guar_pp` | number ≥ 0 | The guaranteed annual annuity at the agreed start; 0 for the annuity from the factor. Neutral value `0.0` on every point; read by no formula: the annuity a point states is `annuity_pp_init`, and the cell of the guaranteed instalment is `annuity_guar_inst_pp(t)` | none |
 | `guarantee_period_m_next` | int ≥ 0 | The guarantee period after an agreed change; 0 for unchanged. Neutral value `0` on every point | none |
 | `annuity_term_m` | int ≥ 0 | The term of a temporary annuity in months; 0 for lifelong. Neutral value `0` on every point | none |
 | `annuity_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The payment frequency of the annuity from the change month on. Neutral value `-` on every point | none |
@@ -384,9 +384,9 @@ basis would give 0,946156 over the same months, and the point is not re-struck o
 | `certain_floor(t)` | 1 while the *Rentengarantiezeit* runs, else 0 | monthly |
 | `is_payment_mth(t)` | Whether an instalment falls due at the start of month `t` | monthly |
 | `annuity_pp_derived()` | The guaranteed instalment struck by equivalence from `SP` | once |
-| `annuity_guar_pp(t)` | The *garantierte Rente* in force in month `t`; level for life | monthly |
+| `annuity_guar_inst_pp(t)` | The *garantierte Rente* in force in month `t`, an instalment; level for life; the column `annuity_guar_pp` of `result_pols()` | monthly |
 | `annuity_surp_pp(t)` | The *Überschussrente* instalment in month `t`; steps at the anniversary | monthly |
-| `annuity_pp(t)` | `annuity_guar_pp(t) + annuity_surp_pp(t)`, the total instalment | monthly |
+| `annuity_pp(t)` | `annuity_guar_inst_pp(t) + annuity_surp_pp(t)`, the total instalment | monthly |
 | `cum_annuity_guar_pp(t)` | Cumulative **guaranteed** instalments paid to and including month `t` | recursion |
 | `refund_pp(t)` | `max(SP − cum_annuity_guar_pp(t), 0)` where the refund is elected, else 0 | monthly |
 | `payment_factor(t)` | `max(certain_floor, l_a) + δ (1 − l_a) l_s (1 − certain_floor)` at the payment instant | monthly |
@@ -611,7 +611,7 @@ tagged in the tables above.
 | `SP`, `SP_net` | `prem_gross_level_pp`, `net_single_prem` | *Einmalbeitrag*; `SP(1 − α)` |
 | `α`, `β` | `load_acq_sp_once`, `load_admin_annval_once` | acquisition and annuity-administration loadings |
 | `i`, `v` | `rechnungszins` | tariff *Rechnungszins*; `v = 1/(1 + i)` |
-| `R` | `annuity_pp_derived`, `annuity_guar_pp(t)` | the *garantierte Rente* per instalment |
+| `R` | `annuity_pp_derived`, `annuity_guar_inst_pp(t)` | the *garantierte Rente* per instalment |
 | `U(t)`, `A(t)` | `annuity_surp_pp`, `annuity_pp` | *Überschussrente* instalment; total instalment `R + U(t)` |
 | `u₀`, `ψ` | `surplus_init_pct`, `surplus_growth` | opening surplus fraction; its annual growth |
 | `x_a(t)`, `x_s(t)` | `age(t, 1)`, `age(t, 2)` | attained ages of annuitant and second life |
@@ -736,7 +736,7 @@ where `F̃(k)` is `payment_factor(k)` computed on the **first-order** survival p
     net_single_prem() = SP × (1 − α)
     annuity_pp_derived() = SP_net / ( ä × (1 + β) )
 
-and `annuity_guar_pp(t) = annuity_inst_pp_init()` where that is positive, else `annuity_pp_derived()`,
+and `annuity_guar_inst_pp(t) = annuity_inst_pp_init()` where that is positive, else `annuity_pp_derived()`,
 level for the whole of the annuity's life [S6] [REG-R27].
 
 `ä` is a **pricing quantity and must stay acyclic**: it depends on the tariff basis, the elected
@@ -928,7 +928,7 @@ becomes a test.
    the RfB-funded part is "jeweils nur für ein Versicherungsjahr zugesagt" [S2] — but it **is** a
    projected cash flow, on typical market designs 15 % to 25 % of the payment [unverified] [R21]. A
    model publishing only `annuity_guar_pp` models less than the payment. Assert `annuity_pp(t) >
-   annuity_guar_pp(t)` at every `t` on any point with `surplus_use_payout != "none"`, and exact equality on
+   annuity_guar_inst_pp(t)` at every `t` on any point with `surplus_use_payout != "none"`, and exact equality on
    model point 14, which switches surplus off.
 2. **Decrementing the guaranteed instalments during the *Rentengarantiezeit*.** Inside the guarantee
    the payment is **certain**: "Stirbt die versicherte Person während der Rentengarantiezeit, so wird

@@ -39,7 +39,7 @@ print("annuity_factor   {:.6f}   (a12 = {:.6f})".format(
     proj.annuity_factor(), proj.annuity_factor() / proj.ann_freq()))
 print("refund_pv        {:,.4f} EUR".format(proj.refund_pv()))
 print("annuity_guar_pp  {:,.6f} EUR per instalment".format(
-    proj.annuity_guar_pp(proj.t_start())))
+    proj.annuity_guar_inst_pp(proj.t_start())))
 print()
 
 df = proj.result_cf()

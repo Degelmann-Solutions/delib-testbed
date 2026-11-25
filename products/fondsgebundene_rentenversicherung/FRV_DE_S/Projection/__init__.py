@@ -2027,12 +2027,15 @@ def guarantee_fee(t):
     return 0.0
 
 
-def annuity_guar_pp(t):
+def annuity_rf_guar_pp(t):
     """The annuity per policy by the guaranteed annuity factor at month t, a state of the
     conversion; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    no formula computes yet: zero in every month.  ``result_cf()`` publishes it under the
+    schema's label ``annuity_guar_pp``; the cell has ``rf`` in its name, for the
+    *Rentenfaktor*, because ``annuity_guar_pp`` is also the model point's column, a
+    guaranteed annuity a contract may state, which no formula reads.
     """
     return 0.0
 
@@ -2109,7 +2112,7 @@ def result_cf_columns():
         ("surplus_credit", surplus_credit),                          # noqa: F821
         ("kickback_cf", kickback_cf),                                # noqa: F821
         ("guarantee_fee", guarantee_fee),                            # noqa: F821
-        ("annuity_guar_pp", annuity_guar_pp),                        # noqa: F821
+        ("annuity_guar_pp", annuity_rf_guar_pp),                     # noqa: F821
         ("annuity_curr_pp", annuity_curr_pp),                        # noqa: F821
     )
 

@@ -94,7 +94,7 @@ l~(k)            tariff_lives(k, life)                 First-order survival, pri
 a-double-dot     annuity_factor()                      Value at t=0 of one unit of instalment
 (refund leg)     refund_pv()                           PV of the Kapitalrueckgewaehr
 R                annuity_pp_derived()                  Instalment struck by equivalence
-R                annuity_guar_pp(t)                    The garantierte Rente in force
+R                annuity_guar_inst_pp(t)               The garantierte Rente in force
 u0, psi          surplus_init_pct(), surplus_growth()  Opening surplus share, growth
 U(t)             annuity_surp_pp(t)                    The Ueberschussrente instalment
 A(t)             annuity_pp(t)                         Total instalment, R + U(t)
@@ -137,7 +137,7 @@ for ten years on the anchor cell. The survivor's leg is gated by ``(1 - gamma(t)
 the same reason: inside the guarantee the full instalment already goes out, and adding the
 survivor's percentage on top would pay ``1 + delta``.
 
-``annuity_guar_pp(t)``, ``annuity_surp_pp(t)`` and ``annuity_pp(t)`` are the *garantierte
+``annuity_guar_inst_pp(t)``, ``annuity_surp_pp(t)`` and ``annuity_pp(t)`` are the *garantierte
 Rente*, the *Überschussrente* and their sum. Only the first is a promise. The second is
 declared annually out of surplus actually earned, steps at the **policy anniversary** and
 never monthly, and ratchets under the *Bonusrente* crediting mechanic — an increment,
@@ -851,7 +851,7 @@ def surplus_growth():
         data.surplus_scale_table_dict()["surplus_growth"][surplus_use_payout()])   # noqa: F821
 
 
-def annuity_guar_pp(t):
+def annuity_guar_inst_pp(t):
     """R: the *garantierte Rente* in force in month ``t`` — level for life.
 
     ``annuity_inst_pp_init()`` where the model point carries one, else
@@ -860,6 +860,11 @@ def annuity_guar_pp(t):
     narrowed it further by holding a low-interest phase to be entrepreneurial risk that
     cannot be passed to policyholders.  It takes ``t`` because the notes' ``R`` does and
     because a variant that steps would have somewhere to live; here it does not step.
+
+    The cell is an instalment by month and has ``inst`` in its name; ``result_pols()``
+    publishes it under the label ``annuity_guar_pp``, as before.  ``annuity_guar_pp`` without
+    ``inst`` is the model point's column, a guaranteed annuity of a year a contract may
+    state, which no formula reads.
     """
     r = annuity_inst_pp_init()
     if r > 0.0:
@@ -885,18 +890,18 @@ def annuity_surp_pp(t):
     """
     if t < first_pay_mth():
         return 0.0
-    return (annuity_guar_pp(t) * surplus_init_pct()
+    return (annuity_guar_inst_pp(t) * surplus_init_pct()
             * (1.0 + surplus_growth()) ** (duration(t) - defer_mths() // 12))
 
 
 def annuity_pp(t):
-    """A(t): the total instalment actually paid, ``annuity_guar_pp(t) + annuity_surp_pp(t)``.
+    """A(t): the total instalment actually paid, ``annuity_guar_inst_pp(t) + annuity_surp_pp(t)``.
 
     Only the first term is a promise.  A model publishing the guaranteed annuity alone
     models less than the payment: on typical market designs the *Überschussrente* is 15 %
     to 25 % of it.
     """
-    return annuity_guar_pp(t) + annuity_surp_pp(t)
+    return annuity_guar_inst_pp(t) + annuity_surp_pp(t)
 
 
 def cum_annuity_guar_pp(t):
@@ -917,10 +922,10 @@ def cum_annuity_guar_pp(t):
         if t < first_pay_mth():
             return 0.0
         n = (t - first_pay_mth()) // pay_period_mths() + 1
-        return annuity_guar_pp(t) * n
+        return annuity_guar_inst_pp(t) * n
     prev = cum_annuity_guar_pp(t - 1)
     if is_payment_mth(t):
-        return prev + annuity_guar_pp(t)
+        return prev + annuity_guar_inst_pp(t)
     return prev
 
 
@@ -1320,7 +1325,7 @@ def check_refund_run_off_resid(t):
     """
     if t <= t_start():
         return 0.0
-    step = annuity_guar_pp(t) if is_payment_mth(t) else 0.0
+    step = annuity_guar_inst_pp(t) if is_payment_mth(t) else 0.0
     return refund_pp(t) - max(refund_pp(t - 1) - step, 0.0)
 
 
@@ -1348,7 +1353,7 @@ def check_refund_run_off():
         return False
     if refund_pp(proj_len() - 1) > tol:
         return False
-    r = annuity_guar_pp(t_start())
+    r = annuity_guar_inst_pp(t_start())
     n_req = 0
     while n_req * r < prem_gross_level_pp() - tol:
         n_req = n_req + 1
@@ -1559,7 +1564,7 @@ def result_pols_columns():
         ("lives_if_2", lambda t: lives_if(t, 2)),                    # noqa: F821
         ("certain_floor", certain_floor),                            # noqa: F821
         ("payment_factor", payment_factor),                          # noqa: F821
-        ("annuity_guar_pp", annuity_guar_pp),                        # noqa: F821
+        ("annuity_guar_pp", annuity_guar_inst_pp),                   # noqa: F821
         ("annuity_surp_pp", annuity_surp_pp),                        # noqa: F821
         ("annuity_pp", annuity_pp),                                  # noqa: F821
         ("refund_pp", refund_pp),                                    # noqa: F821

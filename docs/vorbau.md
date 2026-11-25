@@ -42,7 +42,7 @@ A fifth determination stands beside the four departures (owner, 2026-11-24); it 
 | A1 | Rename columns and unify time | built: all ten products; one column stayed in its unit under the rule without exception, `premium_mth` of Pflege |
 | A2 | Common columns, read and checked in the core | built: all nine groups in all ten tables, 201 common columns; the check per row and the exact set of columns in the core; "empty" is the text `-` |
 | A3 | Class-specific columns | built: 118 new columns in nine products, described in each product's `schema_columns.csv`, the neutral value in every row; KLV has none |
-| A4 | Result columns | not begun |
+| A4 | Result columns | built: 97 new result columns in the ten result tables, each zero in every month; the 18 quantities several classes carry are cells of the core, the 31 of one class cells of its product |
 | A5 | New shipped points and tests | not begun |
 | A6 | Documentation and the closing report | not begun |
 
@@ -461,3 +461,76 @@ No count departs from the schema: each table has the columns of section 6 and on
 - **The runner compares the columns of the points of a product** (`result_cf has other columns than point …`), so a new column stands for every point.
 - **A zero cell of `t` counts as a formula cell** of a `Projection`, unlike the schema cells in `Data`: the mutant counts M and M_core and the pinned pairs of `tests/test_core_quota.py` will move with it, or a column is given as a lambda of `t` in the tuple, which adds no cell. Which of the two holds was not tried.
 - **The comparison tool** has to report `values equal` there; that outcome has so far been met on scratch trees only.
+
+### A4
+
+Built, for all ten products: one commit per product, in the order of the schema, behind two commits that prepared the core and one that repaired the first of them. What stays open, and what stage A5 has to know, stands at the end of this section.
+
+**What is built**
+
+- **The columns.** Every `result_cf()` carries the new result columns of its class from the schema behind the columns it had, in the order of the schema's table of the classes: the common ones first, then the class's own. Each is `0.0` in every month of every point. The columns a frame had keep their names, their order and their cells.
+- **The quantities several classes carry are cells of the core.** The core's `Projection` holds one cell of `t` per common result column of the schema, eighteen in all: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_commutation`, `claims_annuity`, `claims_annuity_bonus`, `claims_guarantee`, `claims_survivor`, `transfer_in`, `transfer_out`, `fees_event`, `bwr_alloc`, `prem_deferred_cf`, `claims_lump_sum`, `res_claim` and `pols_paid_up`. Each returns `0.0`, calls nothing and is called by nothing; a product that carries the column names the pair `("<name>", <name>)` at the end of its columns. `CORE_CELLS` lists each cell with the products that publish it; `docs/core.md`, "The outputs and checks", describes them.
+- **The quantities of one class are cells of its product,** thirty-one in all, of the same form: a cell of `t` under the column's name that returns `0.0`.
+- **How a product appends.** The eight products with a statement of their own (Basis, Riester, RV, FRV, Index, Sofort, BU, Pflege) name the new pairs at the end of the tuple of their `result_cf_columns()`. KLV and RLV take the core's statement; for them the core's `result_cf_columns()` ends with the pairs of a new term, `result_cf_added_columns()`, the empty tuple by default, which the two override with their new columns, each with its reason.
+- **No computation.** No new cell reads a model point column, a parameter or another cell, and no existing cell reads a new one: not `claims`, `claim_kinds`, `net_cf`, `liability_cf`, the columns of the residual check, `result_cf_counts` or any `check_*`.
+- **The documents.** Every `technical-notes.md` has a paragraph and a table of the new columns behind its description of the frame, with the quantity each column is to hold; every `model.md` names them at the end of "Sign convention"; `UPSTREAM.md` names them in the rows of the three files. The references `products/<product>/<document>.md:<line>` behind the new lines moved with them.
+
+**The counts** (columns of the written `result_cf.csv`, `point_id` and `t` included, as the schema counts them)
+
+| Product | Before | Common, new | Own, new | Now | Schema, section 5 |
+|---|---|---|---|---|---|
+| KLV | 11 | 5: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf` | 0 | 16 | 16 |
+| Basis | 12 | 7: `res_tariff`, `zzr`, `claims_rider`, `claims_commutation`, `transfer_in`, `transfer_out`, `fees_event` | 1: `premiums_topup` | 20 | 20 |
+| Riester | 16 | 7: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor`, `transfer_in` | 4: `claims_va`, `zulagen_reclaimed`, `subsidy_withheld`, `garantieluecke_cf` | 27 | 27 |
+| RV | 12 | 9: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity_bonus`, `claims_guarantee`, `claims_survivor`, `bwr_alloc` | 1: `annuity_guar` | 22 | 22 |
+| FRV | 21 | 5: `res_tariff`, `zzr`, `claims_rider`, `claims_annuity`, `fees_event` | 9: `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp`, `annuity_curr_pp` | 35 | 35 |
+| Index | 10 | 8: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity`, `claims_guarantee`, `bwr_alloc` | 1: `res_guar` | 19 | 19 |
+| Sofort | 10 | 6: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_commutation`, `claims_survivor` | 2: `payments_suspended`, `recoveries` | 18 | 18 |
+| RLV | 11 | 4: `res_tariff`, `zzr`, `claims_rider`, `prem_deferred_cf` | 4: `claims_advance`, `claims_surrender`, `prem_guaranteed`, `surplus_death_bonus` | 19 | 19 |
+| BU | 15 | 7: `res_tariff`, `zzr`, `claims_annuity_bonus`, `prem_deferred_cf`, `claims_lump_sum`, `res_claim`, `pols_paid_up` | 7: `claims_au`, `claims_ci`, `claims_care`, `claims_assist`, `surplus_payout`, `prem_refund`, `pols_pending` | 29 | 29 |
+| Pflege | 14 | 8: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim`, `pols_paid_up` | 2: `prem_waived`, `res_active` | 24 | 24 |
+| All | 132 | 66 | 31 | 229 | 229 |
+
+No count and no name departs from the schema: 97 new columns, 18 common names and 31 of one class.
+
+**Decisions of the build** (taken without asking)
+
+63. *A column is a named cell, not a lambda.* The columns the frames had are cells of `t` (`premiums`, `expenses`) or a claim kind read through a lambda. A new column is a cell of its own name that returns `0.0`, as the core's neutral terms are (`income_other`, `annuity_outgo`, `comm_renew`): the cell is the place where the commit that builds the quantity writes its formula, in the core for a procedure several products share, as an override with its reason where a product goes its own way. A new claim column was not made a kind of `claim_kinds()`, though the existing claim columns are: a kind enters `claims(t)`, `net_cf` and the residual check, which is a computation behind the column.
+64. *What the cells cost in the counts.* The roadmap's counting command leaves the literal `0.0` out, so a zero cell is no mutant: M stays 5,398, M_core 274, and no figure of `tools/measure_marginal.py`, `tests/test_measure_marginal.py` or `README.md` moved. Each published cell is one executed formula more, so the pairs of executed and core formulas moved with every product's commit (`tests/test_core_quota.py`; `docs/core.md`, "The core quota", records each step): KLV 104 / 193, Basis 71 / 139, Riester 83 / 188, RV 90 / 192, FRV 69 / 177, Index 79 / 158, Sofort 45 / 119, RLV 88 / 147, BU 59 / 180, Pflege 63 / 156. The quota of every product rose or held with cells that compute nothing; whoever reads the quota as a measure of shared computation has to know that.
+65. *The term for KLV and RLV* is appended in the core's tuple by unpacking, `*result_cf_added_columns()`, not by a further `+`: an addition would be one mutant more in the core's row, on a tuple, where it can only raise. The two overrides count as product formulas, where the two products derived the term for the three commits before theirs.
+66. *The term's name was repaired.* It was first named `result_cf_columns_added`. The runner's `release_item` clears the cached cells of a point whose names end in `_columns`, since their pairs refer back to the point; under the first name the tuple of KLV would have kept every deleted point alive until a garbage collection, which `tests/test_runner.py` holds against. A commit of its own, with `Fixes:`, renamed the term to `result_cf_added_columns` before the first product used it.
+67. *The order of the commits:* the term, the eighteen cells, the repair of the term's name, then the ten products. In the two preparatory commits the term is empty and no product names a new cell.
+68. *The order of the columns* is the order of the schema's table of the classes, the common names first and the class's own behind them.
+69. *The meanings of the class-specific columns are the build's reading,* as in decision 58: the schema gives these 31 columns by name alone, and the catalogues it cites were not handed to the build. The table in each product's technical notes says so. Read off the name with the least to go on: `claims_va` (Riester, read as payouts under a *Versorgungsausgleich*), `garantieluecke_cf`, `subsidy_withheld`, `av_guard` (FRV, read as the pot in a guarantee fund), `guar_value`, `kickback_cf`, `recoveries`, `payments_suspended`, `prem_guaranteed`, `claims_assist`, `surplus_payout`, `pols_pending`, `res_active`. The commit that first computes a column has to set its meaning right. Neither sign nor timing of a new column is stated anywhere: a docstring says "in month t" or "at month t" and no more.
+70. *Existing columns keep their names* also where the schema's common name differs (`annuity_payments` of RV and Sofort, `withdrawals` of FRV, `claims_transfer` of Riester), and a product that already publishes a common name from a claim kind of its own keeps that column: `claims_commutation` (RV, Riester), `claims_annuity` (Basis, Riester, Pflege), `claims_guarantee` (Sofort), `claims_survivor` (Basis). These products do not read the core's cell of the same name, which they inherit unused; the core's docstrings say so.
+71. *Where the documents describe the columns:* in `technical-notes.md` behind the list or table of the frame's columns, before the next subsection or the paragraph on the next frame; in `model.md` as the last paragraph of "Sign convention". Sentences and docstrings that count the columns of a frame in older words (`a ninth column`, `the eleventh column`, `eleven cash-flow and exposure columns`) were left; they speak of the statement, which is unchanged. The module docstrings of the products and `run.py` were not touched.
+72. *Line references.* Each product's commit moved the references behind its new lines, between one and five per product, and each of the references of the repository was held against the line it cited before the commit. The reasons of the two new overrides cite the new paragraph and table of their technical notes.
+73. *The annual frames were left.* The core's `result_cf_annual()` sums every column that is no count, the new ones included, each to zero; the overrides of Basis and Riester name their flow columns and do not carry the new ones. `result_cf_counts()` was not widened by `pols_paid_up` or `pols_pending`, and no balance (`res_tariff`, `zzr`, `res_claim`, `res_guar`, `res_active`, `av_conv`, `av_guard`, `guar_value`, the two annuities per policy of FRV) was taken out of the sum: either would be a rule for a column no formula computes.
+74. *The test of KLV's frame* (`tests/test_core_projection.py`) lists the columns of the frame and names the five new ones. No other test pins the columns of a frame.
+
+**Where the schema and the code lie apart**
+
+- **A result column and a model point column of one name.** `annuity_guar_pp` is a common model point column of the schema and a result column of FRV, and Sofort has a cell of that name since before the build. The read of a common column stands in a core cell of the column's name (decision 3); a core cell `annuity_guar_pp()` would meet FRV's result cell `annuity_guar_pp(t)` and Sofort's cell, which would then be overrides with another argument. Built as the schema names it; the commit that first reads the column has to decide.
+- **Balances and counts in a cash flow frame.** The schema places reserves, account values and counts in `result_cf`. The notes of Basis keep the *Deckungskapital* out of that frame on purpose and say that the *Zuzahlung* has no column of its own; those of RLV say that the guaranteed premium is a cell and no column; `docs/core.md` says that BU and Pflege compute no *Deckungsrückstellung*. The columns `res_tariff`, `premiums_topup`, `prem_guaranteed`, `res_claim` and `res_active` now stand in these frames, zero. The notes of Basis and RLV name the meeting; the texts were not rewritten.
+- **`claims_survivor` of Basis** is to change its meaning (the schema's remark 2); that is a change of the computation and was not touched.
+- **BU has no `claims_rider`** (the schema's remark 1) and is the one product without it.
+- **`surplus_credit`** is a result column of FRV, a cell of `t`, and Index has an annual cell `surplus_credit(k)` of its own account; the two do not meet, each being a cell of its product.
+
+**The comparison tool**
+
+`tools/compare_parent.py` met commits that add result columns for the first time. No defect was found in it and it was not changed. Its line names at most eight new columns and counts the rest (`and 3 more`); the build read the full header of the written files beside it.
+
+**Open in A4**
+
+- **Nothing of the 97 columns is open.**
+- **The objections above** stay with the columns: the double name `annuity_guar_pp`, the balances in the cash flow frame, the meanings read off the names.
+- **Sign and timing** of the new columns are not set.
+- **The core quota** counts the zero cells (decision 64).
+
+**What stage A5 finds**
+
+- **The result tables are wider:** 16 columns for KLV, 20 Basis, 27 Riester, 22 RV, 35 FRV, 19 Index, 18 Sofort, 19 RLV, 29 BU, 24 Pflege, `point_id` and `t` included. A new point gets the same columns, as the runner demands, and its new columns are zero like those of every other point: no cell reads a model point column.
+- **Nothing of A4 reads the input.** Setting a new model point column to a value that is not neutral changes no new result column; the comparison of two runs in A5 can take the whole frame.
+- **Pinned by tests:** the columns of KLV's frame (`tests/test_core_projection.py`), the pairs of executed and core formulas of nine products (`tests/test_core_quota.py`; Index has none), and, as before, the number of points of the product `tests/test_runner.py` and `tests/test_measure_marginal.py` run and the frame lengths per point of Sofort in `tests/test_tables.py`. New points do not move the pairs unless they execute a cell no shipped point executes today.
+- **The comparison tool** names new points like new columns, at most eight by id.
+- **Line references:** a row added to the table of the points in a `technical-notes.md` moves the cited lines behind it, now also the two ranges the overrides of KLV and RLV cite.

@@ -752,7 +752,7 @@ def beitragssumme_prem():
 
     Override reason: the premium is paid in instalments of ``prem_charged_inst_level_pp()``
     every ``prem_cycle()`` months, or once as an *Einmalbeitrag*,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:640
+    products/fondsgebundene_rentenversicherung/technical-notes.md:655
     """
     if prem_form() == "single":
         return prem_charged_inst_level_pp()
@@ -763,7 +763,7 @@ def beitragssumme_years():
     """The premium years of the *Beitragssumme*: ``prem_term_y()``, 1 for an *Einmalbeitrag*.
 
     Override reason: the premium term is ``prem_term_y()`` years, and an *Einmalbeitrag* is
-    counted once, products/fondsgebundene_rentenversicherung/technical-notes.md:640
+    counted once, products/fondsgebundene_rentenversicherung/technical-notes.md:655
     """
     if prem_form() == "single":
         return 1
@@ -1225,7 +1225,7 @@ def mort_rate_mth(t):
 
     Override reason: the split is linear, as the tariff's *Risikobeitrag* is ``q/12`` times
     the *riskiertes Kapital* and charge and decrement rest on the same split,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:505
+    products/fondsgebundene_rentenversicherung/technical-notes.md:520
     """
     return mort_rate(t) / 12.0
 
@@ -1278,7 +1278,7 @@ def lapse_rate(t):
     projection actually uses is :func:`lapse_rate_mth`.
 
     Override reason: the table rate is stepped at the tax threshold, raised by the dynamic
-    lapse and capped at 40 %, products/fondsgebundene_rentenversicherung/technical-notes.md:533
+    lapse and capped at 40 %, products/fondsgebundene_rentenversicherung/technical-notes.md:548
     """
     return min(data.param("lapse_cap"),                              # noqa: F821
                lapse_rate_base(t) * lapse_tax_step(t) + lapse_dyn_add(t))
@@ -1299,7 +1299,7 @@ def lapse_rate_mth(t):
 
     Override reason: the rate is zero in the last projected month, whose end is
     *Rentenbeginn*, so the surviving cohort is booked as a maturity,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:535
+    products/fondsgebundene_rentenversicherung/technical-notes.md:550
     """
     if t >= proj_len() - 1:
         return 0.0
@@ -1320,7 +1320,7 @@ def pols_if(t):
 
     Override reason: the recursion multiplies the survival factors, ``l(t) (1 - q^m(t)) (1 -
     w^m(t))``, another float order than the subtraction of the exits,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:704
+    products/fondsgebundene_rentenversicherung/technical-notes.md:719
     """
     if t <= t_start():
         return pols_if_init()
@@ -1345,7 +1345,7 @@ def pols_if_at(t, timing):
 
     Override reason: ``"AFT_DECR"`` is the cohort after both decrements and before the
     maturity sweep, not ``pols_if(t + 1)``, which is zero after the last month,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:707
+    products/fondsgebundene_rentenversicherung/technical-notes.md:722
     """
     if timing == "BEF_DECR":
         return pols_if(t)
@@ -1370,7 +1370,7 @@ def prem_inst_pp(t):
     that the three account for the whole premium.
 
     Override reason: the premium is the regular *Beitrag* plus the *Zuzahlung*,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:729
+    products/fondsgebundene_rentenversicherung/technical-notes.md:744
     """
     return prem_charged_inst_pp(t) + topup_pp(t)
 
@@ -1461,7 +1461,7 @@ def claims(t, kind):
     Override reason: the surrender value is the *Fondsguthaben* less the *Stornoabzug*,
     formed as count times fund times ``(1 - sigma)``, another float order than an amount
     times a count, and there is no total over the kinds,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:716
+    products/fondsgebundene_rentenversicherung/technical-notes.md:731
     """
     if kind == "DEATH":
         return pols_death(t) * db_pp(t)
@@ -1549,7 +1549,7 @@ def inflation_years(t):
     in the inception month ``t = 0``, rather than a factor stepping on the anniversary.
 
     Override reason: the expense inflation is applied as ``1.02^(t/12)``,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:588
+    products/fondsgebundene_rentenversicherung/technical-notes.md:603
     """
     return t / 12.0
 
@@ -1598,7 +1598,7 @@ def comm_init(t):
 
     Override reason: the initial commission is ``comm_acq_bsum_once`` of the *Beitragssumme* on
     the count in force at ``t = 0``,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:737
+    products/fondsgebundene_rentenversicherung/technical-notes.md:752
     """
     return comm_acq_pp(t) * pols_if(t)
 
@@ -1608,7 +1608,7 @@ def comm_renew(t):
     gross *Beitrag* **[std]**.
 
     Override reason: the renewal commission is a rate on each gross premium,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:738
+    products/fondsgebundene_rentenversicherung/technical-notes.md:753
     """
     return (data.param("comm_renew_prem_inst")                       # noqa: F821
             * prem_charged_inst_pp(t) * pols_if(t))
@@ -1629,7 +1629,7 @@ def net_cf(t):
 
     Override reason: the non-unit cash flow is the charges and the *Stornoabzug* less
     expenses, commissions and the death strain; the premium and the benefits pass through the
-    unit fund, products/fondsgebundene_rentenversicherung/technical-notes.md:740
+    unit fund, products/fondsgebundene_rentenversicherung/technical-notes.md:755
     """
     return (charge_acq(t) + charge_admin_prem(t) + charge_admin_fund(t)
             + charge_policy_fee(t) + charge_risk(t) + stornoabzug(t)
@@ -1806,7 +1806,7 @@ def check_net_cf_tol(t):
     :func:`check_net_cf_resid` gives the signed residual of the month that failed.
 
     Override reason: the statement is checked to check_tol relative to the month's net cash
-    flow, products/fondsgebundene_rentenversicherung/technical-notes.md:871
+    flow, products/fondsgebundene_rentenversicherung/technical-notes.md:886
     """
     return data.param("check_tol") * max(1.0, abs(net_cf(t)))        # noqa: F821
 
@@ -2071,7 +2071,7 @@ def result_cf_columns():
 
     Override reason: the statement carries the premium split into the unit fund, the
     charges, the *Stornoabzug*, the unit-fund outgo and the death strain,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:838-840
+    products/fondsgebundene_rentenversicherung/technical-notes.md:853-855
     """
     return (
         ("pols_if", pols_if),                                        # noqa: F821

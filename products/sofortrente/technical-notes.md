@@ -300,7 +300,7 @@ repeated in prose.
 | `care_uplift_pct` | number ≥ 0 | The uplift of the annuity on long-term care as a share of the annuity; 0 for none. Neutral value `0.0` on every point | none |
 | `foreign_payee` | int, 0 to 1 | 1 where the annuity is paid abroad, 0 otherwise. Neutral value `0` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last seven rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last seven rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `defer_mths`, `guar_years`, `ann_freq` and `annuity_inst_pp_init`, where these notes name them, are no columns: they are the cells that give the columns `deferment_period_m`, `guarantee_period_m`, `annuity_freq` and `annuity_pp_init` in the months of whole years, the whole years, the instalments a year and the instalment the formulas count in (their rows above).
 
 **Two configurations, not two premium forms.** A *Sofortrente* has exactly one premium form — a
 single *Einmalbeitrag* — so the pair of shapes this model must serve is not `level`/`revisable` but
@@ -314,7 +314,7 @@ vacuously without explanation.
 `issue_age2`, `birth_year2` and `sex2` are ignored where `survivor_share == 0`, and the shipped table
 carries zeros there. `sex` is carried but **must not** enter the annuity factor [REG-R34].
 
-**The fourteen shipped model points.** Between them they exercise every option, all four payment
+**The fourteen model points of the tariff.** Between them they exercise every option, all four payment
 frequencies, both payment timings, all four *Überschussverwendung* forms, both derived and given
 annuities, two tariff vintages with three tariff rates and both ends of the issue-age envelope.
 Every point opens at the valuation date 1 January 2027 (decision of 2026-11-11): the thirteen
@@ -580,7 +580,7 @@ Inputs are **external CSVs in the model folder's parent**, read once per model b
 
 | File | Index columns | Value columns | Read by |
 |---|---|---|---|
-| `model_point_table.csv` | `point_id` | the 21 attributes above | `Data.model_point_table()` |
+| `model_point_table.csv` | `point_id` | the 207 further columns of the table above: the tariff's 21 attributes, the further common columns of the schema and the seven columns of the class the schema build added | `Data.model_point_table()` |
 | `surplus_scale_table.csv` | `surplus_use_payout` | `surplus_init_pct`, `surplus_growth` | `Data.surplus_scale_table()` |
 | `hoechstrechnungszins_table.csv` | `year_from` | `year_to`, `max_rate` | `Data.hoechstrechnungszins_table()` |
 | `ann_freq_table.csv` | `annuity_freq` | `instalments` | `Data.ann_freq_table()` |

@@ -69,7 +69,7 @@ is, how each index path was built and which rows a replacement must preserve.
 `proj_len() = 12 × proj_len_y()` is the frame's **exclusive** end, with
 `proj_len_y() = ret_age − issue_age` the number of policy years. The anchor publishes
 **324 rows, `t` = 0 to 323**, twenty-seven policy years; an in-force point opens at
-`t_start() = 12 × duration_init`, so model point 8 (`duration_m_init = 96`, `duration_init = 8`) runs `t = 96 … 323`, 228
+`t_start() = 12 × duration_init`, so model point 8 (`duration_m_init = 96`, `duration_init() = 8`) runs `t = 96 … 323`, 228
 rows, and still reports `proj_len_y() = 27`.
 
 **Almost nothing on this product is monthly, and the argument of a cells says so.** Cells
@@ -122,7 +122,7 @@ year and twelve return columns `m01 … m12`, which `index_month(t)` now selects
 `election_table.csv` and `surplus_rate_table.csv` are keyed on the same 0-based policy year;
 the death rate of the table factory is read at the attained age, `age(t)`. On the model point
 table, `duration_m_init` is an elapsed count of policy **months**; its completed years,
-`duration_init = duration_m_init // 12`, are `k_start()`, with `t_start()` twelve times that.
+`duration_init() = duration_m_init // 12`, are `k_start()`, with `t_start()` twelve times that.
 
 ## The capital is in the *Sicherungsvermögen*, not an *Anlagestock*
 
@@ -246,7 +246,7 @@ the model:
 - The floor **binds nowhere on the anchor**: at `k = 27` the account stands at 73 511,39 €
   against a guaranteed capital of 63 171,44 €. Model point 9 exists so that it does bind — a
   100 % *Beitragsgarantie* against `zero_path` — because a model with no floor and one with a
-  floor that never binds look identical on twelve of the thirteen points.
+  floor that never binds look identical on twelve of the thirteen points of the tariff.
 
 ## Two exits at the same instant take different amounts
 
@@ -295,7 +295,7 @@ against what must be **paid** — and conflating them is a numbered pitfall [R2]
 
 ## Inputs are external files
 
-The eight input CSVs, the tariff-type file `param_tariff_type.csv` among them (the house-wide, technical and statutory items, the DeckRV § 4 cap `zillmer_cap_bsum` among them, are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py indexpolice` lists every item the tariff reads with its value, layer, basis and provenance), live **in this directory**, beside `run.py` — not inside the model
+The eight input CSVs, the tariff-type file `param_tariff_type.csv` among them (the house-wide, technical and statutory items, the DeckRV § 4 cap `zillmer_cap_bsum` among them, are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py indexpolice` lists every item the tariff reads with its value, layer, basis and provenance), live **in this directory**, beside `run.py`, with the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, which the core reads by their fixed names (`docs/core.md`, "The schema of the model points") — not inside the model
 folder. `Index_DE_S/` holds nothing but formulas:
 
 ```
@@ -375,7 +375,7 @@ is a point on the frame's axis.
 
 | File | Contents | Provenance |
 |---|---|---|
-| `model_point_table.csv` | Thirteen model points. **Point 1 is the worked-example anchor cell** (M40 → 67, 2 400,00 € a year for 27 years, Cap design, `eqidx_vol17`, `always_index`, 90 % *Beitragsgarantie* at `i_g = 1,00 %`). Points 2–13 exercise the *Quote* design, the house index, all four payment frequencies, a single premium, two in-force cells, the flat path where the guarantee binds, all four election paths, both *Kapitalwahlrecht* elections, both *Stornoabzug* settings and four *Rechnungszins* cohorts | anchor cell **[std]**, the technical notes' worked example |
+| `model_point_table.csv` | Twenty-three model points, the thirteen of the tariff and behind them the ten schema points of the schema build, each computed as the point it descends from (`technical-notes.md`). **Point 1 is the worked-example anchor cell** (M40 → 67, 2 400,00 € a year for 27 years, Cap design, `eqidx_vol17`, `always_index`, 90 % *Beitragsgarantie* at `i_g = 1,00 %`). Points 2–13 exercise the *Quote* design, the house index, all four payment frequencies, a single premium, two in-force cells, the flat path where the guarantee binds, all four election paths, both *Kapitalwahlrecht* elections, both *Stornoabzug* settings and four *Rechnungszins* cohorts | anchor cell **[std]**, the technical notes' worked example |
 | `index_return_table.csv` | Twelve monthly returns per `(index_id, k)`, 40 policy years (`k = 0 … 39`), three paths. The monthly grid reads a single cell of it per row, through `index_month(t)` | **[std]**. `eqidx_vol17` from `default_rng(20260829).normal(0.0060, 0.0500, size=(40, 12))` rounded to 4 dp, **with `k = 8` and `k = 9` overwritten by the research file's Examples A and B**; `houseidx_vol5` from `default_rng(20260830).normal(0.0025, 0.0144, …)`; `zero_path` all zeros. The anchors a substitute must preserve are the two example rows: `k = 8` must sum, capped at 3 %, to **+8,90 %** and `k = 9` to **−2,60 %** on a compounded raw return of **+6,4402 %** |
 | `index_param_table.csv` | `cap` and `quote` by `(index_id, t)` | **[std]**, 3,00 % monthly and 60 % on the equity path, 6,00 % and 100 % on the house path; 3,00 % is the midpoint of an argued 1,5–5,0 % band. **Two carrier figures are now on record and neither is a market panel** [R21]: Allianz's worked illustration runs at a Cap of **3,2 %** with a *Partizipationssatz* of 75,00 % [S2] [S5], and Stuttgarter **publishes** a *Partizipationsquote* of **70 %** on its house multi-asset index for 1.2.2026–31.1.2027 [S8] — below the 100 % this file ships on the house path. Per year because the insurer redetermines them each *Indexjahr*; level here only because nothing else could be established |
 | `surplus_rate_table.csv` | The declared *Überschussanteilsatz* by policy year (`k = 0 … 39`) | **[std]** 2,50 % level — **below the 2026 evidence**, Assekurata's survey giving *Indexpolicen* an average declared 3,07 % and classic private annuities 2,62 % [R20], and Stuttgarter publishing 2,16 % for its own safe arm [S8]. **This rate is the option budget**; the model consumes a declared rate and does not derive one from an investment result under the MindZV minimum [R8] |
@@ -430,7 +430,7 @@ example while the machinery stays visible and testable.
 |---|---|---|---|
 | The *Partizipationsquote* payoff | `payoff_form` (model point column) | `"cap"` | Credits `max(q(t)·Y(t), 0)` on the compounded year return instead of the capped monthly sum. Model points 2 and 3 switch it on; the two designs fail differently and a specification may not describe one and price the other |
 | The *sichere Verzinsung* arm | `elect_id` → `elect_index(k)` | `1.0` (full index) | Directs `1 − w(t)` of the declared surplus to `surplus_credit_pp`, guaranteed from the moment it is credited. At `w = 0` (model point 11) the contract *is* a `RV_DE_S` |
-| The *Stornoabzug* | `surr_charge_on` (model point column) | `1` on twelve points, `0` on point 13 | 2 % of the floored base **[std]**. A tariff without the clause is a real configuration, not a special case: a deduction is effective only if agreed, appropriate and **quantified in the contract** [R2] |
+| The *Stornoabzug* | `surr_charge_on` (model point column) | `1` on every point but point 13, `0` there | 2 % of the floored base **[std]**. A tariff without the clause is a real configuration, not a special case: a deduction is effective only if agreed, appropriate and **quantified in the contract** [R2] |
 | The max-of-two *Rentenfaktor* | `rentenfaktor_curr` | `25.0`, equal to `rentenfaktor_guar` | `max(guaranteed, current)` — a guarantee with upside. The two are set equal in the base run **[std]** so the rule is exercised by a test rather than by the base path |
 
 Three further constructions are described in the technical notes and are **not** implemented,
@@ -527,7 +527,7 @@ deliberately, not a side effect of a provenance pass. The list is complete.
 | *Ratenzahlungszuschlag* | 1,000 / 1,020 / 1,030 / 1,050 | Market convention; no carrier tariff established |
 | *Mindesttodesfallschutz* | 50 % of `BS` | The EStG condition applies to contracts concluded after 31 March 2009 (§ 52 Abs. 28 Satz 8) — **but § 20 Abs. 1 Nr. 6 Satz 6 Buchst. a states it for a *Kapitallebensversicherungsvertrag***, so reading its 50 % across to a *Rentenversicherung mit Kapitalwahlrecht* is an inference, not the statute [R14]. R+V's own floor is 90 % of premiums [S7] § 1 Ziffer 5 |
 | *Rentenfaktor* | 25,00 € per 10 000 € per month, guaranteed = current | Inherited from delib product 2, and **within 3 % of a published index-tariff figure**: Stuttgarter discloses a guaranteed 25,74 € per 10.000 € on a 30-year age-37-to-67 case [S11]. Still **not** mutually calibrated with the mortality proxy, which is why the annuity is reported and not computed. R+V prices its guaranteed factor at a *Rechnungszins* of 0,1 % p. a. on a company table derived from DAV 2004 R [S7] § 1 Ziffer 3 |
-| The thirteen model points | — | Pure construction: no *Produktinformationsblatt* was located, so no commercial envelope was established at all [S3] [S11] |
+| The thirteen model points of the tariff | — | Pure construction: no *Produktinformationsblatt* was located, so no commercial envelope was established at all [S3] [S11] |
 
 The only things in this model that are **not** standardizations are the structural rules —
 the payoff formula and its three separable features, the annual floor and the lock-in, the

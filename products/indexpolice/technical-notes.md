@@ -69,7 +69,7 @@ shipped index path so that the mechanics are asserted against them cell by cell.
   `proj_len_y() = ret_age − issue_age` the number of policy years, so
   `result_cf().index[-1] == proj_len() − 1` — the library's reading of `proj_len()` and lifelib's own
   `for t in range(proj_len())`, asserted in the conventions suite. It is **not** the row count of an
-  in-force point: one at `duration_init = 8` publishes `324 − 96 = 228` rows and still reports
+  in-force point: one at `duration_init() = 8` publishes `324 − 96 = 228` rows and still reports
   `proj_len_y() = 27`.
 - **Two speeds on each decrement.** `mort_rate(t)` and `lapse_rate(t)` return the **annual** rate of
   the policy year `t` falls in — the vectors tabulated below, flat across the year's twelve months —
@@ -111,7 +111,7 @@ final `provenance` column**, one tag per row — delib's second ruling, asserted
 
 | File | Index columns | Value columns |
 |---|---|---|
-| `model_point_table.csv` | `point_id` | the 22 model-point attributes below (exempt from `provenance`) |
+| `model_point_table.csv` | `point_id` | the 220 further columns of the table below: the model-point attributes of the tariff, the common columns of the schema and the fourteen columns of the class the schema build added (exempt from `provenance`) |
 | `index_return_table.csv` | `index_id`, `t` | `m01` … `m12` — the twelve monthly index returns of *Indexjahr* `t`, as decimals; `provenance` |
 | `index_param_table.csv` | `index_id`, `t` | `cap` (monthly Cap `C`), `quote` (*Partizipationsquote* `q`); `provenance` |
 | `surplus_rate_table.csv` | `t` | `surplus_rate` (the declared *Überschussanteilsatz* `b`, = the option budget); `provenance` |
@@ -382,9 +382,9 @@ from its base value, so that no column is carried without being tested.
 | `av_min_pp_init` | number ≥ 0 | The minimum account value at the valuation date, per policy; 0 for the derived one. Neutral value `0.0` on every point | none |
 | `sockel_cum_pp_init` | number ≥ 0 | The base participation accumulated up to the valuation date, per policy. Neutral value `0.0` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last fourteen rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last fourteen rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `duration_init` and `prem_term_y`, where these notes name them, are no columns: they are the cells that give the columns `duration_m_init` and `prem_term_m` in the whole years the formulas count in (their rows above).
 
-**The thirteen model points.** Between them they cover both premium forms, all four payment
+**The thirteen model points of the tariff.** Between them they cover both premium forms, all four payment
 frequencies, both payoff designs, all three index paths, all four election paths, both
 *Kapitalwahlrecht* elections, both death-benefit forms, both *Stornoabzug* settings, two in-force
 points, four *Rechnungszins* cohorts and four *Garantieniveaus*.
@@ -1038,7 +1038,7 @@ take deliberately and is not made in a provenance pass.
 12. **Forgetting the *Beitragsgarantie* floor at *Rentenbeginn*.** Assert that on model point 9 the
     floor **binds**: `mat_pp(n−1) == guar_cap_pp(n) > av_pp(n)`, and that it does **not** bind on the
     anchor. A model with no floor and a model with a floor that never binds look identical on twelve of
-    the thirteen points.
+    the thirteen points of the tariff.
 13. **Confusing the § 169 Abs. 3 floor with the *Höchstzillmersatz*.** Two different rules with two
     different functions: the DeckRV governs what may be **reserved**, § 169 VVG what must be **paid**
     [REG-R16] [REG-R28]. Assert that with `acq_spread_years = 5` the shadow account equals the tariff account
@@ -1364,7 +1364,7 @@ gets `S = +12,60 %` here; one that applies the floor to the compounded raw retur
 that applies the *Partizipationsquote* to it credits 3,86 %. All three are wrong, and all three look
 entirely plausible in a printout.
 
-**Model point 8 reproduces both to the euro.** It is the in-force cell, `duration_init = 8` and
+**Model point 8 reproduces both to the euro.** It is the in-force cell, `duration_init() = 8` and
 `av_pp_init = 50 000,00 €`, so its frame opens at month 96 — policy year `k = 8`, its first projected
 *Indexjahr* — and its
 base is exactly the research file's `G = 50 000,00 €`:

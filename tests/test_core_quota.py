@@ -245,7 +245,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
                       if "mort" in name) == [
             "mort_be_factor", "mort_load_tariff", "mort_rate", "mort_rate_at_age",
             "mort_rate_base", "mort_rate_blend", "mort_rate_tariff_base", "mort_table_smoker"]
-        assert (figures["executed"], figures["core"]) == (138, 84)
+        assert (figures["executed"], figures["core"]) == (139, 85)
         return
     # the shipped tables are on the law ``makeham``, the select and the generational one too;
     # the generational one brings its base year and its trend
@@ -298,7 +298,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == ["mort_be_factor"]
         assert "cost_id" not in figures["executed_cells"]   # went with its cost table
-        assert (figures["executed"], figures["core"]) == (187, 99)
+        assert (figures["executed"], figures["core"]) == (188, 100)
     elif product == "fondsgebundene_rentenversicherung":
         # the tariff rate below the Risikobeitrag is the core's, on the unisex blend, and the
         # base of the best estimate the core's, on the own sex; its own mortality cells are

@@ -6,7 +6,10 @@
 """Input data shared by every by-policy projection.
 
 The eight input CSVs are read here, **once per model**, and referenced from
-:mod:`~.FRV_DE_S.Projection` as ``data``. :mod:`~.FRV_DE_S.Projection` is parameterized
+:mod:`~.FRV_DE_S.Projection` as ``data``. The schema files of the model points beside
+them, ``schema_columns.csv`` and ``schema_values.csv``, are read here as well, by cells
+inherited from the core, by their fixed names and without a filename Reference;
+``schema_neutral.csv`` is read by no cell. :mod:`~.FRV_DE_S.Projection` is parameterized
 by ``point_id``, so each ``Projection[N]`` is a separate ItemSpace with its own cells
 cache; if the readers lived there, every model point would re-read every file. Holding
 them in an unparameterized Space reads each file once no matter how many policies are

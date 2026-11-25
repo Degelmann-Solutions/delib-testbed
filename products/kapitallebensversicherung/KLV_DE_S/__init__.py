@@ -50,7 +50,9 @@ the two branches.
 **Spaces.** The model contains two:
 
 :mod:`~.KLV_DE_S.Data`
-    Reads the six input CSVs and holds their filename References. It takes no
+    Reads the six input CSVs and holds their filename References, and, through the
+    cells it inherits from the core, the schema files of the model points beside them
+    (``schema_columns.csv``, ``schema_values.csv``), by their fixed names. It takes no
     parameters, so each file is read **once per model**.
 
 :mod:`~.KLV_DE_S.Projection`

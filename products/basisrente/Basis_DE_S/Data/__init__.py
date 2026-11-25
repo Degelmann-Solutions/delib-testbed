@@ -5,8 +5,11 @@
 
 """Input data shared by every by-policy projection.
 
-The seven input CSVs are read here, **once per model**, and referenced from
-:mod:`~.Basis_DE_S.Projection` as ``data``. :mod:`~.Basis_DE_S.Projection` is
+The eight input CSVs are read here, **once per model**, and referenced from
+:mod:`~.Basis_DE_S.Projection` as ``data``. The schema files of the model points beside
+them, ``schema_columns.csv`` and ``schema_values.csv``, are read here as well, by cells
+inherited from the core, by their fixed names and without a filename Reference;
+``schema_neutral.csv`` is read by no cell. :mod:`~.Basis_DE_S.Projection` is
 parameterized by ``point_id``, so each ``Projection[N]`` is a separate ItemSpace with its
 own cells cache; if the readers lived there, every model point would re-read every file.
 Holding them in an unparameterized Space reads each file once no matter how many policies
@@ -122,7 +125,8 @@ option: ``guarantee_period`` and ``survivor`` are reductions in the *Rentenfakto
 a German tariff pays for those covers out of the annuity rather than by scaling the death
 benefit.
 
-``model_point_table.csv`` is the fourteen model points, indexed by ``point_id``, which is
+``model_point_table.csv`` is the model points, the fourteen of the tariff and the ten schema
+points behind them, indexed by ``point_id``, which is
 :mod:`~.Basis_DE_S.Projection`'s only parameter.
 """
 

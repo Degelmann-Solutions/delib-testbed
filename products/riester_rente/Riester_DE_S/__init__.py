@@ -45,7 +45,9 @@ much.
 **Spaces.** The model contains two:
 
 :mod:`~.Riester_DE_S.Data`
-    Reads the seven input CSVs and holds their filename References. It takes no
+    Reads the seven input CSVs and holds their filename References, and, through the
+    cells it inherits from the core, the schema files of the model points beside them
+    (``schema_columns.csv``, ``schema_values.csv``), by their fixed names. It takes no
     parameters, so each file is read **once per model**.
 
 :mod:`~.Riester_DE_S.Projection`

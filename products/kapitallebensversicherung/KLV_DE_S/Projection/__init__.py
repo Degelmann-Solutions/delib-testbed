@@ -542,7 +542,7 @@ def mort_be_factor():
 
     Override reason: the best estimate is 0.75 of the first-order table, a 33 % safety
     loading and a tariff parameter in *param_tariff_type.csv*,
-    products/kapitallebensversicherung/model.md:510
+    products/kapitallebensversicherung/model.md:512
     """
     return data.param("mort_be_factor")                              # noqa: F821
 
@@ -1676,7 +1676,7 @@ def check_net_cf_scale(t):
     failed.
 
     Override reason: the statement is checked relative to the sum insured,
-    products/kapitallebensversicherung/technical-notes.md:882
+    products/kapitallebensversicherung/technical-notes.md:892
     """
     return max(sum_assured(), 1.0)                                   # noqa: F821
 
@@ -1992,6 +1992,25 @@ def result_surplus():
             "surr_value_pp": [surr_value_pp(12 * k + 11) for k in ks],
         },
         index=pd.Index([k + 1 for k in ks], name="policy_year"),     # noqa: F821
+    )
+
+
+def result_cf_added_columns():
+    """The result columns of the schema build behind the core's statement, all zero.
+
+    ``res_tariff``, ``zzr``, ``claims_partial``, ``claims_rider`` and ``loan_cf``, each the
+    core's cell of its name.  No formula computes them yet: every column is zero in every month,
+    and none enters ``net_cf`` or a check.
+
+    Override reason: the tariff publishes five result columns of the schema behind the core's
+    statement, products/kapitallebensversicherung/technical-notes.md:872-880
+    """
+    return (
+        ("res_tariff", res_tariff),                                  # noqa: F821
+        ("zzr", zzr),                                                # noqa: F821
+        ("claims_partial", claims_partial),                          # noqa: F821
+        ("claims_rider", claims_rider),                              # noqa: F821
+        ("loan_cf", loan_cf),                                        # noqa: F821
     )
 
 

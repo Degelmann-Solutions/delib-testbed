@@ -468,6 +468,8 @@ Here `commissions` is a separate line, so the six flow columns of `result_cf()` 
 `net_cf` with no double count. Whichever convention a model takes, taking both at once is
 the error, and `check_net_cf()` is what makes the choice checkable.
 
+**Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries five more, `res_tariff`, `zzr`, `claims_partial`, `claims_rider` and `loan_cf`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). All are **zero in every month** and stand outside `net_cf`, `liability_cf` and every check: the model computes none of them yet. The technical notes list them with the quantity each is to hold.
+
 ## Naming
 
 Cells follow lifelib's `basiclife/BasicTerm_S` and `savings/CashValue_SE` wherever those

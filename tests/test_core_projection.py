@@ -577,7 +577,8 @@ def test_klv_result_cf_is_the_core_statement_from_t_start(product_models):
         frame = item.result_cf()
         assert list(frame.columns) == [
             "pols_if", "premiums", "claims_death", "claims_maturity", "claims_lapse",
-            "expenses", "commissions", "net_cf", "liability_cf"], point_id
+            "expenses", "commissions", "net_cf", "liability_cf",
+            "res_tariff", "zzr", "claims_partial", "claims_rider", "loan_cf"], point_id
         assert frame.index.name == "t"
         assert list(frame.index) == list(range(item.t_start(), item.proj_len())), point_id
         t = item.t_start()

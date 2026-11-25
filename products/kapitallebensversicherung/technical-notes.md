@@ -869,6 +869,16 @@ month of exit and are paid the balances standing at the **last** anniversary, ma
 twelfth a month on that month's in-force, and a fractionated *Beitrag* is collected on a block that
 has already lost lives.
 
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries five further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider` and `loan_cf`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider` and `loan_cf` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"). `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+
+| Column | The quantity it is to hold; zero until a formula computes it |
+|---|---|
+| `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
+| `zzr` | The *Zinszusatzreserve* at month t |
+| `claims_partial` | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
+| `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
+| `loan_cf` | The cash flow of the policy loan (*Policendarlehen*) in month t |
+
 ### Published identities
 
 Ten `check_*()` cells, each taking no argument, returning a `bool` and carrying a per-argument

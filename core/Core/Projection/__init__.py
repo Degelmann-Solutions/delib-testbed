@@ -1164,6 +1164,176 @@ def roll_fwd_tol():
     return data.param("check_tol")                                   # noqa: F821
 
 
+def res_tariff(t):
+    """The *Deckungskapital* on the tariff's own bases at month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def zzr(t):
+    """The *Zinszusatzreserve* at month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def claims_partial(t):
+    """The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital); 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def claims_rider(t):
+    """The benefits of the riders (*Zusatzbausteine*) in month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def loan_cf(t):
+    """The cash flow of the policy loan (*Policendarlehen*) in month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def claims_commutation(t):
+    """The commutations (*Abfindung*) of month t, of a small annuity or after a death; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    A product that pays the kind already publishes a column of this label from its own
+    claim kind and does not read this cell.
+    """
+    return 0.0
+
+
+def claims_annuity(t):
+    """The annuity payments of month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    A product that pays the kind already publishes a column of this label from its own
+    claim kind and does not read this cell.
+    """
+    return 0.0
+
+
+def claims_annuity_bonus(t):
+    """The annuity or benefit paid from surplus in month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def claims_guarantee(t):
+    """The payments of the guarantee period after a death in month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    A product that pays the kind already publishes a column of this label from its own
+    claim kind and does not read this cell.
+    """
+    return 0.0
+
+
+def claims_survivor(t):
+    """The survivors' benefits of month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    A product that pays the kind already publishes a column of this label from its own
+    claim kind and does not read this cell.
+    """
+    return 0.0
+
+
+def transfer_in(t):
+    """The capital received from another provider (*Anbieterwechsel*) in month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def transfer_out(t):
+    """The capital paid out in month t by a transfer to another provider; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def fees_event(t):
+    """The fees charged per event in month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def bwr_alloc(t):
+    """The *Bewertungsreserven* allocated in month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def prem_deferred_cf(t):
+    """The deferred premiums (*Stundung*) of month t and their back payment; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def claims_lump_sum(t):
+    """The one-off benefits of month t: a capital benefit, an immediate aid; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def res_claim(t):
+    """The *Deckungsrückstellung* of the benefits in payment at month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
+def pols_paid_up(t):
+    """The count of paid-up contracts at month t; 0.
+
+    A result column of the schema of the result tables, which no formula computes yet:
+    a product that carries the column publishes this cell, zero in every month.
+    """
+    return 0.0
+
+
 def result_cf_columns():
     """The columns of :func:`result_cf` in their order, as ``(label, cell)`` pairs.
 

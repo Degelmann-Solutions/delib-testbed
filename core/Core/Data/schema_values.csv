@@ -64,3 +64,17 @@ increment_basis,inception,the schema of the model points
 increment_basis,current,the schema of the model points
 sex,M,the codes of the shipped model point tables
 sex,F,the codes of the shipped model point tables
+smoker,-,"no smoker status: the tariff does not ask, or there is no second life"
+smoker,N,"non-smoker, a code of the shipped tables"
+smoker,R,"smoker, a code of the shipped tables"
+smoker,N10,the schema of the model points
+smoker,NN,the schema of the model points
+joint_form,first,the schema of the model points
+joint_form,last,the schema of the model points
+joint_form,survivor,the schema of the model points
+occupation_class,standard,the neutral key of the schema
+occupation_class,BG1,the keys of the shipped occupation table of the disability class
+occupation_class,BG2,the keys of the shipped occupation table of the disability class
+occupation_class,BG3,the keys of the shipped occupation table of the disability class
+occupation_class,BG4,the keys of the shipped occupation table of the disability class
+occupation_class,BG5,the keys of the shipped occupation table of the disability class

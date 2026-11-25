@@ -10,8 +10,9 @@
   from the core or overridden (with the reason the override test requires).
 - Every product's core layer holds the items of ``CORE_ITEMS`` (``tests/helpers.py``) with
   their types, among them ``rate_cap_eps``, 1e-12 as a ``float``.
-- Every model point of a product with a calendar year opens at the valuation date, the core
-  item ``valuation_year``, and the core file has no unused item but the ones a test reads
+- Every model point opens at the valuation date, the core item ``valuation_year``, but
+  RLV's, which are dated by their ``issue_date``, and the core file has no unused item but
+  the ones a test reads
   (``CORE_ITEMS_READ_BY_TESTS``).
 
 The other themes of the core stand in the files ``tests/test_core_*.py``: the cells of the
@@ -1030,21 +1031,29 @@ def test_every_product_reads_the_core_items(product, product_models):
     assert all(type(core[item]) is type(literal) for item, literal in CORE_ITEMS.items())
 
 
-# The products with a calendar year, those whose model points carry ``issue_year``: each of
-# their points opens at the valuation date 1 January 2027, the core item ``valuation_year``,
-# its year of issue plus its completed policy years being the valuation year, on its policy
-# anniversary (entry 23 of epic-parameter-files). Read off the files, so a product gaining
-# the column is checked without a list to keep.
+# Every model point table carries ``issue_year`` since the schema build. The points of a
+# product open at the valuation date 1 January 2027, the core item ``valuation_year``, its
+# year of issue plus its completed policy years being the valuation year (entry 23 of
+# epic-parameter-files). The five products whose formulas read a calendar year open on a
+# policy anniversary as well. RLV is left out: its points are dated by their ``issue_date``,
+# 1 January 2026 for new business, and their ``issue_year`` is the year of that date.
 VALUATION_DATE_PRODUCTS = tuple(sorted(
     product for product in MODELS
     if "issue_year" in (PRODUCTS_DIR / product / "model_point_table.csv")
-    .read_text().splitlines()[0].split(",")))
+    .read_text().splitlines()[0].split(",") and product != "risikolebensversicherung"))
+ANNIVERSARY_PRODUCTS = (
+    "basisrente", "kapitallebensversicherung", "klassische_rentenversicherung",
+    "riester_rente", "sofortrente")
 
 
-def test_the_products_with_a_calendar_year_are_five():
-    assert VALUATION_DATE_PRODUCTS == (
-        "basisrente", "kapitallebensversicherung", "klassische_rentenversicherung",
-        "riester_rente", "sofortrente")
+def test_every_table_carries_the_year_of_issue():
+    assert VALUATION_DATE_PRODUCTS == tuple(sorted(set(MODELS) - {"risikolebensversicherung"}))
+    assert set(ANNIVERSARY_PRODUCTS) <= set(VALUATION_DATE_PRODUCTS)
+
+
+def test_rlv_carries_the_year_of_its_issue_date(product_models):
+    points = product_models("risikolebensversicherung").Data.model_point_table()
+    assert list(points["issue_year"]) == [int(date[:4]) for date in points["issue_date"]]
 
 
 # The core items no cell reads, each with the test that reads it: the valuation date is the
@@ -1060,7 +1069,8 @@ def test_every_model_point_opens_at_the_valuation_date(product, product_models):
     year = model.Data.param("valuation_year")
     points = model.Data.model_point_table()
     for point_id, row in points.iterrows():
-        assert int(row["duration_m_init"]) % 12 == 0, point_id
+        if product in ANNIVERSARY_PRODUCTS:
+            assert int(row["duration_m_init"]) % 12 == 0, point_id
         elapsed = int(row["duration_m_init"]) // 12
         assert int(row["issue_year"]) + elapsed == year, point_id
 

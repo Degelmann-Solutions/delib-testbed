@@ -148,7 +148,7 @@ def test_rlv_smoker_reads_its_codes_and_rejects_others(tmp_path, product_models)
 
     folder = product_copy(tmp_path, "risikolebensversicherung")
     table = folder / "model_point_table.csv"
-    points.loc[smokers[0], "smoker"] = "S"
+    points.loc[smokers[0], "smoker"] = "N10"  # a code of the schema's list the cell does not map
     points.to_csv(table)
     copy = mx.read_model(folder / MODELS["risikolebensversicherung"], name="SmokerProbe")
     try:

@@ -836,6 +836,20 @@ The first column is `pols_if` and the frame contains `net_cf`, as the house styl
 `result_cf_annual()` sums it into policy years, indexed by the 1-based `policy_year`, which is the view
 the worked example below is stated on.
 
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries nine further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity`, `claims_guarantee`, `bwr_alloc` and `res_guar`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity`, `claims_guarantee` and `bwr_alloc` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `res_guar` is a cell of this tariff alone, and the schema gives its name only, so the description below is read off the name. `res_tariff`, `zzr` and `res_guar` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+
+| Column | The quantity it is to hold; zero until a formula computes it |
+|---|---|
+| `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
+| `zzr` | The *Zinszusatzreserve* at month t |
+| `claims_partial` | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
+| `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
+| `loan_cf` | The cash flow of the policy loan (*Policendarlehen*) in month t |
+| `claims_annuity` | The annuity payments of month t |
+| `claims_guarantee` | The payments of the guarantee period after a death in month t |
+| `bwr_alloc` | The *Bewertungsreserven* allocated in month t |
+| `res_guar` | The reserve for the guarantee at month t |
+
 **The account movements live in `result_index()`**, the annual state table: `guar_int`,
 `surplus_credit`, `index_credit` and `av` beside the *Indexjahr* itself. They are **state movements,
 not cash flows** — credits to the policyholder's account that reach the insurer's cash flow only later,

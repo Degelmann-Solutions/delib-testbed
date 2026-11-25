@@ -459,6 +459,8 @@ the statement because a reader cannot follow this product without them, and are 
 into `net_cf`; `av` is a balance and its column is deliberately not totalled, twenty-seven
 opening balances added together not being a quantity.
 
+**Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries nine more, `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity`, `claims_guarantee`, `bwr_alloc` and `res_guar`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). All are **zero in every month** and stand outside `net_cf`, `liability_cf` and every check: the model computes none of them yet. The technical notes list them with the quantity each is to hold.
+
 ## Naming
 
 Cells follow lifelib's `basiclife/BasicTerm_S` first and `savings/CashValue_SE` second

@@ -1410,7 +1410,7 @@ def check_net_cf_scale(t):
     :func:`check_net_cf_resid` gives the signed residual of the month that failed.
 
     Override reason: the statement is checked relative to the month's largest premium, claim
-    or expense, products/indexpolice/technical-notes.md:862
+    or expense, products/indexpolice/technical-notes.md:876
     """
     return max(abs(premiums(t)), abs(claims(t)), abs(expenses(t)), 1.0)  # noqa: F821
 
@@ -1569,6 +1569,15 @@ def check_index_credit():
 
 # --- the result table --------------------------------------------------------
 
+def res_guar(t):
+    """The reserve for the guarantee at month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
 def result_cf_columns():
     """The columns of :func:`result_cf`, ``(label, cell)`` pairs in their order.
 
@@ -1592,6 +1601,11 @@ def result_cf_columns():
     pitfall that :func:`check_net_cf` catches.  :func:`result_cf_annual` sums this frame
     into policy years.
 
+    Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
+    ``claims_partial``, ``claims_rider``, ``loan_cf``, ``claims_annuity``, ``claims_guarantee``,
+    ``bwr_alloc`` and ``res_guar``: each is zero in every month, since no formula computes it
+    yet, and none enters ``net_cf`` or a check.
+
     Override reason: no commission column, and liability_cf before net_cf,
     products/indexpolice/technical-notes.md:833-834
     """
@@ -1604,6 +1618,15 @@ def result_cf_columns():
         ("expenses", expenses),                                      # noqa: F821
         ("liability_cf", liability_cf),                              # noqa: F821
         ("net_cf", net_cf),                                          # noqa: F821
+        ("res_tariff", res_tariff),                                  # noqa: F821
+        ("zzr", zzr),                                                # noqa: F821
+        ("claims_partial", claims_partial),                          # noqa: F821
+        ("claims_rider", claims_rider),                              # noqa: F821
+        ("loan_cf", loan_cf),                                        # noqa: F821
+        ("claims_annuity", claims_annuity),                          # noqa: F821
+        ("claims_guarantee", claims_guarantee),                      # noqa: F821
+        ("bwr_alloc", bwr_alloc),                                    # noqa: F821
+        ("res_guar", res_guar),                                      # noqa: F821
     )
 
 

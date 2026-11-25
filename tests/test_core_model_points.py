@@ -91,6 +91,11 @@ def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, produ
     (RLV, "rating_factor", "1.75", True), (RLV, "rating_factor", "-0.1", False),
     (RLV, "ci_share", "1", True), (RLV, "ci_share", "1.01", False),
     (RLV, "rating_age_shift", "-3", True), (RLV, "rating_age_shift", "1.5", False),
+    (RLV, "surplus_use", "todesfallbonus", True), (RLV, "surplus_use", "fonds", False),
+    (RLV, "surplus_use_next", "-", True), (RLV, "surplus_use_next", "bonus", True),
+    (RLV, "surplus_use_next", "fonds", False), (RLV, "surplus_use", "-", False),
+    ("sofortrente", "surplus_use_payout", "fallend", True),
+    (RLV, "surplus_use_payout", "fallend", False),
 ])
 def test_a_class_list_is_the_list_of_the_products_class(product, column, text, accepted,
                                                         product_models):
@@ -119,6 +124,9 @@ def test_schema_allowed_gives_the_range_in_words(product_models):
     assert data.schema_allowed("issue_age") == "a whole number >= 0"
     assert data.schema_allowed("pols_if_init") == "a finite number > 0.0"
     assert data.schema_allowed("sex") == "one of M, F"
+    assert data.schema_allowed("surplus_use_payout") == "one of none"
+    assert data.schema_allowed("surplus_use_next") == (
+        "one of beitragsverrechnung, none, todesfallbonus, bonus, ansammlung, or - for empty")
 
 
 def test_a_refused_point_raises_and_the_others_read_the_shipped_values(tmp_path, product_models):

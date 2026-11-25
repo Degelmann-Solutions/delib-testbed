@@ -2,3 +2,5 @@ column,neutral,provenance
 tariff_id,konto_rentenfaktor,"the schema of the model points, the neutral value of the class"
 tariff_generation,2022,"the schema of the model points, the neutral value of the class"
 death_benefit_form,account,"the schema of the model points, the neutral value of the class"
+surplus_use,ansammlung,"the schema of the model points, the neutral value of the class"
+surplus_use_payout,none,"the schema of the model points, the neutral value of the class"

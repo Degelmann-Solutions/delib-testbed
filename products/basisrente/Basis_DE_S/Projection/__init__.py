@@ -515,7 +515,7 @@ def beitragssumme():
     so an in-force model point carries the same S it was written with.
 
     Override reason: the premiums escalate with the *Beitragsdynamik*, so the sum runs over
-    the schedule, not a level premium times the years, products/basisrente/technical-notes.md:540
+    the schedule, not a level premium times the years, products/basisrente/technical-notes.md:552
     """
     dyn = float(model_point()["dyn_rate"])
     base = float(model_point()["prem_gross_level_pp"])
@@ -708,7 +708,7 @@ def inflation_years(t):
     ``k``, stepping on the anniversary; ``inflation_factor(12 k)`` is the factor of year ``k``.
 
     Override reason: the expense inflation compounds over the projection years ``k``,
-    products/basisrente/technical-notes.md:718
+    products/basisrente/technical-notes.md:730
     """
     return proj_year(t)                                              # noqa: F821
 
@@ -810,7 +810,7 @@ def pols_prem(t):
     ``(1 - mort_rate(t))`` here applies the death rule twice.
 
     Override reason: the premium is paid by the premium-paying cohort only, the paid-up
-    cohort pays none, products/basisrente/technical-notes.md:761
+    cohort pays none, products/basisrente/technical-notes.md:773
     """
     return pols_paying(t)
 
@@ -819,7 +819,7 @@ def mort_be_factor():
     """The step from the first-order table to the best estimate, 1.15, from *param_tariff_type.csv*.
 
     Override reason: the best estimate is 1.15 of the first-order annuitant table, as
-    RV's, a tariff parameter in *param_tariff_type.csv*, products/basisrente/technical-notes.md:429
+    RV's, a tariff parameter in *param_tariff_type.csv*, products/basisrente/technical-notes.md:441
     """
     return data.param("mort_be_factor")                              # noqa: F821
 
@@ -917,7 +917,7 @@ def pols_if(t):
 
     Override reason: the count is the sum of the paying and the paid-up ledger, between
     which the *Beitragsfreistellung* moves policies,
-    products/basisrente/technical-notes.md:335
+    products/basisrente/technical-notes.md:347
     """
     return pols_paying(t) + pols_paidup(t)
 
@@ -943,7 +943,7 @@ def pols_if_at(t, timing):
 
     Override reason: the timing ``"AFT_FREEZE"``, after the *Beitragsfreistellung* has moved
     policies between the paying and the paid-up cohort, stands where the core has
-    ``"AFT_DECR"``, products/basisrente/technical-notes.md:338
+    ``"AFT_DECR"``, products/basisrente/technical-notes.md:350
     """
     if timing == "BEF_DECR":
         return pols_if(t)
@@ -983,7 +983,7 @@ def pols_death(t):
     running.
 
     Override reason: the deaths are summed over the two cohorts, paying and paid-up, whose
-    deaths release different reserves, products/basisrente/technical-notes.md:616
+    deaths release different reserves, products/basisrente/technical-notes.md:628
     """
     return pols_death_paying(t) + pols_death_paidup(t)
 
@@ -1408,7 +1408,7 @@ def claim_kinds():
     """The three benefit kinds of :func:`claims`: death, annuity and survivor.
 
     Override reason: the claim kinds are death, annuity and the *Rentengarantiezeit*
-    survivor stream, products/basisrente/technical-notes.md:723
+    survivor stream, products/basisrente/technical-notes.md:735
     """
     return ("DEATH", "ANNUITY", "SURVIVOR")
 
@@ -1449,7 +1449,7 @@ def claims(t, kind=None):
 
     Override reason: the death benefit releases the reserve of two cohorts, the paying and
     the paid-up, weighted by the survivor's eligibility, and the annuity kinds are no
-    per-policy amount times a decrement, products/basisrente/technical-notes.md:714
+    per-policy amount times a decrement, products/basisrente/technical-notes.md:726
     """
     if kind is None:
         return sum(claims(t, k) for k in claim_kinds())
@@ -1486,7 +1486,7 @@ def expenses_acq(t):
     well is the fourth pitfall.
 
     Override reason: the acquisition expense falls at inception on new business only,
-    products/basisrente/technical-notes.md:717
+    products/basisrente/technical-notes.md:729
     """
     if t < 0 or t >= proj_len():
         return 0.0
@@ -1511,8 +1511,8 @@ def expenses_maint(t):
     the whole of it, which is the second thing the finer grid changes on this product.
 
     Override reason: the maintenance falls per in-force policy before *Rentenbeginn*,
-    products/basisrente/technical-notes.md:718, and per annuitant and guarantee
-    continuation after it, products/basisrente/technical-notes.md:719
+    products/basisrente/technical-notes.md:730, and per annuitant and guarantee
+    continuation after it, products/basisrente/technical-notes.md:731
     """
     if t < 0 or t >= proj_len():
         return 0.0
@@ -1534,7 +1534,7 @@ def comm_init_rate():
     flow.
 
     Override reason: the initial commission is the tariff's ``comm_acq_bsum_once`` of the
-    *Beitragssumme*, products/basisrente/technical-notes.md:720
+    *Beitragssumme*, products/basisrente/technical-notes.md:732
     """
     return data.param("comm_acq_bsum_once")                          # noqa: F821
 
@@ -1551,7 +1551,7 @@ def comm_renew(t):
     ``t = 0`` as well.  **[std]**.
 
     Override reason: the renewal commission is a rate on the premiums and *Zuzahlungen*
-    from policy year 2, products/basisrente/technical-notes.md:721
+    from policy year 2, products/basisrente/technical-notes.md:733
     """
     if duration(t) < 1 or t >= proj_len():
         return 0.0
@@ -1581,7 +1581,7 @@ def check_net_cf_resid(t):
     either: the BUZ premium buys a cover this model does not project.
 
     Override reason: the identity is taken as the rebuilt flow less ``net_cf``, the reverse
-    of the core's sign, products/basisrente/technical-notes.md:799
+    of the core's sign, products/basisrente/technical-notes.md:811
     """
     cf = result_cf_dict()
     return float(cf["premiums"][t]
@@ -1821,7 +1821,7 @@ def result_cf_columns():
     same stream summed into projection years, which is the view the technical notes print.
 
     Override reason: the statement carries the premium-paying count and the three claim
-    kinds of a *Basisrente*, products/basisrente/technical-notes.md:760-769
+    kinds of a *Basisrente*, products/basisrente/technical-notes.md:772-781
     """
     return (
         ("pols_if", pols_if),                                        # noqa: F821
@@ -1860,7 +1860,7 @@ def result_cf_annual():
 
     Override reason: indexed by the projection year k of the valuation clock, the
     annual-step model's own t, and summed over each year's twelve-month slice,
-    products/basisrente/technical-notes.md:782
+    products/basisrente/technical-notes.md:794
     """
     ks = list(range(proj_len_y()))
     flows = ["premiums", "claims_death", "claims_annuity",
@@ -1893,7 +1893,7 @@ def result_pols():
     point projected from issue.
 
     Override reason: the frame is the annual state, indexed by the projection year k, with the
-    year's deaths and freezes summed over its months, products/basisrente/technical-notes.md:785
+    year's deaths and freezes summed over its months, products/basisrente/technical-notes.md:797
     """
     ks = list(range(proj_len_y()))
     return pd.DataFrame(                                             # noqa: F821

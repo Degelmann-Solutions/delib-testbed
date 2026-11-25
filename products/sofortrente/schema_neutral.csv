@@ -1,3 +1,4 @@
 column,neutral,provenance
 tariff_id,sofort,"the schema of the model points, the neutral value of the class"
 death_benefit_form,none,"the schema of the model points, the neutral value of the class"
+surplus_use,none,"the schema of the model points, the neutral value of the class"

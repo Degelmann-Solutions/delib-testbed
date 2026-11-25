@@ -1,3 +1,5 @@
 column,neutral,provenance
 tariff_id,index_select,"the schema of the model points, the neutral value of the class"
 death_benefit_form,account_min_share,"the schema of the model points, the neutral value of the class"
+surplus_use,index_wahl,"the schema of the model points, the neutral value of the class"
+surplus_use_payout,volldynamisch,"the schema of the model points, the neutral value of the class"

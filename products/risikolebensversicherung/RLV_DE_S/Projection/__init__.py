@@ -667,7 +667,7 @@ def mort_load_tariff(t):
     1.33 for both is the pitfall.
 
     Override reason: the tariff rate is the unisex blend loaded by the rating factor,
-    products/risikolebensversicherung/technical-notes.md:283
+    products/risikolebensversicherung/technical-notes.md:294
     """
     return rating_factor()
 
@@ -677,7 +677,7 @@ def mort_rate_tariff_base(t):
 
     Override reason: the tariff rate is the unisex blend combined over two lives by the
     first-death rule, not one table read at the attained age,
-    products/risikolebensversicherung/technical-notes.md:283
+    products/risikolebensversicherung/technical-notes.md:294
     """
     return mort_rate_blend(t)
 
@@ -862,7 +862,7 @@ def lapse_factor(t):
 
     Override reason: the lapse is zero through the whole final policy year, where cover
     expires, and loaded by the premium-shock multiplier elsewhere,
-    products/risikolebensversicherung/technical-notes.md:814
+    products/risikolebensversicherung/technical-notes.md:825
     """
     if duration(t) >= proj_len_y() - 1:
         return 0.0
@@ -908,7 +908,7 @@ def tariff_schedule(y):
     sum-exposure annuity :func:`tariff_term_annuity`, the base of the gamma loading.
 
     Override reason: the sum insured follows the benefit schedule and any
-    *Nachversicherungsgarantie* uplift, products/risikolebensversicherung/technical-notes.md:279
+    *Nachversicherungsgarantie* uplift, products/risikolebensversicherung/technical-notes.md:290
     """
     return benefit_pp(12 * y)
 
@@ -1092,7 +1092,7 @@ def prem_inst_pp(t):
     something the model does.
 
     Override reason: the *Zahlbeitrag* instalment is the gross instalment less the rebate,
-    products/risikolebensversicherung/technical-notes.md:666
+    products/risikolebensversicherung/technical-notes.md:677
     """
     return prem_charged_inst_pp(t) - prem_rebate_inst_pp(t)
 
@@ -1194,7 +1194,7 @@ def benefit_death_pp(t):
     asserts them on every model point.
 
     Override reason: a death pays the sum insured after the § 161 switch,
-    products/risikolebensversicherung/technical-notes.md:280
+    products/risikolebensversicherung/technical-notes.md:291
     """
     return benefit_paid_pp(t)
 
@@ -1267,7 +1267,7 @@ def expenses_acq(t):
     assumption.
 
     Override reason: the acquisition cost less the initial commission falls at issue on new
-    business only, products/risikolebensversicherung/technical-notes.md:658
+    business only, products/risikolebensversicherung/technical-notes.md:669
     """
     return (acq_cost_pp() - comm_init_pp()) if (t == 0 and duration_init() == 0) else 0.0
 
@@ -1276,7 +1276,7 @@ def expenses_maint(t):
     """Maintenance and collection on the opening in-force, ``maint_pp(t) x pols_if(t)``.
 
     Override reason: maintenance is a per-policy amount on the opening in-force,
-    products/risikolebensversicherung/technical-notes.md:659
+    products/risikolebensversicherung/technical-notes.md:670
     """
     return maint_pp(t) * pols_if(t)
 
@@ -1286,7 +1286,7 @@ def expenses_claim(t):
     *param_tariff_type.csv*.
 
     Override reason: the claim expense is an amount per death claim,
-    products/risikolebensversicherung/technical-notes.md:452
+    products/risikolebensversicherung/technical-notes.md:463
     """
     return data.param("expense_claim_pp_once") * pols_death(t)       # noqa: F821
 
@@ -1298,7 +1298,7 @@ def comm_init(t):
     is sunk.
 
     Override reason: the initial commission is the per-policy ``comm_pp`` at issue on new
-    business, products/risikolebensversicherung/technical-notes.md:660
+    business, products/risikolebensversicherung/technical-notes.md:671
     """
     return comm_init_pp() if (t == 0 and duration_init() == 0) else 0.0
 
@@ -1313,7 +1313,7 @@ def comm_renew(t):
     collection sitting on the anniversary.
 
     Override reason: the renewal commission is a rate on each *Zahlbeitrag* instalment from
-    policy year 2, products/risikolebensversicherung/technical-notes.md:449
+    policy year 2, products/risikolebensversicherung/technical-notes.md:460
     """
     return (data.param("comm_renew_prem_inst") * prem_inst_pp(t) * pols_if(t)  # noqa: F821
             if duration(t) >= 1 else 0.0)

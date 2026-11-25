@@ -197,6 +197,18 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `ci_share` | number, 0 to 1 | The share of the sum paid early on a critical illness. Neutral value `0.0` on every point | none |
 | `care_rider_annuity` | number ≥ 0 | The annual annuity of a long-term care rider. Neutral value `0.0` on every point | none |
 | `survivor_rider_annuity` | number ≥ 0 | The annual annuity of a survivors' rider. Neutral value `0.0` on every point | none |
+| `surplus_use` | enum {fonds, beitragsverrechnung, kostenminderung, schlussueberschuss} | How the surplus is used before a benefit phase. Neutral value `fonds` on every point | none |
+| `surplus_use_next` | enum {fonds, beitragsverrechnung, kostenminderung, schlussueberschuss}, or `-` for empty | The use of surplus from the switch month on. Neutral value `-` on every point | none |
+| `surplus_switch_m` | int ≥ 0 | Policy month from which the use of surplus changes; 0 for never. Neutral value `0` on every point | none |
+| `surplus_use_payout` | enum {none, rentenzuwachs, bonusrente, bonusrente_steigend} | How the surplus is used while a benefit is paid. Neutral value `none` on every point | none |
+| `av_sur_pp_init` | number ≥ 0 | The accumulated surplus balance per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `bonus_si_init` | number ≥ 0 | The bonus sum already allotted at the valuation date. Neutral value `0.0` on every point | none |
+| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
+| `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
+| `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
+| `sockel_pp_init` | number ≥ 0 | The base share of the valuation reserves per policy at the valuation date. Neutral value `0.0` on every point | none |
 
 The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point.
 

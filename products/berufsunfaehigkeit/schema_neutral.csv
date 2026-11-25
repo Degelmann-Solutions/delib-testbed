@@ -2,3 +2,5 @@ column,neutral,provenance
 tariff_id,sbu,"the schema of the model points, the neutral value of the class"
 benefit_scale_id,all_or_nothing,"the schema of the model points, the neutral value of the class"
 death_benefit_form,none,"the schema of the model points, the neutral value of the class"
+surplus_use,beitragsverrechnung,"the schema of the model points, the neutral value of the class"
+surplus_use_payout,none,"the schema of the model points, the neutral value of the class"

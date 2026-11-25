@@ -506,7 +506,7 @@ def mort_be_factor():
 
     Override reason: for an annuity the best estimate sits above the first-order table, a
     factor of 1.15 and a tariff parameter in *param_tariff_type.csv*,
-    products/klassische_rentenversicherung/model.md:514
+    products/klassische_rentenversicherung/model.md:516
     """
     return data.param("mort_be_factor")                              # noqa: F821
 
@@ -1754,7 +1754,7 @@ def annuity_outgo(t):
     and are reported, not summed.
 
     Override reason: the net cash flow subtracts the annuity payments after the claims,
-    products/klassische_rentenversicherung/technical-notes.md:877
+    products/klassische_rentenversicherung/technical-notes.md:892
     """
     return annuity_payments(t)
 
@@ -1773,7 +1773,7 @@ def net_cf_outgo_columns():
     the failure the identity exists to catch.  There is no commission column.
 
     Override reason: the annuity payments are outgo beside the claim kinds and the product
-    pays no commission, products/klassische_rentenversicherung/technical-notes.md:877
+    pays no commission, products/klassische_rentenversicherung/technical-notes.md:892
     """
     return ("claims_death", "claims_lapse", "claims_commutation", "annuity_payments",
             "expenses")
@@ -1788,7 +1788,7 @@ def check_net_cf():
     exactly, which is the library-wide sign convention.
 
     Override reason: the check asserts the statement's identity and also
-    liability_cf(t) = -net_cf(t), products/klassische_rentenversicherung/technical-notes.md:877
+    liability_cf(t) = -net_cf(t), products/klassische_rentenversicherung/technical-notes.md:892
     """
     for t in result_cf().index:
         scale = max(1.0, abs(premiums(t)) + abs(claims(t))
@@ -2024,6 +2024,15 @@ def check_annuity_guarantee():
 # Output
 
 
+def annuity_guar(t):
+    """The guaranteed part of the annuity payments of month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
 def result_cf_columns():
     """The columns of :func:`result_cf`, ``(label, cell)`` pairs in their order.
 
@@ -2047,6 +2056,11 @@ def result_cf_columns():
     sum to its bottom line is one a reader has to know which columns to skip.
     :func:`result_cf_annual` sums this frame into policy years.
 
+    Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
+    ``claims_partial``, ``claims_rider``, ``loan_cf``, ``claims_annuity_bonus``,
+    ``claims_guarantee``, ``claims_survivor``, ``bwr_alloc`` and ``annuity_guar``: each is zero
+    in every month, since no formula computes it yet, and none enters ``net_cf`` or a check.
+
     Override reason: the statement carries the annuity count, the *Kapitalabfindung* and the
     annuity payments, no commission, and liability_cf before net_cf,
     products/klassische_rentenversicherung/technical-notes.md:861-862
@@ -2062,6 +2076,16 @@ def result_cf_columns():
         ("expenses", expenses),                                      # noqa: F821
         ("liability_cf", liability_cf),                              # noqa: F821
         ("net_cf", net_cf),                                          # noqa: F821
+        ("res_tariff", res_tariff),                                  # noqa: F821
+        ("zzr", zzr),                                                # noqa: F821
+        ("claims_partial", claims_partial),                          # noqa: F821
+        ("claims_rider", claims_rider),                              # noqa: F821
+        ("loan_cf", loan_cf),                                        # noqa: F821
+        ("claims_annuity_bonus", claims_annuity_bonus),              # noqa: F821
+        ("claims_guarantee", claims_guarantee),                      # noqa: F821
+        ("claims_survivor", claims_survivor),                        # noqa: F821
+        ("bwr_alloc", bwr_alloc),                                    # noqa: F821
+        ("annuity_guar", annuity_guar),                              # noqa: F821
     )
 
 

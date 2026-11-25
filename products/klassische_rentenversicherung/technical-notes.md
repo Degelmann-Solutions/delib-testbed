@@ -870,6 +870,21 @@ do not all sum to its bottom line is one a reader has to know which columns to s
 cross the boundary are `premiums`, the three `claims_*`, `annuity_payments` and `expenses`, and those
 six are exactly what `check_net_cf()` reconciles.
 
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries ten further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity_bonus`, `claims_guarantee`, `claims_survivor`, `bwr_alloc` and `annuity_guar`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity_bonus`, `claims_guarantee`, `claims_survivor` and `bwr_alloc` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `annuity_guar` is a cell of this tariff alone, and the schema gives its name only, so the description below is read off the name. `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+
+| Column | The quantity it is to hold; zero until a formula computes it |
+|---|---|
+| `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
+| `zzr` | The *Zinszusatzreserve* at month t |
+| `claims_partial` | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
+| `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
+| `loan_cf` | The cash flow of the policy loan (*Policendarlehen*) in month t |
+| `claims_annuity_bonus` | The annuity or benefit paid from surplus in month t |
+| `claims_guarantee` | The payments of the guarantee period after a death in month t |
+| `claims_survivor` | The survivors' benefits of month t |
+| `bwr_alloc` | The *Bewertungsreserven* allocated in month t |
+| `annuity_guar` | The guaranteed part of the annuity payments of month t |
+
 ### The published identities
 
 | Cells | Clock | Identity |

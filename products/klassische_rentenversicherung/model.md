@@ -474,6 +474,8 @@ statement. The six that do cross it are `premiums`, the three `claims_*`, `annui
 `expenses` — exactly what `check_net_cf()` reconciles, and the whole of `result_cf()`'s flow
 columns.
 
+**Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries ten more, `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity_bonus`, `claims_guarantee`, `claims_survivor`, `bwr_alloc` and `annuity_guar`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). All are **zero in every month** and stand outside `net_cf`, `liability_cf` and every check: the model computes none of them yet. The technical notes list them with the quantity each is to hold.
+
 ## Naming
 
 Cells follow lifelib's `basiclife/BasicTerm_S` first and `savings/CashValue_SE` second

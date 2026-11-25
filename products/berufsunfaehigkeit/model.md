@@ -351,7 +351,7 @@ arriving in another, or arrives in two. The first fixes the definition, the seco
 | Module | Switch | Off value | What it does |
 |---|---|---|---|
 | *AU-Klausel* | `au_uplift`, gated by `au_klausel` | `1.00` | Multiplies the inception rate. Model point 10 has the clause **on** with the uplift at 1,00, so the switch is demonstrably inert. The **clause** is documented — six months of continuous certified *Arbeitsunfähigkeit*, or four plus a specialist prognosis; the AU pension equal to the *BU-Rente*; a cap of 24 months per contract at one carrier and up to 36 at another; set off against a later BU award [S4] [S6] [S8] [S12]. What no retrieved source quantifies is the **loading** it puts on incidence, so shipping a number would still be an invention |
-| *Beitragsdynamik* | `beitragsdyn_rate`, gated by `premium_form` | `0.00` on the `level` form | Escalates the insured *BU-Rente* and the annual *Bruttobeitrag* together on each policy anniversary; 3 % on model point 4 |
+| *Beitragsdynamik* | `dyn_rate`, gated by `premium_form` | `0.00` on the `level` form | Escalates the insured *BU-Rente* and the annual *Bruttobeitrag* together on each policy anniversary; 3 % on model point 4 |
 | *Wiedereingliederungshilfe* | `wiedereingliederung_months` | `6`, and `0` on model point 12 | Monthly *Renten* paid on each **completed** run-off |
 | *Leistungsdynamik* | `annuity_esc_rate` | `0.02`, and `0.00` on model point 12 | In-claim escalation on each onset anniversary |
 | *Risikozuschlag* | `rating_factor` | `1.00` | A multiplier on the *Bruttobeitrag* alone |

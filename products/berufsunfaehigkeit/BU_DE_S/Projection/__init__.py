@@ -404,10 +404,12 @@ def beitragsdyn_rate():
     accepting two increases in three is represented by a lower rate — is the honest
     treatment of an option whose decline behaviour no source quantifies, and it keeps the
     equivalence acyclic.
+
+    The rate is the core's ``dyn_rate()``, the model point's column of that name.
     """
     if premium_form() == "level":
         return 0.0
-    return float(model_point()["beitragsdyn_rate"])
+    return dyn_rate()                                                # noqa: F821
 
 
 def beitragsverrechnung():

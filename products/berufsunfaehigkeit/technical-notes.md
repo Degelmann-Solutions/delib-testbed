@@ -111,7 +111,7 @@ German ones, and each now carries a document that was read.
 | `karenz_m` | int | *Karenzzeit*, months of deferment of payment | 5 (6), 8 (3), 13 (12) |
 | `annuity_esc_rate` | float p.a. | *Leistungsdynamik*, escalation of the *BU-Rente* **in payment**, on each anniversary of onset | all at 0,02; 12 at 0,00 |
 | `premium_form` | enum {`level`, `dynamik`} | Level *Bruttobeitrag*, or *Beitragsdynamik* | 4 (`dynamik`) |
-| `beitragsdyn_rate` | float p.a. | Effective *Beitragsdynamik*, net of declined increases; 0 on the `level` form | 4 (0,03) |
+| `dyn_rate` | float p.a. | Effective *Beitragsdynamik*, net of declined increases; read as 0 on the `level` form (the cell `beitragsdyn_rate`) | 4 (0,03) |
 | `prem_freq` | enum {`monthly`,`quarterly`,`half_yearly`,`annual`} | Payment frequency; keys `prem_freq_table.csv` | 1 (monthly), 4 (annual), 5 (quarterly), 6 (half-yearly) |
 | `prem_gross_level_std_pp` | EUR p.a. | *Bruttobeitrag* override; **0 = derive by equivalence** | 13 (2 400,00) |
 | `beitragsverrechnung` | float | *Zahlbeitrag* / *Bruttobeitrag* | all at 0,70; 13 at 0,55 |
@@ -129,7 +129,7 @@ and `result_cf()`'s first `pols_if` value is that. A column since phase 3, where
 
 **The shipped model point table.** Thirteen points, `bu_rente_mth` in EUR per month, `LD` the
 *Leistungsdynamik* and `WE` the *Wiedereingliederungshilfe* in monthly *Renten*. Every column not
-shown takes its base value (`annuity_esc_rate` 0,02, `premium_form` `level`, `beitragsdyn_rate`
+shown takes its base value (`annuity_esc_rate` 0,02, `premium_form` `level`, `dyn_rate`
 0,00, `prem_gross_level_std_pp` 0, `beitragsverrechnung` 0,70, `rating_factor` 1,00, `au_klausel` false,
 `au_uplift` 1,00, `WE` 6, `duration_m_init` 0, `claim_duration_init` 0).
 
@@ -158,7 +158,7 @@ and so reaches the premium only through the equivalence, while `rating_factor` l
 alone** and leaves every claim untouched — they are not two spellings of the same thing.
 `benefit_end_age` is a separate contractual term from `cover_end_age`, not a synonym.
 And `annuity_esc_rate` escalates the *BU-Rente* **in payment on the anniversary of onset**, while
-`beitragsdyn_rate` escalates the **insured** *BU-Rente* and the premium together on the policy
+`dyn_rate` escalates the **insured** *BU-Rente* and the premium together on the policy
 anniversary, before any claim: different quantities, different clocks.
 
 ---
@@ -654,7 +654,7 @@ is a test.
    at some `t`; on the anchor assert the two are equal at every `t`.
 9. **Escalating the *BU-Rente* on the wrong clock.** *Leistungsdynamik* steps on the anniversary of
    **onset**, *Beitragsdynamik* on the **policy** anniversary before any claim. With
-   `beitragsdyn_rate = 0` assert `bu_rente_pp(t)` is constant at 1 500,00 € while
+   `dyn_rate = 0` assert `bu_rente_pp(t)` is constant at 1 500,00 € while
    `rente_pay_pp(t, 13) = 1,02 × rente_pay_pp(t, 12)` and `rente_pay_pp(t, 12) = rente_pay_pp(t, 1)`.
 10. **Double-counting the *Anerkennungsquote*.** The shipped inception table is **gross** of
     declinature and `accept_factor = 0,75` sits on top of it [REG-R53]. Assert the published
@@ -741,7 +741,7 @@ for any of them, and the two that would matter most are the two no source suppli
 **Configuration.** Model point 1, the anchor cell, in full: `claim_status = none`, `issue_age = 30`,
 `sex = F`, `occupation_class = BG1` (*Bürotätigkeit*, `occ_factor` 1,00), `bu_rente_mth = 1 500,00 €`,
 `cover_end_age = 67`, `benefit_end_age = 67`, `karenz_m = 0`, `annuity_esc_rate = 0,02`,
-`premium_form = level`, `beitragsdyn_rate = 0,00`, `prem_freq = monthly` (`prem_cycle = 1`,
+`premium_form = level`, `dyn_rate = 0,00`, `prem_freq = monthly` (`prem_cycle = 1`,
 `prem_freq_load = 1,05`), `prem_gross_level_std_pp = 0` so the *Bruttobeitrag* is **derived by equivalence**,
 `beitragsverrechnung = 0,70`, `rating_factor = 1,00`, `au_klausel = false`, `au_uplift = 1,00`,
 `wiedereingliederung_months = 6`, `duration_m_init = 0`, `claim_duration_init = 0`. Hence
@@ -936,7 +936,7 @@ only one of the two premiums would have no way to show it.
 
 **The *Beitragsdynamik* variant.** Model point 4 is the second premium form: `issue_age = 25`,
 `occupation_class = BG2` (`occ_factor` 1,40), `bu_rente_mth = 1 200,00 €`, `premium_form = dynamik`
-with `beitragsdyn_rate = 0,03`, and **annual** payment (`prem_cycle = 12`,
+with `dyn_rate = 0,03`, and **annual** payment (`prem_cycle = 12`,
 `prem_freq_load = 1,00`). Everything else is the anchor's. Hence `proj_len() = 12 × (67 − 25) = 504`,
 so the frame is `t = 0 … 503`; `BS_unit = Σ_{y=1..42} 1,03^(y−1) = 82.0231964511`, and the
 equivalence gives

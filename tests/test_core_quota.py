@@ -190,7 +190,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
             "mort_actv_load_first", "mort_care_load_first", "mort_force", "mort_force_care",
             "mort_rate_care", "mort_rate_tariff", "mort_table_grade", "tar_mort_rate_blend",
             "tar_mort_rate_care"]
-        assert (figures["executed"], figures["core"]) == (146, 55)
+        assert (figures["executed"], figures["core"]) == (156, 63)
         return
     if product == "sofortrente":
         # two lives on the generational table through a hook of its own, the main role named

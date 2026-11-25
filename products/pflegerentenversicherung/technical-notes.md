@@ -871,6 +871,21 @@ and then `liability_cf`:
 | 11 | `net_cf` | `premiums - claims_annuity - claims_lapse - claims_death - expenses - claim_expenses` |
 | 12 | `liability_cf` | The same stream outgo-positive, `-net_cf(t)` exactly. Published as a column because the conventions suite verifies the sign convention in the frame rather than in prose |
 
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries ten further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `prem_waived` and `res_active`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim` and `pols_paid_up` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `prem_waived` and `res_active` are cells of this tariff alone, and the schema gives their names only, so the description below is read off the name. `res_tariff`, `zzr`, `res_claim`, `pols_paid_up` and `res_active` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+
+| Column | The quantity it is to hold; zero until a formula computes it |
+|---|---|
+| `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
+| `zzr` | The *Zinszusatzreserve* at month t |
+| `claims_partial` | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
+| `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
+| `claims_annuity_bonus` | The annuity or benefit paid from surplus in month t |
+| `claims_lump_sum` | The one-off benefits of month t: a capital benefit, an immediate aid |
+| `res_claim` | The *Deckungsrückstellung* of the benefits in payment at month t |
+| `pols_paid_up` | The count of paid-up contracts at month t |
+| `prem_waived` | The premiums waived in month t |
+| `res_active` | The reserve of the active lives at month t |
+
 A second frame, `result_states()`, publishes the ledgers and rates a reader needs to follow the
 projection: `pols_pg1` … `pols_pg5`, `pols_karenz`, `pols_entry`, `pols_grad`, `pols_reactiv`,
 `pols_death`, `pols_lapse`, `mort_rate`, `mort_rate_care_pg5`, `inc_rate`, `lapse_rate` and

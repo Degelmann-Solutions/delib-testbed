@@ -497,7 +497,7 @@ def mort_rate_mth(t):
 
     Override reason: a published diagnostic of the force-based monthly step, the plain
     geometric twelfth at every age, the limiting one included, as the house convention asserts,
-    products/pflegerentenversicherung/technical-notes.md:974
+    products/pflegerentenversicherung/technical-notes.md:989
     """
     return 1.0 - (1.0 - mort_rate(t)) ** (1.0 / 12.0)
 
@@ -1947,7 +1947,7 @@ def check_net_cf_scale(t):
     :func:`check_net_cf_resid` gives the signed residual of the month that failed.
 
     Override reason: the statement is checked relative to the policy count times the monthly
-    Pflegerente, products/pflegerentenversicherung/technical-notes.md:887
+    Pflegerente, products/pflegerentenversicherung/technical-notes.md:902
     """
     return max(pols_if_init() * max(rente_mth(), 1.0), 1.0)            # noqa: F821
 
@@ -2140,6 +2140,24 @@ def check_prem_equiv():
     return abs(total) <= tol * scale
 
 
+def prem_waived(t):
+    """The premiums waived in month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def res_active(t):
+    """The reserve of the active lives at month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
 def result_cf_columns():
     """The columns of :func:`result_cf`, ``(label, cell)`` pairs in their order.
 
@@ -2158,6 +2176,11 @@ def result_cf_columns():
     ``premiums`` less the three ``claims`` columns, ``expenses`` and ``claim_expenses``;
     ``liability_cf`` is its negative.
 
+    Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
+    ``claims_partial``, ``claims_rider``, ``claims_annuity_bonus``, ``claims_lump_sum``,
+    ``res_claim``, ``pols_paid_up``, ``prem_waived`` and ``res_active``: each is zero in every
+    month, since no formula computes it yet, and none enters ``net_cf`` or a check.
+
     Override reason: the statement carries the state counts and the paying count, its three
     claim kinds and the claims-handling cost, and no commission,
     products/pflegerentenversicherung/technical-notes.md:861-872
@@ -2175,6 +2198,16 @@ def result_cf_columns():
         ("claim_expenses", claim_expenses),                          # noqa: F821
         ("net_cf", net_cf),                                          # noqa: F821
         ("liability_cf", liability_cf),                              # noqa: F821
+        ("res_tariff", res_tariff),                                  # noqa: F821
+        ("zzr", zzr),                                                # noqa: F821
+        ("claims_partial", claims_partial),                          # noqa: F821
+        ("claims_rider", claims_rider),                              # noqa: F821
+        ("claims_annuity_bonus", claims_annuity_bonus),              # noqa: F821
+        ("claims_lump_sum", claims_lump_sum),                        # noqa: F821
+        ("res_claim", res_claim),                                    # noqa: F821
+        ("pols_paid_up", pols_paid_up),                              # noqa: F821
+        ("prem_waived", prem_waived),                                # noqa: F821
+        ("res_active", res_active),                                  # noqa: F821
     )
 
 
@@ -2192,7 +2225,7 @@ def result_states_columns():
 
     Override reason: the frame publishes the Pflegegrad and Karenz ledgers, the flows
     between them, the two decrements and the four annual rates,
-    products/pflegerentenversicherung/technical-notes.md:874
+    products/pflegerentenversicherung/technical-notes.md:889
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     return tuple(

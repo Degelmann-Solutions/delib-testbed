@@ -375,6 +375,8 @@ its *Karenzzeit*. Its level is low, and that is a product fact rather than optim
 so the *Nachprüfung* is documentation rather than the adversarial re-assessment that drives a
 *Berufsunfähigkeitsrente*'s claims cost [REG-R29].
 
+**Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries ten more, `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `prem_waived` and `res_active`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). All are **zero in every month** and stand outside `net_cf`, `liability_cf` and every check: the model computes none of them yet. The technical notes list them with the quantity each is to hold.
+
 ## Naming
 
 Cells follow lifelib's `basiclife/BasicTerm_S` and `savings/CashValue_SE` wherever those models

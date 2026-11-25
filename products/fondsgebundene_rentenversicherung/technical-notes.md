@@ -326,7 +326,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `index_choice` | enum {none, index, interest} | The choice between the participation in an index and the secure interest; none for a tariff without an index. Neutral value `none` on every point | none |
 | `index_cap` | number ≥ 0 | The cap of the index participation; 0 for not used. Neutral value `0.0` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last six rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last six rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `prem_term_y`, `pup_month`, `topup_month` and `wd_month`, where these notes name them, are no columns: they are the cells that give the columns `prem_term_m`, `pup_m`, `topup_m` and `wd_m` in the whole years and on the 0-based frame the formulas count in (their rows above).
 
 Two columns are assumptions in disguise and are tagged where they are used rather than in the
 file, because `model_point_table.csv` is the library's one provenance-exempt input: `sum_assured`
@@ -334,7 +334,7 @@ and `db_pct` are **[std]** levels chosen to exercise the two death-benefit shape
 net amount at risk, and `dyn_rate` is **[std]** at 3 % because no carrier's dynamic step was
 established.
 
-**The thirteen model points.** 1 anchor (new business, monthly, *Beitragsrückgewähr*); 2 single
+**The thirteen model points of the tariff.** 1 anchor (new business, monthly, *Beitragsrückgewähr*); 2 single
 premium with a fund-only death benefit, so `charge_risk` is structurally zero; 3 quarterly;
 4 half-yearly with a 110 % death benefit; 5 annual on the top-of-range charge tariff, which is
 also the only point with a non-zero *Stornoabzug*; 6 in-force at duration 96, past the
@@ -694,7 +694,7 @@ written out, as it is in `B(t)` above and in `W(t)` below.
 
 The `min(·, remaining)` floors are **[std] safeguards**, not tariff terms: they keep the
 *Fondsguthaben* non-negative on a contract whose fixed charges outrun a decayed fund. **None of
-the thirteen shipped model points triggers one**, and a model point that did would in practice
+the shipped model points triggers one**, and a model point that did would in practice
 have its cover terminated; the safeguard exists so that a user's own model point cannot produce a
 negative fund silently.
 
@@ -968,7 +968,7 @@ one becomes a test.
    exceptions have to be stated rather than asserted away, and both follow from the `α(t)`
    definition above: `charge_acq(120)` is non-zero on model point 9, where the *Zuzahlung*
    pays 2.50 % *Zuzahlungskosten* — 500.00 per policy — which this model books in
-   `charge_acq`; and `Σ charge_acq_pp = charge_acq_bsum_once × beitragssumme()` holds on eleven points
+   `charge_acq`; and `Σ charge_acq_pp = charge_acq_bsum_once × beitragssumme()` holds on eleven points of the tariff
    but not on point 6, where the in-force frame opens past the window (0.00 against 2,775.00,
    which is pitfall 8), nor on point 9, where the *Zuzahlungskosten* make it 3,380.00 against
    2,880.00.

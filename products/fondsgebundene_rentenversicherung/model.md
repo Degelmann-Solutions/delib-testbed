@@ -156,7 +156,7 @@ of it on the anchor: 64 265,02 € of benefits against 40 313,32 € of premiums
 **6,23 € is an insurer cost**. Seven `check_*()` cells travel with the model, each a `bool`
 over all `t` with a `check_*_resid(t)` companion — `check_net_cf`, `check_prem_split`,
 `check_units_roll_fwd`, `check_av_roll_fwd`, `check_benefit_funding`, `check_pols_roll_fwd`,
-`check_acq_charge` — and all seven are `True` on all thirteen model points.
+`check_acq_charge` — and all seven are `True` on every shipped model point.
 
 ## Withheld from the premium, or cancelled out of the fund
 
@@ -311,7 +311,7 @@ period [R7] [R9] [REG-R31] [REG-R32]; this model implements neither.
 
 ## Inputs are external files
 
-The eight input CSVs live **in this directory**, beside `run.py` — not inside the model folder.
+The eight input CSVs live **in this directory**, beside `run.py` — not inside the model folder; beside them lie the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, which the core reads by their fixed names (`docs/core.md`, "The schema of the model points").
 `FRV_DE_S/` holds nothing but formulas:
 
 ```
@@ -362,7 +362,7 @@ being a *configuration* and not an assumption.
 
 | File | Contents | Provenance |
 |---|---|---|
-| `model_point_table.csv` | Thirteen model points. **Point 1 is the anchor cell** (M37 / monthly 200,00 € / 30 years / *Rentenbeginn* at 67 / *Beitragsrückgewähr* / `std_gross` / `base`). Points 2–13 exercise the *Einmalbeitrag*, all four frequencies, a `pct_account` and a `sum` death benefit, an in-force cell opening at duration 96, a *beitragsfrei* cell on a zero-return fund, a *Zuzahlung* and a *Teilentnahme*, a *Beitragsdynamik*, a *Nettotarif* on an ETF, a two-year premium term on a stress path, a non-zero *Stornoabzug*, and a *Rentenbeginn* at 70 where the `max()` bites | anchor cell **[std]**, the notes' worked example |
+| `model_point_table.csv` | Twenty-three model points, the thirteen of the tariff and behind them the ten schema points of the schema build, each computed as the point it descends from (`technical-notes.md`). **Point 1 is the anchor cell** (M37 / monthly 200,00 € / 30 years / *Rentenbeginn* at 67 / *Beitragsrückgewähr* / `std_gross` / `base`). Points 2–13 exercise the *Einmalbeitrag*, all four frequencies, a `pct_account` and a `sum` death benefit, an in-force cell opening at duration 96, a *beitragsfrei* cell on a zero-return fund, a *Zuzahlung* and a *Teilentnahme*, a *Beitragsdynamik*, a *Nettotarif* on an ETF, a two-year premium term on a stress path, a non-zero *Stornoabzug*, and a *Rentenbeginn* at 70 where the `max()` bites | anchor cell **[std]**, the notes' worked example |
 | (no file) the row `mort_table` of `param_tariff_type.csv` | First-order annual death rates by sex, ages 0–120: the table `dav2008t_proxy` of the core's table factory (`docs/core.md`, "The table factory"), its parameters rows of `core/Core/Data/param_tables.csv` | **[std]** Makeham proxy `q(M, x) = 0.00022 + 2.8820182383e-05 × 1.10^x` for men and a three-year setback for women, `0.00016 + 2.1653029589e-05 × 1.10^x`, **anchored at `q(M, 37) = 0.0012`**; the tariff rate is their 50/50 blend, 0,001048 at 37, the value the worked example rests on. *Not* a DAV table; those are cited and never shipped [R17] [REG-R48]. It stands for whichever first-order death basis a tariff uses, which at the one carrier that could be read is 65 % of DAV 1994 T rather than DAV 2008 T [S2]. The table is shared with the other tariffs that choose it, so a tariff changes its mortality by its choice or its factor, not by the table's rows; a replacement must preserve an insured-lives gradient and a first-order margin **above** best estimate |
 | `lapse_table.csv` | Annual lapse: 6 % in years 1–5, 3 % in 6–10, 2 % in 11–12, 3 % from 13 | **[std]** — **no German unit-linked *Stornoquote* was established anywhere**. The front-loading is inferred from the exit terms [R1] [R2] [REG-R45]; the ×2.5 tax step is not here but rows of `param_tariff_type.csv` applied in `Projection`, depending on age as well as duration |
 | `charge_table.csv` | Four cost groups, keyed by `cost_group`: `std_gross`, `std_netto`, `std_high`, `std_low`, with the charges they differ in; the five-year spread `acq_spread_years`, equal in all four, is a row of `param_tariff_type.csv` | **[std]** but for `charge_acq_bsum_once` on `std_gross`, the 25 ‰ cap [R12] [R13] [REG-R16], and the five-year spread [R1] [REG-R28]. **One carrier's levels are now known** — 2,50 % acquisition, 6,90 % of premium, 0,42 % p.a. of fund, 18 €/yr [S15] — and `std_gross` is lighter than that on every line but the policy fee; nine other named carriers still supply none. The `std_gross`-to-`std_netto` gap is the acquisition load [S18] |
@@ -486,7 +486,7 @@ Every entry is **[std]**, and the rationale is what makes it honest.
 | Timing, processing order and the negative-fund safeguards | premium in advance, return, fund charges, *Teilentnahme*, *Risikobeitrag*, deaths before lapses; `min(.., remaining)` on the *Stückkosten* and the *Risikobeitrag* | The *Bewertungsstichtag* lag disappears on a monthly grid; observing the amount at risk before the charge that prices it makes `death_strain` exactly the *riskiertes Kapital*. The floors are safeguards, not tariff terms, and **no shipped model point triggers one** |
 | *Beitragsfreistellung* as an election | `pup_m`, no cohort paid-up rate | A cohort rate needs one sub-cohort per paid-up month for a second-order effect; the **[std]** 1 % p.a. is recorded, not implemented, and the omission biases charge income upward |
 | Modules off in the base run | `lapse_dyn_beta = 0`, `glide_rule_id = none`, no *Überschuss* credit | Base-run values, so the worked example reproduces with the machinery still there |
-| The thirteen model points | see the input table above | Configurations, not assumptions — which is why they are the one provenance-exempt file |
+| The thirteen model points of the tariff | see the input table above | Configurations, not assumptions — which is why they are the one provenance-exempt file |
 
 The quantities that are **not** standardizations are the acquisition-charge cap, § 4 Abs. 1
 Satz 2 DeckRV [R12] [REG-R16], and the five-year spreading, § 169 Abs. 3 VVG — which reaches this

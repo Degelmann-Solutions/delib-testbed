@@ -358,7 +358,7 @@ outside the guarantee window and carry an `expense_claim_pp_once` settlement cos
 ## Inputs are external files
 
 The seven input CSVs live **in this directory**, beside `run.py` — not inside the model
-folder. `RV_DE_S/` holds nothing but formulas:
+folder; beside them lie the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, which the core reads by their fixed names (`docs/core.md`, "The schema of the model points"). `RV_DE_S/` holds nothing but formulas:
 
 ```
 products/klassische_rentenversicherung/
@@ -388,7 +388,7 @@ repository is checked out.
 
 | Reference | Cells | File | What it carries |
 |---|---|---|---|
-| `model_point_file` | `model_point_table()` | `model_point_table.csv` | Fourteen policies, thirty columns. **Point 1 is the worked-example anchor cell.** The one file exempt from the `provenance` rule: a model point is a configuration, not an assumption |
+| `model_point_file` | `model_point_table()` | `model_point_table.csv` | Twenty-four policies, the fourteen of the tariff and behind them the ten schema points of the schema build, each computed as the point it descends from (`technical-notes.md`), in 210 columns: the tariff's own, the common columns of the schema and the three columns of the class the schema build added. **Point 1 is the worked-example anchor cell.** The one file exempt from the `provenance` rule: a model point is a configuration, not an assumption |
 | — | the core's `tables.q()` | no file of this product: `mort_table` in `param_tariff_type.csv` chooses `dav2004r_proxy`, whose parameters are rows of `core/Core/Data/param_tables.csv` | The mortality comes from the core's table factory (`docs/core.md`, "The table factory"). `dav2004r_proxy` is a **[std]** generational Gompertz proxy: `q_base(M, age) = 0.008 × 1.11^(age−65)` in the 2005 base year, women at 0,6 of men, ages 0 to 120, closed at `q = 1` at age 120, with an annual improvement of 2,5 % up to age 75 grading to 1,25 % at 90 and to zero at 120, read at the birth year `issue_year − issue_age`. **Not** DAV 2004 R, which is DAV property and is not shipped [R12] [R13]. A replacement is a change of the table's rows and must keep the terminal `q = 1` and the **generational** form |
 | `decl_rate_file` | `decl_rate_table()` | `decl_rate_table.csv` | The declared *laufende Verzinsung* by scenario and calendar year, 2005–2060, clamped at both ends. `base` level at 2,55 %, `low` at 1,50 % **[std]** |
 | `rentenfaktor_file` | `rentenfaktor_table()` | `rentenfaktor_table.csv` | The *aktueller Rentenfaktor* by scenario and attained age at *Rentenbeginn*, rising 2,5 % per year of age. `base` / `low` / `high` anchored at age 67 on 32,00 € / 25,50 € / 35,00 € **[std]** — no market level was established for any carrier in any year (gap 3) |
@@ -534,7 +534,7 @@ Everything below is **[std]** — chosen where the sources vary, are proprietary
 | *Kapitalabfindung* amount, decrement order, no notice period | `capital_conv_pp`, the same capital annuitants convert; deaths at the end of each **month**, then surrenders; the election effective at *Rentenbeginn* | The corpus gives no basis for paying commuters less. No source fixes the decrement order. **Notice periods are established and are not modelled**: three years, or twelve years / five months, at Zurich [S4] § 2 Abs. 2–3; twelve years at CosmosDirekt [S8]; two months at Mecklenburgische [S14] |
 | *Beitragsfreistellung* | a deterministic election on the model point | A scalar account cannot carry two sub-populations, and no rate is established |
 | `kapitalwahl_rate` | 30 % base | The real decision is a tax comparison and this model computes no tax, so the rate stands in for a calculation it does not perform (gap 20) |
-| `omega_age()`, `check_tol`, the model points | 121, the end age of `dav2004r_proxy`; 1e-8 relative; all fourteen | The terminal age, read off the mortality table, fixes `proj_len_y` and lets the closure identity reach exactly zero — and its `q = 1` is a table **closure convention**, so the model places that certainty in the year's anniversary month rather than twelfth-rooting it, which would kill the cohort eleven months early; the tolerance is a float comparison, not an actuarial assumption; the model points are configurations chosen to exercise the mechanics, not observed policies |
+| `omega_age()`, `check_tol`, the model points | 121, the end age of `dav2004r_proxy`; 1e-8 relative; the fourteen of the tariff | The terminal age, read off the mortality table, fixes `proj_len_y` and lets the closure identity reach exactly zero — and its `q = 1` is a table **closure convention**, so the model places that certainty in the year's anniversary month rather than twelfth-rooting it, which would kill the cohort eleven months early; the tolerance is a float comparison, not an actuarial assumption; the model points are configurations chosen to exercise the mechanics, not observed policies |
 
 The only quantities that are **not** standardizations are the *Höchstzillmersatz* ceiling of § 4
 DeckRV [R7] [REG-R16], the five-year spread of acquisition costs in § 169 Abs. 3 [R1] [REG-R28],

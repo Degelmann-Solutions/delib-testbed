@@ -341,9 +341,9 @@ The right-hand column names the points that exercise each attribute away from it
 | `av_spread_diff_pp_init` | number ≥ 0 | The difference from the spreading of the acquisition costs in the surrender value at the valuation date, per policy. Neutral value `0.0` on every point | none |
 | `transition_annuity_m` | int ≥ 0 | The number of months a transition annuity is paid; 0 for none. Neutral value `0` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last three rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last three rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `duration_init`, `prem_term_y`, `aufschub_y`, `rgz_years` and `pup_year`, where these notes name them, are no columns: they are the cells that give the columns `duration_m_init`, `prem_term_m`, `deferment_period_m`, `guarantee_period_m` and `pup_m` in the whole years and policy years the formulas count in (their rows above).
 
-**The fourteen model points.** Point 1 is the worked example's anchor cell. Point 2 states its
+**The fourteen model points of the tariff.** Point 1 is the worked example's anchor cell. Point 2 states its
 *Einmalbeitrag* in `prem_gross_level_pp`, the one premium column of every form. Between them the points
 carry both premium forms, all four payment frequencies, two in-force cells on two legacy guarantee
 vintages, both charge sets, all three death-benefit forms with and without surplus, all three payout
@@ -408,13 +408,13 @@ survivor's-annuity state.
 
 ## Assumption inputs
 
-**The seven input files.** All inputs are **external CSVs beside `run.py`**, read once per model by
+**The seven input files.** All inputs are **external CSVs beside `run.py`** (the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, lie beside them and are read by the core), read once per model by
 the unparameterized `Data` Space (the `annuallife/TradLife_A` layout). Every file but the model point
 table carries a per-row `provenance` column, this library's second ruling.
 
 | File | Index columns | Value columns |
 |---|---|---|
-| `model_point_table.csv` | `point_id` | the thirty model-point attributes above (**provenance-exempt**) |
+| `model_point_table.csv` | `point_id` | the 209 further columns of the table above: the model-point attributes of the tariff, the common columns of the schema and the three columns of the class the schema build added (**provenance-exempt**) |
 | (no mortality file) | — | the death rates come from the table `dav2004r_proxy` of the core's table factory, chosen by the row `mort_table` of `param_tariff_type.csv`; its parameters are rows of `core/Core/Data/param_tables.csv` |
 | `decl_rate_table.csv` | `scenario_id`, `calendar_year` | `decl_rate`, `provenance` |
 | `rentenfaktor_table.csv` | `rf_scenario_id`, `age` | `annuity_rate_curr`, `provenance` |
@@ -1134,7 +1134,7 @@ Every formula here is **[std]**; nothing in the corpus calibrates any of it (gap
 - ***Beitragsfreistellung* as an election, not a rate.** A scalar per-policy account cannot carry two
   sub-populations with different *Deckungskapital*, and splitting the account would double the
   accumulation-phase state for a mechanic whose rate no source establishes. The model therefore
-  carries `pup_year` as a **deterministic election** on the model point, exercises both of its
+  carries `pup_m`, read as `pup_year()`, as a **deterministic election** on the model point, exercises both of its
   statutory branches (conversion, and cash-out below the *Mindestversicherungsleistung*) on points 7
   and 8, and says here that a portfolio model needs the sub-population split this one does not have.
 - **The *Kapitalwahlrecht* as a take-up rate.** `kapitalwahl_rate` is a model-point attribute, base

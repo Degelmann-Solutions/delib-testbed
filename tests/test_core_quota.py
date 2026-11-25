@@ -265,7 +265,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert "mort_rate_dis_at_age" in figures["executed_cells"]
         assert "mort_rate_dis_at_age" not in figures["core_cells"]
         assert blend <= set(figures["core_cells"])
-        assert (figures["executed"], figures["core"]) == (166, 52)
+        assert (figures["executed"], figures["core"]) == (180, 59)
     elif product == "basisrente":
         # no tariff rate from the table: the best estimate on the own sex is the core's, the
         # end age the table's; the cohort, the horizon and the factor are its own cells

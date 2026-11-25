@@ -1796,7 +1796,7 @@ def net_cf(t):
 
     Override reason: the claim total is subtracted at once and the
     *Leistungsbearbeitungskosten* after the expenses,
-    products/berufsunfaehigkeit/technical-notes.md:792
+    products/berufsunfaehigkeit/technical-notes.md:811
     """
     return premiums(t) - claims(t) - expenses(t) - claim_expenses(t)
 
@@ -1835,7 +1835,7 @@ def check_net_cf_scale(t):
     """The scale of :func:`check_net_cf`'s tolerance in month t: the *BU-Rente*, at least 1.
 
     Override reason: the statement is checked relative to the month's BU-Rente per policy,
-    products/berufsunfaehigkeit/technical-notes.md:792
+    products/berufsunfaehigkeit/technical-notes.md:811
     """
     return max(1.0, abs(bu_rente_pp(t)))                            # noqa: F821
 
@@ -2002,6 +2002,69 @@ def check_cover_end():
 
 # --- the result frames ---
 
+def claims_au(t):
+    """The benefits of month t on an *Arbeitsunfähigkeit*; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def claims_ci(t):
+    """The benefits of month t on a critical illness; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def claims_care(t):
+    """The care benefits of month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def claims_assist(t):
+    """The assistance benefits of month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def surplus_payout(t):
+    """The surplus paid out in month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def prem_refund(t):
+    """The premiums refunded in month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def pols_pending(t):
+    """The count of claims pending at month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
 def result_cf_columns():
     """The columns of :func:`result_cf`, ``(label, cell)`` pairs in their order.
 
@@ -2024,6 +2087,12 @@ def result_cf_columns():
     ``cover_end_age()`` with nothing payable, and a claim still in payment at the horizon
     simply stops.
 
+    Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
+    ``claims_annuity_bonus``, ``prem_deferred_cf``, ``claims_lump_sum``, ``res_claim``,
+    ``pols_paid_up``, ``claims_au``, ``claims_ci``, ``claims_care``, ``claims_assist``,
+    ``surplus_payout``, ``prem_refund`` and ``pols_pending``: each is zero in every month, since
+    no formula computes it yet, and none enters ``net_cf`` or a check.
+
     Override reason: the statement carries the three state counts, the paying count, the
     three claim kinds and the claims-handling cost,
     products/berufsunfaehigkeit/technical-notes.md:777-779
@@ -2043,6 +2112,20 @@ def result_cf_columns():
         ("claim_expenses", claim_expenses),                          # noqa: F821
         ("liability_cf", liability_cf),                              # noqa: F821
         ("net_cf", net_cf),                                          # noqa: F821
+        ("res_tariff", res_tariff),                                  # noqa: F821
+        ("zzr", zzr),                                                # noqa: F821
+        ("claims_annuity_bonus", claims_annuity_bonus),              # noqa: F821
+        ("prem_deferred_cf", prem_deferred_cf),                      # noqa: F821
+        ("claims_lump_sum", claims_lump_sum),                        # noqa: F821
+        ("res_claim", res_claim),                                    # noqa: F821
+        ("pols_paid_up", pols_paid_up),                              # noqa: F821
+        ("claims_au", claims_au),                                    # noqa: F821
+        ("claims_ci", claims_ci),                                    # noqa: F821
+        ("claims_care", claims_care),                                # noqa: F821
+        ("claims_assist", claims_assist),                            # noqa: F821
+        ("surplus_payout", surplus_payout),                          # noqa: F821
+        ("prem_refund", prem_refund),                                # noqa: F821
+        ("pols_pending", pols_pending),                              # noqa: F821
     )
 
 
@@ -2079,7 +2162,7 @@ def result_states_columns():
     rate applied to a cohort is ``recov_rate(z)`` and belongs to the cohort.
 
     Override reason: the frame publishes the transitions, the rates and the per-policy
-    amounts of the three-state ledger, products/berufsunfaehigkeit/technical-notes.md:781
+    amounts of the three-state ledger, products/berufsunfaehigkeit/technical-notes.md:800
     """
     return (
         ("pols_inception", pols_inception),                          # noqa: F821

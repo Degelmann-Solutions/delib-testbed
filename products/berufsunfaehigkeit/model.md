@@ -390,6 +390,8 @@ model does not compute being built and run down.
 The *Leistungsbearbeitungskosten* are `claim_expenses`, separate because they scale with
 **claims** rather than policies; commission is not a line at all, sitting inside `load_acq_bsum_once`.
 
+**Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries fourteen more, `res_tariff`, `zzr`, `claims_annuity_bonus`, `prem_deferred_cf`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `claims_au`, `claims_ci`, `claims_care`, `claims_assist`, `surplus_payout`, `prem_refund` and `pols_pending`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). All are **zero in every month** and stand outside `net_cf`, `liability_cf` and every check: the model computes none of them yet. The technical notes list them with the quantity each is to hold.
+
 ## Naming
 
 Cells follow lifelib's `basiclife/BasicTerm_S` and `savings/CashValue_SE` wherever those models

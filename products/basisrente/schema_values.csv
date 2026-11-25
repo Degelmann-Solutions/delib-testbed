@@ -8,3 +8,7 @@ tariff_id,basis_fonds_mindestrente,"the schema of the model points, the values o
 tariff_id,basis_index,"the schema of the model points, the values of the class"
 tariff_id,basis_em,"the schema of the model points, the values of the class"
 tariff_id,basis_ohne_rf,"the schema of the model points, the values of the class"
+death_benefit_form,none,"the schema of the model points, the values of the class"
+death_benefit_form,reserve_annuitized,"the schema of the model points, the values of the class"
+death_benefit_form,premium_refund_annuitized,"the schema of the model points, the values of the class"
+death_benefit_form,capital_annuitized,"the schema of the model points, the values of the class"

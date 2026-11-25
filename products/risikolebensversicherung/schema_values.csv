@@ -5,3 +5,5 @@ tariff_id,risiko_tilgungsplan,"the schema of the model points, the values of the
 tariff_id,risiko_jaehrlich,"the schema of the model points, the values of the class"
 tariff_id,risiko_brg,"the schema of the model points, the values of the class"
 tariff_id,restschuld,"the schema of the model points, the values of the class"
+death_benefit_form,sum,"the schema of the model points, the values of the class"
+death_benefit_form,premium_refund,"the schema of the model points, the values of the class"

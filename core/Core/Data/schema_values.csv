@@ -78,3 +78,31 @@ occupation_class,BG2,the keys of the shipped occupation table of the disability 
 occupation_class,BG3,the keys of the shipped occupation table of the disability class
 occupation_class,BG4,the keys of the shipped occupation table of the disability class
 occupation_class,BG5,the keys of the shipped occupation table of the disability class
+prem_form,regular,the schema of the model points
+prem_form,single,the schema of the model points
+prem_form,combined,the schema of the model points
+frequency,annual,"the schema of the model points, the frequencies of a premium and of an annuity"
+frequency,half_yearly,"the schema of the model points, the frequencies of a premium and of an annuity"
+frequency,quarterly,"the schema of the model points, the frequencies of a premium and of an annuity"
+frequency,monthly,"the schema of the model points, the frequencies of a premium and of an annuity"
+premium_pattern_id,level,the neutral key of the schema: a level premium
+premium_pattern_id,steigend_a,"Setzung of the schema build: a placeholder key, read by no formula"
+premium_pattern_id,fallend_a,"Setzung of the schema build: a placeholder key, read by no formula"
+int_step_id,none,the neutral key of the schema: no stepped interest
+int_step_id,treppe_a,"Setzung of the schema build: a placeholder key, read by no formula"
+int_step_id,treppe_b,"Setzung of the schema build: a placeholder key, read by no formula"
+payout_plan_id,none,the neutral key of the schema: no part payments
+payout_plan_id,plan_a,"Setzung of the schema build: a placeholder key, read by no formula"
+payout_plan_id,plan_b,"Setzung of the schema build: a placeholder key, read by no formula"
+benefit_schedule_id,konstant,"the neutral key of the schema, a key of the shipped benefit schedule of the term life class"
+benefit_schedule_id,linear_fallend,a key of the shipped benefit schedule of the term life class
+benefit_schedule_id,annuitaet_fallend_3pct,a key of the shipped benefit schedule of the term life class
+benefit_scale_id,none,the neutral key of the schema: no scale
+benefit_scale_id,all_or_nothing,the neutral key of the schema for the disability class
+benefit_scale_id,delib_std,a key of the shipped benefit scale of the care class
+benefit_scale_id,bahr,a key of the shipped benefit scale of the care class
+rating_kind,none,the schema of the model points
+rating_kind,medical,the schema of the model points
+rating_kind,occupation,the schema of the model points
+rating_kind,both,the schema of the model points
+rating_kind,unknown,the schema of the model points

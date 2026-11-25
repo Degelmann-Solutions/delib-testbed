@@ -497,7 +497,7 @@ def mort_rate_mth(t):
 
     Override reason: a published diagnostic of the force-based monthly step, the plain
     geometric twelfth at every age, the limiting one included, as the house convention asserts,
-    products/pflegerentenversicherung/technical-notes.md:799
+    products/pflegerentenversicherung/technical-notes.md:821
     """
     return 1.0 - (1.0 - mort_rate(t)) ** (1.0 / 12.0)
 
@@ -682,7 +682,7 @@ def lapse_factor(t):
     """The factor on the table lapse rate: 0 once the premium term has ended, else 1.
 
     Override reason: lapse is zero once the premium term has ended, a paid-up contract
-    having no premium-driven exit, products/pflegerentenversicherung/technical-notes.md:400
+    having no premium-driven exit, products/pflegerentenversicherung/technical-notes.md:422
     """
     if age(t) >= prem_end_age():
         return 0.0
@@ -1008,7 +1008,7 @@ def pols_if(t):
 
     Override reason: the count is the sum of the active and the care ledgers, every
     *Pflegegrad* transition internal to it,
-    products/pflegerentenversicherung/technical-notes.md:240
+    products/pflegerentenversicherung/technical-notes.md:262
     """
     return pols_ledger(t)[0] + pols_care(t)
 
@@ -1054,7 +1054,7 @@ def pols_prem(t):
     premium stream wrong.
 
     Override reason: the paying units are the lives inside the premium term less those whose
-    *Beitrag* is waived in care, products/pflegerentenversicherung/technical-notes.md:577
+    *Beitrag* is waived in care, products/pflegerentenversicherung/technical-notes.md:599
     """
     return pols_in_term(t) - pols_waived(t)
 
@@ -1069,7 +1069,7 @@ def pols_death(t):
     highest-paying state is also the shortest-lived.
 
     Override reason: the deaths come from every state, the active state and each *Pflegegrad*
-    at its own rate, products/pflegerentenversicherung/technical-notes.md:244
+    at its own rate, products/pflegerentenversicherung/technical-notes.md:266
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     state = pols_ledger(t)
@@ -1095,7 +1095,7 @@ def pols_lapse(t):
 
     Override reason: the lapses come from the active state only, its survivors of the
     insured decrements together with the month's reactivations,
-    products/pflegerentenversicherung/technical-notes.md:528
+    products/pflegerentenversicherung/technical-notes.md:550
     """
     survivors = (pols_ledger(t)[0] * p_act_age(age(t), duration_mth(t) < wartezeit_m())[0]
                  + pols_reactiv(t))
@@ -1193,7 +1193,7 @@ def prem_inst_pp(t):
     Income-positive, like every other term of :func:`net_cf`.
 
     Override reason: the premium is ``prem_charged_inst_pp(t)``, the monthly *Beitrag* in a
-    month it is due, products/pflegerentenversicherung/technical-notes.md:588
+    month it is due, products/pflegerentenversicherung/technical-notes.md:610
     """
     return prem_charged_inst_pp(t)
 
@@ -1248,7 +1248,7 @@ def claims(t, kind=None):
 
     Override reason: the total adds the three kinds left to right, ``A + L + D``, where the
     core's ``sum`` over the kinds rounds otherwise (compensated summation),
-    products/pflegerentenversicherung/technical-notes.md:607
+    products/pflegerentenversicherung/technical-notes.md:629
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     if kind is None:
@@ -1276,7 +1276,7 @@ def beitragssumme_prem():
     *Beitragssumme* is the base the *Zillmerung* allowance is struck on.
 
     Override reason: the premium is monthly, ``premium_mth_pp()``, or a single premium,
-    products/pflegerentenversicherung/technical-notes.md:440
+    products/pflegerentenversicherung/technical-notes.md:462
     """
     if prem_form() == "single":
         return premium_mth_pp()
@@ -1292,7 +1292,7 @@ def beitragssumme_years():
     exactly at, cut from 40 ‰ by the LVRG from 1 January 2015.  1 for the *Einmalbeitrag*.
 
     Override reason: the premium runs to ``prem_end_age``, capped at
-    ``beitragssumme_cap_age``, products/pflegerentenversicherung/technical-notes.md:440
+    ``beitragssumme_cap_age``, products/pflegerentenversicherung/technical-notes.md:462
     """
     if prem_form() == "single":
         return 1
@@ -1327,7 +1327,7 @@ def inflation_years(t):
     of a small contract on its own.
 
     Override reason: the expense inflation compounds continuously over ``t / 12`` years,
-    products/pflegerentenversicherung/technical-notes.md:628
+    products/pflegerentenversicherung/technical-notes.md:650
     """
     return t / 12.0
 
@@ -1342,7 +1342,7 @@ def expenses(t):
     as its own column, :func:`claim_expenses`.
 
     Override reason: the acquisition expense is the *Zillmerung* allowance at ``t = 0``,
-    products/pflegerentenversicherung/technical-notes.md:630, added after the two
+    products/pflegerentenversicherung/technical-notes.md:652, added after the two
     administration terms, an order the core's sum of its terms would reassociate
     """
     admin_pp = data.param("load_admin_pp_mth")                       # noqa: F821
@@ -1390,7 +1390,7 @@ def net_cf(t):
     reserve carried on a life-assurance chassis.
 
     Override reason: the claim total is subtracted at once and the claims-handling cost
-    after the expenses, products/pflegerentenversicherung/technical-notes.md:634
+    after the expenses, products/pflegerentenversicherung/technical-notes.md:656
     """
     return premiums(t) - claims(t) - expenses(t) - claim_expenses(t)
 
@@ -1789,7 +1789,7 @@ def tariff_benefit_pv():
 
     Override reason: the benefit is a *Pflegerente* by care grade on the multi-state tariff
     ledger, monthly, not a death or survival benefit,
-    products/pflegerentenversicherung/technical-notes.md:654
+    products/pflegerentenversicherung/technical-notes.md:676
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     total = 0.0
@@ -1813,7 +1813,7 @@ def tariff_annuity():
 
     Override reason: the premium is monthly, so the annuity sums the premium months on the
     multi-state tariff ledger ``tar_pols_prem`` in units of the monthly premium, not an
-    annual annuity-due, products/pflegerentenversicherung/technical-notes.md:655
+    annual annuity-due, products/pflegerentenversicherung/technical-notes.md:677
     """
     mult = 1 if prem_form() == "single" else prem_cycle()
     total = 0.0
@@ -1947,7 +1947,7 @@ def check_net_cf_scale(t):
     :func:`check_net_cf_resid` gives the signed residual of the month that failed.
 
     Override reason: the statement is checked relative to the policy count times the monthly
-    Pflegerente, products/pflegerentenversicherung/technical-notes.md:712
+    Pflegerente, products/pflegerentenversicherung/technical-notes.md:734
     """
     return max(pols_if_init() * max(rente_mth(), 1.0), 1.0)            # noqa: F821
 
@@ -2160,7 +2160,7 @@ def result_cf_columns():
 
     Override reason: the statement carries the state counts and the paying count, its three
     claim kinds and the claims-handling cost, and no commission,
-    products/pflegerentenversicherung/technical-notes.md:686-697
+    products/pflegerentenversicherung/technical-notes.md:708-719
     """
     return (
         ("pols_if", pols_if),                                        # noqa: F821
@@ -2192,7 +2192,7 @@ def result_states_columns():
 
     Override reason: the frame publishes the Pflegegrad and Karenz ledgers, the flows
     between them, the two decrements and the four annual rates,
-    products/pflegerentenversicherung/technical-notes.md:699
+    products/pflegerentenversicherung/technical-notes.md:721
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     return tuple(

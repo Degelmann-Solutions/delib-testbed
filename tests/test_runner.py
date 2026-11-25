@@ -34,7 +34,9 @@ def runs(tmp_path_factory):
     ``write_a`` and ``write_b`` run the product by name with ``--write`` to two folders.
     ``false_check`` is a scratch copy whose point 1 is in force for its whole term, so its
     policy roll-forward check is false; it also asks for ``--write``. ``raises`` is a
-    scratch copy in which points 2 and 13 name a benefit schedule that does not exist.
+    scratch copy in which points 2 and 13 name a schedule of the
+    *Nachversicherungsgarantie* that does not exist, a key the schema of the model points does
+    not hold a list for, so that the points raise inside the projection.
     ``path_write`` is a scratch copy named like the product, with ``--write`` and no ``--out``,
     ``name_write`` the product by name with the same.
     ``write_nc`` and ``raises_nc`` repeat ``write_a`` and ``raises`` with ``--no-cleanup``.
@@ -47,8 +49,8 @@ def runs(tmp_path_factory):
     false_check = product_copy(tmp_path, PRODUCT, "false_check")
     edit_point(false_check, 1, duration_m_init="300")
     raises = product_copy(tmp_path, PRODUCT, "raises")
-    edit_point(raises, 2, benefit_schedule_id="nosuch")
-    edit_point(raises, 13, benefit_schedule_id="nosuch")
+    edit_point(raises, 2, nvg_schedule_id="nosuch")
+    edit_point(raises, 13, nvg_schedule_id="nosuch")
     named = product_copy(tmp_path / "named", PRODUCT)
 
     out = tmp_path / "out"
@@ -216,8 +218,8 @@ def test_cleanup_deletes_every_itemspace_also_of_raising_points(tmp_path, monkey
     from modelx.core.space import UserSpace
 
     raises = product_copy(tmp_path, PRODUCT, "raises")
-    edit_point(raises, 2, benefit_schedule_id="nosuch")
-    edit_point(raises, 13, benefit_schedule_id="nosuch")
+    edit_point(raises, 2, nvg_schedule_id="nosuch")
+    edit_point(raises, 13, nvg_schedule_id="nosuch")
     deleted = []
 
     def spy_on(cls):
@@ -297,8 +299,8 @@ def test_cleanup_frees_every_exported_itemspace_without_garbage_collection(tmp_p
     """With the collector off, no deleted point's item survives its ``del``: the runner broke
     the item's reference cycles first. Points 2 and 13 raise, so their release runs too."""
     raises = product_copy(tmp_path, PRODUCT, "raises")
-    edit_point(raises, 2, benefit_schedule_id="nosuch")
-    edit_point(raises, 13, benefit_schedule_id="nosuch")
+    edit_point(raises, 2, nvg_schedule_id="nosuch")
+    edit_point(raises, 13, nvg_schedule_id="nosuch")
     count, failures, keys, survivors = run_without_garbage_collection(raises, monkeypatch)
     assert count == N_POINTS and len(failures) == 2
     assert keys == list(range(1, N_POINTS + 1))

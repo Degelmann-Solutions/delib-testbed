@@ -7,3 +7,6 @@ tariff_id,hybrid_statisch,"the schema of the model points, the values of the cla
 tariff_id,hybrid_dynamisch,"the schema of the model points, the values of the class"
 tariff_id,sofortrente,"the schema of the model points, the values of the class"
 tariff_id,auszahlungsplan,"the schema of the model points, the values of the class"
+death_benefit_form,account,"the schema of the model points, the values of the class"
+death_benefit_form,none,"the schema of the model points, the values of the class"
+death_benefit_form,premium_refund,"the schema of the model points, the values of the class"

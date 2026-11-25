@@ -82,28 +82,30 @@ def test_premium_frequencies_are_one_table_with_instalments(product, product_mod
         assert item.prem_cycle() == 12 // PREM_FREQ_INSTALMENTS[points.at[point_id, "prem_freq"]]
 
 
-# The products with a single and a regular premium form, one model-point column prem_form.
+# The products with a single and a regular premium form, one model-point column prem_form:
+# those with a single-premium point. KLV, Riester and BU carry the column since the schema
+# build, ``regular`` on every point.
 PREM_FORM_PRODUCTS = sorted(["basisrente", "fondsgebundene_rentenversicherung", "indexpolice",
                              "klassische_rentenversicherung", "pflegerentenversicherung",
                              "risikolebensversicherung", "sofortrente"])
 
 
 def test_the_premium_form_is_one_column_with_two_values(product_models):
-    """``prem_form`` is ``regular`` or ``single`` wherever a product has the column, the core's
-    ``prem_form()`` reads it, and no ``premium_form`` of that meaning is left (BU's
-    ``premium_form``, *Dynamik* or level, is another quantity).  Sofort writes single
-    premiums only, ``single`` on every point."""
+    """``prem_form`` is ``regular`` or ``single`` in every product, the core's ``prem_form()``
+    reads it, and no ``premium_form`` of that meaning is left (BU's ``premium_form``,
+    *Dynamik* or level, is another quantity).  Sofort writes single premiums only, ``single``
+    on every point."""
     having = []
     for product in sorted(MODELS):
         model = product_models(product)
         points = model.Data.model_point_table()
-        if "prem_form" not in points.columns:
-            continue
-        having.append(product)
+        if "single" in set(points["prem_form"]):
+            having.append(product)
         assert set(points["prem_form"]) <= {"regular", "single"}, product
         for point_id in points.index:
             assert model.Projection[point_id].prem_form() == points.at[point_id, "prem_form"]
-        assert "premium_form" not in points.columns, product
+        if product != "berufsunfaehigkeit":
+            assert "premium_form" not in points.columns, product
     assert having == PREM_FORM_PRODUCTS
     sofort = product_models("sofortrente").Data.model_point_table()
     assert set(sofort["prem_form"]) == {"single"}
@@ -116,7 +118,7 @@ def test_an_unknown_premium_form_raises(tmp_path):
     table = folder / "model_point_table.csv"
     points = pd.read_csv(table, index_col="point_id")
     point_id = points.index[0]
-    points.loc[point_id, "prem_form"] = "level"
+    points.loc[point_id, "prem_form"] = "combined"  # of the schema's list, computed by no cell
     points.to_csv(table)
     copy = mx.read_model(folder / MODELS["indexpolice"], name="FormProbe")
     try:
@@ -135,7 +137,7 @@ FREQUENCY_KEYS = {
                     {"monthly": 12, "quarterly": 4, "half_yearly": 2, "annual": 1}),
 }
 
-# A frequency the shipped table lacks: product -> (table file, model-point column, value,
+# A frequency the shipped table lacks and the schema's list ``frequency`` too: product -> (table file, model-point column, value,
 # row that admits it, cell that checks it, its error message, the cell's value once admitted).
 FREQUENCY_PROBES = {
     "fondsgebundene_rentenversicherung": (
@@ -153,16 +155,14 @@ FREQUENCY_PROBES = {
 def test_a_single_premium_is_annual_and_carries_no_frequency_loading(product_models):
     """Every single-premium point carries ``prem_freq = annual`` and ``prem_freq_load`` 1.0,
     the core's rule for every product; Basis no longer overrides ``prem_freq_load``.  Sofort
-    has no premium frequency: its one premium is paid at ``t = 0``."""
+    has no premium frequency table: its one premium is paid at ``t = 0``, and its column
+    ``prem_freq`` carries the neutral ``annual``."""
     checked = 0
     for product in sorted(MODELS):
         model = product_models(product)
         points = model.Data.model_point_table()
-        if "prem_form" not in points.columns:
-            assert model.Projection[int(points.index[0])].prem_form() == "regular"
-            continue
-        if "prem_freq" not in points.columns:
-            assert product == "sofortrente"
+        if "prem_freq_file" not in model.Data.refs:
+            assert product == "sofortrente" and set(points["prem_freq"]) == {"annual"}
             continue
         for point_id in points.index[points["prem_form"] == "single"]:
             assert points.at[point_id, "prem_freq"] == "annual", (product, point_id)
@@ -306,6 +306,17 @@ def test_a_frequency_outside_the_table_raises_and_a_row_admits_it(product, tmp_p
     points.loc[0, column] = str(value)
     points.to_csv(folder / "model_point_table.csv", index=False)
     point_id = int(points.loc[0, "point_id"])
+    copy = mx.read_model(folder / MODELS[product], name="FreqProbeRefused")
+    try:
+        if column in copy.Data.schema_columns():
+            with pytest.raises(Exception, match=f"model point {point_id} is refused"):
+                copy.Projection[point_id].cells[cell]()
+    finally:
+        copy.close()
+    # the schema of the scratch copy admits the frequency; the product's table does not yet
+    lists = folder / MODELS[product] / "CoreData" / "schema_values.csv"
+    lists.write_text(lists.read_text(encoding="utf-8") + f"frequency,{value},test fixture\n",
+                     encoding="utf-8")
     copy = mx.read_model(folder / MODELS[product], name="FreqProbe")
     try:
         with pytest.raises(Exception, match=message) as raised:

@@ -121,13 +121,14 @@ def prem_cycle():
 def prem_form():
     """The premium form: ``regular`` (*laufender Beitrag*) or ``single`` (*Einmalbeitrag*).
 
-    From the model point's ``prem_form`` column; raises ``ValueError`` for another value.
-    A product whose model points have no such column writes regular premiums only and
-    reads ``regular``.  A ``single`` premium carries no
-    *Ratenzahlungszuschlag* (``prem_freq_load``), and its model point's ``prem_freq`` is
+    From the model point's ``prem_form`` column; raises ``ValueError`` for another value,
+    also for ``combined``, which the schema of the model points accepts and no formula
+    computes yet.  Every model point table carries the column; a product that writes
+    regular premiums only carries ``regular`` on every point.  A ``single`` premium carries
+    no *Ratenzahlungszuschlag* (``prem_freq_load``), and its model point's ``prem_freq`` is
     ``annual``, the one payment of its year.
     """
-    v = model_point().get("prem_form", "regular")                    # noqa: F821
+    v = model_point()["prem_form"]                                   # noqa: F821
     if v not in ("regular", "single"):
         raise ValueError("invalid prem_form")
     return v

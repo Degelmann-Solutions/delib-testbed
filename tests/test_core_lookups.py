@@ -24,7 +24,8 @@ cells, shared caches, cost tables, the products' own tables and schedules.
 - Basis' behaviour and surplus tables hold their first and last year, a short table its last
   row, and an unknown table or scenario raises ``KeyError``.
 - The schedules: Index' lapse beyond its table, an unknown schedule id and RLV's schedules
-  beyond their last year raise ``KeyError``; Riester reads no schedule after conversion, and
+  beyond their last year raise ``KeyError`` (an unknown ``benefit_schedule_id``, a common
+  column, is refused by the schema, ``tests/test_core_model_points.py``); Riester reads no schedule after conversion, and
   its reference income at zero is the initial income.
 """
 from __future__ import annotations
@@ -185,15 +186,22 @@ def test_no_cost_item_stands_in_a_cost_table_and_a_layer(product, product_models
 
 
 def test_a_prem_freq_outside_the_table_raises(tmp_path):
+    """A frequency of the schema's list that the product's table has no row for."""
     folder = product_copy(tmp_path, "risikolebensversicherung")
     table = folder / "model_point_table.csv"
     points = pd.read_csv(table, index_col="point_id")
     point_id = points.index[0]
-    points.loc[point_id, "prem_freq"] = "weekly"
+    assert points.at[point_id, "prem_freq"] == "annual"
+    points.loc[point_id, "prem_freq"] = "monthly"
     points.to_csv(table)
+    freqs = folder / "prem_freq_table.csv"
+    lines = freqs.read_text(encoding="utf-8").splitlines()
+    assert sum(line.startswith("monthly,") for line in lines) == 1
+    freqs.write_text("\n".join(line for line in lines if not line.startswith("monthly,")) + "\n",
+                     encoding="utf-8")
     copy = mx.read_model(folder / MODELS["risikolebensversicherung"], name="FreqProbe")
     try:
-        message = "invalid prem_freq weekly"
+        message = "invalid prem_freq monthly"
         with pytest.raises(Exception, match=message) as raised:
             copy.Projection[point_id].prem_freq()
         assert raised_value_error(raised, message)
@@ -593,7 +601,6 @@ def test_riester_income_ref_at_zero_is_the_initial_income(product_models):
 @pytest.mark.parametrize("product, column, cell, arg", [
     ("riester_rente", "zulage_id", "zulage_entitlement_pp", 0),
     ("riester_rente", "income_id", "income_ref", 1),
-    ("risikolebensversicherung", "benefit_schedule_id", "benefit_factor", 0),
     ("risikolebensversicherung", "nvg_schedule_id", "sum_uplift_y", 0),
 ])
 def test_an_unknown_schedule_id_raises_key_error(tmp_path, product, column, cell, arg):

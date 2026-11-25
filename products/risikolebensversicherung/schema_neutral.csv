@@ -1,2 +1,3 @@
 column,neutral,provenance
 tariff_id,risiko_konstant,"the schema of the model points, the neutral value of the class"
+death_benefit_form,sum,"the schema of the model points, the neutral value of the class"

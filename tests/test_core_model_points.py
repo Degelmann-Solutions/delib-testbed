@@ -81,6 +81,16 @@ def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, produ
     (RLV, "net_tariff", "1", True), (RLV, "net_tariff", "2", False),
     (RLV, "policy_id", "RLV-000001", True), (RLV, "policy_id", "17", True),
     (RLV, "collective_id", "none", True), (RLV, "collective_id", "None", False),
+    (RLV, "benefit_schedule_id", "linear_fallend", True),
+    (RLV, "benefit_schedule_id", "unbekannt", False),
+    (RLV, "prem_form", "combined", True), (RLV, "prem_form", "level", False),
+    (RLV, "prem_freq", "monthly", True), (RLV, "prem_freq", "weekly", False),
+    ("sofortrente", "death_benefit_form", "none", True),
+    ("sofortrente", "death_benefit_form", "sum", False),
+    (RLV, "death_benefit_form", "sum", True),
+    (RLV, "rating_factor", "1.75", True), (RLV, "rating_factor", "-0.1", False),
+    (RLV, "ci_share", "1", True), (RLV, "ci_share", "1.01", False),
+    (RLV, "rating_age_shift", "-3", True), (RLV, "rating_age_shift", "1.5", False),
 ])
 def test_a_class_list_is_the_list_of_the_products_class(product, column, text, accepted,
                                                         product_models):

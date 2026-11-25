@@ -11,3 +11,4 @@ tariff_id,risikobeitrag,"the schema of the model points, the values of the class
 tariff_id,schueler,"the schema of the model points, the values of the class"
 tariff_id,kapital,"the schema of the model points, the values of the class"
 tariff_id,einmalbeitrag,"the schema of the model points, the values of the class"
+death_benefit_form,none,"the schema of the model points, the values of the class"

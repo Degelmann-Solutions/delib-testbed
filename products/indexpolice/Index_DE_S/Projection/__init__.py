@@ -388,7 +388,7 @@ def beitragssumme_years():
     """The premium years of the *Beitragssumme*: ``prem_term_y()``, 1 for an *Einmalbeitrag*.
 
     Override reason: the premium term is the model point's ``prem_term_m`` in whole years,
-    and a single premium is counted once, products/indexpolice/technical-notes.md:632
+    and a single premium is counted once, products/indexpolice/technical-notes.md:644
     """
     if prem_form() == "single":
         return 1
@@ -552,7 +552,7 @@ def prem_inst_pp(t):
     has paid that year's premium.
 
     Override reason: the year's premium falls due whole in the month ``prem_due`` makes it
-    payable, products/indexpolice/technical-notes.md:673
+    payable, products/indexpolice/technical-notes.md:685
     """
     return prem_pp(duration(t)) if prem_due(t) else 0.0
 
@@ -1112,7 +1112,7 @@ def lapse_rate_base(t):
     about 2.6 %, inside the market-wide GDV band; no index-specific rate exists at all.
 
     Override reason: the table is keyed on the 0-based policy year, read through
-    ``duration(t)`` without a cap, products/indexpolice/technical-notes.md:558
+    ``duration(t)`` without a cap, products/indexpolice/technical-notes.md:570
     """
     return float(data.lapse_table_dict()["lapse_rate"][duration(t)])   # noqa: F821
 
@@ -1133,7 +1133,7 @@ def lapse_factor(t):
     single benefit.
 
     Override reason: the surrender rate is zero through the whole final policy year, which
-    ends at *Rentenbeginn*, products/indexpolice/technical-notes.md:777
+    ends at *Rentenbeginn*, products/indexpolice/technical-notes.md:789
     """
     if duration(t) == proj_len_y() - 1:
         return 0.0
@@ -1161,7 +1161,7 @@ def pols_if_at(t, timing):
 
     Override reason: ``"AFT_DEATH"`` subtracts the deaths, and ``"AFT_LAPSE"`` is the cohort
     before the maturity that :func:`pols_surv_year_end` reads,
-    products/indexpolice/technical-notes.md:420
+    products/indexpolice/technical-notes.md:432
     """
     if timing == "BEF_DECR":
         return pols_if(t)
@@ -1266,7 +1266,7 @@ def benefit_death_pp(t):
     product's own rule.
 
     Override reason: the death benefit is the policy year's account with the death floor,
-    products/indexpolice/technical-notes.md:788
+    products/indexpolice/technical-notes.md:800
     """
     return db_pp(duration(t))
 
@@ -1278,7 +1278,7 @@ def benefit_lapse_pp(t):
     final policy year by construction.
 
     Override reason: the surrender value is the policy year's floored reserve less the
-    *Stornoabzug*, products/indexpolice/technical-notes.md:789
+    *Stornoabzug*, products/indexpolice/technical-notes.md:801
     """
     return cv_pp(duration(t))
 
@@ -1290,7 +1290,7 @@ def benefit_maturity_pp(t):
     ``t = 12n - 1``.
 
     Override reason: the maturity benefit is the capital at *Rentenbeginn*, the account or
-    the guarantee, products/indexpolice/technical-notes.md:790
+    the guarantee, products/indexpolice/technical-notes.md:802
     """
     return mat_pp(duration(t))
 
@@ -1369,7 +1369,7 @@ def expenses_maint(t):
     ``av_charge_pp`` — are charges and appear nowhere here.
 
     Override reason: the acquisition expense and a twelfth of the year's maintenance are one
-    per-policy rate on the in-force, products/indexpolice/technical-notes.md:819
+    per-policy rate on the in-force, products/indexpolice/technical-notes.md:831
     """
     return (exp_acq_pp(t) + exp_maint_pp(duration(t)) / 12.0) * pols_if(t)
 
@@ -1410,7 +1410,7 @@ def check_net_cf_scale(t):
     :func:`check_net_cf_resid` gives the signed residual of the month that failed.
 
     Override reason: the statement is checked relative to the month's largest premium, claim
-    or expense, products/indexpolice/technical-notes.md:876
+    or expense, products/indexpolice/technical-notes.md:888
     """
     return max(abs(premiums(t)), abs(claims(t)), abs(expenses(t)), 1.0)  # noqa: F821
 
@@ -1607,7 +1607,7 @@ def result_cf_columns():
     yet, and none enters ``net_cf`` or a check.
 
     Override reason: no commission column, and liability_cf before net_cf,
-    products/indexpolice/technical-notes.md:833-834
+    products/indexpolice/technical-notes.md:845-846
     """
     return (
         ("pols_if", pols_if),                                        # noqa: F821

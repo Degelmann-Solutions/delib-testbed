@@ -168,7 +168,7 @@ def test_a_single_premium_is_annual_and_carries_no_frequency_loading(product_mod
             assert points.at[point_id, "prem_freq"] == "annual", (product, point_id)
             assert model.Projection[int(point_id)].prem_freq_load() == 1.0, (product, point_id)
             checked += 1
-    assert checked == 9
+    assert checked == 10
     path = PRODUCTS_DIR / "basisrente" / MODELS["basisrente"] / "Projection" / "__init__.py"
     assert "def prem_freq_load" not in path.read_text(encoding="utf-8")
 

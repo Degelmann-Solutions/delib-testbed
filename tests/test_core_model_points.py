@@ -42,7 +42,7 @@ COMMON_COLUMNS = 201
 # The columns of a product's own, described in its ``schema_columns.csv``; stage A3 of the
 # schema build adds to them.
 OWN_COLUMNS = {
-    "basisrente": 8, "berufsunfaehigkeit": 7, "fondsgebundene_rentenversicherung": 6,
+    "basisrente": 16, "berufsunfaehigkeit": 7, "fondsgebundene_rentenversicherung": 6,
     "indexpolice": 6, "kapitallebensversicherung": 4, "klassische_rentenversicherung": 6,
     "pflegerentenversicherung": 5, "riester_rente": 13, "risikolebensversicherung": 2,
     "sofortrente": 0}

@@ -1,0 +1,9 @@
+list,value,provenance
+tariff_id,gemischt,"the schema of the model points, the values of the class"
+tariff_id,termfix,"the schema of the model points, the values of the class"
+tariff_id,teilauszahlung,"the schema of the model points, the values of the class"
+tariff_id,verbunden,"the schema of the model points, the values of the class"
+tariff_id,sterbegeld,"the schema of the model points, the values of the class"
+tariff_id,erleben_brg,"the schema of the model points, the values of the class"
+tariff_id,vl,"the schema of the model points, the values of the class"
+tariff_id,kapitalisierung,"the schema of the model points, the values of the class"

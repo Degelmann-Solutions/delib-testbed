@@ -11,7 +11,10 @@
 - A table that lacks a column of the schema, carries a column twice or a ``point_id`` twice
   raises for every point.
 - A schema file with an unknown type, a list that does not exist or another header raises
-  naming the file.
+  naming the file; so does a class whose value-list file lacks a list the schema names.
+- A class list is the list of the product's class: a key of one class is refused in another.
+  The neutral values, of the core's description and of a class, are values their columns
+  accept.
 - The runner prints a refused point as a failure of that point; the other points give the
   results of the shipped table.
 
@@ -65,6 +68,39 @@ def test_every_shipped_table_carries_the_schema_and_no_point_is_refused(product,
 def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, product_models):
     data = product_models(RLV).Data
     assert data.schema_accepts(column, text) is accepted
+
+
+@pytest.mark.parametrize("product, column, text, accepted", [
+    (RLV, "tariff_id", "risiko_konstant", True), (RLV, "tariff_id", "gemischt", False),
+    ("kapitallebensversicherung", "tariff_id", "gemischt", True),
+    ("kapitallebensversicherung", "tariff_id", "verbunden", True),
+    ("sofortrente", "tariff_id", "verbunden", True),
+    ("berufsunfaehigkeit", "tariff_id", "staffel", True),
+    ("berufsunfaehigkeit", "tariff_id", "verbunden", False),
+    (RLV, "tariff_generation", "2025", True), (RLV, "tariff_generation", "2026", False),
+    (RLV, "net_tariff", "1", True), (RLV, "net_tariff", "2", False),
+    (RLV, "policy_id", "RLV-000001", True), (RLV, "policy_id", "17", True),
+    (RLV, "collective_id", "none", True), (RLV, "collective_id", "None", False),
+])
+def test_a_class_list_is_the_list_of_the_products_class(product, column, text, accepted,
+                                                        product_models):
+    assert product_models(product).Data.schema_accepts(column, text) is accepted
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_the_neutral_values_of_a_class_are_accepted(product, product_models):
+    """``schema_neutral.csv`` names common columns only, each with a value its column accepts."""
+    data = product_models(product).Data
+    neutral = pd.read_csv(data.input_dir() / "schema_neutral.csv", dtype=str,
+                          keep_default_na=False)
+    assert list(neutral.columns) == ["column", "neutral", "provenance"]
+    assert neutral["column"].is_unique
+    for column, value in zip(neutral["column"], neutral["neutral"]):
+        assert data.schema_accepts(column, value), (column, value)
+    core = pd.read_csv(data.schema_paths()["columns"], dtype=str, keep_default_na=False)
+    for column, value in zip(core["column"], core["neutral"]):
+        if value and column not in set(neutral["column"]):
+            assert data.schema_accepts(column, value), (column, value)
 
 
 def test_schema_allowed_gives_the_range_in_words(product_models):
@@ -164,7 +200,7 @@ def test_a_column_standing_twice_raises_for_every_point(tmp_path):
 @pytest.mark.parametrize("name, old, new, message", [
     ("schema_columns.csv", ",int,0,", ",integer,0,", "has the unknown type 'integer'"),
     ("schema_columns.csv", ",list,,,,sex,", ",list,,,,gender,",
-     "names the value list 'gender', which no value-list file holds"),
+     "names the value list 'gender', which"),
     ("schema_columns.csv", "column,group,", "name,group,", "has the columns ['name', 'group',"),
     ("schema_columns.csv", ",int,0,,,,0,", ",int,zero,,,,0,", "has the bound min = 'zero'"),
     ("schema_values.csv", "sex,F,", "sex,M,", "value 'M' stands twice in the list 'sex'"),
@@ -180,6 +216,22 @@ def test_a_fault_of_a_schema_file_raises_naming_the_file(tmp_path, name, old, ne
         with pytest.raises(Exception) as raised:
             copy.Projection[1].model_point()
         assert message in str(raised.value) and name in str(raised.value)
+    finally:
+        copy.close()
+
+
+def test_a_class_without_a_list_the_schema_names_raises(tmp_path):
+    folder = product_copy(tmp_path, RLV)
+    path = folder / "schema_values.csv"
+    text = path.read_text(encoding="utf-8")
+    assert "tariff_id," in text
+    path.write_text(text.replace("tariff_id,", "tarif_id,"), encoding="utf-8")
+    copy = read_copy(folder, RLV, "ClassListProbe")
+    try:
+        with pytest.raises(Exception) as raised:
+            copy.Projection[1].model_point()
+        assert "names the value list 'tariff_id', which" in str(raised.value)
+        assert str(path) in str(raised.value)
     finally:
         copy.close()
 

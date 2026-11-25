@@ -124,7 +124,7 @@ citations do establish is the shape of each recursion, and that is what this fil
 
 ## Model point attributes
 
-Thirty columns. `model_point_table.csv` is indexed by `point_id` and is the one input file exempt
+The tariff's own columns and, after them, the common columns of the schema. `model_point_table.csv` is indexed by `point_id` and is the one input file exempt
 from the `provenance` rule, because a model point is a *configuration* rather than an assumption.
 The right-hand column names the points that exercise each attribute away from its base value.
 
@@ -159,6 +159,20 @@ The right-hand column names the points that exercise each attribute away from it
 | `av_sur_pp_init` | EUR | Opening *Ansammlungsguthaben* | 6, 14 |
 | `prem_cum_pp_init` | EUR | Premiums paid before the valuation date — the *Beitragsrückgewähr* base | 6, 14 |
 | `alpha_amort_pp_init` | EUR | Acquisition charge already amortised before the valuation date | 6 (2 592), 14 (900) |
+| `tariff_id` | enum {rente_aufgeschoben, rente_einmalbeitrag, rente_hinterbliebene, rente_ohne_kapitalwahl, rente_beziffert, rente_beitragsgarantie, rueckdeckung} | The tariff within the product class. Neutral value `rente_aufgeschoben` on every point | none |
+| `tariff_generation` | enum {1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2025` on every point | none |
+| `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
+| `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
+| `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
+| `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
+| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point | none |
+| `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point | none |
+| `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
+| `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
+| `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. Neutral value `none` on every point | none |
+| `benefit_exclusion_id` | enum {none, ausschluss_a, ausschluss_b} | Key of an agreed exclusion of benefits. Neutral value `none` on every point | none |
+
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point.
 
 **The fourteen model points.** Point 1 is the worked example's anchor cell. Point 2 states its
 *Einmalbeitrag* in `prem_gross_level_pp`, the one premium column of every form. Between them the points

@@ -1,0 +1,9 @@
+list,value,provenance
+tariff_id,sofort,"the schema of the model points, the values of the class"
+tariff_id,aufgeschoben_eb,"the schema of the model points, the values of the class"
+tariff_id,abgekuerzt,"the schema of the model points, the values of the class"
+tariff_id,zeitrente,"the schema of the model points, the values of the class"
+tariff_id,verbunden,"the schema of the model points, the values of the class"
+tariff_id,vorzugsrente,"the schema of the model points, the values of the class"
+tariff_id,rueckdeckung,"the schema of the model points, the values of the class"
+tariff_id,verrentung,"the schema of the model points, the values of the class"

@@ -1,3 +1,51 @@
 list,value,provenance
+tariff_generation,1987,"the schema of the model points, one list of generations for every class"
+tariff_generation,1994,"the schema of the model points, one list of generations for every class"
+tariff_generation,2000,"the schema of the model points, one list of generations for every class"
+tariff_generation,2002,"the schema of the model points, one list of generations for every class"
+tariff_generation,2004,"the schema of the model points, one list of generations for every class"
+tariff_generation,2005,"the schema of the model points, one list of generations for every class"
+tariff_generation,2006,"the schema of the model points, one list of generations for every class"
+tariff_generation,2007,"the schema of the model points, one list of generations for every class"
+tariff_generation,2008,"the schema of the model points, one list of generations for every class"
+tariff_generation,2009,"the schema of the model points, one list of generations for every class"
+tariff_generation,2010,"the schema of the model points, one list of generations for every class"
+tariff_generation,2012,"the schema of the model points, one list of generations for every class"
+tariff_generation,2013,"the schema of the model points, one list of generations for every class"
+tariff_generation,2014,"the schema of the model points, one list of generations for every class"
+tariff_generation,2015,"the schema of the model points, one list of generations for every class"
+tariff_generation,2017,"the schema of the model points, one list of generations for every class"
+tariff_generation,2018,"the schema of the model points, one list of generations for every class"
+tariff_generation,2022,"the schema of the model points, one list of generations for every class"
+tariff_generation,2025,"the schema of the model points, one list of generations for every class"
+tariff_tier,einzel,the schema of the model points
+tariff_tier,kollektiv,the schema of the model points
+tariff_line,standard,the schema of the model points
+tariff_line,basis,the schema of the model points
+tariff_line,komfort,the schema of the model points
+tariff_line,premium,the schema of the model points
+layer,private,the schema of the model points
+layer,basis,the schema of the model points
+layer,riester,the schema of the model points
+layer,direct,the schema of the model points
+layer,reinsured,the schema of the model points
+pension_commitment,none,the schema of the model points
+pension_commitment,bolz,the schema of the model points
+pension_commitment,bzml,the schema of the model points
+sales_channel,standard,the schema of the model points
+sales_channel,makler,the schema of the model points
+sales_channel,direkt,the schema of the model points
+collective_id,none,the neutral key of the schema: no group agreement
+collective_id,rahmen_a,"Setzung of the schema build: a placeholder key, read by no formula"
+collective_id,rahmen_b,"Setzung of the schema build: a placeholder key, read by no formula"
+surplus_group,standard,the neutral key of the schema
+surplus_group,gruppe_a,"Setzung of the schema build: a placeholder key, read by no formula"
+surplus_group,gruppe_b,"Setzung of the schema build: a placeholder key, read by no formula"
+special_terms_id,none,the neutral key of the schema: no special terms
+special_terms_id,sonder_a,"Setzung of the schema build: a placeholder key, read by no formula"
+special_terms_id,sonder_b,"Setzung of the schema build: a placeholder key, read by no formula"
+benefit_exclusion_id,none,the neutral key of the schema: no exclusion
+benefit_exclusion_id,ausschluss_a,"Setzung of the schema build: a placeholder key, read by no formula"
+benefit_exclusion_id,ausschluss_b,"Setzung of the schema build: a placeholder key, read by no formula"
 sex,M,the codes of the shipped model point tables
 sex,F,the codes of the shipped model point tables

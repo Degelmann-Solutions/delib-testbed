@@ -9,8 +9,9 @@ cells, shared caches, cost tables, the products' own tables and schedules.
   ``charge_row()`` raise on a write.
 - The cost tables: Basis', RV's and FRV's ``charge_table.csv`` have the one shape, the key
   ``cost_group`` first, one column per item, ``provenance`` last, one row per group, and no
-  item column equal in every row; their model points carry the key ``cost_group``, no
-  ``tariff_id`` or ``charge_id``, and an unknown group raises ``KeyError``; KLV has no cost
+  item column equal in every row; their model points carry the key ``cost_group`` and no
+  ``charge_id`` (``tariff_id`` is the common column of the schema, the tariff of the class,
+  and no key of the cost table), and an unknown group raises ``KeyError``; KLV has no cost
   table, no Reference ``charge_file``, no cell or column ``cost_id``, and its eight cost items
   are rows of its tariff-type file; each moved item stands in the tariff-type layer at the
   value the table gave.
@@ -138,7 +139,7 @@ def test_a_cost_table_has_the_one_shape_and_no_equal_column(product, product_mod
 def test_the_model_points_read_the_key_cost_group(tmp_path, product, product_models):
     model = product_models(product)
     points = model.Data.model_point_table()
-    assert "tariff_id" not in points.columns and "charge_id" not in points.columns
+    assert "charge_id" not in points.columns
     assert set(points["cost_group"]) <= set(model.Data.charge_table().index)
 
     folder = product_copy(tmp_path, product)

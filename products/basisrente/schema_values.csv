@@ -1,0 +1,10 @@
+list,value,provenance
+tariff_id,basis_klassisch,"the schema of the model points, the values of the class"
+tariff_id,basis_hinterbliebene,"the schema of the model points, the values of the class"
+tariff_id,basis_sofort,"the schema of the model points, the values of the class"
+tariff_id,basis_fonds,"the schema of the model points, the values of the class"
+tariff_id,basis_hybrid,"the schema of the model points, the values of the class"
+tariff_id,basis_fonds_mindestrente,"the schema of the model points, the values of the class"
+tariff_id,basis_index,"the schema of the model points, the values of the class"
+tariff_id,basis_em,"the schema of the model points, the values of the class"
+tariff_id,basis_ohne_rf,"the schema of the model points, the values of the class"

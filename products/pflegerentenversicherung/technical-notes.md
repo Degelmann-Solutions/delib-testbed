@@ -113,6 +113,20 @@ German terms of art keep their German form in prose.
 | `stornoabzug_rate` | float | Deduction from the *Rückkaufswert*, as a fraction; `0.0` = off | 10 (0.05) |
 | `pols_if_init` | float | Policy count at the frame's first `t`; `1.0` everywhere here | all |
 | `rechnungszins` | float | *Rechnungszins* of the contract: DeckRV § 2 Hoechstrechnungszins of 1,00 % for new business from 1 January 2025, which stays with the contract for its whole term [unverified as to the date] [REG-R14] [REG-R15] | all at 0.01 |
+| `tariff_id` | enum {staffel, schwelle, adl, adl_oder_sgb, pflegestufen_alt, pflegeort_alt, konto_einmalbeitrag, zusatz} | The tariff within the product class. Neutral value `staffel` on every point | none |
+| `tariff_generation` | enum {1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2025` on every point | none |
+| `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
+| `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
+| `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
+| `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
+| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point | none |
+| `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point | none |
+| `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
+| `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
+| `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. Neutral value `none` on every point | none |
+| `benefit_exclusion_id` | enum {none, ausschluss_a, ausschluss_b} | Key of an agreed exclusion of benefits. Neutral value `none` on every point | none |
+
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point.
 
 **The three attributes most easily got wrong**, each a numbered pitfall: `sex` is a *projection*
 input and must not touch the price [REG-R34]; `premium_mth = 0.0` is a sentinel, not a free contract;

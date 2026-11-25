@@ -1,0 +1,10 @@
+list,value,provenance
+tariff_id,fonds_rein,"the schema of the model points, the values of the class"
+tariff_id,hybrid_statisch,"the schema of the model points, the values of the class"
+tariff_id,hybrid_dynamisch,"the schema of the model points, the values of the class"
+tariff_id,hybrid_2topf,"the schema of the model points, the values of the class"
+tariff_id,garantiefonds,"the schema of the model points, the values of the class"
+tariff_id,variable_annuity,"the schema of the model points, the values of the class"
+tariff_id,index,"the schema of the model points, the values of the class"
+tariff_id,tranche,"the schema of the model points, the values of the class"
+tariff_id,fonds_kapital,"the schema of the model points, the values of the class"

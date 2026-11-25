@@ -1,0 +1,8 @@
+list,value,provenance
+tariff_id,rente_aufgeschoben,"the schema of the model points, the values of the class"
+tariff_id,rente_einmalbeitrag,"the schema of the model points, the values of the class"
+tariff_id,rente_hinterbliebene,"the schema of the model points, the values of the class"
+tariff_id,rente_ohne_kapitalwahl,"the schema of the model points, the values of the class"
+tariff_id,rente_beziffert,"the schema of the model points, the values of the class"
+tariff_id,rente_beitragsgarantie,"the schema of the model points, the values of the class"
+tariff_id,rueckdeckung,"the schema of the model points, the values of the class"

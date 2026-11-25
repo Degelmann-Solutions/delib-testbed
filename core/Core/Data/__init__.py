@@ -44,11 +44,14 @@ def schema_paths():
     ``"columns"`` is the description of the common columns, ``schema_columns.csv`` beside
     the core's loaders, and ``"values"`` the value lists every class shares,
     ``schema_values.csv`` there; both are found as the core parameter file is, through the
-    product's ``CoreData`` space folder.  The files are read by these fixed names, without a
-    filename Reference.
+    product's ``CoreData`` space folder.  ``"class_values"`` is the value lists of the
+    product's class, ``schema_values.csv`` in the product folder: a list whose values the
+    schema gives per class lies with the product, the core naming no product.  The files
+    are read by these fixed names, without a filename Reference.
     """
     return {"columns": _model.path / "CoreData" / "schema_columns.csv",   # noqa: F821
-            "values": _model.path / "CoreData" / "schema_values.csv"}     # noqa: F821
+            "values": _model.path / "CoreData" / "schema_values.csv",     # noqa: F821
+            "class_values": input_dir() / "schema_values.csv"}
 
 
 def schema_rows():
@@ -62,7 +65,8 @@ def schema_rows():
     headers = {
         "columns": ["column", "group", "kind", "type", "min", "above", "max", "values",
                     "empty", "neutral", "meaning", "provenance"],
-        "values": ["list", "value", "provenance"]}
+        "values": ["list", "value", "provenance"],
+        "class_values": ["list", "value", "provenance"]}
     rows = {}
     for role, path in schema_paths().items():
         try:
@@ -117,8 +121,9 @@ def schema_columns():
     value), ``"allowed"``, the values of its list or ``None``, and ``"empty"``, whether the
     column may be empty (``schema_accepts``).  The types: ``int`` a whole number, ``number``
     a finite number, ``text`` any text, ``list`` a value of the list the file's column
-    ``values`` names among the shared lists.  The file's ``group``, ``kind``, ``neutral``
-    and ``meaning`` describe the column and are checked by nothing.
+    ``values`` names among the shared lists, ``class_list`` a value of the list of that
+    name among the lists of the product's class.  The file's ``group``, ``kind``,
+    ``neutral`` and ``meaning`` describe the column and are checked by nothing.
 
     Raises ``ValueError`` naming the file and the column for a column standing twice, an
     unknown type, a bound that is no number of the column's type or stands on a column that
@@ -132,7 +137,7 @@ def schema_columns():
         name, kind = row["column"], row["type"]
         if not name or name in columns:
             raise ValueError(f"column {name!r} is empty or stands twice in {path}")
-        if kind not in ("int", "number", "text", "list"):
+        if kind not in ("int", "number", "text", "list", "class_list"):
             raise ValueError(f"column {name!r} in {path} has the unknown type {kind!r}")
         entry = {"type": kind, "allowed": None, "empty": row["empty"] == "1"}
         if row["empty"] not in ("0", "1"):
@@ -148,12 +153,13 @@ def schema_columns():
                 raise ValueError(
                     f"column {name!r} in {path} has the bound {bound} = {row[bound]!r}, no"
                     f" number of the type {kind}") from None
-        if kind == "list":
-            if row["values"] not in lists["values"]:
+        if kind in ("list", "class_list"):
+            role = "values" if kind == "list" else "class_values"
+            if row["values"] not in lists[role]:
                 raise ValueError(
                     f"column {name!r} in {path} names the value list {row['values']!r},"
-                    f" which no value-list file holds")
-            entry["allowed"] = lists["values"][row["values"]]
+                    f" which {schema_paths()[role]} does not hold")
+            entry["allowed"] = lists[role][row["values"]]
         elif row["values"]:
             raise ValueError(
                 f"column {name!r} in {path} is no list and names the value list"

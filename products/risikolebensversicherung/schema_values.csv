@@ -1,0 +1,7 @@
+list,value,provenance
+tariff_id,risiko_konstant,"the schema of the model points, the values of the class"
+tariff_id,risiko_linear,"the schema of the model points, the values of the class"
+tariff_id,risiko_tilgungsplan,"the schema of the model points, the values of the class"
+tariff_id,risiko_jaehrlich,"the schema of the model points, the values of the class"
+tariff_id,risiko_brg,"the schema of the model points, the values of the class"
+tariff_id,restschuld,"the schema of the model points, the values of the class"

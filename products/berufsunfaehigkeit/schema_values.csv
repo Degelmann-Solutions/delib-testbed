@@ -1,0 +1,13 @@
+list,value,provenance
+tariff_id,sbu,"the schema of the model points, the values of the class"
+tariff_id,buz_rente,"the schema of the model points, the values of the class"
+tariff_id,buz_beitragsbefreiung,"the schema of the model points, the values of the class"
+tariff_id,staffel,"the schema of the model points, the values of the class"
+tariff_id,eu,"the schema of the model points, the values of the class"
+tariff_id,grundfaehigkeit,"the schema of the model points, the values of the class"
+tariff_id,du,"the schema of the model points, the values of the class"
+tariff_id,starter,"the schema of the model points, the values of the class"
+tariff_id,risikobeitrag,"the schema of the model points, the values of the class"
+tariff_id,schueler,"the schema of the model points, the values of the class"
+tariff_id,kapital,"the schema of the model points, the values of the class"
+tariff_id,einmalbeitrag,"the schema of the model points, the values of the class"

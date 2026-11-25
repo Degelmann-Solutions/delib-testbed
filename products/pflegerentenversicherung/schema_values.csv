@@ -1,0 +1,9 @@
+list,value,provenance
+tariff_id,staffel,"the schema of the model points, the values of the class"
+tariff_id,schwelle,"the schema of the model points, the values of the class"
+tariff_id,adl,"the schema of the model points, the values of the class"
+tariff_id,adl_oder_sgb,"the schema of the model points, the values of the class"
+tariff_id,pflegestufen_alt,"the schema of the model points, the values of the class"
+tariff_id,pflegeort_alt,"the schema of the model points, the values of the class"
+tariff_id,konto_einmalbeitrag,"the schema of the model points, the values of the class"
+tariff_id,zusatz,"the schema of the model points, the values of the class"

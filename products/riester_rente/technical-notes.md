@@ -204,6 +204,21 @@ value; the thirteen points are described under *Worked example*.
 | `rf_guar_pp` | float | Guaranteed *Rentenfaktor*, € of monthly annuity per 10 000 € of capital, struck at inception | all |
 | `guarantee_period_m` | int | *Rentengarantiezeit* in **months** from *Rentenbeginn*, over which payments continue to beneficiaries; 0 = none. The model counts it in whole years, `rentengarantie_years = guarantee_period_m // 12`; a period that is no whole number of years is rounded down | all at 120 but 12 (0) |
 | `scenario_id` | str | Key into `surplus_scenario.csv`; names the `decl_rate` path | 11 (`low`) |
+| `policy_id` | str | The carrier's reference of the policy, for reporting. Here the text `RIE-` and the `point_id` in six digits | all, derived |
+| `tariff_id` | enum {konto_rentenfaktor, garantierente, garantierente_rentenfaktor, klassik_fonds, hybrid_statisch, hybrid_dynamisch, sofortrente, auszahlungsplan} | The tariff within the product class. Neutral value `konto_rentenfaktor` on every point | none |
+| `tariff_generation` | enum {1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2022` on every point | none |
+| `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
+| `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
+| `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
+| `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
+| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point | none |
+| `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point | none |
+| `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
+| `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
+| `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. Neutral value `none` on every point | none |
+| `benefit_exclusion_id` | enum {none, ausschluss_a, ausschluss_b} | Key of an agreed exclusion of benefits. Neutral value `none` on every point | none |
+
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point.
 
 Three of these are the ones a reader from another market is most likely to mis-set. `zulage_init_pp`
 exists **only** because the Zulage arrives a year late [R11], so an in-force point opens owing one;

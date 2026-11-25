@@ -1,0 +1,5 @@
+list,value,provenance
+tariff_id,index_select,"the schema of the model points, the values of the class"
+tariff_id,index_tranche,"the schema of the model points, the values of the class"
+tariff_id,index_turbo,"the schema of the model points, the values of the class"
+tariff_id,index_garantiewerte,"the schema of the model points, the values of the class"

@@ -489,7 +489,7 @@ def birth_year():
     thirty-nine improvement years after the table's 2005 base.
 
     Override reason: the first-order table is generational, read at the attained age and
-    the birth year, products/klassische_rentenversicherung/technical-notes.md:328
+    the birth year, products/klassische_rentenversicherung/technical-notes.md:342
     """
     return issue_year() - issue_age()
 
@@ -566,7 +566,7 @@ def beitragssumme():
     *Beitragsfreistellung* does not shrink it.
 
     Override reason: the sum runs over the premium schedule up to the *Aufschubzeit*, the
-    frequency loading inside it, products/klassische_rentenversicherung/technical-notes.md:462
+    frequency loading inside it, products/klassische_rentenversicherung/technical-notes.md:476
     """
     last = min(prem_term_y(), aufschub_y())
     return sum(prem_pp_sched(u) for u in range(last))
@@ -646,7 +646,7 @@ def prem_inst_pp(t):
     annual-step model it replaced.
 
     Override reason: the year's premium falls due whole in the month ``prem_due`` makes it
-    payable, products/klassische_rentenversicherung/technical-notes.md:460
+    payable, products/klassische_rentenversicherung/technical-notes.md:474
     """
     return prem_pp(duration(t)) if prem_due(t) else 0.0
 
@@ -1084,7 +1084,7 @@ def lapse_rate(t):
 
     Override reason: below the *Mindestversicherungsleistung* § 165 cashes the contract out
     at the surrender value, a rate of 1 in that year, and there is no surrender from
-    *Rentenbeginn*, products/klassische_rentenversicherung/technical-notes.md:244
+    *Rentenbeginn*, products/klassische_rentenversicherung/technical-notes.md:258
     """
     if duration(t) >= aufschub_y():
         return 0.0
@@ -1302,7 +1302,7 @@ def pols_if(t):
     at ``proj_len() - 1``.
 
     Override reason: the commutation at *Rentenbeginn* is an exit beside deaths and
-    surrenders, products/klassische_rentenversicherung/technical-notes.md:589
+    surrenders, products/klassische_rentenversicherung/technical-notes.md:603
     """
     if t < t_start() or t > proj_len():
         return 0.0
@@ -1328,9 +1328,9 @@ def pols_if_at(t, timing):
         accumulation month ``t = 12n - 1`` — the commutation split.
 
     Override reason: ``"AFT_DEATH"`` subtracts the deaths,
-    products/klassische_rentenversicherung/technical-notes.md:583, and ``"AFT_DECR"``
+    products/klassische_rentenversicherung/technical-notes.md:597, and ``"AFT_DECR"``
     subtracts the commutation at *Rentenbeginn* beside deaths and surrenders,
-    products/klassische_rentenversicherung/technical-notes.md:589
+    products/klassische_rentenversicherung/technical-notes.md:603
     """
     if timing == "BEF_DECR":
         return pols_if(t)
@@ -1616,7 +1616,7 @@ def claim_kinds():
     weighting rule and is published as :func:`annuity_payments`.
 
     Override reason: the claims are death, lapse and commutation, and the annuity is a
-    column of its own, products/klassische_rentenversicherung/technical-notes.md:678
+    column of its own, products/klassische_rentenversicherung/technical-notes.md:692
     """
     return ("DEATH", "LAPSE", "COMMUTATION")
 
@@ -1631,7 +1631,7 @@ def benefit_death_pp(t):
     advance for.  **Zero after the *Rentenbeginn***, where ``db_pp`` is zero.
 
     Override reason: the death benefit is the policy year's ``D(duration(t))``,
-    products/klassische_rentenversicherung/technical-notes.md:587
+    products/klassische_rentenversicherung/technical-notes.md:601
     """
     return db_pp(duration(t))
 
@@ -1643,7 +1643,7 @@ def benefit_lapse_pp(t):
     surrender.
 
     Override reason: the surrender value is the policy year's ``R(duration(t))``,
-    products/klassische_rentenversicherung/technical-notes.md:588
+    products/klassische_rentenversicherung/technical-notes.md:602
     """
     return cv_pp(duration(t))
 
@@ -1656,7 +1656,7 @@ def claims_other(t, kind):
     *Bewertungsreserven* included.  Raises ``ValueError`` for any other kind.
 
     Override reason: the commuters receive the conversion capital ``K``,
-    products/klassische_rentenversicherung/technical-notes.md:620
+    products/klassische_rentenversicherung/technical-notes.md:634
     """
     if kind == "COMMUTATION":
         return capital_conv_pp() * pols_commutation(t)
@@ -1714,7 +1714,7 @@ def expenses_acq(t):
     commonest way to make a German model look conservative.
 
     Override reason: the acquisition expense falls once at the frame's start, new business
-    only, products/klassische_rentenversicherung/technical-notes.md:659
+    only, products/klassische_rentenversicherung/technical-notes.md:673
     """
     if t == t_start() and k_start() == 0:
         return expense_acq_pp_once() * pols_if(t)
@@ -1728,7 +1728,7 @@ def expenses_maint(t):
     ``pols_annuity(t)`` once the annuity is in payment.
 
     Override reason: the administration falls on the in-force before *Rentenbeginn* and on
-    the annuitants after it, products/klassische_rentenversicherung/technical-notes.md:658
+    the annuitants after it, products/klassische_rentenversicherung/technical-notes.md:672
     """
     n_mth = 12 * aufschub_y()
     return expenses_pp(t) * (pols_if(t) if t < n_mth else pols_annuity(t))
@@ -1738,7 +1738,7 @@ def expenses_claim(t):
     """Settlement expense on every death, surrender and commutation, in the month it happens.
 
     Override reason: settlement is an amount per death, surrender or commutation,
-    products/klassische_rentenversicherung/technical-notes.md:381
+    products/klassische_rentenversicherung/technical-notes.md:395
     """
     return expense_claim_pp_once() * (pols_death(t) + pols_lapse(t)
                                  + pols_commutation(t))
@@ -1754,7 +1754,7 @@ def annuity_outgo(t):
     and are reported, not summed.
 
     Override reason: the net cash flow subtracts the annuity payments after the claims,
-    products/klassische_rentenversicherung/technical-notes.md:694
+    products/klassische_rentenversicherung/technical-notes.md:708
     """
     return annuity_payments(t)
 
@@ -1773,7 +1773,7 @@ def net_cf_outgo_columns():
     the failure the identity exists to catch.  There is no commission column.
 
     Override reason: the annuity payments are outgo beside the claim kinds and the product
-    pays no commission, products/klassische_rentenversicherung/technical-notes.md:694
+    pays no commission, products/klassische_rentenversicherung/technical-notes.md:708
     """
     return ("claims_death", "claims_lapse", "claims_commutation", "annuity_payments",
             "expenses")
@@ -1788,7 +1788,7 @@ def check_net_cf():
     exactly, which is the library-wide sign convention.
 
     Override reason: the check asserts the statement's identity and also
-    liability_cf(t) = -net_cf(t), products/klassische_rentenversicherung/technical-notes.md:694
+    liability_cf(t) = -net_cf(t), products/klassische_rentenversicherung/technical-notes.md:708
     """
     for t in result_cf().index:
         scale = max(1.0, abs(premiums(t)) + abs(claims(t))
@@ -2049,7 +2049,7 @@ def result_cf_columns():
 
     Override reason: the statement carries the annuity count, the *Kapitalabfindung* and the
     annuity payments, no commission, and liability_cf before net_cf,
-    products/klassische_rentenversicherung/technical-notes.md:678-679
+    products/klassische_rentenversicherung/technical-notes.md:692-693
     """
     return (
         ("pols_if", pols_if),                                        # noqa: F821
@@ -2076,7 +2076,7 @@ def result_cf_counts():
     notes' worked example is stated on.
 
     Override reason: the frame carries a second count, ``pols_annuity``, the count the annuity
-    instalment is paid on, products/klassische_rentenversicherung/technical-notes.md:678
+    instalment is paid on, products/klassische_rentenversicherung/technical-notes.md:692
     """
     return ("pols_if", "pols_annuity")
 

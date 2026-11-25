@@ -338,8 +338,8 @@ The right-hand column names the points that exercise each attribute away from it
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
 | `refund_base_pp_init` | number ≥ 0 | The base of the premium refund at the valuation date, per policy; 0 for the premiums paid, `prem_cum_pp_init`. Neutral value `0.0` on every point | none |
-| `av_spread_diff_pp_init` | number ≥ 0 | The difference from the spreading of the acquisition costs in the surrender value at the valuation date, per policy. Neutral value `0.0` on every point | none |
-| `transition_annuity_m` | int ≥ 0 | The number of months a transition annuity is paid; 0 for none. Neutral value `0` on every point | none |
+| `av_spread_diff_pp_init` | number ≥ 0 | The difference between the account with the acquisition charge spread over five years and the zillmerised account at the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `transition_annuity_m` | int ≥ 0 | The number of months a transition annuity is paid to the survivors after a death; 0 for none. Neutral value `0` on every point | none |
 
 The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last three rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `duration_init`, `prem_term_y`, `aufschub_y`, `rgz_years` and `pup_year`, where these notes name them, are no columns: they are the cells that give the columns `duration_m_init`, `prem_term_m`, `deferment_period_m`, `guarantee_period_m` and `pup_m` in the whole years and policy years the formulas count in (their rows above).
 
@@ -885,7 +885,7 @@ do not all sum to its bottom line is one a reader has to know which columns to s
 cross the boundary are `premiums`, the three `claims_*`, `annuity_payments` and `expenses`, and those
 six are exactly what `check_net_cf()` reconciles.
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries ten further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity_bonus`, `claims_guarantee`, `claims_survivor`, `bwr_alloc` and `annuity_guar`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity_bonus`, `claims_guarantee`, `claims_survivor` and `bwr_alloc` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `annuity_guar` is a cell of this tariff alone, and the schema gives its name only, so the description below is read off the name. `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries ten further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity_bonus`, `claims_guarantee`, `claims_survivor`, `bwr_alloc` and `annuity_guar`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity_bonus`, `claims_guarantee`, `claims_survivor` and `bwr_alloc` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `annuity_guar` is a cell of this tariff alone, and the schema gives its name only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
@@ -895,10 +895,10 @@ six are exactly what `check_net_cf()` reconciles.
 | `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
 | `loan_cf` | The cash flow of the policy loan (*Policendarlehen*) in month t |
 | `claims_annuity_bonus` | The annuity or benefit paid from surplus in month t |
-| `claims_guarantee` | The payments of the guarantee period after a death in month t |
+| `claims_guarantee` | The payments of the guarantee period after a death in month t, which stand inside `annuity_payments` today |
 | `claims_survivor` | The survivors' benefits of month t |
 | `bwr_alloc` | The *Bewertungsreserven* allocated in month t |
-| `annuity_guar` | The guaranteed part of the annuity payments of month t |
+| `annuity_guar` | The guaranteed part of the annuity payments of month t; `claims_annuity_bonus` is to hold the part from surplus |
 
 ### The published identities
 

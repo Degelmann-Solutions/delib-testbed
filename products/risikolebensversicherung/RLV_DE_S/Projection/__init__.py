@@ -937,7 +937,17 @@ def prem_gross_level_pp():
 
     **This is the guaranteed premium** — the maximum the policyholder can ever be required
     to pay, unchanged for the term.  It is not what is billed.
+
+    Every shipped point carries 0 in the column ``prem_gross_level_pp`` and has its premium
+    struck by the equivalence.  A point that states a premium in the column is computed on
+    it: the cell returns the stated premium.
+
+    Override reason: the premium follows from the benefit by the equivalence where the model
+    point states none, products/risikolebensversicherung/technical-notes.md:210
     """
+    stated = float(model_point()["prem_gross_level_pp"])
+    if stated > 0.0:
+        return stated
     denom = ((1.0 - data.param("load_admin_prem_inst")) * tariff_annuity()  # noqa: F821
              - data.param("load_acq_bsum_once") * prem_term())       # noqa: F821
     if denom <= 0.0:

@@ -640,7 +640,7 @@ oversight.
 | `l(t)` | `pols_if(t)` | policies in force at time `t`, the start of **month** `t`; `l(t₀) = pols_if_init()` |
 | `φ` | `prem_freq_load()` | the *Ratenzahlungszuschlag* multiplier |
 | `P_b(k)`, `P(k)` | `prem_gross_pp(k)`, `prem_pp(k)` | the annual-mode premium due in policy year `k`; the amount actually collected, `P_b(k)·φ`, in the first month of that year |
-| `BS` | `beitragssumme()` | *Beitragssumme* = `Σ_k P_b(k)` over the whole contract, **on the annual-mode premium**: the core's `beitragssumme_prem()` × `beitragssumme_years()`, on the cell `prem_gross_level_pp()`, 1 year for an *Einmalbeitrag* |
+| `BS` | `beitragssumme()` | *Beitragssumme* = `Σ_k P_b(k)` over the whole contract, **on the annual-mode premium**: the core's `beitragssumme_prem()` × `beitragssumme_years()`, on the core's cell `prem_gross_level_pp()`, the read of the column, 1 year for an *Einmalbeitrag* |
 | `α(k)`, `α₅(k)` | `prem_charge_acq_pp(k)`, `prem_charge_acq_min_pp(k)` | the acquisition charge on the tariff spread and on the five-year spread |
 | `β·P(k)` | `prem_charge_adm_pp(k)` | the premium-based administration charge |
 | `P⁺(k)` | `prem_to_av_pp(k)` | the premium credited to the account, `P(k) − α(k) − β·P(k)` |

@@ -983,7 +983,18 @@ def prem_gross_level_pp():
 
     This is the *Bruttobeitrag*: the contractually guaranteed **maximum**.  What is
     actually charged is :func:`prem_inst_pp`, ``beitragsverrechnung()`` times it.
+
+    Every shipped point carries 0 in the column ``prem_gross_level_pp``.  A point that
+    states a premium there is computed on it: the cell returns the stated premium as it
+    stands, the *Risikozuschlag* in it, before ``prem_current_pp`` and the equivalence.
+
+    Override reason: the premium follows from ``prem_current_pp`` or from the benefit by the
+    equivalence where the model point states none in the column of the cell's name,
+    products/berufsunfaehigkeit/technical-notes.md:164
     """
+    stated = float(model_point()["prem_gross_level_pp"])
+    if stated > 0.0:
+        return stated
     prem_std = float(model_point()["prem_current_pp"])
     if prem_std > 0.0:
         return rating_factor() * prem_std

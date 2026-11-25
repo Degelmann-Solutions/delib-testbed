@@ -13,7 +13,9 @@ against a stored number:
 - the frame of the changed point differs from the frame the point has as shipped;
 - the frame of every other point is the one it has as shipped;
 - and in the model of the copy the cell of the column's name gives the value the point
-  states.
+  states, and on a point the copy left as it was what it gives in the product as shipped:
+  the value of the column or, where the column is neutral there, the value of the product's
+  formula.
 
 ``CASES`` names the product, the column, the point, the value and the cell. The value is a
 setting of this test, chosen within the column's bounds alone.
@@ -31,11 +33,16 @@ from helpers import (CARRIED_COLUMNS, MODELS, OLD_POINTS, ROOT, RUNNER, edit_poi
 from test_schema_second_run import differing, frames
 
 # (product, column, point, value as text): ``birth_year`` in the three products whose table
-# of the main or the second role is generational and read through the core's ``birth_year()``.
+# of the main or the second role is generational and read through the core's ``birth_year()``;
+# ``prem_gross_level_pp`` in the three whose premium follows from the benefit where the column
+# is 0, the neutral value every shipped point of theirs carries.
 CASES = [
     ("basisrente", "birth_year", 1, "1980"),
     ("klassische_rentenversicherung", "birth_year", 1, "1975"),
     ("riester_rente", "birth_year", 1, "1975"),
+    ("kapitallebensversicherung", "prem_gross_level_pp", 1, "1500.0"),
+    ("risikolebensversicherung", "prem_gross_level_pp", 1, "900.0"),
+    ("berufsunfaehigkeit", "prem_gross_level_pp", 1, "1500.0"),
 ]
 IDS = [f"{product}-{column}" for product, column, _point, _value in CASES]
 
@@ -83,16 +90,16 @@ def test_another_value_in_the_column_changes_the_point_and_no_other(runs, change
 
 
 @pytest.mark.parametrize(("product", "column", "point_id", "value"), CASES, ids=IDS)
-def test_the_cell_of_the_columns_name_gives_the_value_the_point_states(changed_runs, product,
-                                                                       column, point_id, value):
+def test_the_cell_of_the_columns_name_gives_the_value_the_point_states(
+        changed_runs, product_models, product, column, point_id, value):
     folder = changed_runs[product, column][0]
+    shipped = product_models(product).Projection
     model = mx.read_model(folder / MODELS[product], name="ColumnReadProbe")
     try:
         projection = model.Projection
-        assert projection.cells[column]._is_derived()
         assert projection[point_id].cells[column]() == float(value)
+        assert shipped[point_id].cells[column]() != float(value)
         other = point_id + 1
-        stated = model.Data.model_point_table().at[other, column]
-        assert projection[other].cells[column]() == stated
+        assert projection[other].cells[column]() == shipped[other].cells[column]()
     finally:
         model.close()

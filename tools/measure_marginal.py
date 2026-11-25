@@ -144,14 +144,14 @@ DEFAULT_WORKERS = (1, 4, 8, 12, 16, 24)
 M_CORE = 273
 M_PRODUCT = {
     "basisrente": 624,
-    "berufsunfaehigkeit": 500,
+    "berufsunfaehigkeit": 503,
     "fondsgebundene_rentenversicherung": 429,
     "indexpolice": 338,
-    "kapitallebensversicherung": 425,
+    "kapitallebensversicherung": 431,
     "klassische_rentenversicherung": 593,
     "pflegerentenversicherung": 821,
     "riester_rente": 610,
-    "risikolebensversicherung": 298,
+    "risikolebensversicherung": 301,
     "sofortrente": 483,
 }
 M_NEW = M_CORE + sum(M_PRODUCT.values())

@@ -355,7 +355,7 @@ arriving in another, or arrives in two. The first fixes the definition, the seco
 | *Wiedereingliederungshilfe* | `wiedereingliederung_m` | `6`, and `0` on model point 12 | Monthly *Renten* paid on each **completed** run-off |
 | *Leistungsdynamik* | `annuity_esc_rate` | `0.02`, and `0.00` on model point 12 | In-claim escalation on each onset anniversary |
 | *Risikozuschlag* | `rating_factor` | `1.00` | A multiplier on the *Bruttobeitrag* alone |
-| Premium override | `prem_current_pp` | `0.0` = derive by equivalence | Model point 13 supplies 2 400,00 € p.a. instead |
+| Premium override | `prem_current_pp` | `0.0` = derive by equivalence | Model point 13 supplies 2 400,00 € p.a. instead; a premium stated in `prem_gross_level_pp`, 0 on every shipped point, would stand as the *Bruttobeitrag* after the *Risikozuschlag* |
 
 Model point 12 is the anchor with both escalations off: its equivalence gives 824,13 € against
 the anchor's 964,76 €, so the *Leistungsdynamik* and the *Wiedereingliederungshilfe* together

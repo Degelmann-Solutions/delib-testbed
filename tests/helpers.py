@@ -283,7 +283,8 @@ SCHEMA_POINTS = {product: {n + i: i for i in range(1, 11)} for product, n in OLD
 # of the build that a core cell reads for the product or a test holds to another column
 # (``prem_form``, ``issue_year``, Sofort's ``prem_freq``; docs/vorbau.md, stage A5) and the
 # columns a later commit joined with the cell of their name (``birth_year`` in the three
-# products that read a generational table through the core's hooks). Every
+# products that read a generational table through the core's hooks, ``prem_gross_level_pp``
+# in the three whose premium follows from the benefit unless the point states one). Every
 # other column but the two keys of the point, ``point_id`` and ``policy_id``, is a new column:
 # no formula of the product reads it. The commit that first computes a new column moves it
 # here.
@@ -299,7 +300,7 @@ CARRIED_COLUMNS = {
         "benefit_end_age", "karenz_m", "annuity_esc_rate", "premium_form", "dyn_rate", "prem_freq",
         "prem_current_pp", "beitragsverrechnung", "rating_factor", "au_klausel", "au_uplift",
         "wiedereingliederung_m", "duration_m_init", "claim_duration_m_init", "rechnungszins",
-        "pols_if_init", "prem_form", "issue_year"),
+        "pols_if_init", "prem_form", "issue_year", "prem_gross_level_pp"),
     "fondsgebundene_rentenversicherung": (
         "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
         "prem_charged_inst_level_pp", "prem_freq", "prem_term_m", "dyn_rate", "pup_m",
@@ -316,7 +317,7 @@ CARRIED_COLUMNS = {
         "policy_term_m", "prem_term_m", "sum_assured", "death_ratio", "prem_freq",
         "unterjaehrig_form", "rechnungszins", "zillmer_on", "surplus_use", "scenario_id",
         "rating_factor", "av_sur_pp_init", "bonus_si_init", "term_bonus_pp_init", "pup_m",
-        "prem_form"),
+        "prem_form", "prem_gross_level_pp"),
     "klassische_rentenversicherung": (
         "sex", "issue_age", "issue_year", "duration_m_init", "pols_if_init", "prem_form",
         "prem_gross_level_pp", "prem_freq", "prem_term_m", "deferment_period_m", "rechnungszins",
@@ -340,7 +341,7 @@ CARRIED_COLUMNS = {
         "issue_age", "sex", "smoker", "sum_assured", "policy_term_m", "prem_term_m", "prem_form",
         "prem_freq", "benefit_schedule_id", "nvg_schedule_id", "surplus_use", "lives", "issue_age2",
         "smoker2", "rating_factor", "duration_m_init", "issue_date", "rechnungszins",
-        "pols_if_init", "issue_year"),
+        "pols_if_init", "issue_year", "prem_gross_level_pp"),
     "sofortrente": (
         "prem_form", "prem_gross_level_pp", "issue_age", "issue_year", "birth_year", "sex",
         "deferment_period_m", "guarantee_period_m", "annuity_death_form", "survivor_share",

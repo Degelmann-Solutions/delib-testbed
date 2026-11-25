@@ -684,11 +684,19 @@ def prem_gross_level_pp():
     so ``B = (tariff_benefit_pv + gamma SE a_n) / ((1 - beta) a_m - alpha m)``.
     :func:`check_equivalence` asserts that the identity closes.
 
-    The *Bruttobeitrag* is **not** a model point column: no German endowment premium rate
-    table is public for any carrier, so a shipped rate would be an invention.  It is derived,
-    reported, and it rises with :func:`rating_factor` while being identical for two points
-    differing only in :func:`sex`.
+    No shipped point states the *Bruttobeitrag*: no German endowment premium rate table is
+    public for any carrier, so a shipped rate would be an invention.  The column
+    ``prem_gross_level_pp`` is 0 on every one of them, and the premium is derived, reported,
+    and it rises with :func:`rating_factor` while being identical for two points differing
+    only in :func:`sex`.  A point that states a premium in the column is computed on it:
+    the cell returns the stated premium, and the equivalence has nothing to assert there.
+
+    Override reason: the premium follows from the benefit by the equivalence where the model
+    point states none, products/kapitallebensversicherung/technical-notes.md:186
     """
+    stated = float(model_point()["prem_gross_level_pp"])
+    if stated > 0.0:
+        return stated
     return ((tariff_benefit_pv() + load_admin_sum_ann() * sum_assured() * tariff_term_annuity())
             / ((1.0 - load_admin_prem_inst()) * tariff_annuity()
                - alpha_rate() * prem_term()))
@@ -1885,12 +1893,15 @@ def check_equivalence_resid(t):
 
     ``B (1 - beta) a_m - alpha BS - tariff_benefit_pv - gamma SE a_n``.  It does not depend on
     ``t`` - the equivalence is struck once, at issue - and it carries the argument only so
-    that every ``check_*`` in this library has the same shape.
+    that every ``check_*`` in this library has the same shape.  Zero where the model point
+    states the premium in ``prem_gross_level_pp``: there is no equivalence to assert.
 
     Note that it charges ``alpha_rate() * beitragssumme()`` and **not** :func:`zillmer_amount`:
     the acquisition cost is in the premium whether or not the contract is zillmered, which is
     why a *gezillmerte* and a non-*gezillmerte* edition of one tariff cost the same.
     """
+    if float(model_point()["prem_gross_level_pp"]) > 0.0:
+        return 0.0
     return (prem_gross_level_pp() * (1.0 - load_admin_prem_inst()) * tariff_annuity()
             - alpha_rate() * beitragssumme()
             - tariff_benefit_pv()

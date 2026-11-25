@@ -243,19 +243,6 @@ _spaces = []
 
 # ---------------------------------------------------------------------------
 # Cells
-
-def prem_gross_level_pp():
-    """SP: the *Einmalbeitrag*, in euros — the contract's whole consideration.
-
-    Paid once, at the start of month 0.  There is no premium stream, no *Beitragsdynamik*
-    and no premium-payment decrement anywhere in this model, so a projection of this
-    product has exactly one inflow.  The shipped points run from 25 000 € to 500 000 €
-    around a representative 100 000 €, which is the unit the German market quotes an
-    immediate annuity in — *Rente je 100 000 € Einmalbeitrag*.
-    """
-    return float(model_point()["prem_gross_level_pp"])
-
-
 def issue_age(life=1):
     """Age last birthday at *Vertragsbeginn*: the annuitant's, or the second life's.
 

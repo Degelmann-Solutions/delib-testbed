@@ -767,11 +767,23 @@ def hoechstrechnungszins():
     raise ValueError("no Hoechstrechnungszins band covers issue_year")
 
 
+def prem_gross_level_pp():
+    """The level annual gross premium per policy, the model point's ``prem_gross_level_pp``.
+
+    The agreed premium of a year before the *Ratenzahlungszuschlag*, the *Einmalbeitrag* on
+    the ``single`` form, where the premium is an input and the benefit follows from it.  A
+    product whose premium follows from the benefit carries 0 in the column and overrides the
+    cell: with the premium of its equivalence where the column is 0, and with the premium
+    the point states where it is not.
+    """
+    return float(model_point()["prem_gross_level_pp"])               # noqa: F821
+
+
 def beitragssumme_prem():
     """The annual premium the *Beitragssumme* is struck on, ``prem_gross_level_pp()``.
 
-    Reads the product's level annual gross premium; a product without one inherits this
-    cell unused.
+    Reads the level annual gross premium, the core's read of the column or the product's
+    override of it; a product that reads no such premium inherits this cell unused.
     """
     return prem_gross_level_pp()                                     # noqa: F821
 

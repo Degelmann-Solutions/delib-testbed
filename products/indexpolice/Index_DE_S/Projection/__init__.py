@@ -366,24 +366,6 @@ def index_month(t):
 
 
 # --- the premium and its charges ---------------------------------------------
-
-def prem_gross_level_pp():
-    """The level annual-mode premium per policy, the model point's ``prem_gross_level_pp``.
-
-    The premium the core's ``beitragssumme_prem()`` strikes ``BS``, the *Beitragssumme*, on:
-    ``beitragssumme()`` is this premium times :func:`beitragssumme_years`, the premiums
-    payable over the whole contract, counted from issue and not from ``t_start()``, because
-    a *Beitragssumme* is a contract fact that an in-force point brings with it.
-
-    The *Ratenzahlungszuschlag* does **not** enter it.  A frequency surcharge is the price
-    of paying in instalments, not more insurance bought, so it may not inflate the
-    acquisition charge or the *Mindesttodesfallschutz* floor: on model point 4 the premium
-    collected is 2,520.00 EUR a year while ``beitragssumme()`` is 2,400.00 x 32 = 76,800.00
-    EUR.  Getting that wrong is a numbered pitfall.
-    """
-    return float(model_point()["prem_gross_level_pp"])
-
-
 def beitragssumme_years():
     """The premium years of the *Beitragssumme*: ``prem_term_y()``, 1 for an *Einmalbeitrag*.
 

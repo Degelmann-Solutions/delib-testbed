@@ -1,8 +1,8 @@
 column,group,kind,type,min,above,max,values,empty,neutral,meaning,provenance
-refund_pct,class,contract,number,0,,1,,0,1.0,The share of the premium refunded under annuity_death_form = partial,"the schema of the model points, the columns of the class"
+refund_pct,class,contract,number,0,,1,,0,1.0,The share of the single premium refunded under annuity_death_form = partial,"the schema of the model points, the columns of the class"
 surrender_in_deferral,class,contract,int,0,,1,,0,0,"1 where the contract can be surrendered in the deferment period, 0 otherwise","the schema of the model points, the columns of the class"
-annuity_start_offset_m,class,contract,int,0,,,,0,0,Months by which the first annuity payment is shifted against the start of the contract; 0 for none,"the schema of the model points, the columns of the class"
-commute_guar_share,class,contract,number,0,,1,,0,0.0,The share of the payments of the guarantee period that can be commuted,"the schema of the model points, the columns of the class"
-no_realisation,class,contract,int,0,,1,,0,0,"1 where the realisation of the contract is excluded, 0 otherwise","the schema of the model points, the columns of the class"
+annuity_start_offset_m,class,contract,int,0,,,,0,0,Months between the start of the contract and the start of the annuity beyond the deferment years; 0 for none,"the schema of the model points, the columns of the class"
+commute_guar_share,class,contract,number,0,,1,,0,0.0,The share of the guaranteed annuities that is called as capital in the month wd_m,"the schema of the model points, the columns of the class"
+no_realisation,class,contract,int,0,,1,,0,0,"1 where an exclusion of realisation is agreed, which bars the call of capital and the commutation, 0 otherwise","the schema of the model points, the columns of the class"
 care_uplift_pct,class,contract,number,0,,,,0,0.0,The uplift of the annuity on long-term care as a share of the annuity; 0 for none,"the schema of the model points, the columns of the class"
-foreign_payee,class,contract,int,0,,1,,0,0,"1 where the annuity is paid abroad, 0 otherwise","the schema of the model points, the columns of the class"
+foreign_payee,class,contract,int,0,,1,,0,0,"1 where the annuity is paid to a country outside the European Economic Area, 0 otherwise","the schema of the model points, the columns of the class"

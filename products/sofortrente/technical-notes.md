@@ -292,13 +292,13 @@ repeated in prose.
 | `guar_capital_pp` | number ≥ 0 | The guaranteed capital per policy; 0 for the capital from the guarantee level. Neutral value `0.0` on every point | none |
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
-| `refund_pct` | number, 0 to 1 | The share of the premium refunded under `annuity_death_form = partial`. Neutral value `1.0` on every point | none |
+| `refund_pct` | number, 0 to 1 | The share of the single premium refunded under `annuity_death_form = partial`. Neutral value `1.0` on every point | none |
 | `surrender_in_deferral` | int, 0 to 1 | 1 where the contract can be surrendered in the deferment period, 0 otherwise. Neutral value `0` on every point | none |
-| `annuity_start_offset_m` | int ≥ 0 | Months by which the first annuity payment is shifted against the start of the contract; 0 for none. Neutral value `0` on every point | none |
-| `commute_guar_share` | number, 0 to 1 | The share of the payments of the guarantee period that can be commuted. Neutral value `0.0` on every point | none |
-| `no_realisation` | int, 0 to 1 | 1 where the realisation of the contract is excluded, 0 otherwise. Neutral value `0` on every point | none |
+| `annuity_start_offset_m` | int ≥ 0 | Months between the start of the contract and the start of the annuity beyond the deferment years; 0 for none. Neutral value `0` on every point | none |
+| `commute_guar_share` | number, 0 to 1 | The share of the guaranteed annuities that is called as capital in the month `wd_m`. Neutral value `0.0` on every point | none |
+| `no_realisation` | int, 0 to 1 | 1 where an exclusion of realisation is agreed, which bars the call of capital and the commutation, 0 otherwise. Neutral value `0` on every point | none |
 | `care_uplift_pct` | number ≥ 0 | The uplift of the annuity on long-term care as a share of the annuity; 0 for none. Neutral value `0.0` on every point | none |
-| `foreign_payee` | int, 0 to 1 | 1 where the annuity is paid abroad, 0 otherwise. Neutral value `0` on every point | none |
+| `foreign_payee` | int, 0 to 1 | 1 where the annuity is paid to a country outside the European Economic Area, 0 otherwise. Neutral value `0` on every point | none |
 
 The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last seven rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `defer_mths`, `guar_years`, `ann_freq` and `annuity_inst_pp_init`, where these notes name them, are no columns: they are the cells that give the columns `deferment_period_m`, `guarantee_period_m`, `annuity_freq` and `annuity_pp_init` in the months of whole years, the whole years, the instalments a year and the instalment the formulas count in (their rows above).
 
@@ -858,18 +858,18 @@ outgo-positive orientation; both are published as columns rather than one standi
 `result_pols()` publishes `lives_if_1`, `lives_if_2`, `certain_floor`, `payment_factor`,
 `annuity_guar_pp`, `annuity_surp_pp`, `annuity_pp`, `refund_pp`, `cum_annuity_guar_pp` and `pols_if`.
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eight further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_commutation`, `claims_survivor`, `payments_suspended` and `recoveries`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_commutation` and `claims_survivor` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `payments_suspended` and `recoveries` are cells of this tariff alone, and the schema gives their names only, so the description below is read off the name. `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eight further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_commutation`, `claims_survivor`, `payments_suspended` and `recoveries`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_commutation` and `claims_survivor` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `payments_suspended` and `recoveries` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
 | `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
 | `zzr` | The *Zinszusatzreserve* at month t |
-| `claims_partial` | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
+| `claims_partial` | The capital called in month t (*Kapitalabruf*) |
 | `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
-| `claims_commutation` | The commutations (*Abfindung*) of month t, of a small annuity or after a death |
+| `claims_commutation` | The commutations (*Abfindung*) of month t of the rest of the guarantee period after a death |
 | `claims_survivor` | The survivors' benefits of month t |
-| `payments_suspended` | The annuity payments suspended in month t |
-| `recoveries` | The overpaid annuity recovered in month t |
+| `payments_suspended` | The annuity payments withheld in month t for want of a proof of life, paid when it arrives |
+| `recoveries` | The overpaid annuities claimed back in month t after a late notice of death |
 
 ### Published `check_*` identities
 

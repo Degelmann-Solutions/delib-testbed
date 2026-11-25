@@ -1492,7 +1492,8 @@ def check_tariff_int_rate():
 
 
 def payments_suspended(t):
-    """The annuity payments suspended in month t; 0.
+    """The annuity payments withheld in month t for want of a proof of life, paid when it arrives;
+    0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -1501,7 +1502,7 @@ def payments_suspended(t):
 
 
 def recoveries(t):
-    """The overpaid annuity recovered in month t; 0.
+    """The overpaid annuities claimed back in month t after a late notice of death; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.

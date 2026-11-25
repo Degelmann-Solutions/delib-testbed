@@ -2022,7 +2022,8 @@ def check_zulage_lag():
 
 
 def claims_va(t):
-    """The payouts of month t under a *Versorgungsausgleich*; 0.
+    """The capital that leaves the contract in month t by a *Versorgungsausgleich*, a part exit by
+    internal or external division; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -2031,7 +2032,7 @@ def claims_va(t):
 
 
 def zulagen_reclaimed(t):
-    """The *Zulagen* reclaimed from the contract in month t; 0.
+    """The *Zulagen* the allowance office reclaims in month t, charged to the contract; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -2040,7 +2041,8 @@ def zulagen_reclaimed(t):
 
 
 def subsidy_withheld(t):
-    """The subsidy withheld from a payout of month t on a *schädliche Verwendung*; 0.
+    """The *Zulagen* withheld from a payout of month t on a *schädliche Verwendung* and passed on to
+    the allowance office, an item in transit; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -2049,7 +2051,8 @@ def subsidy_withheld(t):
 
 
 def garantieluecke_cf(t):
-    """The provider's payment of month t that closes the gap to the *Beitragsgarantie*; 0.
+    """The filling-up the provider pays in month t, at the start of the annuity, where the capital
+    lies below the *Beitragsgarantie*; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.

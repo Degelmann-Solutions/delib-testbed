@@ -2141,7 +2141,7 @@ def check_prem_equiv():
 
 
 def prem_waived(t):
-    """The premiums waived in month t; 0.
+    """The premiums waived in month t, a memo item; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -2150,7 +2150,8 @@ def prem_waived(t):
 
 
 def res_active(t):
-    """The reserve of the active lives at month t; 0.
+    """The reserve of the active lives at month t, with ``res_claim`` the split of ``res_tariff``;
+    0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.

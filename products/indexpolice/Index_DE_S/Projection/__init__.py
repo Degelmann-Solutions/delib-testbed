@@ -1570,7 +1570,8 @@ def check_index_credit():
 # --- the result table --------------------------------------------------------
 
 def res_guar(t):
-    """The reserve for the guarantee at month t; 0.
+    """The prospective value of the guarantee at maturity at month t, the reference of the
+    *Zinszusatzreserve*; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.

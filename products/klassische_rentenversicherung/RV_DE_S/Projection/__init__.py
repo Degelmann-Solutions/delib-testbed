@@ -2025,7 +2025,8 @@ def check_annuity_guarantee():
 
 
 def annuity_guar(t):
-    """The guaranteed part of the annuity payments of month t; 0.
+    """The guaranteed part of the annuity payments of month t; ``claims_annuity_bonus`` is to hold
+    the part from surplus; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.

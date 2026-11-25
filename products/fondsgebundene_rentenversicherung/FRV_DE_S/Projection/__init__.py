@@ -1972,7 +1972,8 @@ def av_conv(t):
 
 
 def av_guard(t):
-    """The pot of the account held in the guarantee fund at month t; 0.
+    """The pot of the account in the *Wertsicherungsfonds*, the protected fund of the dynamic
+    hybrid, at month t; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -1981,7 +1982,7 @@ def av_guard(t):
 
 
 def guar_value(t):
-    """The value of the guarantee at month t; 0.
+    """The level of the guarantee (*Garantiestand*) at month t; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -1990,7 +1991,7 @@ def guar_value(t):
 
 
 def guar_shortfall(t):
-    """The shortfall of the account against the guarantee at month t; 0.
+    """The amount by which the account lies below the present value of the guarantee at month t; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -2008,7 +2009,8 @@ def surplus_credit(t):
 
 
 def kickback_cf(t):
-    """The fund kickbacks of month t; 0.
+    """The refunds of the fund companies (*Rückvergütung*) of month t, a stream of its own of which
+    a share per fund is passed on; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -2026,7 +2028,8 @@ def guarantee_fee(t):
 
 
 def annuity_guar_pp(t):
-    """The guaranteed annuity per policy at month t, a state of the conversion; 0.
+    """The annuity per policy by the guaranteed annuity factor at month t, a state of the
+    conversion; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -2035,7 +2038,8 @@ def annuity_guar_pp(t):
 
 
 def annuity_curr_pp(t):
-    """The current annuity per policy at month t, a state of the conversion; 0.
+    """The annuity per policy by the current annuity factor at month t, a state of the conversion;
+    0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.

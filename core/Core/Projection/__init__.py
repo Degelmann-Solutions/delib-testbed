@@ -1272,7 +1272,8 @@ def transfer_in(t):
 
 
 def transfer_out(t):
-    """The capital paid out in month t by a transfer to another provider; 0.
+    """The capital paid out in month t by a transfer to another provider or by a
+    *Versorgungsausgleich*; 0.
 
     A result column of the schema of the result tables, which no formula computes yet:
     a product that carries the column publishes this cell, zero in every month.

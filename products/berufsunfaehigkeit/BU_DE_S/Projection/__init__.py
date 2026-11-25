@@ -2030,7 +2030,8 @@ def claims_care(t):
 
 
 def claims_assist(t):
-    """The assistance benefits of month t; 0.
+    """The one-off aids of month t for a reorganisation of the business and for rehabilitation,
+    beside the reintegration aid of ``claims_reintegration``; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -2048,7 +2049,8 @@ def surplus_payout(t):
 
 
 def prem_refund(t):
-    """The premiums refunded in month t; 0.
+    """The premiums paid during the assessment of a claim and refunded in month t after its
+    acknowledgement; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -2057,7 +2059,7 @@ def prem_refund(t):
 
 
 def pols_pending(t):
-    """The count of claims pending at month t; 0.
+    """The count of lives at month t whose claim is reported and not yet decided; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.

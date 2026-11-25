@@ -1530,7 +1530,8 @@ def result_pols_columns():
 
 
 def claims_advance(t):
-    """The death benefit paid in advance in month t, on a terminal illness; 0.
+    """The death benefit paid in advance and the partial benefits of month t: on a terminal illness,
+    a severe illness, a severe accident injury, long-term care; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -1539,7 +1540,7 @@ def claims_advance(t):
 
 
 def claims_surrender(t):
-    """The surrender payouts of month t; 0.
+    """The small surrender value paid in month t where the paid-up minimum sum is missed; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.
@@ -1548,7 +1549,8 @@ def claims_surrender(t):
 
 
 def prem_guaranteed(t):
-    """The guaranteed premium of month t, beside the billed one in ``premiums``; 0.
+    """The guaranteed gross premium (*Bruttobeitrag*) of month t, beside the billed one in
+    ``premiums``; 0.
 
     A result column of the schema of the result tables, of this product class alone, which
     no formula computes yet: zero in every month.

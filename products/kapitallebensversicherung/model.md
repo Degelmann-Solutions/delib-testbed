@@ -169,7 +169,7 @@ floor's 22 413,46 € against a Zillmer reserve of 21 722,40 €: 691,06 € the
 a model that published the Zillmer reserve alone as the surrender value.
 
 Model point 13 (`zillmer_on = 0`) makes all three coincide at every duration and the floor
-slack, which is the invariance test; model point 2 (`prem_term_m = 12`, `prem_term = 1`) reverses the ordering
+slack, which is the invariance test; model point 2 (`prem_term_m = 12`, `prem_term() = 1`) reverses the ordering
 from the first anniversary, a single premium leaving almost nothing to amortise. Both are
 the right answer rather than degenerate cases. Note that the acquisition cost is charged
 in the **premium** either way: `zillmer_on` enters `zillmer_amount`, a *reserving* quantity,
@@ -338,7 +338,7 @@ collect the whole year's premium from a cohort measured at the year's start.
 ## Inputs are external files
 
 The six input CSVs live **in this directory**, beside `run.py` — not inside the model
-folder. `KLV_DE_S/` holds nothing but formulas:
+folder; beside them lie the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, which the core reads by their fixed names (`docs/core.md`, "The schema of the model points"). `KLV_DE_S/` holds nothing but formulas:
 
 ```
 products/kapitallebensversicherung/
@@ -382,7 +382,7 @@ model shows logic changes only, and an input can be swapped in place with no for
 
 | Reference | Cells | File | Contents and provenance |
 |---|---|---|---|
-| `model_point_file` | `model_point_table()` | `model_point_table.csv` | Fourteen configurations. **Point 1 is the worked-example anchor** (M 37, term 25, 50 000 €, ratio 1,00, annual, 1,00 %, zillmered, `ansammlung`, `base`). The **only file without a `provenance` column**: a model point is a configuration, not an assumption |
+| `model_point_file` | `model_point_table()` | `model_point_table.csv` | Twenty-four configurations, the fourteen of the tariff and behind them the ten schema points of the schema build, each computed as the point it descends from (`technical-notes.md`). **Point 1 is the worked-example anchor** (M 37, term 25, 50 000 €, ratio 1,00, annual, 1,00 %, zillmered, `ansammlung`, `base`). The **only file without a `provenance` column**: a model point is a configuration, not an assumption |
 | (no file) | (the core's `mort_rate_at_age`, `mort_rate_tariff_at_age`) | `mort_table` in `param_tariff_type.csv` | First-order death rates by sex and age 0–120: the table `dav2008t_proxy` of the core's table factory (`docs/core.md`, "The table factory"), its parameters rows of `core/Core/Data/param_tables.csv`. **[std]** Makeham proxy `q(M, x) = 0.00022 + 2.8820182383e-05 × 1.10^x` for males and a three-year setback for females, `0.00016 + 2.1653029589e-05 × 1.10^x`, the male factor fixed by the anchor `q(M, 37) = 0.0012`. Stands in for **DAV 2008 T**, which is cited and never shipped [R14]. The table is shared with the other tariffs that choose it, so a tariff changes its mortality by its choice or its factor, not by the table's rows |
 | `lapse_file` | `lapse_table()` | `lapse_table.csv` | Two different things by policy year: `lapse_rate`, the surrender **decrement**, and `stornoabzug_rate`, the **deduction**. Both **[std]** — the only German data are market aggregates that count conversions to *beitragsfrei* alongside surrenders [R20] |
 | `surplus_rate_file` | `surplus_rate_table()` | `surplus_rate_table.csv` | `decl_rate`, `term_rate`, `ans_rate` by scenario and policy year; `base`, `low`, `nil`. The 2,70 % declared rate is [S11]; held level, and the other two paths, **[std]** |
@@ -530,7 +530,7 @@ quantitative parameter is either source-tagged or marked here.
 | DeckRV split years | 1994 and 2000 take the **higher** rate; 2027+ hold 1,00 % | The published history splits both years mid-year and a year-keyed table cannot [REG-R15], so `check_rechnungszins_cap()` is permissive in exactly those two years |
 | `prem_freq_load` values | 1,000 / 1,020 / 1,030 / 1,050 | The 2 / 3 / 5 % market range is cited [R28]; **no carrier publishes its own scale** |
 | Behaviour modules not built | `beta_shock = 0`, `lapse_gap_a = 0`, their specified off values; the unread References removed | No German calibration of either exists |
-| The fourteen model points | — | No entry age, premium level or sum-insured band was established (gap 21); the anchor is a construction from the term band plus the twelve-year tax minimum |
+| The fourteen model points of the tariff | — | No entry age, premium level or sum-insured band was established (gap 21); the anchor is a construction from the term band plus the twelve-year tax minimum |
 
 The quantities that are **not** standardizations are the two DeckRV ceilings [R7]
 [REG-R15] [REG-R16], the 2,70 % declared rate itself [R26], and the structural rules — the

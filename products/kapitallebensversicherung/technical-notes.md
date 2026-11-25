@@ -122,7 +122,7 @@ keep their German form in prose.
 
 ## Model point attributes
 
-Every column of the tariff in `model_point_table.csv` is published as a cells of the same name; the common columns of the schema, at the end of the table, have no cell yet.
+Every column of the tariff in `model_point_table.csv` is published as a cells of the same name; the common columns of the schema, at the end of the table, have no cell yet. `duration_init`, `policy_term`, `prem_term` and `bfz_year`, where these notes name them, are no columns: they are the cells that give the columns `duration_m_init`, `policy_term_m`, `prem_term_m` and `pup_m` in the whole years the formulas count in (rows below).
 
 | Attribute | Type | Meaning | Exercised by |
 |---|---|---|---|
@@ -340,7 +340,7 @@ The rows after the tariff's own columns are the common columns of the schema of 
 formula. `rechnungszins` is a contract term, not a market rate: fixed at conclusion and carried for the
 whole term [REG-R14], which is why the in-force point carries 1,75 % and new business 1,00 %.
 
-**The fourteen model points.** Point 1 is the worked example's anchor; the other thirteen each exercise
+**The fourteen model points of the tariff.** Point 1 is the worked example's anchor; points 2 to 14 each exercise
 something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [REG-R45] and carries a
 `rechnungszins` at or below its cohort's ceiling [REG-R15].
 
@@ -403,7 +403,7 @@ per row: delib's second ruling, machine-checked.
 
 | File | Index columns | Value columns |
 |---|---|---|
-| `model_point_table.csv` | `point_id` | the 22 further attributes of the table above (exempt from `provenance`) |
+| `model_point_table.csv` | `point_id` | the 204 further columns of the table above, the tariff's 22 attributes and the common columns of the schema (exempt from `provenance`) |
 | (no file) the table `dav2008t_proxy` of the core's table factory, chosen by `mort_table` in `param_tariff_type.csv` | `sex`, attained age | the first-order death rate, `tables.q`; its parameters and their `provenance` are rows of `core/Core/Data/param_tables.csv` |
 | `lapse_table.csv` | `policy_year` (**1-based label**, read as `policy_year(t) = t + 1`) | `lapse_rate`, `stornoabzug_rate`, `provenance` |
 | `surplus_rate_table.csv` | `scenario_id`, `policy_year` (**1-based label**, read as `t + 1`) | `decl_rate`, `term_rate`, `ans_rate`, `provenance` |
@@ -605,7 +605,7 @@ optional modules are under *Policyholder behaviour modelling*.
 | `k` | `duration(t)` | completed policy **years** at the start of month `t`, `= t // 12`; the argument of every annual cells |
 | `y(t)` | `policy_year(t)` | contractual, **1-based** policy year label, `= k + 1`; the key into the `policy_year` column of the input tables |
 | (anniv) | `is_anniv(t)` | whether month `t` is the last of a policy year, `t % 12 == 11` |
-| `n`, `m` | `policy_term`, `prem_term` | *Versicherungsdauer*; *Beitragszahlungsdauer*. `n` is also `proj_len_y()`, and `proj_len() = 12n` is the frame's exclusive end |
+| `n`, `m` | `policy_term()`, `prem_term()` | *Versicherungsdauer*; *Beitragszahlungsdauer*. `n` is also `proj_len_y()`, and `proj_len() = 12n` is the frame's exclusive end |
 | `x(k)` | `age_y(k)`, `age(t)` | attained age at the start of policy year `k` = `issue_age + k`; `age(t) = age_y(duration(t))` |
 | `SE`, `SD` | `sum_assured`, `sum_death` | guaranteed survival sum; guaranteed death sum `= SE × death_ratio` |
 | `i₁`, `v₁` | `rechnungszins` | first-order interest rate; `v₁ = 1/(1 + i₁)` |
@@ -857,7 +857,7 @@ in the other eleven — the rule stated under *Model scope and conventions*.
 pols_if, premiums, claims_death, claims_maturity, claims_lapse, expenses, commissions, net_cf
 ```
 
-A ninth column, `liability_cf`, is appended after `net_cf`: the library's conventions suite reads it
+A ninth column, `liability_cf`, is appended after `net_cf` (and behind it the five result columns of the schema build, below): the library's conventions suite reads it
 from the frame to assert `net_cf(t) == −liability_cf(t)`, so a published `liability_cf` cells with no
 column would fail there. Every column but `pols_if` is a euro flow and the **six flow columns named
 above** sum to `net_cf` exactly, which is what `check_net_cf()` asserts. Note the deliberate difference from frlib, where commission sits **inside**
@@ -1026,15 +1026,15 @@ a test in `tests/test_kapitallebensversicherung_de.py`.
    is through the whole first policy year.
 8. **Offering *Beitragsfreistellung* without the *Mindestversicherungsleistung* test.** § 165 VVG makes
    the election a **surrender** where the minimum is not reached [R3]. Assert that model point 11
-   (`bfz_year = 10`) continues in force to `proj_len() − 1` with `prem_paid_pp(k) == 0` from `k = 10`
+   (`pup_m = 121`, `bfz_year() = 10`) continues in force to `proj_len() − 1` with `prem_paid_pp(k) == 0` from `k = 10`
    — the election falls at the end of policy year 10, `k` = 9, month 119 — and that model point 12
-   (`bfz_year = 3`, small sum) instead **terminates in month 35** with a `claims_lapse` payment and
+   (`pup_m = 37`, `bfz_year() = 3`, small sum) instead **terminates in month 35** with a `claims_lapse` payment and
    nothing thereafter. That month, and not the first month of the election year, is where
    `lapse_rate_mth` places the statutory 1.0: the election falls at the end of a *Versicherungsperiode*
    and spreading an annual 1.0 geometrically would empty the cohort eleven months early.
 9. **Removing the paid-up policy from `pols_if`.** *Beitragsfreistellung* keeps the contract alive with
    a reduced sum insured [R3] [S7]; only a *Kündigung* removes it. Assert `pols_if(t)` is unaffected by
-   `bfz_year` on model point 11 relative to the anchor, while `prem_paid_pp` and
+   `pup_m` on model point 11 relative to the anchor, while `prem_paid_pp` and
    `benefit_maturity_pp` both fall.
 10. **Calibrating the surrender decrement to GDV's headline *Stornoquote*.** The GDV publishes one
     figure, "Die Stornoquote (Anzahl) stieg im Jahr 2023 leicht auf 2,56 % (Vorjahr: 2,51 %)" [R20]:
@@ -1482,7 +1482,7 @@ corrected, rather than the table being fitted to the prose.
    — it is positive from the first anniversary. Pitfall 3's assertion is therefore vacuous on every
    shipped model point, and both places now say so rather than implying a behaviour the base run
    does not show.
-4. **`result_cf()` publishes a ninth column, `liability_cf`.** The eight specified columns are
+4. **`result_cf()` publishes a ninth column, `liability_cf`** (the five result columns of the schema build stand behind it and came later)**.** The eight specified columns are
    unchanged and in the stated order and the six flow columns still sum to `net_cf`; the ninth is
    appended because the conventions suite reads it *from the frame* to assert
    `net_cf(t) == −liability_cf(t)`.

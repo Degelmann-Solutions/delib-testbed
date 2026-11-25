@@ -392,16 +392,16 @@ value; the points are described under *Worked example*.
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
 | `zulage_cum_pp_init` | number ≥ 0 | The allowances credited up to the valuation date, per policy. Neutral value `0.0` on every point | none |
-| `pool_gefoerdert_pp_init` | number ≥ 0 | The subsidised part of the capital at the valuation date, per policy. Neutral value `0.0` on every point | none |
-| `pool_ungefoerdert_pp_init` | number ≥ 0 | The unsubsidised part of the capital at the valuation date, per policy. Neutral value `0.0` on every point | none |
-| `guar_carve_out_cum_pp_init` | number ≥ 0 | The amounts carved out of the premium guarantee up to the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `pool_gefoerdert_pp_init` | number ≥ 0 | The subsidised part of the capital at the valuation date, returns included, per policy. Neutral value `0.0` on every point | none |
+| `pool_ungefoerdert_pp_init` | number ≥ 0 | The unsubsidised part of the capital at the valuation date, returns included, per policy. Neutral value `0.0` on every point | none |
+| `guar_carve_out_cum_pp_init` | number ≥ 0 | The parts of the contributions for riders taken out of the premium guarantee up to the valuation date, per policy. Neutral value `0.0` on every point | none |
 | `guar_reduction_pp_init` | number ≥ 0 | The reduction of the premium guarantee by withdrawals up to the valuation date, per policy. Neutral value `0.0` on every point | none |
 | `wd_kind` | enum {none, eigenheim, versorgungsausgleich} | The kind of a withdrawal of capital: eigenheim for the home, versorgungsausgleich for the pension split on divorce; none for no withdrawal. Neutral value `none` on every point | none |
 | `wd_repay_m` | int ≥ 0 | Policy month of the repayment of the withdrawn capital; 0 for never. Neutral value `0` on every point | none |
 | `wd_repay_amount` | number ≥ 0 | The amount repaid in that month. Neutral value `0.0` on every point | none |
 | `zulage_delay_extra_m` | int, 0 to 24 | Further months by which the allowance arrives late. Neutral value `0` on every point | none |
-| `commute_defer` | int, 0 to 1 | 1 where the commutation of a small annuity is deferred, 0 otherwise. Neutral value `0` on every point | none |
-| `successor_switch_m` | int ≥ 0 | Policy month of the switch to the successor product; 0 for never. Neutral value `0` on every point | none |
+| `commute_defer` | int, 0 to 1 | 1 where the commutation of a small annuity is moved to 1 January of the following year, without interest, 0 otherwise. Neutral value `0` on every point | none |
+| `successor_switch_m` | int ≥ 0 | Policy month of the switch into the successor product, possible from 2027 on; 0 for never. Neutral value `0` on every point | none |
 
 The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last eleven rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `duration_init`, `bfs_year` and `rentengarantie_years`, where these notes name them, are no columns: they are the cells that give the columns `duration_m_init`, `pup_m` and `guarantee_period_m` in the whole years and projection years the formulas count in (their rows above).
 
@@ -923,7 +923,7 @@ single most important reporting decision in this model: **the Zulage is a contri
 different payer** [R8], and a statement that folds it into `premiums` cannot answer the one question
 the product is about.
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eleven further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor`, `transfer_in`, `claims_va`, `zulagen_reclaimed`, `subsidy_withheld` and `garantieluecke_cf`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor` and `transfer_in` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `claims_va`, `zulagen_reclaimed`, `subsidy_withheld` and `garantieluecke_cf` are cells of this tariff alone, and the schema gives their names only, so the description below is read off the name. `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eleven further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor`, `transfer_in`, `claims_va`, `zulagen_reclaimed`, `subsidy_withheld` and `garantieluecke_cf`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor` and `transfer_in` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `claims_va`, `zulagen_reclaimed`, `subsidy_withheld` and `garantieluecke_cf` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
@@ -934,10 +934,10 @@ the product is about.
 | `claims_annuity_bonus` | The annuity or benefit paid from surplus in month t |
 | `claims_survivor` | The survivors' benefits of month t |
 | `transfer_in` | The capital received from another provider (*Anbieterwechsel*) in month t |
-| `claims_va` | The payouts of month t under a *Versorgungsausgleich* |
-| `zulagen_reclaimed` | The *Zulagen* reclaimed from the contract in month t |
-| `subsidy_withheld` | The subsidy withheld from a payout of month t on a *schädliche Verwendung* |
-| `garantieluecke_cf` | The provider's payment of month t that closes the gap to the *Beitragsgarantie* |
+| `claims_va` | The capital that leaves the contract in month t by a *Versorgungsausgleich*, a part exit by internal or external division |
+| `zulagen_reclaimed` | The *Zulagen* the allowance office reclaims in month t, charged to the contract |
+| `subsidy_withheld` | The *Zulagen* withheld from a payout of month t on a *schädliche Verwendung* and passed on to the allowance office, an item in transit |
+| `garantieluecke_cf` | The filling-up the provider pays in month t, at the start of the annuity, where the capital lies below the *Beitragsgarantie* |
 
 ### The check identities the model publishes
 

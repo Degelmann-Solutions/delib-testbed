@@ -844,6 +844,25 @@ weighted by that row's `pols_if`, so dividing a flow by it recovers the per-poli
 end-of-month count is `pols_if_at(t, "AFT_DECR")`, and the closing fund of the surviving cohort is
 `av_pp(t+1) × pols_if(t+1)`, not `av_at(t, ·)`.
 
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries fourteen further columns, in this order: `res_tariff`, `zzr`, `claims_rider`, `claims_annuity`, `fees_event`, `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp` and `annuity_curr_pp`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_rider`, `claims_annuity` and `fees_event` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp` and `annuity_curr_pp` are cells of this tariff alone, and the schema gives their names only, so the description below is read off the name. `res_tariff`, `zzr`, `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `annuity_guar_pp` and `annuity_curr_pp` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+
+| Column | The quantity it is to hold; zero until a formula computes it |
+|---|---|
+| `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
+| `zzr` | The *Zinszusatzreserve* at month t |
+| `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
+| `claims_annuity` | The annuity payments of month t |
+| `fees_event` | The fees charged per event in month t |
+| `av_conv` | The conventional pot of the account at month t |
+| `av_guard` | The pot of the account held in the guarantee fund at month t |
+| `guar_value` | The value of the guarantee at month t |
+| `guar_shortfall` | The shortfall of the account against the guarantee at month t |
+| `surplus_credit` | The surplus credited to the account in month t |
+| `kickback_cf` | The fund kickbacks of month t |
+| `guarantee_fee` | The guarantee fee charged in month t |
+| `annuity_guar_pp` | The guaranteed annuity per policy at month t, a state of the conversion |
+| `annuity_curr_pp` | The current annuity per policy at month t, a state of the conversion |
+
 Seven `check_*()` cells are published, each a `bool` over all `t` with a per-`t`
 `check_*_resid(t)` companion:
 

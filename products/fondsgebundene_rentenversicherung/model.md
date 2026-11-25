@@ -418,6 +418,8 @@ then a thin positive margin growing with the fund. On the *Einmalbeitrag* cell t
 reverses: `t = 0` is **+1 060,45 €**, the 3 250,00 € withheld at inception more than covering
 the acquisition cost with no recovery to wait for.
 
+**Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries fourteen more, `res_tariff`, `zzr`, `claims_rider`, `claims_annuity`, `fees_event`, `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp` and `annuity_curr_pp`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). All are **zero in every month** and stand outside `net_cf`, `liability_cf` and every check: the model computes none of them yet. The technical notes list them with the quantity each is to hold.
+
 ## Naming
 
 Cells follow lifelib's `basiclife/BasicTerm_S` where it has an analogue and

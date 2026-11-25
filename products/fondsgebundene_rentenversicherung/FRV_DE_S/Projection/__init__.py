@@ -1191,7 +1191,7 @@ def mort_be_factor():
 
     Override reason: the best estimate is a flat 0.75 of the first-order death table on
     the policy's own sex, a tariff parameter in *param_tariff_type.csv*,
-    products/fondsgebundene_rentenversicherung/model.md:475
+    products/fondsgebundene_rentenversicherung/model.md:477
     """
     return data.param("mort_be_factor")                              # noqa: F821
 
@@ -1806,7 +1806,7 @@ def check_net_cf_tol(t):
     :func:`check_net_cf_resid` gives the signed residual of the month that failed.
 
     Override reason: the statement is checked to check_tol relative to the month's net cash
-    flow, products/fondsgebundene_rentenversicherung/technical-notes.md:852
+    flow, products/fondsgebundene_rentenversicherung/technical-notes.md:871
     """
     return data.param("check_tol") * max(1.0, abs(net_cf(t)))        # noqa: F821
 
@@ -1962,6 +1962,87 @@ def check_acq_charge():
 
 # ----------------------------------------  result tables
 
+def av_conv(t):
+    """The conventional pot of the account at month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def av_guard(t):
+    """The pot of the account held in the guarantee fund at month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def guar_value(t):
+    """The value of the guarantee at month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def guar_shortfall(t):
+    """The shortfall of the account against the guarantee at month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def surplus_credit(t):
+    """The surplus credited to the account in month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def kickback_cf(t):
+    """The fund kickbacks of month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def guarantee_fee(t):
+    """The guarantee fee charged in month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def annuity_guar_pp(t):
+    """The guaranteed annuity per policy at month t, a state of the conversion; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def annuity_curr_pp(t):
+    """The current annuity per policy at month t, a state of the conversion; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
 def result_cf_columns():
     """The columns of :func:`result_cf`, ``(label, cell)`` pairs in their order.
 
@@ -1981,6 +2062,12 @@ def result_cf_columns():
     two columns and not one: ``expenses`` excludes commission on every delib model that
     has a commission to publish.  ``liability_cf`` is ``net_cf`` outgo positive, published
     so the sign convention is verifiable in the frame.
+
+    Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
+    ``claims_rider``, ``claims_annuity``, ``fees_event``, ``av_conv``, ``av_guard``,
+    ``guar_value``, ``guar_shortfall``, ``surplus_credit``, ``kickback_cf``, ``guarantee_fee``,
+    ``annuity_guar_pp`` and ``annuity_curr_pp``: each is zero in every month, since no formula
+    computes it yet, and none enters ``net_cf`` or a check.
 
     Override reason: the statement carries the premium split into the unit fund, the
     charges, the *Stornoabzug*, the unit-fund outgo and the death strain,
@@ -2006,6 +2093,20 @@ def result_cf_columns():
         ("commissions", commissions),                                # noqa: F821
         ("net_cf", net_cf),                                          # noqa: F821
         ("liability_cf", liability_cf),                              # noqa: F821
+        ("res_tariff", res_tariff),                                  # noqa: F821
+        ("zzr", zzr),                                                # noqa: F821
+        ("claims_rider", claims_rider),                              # noqa: F821
+        ("claims_annuity", claims_annuity),                          # noqa: F821
+        ("fees_event", fees_event),                                  # noqa: F821
+        ("av_conv", av_conv),                                        # noqa: F821
+        ("av_guard", av_guard),                                      # noqa: F821
+        ("guar_value", guar_value),                                  # noqa: F821
+        ("guar_shortfall", guar_shortfall),                          # noqa: F821
+        ("surplus_credit", surplus_credit),                          # noqa: F821
+        ("kickback_cf", kickback_cf),                                # noqa: F821
+        ("guarantee_fee", guarantee_fee),                            # noqa: F821
+        ("annuity_guar_pp", annuity_guar_pp),                        # noqa: F821
+        ("annuity_curr_pp", annuity_curr_pp),                        # noqa: F821
     )
 
 

@@ -1821,7 +1821,7 @@ def result_cf_columns():
     same stream summed into projection years, which is the view the technical notes print.
 
     Override reason: the statement carries the premium-paying count and the three claim
-    kinds of a *Basisrente*, products/basisrente/technical-notes.md:894-895
+    kinds of a *Basisrente*, products/basisrente/technical-notes.md:894-903
     """
     return (
         ("pols_if", pols_if),                                        # noqa: F821

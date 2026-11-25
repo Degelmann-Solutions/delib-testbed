@@ -1,4 +1,4 @@
-point_id,policy_id,sex,issue_age,duration_m_init,claim_status,rente_mth,benefit_scale_id,prem_end_age,prem_form,prem_freq,premium_mth,rating_factor,wartezeit_months,karenz_m,leistungsdynamik,beitragsrueckgewaehr,stornoabzug_rate,pols_if_init,rechnungszins
+point_id,policy_id,sex,issue_age,duration_m_init,claim_status,rente_mth,benefit_scale_id,prem_end_age,prem_form,prem_freq,premium_mth,rating_factor,wartezeit_m,karenz_m,leistungsdynamik,beitragsrueckgewaehr,stornoabzug_rate,pols_if_init,rechnungszins
 1,PFL-000001,F,45,0,none,1000.0,delib_std,110,regular,monthly,0.0,1.0,0,0,0.0,False,0.0,1.0,0.01
 2,PFL-000002,M,45,0,none,1000.0,delib_std,110,regular,monthly,0.0,1.0,0,0,0.0,False,0.0,1.0,0.01
 3,PFL-000003,F,55,0,none,1000.0,delib_std,110,regular,quarterly,0.0,1.0,0,0,0.0,False,0.0,1.0,0.01

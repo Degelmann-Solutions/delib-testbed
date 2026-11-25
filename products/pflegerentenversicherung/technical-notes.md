@@ -106,7 +106,7 @@ German terms of art keep their German form in prose.
 | `prem_form`, `prem_freq` | enum {regular, single}; enum {monthly, quarterly, half_yearly, annual}, the keys of `prem_freq_table.csv` | Premium form, `single` the *Einmalbeitrag*; the instalment frequency of a `regular` premium, not read for `single` (shipped as `annual` there) | 1, 3, 4, 5, 6 |
 | `premium_mth` | float | The contractual monthly *Beitrag*. **`0.0` means "derive by equivalence"** | 10 (75.00 supplied), 11 and 12 (in-force premiums) |
 | `rating_factor` | float | *Risikozuschlag* multiplier on the gross premium; `1.00` at standard rates | 13 (1.50) |
-| `wartezeit_months` | int | *Wartezeit* from inception, in months | 7 (36) |
+| `wartezeit_m` | int | *Wartezeit* from inception, in months | 7 (36) |
 | `karenz_m` | int | *Karenzzeit* from onset, in months | 7 (6) |
 | `leistungsdynamik` | float | Annual escalation of the annuity in payment; `0.0` = off | 8 (0.02) |
 | `beitragsrueckgewaehr` | bool | *Beitragsrückgewähr* death benefit on/off | 9 (True) |
@@ -128,7 +128,7 @@ and `duration_m_init` shifts where the frame **starts** without changing `proj_l
 | 4 | M, entry 40, premiums to age 65, half-yearly | *Abgekürzte Beitragszahlungsdauer*; half-yearly instalments; the paid-up tail |
 | 5 | F, entry 50, annual mode, `benefit_scale_id = bahr` | The statutory 10/20/30/40/100 grid, where *Pflegegrad* 1 **is** insured and waived |
 | 6 | F, entry 60, `prem_form = single` | The *Einmalbeitrag*: one payment at `t = 0`, no premium-paying ledger thereafter |
-| 7 | M, entry 50, `wartezeit_months = 36`, `karenz_m = 6`, monthly | Both waiting devices, and the *Karenz* ledger |
+| 7 | M, entry 50, `wartezeit_m = 36`, `karenz_m = 6`, monthly | Both waiting devices, and the *Karenz* ledger |
 | 8 | F, entry 45, `leistungsdynamik = 0.02`, monthly | The escalation ledger; `esc_pg` diverges from `pols_pg` |
 | 9 | M, entry 45, `beitragsrueckgewaehr = True`, premiums to age 65, monthly | The death-benefit stream, `claims_death` non-zero |
 | 10 | F, entry 48, `premium_mth = 75.00`, `stornoabzug_rate = 0.05` | A supplied premium instead of a derived one; a non-zero *Stornoabzug* |
@@ -445,7 +445,7 @@ a 50 / 50 mix while writing 60 / 40" is model risk 7 [REG-R34].
 | `R` | `rente_mth`, the *vereinbarte Pflegerente* at *Pflegegrad* 5 |
 | `P` | `premium_mth_pp()`, the level monthly gross *Beitrag* per policy |
 | `m` | `prem_cycle()` — 1, 3, 6, 12, `12 // instalments()` from `prem_freq_table.csv`; the *Einmalbeitrag* is `prem_form = single` |
-| `μ_A(t)`, `μ_g(t)`, `ι(t)` | force of active-life mortality at `x(t)`; force of mortality in *Pflegegrad* `g`, `−ln(1 − q_g)` of the grade's table, the grade's multiple × `μ_A(t)` below the closing age; force of incidence into care, **0** while `t < wartezeit_months` |
+| `μ_A(t)`, `μ_g(t)`, `ι(t)` | force of active-life mortality at `x(t)`; force of mortality in *Pflegegrad* `g`, `−ln(1 − q_g)` of the grade's table, the grade's multiple × `μ_A(t)` below the closing age; force of incidence into care, **0** while `t < wartezeit_m` |
 | `s_g` | `entry_share(g)`, the distribution of the grade first entered |
 | `δ_g(t)`, `ρ_g(t)`, `w(t)` | forces of deterioration `g → g+1` and recovery `g → g-1` (from PG1, to active); and the monthly lapse probability from the active state, `lapse_rate_mth`, **0** outside the premium term |
 | `ℓ_A(t)`, `W_{g,z}(t)`, `ℓ_g(t)` | `pols_act(t)`, `pols_karenz(t, g, z)`, `pols_pg(t, g)` |
@@ -702,7 +702,7 @@ this list executed in a different sequence.
 5. **Charge start-of-month expenses.** `zillmer_amount()` at `t = 0` only; per-policy administration
    on `pols_if(t)`, inflated; premium-related administration on the premium just collected; and
    `claim_expenses(t)` on the annuity payments just made.
-6. **Look up the month's forces at `x(t)`.** `μ_A`, and `ι` — **zero while `t < wartezeit_months`**;
+6. **Look up the month's forces at `x(t)`.** `μ_A`, and `ι` — **zero while `t < wartezeit_m`**;
    `μ_g`, the force of the grade's table; `δ_g`; `ρ_g`, damped above `recov_age_ref`. Then `w(t)`, zero outside
    the premium term.
 7. **Apply the transitions over the month**, constant forces, proportional allocation. From the
@@ -856,7 +856,7 @@ for any of them exists in this corpus** (research gap 20).
 0 / 30 / 50 / 75 / 100 % across grades 1 to 5; `prem_end_age = 110`, equal to `omega_age`, so the
 *Beitrag* is payable for life; `prem_freq = monthly`, so `prem_cycle = 1` and a *Beitrag* is
 due in every month of the term; `premium_mth = 0.00`, the sentinel that makes the model strike the
-*Beitrag* by equivalence; `rating_factor = 1.00`, standard rates; `wartezeit_months = 0`;
+*Beitrag* by equivalence; `rating_factor = 1.00`, standard rates; `wartezeit_m = 0`;
 `karenz_m = 0`; `leistungsdynamik = 0.00`; `beitragsrueckgewaehr = False`;
 `stornoabzug_rate = 0.00`; `pols_if_init = 1.0`. Hence `proj_len() = 12 × (110 − 45) = 780`, the
 frame runs from `t = 0` to `t = proj_len() − 1 = 779`, and the projection covers attained ages 45 to 109 — 780

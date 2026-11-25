@@ -285,7 +285,7 @@ def test_pflege_entries_and_graduations_are_the_ledgers_own(product_models):
         seen.add(k > 0)
         for t in range(item.t_start(), item.proj_len()):
             state = item.pols_ledger(t)
-            waiting = item.duration_mth(t) < item.wartezeit_months()
+            waiting = item.duration_mth(t) < item.wartezeit_m()
             care = item.p_act_age(item.age(t), waiting)[2]
             for g in range(1, 6):
                 entry = state[0] * care * item.inc_share(g)
@@ -325,7 +325,7 @@ def test_pflege_month_keyed_rates_depend_on_the_month_only_through_the_age(produ
             assert item.mort_force(t) == item.mort_force(m), (point_id, t)
             for g in range(1, 6):
                 assert item.mort_force_care(t, g) == item.mort_force_care(m, g), (point_id, t, g)
-            if item.duration_mth(t) < item.wartezeit_months():
+            if item.duration_mth(t) < item.wartezeit_m():
                 assert item.inc_force(t) == 0.0, (point_id, t)
             else:
                 assert item.inc_force(t) == item.inc_force_age(x), (point_id, t)

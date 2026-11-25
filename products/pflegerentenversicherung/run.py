@@ -27,7 +27,7 @@ print("premium: form = {} (frequency {}), to age {}, model point value {:,.2f}, 
           proj.premium_mth(), proj.rating_factor()))
 print("options: Wartezeit {} m, Karenzzeit {} m, Leistungsdynamik {:.2%}, "
       "Beitragsrueckgewaehr {}, Stornoabzug {:.2%}".format(
-          proj.wartezeit_months(), proj.karenz_m(), proj.leistungsdynamik(),
+          proj.wartezeit_m(), proj.karenz_m(), proj.leistungsdynamik(),
           proj.beitragsrueckgewaehr(), proj.stornoabzug_rate()))
 print("Beitrag {:,.6f} EUR/month   net level premium {:,.6f} EUR/month   "
       "Beitragssumme {:,.2f} EUR   acquisition charge {:,.2f} EUR".format(

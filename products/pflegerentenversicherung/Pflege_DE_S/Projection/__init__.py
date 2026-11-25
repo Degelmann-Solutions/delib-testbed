@@ -246,7 +246,7 @@ best-estimate rate into one leg, or dropping the *Zillmerung* term, makes it fai
 
 Five constructions are implemented and switched off through the model point, so the base
 run reproduces the worked example while the machinery stays visible and testable:
-the *Wartezeit* (``wartezeit_months = 0``), the *Karenzzeit* (``karenz_m = 0``, in
+the *Wartezeit* (``wartezeit_m = 0``), the *Karenzzeit* (``karenz_m = 0``, in
 which case the ledger is empty and a life graduates in the month it enters), the
 *Leistungsdynamik* (``leistungsdynamik = 0``, in which case ``esc_pg == pols_pg``), the
 *Beitragsrückgewähr* (``beitragsrueckgewaehr = False``, in which case ``claims_death`` is
@@ -345,17 +345,17 @@ def premium_mth():
     return float(model_point()["premium_mth"])
 
 
-def wartezeit_months():
+def wartezeit_m():
     """The *Wartezeit* from inception, in months; ``0`` in the base run.
 
     Care beginning inside it is not covered, so :func:`inc_force` is zero while
-    ``t < wartezeit_months()``.  The underwritten mainstream product usually has none — the
+    ``t < wartezeit_m()``.  The underwritten mainstream product usually has none — the
     *Gesundheitsprüfung* does the screening the *Wartezeit* does in the subsidised
     *Pflege-Bahr* product, where the statutory maximum is five years.  The pairing is near
     deterministic: no underwriting implies a long *Wartezeit*, underwriting implies none.
     Model point 7 carries 36 months.
     """
-    return int(model_point()["wartezeit_months"])
+    return int(model_point()["wartezeit_m"])
 
 
 def leistungsdynamik():
@@ -582,11 +582,11 @@ def inc_rate(t):
 def inc_force(t):
     """iota(t): the force of incidence into care, **zero inside the *Wartezeit***.
 
-    ``-ln(1 - inc_rate(t))`` once ``t >= wartezeit_months()``, and exactly zero before
+    ``-ln(1 - inc_rate(t))`` once ``t >= wartezeit_m()``, and exactly zero before
     that: care beginning inside the *Wartezeit* is not covered at all.  It is also zero at
     the limiting age, so every exit there is death and the allocation stays well defined.
     """
-    if duration_mth(t) < wartezeit_months():
+    if duration_mth(t) < wartezeit_m():
         return 0.0
     return inc_force_age(age(t))
 
@@ -793,7 +793,7 @@ def pols_ledger(t):
     act0, pg0, esc0, kar0, _, _ = pols_ledger(t - 1)
     x = age(t - 1)
     p = tuple(p_pg_age(x, g) for g in range(1, n + 1))
-    pa = p_act_age(age(t - 1), duration_mth(t - 1) < wartezeit_months())
+    pa = p_act_age(age(t - 1), duration_mth(t - 1) < wartezeit_m())
     care = act0 * pa[2]
     entry = tuple(care * inc_share(g) for g in range(1, n + 1))
     if k <= 0:
@@ -1077,7 +1077,7 @@ def pols_death(t):
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     state = pols_ledger(t)
-    total = state[0] * p_act_age(age(t), duration_mth(t) < wartezeit_months())[1]
+    total = state[0] * p_act_age(age(t), duration_mth(t) < wartezeit_m())[1]
     for g in range(1, n + 1):
         in_grade = state[1][g - 1]
         for z in range(1, karenz_m() + 1):
@@ -1101,7 +1101,7 @@ def pols_lapse(t):
     insured decrements together with the month's reactivations,
     products/pflegerentenversicherung/technical-notes.md:491
     """
-    survivors = (pols_ledger(t)[0] * p_act_age(age(t), duration_mth(t) < wartezeit_months())[0]
+    survivors = (pols_ledger(t)[0] * p_act_age(age(t), duration_mth(t) < wartezeit_m())[0]
                  + pols_reactiv(t))
     return survivors * lapse_rate_mth(t)
 
@@ -1559,7 +1559,7 @@ def tar_p_act(t):
     for no gain.
     """
     mu_a = -math.log(1.0 - min(mort_rate_tariff(t), 1.0 - data.param("rate_cap_eps")))  # noqa: F821
-    if duration_mth(t) < wartezeit_months() or age(t) >= omega_age() - 1:
+    if duration_mth(t) < wartezeit_m() or age(t) >= omega_age() - 1:
         mu_i = 0.0
     else:
         mu_i = -math.log(1.0 - min(tar_inc_rate(age(t)),             # noqa: F821

@@ -65,9 +65,9 @@ The input CSVs carry **no column keyed by `t`**. `lapse_table.csv` and `surrende
 keyed by `policy_year`, the 1-based contractual *Versicherungsjahr* that the model reaches through
 `policy_year(t) = t // 12 + 1`; the death tables and `incidence_table.csv` are keyed by attained
 age; and `model_point_table.csv`'s `duration_m_init` is an elapsed count of complete months,
-0-based by nature. `wartezeit_months` and `karenz_m` are contractual **lengths** in months,
-not frame indices, so they do not shift either: the gate stays `t < wartezeit_months`, and month
-`wartezeit_months` is the first covered month. None of them moved with this change.
+0-based by nature. `wartezeit_m` and `karenz_m` are contractual **lengths** in months,
+not frame indices, so they do not shift either: the gate stays `t < wartezeit_m`, and month
+`wartezeit_m` is the first covered month. None of them moved with this change.
 
 ## Nine states, and only two of them absorbing
 
@@ -137,7 +137,7 @@ to a stock-weighted mean of 0.544519.
 They are routinely conflated in consumer material and they are implemented in two different places.
 
 The ***Wartezeit*** runs from **inception** and denies cover: `inc_force(t)` is exactly zero while
-`t < wartezeit_months()`, and `inc_rate(t)` is left alone so it stays the tariff-comparable table
+`t < wartezeit_m()`, and `inc_rate(t)` is left alone so it stays the tariff-comparable table
 rate at every age — a gate on the force, one line, no ledger.
 
 The ***Karenzzeit*** runs from **onset** and defers an admitted claim, so it is a clock **per
@@ -320,7 +320,7 @@ reproduces the worked example while the machinery stays visible and testable.
 
 | Module | Switch | Off value | On at | What it does |
 |---|---|---|---|---|
-| *Wartezeit* | `wartezeit_months` | `0` | point 7 (36) | Zeroes `inc_force(t)` while `t < wartezeit_months()`, so care beginning inside it is not covered at all. Near-universal in the subsidised *Pflege-Bahr* product, near-absent in the underwritten one, because the *Gesundheitsprüfung* does the same screening [R8] |
+| *Wartezeit* | `wartezeit_m` | `0` | point 7 (36) | Zeroes `inc_force(t)` while `t < wartezeit_m()`, so care beginning inside it is not covered at all. Near-universal in the subsidised *Pflege-Bahr* product, near-absent in the underwritten one, because the *Gesundheitsprüfung* does the same screening [R8] |
 | *Karenzzeit* | `karenz_m` | `0` | point 7 (6) | Populates `pols_karenz(t, g, z)`. With `K = 0` the ledger is empty and `pols_grad` degenerates to `pols_entry` |
 | *Leistungsdynamik* | `leistungsdynamik` | `0.00` | point 8 (0.02) | Escalates the annuity **in payment** at `(1 + d)^(1/12)` a month through `esc_pg`. Not a *Beitragsdynamik*, which is not modelled at all |
 | *Beitragsrückgewähr* | `beitragsrueckgewaehr` | `False` | point 9 (`True`) | Makes `claims(t,"DEATH") = prem_cum_max_pp(t) × pols_death(t)`, structurally zero otherwise, and adds the `D1` leg to the equivalence |
@@ -390,7 +390,7 @@ differences are worth naming rather than glossing:
 | This model | `Dep_FR_S` | `BU_DE_S` | Note |
 |---|---|---|---|
 | `pols_pg(t, g)`, `g = 1 … 5` | `pols_part` / `pols_tot` | `pols_dis_dur(t, z)` | The **ledger dimension** differs: a *Pflegegrad* here, a two-level French severity there, a claim-duration cohort in BU. Only this model's is a benefit *schedule* |
-| `wartezeit_months` | `carence_months(cause)` | — | Both run from **inception**; the French one forks by cause of onset. `karenz_m` / `franchise_months` / `karenz_m` all run from **onset** instead |
+| `wartezeit_m` | `carence_months(cause)` | — | Both run from **inception**; the French one forks by cause of onset. `karenz_m` / `franchise_months` / `karenz_m` all run from **onset** instead |
 | `leistungsdynamik` | in-claim revalorisation | `annuity_esc_rate` | The escalation of the annuity in payment |
 | `mort_force_care(t, g)` | `mort_rate_partial` / `mort_rate_total` | `mort_rate_dis(t, z)` | Impaired-life mortality by state; only this model's tables state it as a multiple of the active **force**. `pols_prem` — in force less waived — means the same on all three |
 | `check_net_cf`, `check_pols_roll_fwd`, `check_states` | same names | same names | The three identities mean the same thing on all three models |

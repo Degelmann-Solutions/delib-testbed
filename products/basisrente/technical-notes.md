@@ -907,6 +907,19 @@ published because a reader cannot follow the projection without them, and named 
 `check_net_cf()`'s docstring as excluded from the identity. The *Zuzahlung* has no column of its
 own: it is the cell `zuz_pp(k)`, a distinct premium form on a distinct charge basis.
 
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eight further columns, in this order: `res_tariff`, `zzr`, `claims_rider`, `claims_commutation`, `transfer_in`, `transfer_out`, `fees_event` and `premiums_topup`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_rider`, `claims_commutation`, `transfer_in`, `transfer_out` and `fees_event` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `premiums_topup` is a cell of this tariff alone, and the schema gives its name only, so the description below is read off the name. `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. Two of the columns meet a statement of these notes: the *Zuzahlung* has no column of its own in the table above and is collected in `premiums`, and the *Deckungskapital* is kept out of this frame, as the next paragraph says; `premiums_topup` and `res_tariff` are the schema's columns for the two and hold neither while they are zero. The columns the frame had before keep their names and their order.
+
+| Column | The quantity it is to hold; zero until a formula computes it |
+|---|---|
+| `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
+| `zzr` | The *Zinszusatzreserve* at month t |
+| `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
+| `claims_commutation` | The commutations (*Abfindung*) of month t, of a small annuity or after a death |
+| `transfer_in` | The capital received from another provider (*Anbieterwechsel*) in month t |
+| `transfer_out` | The capital paid out in month t by a transfer to another provider |
+| `fees_event` | The fees charged per event in month t |
+| `premiums_topup` | The *Zuzahlungen* collected in month t, apart from the *laufende Beiträge* |
+
 **The *Deckungskapital* is not a column of this frame.** It is a balance on the annual clock — one
 contribution, one set of charges and one interest credit per *Versicherungsjahr* — so it lives in
 `result_pols()`, the annual state, beside the two ledgers, the rates and the per-policy amounts that

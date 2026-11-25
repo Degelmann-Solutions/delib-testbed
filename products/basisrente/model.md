@@ -513,6 +513,8 @@ account deduction and costs the insurer nothing — then twenty-one years of pos
 accumulation-phase margin, then a long negative payout tail from `k = 22`, now paid one
 instalment at a time.
 
+**Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries eight more, `res_tariff`, `zzr`, `claims_rider`, `claims_commutation`, `transfer_in`, `transfer_out`, `fees_event` and `premiums_topup`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). All are **zero in every month** and stand outside `net_cf`, `liability_cf` and every check: the model computes none of them yet. The technical notes list them with the quantity each is to hold.
+
 ## Naming
 
 Cells follow lifelib's `basiclife/BasicTerm_S` wherever that model has an analogue and

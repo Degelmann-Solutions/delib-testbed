@@ -1581,7 +1581,7 @@ def check_net_cf_resid(t):
     either: the BUZ premium buys a cover this model does not project.
 
     Override reason: the identity is taken as the rebuilt flow less ``net_cf``, the reverse
-    of the core's sign, products/basisrente/technical-notes.md:933
+    of the core's sign, products/basisrente/technical-notes.md:946
     """
     cf = result_cf_dict()
     return float(cf["premiums"][t]
@@ -1792,6 +1792,15 @@ def check_annuity_roll_fwd():
                for k in range(proj_len_y()))
 
 
+def premiums_topup(t):
+    """The *Zuzahlungen* collected in month t, apart from the *laufende Beiträge*; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
 def result_cf_columns():
     """The columns of :func:`result_cf`, ``(label, cell)`` pairs in their order.
 
@@ -1820,6 +1829,11 @@ def result_cf_columns():
     state, no maturity payment and nothing left to pay.  :func:`result_cf_annual` is the
     same stream summed into projection years, which is the view the technical notes print.
 
+    Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
+    ``claims_rider``, ``claims_commutation``, ``transfer_in``, ``transfer_out``, ``fees_event``
+    and ``premiums_topup``: each is zero in every month, since no formula computes it yet, and
+    none enters ``net_cf`` or a check.
+
     Override reason: the statement carries the premium-paying count and the three claim
     kinds of a *Basisrente*, products/basisrente/technical-notes.md:894-903
     """
@@ -1834,6 +1848,14 @@ def result_cf_columns():
         ("commissions", commissions),                                # noqa: F821
         ("net_cf", net_cf),                                          # noqa: F821
         ("liability_cf", liability_cf),                              # noqa: F821
+        ("res_tariff", res_tariff),                                  # noqa: F821
+        ("zzr", zzr),                                                # noqa: F821
+        ("claims_rider", claims_rider),                              # noqa: F821
+        ("claims_commutation", claims_commutation),                  # noqa: F821
+        ("transfer_in", transfer_in),                                # noqa: F821
+        ("transfer_out", transfer_out),                              # noqa: F821
+        ("fees_event", fees_event),                                  # noqa: F821
+        ("premiums_topup", premiums_topup),                          # noqa: F821
     )
 
 
@@ -1860,7 +1882,7 @@ def result_cf_annual():
 
     Override reason: indexed by the projection year k of the valuation clock, the
     annual-step model's own t, and summed over each year's twelve-month slice,
-    products/basisrente/technical-notes.md:916
+    products/basisrente/technical-notes.md:929
     """
     ks = list(range(proj_len_y()))
     flows = ["premiums", "claims_death", "claims_annuity",
@@ -1893,7 +1915,7 @@ def result_pols():
     point projected from issue.
 
     Override reason: the frame is the annual state, indexed by the projection year k, with the
-    year's deaths and freezes summed over its months, products/basisrente/technical-notes.md:919
+    year's deaths and freezes summed over its months, products/basisrente/technical-notes.md:932
     """
     ks = list(range(proj_len_y()))
     return pd.DataFrame(                                             # noqa: F821

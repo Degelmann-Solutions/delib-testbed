@@ -3480,6 +3480,9 @@ SOFORT_PACKAGE_RATES = {
 # age 121 of the table is the limiting age the item ``omega_age`` gave.
 SOFORT_PROJ_LEN = {1: 672, 2: 672, 3: 672, 4: 708, 5: 636, 6: 708, 7: 672, 8: 588, 9: 672,
                    10: 672, 11: 432, 12: 732, 13: 612, 14: 672}
+# The schema points 15 to 24 (docs/vorbau.md, stage A5) have the frame of the point each
+# descends from, the points 1 to 10.
+SOFORT_PROJ_LEN.update({14 + i: SOFORT_PROJ_LEN[i] for i in range(1, 11)})
 
 
 def sofort_trend_term(sex: str, x: int, birth_year: int) -> float:
@@ -3662,7 +3665,7 @@ def test_sofort_second_life_without_a_survivors_annuity_reads_nothing(product_mo
             assert item.mort_rate(t, 2) == 0.0
             assert item.mort_rate_tariff(t, 2) == 0.0
             assert item.lives_if(t, 2) == 0.0
-    assert without == 12
+    assert without == 20
 
 
 def test_sofort_runs_to_the_tables_end_age_with_its_frames_unchanged(product_models):

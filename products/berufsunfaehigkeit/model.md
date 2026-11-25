@@ -352,7 +352,7 @@ arriving in another, or arrives in two. The first fixes the definition, the seco
 |---|---|---|---|
 | *AU-Klausel* | `au_uplift`, gated by `au_klausel` | `1.00` | Multiplies the inception rate. Model point 10 has the clause **on** with the uplift at 1,00, so the switch is demonstrably inert. The **clause** is documented — six months of continuous certified *Arbeitsunfähigkeit*, or four plus a specialist prognosis; the AU pension equal to the *BU-Rente*; a cap of 24 months per contract at one carrier and up to 36 at another; set off against a later BU award [S4] [S6] [S8] [S12]. What no retrieved source quantifies is the **loading** it puts on incidence, so shipping a number would still be an invention |
 | *Beitragsdynamik* | `dyn_rate`, gated by `premium_form` | `0.00` on the `level` form | Escalates the insured *BU-Rente* and the annual *Bruttobeitrag* together on each policy anniversary; 3 % on model point 4 |
-| *Wiedereingliederungshilfe* | `wiedereingliederung_months` | `6`, and `0` on model point 12 | Monthly *Renten* paid on each **completed** run-off |
+| *Wiedereingliederungshilfe* | `wiedereingliederung_m` | `6`, and `0` on model point 12 | Monthly *Renten* paid on each **completed** run-off |
 | *Leistungsdynamik* | `annuity_esc_rate` | `0.02`, and `0.00` on model point 12 | In-claim escalation on each onset anniversary |
 | *Risikozuschlag* | `rating_factor` | `1.00` | A multiplier on the *Bruttobeitrag* alone |
 | Premium override | `prem_current_pp` | `0.0` = derive by equivalence | Model point 13 supplies 2 400,00 € p.a. instead |
@@ -453,7 +453,7 @@ only the *levels* that no retrievable document supplies.
 | `prem_freq_load` | 1,00 / 1,02 / 1,03 / 1,05 | The recalled German *Ratenzahlungszuschlag* ladder `[unverified]` — the retrieved AVB name the frequencies (single, monthly, quarterly, half-yearly, annual) but no loading [S1]; it scales *Brutto* and *Beitragsverrechnung* together |
 | `beitragsverrechnung` | **0,70**, held constant | Midpoint of the recalled 0,60–0,75 common range inside a 0,50–0,80 band `[unverified]` — **no retrieved document gives a ratio**, though two now state the mechanic in their own words [S6] [S12]. **The largest single parameter uncertainty in the model**, and holding it constant its largest discretionary assumption |
 | `annuity_esc_rate` | **2 % p.a.** | Midpoint of the recalled 1–3 % menu. A BU model without in-claim escalation misses the product's dominant long-duration sensitivity |
-| `wiedereingliederung_months` | **6**, paid on the **completed** run-off | Recalled range 3–12 monthly *Renten*. Paying it on every recovery instead overstates it by exactly the run-off's own mortality — 399,59 € against 390,68 € on the anchor cell |
+| `wiedereingliederung_m` | **6**, paid on the **completed** run-off | Recalled range 3–12 monthly *Renten*. Paying it on every recovery instead overstates it by exactly the run-off's own mortality — 399,59 € against 390,68 € on the anchor cell |
 | Run-off values not escalated | no *Leistungsdynamik* inside the three months | Three months is inside one onset anniversary in every realistic case, and it removes a second duration dimension |
 | *Karenzzeit* premium | still payable inside it | The *Beitragsbefreiung* runs with the **benefit**, so a life not yet paid still pays |
 | *Leistungsendalter* premium | **not** resumed after it | The waiver is read as keyed to the **state**. The alternative reading is defensible and is named |

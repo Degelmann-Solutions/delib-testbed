@@ -450,14 +450,14 @@ def au_uplift():
     return float(model_point()["au_uplift"])
 
 
-def wiedereingliederung_months():
+def wiedereingliederung_m():
     """The *Wiedereingliederungshilfe*, expressed in monthly *Renten*; 0 switches it off.
 
     Paid on the **completion** of the run-off, so a life that dies inside the run-off
     never returns to work and is paid nothing.  Paying it on every recovery instead
     overstates it, and the difference is exactly the run-off's own mortality.
     """
-    return int(model_point()["wiedereingliederung_months"])
+    return int(model_point()["wiedereingliederung_m"])
 
 
 def claim_duration_init():
@@ -1277,13 +1277,13 @@ def pv_rente_first():
 def pv_wiedereingl_first():
     """PV_wgh: the present value of the *Wiedereingliederungshilfe*, first-order basis.
 
-    ``wiedereingliederung_months()`` monthly *Renten* paid on each **completed** run-off,
+    ``wiedereingliederung_m()`` monthly *Renten* paid on each **completed** run-off,
     so a life that dies inside the run-off is paid nothing.  Zero on a model point with
     the benefit switched off.
     """
-    if wiedereingliederung_months() == 0:
+    if wiedereingliederung_m() == 0:
         return 0.0
-    return sum(disc_factor_mth(s) * wiedereingliederung_months()
+    return sum(disc_factor_mth(s) * wiedereingliederung_m()
                * runoff_val_first(s, data.param("runoff_months"))    # noqa: F821
                * (1.0 - mort_rate_first_mth(s))
                for s in range(0, first_len()))
@@ -1689,7 +1689,7 @@ def claims_other(t, kind):
         *Leistungsendalter*, where the mass is held rather than deleted.
 
     ``"REINTEGRATION"``
-        the *Wiedereingliederungshilfe*, ``wiedereingliederung_months()``
+        the *Wiedereingliederungshilfe*, ``wiedereingliederung_m()``
         monthly *Renten* on each **completed** run-off, so a life that dies
         inside the run-off never returns to work and is paid nothing.  It is
         not gated at the *Leistungsendalter*: a life may return to work after
@@ -1713,9 +1713,9 @@ def claims_other(t, kind):
         val = dis_cohorts(t)[1]
         return sum(val[karenz_m():].tolist()) + sum(runoff_cohorts(t)[1])
     if kind == "REINTEGRATION":
-        if wiedereingliederung_months() == 0:
+        if wiedereingliederung_m() == 0:
             return 0.0
-        return (wiedereingliederung_months()
+        return (wiedereingliederung_m()
                 * runoff_val(t, data.param("runoff_months"))         # noqa: F821
                 * (1.0 - mort_rate_mth(t)))
     raise ValueError("invalid kind")

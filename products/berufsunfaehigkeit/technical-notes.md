@@ -118,7 +118,7 @@ German ones, and each now carries a document that was read.
 | `rating_factor` | float | *Risikozuschlag* — a multiplier on the *Bruttobeitrag* **only** | 11 (1,50) |
 | `au_klausel` | bool | *AU-Klausel* switch | 10 (true) |
 | `au_uplift` | float | Inception uplift when the clause is on. **Shipped at 1,00 everywhere** — no source quantifies it (gap 12) | 10, inertly |
-| `wiedereingliederung_months` | int | *Wiedereingliederungshilfe*, in monthly *Renten*; 0 = off | all at 6; 12 at 0 |
+| `wiedereingliederung_m` | int | *Wiedereingliederungshilfe*, in monthly *Renten*; 0 = off | all at 6; 12 at 0 |
 | `duration_m_init` | int | Elapsed policy months at `t = 0`; 0 for new business | 6 (180), 7 (200) |
 | `claim_duration_init` | int | Months since onset at `t = 0`, for a `claim` point | 7 (8) |
 | `rechnungszins` | float p.a. | *Rechnungszins*, the *Höchstrechnungszins* of 1,00 %: DeckRV § 2 Abs. 1 fixes it at 1 Prozent and § 2 Abs. 2 makes the rate used at conclusion apply for the whole term; the 1 January 2025 commencement is [unverified] [R13] [REG-R14] [REG-R15]; used only in the equivalence | all at 0,01 |
@@ -437,7 +437,7 @@ resulting ledgers `l_a^1`, `l_d^1`, `l_r^1`, `L_p^1`, `L^1`, and form, with `d(t
 
     PV_prem  = Σ_t d(t) x (1 + g_B)^(y(t)-1) x L_p^1(t) / 12         per 1 EUR p.a. of Bruttobeitrag
     PV_rente = Σ_t d(t) x [ Σ_{z>K} R_p(t,z) l_d^1(t,z) + Σ_k V_r^1(t,k) ]   , 0 once x(t) >= benefit_end_age
-    PV_wgh   = Σ_t d(t) x wiedereingliederung_months x V_r^1(t,3) x (1 - q^a_m(t))
+    PV_wgh   = Σ_t d(t) x wiedereingliederung_m x V_r^1(t,3) x (1 - q^a_m(t))
     PV_cost  = Σ_t d(t) x [ c_a x n_inc^1(t) + c_m x (paying count) ]
     PV_admin = Σ_t d(t) x γ x L^1(t) / 12
     BS_unit  = Σ_{y=1..Y} (1 + g_B)^(y-1)                            Beitragssumme per 1 EUR p.a.
@@ -540,7 +540,7 @@ it is named so that a user who takes it knows what to change. On eleven of the t
     premiums(t)         = P_z(t) x L_p(t)
                           the Zahlbeitrag; the rebate (1 - θ) x P_b(t) is a cell and no flow
     claims(t,"BU_RENTE")      = [ Σ_{z>K} R_p(t,z) l_d(t,z) + Σ_k V_r(t,k) ]  x 1{x(t) < benefit_end_age}
-    claims(t,"REINTEGRATION") = wiedereingliederung_months x V_r(t,3) x (1 - q^a_m(t))
+    claims(t,"REINTEGRATION") = wiedereingliederung_m x V_r(t,3) x (1 - q^a_m(t))
     claims(t,"LAPSE")         = 0                                              [R9] [R5]
     expenses(t)         = A x prem_gross_level_pp() x BS_unit x 1{t = 0 and duration_m_init = 0}
                         + β x P_b(t) x L_p(t)
@@ -684,8 +684,8 @@ is a test.
 16. **Paying the *Wiedereingliederungshilfe* on every recovery.** It is paid on the **completion of
     the run-off**, so a life that dies inside the run-off never returns to work and is paid nothing
     [S1] **[std]**. Assert
-    `Σ claims_reintegration < wiedereingliederung_months × Σ (pols_recovery(t) × their Rente)`
-    strictly, and that it equals `wiedereingliederung_months × Σ_t V_r(t,3) × (1 − q^a_m(t))`.
+    `Σ claims_reintegration < wiedereingliederung_m × Σ (pols_recovery(t) × their Rente)`
+    strictly, and that it equals `wiedereingliederung_m × Σ_t V_r(t,3) × (1 − q^a_m(t))`.
 17. **Inventing a surrender or paid-up cash flow.** § 169 and § 165 VVG through § 176 give this
     contract both, and the model prices neither [R8] [R9] [R5]. Assert `claims(t, "LAPSE") = 0,0` at
     every `t` and that no `av_pp_at`, `cv_pp` or surrender cells exist.
@@ -744,7 +744,7 @@ for any of them, and the two that would matter most are the two no source suppli
 `premium_form = level`, `dyn_rate = 0,00`, `prem_freq = monthly` (`prem_cycle = 1`,
 `prem_freq_load = 1,05`), `prem_current_pp = 0` so the *Bruttobeitrag* is **derived by equivalence**,
 `beitragsverrechnung = 0,70`, `rating_factor = 1,00`, `au_klausel = false`, `au_uplift = 1,00`,
-`wiedereingliederung_months = 6`, `duration_m_init = 0`, `claim_duration_init = 0`. Hence
+`wiedereingliederung_m = 6`, `duration_m_init = 0`, `claim_duration_init = 0`. Hence
 `pols_if_init() = 1,0`, `proj_len() = 12 × (67 − 30) = 444`, and the projection runs over
 attained ages 30 to 66 inclusive — 444 monthly rows, `t = 0 … 443`, of which the table below shows
 a selection and the totals cover all of them.
@@ -976,7 +976,7 @@ a 42-year escalating *Beitragssumme* is 82 times the first year's premium, not 4
 the *Zillmerung* base grows with the escalation rate as well as with the term [R13] [REG-R16].
 
 **What the two options cost.** Model point 12 is the anchor with both escalations off —
-`annuity_esc_rate = 0,00` and `wiedereingliederung_months = 0`, everything else identical — and
+`annuity_esc_rate = 0,00` and `wiedereingliederung_m = 0`, everything else identical — and
 its equivalence gives `P = 824,13 €` against the anchor's 964,76 €. The *Leistungsdynamik* and
 the *Wiedereingliederungshilfe* together are therefore worth **140,63 € p.a.**, 14,6 % of the
 anchor's *Bruttobeitrag*, and the split between them is not additive because both are paid out of

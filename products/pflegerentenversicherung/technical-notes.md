@@ -330,7 +330,7 @@ The rows after the tariff's own columns are the common columns of the schema of 
 input and must not touch the price [REG-R34]; `premium_mth = 0.0` is a sentinel, not a free contract;
 and `duration_m_init` shifts where the frame **starts** without changing `proj_len()`.
 
-### The fourteen model points
+### The model points
 
 | # | Configuration | What it exercises |
 |---|---|---|
@@ -361,7 +361,7 @@ and `duration_m_init` shifts where the frame **starts** without changing `proj_l
 
 **The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from; the computation behind the columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right.
 
-Between them the fourteen exercise both premium forms, all four instalment frequencies, both
+Between them the fourteen points of the tariff exercise both premium forms, all four instalment frequencies, both
 *Leistungsstaffeln*, every switchable option, two in-force points and both ends of the age band.
 
 **Why model point 9 does not pay for life.** The *Beitragsrückgewähr* is the one option whose cost is
@@ -385,7 +385,7 @@ cells in the `Data` Space (the `annuallife/TradLife_A` layout). Every file **exc
 
 | File | Index columns | Value columns | Content |
 |---|---|---|---|
-| `model_point_table.csv` | `point_id` | the nineteen attributes above | The fourteen model points. **Exempt** from `provenance` |
+| `model_point_table.csv` | `point_id` | the 229 further columns of the table above: the tariff's nineteen attributes, the common columns of the schema and the 24 columns of the class the schema build added | The model points, the fourteen of the tariff and the ten schema points behind them. **Exempt** from `provenance` |
 | `benefit_scale_table.csv` | `benefit_scale_id`, `pflegegrad` | `benefit_pct`, `provenance` | The *Leistungsstaffel*: 0/30/50/75/100 % for `delib_std`, 10/20/30/40/100 % for `bahr` [R8] |
 | (table factory) | `sex`, `age` | `pflege_aktive_proxy`, `pflege_pg1_proxy` … `pflege_pg5_proxy` | No file: the annual death rates of the active state and of each *Pflegegrad*, ages 18–109, both sexes, from the core's table factory, chosen by `mort_table` and `mort_pg1_table` … `mort_pg5_table` of `param_tariff_type.csv` |
 | `incidence_table.csv` | `sex`, `age` | `inc_rate`, `provenance` | Annual rate of entering **any** *Pflegegrad* from the active state, ages 18–109, both sexes |
@@ -1324,7 +1324,7 @@ the average escalation the lives then in grade 3 have accrued.
 
 **What the model and test stages changed in these notes.** Six things, listed so the diff is not
 silent. The worked example above replaced a placeholder. Model point 9 acquired a premium-paying term
-to age 65, for the reason given under *The fourteen model points*. Pitfalls 1, 2, 6, 10 and 14
+to age 65, for the reason given under *The model points*. Pitfalls 1, 2, 6, 10 and 14
 carried numeric predictions the model contradicts and were rewritten to what the model actually
 produces — respectively the entry-mix rather than the stock-weighted mean percentage, the force
 rather than the rate multiple, the revival *flow* rather than a non-monotone stock, +14,4 % rather

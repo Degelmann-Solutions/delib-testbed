@@ -4,3 +4,5 @@ tariff_generation,2022,"the schema of the model points, the neutral value of the
 death_benefit_form,account,"the schema of the model points, the neutral value of the class"
 surplus_use,ansammlung,"the schema of the model points, the neutral value of the class"
 surplus_use_payout,none,"the schema of the model points, the neutral value of the class"
+prem_status,paying,"the schema of the model points, the neutral value of the class"
+claim_status,none,"the schema of the model points, the neutral value of the class"

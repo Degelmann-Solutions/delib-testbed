@@ -4,3 +4,4 @@ benefit_scale_id,all_or_nothing,"the schema of the model points, the neutral val
 death_benefit_form,none,"the schema of the model points, the neutral value of the class"
 surplus_use,beitragsverrechnung,"the schema of the model points, the neutral value of the class"
 surplus_use_payout,none,"the schema of the model points, the neutral value of the class"
+prem_status,paying,"the schema of the model points, the neutral value of the class"

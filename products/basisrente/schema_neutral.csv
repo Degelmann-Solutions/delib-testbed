@@ -3,3 +3,5 @@ tariff_id,basis_klassisch,"the schema of the model points, the neutral value of 
 death_benefit_form,none,"the schema of the model points, the neutral value of the class"
 surplus_use,ansammlung,"the schema of the model points, the neutral value of the class"
 surplus_use_payout,teildynamisch,"the schema of the model points, the neutral value of the class"
+prem_status,paying,"the schema of the model points, the neutral value of the class"
+claim_status,none,"the schema of the model points, the neutral value of the class"

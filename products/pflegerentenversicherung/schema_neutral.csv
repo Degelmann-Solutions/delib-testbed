@@ -3,3 +3,4 @@ tariff_id,staffel,"the schema of the model points, the neutral value of the clas
 death_benefit_form,none,"the schema of the model points, the neutral value of the class"
 surplus_use,none,"the schema of the model points, the neutral value of the class"
 surplus_use_payout,none,"the schema of the model points, the neutral value of the class"
+prem_status,paying,"the schema of the model points, the neutral value of the class"

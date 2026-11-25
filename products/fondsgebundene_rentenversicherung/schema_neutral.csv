@@ -2,3 +2,5 @@ column,neutral,provenance
 tariff_id,fonds_rein,"the schema of the model points, the neutral value of the class"
 surplus_use,fonds,"the schema of the model points, the neutral value of the class"
 surplus_use_payout,none,"the schema of the model points, the neutral value of the class"
+prem_status,paying,"the schema of the model points, the neutral value of the class"
+claim_status,none,"the schema of the model points, the neutral value of the class"

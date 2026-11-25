@@ -106,3 +106,10 @@ rating_kind,medical,the schema of the model points
 rating_kind,occupation,the schema of the model points
 rating_kind,both,the schema of the model points
 rating_kind,unknown,the schema of the model points
+pause_effect,benefit,the schema of the model points
+pause_effect,term,the schema of the model points
+pause_effect,reserve,the schema of the model points
+pause_effect,fund,the schema of the model points
+pause_effect,premium,the schema of the model points
+pause_effect,guarantee_new_basis,the schema of the model points
+pause_effect,guarantee_unchanged,the schema of the model points

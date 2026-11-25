@@ -195,8 +195,12 @@ def test_pflege_claim_status_reads_its_states_from_the_care_table(tmp_path, prod
             item = copy.Projection[1]
             if status == "pg4":
                 assert item.claim_status() == "pg4"
-            else:
+            elif status == "pg5":  # of the schema's list, beyond the top grade of the table
                 assert _claim_status_error(item) == f"ValueError: invalid claim_status '{status}'"
+            else:
+                assert _claim_status_error(item).startswith(
+                    "ValueError: model point 1 is refused: column 'claim_status' has the value"
+                    f" '{status}', allowed is one of none, pg1, pg2, pg3, pg4, pg5, ps1,")
         finally:
             copy.close()
 

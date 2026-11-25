@@ -231,7 +231,7 @@ def lapse_table_index():
     point; the levels are **[std]**.
 
     Override reason: the table is keyed by the model's 0-based ``t``, not by the 1-based
-    policy year, products/indexpolice/technical-notes.md:419
+    policy year, products/indexpolice/technical-notes.md:453
     """
     return "t"
 

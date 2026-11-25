@@ -96,6 +96,14 @@ def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, produ
     (RLV, "surplus_use_next", "fonds", False), (RLV, "surplus_use", "-", False),
     ("sofortrente", "surplus_use_payout", "fallend", True),
     (RLV, "surplus_use_payout", "fallend", False),
+    (RLV, "prem_status", "paid_up", True), (RLV, "prem_status", "dormant", False),
+    ("berufsunfaehigkeit", "prem_status", "dormant", True),
+    ("berufsunfaehigkeit", "claim_status", "claim_pending", True),
+    ("berufsunfaehigkeit", "claim_status", "pg3", False),
+    ("pflegerentenversicherung", "claim_status", "pg3", True),
+    (RLV, "claim_status", "none", True), (RLV, "claim_status", "claim", False),
+    (RLV, "res_tariff_pp_init", "-125.5", True), (RLV, "manual_adj_pp_init", "-1", True),
+    (RLV, "res_claim_pp_init", "-1", False), (RLV, "deferral_interest", "2", False),
 ])
 def test_a_class_list_is_the_list_of_the_products_class(product, column, text, accepted,
                                                         product_models):

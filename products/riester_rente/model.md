@@ -42,7 +42,7 @@ model.Projection[1].result_cf()
 `Projection` takes a `point_id`; `Projection[1]` is the worked-example anchor cell — a female
 life aged 50 at the 1 January 2027 valuation date, three contract years in force, *Rentenbeginn*
 at 67, one child born in 2010. `result_cf()` returns a `DataFrame` indexed by the 0-based
-projection **month** `t`, `0 … 851` — `proj_len() = 852` rows — with fourteen columns;
+projection **month** `t`, `0 … 851` — `proj_len() = 852` rows — with the fourteen columns of its statement and, behind them, the eleven result columns of the schema build;
 `result_cf_annual()` sums it into projection years, which is the view the technical notes
 print and the one directly comparable to the annual-step model this replaced; and
 `result_acct()` is the **annual state**, where the account, the guarantee accumulator, the
@@ -331,7 +331,7 @@ split, and the notes say so under *Key sensitivities*.
 ## Inputs are external files
 
 The seven input CSVs live **in this directory**, beside `run.py` — not inside the model
-folder. `Riester_DE_S/` holds nothing but formulas, and no mortality file is among the inputs: the
+folder; beside them lie the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, which the core reads by their fixed names (`docs/core.md`, "The schema of the model points"). `Riester_DE_S/` holds nothing but formulas, and no mortality file is among the inputs: the
 death rates come from the core's table factory (below):
 
 ```
@@ -374,7 +374,7 @@ frequency-loading invariance is tested.
 
 | File | Contents | Provenance |
 |---|---|---|
-| `model_point_table.csv` | Thirteen model points, twenty-seven columns of the tariff, the common columns of the schema build and the eleven columns of the class the build added. **Point 1 is the worked-example anchor**; 2–13 exercise the at-inception reconciliation, both *Kinderzulage* rates at once, the *Sockelbeitrag* floor, the `fixed` form, the *Berufseinsteiger-Bonus*, the § 86 Kürzung, a second contribution pool, the 20 % carve-out cap, a *Beitragsfreistellung*, a binding *Garantielücke*, a pure lifelong annuity and the statutory earliest *Rentenbeginn* | configuration, and the **one file exempt** from the provenance rule |
+| `model_point_table.csv` | Twenty-three model points, the thirteen of the tariff and behind them the ten schema points of the schema build, each computed as the point it descends from (`technical-notes.md`); twenty-seven columns of the tariff, the common columns of the schema build and the eleven columns of the class the build added. **Point 1 is the worked-example anchor**; 2–13 exercise the at-inception reconciliation, both *Kinderzulage* rates at once, the *Sockelbeitrag* floor, the `fixed` form, the *Berufseinsteiger-Bonus*, the § 86 Kürzung, a second contribution pool, the 20 % carve-out cap, a *Beitragsfreistellung*, a binding *Garantielücke*, a pure lifelong annuity and the statutory earliest *Rentenbeginn* | configuration, and the **one file exempt** from the provenance rule |
 | `lapse_table.csv` | `lapse_rate` and `transfer_rate` by contract duration 1–60 | **[std]**, and **no observed range exists** (gap 16). Transfer above surrender at every duration, and that ordering is itself the assertion |
 | `zulage_schedule.csv` | `unmittelbar`, `n_kinder_pre2008`, `n_kinder_post2008`, `bonus` by schedule id and `t`, 0–59 | [R9] [REG-R42]. Exogenous because *Kindergeld* is a household fact the contract does not observe — the most awkward feature of this product for a per-policy model |
 | `income_schedule.csv` | Contribution-liable earnings by schedule id and `t`, 0–59 | **[std]** 2 % nominal growth paths plus a `zero` path for the *mittelbar* eligible spouse. It decides when the 2 100 € ceiling binds |

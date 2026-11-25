@@ -121,7 +121,7 @@ reaches it through a `data` Reference and holds no `*_file` Reference and no `in
 
 | File | Index columns | Value columns |
 |---|---|---|
-| `model_point_table.csv` | `point_id` | the twenty-seven attributes tabulated below |
+| `model_point_table.csv` | `point_id` | the 224 further columns tabulated below: the attributes of the tariff, the common columns of the schema and the eleven columns of the class the schema build added |
 | `lapse_table.csv` | `policy_year` (1–60) | `lapse_rate`, `transfer_rate`, `provenance` |
 | `zulage_schedule.csv` | `zulage_id`, `t` | `unmittelbar`, `n_kinder_pre2008`, `n_kinder_post2008`, `bonus`, `provenance` |
 | `income_schedule.csv` | `income_id`, `t` | `income`, `provenance` |
@@ -173,7 +173,7 @@ the `claims_<lowercase kind>` columns. **No retired name is used**: there is no 
 `model_point_table.csv` is indexed by `point_id` and carries the columns below. It is the one input
 file exempt from the provenance rule, because a model point is a **configuration** rather than an
 assumption. The right-hand column names the points that exercise each attribute away from its base
-value; the thirteen points are described under *Worked example*.
+value; the points are described under *Worked example*.
 
 | Attribute | Type | Meaning | Exercised by |
 |---|---|---|---|
@@ -403,7 +403,7 @@ value; the thirteen points are described under *Worked example*.
 | `commute_defer` | int, 0 to 1 | 1 where the commutation of a small annuity is deferred, 0 otherwise. Neutral value `0` on every point | none |
 | `successor_switch_m` | int ≥ 0 | Policy month of the switch to the successor product; 0 for never. Neutral value `0` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last eleven rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last eleven rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `duration_init`, `bfs_year` and `rentengarantie_years`, where these notes name them, are no columns: they are the cells that give the columns `duration_m_init`, `pup_m` and `guarantee_period_m` in the whole years and projection years the formulas count in (their rows above).
 
 Three of these are the ones a reader from another market is most likely to mis-set. `zulage_init_pp`
 exists **only** because the Zulage arrives a year late [R11], so an in-force point opens owing one;
@@ -411,7 +411,7 @@ exists **only** because the Zulage arrives a year late [R11], so an in-force poi
 `contrib_ratio` is not a lapse or a premium holiday but the § 86 proportional Kürzung, which reduces
 the **subsidy** and not only the contribution.
 
-### The thirteen model points
+### The model points
 
 Between them they exercise both contribution forms, all four payment frequencies, every option the
 contract carries, an at-issue point beside the in-force ones, and four boundary cases.
@@ -633,7 +633,7 @@ not from data.
 | Why two factors, in opposite directions | 0.75 on the death basis, 1.15 on the annuity basis | The direction of prudence **forks by product** [REG-R47]: a first-order death table assumes mortality **higher** than expected, a first-order annuity table **lower**. The best estimate therefore sits below the one and above the other |
 | Surrender `lapse_rate(t)` | **0,8 %** p.a. at contract durations 1–5, **0,6 %** at 6–10, **0,4 %** from 11 | Materially **below** a Schicht-3 rate, because a *Kündigung* repays all Zulagen and all § 10a relief (§ 93 Abs. 1 Satz 1) and taxes the growth (§ 22 Nr. 5 Satz 3) [R14] [REG-R42], and because EStG § 97 makes the subsidised capital non-transferable and ZPO § 851 Abs. 1 therefore unattachable [R16] [REG-R40] |
 | Transfer out `transfer_rate(t)` | **1,2 %** p.a. at durations 1–5, **0,9 %** at 6–10, **0,6 %** from 11 | Set **above** surrender, because the *Wechselrecht* is free of subsidy consequences (§ 93 Abs. 2 Satz 1 EStG) [R1] [R14] and is therefore the rational exit; the ceding provider may charge at most 150,00 € for it and one retrieved insurer charges nothing [S4]. A model carrying only a lapse rate has mis-specified the book |
-| *Beitragsfreistellung* | A **model-point switch** (`bfs_year`), not a decrement | (9) |
+| *Beitragsfreistellung* | A **model-point switch** (`pup_m`, read as `bfs_year()`), not a decrement | (9) |
 | Income growth | **2,0 %** p.a. on the anchor's `income_schedule` path | A round real-plus-inflation number; it decides when the 2 100 € ceiling binds and so the shape of the contribution stream |
 | Commutation take-up | **Computed, not assumed** — the model tests the annuity against the threshold | The one behavioural quantity here that does not need a rate |
 | *Teilkapitalauszahlung* take-up | **30 %** on the anchor, 0 % on model point 12 | German commentary reports the lump sum as usual `[unverified]`; **gap 10 records that this rests on nothing** |
@@ -1426,7 +1426,7 @@ delib's first ruling, evaluated on the totals rather than month by month.
 `scenario_id = low` declares 0,50 % a year instead of 2,30 %. Model point 11 is a **shorter
 deferral** than the anchor and that is deliberate: on a seventeen-year accumulation even 0,50 %
 does not open a *Garantielücke*, and the reason is worth stating rather than hiding. Model
-point 11 is `F`, `issue_age = 57`, `duration_init = 3`, so `age(0) = 60` and
+point 11 is `F`, `issue_age = 57`, `duration_init() = 3`, so `age(0) = 60` and
 `k_conv() = 7`; `income_id = grow2_60k` with `income_init = 60 000,00`, so the 2 100 € ceiling
 binds from `k = 0` and `E(k) = 2 100 − Z*(k)`; `zulage_id = k1_2010` and
 `zulage_init_pp = 475,00` as on the anchor; `beitragssumme = 17 500,00`; `prem_freq = annual`;
@@ -1490,7 +1490,7 @@ The second contribution form, at the economically extreme corner of the book: `c
 fixed` with `contrib_fixed_pp = 60,00`, the *Sockelbeitrag*, and `income_id = zero` because a
 *mittelbar zulageberechtigt* spouse has no contribution-liable earnings of their own — so
 `M(k) = max(60, min(0, 2 100) − 175) = 60,00 €`, the floor binds by construction, `E(k) = M(k)`
-and the full *Grundzulage* is granted. `F`, `issue_age = 50`, `duration_init = 6`, so
+and the full *Grundzulage* is granted. `F`, `issue_age = 50`, `duration_init() = 6`, so
 `age(0) = 56` and `k_conv() = 11`; `beitragssumme = 1 020,00`; opening balances 1 150,00 €,
 60,00 € and 1 400,00 €; `proj_len_y() = 65` years and `proj_len() = 780` months.
 `claims_lumpsum` and `claims_annuity` are 0.00

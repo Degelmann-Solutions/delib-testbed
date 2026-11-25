@@ -855,7 +855,7 @@ CORE_CELLS = {
         "result_cf_columns": {**dict.fromkeys(MODELS, "override"),
                               "kapitallebensversicherung": "derived",
                               "risikolebensversicherung": "derived"},
-        "result_cf_columns_added": {"kapitallebensversicherung": "derived",
+        "result_cf_added_columns": {"kapitallebensversicherung": "derived",
                                     "risikolebensversicherung": "derived"},
         "result_cf": {**dict.fromkeys(MODELS, "derived"), "berufsunfaehigkeit": "override"},
         "result_cf_dict": dict.fromkeys(MODELS, "derived"),

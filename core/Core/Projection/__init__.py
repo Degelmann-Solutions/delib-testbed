@@ -1341,7 +1341,7 @@ def result_cf_columns():
     cells make: ``pols_if``, ``premiums``, one ``claims_<kind>`` column per kind of
     ``claim_kinds()`` in its order (the kind in lower case), ``expenses``, ``commissions``,
     ``net_cf`` and ``liability_cf``, and behind them the pairs of
-    :func:`result_cf_columns_added`.  A product whose statement has other lines overrides the
+    :func:`result_cf_added_columns`.  A product whose statement has other lines overrides the
     tuple; a column that is not a cell of ``t`` alone is a lambda of ``t``.
     """
     claim_columns = tuple(("claims_" + kind.lower(),
@@ -1351,16 +1351,18 @@ def result_cf_columns():
             ) + claim_columns + (
             ("expenses", expenses), ("commissions", commissions),    # noqa: F821
             ("net_cf", net_cf), ("liability_cf", liability_cf),      # noqa: F821
-            *result_cf_columns_added())                              # noqa: F821
+            *result_cf_added_columns())                              # noqa: F821
 
 
-def result_cf_columns_added():
+def result_cf_added_columns():
     """The columns appended behind the core's statement in :func:`result_cf_columns`; none.
 
     ``(label, cell)`` pairs as those of the statement, each cell a function of the month
     ``t``.  A product that takes the core's statement and publishes further columns behind
     it overrides this tuple and leaves the statement as it is; a product with a statement
-    of its own names every column in its override of :func:`result_cf_columns`.
+    of its own names every column in its override of :func:`result_cf_columns`.  The name
+    ends in ``_columns`` as that of every tuple of pairs: the runner releases a point's cached
+    tuples by that ending, since their cells refer back to the point.
     """
     return ()
 

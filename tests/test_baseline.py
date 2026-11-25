@@ -1,7 +1,8 @@
 """Every product runs on its shipped model points, and the written file reads back exactly.
 
 For every product the runner runs on the shipped model points and writes its
-``result_cf.csv`` to a temporary folder. The tests check the run itself (exit status, every
+``result_cf.csv`` to a temporary folder (the session fixture ``runs`` of ``conftest.py``,
+which the tests of the schema points share). The tests check the run itself (exit status, every
 check true, every point of the model point table run) and read the written file back to
 the hash the same run printed, which proves that the file round-trips exactly. Nothing is
 compared with a stored value: the repository holds no result files and no pinned hashes
@@ -16,7 +17,7 @@ import sys
 import numpy as np
 import pytest
 
-from helpers import MODELS, PRODUCTS_DIR, ROOT, RUNNER, parse_output
+from helpers import MODELS, PRODUCTS_DIR, ROOT
 
 PRODUCTS = sorted(MODELS)
 
@@ -50,23 +51,6 @@ def shipped_points(product: str) -> int:
     """The number of rows of the product's model point table."""
     text = (PRODUCTS_DIR / product / "model_point_table.csv").read_text(encoding="utf-8")
     return len([line for line in text.split("\n")[1:] if line])
-
-
-@pytest.fixture(scope="session")
-def runs(tmp_path_factory):
-    """Run every product with ``--write`` to a temporary folder, all in parallel processes."""
-    out = tmp_path_factory.mktemp("written")
-    processes = {
-        product: subprocess.Popen(
-            [sys.executable, str(RUNNER), product, "--write", "--out", str(out / product)],
-            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        for product in PRODUCTS}
-    results = {}
-    for product, process in processes.items():
-        stdout, stderr = process.communicate(timeout=900)
-        results[product] = (process.returncode, parse_output(stdout), stderr,
-                            out / product / "result_cf.csv")
-    return results
 
 
 def test_every_product_folder_is_run():

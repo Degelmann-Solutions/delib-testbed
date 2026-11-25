@@ -1,6 +1,6 @@
 """What two or more test files share: paths, the products, loaders of the tools and of the
-usage scan, pinned data, scratch copies, the parameter layer files as text, and helpers on
-modelx errors and formula sources.
+usage scan, pinned data, scratch copies, the parameter layer files as text, helpers on
+modelx errors and formula sources, and the schema points of the model point tables.
 
 No test file imports from another test file what stands here; a helper used by one test
 file alone stays in that file.
@@ -263,3 +263,126 @@ def formula_cells(path: Path):
 
 def same_value(a, b) -> bool:
     return a == b or (pd.isna(a) and pd.isna(b))
+
+
+# --------------------------------------------------------------------------- schema points
+
+# The points of the schema build (docs/vorbau.md, stage A5). A model point table holds the
+# points it had before the build first, ``OLD_POINTS`` of them under the ids 1 to n, and ten
+# schema points behind them, each descending from one of the first ten: ``SCHEMA_POINTS`` is
+# ``{product: {schema point: the point it descends from}}``.
+OLD_POINTS = {
+    "basisrente": 14, "berufsunfaehigkeit": 13, "fondsgebundene_rentenversicherung": 13,
+    "indexpolice": 13, "kapitallebensversicherung": 14, "klassische_rentenversicherung": 14,
+    "pflegerentenversicherung": 14, "riester_rente": 13, "risikolebensversicherung": 14,
+    "sofortrente": 14}
+SCHEMA_POINTS = {product: {n + i: i for i in range(1, 11)} for product, n in OLD_POINTS.items()}
+
+# The columns a schema point takes from the point it descends from: the columns the product's
+# table carried before the schema build, which its formulas read, and behind them the columns
+# of the build that a core cell reads for the product or a test holds to another column
+# (``prem_form``, ``issue_year``, Sofort's ``prem_freq``; docs/vorbau.md, stage A5). Every
+# other column but the two keys of the point, ``point_id`` and ``policy_id``, is a new column:
+# no formula of the product reads it. The commit that first computes a new column moves it
+# here.
+CARRIED_COLUMNS = {
+    "basisrente": (
+        "sex", "issue_age", "issue_year", "duration_m_init", "ret_age", "pols_if_init", "prem_form",
+        "prem_gross_level_pp", "prem_freq", "dyn_rate", "zuzahlung_pp", "zuzahlung_end_m",
+        "paidup_at_init", "av_pp_init", "annuity_pp_init", "rechnungszins", "rf_guar_pp",
+        "guarantee_period_m", "survivor_share", "buz_prem_share", "cost_group", "beh_table_id",
+        "scenario_id", "rf_scenario_id"),
+    "berufsunfaehigkeit": (
+        "claim_status", "issue_age", "sex", "occupation_class", "bu_rente_mth", "cover_end_age",
+        "benefit_end_age", "karenz_m", "annuity_esc_rate", "premium_form", "dyn_rate", "prem_freq",
+        "prem_current_pp", "beitragsverrechnung", "rating_factor", "au_klausel", "au_uplift",
+        "wiedereingliederung_m", "duration_m_init", "claim_duration_m_init", "rechnungszins",
+        "pols_if_init", "prem_form", "issue_year"),
+    "fondsgebundene_rentenversicherung": (
+        "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
+        "prem_charged_inst_level_pp", "prem_freq", "prem_term_m", "dyn_rate", "pup_m",
+        "death_benefit_form", "db_pct", "sum_assured", "cost_group", "scenario_id",
+        "rentenfaktor_id", "unit_price_init", "fund_units_init", "prem_cum_pp_init", "topup_m",
+        "topup_amount", "wd_m", "wd_amount", "glide_rule_id", "kapitalwahl", "issue_year"),
+    "indexpolice": (
+        "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
+        "prem_gross_level_pp", "prem_freq", "prem_term_m", "av_pp_init", "lockin_pp_init",
+        "prem_cum_pp_init", "guar_level", "rechnungszins", "payoff_form", "index_id", "elect_id",
+        "death_min_rate", "ann_option", "surr_charge_on", "issue_year"),
+    "kapitallebensversicherung": (
+        "sex", "smoker", "issue_year", "issue_age", "duration_m_init", "pols_if_init",
+        "policy_term_m", "prem_term_m", "sum_assured", "death_ratio", "prem_freq",
+        "unterjaehrig_form", "rechnungszins", "zillmer_on", "surplus_use", "scenario_id",
+        "rating_factor", "av_sur_pp_init", "bonus_si_init", "term_bonus_pp_init", "pup_m",
+        "prem_form"),
+    "klassische_rentenversicherung": (
+        "sex", "issue_age", "issue_year", "duration_m_init", "pols_if_init", "prem_form",
+        "prem_gross_level_pp", "prem_freq", "prem_term_m", "deferment_period_m", "rechnungszins",
+        "cost_group", "rf_guar_pp", "rf_scenario_id", "scenario_id", "guar_capital_pp",
+        "death_benefit_form", "db_incl_surplus", "guarantee_period_m", "kapitalwahl_rate", "pup_m",
+        "dyn_rate", "surplus_use_payout", "av_pp_init", "av_sur_pp_init", "prem_cum_pp_init",
+        "alpha_amort_pp_init"),
+    "pflegerentenversicherung": (
+        "sex", "issue_age", "duration_m_init", "claim_status", "rente_mth", "benefit_scale_id",
+        "prem_end_age", "prem_form", "prem_freq", "premium_mth", "rating_factor", "wartezeit_m",
+        "karenz_m", "annuity_esc_rate", "beitragsrueckgewaehr", "stornoabzug_rate", "pols_if_init",
+        "rechnungszins", "issue_year"),
+    "riester_rente": (
+        "sex", "issue_age", "issue_year", "duration_m_init", "pols_if_init", "ret_age",
+        "rechnungszins", "beitragssumme", "contrib_form", "contrib_fixed_pp", "contrib_ratio",
+        "contrib_extra_pp", "rider_prem_pp", "income_id", "income_init", "zulage_id",
+        "zulage_init_pp", "prem_freq", "pup_m", "av_pp_init", "av_sur_pp_init", "guar_pp_init",
+        "teilkapital_share", "rf_guar_pp", "guarantee_period_m", "scenario_id", "prem_form"),
+    "risikolebensversicherung": (
+        "issue_age", "sex", "smoker", "sum_assured", "policy_term_m", "prem_term_m", "prem_form",
+        "prem_freq", "benefit_schedule_id", "nvg_schedule_id", "surplus_use", "lives", "issue_age2",
+        "smoker2", "rating_factor", "duration_m_init", "issue_date", "rechnungszins",
+        "pols_if_init", "issue_year"),
+    "sofortrente": (
+        "prem_form", "prem_gross_level_pp", "issue_age", "issue_year", "birth_year", "sex",
+        "deferment_period_m", "guarantee_period_m", "annuity_death_form", "survivor_share",
+        "issue_age2", "birth_year2", "sex2", "annuity_freq", "annuity_timing", "rechnungszins",
+        "surplus_use_payout", "annuity_pp_init", "duration_m_init", "pols_if_init", "prem_freq"),
+}
+
+
+def read_points(folder: Path) -> tuple[list[str], dict[int, list[str]]]:
+    """A model point table as text: its columns and ``{point_id: fields}``, in the file's
+    order. No shipped table quotes a field."""
+    lines = (folder / "model_point_table.csv").read_bytes().decode("ascii").split("\n")
+    assert lines[-1] == "" and '"' not in "".join(lines)
+    columns = lines[0].split(",")
+    assert columns[0] == "point_id"
+    return columns, {int(line.split(",", 1)[0]): line.split(",") for line in lines[1:-1]}
+
+
+def write_points(folder: Path, columns: list[str], rows: dict[int, list[str]]) -> None:
+    """Write a model point table of a scratch copy from its columns and fields."""
+    lines = [",".join(columns)] + [",".join(fields) for fields in rows.values()]
+    (folder / "model_point_table.csv").write_bytes(("\n".join(lines) + "\n").encode("ascii"))
+
+
+def new_columns(product: str, columns: list[str]) -> list[str]:
+    """The new columns of a product's table: every column but the two keys of the point and
+    the columns of ``CARRIED_COLUMNS``."""
+    return [column for column in columns
+            if column not in ("point_id", "policy_id", *CARRIED_COLUMNS[product])]
+
+
+def neutral_value(product: str, columns: list[str], rows: dict[int, list[str]], point_id: int,
+                  column: str) -> str:
+    """The neutral value of a new column on a schema point: the value of the point it
+    descends from, which is the neutral value of the schema or the value derived for that
+    point; for ``contract_id`` the point's own ``policy_id``, as on every other point."""
+    if column == "contract_id":
+        return rows[point_id][columns.index("policy_id")]
+    return rows[SCHEMA_POINTS[product][point_id]][columns.index(column)]
+
+
+def values_set(product: str, columns: list[str], rows: dict[int, list[str]],
+               point_id: int) -> dict[str, str]:
+    """The new columns in which a schema point carries a value that is not neutral, with it."""
+    return {column: rows[point_id][columns.index(column)]
+            for column in new_columns(product, columns)
+            if rows[point_id][columns.index(column)]
+            != neutral_value(product, columns, rows, point_id, column)}

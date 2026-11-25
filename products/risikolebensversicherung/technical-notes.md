@@ -362,19 +362,19 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `loan_rate_agreed` | number ≥ 0 | The agreed interest rate of the loan the sum insured follows. Neutral value `0.0` on every point | none |
 | `loan_repay_rate` | number ≥ 0 | The agreed rate of repayment of that loan. Neutral value `0.0` on every point | none |
 | `repay_free_m` | int, 0 to 60 | Months without repayment at the start of the loan. Neutral value `0` on every point | none |
-| `schedule_change_m` | int ≥ 0 | Policy month of a change of the benefit schedule; 0 for never. Neutral value `0` on every point | none |
+| `schedule_change_m` | int ≥ 0 | Policy month of a change of the repayment plan the sum follows; 0 for never. Neutral value `0` on every point | none |
 | `smoker_next` | enum {-, N, R, N10, NN}, or `-` for empty | Smoker status from the change month on; `-` for no change. Neutral value `-` on every point | none |
 | `smoker_change_m` | int ≥ 0 | Policy month of the change of the smoker status; 0 for never. Neutral value `0` on every point | none |
 | `occupation_next` | enum {standard, BG1, BG2, BG3, BG4, BG5}, or `-` for empty | Key of the occupation class after a change; `-` for no change. Neutral value `-` on every point | none |
-| `convert_m` | int ≥ 0 | Policy month of the conversion into another tariff; 0 for never. Neutral value `0` on every point | none |
+| `convert_m` | int ≥ 0 | Policy month of the exchange into a capital-forming insurance; 0 for never. Neutral value `0` on every point | none |
 | `suicide_clock_start_m` | int ≥ 0 | Policy month from which the waiting period for suicide counts; 0 for the start of the contract. Neutral value `0` on every point | none |
 | `adv_benefit_count_init` | int ≥ 0 | The number of advance benefits paid up to the valuation date. Neutral value `0` on every point | none |
 | `adv_benefit_paid_init` | number ≥ 0 | The amount of advance benefits paid up to the valuation date. Neutral value `0.0` on every point | none |
 | `terminal_adv` | int, 0 to 1 | 1 where the sum is advanced on a terminal illness, 0 otherwise. Neutral value `0` on every point | none |
 | `temp_uplift_share` | number, 0 to 1 | A temporary uplift of the sum insured as a share of the sum. Neutral value `0.0` on every point | none |
 | `temp_uplift_m_left` | int ≥ 0 | Months the temporary uplift still runs; 0 for none. Neutral value `0` on every point | none |
-| `care_bonus_share` | number, 0 to 1 | The additional benefit on long-term care as a share of the sum. Neutral value `0.0` on every point | none |
-| `survivor_option` | int, 0 to 1 | 1 where the surviving life may continue the cover, 0 otherwise. Neutral value `0` on every point | none |
+| `care_bonus_share` | number, 0 to 1 | A one-off payment on long-term care as a share of the sum. Neutral value `0.0` on every point | none |
+| `survivor_option` | int, 0 to 1 | 1 where the surviving life has the right to a follow-up insurance, 0 otherwise. Neutral value `0` on every point | none |
 | `mort_table_id` | enum {tafel_a, tafel_b}, or `-` for empty | Key of the mortality table; `-` for the table of the tariff generation. Neutral value `-` on every point | none |
 
 The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last eighteen rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `duration_init`, `policy_term` and `prem_term`, where these notes name them, are no columns: they are the cells that give the columns `duration_m_init`, `policy_term_m` and `prem_term_m` in the whole years the formulas count in (their rows above).
@@ -924,7 +924,7 @@ conventions suite reads the identity **off the frame** — a model that publishe
 cells and omits the column fails `test_net_cf_is_income_positive`. `expenses` **excludes**
 `commissions` here, which is its own column, and `net_cf` subtracts the two separately.
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eight further columns, in this order: `res_tariff`, `zzr`, `claims_rider`, `prem_deferred_cf`, `claims_advance`, `claims_surrender`, `prem_guaranteed` and `surplus_death_bonus`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_rider` and `prem_deferred_cf` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `claims_advance`, `claims_surrender`, `prem_guaranteed` and `surplus_death_bonus` are cells of this tariff alone, and the schema gives their names only, so the description below is read off the name. `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. One of the columns meets a statement of these notes: the guaranteed premium stream is the cell `prem_charged_inst_pp` and no column, as said above; `prem_guaranteed` is the schema's column for it and holds nothing of it while it is zero. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eight further columns, in this order: `res_tariff`, `zzr`, `claims_rider`, `prem_deferred_cf`, `claims_advance`, `claims_surrender`, `prem_guaranteed` and `surplus_death_bonus`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_rider` and `prem_deferred_cf` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `claims_advance`, `claims_surrender`, `prem_guaranteed` and `surplus_death_bonus` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. One of the columns meets a statement of these notes: the guaranteed premium stream is the cell `prem_charged_inst_pp` and no column, as said above; `prem_guaranteed` is the schema's column for it and holds nothing of it while it is zero. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
@@ -932,9 +932,9 @@ cells and omits the column fails `test_net_cf_is_income_positive`. `expenses` **
 | `zzr` | The *Zinszusatzreserve* at month t |
 | `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
 | `prem_deferred_cf` | The deferred premiums (*Stundung*) of month t and their back payment |
-| `claims_advance` | The death benefit paid in advance in month t, on a terminal illness |
-| `claims_surrender` | The surrender payouts of month t |
-| `prem_guaranteed` | The guaranteed premium of month t, beside the billed one in `premiums` |
+| `claims_advance` | The death benefit paid in advance and the partial benefits of month t: on a terminal illness, a severe illness, a severe accident injury, long-term care |
+| `claims_surrender` | The small surrender value paid in month t where the paid-up minimum sum is missed |
+| `prem_guaranteed` | The guaranteed gross premium (*Bruttobeitrag*) of month t, beside the billed one in `premiums` |
 | `surplus_death_bonus` | The *Todesfallbonus* paid from surplus in month t |
 
 ### The published `check_*` identities

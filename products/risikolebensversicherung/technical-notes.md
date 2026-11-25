@@ -136,7 +136,7 @@ carries a per-row `provenance` column**, which is delib's second ruling and is m
 
 | File | Index columns | Value columns | Provenance |
 |---|---|---|---|
-| `model_point_table.csv` | `point_id` | the 20 other model-point attributes below | **exempt** — a model point is a configuration, not an assumption |
+| `model_point_table.csv` | `point_id` | the 220 other columns of the table below: the tariff's 20 other model-point attributes, the common columns of the schema and the 18 columns of the class the schema build added | **exempt** — a model point is a configuration, not an assumption |
 | `param_tariff_type.csv` | `item` | `value`, `basis` (the scalar assumptions, among them the names of the two death tables) | per row |
 | `benefit_schedule.csv` | `schedule_id`, `policy_year` | `benefit_factor` | per row |
 | `nvg_schedule.csv` | `nvg_id`, `policy_year` | `sum_uplift` (cumulative multiplier on the sum insured) | per row |
@@ -377,7 +377,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `survivor_option` | int, 0 to 1 | 1 where the surviving life may continue the cover, 0 otherwise. Neutral value `0` on every point | none |
 | `mort_table_id` | enum {tafel_a, tafel_b}, or `-` for empty | Key of the mortality table; `-` for the table of the tariff generation. Neutral value `-` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last eighteen rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last eighteen rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `duration_init`, `policy_term` and `prem_term`, where these notes name them, are no columns: they are the cells that give the columns `duration_m_init`, `policy_term_m` and `prem_term_m` in the whole years the formulas count in (their rows above).
 
 Four of these are worth a sentence each. **`sex` is carried and must not be priced on**: art. 5(2)
 of the Gender Directive was struck down with effect from 21 December 2012 [R13] [REG-R34], while the
@@ -393,7 +393,7 @@ window, the lapse table and the acquisition-cost switch all read off one clock.
 
 ### Model points shipped
 
-Fourteen, covering both premium forms, all four payment frequencies, all three benefit schedules, an
+Fourteen of the tariff, and the ten schema points behind them; the fourteen cover both premium forms, all four payment frequencies, all three benefit schedules, an
 in-force point, three options and three boundary cases. **Model point 1 is the worked example's
 anchor cell.**
 
@@ -917,7 +917,7 @@ anniversary in-force under either grid. They do **not** agree on `claims_death` 
 fall where they happen rather than at the anniversary, and so not on `net_cf`; on a fractionated
 point not even the premium column agrees.
 
-`liability_cf` is the eleventh column and is `−net_cf(t)` exactly: `net_cf` is income-positive, the
+`liability_cf` is the eleventh column (the eight result columns of the schema build stand behind it, below) and is `−net_cf(t)` exactly: `net_cf` is income-positive, the
 library-wide sign, and the outgo-positive orientation a valuation layer wants is published beside it
 rather than left to a reader to flip. It was added to the list at the model stage, because the
 conventions suite reads the identity **off the frame** — a model that publishes a `liability_cf`
@@ -1489,7 +1489,7 @@ after it says what the table factory put in their place.
 2. **`mort_rate_tariff / mort_rate` is 1,6875 for a male and 3,375 for a female**, not 1,5 and 3,0: the
    unisex blend of a proxy whose female rate is half the male one is `0,75 × q̃(M)`. Corrected in
    *The two-order split* and in pitfall 7.
-3. **`result_cf()` publishes eleven columns**, `liability_cf` added: the conventions suite reads
+3. **`result_cf()` publishes eleven columns**, `liability_cf` added (and, since the schema build, eight result columns behind them): the conventions suite reads
    `net_cf(t) = −liability_cf(t)` off the frame, so publishing the cells without the column fails.
 4. **The `decl_scale = 0` uplift is 74,0 %**, not "roughly 75 %"; it is a ratio of premiums and the
    monthly grid leaves it where it was.
@@ -1512,7 +1512,7 @@ values decided in the values package of epic-table-factory on 2026-11-18. What c
 1. **The mortality basis.** Two **first-order** proxy tables by smoker status, `dav2008t_nr_proxy`
    and `dav2008t_r_proxy`, named by the rows `mort_nr_table` and `mort_r_table`, stand where the
    second-order file, the model-point column `mort_table_id` and the row `mort_load_first` stood.
-   Six input CSVs are left and none holds a death rate.
+   Six input CSVs are left and none holds a death rate; the model-point column `mort_table_id` the schema build added later is read by no formula.
 2. **No *Sicherheitszuschlag* parameter.** The tariff rate is the unisex blend times the rating
    factor; the best estimate is `mort_be_factor = 0,75` of the own-sex table rate. So
    `mort_rate_tariff / mort_rate` is 1,164 for a male and 1,560 for a female at age 35 and moves with

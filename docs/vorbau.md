@@ -54,7 +54,7 @@ The sections "The columns of the model points" to "What stays open" are the clos
 
 One row per column: the 201 common columns once, the 175 columns of a class under their product, **376 rows** in all. That is the 375 columns of the schema and `deferment_period_m`, the common column of the fifth determination. A table of a product carries the 201 common columns and the columns of its class: KLV 205, Basis 217, Riester 225, RV 210, FRV 213, Index 221, Sofort 208, RLV 221, BU 235, Pflege 230.
 
-**Where the rows come from.** Name, kind, type, range, value list and neutral value are generated from the schema files of the repository: `core/Core/Data/schema_columns.csv` and `schema_values.csv` for the common columns, and each product's `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`. `tests/test_vorbau_report.py` holds the tables below to these files, row by row and in their order, and holds the count of 376, so that the report and the data cannot drift apart. The reason and the conditions are written by the build; no file of the repository holds them and nothing checks them.
+**Where the rows come from.** Name, kind, type, range, value list and neutral value are generated from the schema files of the repository: `core/Core/Data/schema_columns.csv` and `schema_values.csv` for the common columns, and each product's `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`. `tests/test_vorbau_report.py` holds the tables below to these files, row by row and in their order, and holds the count of 376, so that the report and the data cannot drift apart. The reason and the conditions are written by the build and were reviewed against the catalogues of the classes on 2026-11-25; no file of the repository holds them and nothing checks them.
 
 **How to read a row.**
 
@@ -71,7 +71,7 @@ One row per column: the 201 common columns once, the 175 columns of a class unde
   - "… takes over from …", "ends with …", "refines …": one column changes, ends or details another;
   - "says what … says", "stands beside …", "overlaps …": two columns state one fact, of which one is read today, or state neighbouring facts that nothing holds together;
   - a product's name in front limits an entry to that product.
-- The conditions are the build's reading of the schema, of the `meaning` of the schema files and of the code that reads a column today. For the 118 new columns of a class and for the common columns no product reads, the catalogues the schema cites were not handed to the build; an entry there is what the name, the range and the remark of the schema allow, and the commit that first computes the column has to set it right ("What stays open").
+- The conditions are the build's reading of the schema, of the `meaning` of the schema files and of the code that reads a column today. For the 118 new columns of a class and for the common columns no product reads, the catalogues the schema cites were not handed to the build. The review of 2026-11-25 held the rows against them: the row of each of the 118 new columns names the entries of the catalogue of its class it was held against ("catalogue of the class, entry …"), and so does the row of a common column the review rewrote. A row of a common column without such a remark is still what the name, the range and the remark of the schema allow, and the commit that first computes the column has to set it right ("What stays open").
 
 ### The common columns
 
@@ -103,7 +103,7 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 | `contract_id` | key | text | none: every row states its own value | Ties the slices of one contract together so that events of the contract reach every slice. Carried by no product. | equals `policy_id` where the contract has one slice<br>rows that share it are slices of one contract and differ in `slice_no` |
 | `slice_no` | contract datum | whole number ≥ 1 | `1` | Orders the slices of a contract. Carried by no product. | unique among the rows of one `contract_id`<br>1 with `slice_kind` = `stamm` |
 | `slice_kind` | contract datum | list `slice_kind`: `stamm`, `dynamik`, `zuzahlung`, `nachversicherung`, `beitragserhoehung`, `uebertragung`, `versorgungsausgleich`, `zulage`, `verlaengerung`, `verrentung`, `entnahme_ausgleich`, `auffuellung`, `bonus` | `stamm` | Says what gave rise to a slice, and with it the basis the slice is priced on. Carried by no product. | `stamm` with `slice_no` = 1<br>`versorgungsausgleich` goes with `va_origin` = 1 |
-| `increment_basis` | contract datum | list `increment_basis`: `inception`, `current` | `inception` | Chooses the tariff basis of an increase: that of inception or the current one. Carried by no product. | of meaning only for a slice with `slice_kind` other than `stamm` or for the increases of `dyn_rate` |
+| `increment_basis` | contract datum | list `increment_basis`: `inception`, `current` | `inception` | Chooses the tariff basis of an increase (an allowance, a top-up, a raised premium): that of inception or the one valid at the increase (catalogue of Riester, entries G11 and G12; of Index, entry G11). Carried by no product. | of meaning only where the contract is increased: a slice with `slice_kind` other than `stamm`, a top-up by `topup_m`, an increase by `dyn_rate`, in Riester the allowances<br>`current` lets an increase carry another `tariff_generation` than the `stamm` |
 | `host_policy_id` | key | text; or `-` for empty | `-` | Links a rider contract to the contract whose premium or benefit it follows. Carried by no product. | empty (`-`) unless the row is a rider contract<br>names a `policy_id`, of this table or of another |
 | `coinsurance_share` | contract datum | number above 0 to 1 | `1.0` | Scales every flow to the carrier's own share of a coinsured contract. Carried by no product. | — |
 
@@ -143,21 +143,21 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 | `prem_freq` | contract datum | list `frequency`: `annual`, `half_yearly`, `quarterly`, `monthly` | `annual` | Sets the instalments of the premium within the year and their loading. Carried: all ten. | `prem_freq_next` takes over from `change_m`<br>of no meaning with `prem_form` = `single` |
 | `prem_gross_level_pp` | contract datum | number ≥ 0 | `0.0` | The agreed premium of a year, where the premium is an input and the benefit follows from it. Carried: Basis, RV, Index, Sofort. | an amount of a year whatever `prem_freq`<br>0 where the premium follows from the benefit |
 | `prem_current_pp` | in-force value | number ≥ 0 | `0.0` | The premium of a year as paid at the valuation date, after indexations and adjustments. Carried: BU. | 0 means: derived, from the equivalence or from `prem_gross_level_pp` and `dyn_rate`<br>Pflege: the stated premium stands in the class column `premium_mth`, in euros a month |
-| `prem_employer_share` | contract datum | number 0 to 1 | `0.0` | Splits the premium between employer and employee. Carried by no product. | a share of `prem_current_pp` or `prem_gross_level_pp`<br>of meaning only with `layer` = `direct` |
+| `prem_employer_share` | contract datum | number 0 to 1 | `0.0` | The share of the premiums the employer has financed, which counts when the employee leaves and goes on with own premiums (catalogue of Index, entries B9 and V18). Carried by no product. | a share of `prem_cum_pp_init`; whether it also splits the running premium the catalogue does not say<br>of meaning only with `layer` = `direct` |
 | `premium_pattern_id` | key | list `premium_pattern_id`: `level`, `steigend_a`, `fallend_a` | `level` | Selects a premium that rises or falls by plan over the term. Carried by no product. | `level` leaves `prem_gross_level_pp` and `dyn_rate` as they are |
 | `rechnungszins` | contract datum | number ≥ 0 | `0.0` | The technical interest rate of reserve, premium and guarantee. Carried: KLV, Basis, Riester, RV, Index, Sofort, RLV, BU, Pflege. | `int_step_id` other than `none` replaces it step by step<br>`rf_int` = 0 takes it for the annuity factor |
-| `int_step_id` | key | list `int_step_id`: `none`, `treppe_a`, `treppe_b` | `none` | Selects an interest rate that changes in steps over the term. Carried by no product. | refines `rechnungszins` |
-| `payout_plan_id` | key | list `payout_plan_id`: `none`, `plan_a`, `plan_b` | `none` | Selects the dates and shares of agreed part payments. Carried by no product. | of meaning only for a tariff with part payments (`tariff_id` = `teilauszahlung`, `auszahlungsplan`) |
+| `int_step_id` | key | list `int_step_id`: `none`, `treppe_a`, `treppe_b` | `none` | Selects an interest rate that changes in steps over the term. Carried by no product. | refines `rechnungszins`<br>KLV: for a short single premium, `prem_form` = `single` |
+| `payout_plan_id` | key | list `payout_plan_id`: `none`, `plan_a`, `plan_b` | `none` | Selects the dates and shares of agreed part payments: the benefits on survival at fixed dates of a KLV in stages, the instalments of a Riester payout plan before its life annuity (catalogue of KLV, entry T3; of Riester, entry T7). Carried by no product. | of meaning only for a tariff with part payments (`tariff_id` = `teilauszahlung`, `auszahlungsplan`) |
 | `benefit_schedule_id` | key | list `benefit_schedule_id`: `konstant`, `linear_fallend`, `annuitaet_fallend_3pct` | `konstant` | Selects how the sum insured runs over the term. Carried: RLV. | shapes `sum_assured` over `policy_term_m`<br>RLV: `schedule_change_m` changes it |
 | `benefit_scale_id` | key | list `benefit_scale_id`: `none`, `all_or_nothing`, `delib_std`, `bahr` | `none`; BU `all_or_nothing` | Selects the share of the benefit paid by degree of disability or care grade. Carried: Pflege. | Pflege: a `benefit_pct_pg1` to `benefit_pct_pg5` from 0 on takes the place of its share for that grade<br>BU: read with `disability_degree_init` |
 | `death_benefit_form` | contract datum | list `death_benefit_form` of the class (table of the lists below) | by class: KLV, RLV `sum`; Basis, Sofort, BU, Pflege `none`; Riester `account`; Index `account_min_share`; else every row states its own value | Selects the benefit on death before a benefit phase. Carried: RV, FRV. | `sum` reads `sum_assured`<br>`premium_refund` and its variants read `prem_cum_pp_init`<br>class columns state parts of the form today: `death_ratio` (KLV), `db_incl_surplus` (RV), `db_pct` (FRV), `death_min_rate` (Index), `beitragsrueckgewaehr` (Pflege) |
 | `risk_rider_sum` | contract datum | number ≥ 0 | `0.0` | The sum of a term rider on a savings contract. Carried by no product. | — |
-| `rating_factor` | contract datum | number ≥ 0 | `1.0` | Loads the risk premium of a substandard risk. Carried: KLV, RLV, BU, Pflege. | ends with `rating_end_m`<br>other than 1 goes with a `rating_kind` other than `none` |
+| `rating_factor` | contract datum | number ≥ 0 | `1.0` | Loads the risk premium of a substandard risk. Carried: KLV, RLV, BU, Pflege. | ends with `rating_end_m`<br>other than 1 goes with a `rating_kind` other than `none`<br>BU: a factor on the gross premium only; RLV: a factor on the mortality rate |
 | `rating_add_permille` | contract datum | number ≥ 0 | `0.0` | Adds a flat extra mortality for a substandard risk. Carried by no product. | ends with `rating_end_m` |
 | `rating_age_shift` | contract datum | whole number, any | `0` | Rates a substandard risk as an older life. Carried by no product. | ends with `rating_end_m` |
 | `rating_end_m` | agreed event | whole number ≥ 0 | `0` | Ends a temporary rating. Carried by no product. | of meaning only with a rating: `rating_factor` other than 1, `rating_add_permille` above 0 or `rating_age_shift` other than 0<br>in the past when at or below `duration_m_init` |
 | `rating_kind` | contract datum | list `rating_kind`: `none`, `medical`, `occupation`, `both`, `unknown` | `none` | Says why a rating was set, for the rules of its review. Carried by no product. | other than `none` only with a rating (`rating_factor`, `rating_add_permille`, `rating_age_shift`) |
-| `accident_rider_sum` | contract datum | number ≥ 0 | `0.0` | The additional sum on accidental death. Carried by no product. | — |
+| `accident_rider_sum` | contract datum | number ≥ 0 | `0.0` | The additional sum on accidental death. Carried by no product. | of meaning only with `prem_status` = `paying`: the rider cannot be made paid-up |
 | `di_waiver` | contract datum | 0 or 1 | `0` | Switches the waiver of premium on disability on. Carried by no product. | 1 allows `prem_status` = `waiver` |
 | `di_rider_annuity` | contract datum | number ≥ 0 | `0.0` | The annuity of a disability rider on the contract. Carried by no product. | — |
 | `ci_share` | contract datum | number 0 to 1 | `0.0` | The share of the sum advanced on a critical illness. Carried by no product. | a share of `sum_assured` |
@@ -178,8 +178,8 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 | `bonus_res_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the reserve behind the bonus. Carried by no product. | the reserve of `bonus_si_init` or of `bonus_annuity_pp_init` |
 | `bonus_annuity_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the bonus annuity of a deferred annuity. Carried by no product. | above 0 goes with `surplus_use` = `bonusrente`, now or before a switch |
 | `risk_bonus_pct` | contract datum | number ≥ 0 | `0.0` | The bonus on the risk benefit paid from surplus. Carried by no product. | of meaning with `surplus_use` = `todesfallbonus` (RLV) or `risikobonus` (Pflege) |
-| `bwr_key_init` | in-force value | number ≥ 0 | `0.0` | Opens the key by which valuation reserves are allotted. Carried by no product. | — |
-| `sockel_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the base share of the valuation reserves. Carried by no product. | — |
+| `bwr_key_init` | in-force value | number ≥ 0 | `0.0` | Opens the key of the contract by which its share of the valuation reserves is measured, allotted by half at maturity, death and surrender (catalogue of KLV, entries U8 and B4). Carried by no product. | `sockel_pp_init` is set against what it allots |
+| `sockel_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the base amount (*Sockelbetrag*) of the participation in the valuation reserves, declared yearly and set against the allotment (catalogue of KLV, entries U9 and B4). Carried by no product. | set against what `bwr_key_init` allots<br>Index: the class column `sockel_cum_pp_init` holds the sum to date, with interest |
 
 **Group 1.6 status and in-force values** (37 columns)
 
@@ -192,8 +192,8 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 | `res_tariff_pp_init` | in-force value | number, any | `0.0` | States the tariff reserve where it is not to be computed. Carried by no product. | 0 means: computed |
 | `res_claim_pp_init` | in-force value | number ≥ 0 | `0.0` | States the reserve of a benefit in payment where it is not to be computed. Carried by no product. | of meaning only with a `claim_status` in claim or in payment<br>0 means: computed |
 | `prem_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The premiums paid to date, base of a premium refund and of a premium guarantee. Carried: RV, FRV, Index. | 0 with `duration_m_init` = 0<br>RV: `refund_base_pp_init` above 0 takes its place as the base of the refund<br>Index: before the instalment loading; RV, FRV: as paid |
-| `topup_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The top-ups paid to date. Carried by no product. | whether it is a part of `prem_cum_pp_init` or stands beside it is not settled<br>0 with `duration_m_init` = 0 |
-| `prem_rider_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The rider premiums paid to date, to be kept out of a refund or guarantee base. Carried by no product. | whether it is a part of `prem_cum_pp_init` or stands beside it is not settled |
+| `topup_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The top-ups paid to date, kept apart within the premiums paid (catalogues of Basis, entries B1 and K4; of Riester, entry B3; of FRV, entry B7). Carried by no product. | a part of `prem_cum_pp_init`: the catalogues break the premiums paid down by regular premiums and top-ups, and FRV's sum of the premiums paid counts a top-up<br>0 with `duration_m_init` = 0 |
+| `prem_rider_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The rider premiums paid to date, to be kept out of a refund or guarantee base. Carried by no product. | a part of `prem_cum_pp_init`: the catalogues break the premiums paid down by main insurance, riders and top-ups, and a refund or guarantee base is the premiums paid less this part<br>RV: `refund_base_pp_init` states the base where it is not derived |
 | `wd_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The withdrawals taken to date, which reduce a refund or guarantee base. Carried by no product. | 0 with `duration_m_init` = 0 |
 | `paid_up_si_init` | in-force value | number ≥ 0 | `0.0` | The reduced sum of a paid-up capital cover. Carried by no product. | of meaning only with `prem_status` = `paid_up`<br>at most `sum_assured` |
 | `paid_up_annuity_pp_init` | in-force value | number ≥ 0 | `0.0` | The reduced annuity of a paid-up annuity or risk cover. Carried by no product. | of meaning only with `prem_status` = `paid_up` |
@@ -211,8 +211,8 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 | `loan_rate` | contract datum | number ≥ 0 | `0.0` | The interest on the policy loan. Carried by no product. | of meaning only with `loan_pp_init` above 0 |
 | `prem_deposit_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the premium deposit. Carried by no product. | — |
 | `admin_res_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the reserve for administration expenses of premium-free periods. Carried by no product. | — |
-| `res_topup_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens a strengthening of the reserve. Carried by no product. | — |
-| `acq_open_pp_init` | in-force value | number ≥ 0 | `0.0` | The acquisition cost not yet amortised, where it is not derived from the duration. Carried by no product. | 0 means: derived from `duration_m_init`<br>above 0 goes with `acq_m_left_init` above 0<br>RV: the class column `alpha_amort_pp_init` states it today |
+| `res_topup_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens a strengthening of the reserve financed by the contract itself, such as the filling up to the minimum surrender value (catalogue of KLV, entry B8). Carried by no product. | — |
+| `acq_open_pp_init` | in-force value | number ≥ 0 | `0.0` | The acquisition cost not yet amortised, where it is not derived from the duration. Carried by no product. | 0 means: derived from `duration_m_init`<br>above 0 goes with `acq_m_left_init` above 0<br>RV: the class column `alpha_amort_pp_init` states the part already amortised, its complement |
 | `acq_m_left_init` | in-force value | whole number ≥ 0 | `0` | The rest of the amortisation of the acquisition cost. Carried by no product. | of meaning only with `acq_open_pp_init` above 0 |
 | `dyn_objections_init` | in-force value | whole number ≥ 0 | `0` | The indexations declined, against the limit after which the right lapses. Carried by no product. | of meaning only with `dyn_rate` above 0 |
 | `nv_count_init` | in-force value | whole number ≥ 0 | `0` | The guaranteed insurability increases already taken, by number. Carried by no product. | read with `nv_m` and `nv_sum`<br>RLV: the class column `nvg_schedule_id` carries the increases today |
@@ -220,8 +220,8 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 | `claims_count_init` | in-force value | whole number ≥ 0 | `0` | The earlier claims of the contract. Carried by no product. | — |
 | `transfer_in_pp_init` | in-force value | number ≥ 0 | `0.0` | The capital brought in from another provider. Carried by no product. | at least `transfer_in_guar_pp_init`<br>the past of `transfer_in_m` and `transfer_in_amount` |
 | `transfer_in_guar_pp_init` | in-force value | number ≥ 0 | `0.0` | The guaranteed part of the capital brought in. Carried by no product. | a part of `transfer_in_pp_init` |
-| `other_annuity_pp` | in-force value | number ≥ 0 | `0.0` | The annuity from other contracts that counts towards a threshold of commutation. Carried by no product. | — |
-| `manual_adj_pp_init` | in-force value | number, any | `0.0` | A manual correction of the opening value. Carried by no product. | — |
+| `other_annuity_pp` | in-force value | number ≥ 0 | `0.0` | The annuity from other contracts that counts towards a threshold of commutation. Carried by no product. | Riester: read with the class column `commute_defer` |
+| `manual_adj_pp_init` | in-force value | number, any | `0.0` | A manual correction of the opening value. Carried by no product. | goes with `special_terms_id`: a goodwill credit or a correction by hand of a contract with special terms<br>which opening value it corrects is not said |
 
 **Group 1.7 agreed future events** (31 columns)
 
@@ -319,7 +319,7 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 | `guar_level` | contract datum | number 0 to 1 | `0.0` | The share of the premiums guaranteed at the end. Carried: Index. | `guarantee_base` and `guarantee_scope` say of what and when<br>`guar_capital_pp` = 0 is derived from it |
 | `guarantee_base` | contract datum | list `guarantee_base`: `gross`, `savings` | `gross` | Says whether gross premiums or the savings parts are guaranteed. Carried by no product. | of meaning only with `guar_level` or `guar_capital_pp` above 0 |
 | `guarantee_scope` | contract datum | list `guarantee_scope`: `maturity`, `surrender`, `call_phase` | `maturity` | Says when the guarantee holds: at maturity, on surrender or in the call phase. Carried by no product. | of meaning only with `guar_level` or `guar_capital_pp` above 0 |
-| `guar_capital_pp` | contract datum | number ≥ 0 | `0.0` | The guaranteed capital in euros where the contract states it. Carried: RV. | 0 means: from `guar_level`<br>Riester: the class column `guar_pp_init` carries the accumulated guarantee today |
+| `guar_capital_pp` | contract datum | number ≥ 0 | `0.0` | The guaranteed capital in euros where the contract states it. Carried: RV. | 0 means: from `guar_level`; RV: none stated<br>Riester: the class column `guar_pp_init` carries the accumulated guarantee today |
 | `lockin_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the gains already locked in. Carried: Index. | above 0 goes with a `lockin_rule` other than `none`, or with Index' yearly lock-in |
 | `lockin_rule` | contract datum | list `lockin_rule`: `none`, `annual`, `monthly`, `plan` | `none` | Selects the rule by which gains are locked in. Carried by no product. | — |
 
@@ -340,28 +340,28 @@ The 175 columns of one class each, per product in the order of its `schema_colum
 
 | Column | Kind | Type and range | Neutral value | Reason | Conditions to other columns |
 |---|---|---|---|---|---|
-| `zuzahlung_pp` | contract datum | number ≥ 0 | none: every row states its own value | The yearly recurring top-up (read today). | paid through the policy year that `zuzahlung_end_m` closes<br>stands beside the single top-up of `topup_m` and `topup_amount` |
+| `zuzahlung_pp` | contract datum | number ≥ 0 | none: every row states its own value | The nominal yearly recurring top-up, before the take-up the model assumes (read today). | paid through the policy year that `zuzahlung_end_m` closes<br>stands beside the single top-up of `topup_m` and `topup_amount` |
 | `zuzahlung_end_m` | agreed event | whole number ≥ 0 | none: every row states its own value | The last policy month with a recurring top-up (read today). | of meaning only with `zuzahlung_pp` above 0<br>0 means: no top-up, unlike the other `…_end_m` columns, where 0 means never ending<br>in the past when at or below `duration_m_init` |
 | `paidup_at_init` | in-force value | 0 or 1 | none: every row states its own value | Marks a contract paid-up at the valuation date (read today). | 1 says what `prem_status` = `paid_up` says; the common column is not read |
-| `buz_prem_share` | contract datum | number 0 to 1 | none: every row states its own value | The share of the premium that buys the disability rider (read today). | a share of `prem_gross_level_pp`<br>above 0 says what `di_waiver` and `di_rider_annuity` are to state |
+| `buz_prem_share` | contract datum | number 0 to 1 | none: every row states its own value | The share of the premium that buys the disability rider (read today). | a share of the whole contribution of a year, `prem_gross_level_pp` and `zuzahlung_pp`<br>below 0.50 by the rule for the rider; the check does not hold it<br>above 0 says what `di_waiver` and `di_rider_annuity` are to state |
 | `cost_group` | key | text | none: every row states its own value | Selects the cost set of the tariff (read today). | a key of `charge_table.csv`<br>carries what `tariff_generation`, `net_tariff`, `tariff_tier` and `sales_channel` are to select |
 | `beh_table_id` | key | text | none: every row states its own value | Selects the behaviour assumptions of the run (read today). | a key of `behaviour_table.csv`; a key of the run |
 | `scenario_id` | key | text | none: every row states its own value | Selects the surplus scenario of the run (read today). | a key of `surplus_table.csv`; a key of the run |
 | `rf_scenario_id` | key | text | none: every row states its own value | Selects the scenario of the current annuity factor (read today). | a key of `rentenfaktor_table.csv`; a key of the run |
-| `certified` | contract datum | 0 or 1 | `1` | Marks a certified Basisrente, for the rules that hold only for one. | 0 goes with a `tariff_generation` before the certification |
-| `marital_status` | in-force value | list `marital_status` of the class: `unknown`, `single`, `partner` | `unknown` | Says whether a survivor entitled to an annuity exists. | `partner` gives `survivor_share` and the columns of the second life their meaning |
-| `child_birth_year` | in-force value | whole number ≥ 0 | `0` | The birth year of a child entitled to an orphan's annuity, which ends at an age. | 0 for none |
-| `di_claim_end_age` | contract datum | whole number ≥ 0 | `0` | The end of the benefit of the disability component. | of meaning only with a disability component: `buz_prem_share`, `di_rider_annuity` or `claim_status` = `di_claim`<br>0 with `di_lifelong` = 1 |
-| `di_lifelong` | contract datum | 0 or 1 | `0` | Says that the disability benefit is paid for life. | 1 excludes a `di_claim_end_age` above 0 |
-| `guarantee_form` | contract datum | list `guarantee_form` of the class: `continue`, `annuitize_pv` | `continue` | Says how the guarantee period is served after death. | of meaning only with `guarantee_period_m` above 0 |
-| `pols_gtd_init` | in-force value | number ≥ 0 | `0.0` | Opens the count of policies in the guarantee period after death. | of meaning only with `guarantee_period_m` above 0 and a contract in payment<br>states for the cohort what `claim_status` = `guarantee_runoff` states for a contract |
-| `surv_ann_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the survivor's annuity in payment. | of meaning only with `survivor_share` above 0<br>goes with `claim_status` = `survivor_annuity` |
+| `certified` | contract datum | 0 or 1 | `1` | Marks a certified Basisrente; a contract of the first years was closed without a certification and may carry cost forms and fees that a certified tariff must not (catalogue of the class, entry G6). | 0 goes with a `tariff_generation` before the certification |
+| `marital_status` | in-force value | list `marital_status` of the class: `unknown`, `single`, `partner` | `unknown` | Says whether a survivor entitled to an annuity exists, as a state of the contract where the model sets one flat probability for all today; the entitlement ends without a substitute on a divorce or the death of the partner (catalogue of the class, entries B10 and V19). | `unknown` means: the flat probability of today<br>`partner` gives `survivor_share` and the columns of the second life their meaning |
+| `child_birth_year` | in-force value | whole number ≥ 0 | `0` | The birth year of the youngest child entitled to an orphan's annuity, which is paid to the end of the child benefit, to age 25 at the longest (catalogue of the class, entries B10 and Z7). | 0 for none |
+| `di_claim_end_age` | contract datum | whole number ≥ 0 | `0` | The end of the benefit of the disability component, after which the old-age annuity begins (catalogue of the class, entries V17 and T9). | of meaning only with a disability component: `buz_prem_share`, `di_rider_annuity` or `claim_status` = `di_claim`<br>0 with `di_lifelong` = 1 |
+| `di_lifelong` | contract datum | 0 or 1 | `0` | Says that the disability benefit is paid for life, as in the stand-alone contract on reduced earning capacity (catalogue of the class, entries V17 and T9). | 1 excludes a `di_claim_end_age` above 0<br>1 goes with `tariff_id` = `basis_em` |
+| `guarantee_form` | contract datum | list `guarantee_form` of the class: `continue`, `annuitize_pv` | `continue` | Says how the guarantee period is served after a death: `continue` pays the instalments on to the survivors, as the model does today, `annuitize_pv` turns the present value of the outstanding instalments into an annuity (catalogue of the class, entry V16). | of meaning only with `guarantee_period_m` above 0 |
+| `pols_gtd_init` | in-force value | number ≥ 0 | `0.0` | Opens the count of the payments that run on in the guarantee period after the death of the insured life (catalogue of the class, entry B8). | of meaning only with `guarantee_period_m` above 0 and a contract in payment<br>states for the cohort what `claim_status` = `guarantee_runoff` states for a contract |
+| `surv_ann_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the survivor's or orphan's annuity in payment after the death of the insured life (catalogue of the class, entry B8). | of meaning only with `survivor_share` above 0<br>goes with `claim_status` = `survivor_annuity` |
 
 **Riester** (`products/riester_rente/schema_columns.csv`: 24 columns, 13 carried before the build, 11 added)
 
 | Column | Kind | Type and range | Neutral value | Reason | Conditions to other columns |
 |---|---|---|---|---|---|
-| `beitragssumme` | contract datum | number ≥ 0 | none: every row states its own value | The sum of the agreed own contributions, base of the acquisition charge (read today). | — |
+| `beitragssumme` | contract datum | number ≥ 0 | none: every row states its own value | The *Beitragssumme* fixed at conclusion, base of the acquisition charge and of the initial commission (read today). | — |
 | `contrib_form` | contract datum | list `contrib_form` of the class: `mindest`, `fixed` | none: every row states its own value | Says how the own contribution is set: by the statutory minimum or as a fixed amount (read today). | selects which of `contrib_fixed_pp` and `contrib_ratio` is read |
 | `contrib_fixed_pp` | contract datum | number ≥ 0 | none: every row states its own value | The fixed own contribution of a year (read today). | of meaning only with `contrib_form` = `fixed` |
 | `contrib_ratio` | contract datum | number ≥ 0 | none: every row states its own value | The share of the minimum own contribution that is paid (read today). | of meaning only with `contrib_form` = `mindest` |
@@ -372,19 +372,19 @@ The 175 columns of one class each, per product in the order of its `schema_colum
 | `zulage_id` | key | text | none: every row states its own value | Selects the path of the allowances (read today). | a key of `zulage_schedule.csv`; starts from `zulage_init_pp` |
 | `zulage_init_pp` | in-force value | number ≥ 0 | none: every row states its own value | The allowance of the year before the valuation date (read today). | read with `zulage_id` |
 | `guar_pp_init` | in-force value | number ≥ 0 | none: every row states its own value | Opens the accumulated premium guarantee (read today). | stands against `guar_capital_pp`; whether the two mean the same is not examined<br>0 with `duration_m_init` = 0 |
-| `teilkapital_share` | contract datum | number 0 to 1 | none: every row states its own value | The share of the capital taken at the start of the annuity (read today). | 1 − `annuitize_share` on the shipped points; the common column is not read |
+| `teilkapital_share` | contract datum | number 0 to 1 | none: every row states its own value | The share of the capital taken at the start of the annuity (read today). | 1 − `annuitize_share` on the shipped points; the common column is not read<br>at most 0.30 by the statute; the check does not hold it |
 | `scenario_id` | key | text | none: every row states its own value | Selects the surplus scenario of the run (read today). | a key of `surplus_scenario.csv`; a key of the run |
-| `zulage_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The allowances credited to date, which are reclaimed on a harmful use. | 0 with `duration_m_init` = 0 |
-| `pool_gefoerdert_pp_init` | in-force value | number ≥ 0 | `0.0` | The subsidised part of the capital. | with `pool_ungefoerdert_pp_init` it makes up `av_pp_init` |
-| `pool_ungefoerdert_pp_init` | in-force value | number ≥ 0 | `0.0` | The unsubsidised part of the capital. | with `pool_gefoerdert_pp_init` it makes up `av_pp_init` |
-| `guar_carve_out_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The amounts carved out of the premium guarantee to date. | reduces the guarantee `guar_pp_init`<br>fed by `rider_prem_pp` |
-| `guar_reduction_pp_init` | in-force value | number ≥ 0 | `0.0` | The reduction of the premium guarantee by withdrawals to date. | above 0 goes with `wd_cum_pp_init` above 0 and a `wd_kind` other than `none` |
-| `wd_kind` | contract datum | list `wd_kind` of the class: `none`, `eigenheim`, `versorgungsausgleich` | `none` | Says for what capital is withdrawn: the home or a pension split. | other than `none` gives `wd_m`, `wd_amount`, `wd_repay_m` and `wd_repay_amount` their meaning<br>`versorgungsausgleich` goes with `va_m` |
-| `wd_repay_m` | agreed event | whole number ≥ 0 | `0` | The month in which withdrawn capital is paid back. | of meaning only with `wd_kind` = `eigenheim`<br>later than `wd_m`<br>above 0 goes with `wd_repay_amount` above 0 |
-| `wd_repay_amount` | contract datum | number ≥ 0 | `0.0` | The amount paid back. | of meaning only with `wd_repay_m` above 0<br>at most `wd_amount` plus what `wd_cum_pp_init` holds |
-| `zulage_delay_extra_m` | contract datum | whole number 0 to 24 | `0` | A further delay with which the allowance arrives. | — |
-| `commute_defer` | contract datum | 0 or 1 | `0` | Defers the commutation of a small annuity. | of meaning only where the annuity falls below the threshold `other_annuity_pp` counts towards |
-| `successor_switch_m` | agreed event | whole number ≥ 0 | `0` | The month of the switch to the successor product. | in the past when at or below `duration_m_init` |
+| `zulage_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The allowances credited to date, the amount a reclaim by the allowance office or a harmful use takes back (catalogue of the class, entries B2, R9 and V3). | 0 with `duration_m_init` = 0 |
+| `pool_gefoerdert_pp_init` | in-force value | number ≥ 0 | `0.0` | The subsidised part of the capital, its returns included (catalogue of the class, entries B1 and V8). | with `pool_ungefoerdert_pp_init` it makes up `av_pp_init` |
+| `pool_ungefoerdert_pp_init` | in-force value | number ≥ 0 | `0.0` | The unsubsidised part of the capital, its returns included (catalogue of the class, entries B1 and V8). | with `pool_gefoerdert_pp_init` it makes up `av_pp_init` |
+| `guar_carve_out_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The parts of the contributions paid for riders and taken out of the premium guarantee to date (catalogue of the class, entries B5 and Z3). | reduces the guarantee `guar_pp_init`<br>fed by `rider_prem_pp`<br>at most a fifth of the contributions paid in all |
+| `guar_reduction_pp_init` | in-force value | number ≥ 0 | `0.0` | The reduction of the premium guarantee by a withdrawal for the home or a pension split to date (catalogue of the class, entries B7, V16 and V18). | above 0 goes with `wd_cum_pp_init` above 0 and a `wd_kind` other than `none` |
+| `wd_kind` | contract datum | list `wd_kind` of the class: `none`, `eigenheim`, `versorgungsausgleich` | `none` | Says for what capital is withdrawn: the home or a pension split (catalogue of the class, entries V16 and V18). | other than `none` gives `wd_m`, `wd_amount`, `wd_repay_m` and `wd_repay_amount` their meaning<br>`versorgungsausgleich` goes with `va_m` |
+| `wd_repay_m` | agreed event | whole number ≥ 0 | `0` | The month in which capital withdrawn for the home is paid back into the contract, without a new subsidy (catalogue of the class, entry V17). | of meaning only with `wd_kind` = `eigenheim`<br>later than `wd_m`<br>above 0 goes with `wd_repay_amount` above 0 |
+| `wd_repay_amount` | contract datum | number ≥ 0 | `0.0` | The amount paid back (catalogue of the class, entry V17). | of meaning only with `wd_repay_m` above 0<br>at most `wd_amount` plus what `wd_cum_pp_init` holds |
+| `zulage_delay_extra_m` | contract datum | whole number 0 to 24 | `0` | A further delay with which the allowance arrives, beyond the year the model assumes; it can be applied for to the end of the second year after the contribution (catalogue of the class, entries V4 and B12). | — |
+| `commute_defer` | contract datum | 0 or 1 | `0` | Moves the commutation of a small annuity to 1 January of the year after the start of the annuity, without interest (catalogue of the class, entry V14). | of meaning only where the annuity, with `other_annuity_pp` counted in, falls below the threshold of a small annuity |
+| `successor_switch_m` | agreed event | whole number ≥ 0 | `0` | The month of the switch into the successor product of the Riester contract, a new kind of exit; what the new contract forms hold is not evidenced (catalogue of the class, entry V23). | in the past when at or below `duration_m_init`<br>a month of the calendar year 2027 or later, by `issue_year` and `issue_month` |
 
 **RV** (`products/klassische_rentenversicherung/schema_columns.csv`: 9 columns, 6 carried before the build, 3 added)
 
@@ -395,10 +395,10 @@ The 175 columns of one class each, per product in the order of its `schema_colum
 | `scenario_id` | key | text | none: every row states its own value | Selects the scenario of the declared rates (read today). | a key of `decl_rate_table.csv`; a key of the run |
 | `db_incl_surplus` | contract datum | 0 or 1 | none: every row states its own value | Says whether the death benefit includes the surplus (read today). | 1 with `death_benefit_form` = `premium_refund` says what the value `premium_refund_plus_surplus` says |
 | `kapitalwahl_rate` | contract datum | number 0 to 1 | none: every row states its own value | The assumed share of contracts that take the capital (read today). | 1 − `annuitize_share` on the shipped points; a behaviour assumption, where the common column is a choice of the contract |
-| `alpha_amort_pp_init` | in-force value | number ≥ 0 | none: every row states its own value | The acquisition charge still to be amortised (read today). | says what `acq_open_pp_init` is to state<br>0 with `duration_m_init` = 0 or beyond the spreading period |
-| `refund_base_pp_init` | in-force value | number ≥ 0 | `0.0` | The base of the premium refund where it is not the premiums paid. | 0 means `prem_cum_pp_init`<br>of meaning only with a `death_benefit_form` that refunds premiums |
-| `av_spread_diff_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the difference from the spreading of the acquisition costs in the surrender value. | of meaning only within the spreading period after issue<br>read with `alpha_amort_pp_init` |
-| `transition_annuity_m` | contract datum | whole number ≥ 0 | `0` | The number of months a transition annuity is paid after death. | stands beside `guarantee_period_m` and `annuity_death_form` |
+| `alpha_amort_pp_init` | in-force value | number ≥ 0 | none: every row states its own value | The acquisition charge already amortised before the valuation date, the seed of the running total of the charges taken (read today). | the whole acquisition charge less what `acq_open_pp_init` is to state<br>0 with `duration_m_init` = 0 |
+| `refund_base_pp_init` | in-force value | number ≥ 0 | `0.0` | The base of the premium refund where it is not the premiums paid: without the premiums of riders and the per-policy costs, and reduced by part payouts (catalogue of the class, entry B8). | 0 means `prem_cum_pp_init`<br>of meaning only with a `death_benefit_form` that refunds premiums<br>at most `prem_cum_pp_init`: it leaves out what `prem_rider_cum_pp_init` states and is reduced by what `wd_cum_pp_init` states |
+| `av_spread_diff_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the difference between the account with the acquisition charge spread over five years, which is the floor of the surrender value, and the zillmerised account; the model opens it at zero today, so its in-force points lie five years or more after issue (catalogue of the class, entry B11). | above 0 only with `duration_m_init` below 60<br>read with `alpha_amort_pp_init` |
+| `transition_annuity_m` | contract datum | whole number ≥ 0 | `0` | The number of months a transition annuity is paid to the survivors after the death of the insured life, a temporary annuity; the catalogue names the benefit and no rule for it (catalogue of the class, entry Z3). | stands beside `guarantee_period_m` and `annuity_death_form`<br>0 for none |
 
 **FRV** (`products/fondsgebundene_rentenversicherung/schema_columns.csv`: 12 columns, 6 carried before the build, 6 added)
 
@@ -409,13 +409,13 @@ The 175 columns of one class each, per product in the order of its `schema_colum
 | `cost_group` | key | text | none: every row states its own value | Selects the cost set of the tariff (read today). | a key of `charge_table.csv`<br>carries what `tariff_generation`, `net_tariff`, `tariff_tier` and `sales_channel` are to select |
 | `scenario_id` | key | text | none: every row states its own value | Selects the fund scenario of the run (read today). | a key of `fund_scenario_table.csv`; a key of the run<br>`fund_id` is to select the fund |
 | `rentenfaktor_id` | key | text | none: every row states its own value | Selects the table of annuity factors (read today). | a key of `rentenfaktor_table.csv`<br>stands where `rf_guar_pp` above 0 is to state the factor itself |
-| `kapitalwahl` | contract datum | list `truth`: `True`, `False` | none: every row states its own value | Switches the showing of the capital option (read today). | `True` goes with `annuitize_share` = 0 on the shipped points; the common column is not read |
-| `fund_switches_used_init` | in-force value | whole number ≥ 0 | `0` | The fund switches already made, against the free number of the tariff. | counts the past of `fund_switch_m` |
-| `guarantee_fee_ann` | contract datum | number ≥ 0 | `0.0` | The fee for the guarantee. | of meaning only with `guar_level` or `guar_capital_pp` above 0 |
-| `annuity_phase_form` | contract datum | list `annuity_phase_form` of the class: `conventional`, `fund_linked` | `conventional` | Says whether the annuity phase is conventional or fund-linked. | `fund_linked` goes with `annuity_death_form` = `fund_linked_db` as a possible form |
-| `subsidy_pp_ann` | contract datum | number ≥ 0 | `0.0` | The subsidy paid into the contract in a year. | of meaning only with a subsidised `layer` (`riester`, `direct`) |
-| `index_choice` | contract datum | list `index_choice` of the class: `none`, `index`, `interest` | `none` | The choice between index participation and secure interest. | other than `none` only with `tariff_id` = `index`<br>`index` gives `index_cap` its meaning |
-| `index_cap` | contract datum | number ≥ 0 | `0.0` | The cap of the index participation. | of meaning only with `index_choice` = `index` |
+| `kapitalwahl` | contract datum | list `truth`: `True`, `False` | none: every row states its own value | Says whether the capital option is taken at the start of the annuity; a split of the report, both ways release the same fund balance (read today). | `True` goes with `annuitize_share` = 0 on the shipped points; the common column is not read |
+| `fund_switches_used_init` | in-force value | whole number ≥ 0 | `0` | The free fund switches used in the running year, against the free number of the tariff, beyond which a switch costs a fee (catalogue of the class, entries B11 and K9). | counts the switches of the running year, `fund_switch_m` in the past among them |
+| `guarantee_fee_ann` | contract datum | number ≥ 0 | `0.0` | The fee for the guarantee as a yearly rate of the account value, in a variable annuity or in a guarantee fund (catalogue of the class, entries T6 and K7). | goes with `tariff_id` = `variable_annuity` or `garantiefonds` |
+| `annuity_phase_form` | contract datum | list `annuity_phase_form` of the class: `conventional`, `fund_linked` | `conventional` | Says whether the annuity phase is conventional or fund-linked; fund-linked, the annuity is set anew every year from the account and falls no lower than the guaranteed annuity (catalogue of the class, entries T13 and U8). | `fund_linked` goes with `annuity_death_form` = `fund_linked_db` as a possible form |
+| `subsidy_pp_ann` | contract datum | number ≥ 0 | `0.0` | The allowance (*Zulage*) of a year paid into a contract of the Riester layer, a second premium stream (catalogue of the class, entry T9). | of meaning only with `layer` = `riester` |
+| `index_choice` | contract datum | list `index_choice` of the class: `none`, `index`, `interest` | `none` | The yearly choice of the contract between index participation and secure interest (catalogue of the class, entry T7). | other than `none` only with `tariff_id` = `index`<br>`index` gives `index_cap` its meaning |
+| `index_cap` | contract datum | number ≥ 0 | `0.0` | The cap of the index participation of an index year (catalogue of the class, entry T7). | of meaning only with `index_choice` = `index` |
 
 **Index** (`products/indexpolice/schema_columns.csv`: 20 columns, 6 carried before the build, 14 added)
 
@@ -427,32 +427,32 @@ The 175 columns of one class each, per product in the order of its `schema_colum
 | `death_min_rate` | contract datum | number ≥ 0 | none: every row states its own value | The minimum death benefit as a share of the sum of premiums (read today). | of meaning with `death_benefit_form` = `account_min_share` |
 | `ann_option` | contract datum | list `ann_option` of the class: `annuity`, `cash` | none: every row states its own value | Says whether the benefit is taken as an annuity or in cash (read today). | `annuity` goes with `annuitize_share` = 1, `cash` with 0, on the shipped points; the common column is not read |
 | `surr_charge_on` | contract datum | 0 or 1 | none: every row states its own value | Switches the surrender charge (read today). | — |
-| `index_month` | contract datum | whole number 1 to 12 | `1` | Places the index year in the calendar year. | with `issue_month` it gives `index_m_elapsed_init` at new business |
-| `index_m_elapsed_init` | in-force value | whole number 0 to 11 | `0` | The months of the running index year already elapsed. | follows from `index_month`, `issue_month` and `duration_m_init` where the index year is regular |
-| `index_ytd_return_init` | in-force value | number, any | `0.0` | The index return of the running index year so far. | of meaning only with `index_m_elapsed_init` above 0 |
-| `elect_w_init` | in-force value | number 0 to 1 | `1.0` | The share of the account in the index in the running index year. | the state of the path `elect_id`<br>a multiple of `elect_step` where that is above 0 |
-| `elect_step` | contract datum | list `elect_step` of the class: `0.0`, `0.25`, `1.0` | `0.0` | The step in which the election can be made. | 0 for not used |
-| `index_id2` | key | list `index_id` of the class: `zero_path`, `houseidx_vol5`, `eqidx_vol17`; or `-` for empty | `-` | A second index. | not empty gives `index_share2` its meaning<br>other than `index_id` |
-| `index_share2` | contract datum | number 0 to 1 | `0.0` | The share of the participation that follows the second index. | of meaning only with `index_id2` not empty |
-| `index_id_next` | key | list `index_id` of the class: `zero_path`, `houseidx_vol5`, `eqidx_vol17`; or `-` for empty | `-` | The index after an agreed switch. | of meaning only with `index_switch_m` above 0<br>empty (`-`) for no switch |
-| `index_switch_m` | agreed event | whole number ≥ 0 | `0` | The month of the switch of the index. | of meaning only with `index_id_next` not empty<br>in the past when at or below `duration_m_init` |
-| `fx_factor_on` | contract datum | 0 or 1 | `0` | Applies a currency factor to the index return. | — |
-| `guar_sv_table_id` | key | list `guar_sv_table_id` of the class: `none`, `tabelle_a`, `tabelle_b` | `none` | Selects a table of guaranteed surrender values. | other than `none` only with `tariff_id` = `index_garantiewerte` |
-| `av_prem_ytd_pp_init` | in-force value | number ≥ 0 | `0.0` | The premiums of the running index year inside the account value, which do not yet take part in the index. | a part of `av_pp_init`<br>of meaning only with `index_m_elapsed_init` above 0 |
-| `av_min_pp_init` | in-force value | number ≥ 0 | `0.0` | The minimum account value where it is not derived. | 0 means: derived<br>at most `av_pp_init` unless the guarantee binds |
-| `sockel_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The base participation accumulated to date. | read with `sockel_pp_init` |
+| `index_month` | contract datum | whole number 1 to 12 | `1` | The month in which the index year begins where it does not run with the policy year; the neutral 1 stands for the policy year (catalogue of the class, entries A1 and B3). | 1 means: the index year runs with the policy year, as the model computes today<br>with `issue_month` it gives `index_m_elapsed_init` at new business |
+| `index_m_elapsed_init` | in-force value | whole number 0 to 11 | `0` | The months of the running index year already elapsed (catalogue of the class, entries B3 and V14). | follows from `index_month`, `issue_month` and `duration_m_init` where the index year is regular |
+| `index_ytd_return_init` | in-force value | number, any | `0.0` | The monthly index returns of the running index year so far, as one return (catalogue of the class, entry B6). | of meaning only with `index_m_elapsed_init` above 0 |
+| `elect_w_init` | in-force value | number 0 to 1 | `1.0` | The share of the account in the index in the running index year; the last election holds on where none is declared (catalogue of the class, entries V1 and B4). | the state of the path `elect_id`<br>a multiple of `elect_step` where that is above 0 |
+| `elect_step` | contract datum | list `elect_step` of the class: `0.0`, `0.25`, `1.0` | `0.0` | The steps in which the share between index and secure interest can be elected: 0 for any share, 0.25 for quarters, 1 for all or nothing (catalogue of the class, entry T5). | 0 means: any share<br>`elect_w_init` is a multiple of it where it is above 0 |
+| `index_id2` | key | list `index_id` of the class: `zero_path`, `houseidx_vol5`, `eqidx_vol17`; or `-` for empty | `-` | A second index (catalogue of the class, entries T4 and B4). | not empty gives `index_share2` its meaning<br>other than `index_id` |
+| `index_share2` | contract datum | number 0 to 1 | `0.0` | The share of the account in the index that follows the second index (catalogue of the class, entries T4 and B4). | of meaning only with `index_id2` not empty |
+| `index_id_next` | key | list `index_id` of the class: `zero_path`, `houseidx_vol5`, `eqidx_vol17`; or `-` for empty | `-` | The index after an agreed switch (catalogue of the class, entry V2). | of meaning only with `index_switch_m` above 0<br>empty (`-`) for no switch |
+| `index_switch_m` | agreed event | whole number ≥ 0 | `0` | The month of the switch of the index (catalogue of the class, entry V2). | of meaning only with `index_id_next` not empty<br>in the past when at or below `duration_m_init` |
+| `fx_factor_on` | contract datum | 0 or 1 | `0` | Applies a currency factor to the yearly return of an index in a foreign currency (catalogue of the class, entry T4). | — |
+| `guar_sv_table_id` | key | list `guar_sv_table_id` of the class: `none`, `tabelle_a`, `tabelle_b` | `none` | Selects a table of surrender values guaranteed year by year (catalogue of the class, entry T7). | other than `none` only with `tariff_id` = `index_garantiewerte` |
+| `av_prem_ytd_pp_init` | in-force value | number ≥ 0 | `0.0` | The part of the premiums and top-ups that has flowed in since the last index date, which does not take part in the running index year and bears a monthly interest of its own (catalogue of the class, entries B5 and U6). | of meaning only with `index_m_elapsed_init` above 0<br>the catalogue keeps it apart from the account at the last index date; whether `av_pp_init` holds it is not said |
+| `av_min_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the shadow account of the minimum surrender value, with the acquisition charge spread over five years, where it is not derived (catalogue of the class, entry B7). | 0 means: derived<br>differs from `av_pp_init` only with `duration_m_init` below 60 |
+| `sockel_cum_pp_init` | in-force value | number ≥ 0 | `0.0` | The sum, with interest, of the base amounts (*Sockelbeträge*) of the participation in the valuation reserves credited to date; at the end of the accumulation the entitlement is compared with it and only the excess is credited (catalogue of the class, entries B8 and U9). | the sum to date, with interest, of what `sockel_pp_init` states for a year<br>set against what `bwr_key_init` allots |
 
 **Sofort** (`products/sofortrente/schema_columns.csv`: 7 columns, 0 carried before the build, 7 added)
 
 | Column | Kind | Type and range | Neutral value | Reason | Conditions to other columns |
 |---|---|---|---|---|---|
-| `refund_pct` | contract datum | number 0 to 1 | `1.0` | The share of the premium refunded on death. | of meaning only with `annuity_death_form` = `partial` |
-| `surrender_in_deferral` | contract datum | 0 or 1 | `0` | Allows a surrender in the deferment period. | of meaning only with `deferment_period_m` above 0 |
-| `annuity_start_offset_m` | contract datum | whole number ≥ 0 | `0` | Shifts the first payment against the start of the contract. | stands beside `deferment_period_m`, which the model counts in whole years |
-| `commute_guar_share` | contract datum | number 0 to 1 | `0.0` | The share of the payments of the guarantee period that can be commuted. | of meaning only with `guarantee_period_m` above 0 |
-| `no_realisation` | contract datum | 0 or 1 | `0` | Excludes the realisation of the contract. | 1 excludes `surrender_in_deferral` = 1 |
-| `care_uplift_pct` | contract datum | number ≥ 0 | `0.0` | The uplift of the annuity on long-term care. | says as a share what `care_rider_annuity` is to state in euros |
-| `foreign_payee` | contract datum | 0 or 1 | `0` | Marks an annuity paid abroad, with its cost. | — |
+| `refund_pct` | contract datum | number 0 to 1 | `1.0` | The share of the single premium refunded on death, less the guaranteed annuities paid (catalogue of the class, entry T3). | of meaning only with `annuity_death_form` = `partial` |
+| `surrender_in_deferral` | contract datum | 0 or 1 | `0` | Allows a surrender in the deferment period (catalogue of the class, entry R2). | of meaning only with `deferment_period_m` above 0 |
+| `annuity_start_offset_m` | contract datum | whole number ≥ 0 | `0` | The months between the start of the insurance and the start of the annuity beyond the deferment years; the model lets both fall together today (catalogue of the class, entries B10 and A2). | adds to `deferment_period_m`, which the model counts in whole years |
+| `commute_guar_share` | contract datum | number 0 to 1 | `0.0` | The share of the guaranteed annuities that is called as capital in life, in the month `wd_m`; the annuity is lower from then on (catalogue of the class, entry V2). | of meaning only with `guarantee_period_m` above 0<br>above 0 goes with `wd_m` above 0<br>`no_realisation` = 1 bars it |
+| `no_realisation` | contract datum | 0 or 1 | `0` | Marks an agreed exclusion of realisation (*Verwertungsausschluss*, the protection from seizure), which bars the call of capital and the commutation (catalogue of the class, entry R6). | 1 excludes `commute_guar_share` above 0 and a call of capital by `wd_m` |
+| `care_uplift_pct` | contract datum | number ≥ 0 | `0.0` | The uplift of the annuity while the insured needs long-term care; the catalogue names the option and no rule for it (catalogue of the class, entry Z3). | says as a share what `care_rider_annuity` is to state in euros |
+| `foreign_payee` | contract datum | 0 or 1 | `0` | Marks an annuity paid to a country outside the European Economic Area, at the risk and cost of the payee (catalogue of the class, entry K12). | — |
 
 **RLV** (`products/risikolebensversicherung/schema_columns.csv`: 20 columns, 2 carried before the build, 18 added)
 
@@ -460,24 +460,24 @@ The 175 columns of one class each, per product in the order of its `schema_colum
 |---|---|---|---|---|---|
 | `nvg_schedule_id` | key | text | none: every row states its own value | Selects the schedule of guaranteed insurability increases (read today). | a key of `nvg_schedule.csv`; `keine` for none<br>carries what `nv_m`, `nv_sum` and `nv_end_age` are to state |
 | `issue_date` | contract datum | text | none: every row states its own value | The date of issue (read today, with `issue_year` held to it by a test). | says what `issue_year` and `issue_month` say |
-| `sum_current_init` | in-force value | number ≥ 0 | `0.0` | The sum insured at the valuation date where it is not derived. | 0 means: from `sum_assured` and `benefit_schedule_id` at `duration_m_init` |
-| `loan_rate_agreed` | contract datum | number ≥ 0 | `0.0` | The interest rate of the loan a falling sum follows. | of meaning only with a `benefit_schedule_id` that follows a loan, or `tariff_id` = `risiko_tilgungsplan`, `restschuld` |
-| `loan_repay_rate` | contract datum | number ≥ 0 | `0.0` | The repayment rate of that loan. | of meaning only with `loan_rate_agreed` above 0 |
-| `repay_free_m` | contract datum | whole number 0 to 60 | `0` | The months without repayment at the start of the loan. | of meaning only with `loan_rate_agreed` above 0 |
-| `schedule_change_m` | agreed event | whole number ≥ 0 | `0` | The month of an agreed change of the benefit schedule. | in the past when at or below `duration_m_init` |
-| `smoker_next` | contract datum | list `smoker`: `-`, `N`, `R`, `N10`, `NN`; or `-` for empty | `-` | The smoker status after an agreed change. | of meaning only with `smoker_change_m` above 0<br>empty (`-`) for no change; in this column `-` is the empty value, not the value `-` of the list |
-| `smoker_change_m` | agreed event | whole number ≥ 0 | `0` | The month of the change of the smoker status. | of meaning only with `smoker_next` not empty |
-| `occupation_next` | key | list `occupation_class`: `standard`, `BG1`, `BG2`, `BG3`, `BG4`, `BG5`; or `-` for empty | `-` | The occupation class after a change. | takes over from `change_m`; no month of its own<br>empty (`-`) for no change |
-| `convert_m` | agreed event | whole number ≥ 0 | `0` | The month of the conversion into another tariff. | at most `policy_term_m` |
-| `suicide_clock_start_m` | agreed event | whole number ≥ 0 | `0` | The month from which the waiting period for suicide counts anew. | 0 means the start of the contract<br>later than 1 after an increase or a reinstatement (`nv_m`, `reinstate_m`) |
-| `adv_benefit_count_init` | in-force value | whole number ≥ 0 | `0` | The advance benefits already paid, by number. | above 0 goes with `adv_benefit_paid_init` above 0 |
-| `adv_benefit_paid_init` | in-force value | number ≥ 0 | `0.0` | The advance benefits already paid, by amount, which the sum on death is reduced by. | at most `sum_assured` |
-| `terminal_adv` | contract datum | 0 or 1 | `0` | Advances the sum on a terminal illness. | — |
-| `temp_uplift_share` | contract datum | number 0 to 1 | `0.0` | A temporary uplift of the sum. | a share of `sum_assured`<br>above 0 goes with `temp_uplift_m_left` above 0 |
-| `temp_uplift_m_left` | in-force value | whole number ≥ 0 | `0` | The rest of the temporary uplift. | of meaning only with `temp_uplift_share` above 0 |
-| `care_bonus_share` | contract datum | number 0 to 1 | `0.0` | The additional benefit on long-term care. | a share of `sum_assured` |
-| `survivor_option` | contract datum | 0 or 1 | `0` | Lets the surviving life continue the cover. | of meaning only with `lives` = 2 |
-| `mort_table_id` | key | list `mort_table_id` of the class: `tafel_a`, `tafel_b`; or `-` for empty | `-` | Selects a mortality table other than that of the generation. | empty (`-`) means: the table of `tariff_generation`<br>the model takes its tables from the table factory by parameter today |
+| `sum_current_init` | in-force value | number ≥ 0 | `0.0` | The sum insured at the valuation date where it is not derived (catalogue of the class, entry B1). | 0 means: from `sum_assured` and `benefit_schedule_id` at `duration_m_init` |
+| `loan_rate_agreed` | contract datum | number ≥ 0 | `0.0` | The interest rate of the loan a falling sum follows (catalogue of the class, entries T3 and B12). | of meaning only with a `benefit_schedule_id` that follows a loan, or `tariff_id` = `risiko_tilgungsplan`, `restschuld` |
+| `loan_repay_rate` | contract datum | number ≥ 0 | `0.0` | The repayment rate of that loan (catalogue of the class, entries T3 and B12). | of meaning only with `loan_rate_agreed` above 0 |
+| `repay_free_m` | contract datum | whole number 0 to 60 | `0` | The months without repayment at the start of the loan (catalogue of the class, entries T3 and B12). | of meaning only with `loan_rate_agreed` above 0 |
+| `schedule_change_m` | agreed event | whole number ≥ 0 | `0` | The month of an agreed change of the repayment plan the sum follows: its interest, its repayment rate or its time without repayment (catalogue of the class, entry V9). | of meaning only with a sum that follows a repayment plan: `loan_rate_agreed` above 0<br>in the past when at or below `duration_m_init` |
+| `smoker_next` | contract datum | list `smoker`: `-`, `N`, `R`, `N10`, `NN`; or `-` for empty | `-` | The smoker status after an agreed change (catalogue of the class, entries K10 and B10). | of meaning only with `smoker_change_m` above 0<br>empty (`-`) for no change; in this column `-` is the empty value, not the value `-` of the list |
+| `smoker_change_m` | agreed event | whole number ≥ 0 | `0` | The month of the change of the smoker status (catalogue of the class, entries K10 and B10). | of meaning only with `smoker_next` not empty |
+| `occupation_next` | key | list `occupation_class`: `standard`, `BG1`, `BG2`, `BG3`, `BG4`, `BG5`; or `-` for empty | `-` | The occupation class after a change of occupation, which is reviewed in the insured's favour only (catalogue of the class, entry T11). | takes over from `change_m`; no month of its own<br>empty (`-`) for no change |
+| `convert_m` | agreed event | whole number ≥ 0 | `0` | The month of the exchange into a capital-forming insurance without a health check, an exit without benefit that is no lapse (catalogue of the class, entry V6). | at most `policy_term_m` |
+| `suicide_clock_start_m` | agreed event | whole number ≥ 0 | `0` | The month from which the waiting period for suicide counts anew (catalogue of the class, entries R9 and A6). | 0 means the start of the contract<br>above 0 after a reinstatement (`reinstate_m`), for the part put in force again<br>stands beside `contract_date_offset_m`: the periods count from the conclusion of the contract |
+| `adv_benefit_count_init` | in-force value | whole number ≥ 0 | `0` | The immediate and partial benefits already drawn, by number, against the highest number the terms allow (catalogue of the class, entries Z2 to Z4 and B11). | above 0 goes with `adv_benefit_paid_init` above 0 |
+| `adv_benefit_paid_init` | in-force value | number ≥ 0 | `0.0` | The immediate and partial benefits already drawn, by amount, which is set against the sum on death where the terms say so (catalogue of the class, entries Z2 to Z4 and B11). | at most `sum_assured` |
+| `terminal_adv` | contract datum | 0 or 1 | `0` | Advances the whole sum on a terminal illness; the contract ends with it (catalogue of the class, entry Z1). | — |
+| `temp_uplift_share` | contract datum | number 0 to 1 | `0.0` | A temporary uplift of the sum without a premium after an event such as a birth, a purchase of a home or a marriage (catalogue of the class, entry Z6). | a share of `sum_assured`<br>above 0 goes with `temp_uplift_m_left` above 0 |
+| `temp_uplift_m_left` | in-force value | whole number ≥ 0 | `0` | The rest of the temporary uplift (catalogue of the class, entry Z6). | of meaning only with `temp_uplift_share` above 0 |
+| `care_bonus_share` | contract datum | number 0 to 1 | `0.0` | A one-off payment on long-term care, an advance on the death benefit where death follows within the period of the terms (catalogue of the class, entry Z4). | a share of `sum_assured`<br>once paid it counts in `adv_benefit_count_init` and `adv_benefit_paid_init` |
+| `survivor_option` | contract datum | 0 or 1 | `0` | Gives the surviving life of a joint contract a follow-up insurance without a health check, at the tariff valid then (catalogue of the class, entry V11). | of meaning only with `lives` = 2 |
+| `mort_table_id` | key | list `mort_table_id` of the class: `tafel_a`, `tafel_b`; or `-` for empty | `-` | Selects a mortality table other than that of the generation (catalogue of the class, entries G2 and G4). | empty (`-`) means: the table of `tariff_generation`<br>the model takes its tables from the table factory by parameter today |
 
 **BU** (`products/berufsunfaehigkeit/schema_columns.csv`: 34 columns, 7 carried before the build, 27 added)
 
@@ -486,37 +486,37 @@ The 175 columns of one class each, per product in the order of its `schema_colum
 | `bu_rente_mth` | contract datum | number ≥ 0 | none: every row states its own value | The insured annuity, in euros a month (read today). | a monthly amount, where annuities of common columns are amounts of a year |
 | `benefit_end_age` | contract datum | whole number ≥ 0 | none: every row states its own value | The age to which the benefit is paid (read today). | read with `cover_end_age`; either may be the lower |
 | `premium_form` | contract datum | list `premium_form` of the class: `level`, `dynamik` | none: every row states its own value | Tells a level premium from an indexed one (read today). | `level` sets the effective `dyn_rate` to 0; `dynamik` reads it |
-| `beitragsverrechnung` | contract datum | number ≥ 0 | none: every row states its own value | The surplus share set against the premium (read today). | the rate behind `surplus_use` = `beitragsverrechnung` |
+| `beitragsverrechnung` | contract datum | number ≥ 0 | none: every row states its own value | The premium payable as a share of the gross premium, after the surplus is set against it (read today). | 1 less the share of the surplus set against the premium<br>goes with `surplus_use` = `beitragsverrechnung`<br>at most 1 by its meaning; the check does not hold it |
 | `au_klausel` | contract datum | list `truth`: `True`, `False` | none: every row states its own value | Insures a benefit on incapacity for work (read today). | `True` gives `au_uplift`, `au_m_max` and `au_m_used_init` their meaning |
 | `au_uplift` | contract datum | number ≥ 0 | none: every row states its own value | The factor on the incidence for that benefit (read today). | of meaning only with `au_klausel` = `True` |
 | `wiedereingliederung_m` | contract datum | whole number ≥ 0 | none: every row states its own value | The number of monthly annuities paid as reintegration aid (read today). | a number of instalments of `bu_rente_mth` |
-| `benefit_form` | contract datum | list `benefit_form` of the class: `annuity`, `waiver_only`, `lump_sum`, `annuity_plus_lump` | `annuity` | The form of the benefit: annuity, waiver alone, lump sum or both. | `waiver_only` goes with `host_policy_id` not empty and `host_prem_waived_pp` above 0<br>`lump_sum` leaves `bu_rente_mth` without meaning |
-| `host_prem_waived_pp` | contract datum | number ≥ 0 | `0.0` | The premium of the host contract that is waived in a claim. | of meaning only with `host_policy_id` not empty |
-| `disability_degree_init` | in-force value | number 0 to 100 | `0.0` | The degree of disability of a claim in payment. | of meaning only with a `claim_status` in claim<br>read against the scale of `benefit_scale_id` |
-| `benefit_term_max_m` | contract datum | whole number ≥ 0 | `0` | The longest time a benefit is paid. | 0 means: to `benefit_end_age` |
-| `cover_end_month` | contract datum | whole number 0 to 12 | `0` | The calendar month in which the cover ends. | refines `cover_end_age`<br>0 means the policy anniversary |
-| `benefit_end_month` | contract datum | whole number 0 to 12 | `0` | The calendar month in which the benefit ends. | refines `benefit_end_age`<br>0 means the policy anniversary |
-| `abstract_referral` | contract datum | 0 or 1 | `0` | Allows referral to another occupation in the abstract. | — |
-| `concrete_referral_waiver` | contract datum | 0 or 1 | `0` | Waives the concrete referral. | — |
-| `prognosis_m` | contract datum | list `prognosis_m` of the class: `0`, `6`, `36` | `6` | The prognosis period of the definition of disability. | — |
-| `occ_scheme_id` | key | list `occ_scheme_id` of the class: `bg3`, `bg4`, `bg5`, `bg12`, `scoring` | `bg5` | Selects the scheme the occupation classes belong to. | gives `occupation_class` its range of keys |
-| `occ_code_raw` | contract datum | text; or `-` for empty | `-` | The occupation as recorded, from which a class can be derived anew. | empty (`-`) for none<br>`occupation_class` is its class within `occ_scheme_id` |
-| `occ_recheck_m` | agreed event | whole number ≥ 0 | `0` | The month of a review of the occupation class. | of meaning only with `job_change_option` = 1 |
-| `trigger_set_id` | key | list `trigger_set_id` of the class: `standard`, `ausloeser_a`, `ausloeser_b` | `standard` | Selects the list of benefit triggers. | — |
-| `care_benefit_scale_id` | key | list `care_benefit_scale_id` of the class: `none`, `pflege_a`, `pflege_b` | `none` | Selects the scale of the benefit on long-term care. | other than `none` says in a scale what `care_rider_annuity` is to state in euros |
-| `au_m_max` | contract datum | list `au_m_max` of the class: `0`, `24`, `36` | `0` | The longest payment on incapacity for work. | above 0 only with `au_klausel` = `True` |
-| `au_m_used_init` | in-force value | whole number 0 to 36 | `0` | The months of that payment already used. | at most `au_m_max` |
-| `ci_benefit_m` | contract datum | whole number 0 to 18 | `0` | The number of monthly annuities paid on a critical illness. | a number of instalments of `bu_rente_mth` |
-| `benefit_index_type` | contract datum | list `benefit_index_type` of the class: `fixed`, `index` | `fixed` | Says whether the annuity in payment rises by a fixed rate or with an index. | `fixed` reads `annuity_esc_rate` |
-| `rating_inc_factor` | contract datum | number ≥ 1 | `1.0` | The factor of a substandard risk on the incidence. | stands beside `rating_factor`, which the model reads as the factor on the premium today |
-| `job_change_option` | contract datum | 0 or 1 | `0` | Lets the occupation class be reviewed on a change of occupation. | 1 gives `occ_recheck_m` its meaning |
-| `extension_option` | contract datum | 0 or 1 | `0` | Lets the cover be extended. | 1 gives `extend_term_m` its meaning |
-| `claim_ack_m_left` | in-force value | whole number ≥ 0 | `0` | The rest of a limited acknowledgement. | above 0 goes with `claim_status` = `claim_limited` |
-| `runoff_m_init` | in-force value | whole number 0 to 3 | `0` | The months of the payment after the end of a claim already paid. | above 0 goes with `claim_status` = `runoff` |
-| `recovery_m_init` | in-force value | whole number ≥ 0 | `0` | The time since a reactivation, at which the rate of a relapse is read. | of meaning only with `claims_count_init` above 0 and `claim_status` = `none` |
-| `assist_count_init` | in-force value | whole number ≥ 0 | `0` | The assistance benefits already paid, by number. | above 0 goes with `assist_paid_pp_init` above 0 |
-| `assist_paid_pp_init` | in-force value | number ≥ 0 | `0.0` | The assistance benefits already paid, by amount. | of meaning only with `assist_count_init` above 0 |
-| `claim_cause` | in-force value | list `claim_cause` of the class: `unknown`, `psyche`, `bewegungsapparat`, `krebs`, `herz_kreislauf`, `unfall`, `sonstige` | `unknown` | The cause of the claim, by which recovery and death of the claim differ. | other than `unknown` only with a `claim_status` in claim |
+| `benefit_form` | contract datum | list `benefit_form` of the class: `annuity`, `waiver_only`, `lump_sum`, `annuity_plus_lump` | `annuity` | The form of the benefit: annuity, waiver alone, lump sum or both; with a lump sum alone the contract ends with the benefit (catalogue of the class, entries T2 and T13). | `waiver_only` goes with `host_policy_id` not empty and `host_prem_waived_pp` above 0<br>`lump_sum` leaves `bu_rente_mth` without meaning |
+| `host_prem_waived_pp` | contract datum | number ≥ 0 | `0.0` | The premium of the host contract that is waived in a claim (catalogue of the class, entry T2). | of meaning only with `host_policy_id` not empty |
+| `disability_degree_init` | in-force value | number 0 to 100 | `0.0` | The degree of disability of a claim in payment (catalogue of the class, entries T3 and B11). | of meaning only with a `claim_status` in claim<br>read against the scale of `benefit_scale_id` |
+| `benefit_term_max_m` | contract datum | whole number ≥ 0 | `0` | The longest time a benefit is paid (catalogue of the class, entry T11). | 0 means: to `benefit_end_age` |
+| `cover_end_month` | contract datum | whole number 0 to 12 | `0` | The calendar month in which the cover ends (catalogue of the class, entry A2). | refines `cover_end_age`<br>0 means the policy anniversary |
+| `benefit_end_month` | contract datum | whole number 0 to 12 | `0` | The calendar month in which the benefit ends (catalogue of the class, entry A2). | refines `benefit_end_age`<br>0 means the policy anniversary |
+| `abstract_referral` | contract datum | 0 or 1 | `0` | Marks an old tariff that allows referral to another occupation in the abstract, a factor on incidence and reactivation (catalogue of the class, entries T18 and G8). | — |
+| `concrete_referral_waiver` | contract datum | 0 or 1 | `0` | Waives the concrete referral, which lowers the ends of a claim other than by death (catalogue of the class, entry Z8). | — |
+| `prognosis_m` | contract datum | list `prognosis_m` of the class: `0`, `6`, `36` | `6` | The prognosis period of the definition of disability by generation of the terms: lasting, three years or six months (catalogue of the class, entry G8). | 0 means: a lasting disability |
+| `occ_scheme_id` | key | list `occ_scheme_id` of the class: `bg3`, `bg4`, `bg5`, `bg12`, `scoring` | `bg5` | Selects the scheme the occupation classes belong to (catalogue of the class, entry G9). | gives `occupation_class` its range of keys |
+| `occ_code_raw` | contract datum | text; or `-` for empty | `-` | The occupation as recorded, from which a class can be derived anew (catalogue of the class, entry B13). | empty (`-`) for none<br>`occupation_class` is its class within `occ_scheme_id` |
+| `occ_recheck_m` | agreed event | whole number ≥ 0 | `0` | The month of a review of the occupation class (catalogue of the class, entry V11). | of meaning only with `job_change_option` = 1 |
+| `trigger_set_id` | key | list `trigger_set_id` of the class: `standard`, `ausloeser_a`, `ausloeser_b` | `standard` | Selects the list of further benefit triggers: a ban on working under the law on infections, reduced earning capacity, part time, long-term care, unfitness for service (catalogue of the class, entries T6, Z4 and Z5). | — |
+| `care_benefit_scale_id` | key | list `care_benefit_scale_id` of the class: `none`, `pflege_a`, `pflege_b` | `none` | Selects the scale of the share of the annuity per care level where long-term care triggers the benefit (catalogue of the class, entry Z4). | other than `none` gives a share of `bu_rente_mth` per care level<br>stands beside `care_rider_annuity`, the annuity of a rider in euros |
+| `au_m_max` | contract datum | list `au_m_max` of the class: `0`, `24`, `36` | `0` | The longest payment on incapacity for work per contract (catalogue of the class, entry Z2). | above 0 only with `au_klausel` = `True` |
+| `au_m_used_init` | in-force value | whole number 0 to 36 | `0` | The months of that payment already used (catalogue of the class, entries Z2 and B9). | at most `au_m_max` |
+| `ci_benefit_m` | contract datum | whole number 0 to 18 | `0` | The number of monthly annuities paid on a critical illness, a temporary annuity on a simplified proof (catalogue of the class, entry Z3). | a number of instalments of `bu_rente_mth` |
+| `benefit_index_type` | contract datum | list `benefit_index_type` of the class: `fixed`, `index` | `fixed` | Says whether the annuity in payment rises by a fixed rate or with an index (catalogue of the class, entry Z1). | `fixed` reads `annuity_esc_rate` |
+| `rating_inc_factor` | contract datum | number ≥ 1 | `1.0` | The medical loading of a substandard risk as a factor on the incidence (catalogue of the class, entry K8). | stands beside `rating_factor`, which the model reads as the factor on the premium today |
+| `job_change_option` | contract datum | 0 or 1 | `0` | Lets the occupation class be reviewed on a change of occupation (catalogue of the class, entry V11). | 1 gives `occ_recheck_m` its meaning |
+| `extension_option` | contract datum | 0 or 1 | `0` | Lets the cover be extended (catalogue of the class, entry V4). | 1 gives `extend_term_m` its meaning |
+| `claim_ack_m_left` | in-force value | whole number ≥ 0 | `0` | The rest of a limited acknowledgement (catalogue of the class, entries V7 and B5). | above 0 goes with `claim_status` = `claim_limited` |
+| `runoff_m_init` | in-force value | whole number 0 to 3 | `0` | The months of the payment after the end of a claim already paid (catalogue of the class, entry B4). | above 0 goes with `claim_status` = `runoff` |
+| `recovery_m_init` | in-force value | whole number ≥ 0 | `0` | The time since a reactivation, by which an earlier claim counts on a relapse: the waiting time served, the aid paid (catalogue of the class, entries V9 and B14). | of meaning only with `claims_count_init` above 0 and `claim_status` = `none` |
+| `assist_count_init` | in-force value | whole number ≥ 0 | `0` | The aids already paid (reintegration, reorganisation, rehabilitation), by number, against the highest number of the terms (catalogue of the class, entries V8, Z6 and B9). | above 0 goes with `assist_paid_pp_init` above 0 |
+| `assist_paid_pp_init` | in-force value | number ≥ 0 | `0.0` | The aids already paid, by amount, against the highest amount of the terms (catalogue of the class, entries V8, Z6 and B9). | of meaning only with `assist_count_init` above 0 |
+| `claim_cause` | in-force value | list `claim_cause` of the class: `unknown`, `psyche`, `bewegungsapparat`, `krebs`, `herz_kreislauf`, `unfall`, `sonstige` | `unknown` | The cause of the claim, by which recovery and death of the claim differ (catalogue of the class, entry B11). | other than `unknown` only with a `claim_status` in claim |
 
 **Pflege** (`products/pflegerentenversicherung/schema_columns.csv`: 29 columns, 5 carried before the build, 24 added)
 
@@ -527,30 +527,30 @@ The 175 columns of one class each, per product in the order of its `schema_colum
 | `wartezeit_m` | contract datum | whole number ≥ 0 | none: every row states its own value | The waiting period from inception within which no benefit is due (read today). | in the past when at or below `duration_m_init` |
 | `beitragsrueckgewaehr` | contract datum | list `truth`: `True`, `False` | none: every row states its own value | Insures a refund of premiums on death (read today). | `True` says what `death_benefit_form` = `premium_refund` says; the common column is not read |
 | `stornoabzug_rate` | contract datum | number ≥ 0 | none: every row states its own value | The rate of the surrender charge (read today). | — |
-| `trigger_def` | contract datum | list `trigger_def` of the class: `sgb_pg`, `sgb_ps`, `adl`, `adl_or_sgb` | `sgb_pg` | The definition of the care case. | `sgb_pg` goes with `claim_status` `pg1` to `pg5`, `sgb_ps` with `ps1` to `ps3`<br>`sgb_pg` and `sgb_ps` read `trigger_law_version` |
-| `trigger_law_version` | contract datum | text | `2017-01-01` | The version of the law the definition refers to. | of meaning only with a `trigger_def` that names the social code |
-| `dementia_trigger` | contract datum | 0 or 1 | `0` | Lets dementia trigger the benefit by itself. | — |
-| `dementia_rider_annuity` | contract datum | number ≥ 0 | `0.0` | The annuity of the dementia rider. | above 0 only with `dementia_trigger` = 1 |
-| `benefit_pct_pg1` | contract datum | number −1 to 1 | `-1.0` | The share of the annuity paid in care grade 1. | −1 means: the share of `benefit_scale_id`<br>a share of `rente_mth` |
-| `benefit_pct_pg2` | contract datum | number −1 to 1 | `-1.0` | The share of the annuity paid in care grade 2. | −1 means: the share of `benefit_scale_id`<br>at least `benefit_pct_pg1` where both are stated |
-| `benefit_pct_pg3` | contract datum | number −1 to 1 | `-1.0` | The share of the annuity paid in care grade 3. | −1 means: the share of `benefit_scale_id`<br>at least `benefit_pct_pg2` where both are stated |
-| `benefit_pct_pg4` | contract datum | number −1 to 1 | `-1.0` | The share of the annuity paid in care grade 4. | −1 means: the share of `benefit_scale_id`<br>at least `benefit_pct_pg3` where both are stated |
-| `benefit_pct_pg5` | contract datum | number −1 to 1 | `-1.0` | The share of the annuity paid in care grade 5. | −1 means: the share of `benefit_scale_id`<br>at least `benefit_pct_pg4` where both are stated |
-| `waiver_from_grade` | contract datum | whole number 0 to 5 | `0` | The care grade from which the premium is waived. | 0 means: the first grade with a share above 0 in `benefit_scale_id` or `benefit_pct_pg1` to `benefit_pct_pg5` |
-| `home_care_pct` | contract datum | number 0 to 1 | `1.0` | The share of the annuity paid for care at home. | a share of the grade's annuity |
-| `single_premium` | contract datum | number ≥ 0 | `0.0` | The single premium of the contract. | above 0 goes with `prem_form` = `single` or `combined`<br>stands beside `prem_gross_level_pp` |
-| `lump_sum_m` | contract datum | whole number 0 to 12 | `0` | The lump sum on the first care case, as a number of monthly annuities. | a number of instalments of `rente_mth` |
-| `lump_sum_paid_init` | in-force value | 0 or 1 | `0` | Marks the lump sum as paid. | 1 only with `lump_sum_m` above 0 and an earlier or a running care case: `claims_count_init` above 0 or a `claim_status` in claim |
-| `death_benefit_pct` | contract datum | number 0 to 1 | `0.0` | The share that sets the death benefit. | of meaning only with a `death_benefit_form` other than `none` |
-| `annuity_guarantee_m` | contract datum | whole number ≥ 0 | `0` | The months the annuity is paid on after death. | goes with `death_benefit_form` = `guarantee_months`<br>stands beside `guarantee_period_m` |
-| `grade_duration_m_init` | in-force value | whole number ≥ 0 | `0` | The time in the present care grade. | of meaning only with a `claim_status` in claim<br>at most `claim_duration_m_init` |
-| `annuity_esc_factor_init` | in-force value | number ≥ 1 | `1.0` | The rise of the annuity to date. | 1 with `annuity_esc_rate` = 0 or `duration_m_init` = 0 |
-| `esc_max_m` | contract datum | whole number ≥ 0 | `0` | The longest time over which the annuity rises. | of meaning only with `annuity_esc_rate` above 0<br>0 means: no limit |
-| `waiver_permanent_init` | in-force value | 0 or 1 | `0` | Marks the waiver of the premium as permanent. | 1 only with `prem_status` = `waiver` |
-| `annuity_locked_init` | in-force value | 0 or 1 | `0` | Marks the annuity reached as kept whatever the later grade. | 1 only with a `claim_status` in claim |
-| `sv_at_paid_up_init` | in-force value | number ≥ 0 | `0.0` | The surrender value at the time the contract became paid-up. | of meaning only with `prem_status` = `paid_up` |
-| `res_death_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the reserve of the death benefit. | of meaning only with a `death_benefit_form` other than `none` or `beitragsrueckgewaehr` = `True` |
-| `death_topup_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the top-up of the death benefit. | of meaning only with a `death_benefit_form` other than `none` |
+| `trigger_def` | contract datum | list `trigger_def` of the class: `sgb_pg`, `sgb_ps`, `adl`, `adl_or_sgb` | `sgb_pg` | The definition of the care case (catalogue of the class, entries T4, T5 and G4). | `sgb_pg` goes with `claim_status` `pg1` to `pg5`, `sgb_ps` with `ps1` to `ps3`<br>`sgb_pg` and `sgb_ps` read `trigger_law_version` |
+| `trigger_law_version` | contract datum | text | `2017-01-01` | The version of the law the definition is fixed to by the contract (catalogue of the class, entry G4). | of meaning only with a `trigger_def` that names the social code |
+| `dementia_trigger` | contract datum | 0 or 1 | `0` | Lets dementia trigger the benefit by itself: the number of criteria met leads into a care grade (catalogue of the class, entry T6). | — |
+| `dementia_rider_annuity` | contract datum | number ≥ 0 | `0.0` | The annuity of a dementia rider, which ends when the care annuity begins and during which the premiums go on (catalogue of the class, entry T6). | stands beside `dementia_trigger`: the catalogue names the trigger and the rider as two forms |
+| `benefit_pct_pg1` | contract datum | number −1 to 1 | `-1.0` | The share of the annuity paid in care grade 1 (catalogue of the class, entry T3). | −1 means: the share of `benefit_scale_id`<br>a share of `rente_mth` |
+| `benefit_pct_pg2` | contract datum | number −1 to 1 | `-1.0` | The share of the annuity paid in care grade 2 (catalogue of the class, entry T3). | −1 means: the share of `benefit_scale_id`<br>at least `benefit_pct_pg1` where both are stated |
+| `benefit_pct_pg3` | contract datum | number −1 to 1 | `-1.0` | The share of the annuity paid in care grade 3 (catalogue of the class, entry T3). | −1 means: the share of `benefit_scale_id`<br>at least `benefit_pct_pg2` where both are stated |
+| `benefit_pct_pg4` | contract datum | number −1 to 1 | `-1.0` | The share of the annuity paid in care grade 4 (catalogue of the class, entry T3). | −1 means: the share of `benefit_scale_id`<br>at least `benefit_pct_pg3` where both are stated |
+| `benefit_pct_pg5` | contract datum | number −1 to 1 | `-1.0` | The share of the annuity paid in care grade 5 (catalogue of the class, entry T3). | −1 means: the share of `benefit_scale_id`<br>at least `benefit_pct_pg4` where both are stated |
+| `waiver_from_grade` | contract datum | whole number 0 to 5 | `0` | The care grade from which the premium is waived (catalogue of the class, entry V4). | 0 means: the first grade with a share above 0 in `benefit_scale_id` or `benefit_pct_pg1` to `benefit_pct_pg5` |
+| `home_care_pct` | contract datum | number 0 to 1 | `1.0` | The share of the annuity paid for care at home in an old tariff that pays the whole annuity only for care in a home (catalogue of the class, entry T13). | a share of the grade's annuity<br>below 1 goes with `tariff_id` = `pflegeort_alt` |
+| `single_premium` | contract datum | number ≥ 0 | `0.0` | The single premium at the start of a contract that pays one beside a regular premium (catalogue of the class, entry T8). | above 0 goes with `prem_form` = `single` or `combined`<br>stands beside `prem_gross_level_pp` |
+| `lump_sum_m` | contract datum | whole number 0 to 12 | `0` | The one-off benefit on the first care case, as a number of monthly annuities, paid once per contract (catalogue of the class, entry V7). | a number of instalments of `rente_mth` |
+| `lump_sum_paid_init` | in-force value | 0 or 1 | `0` | Marks the lump sum as paid (catalogue of the class, entries V7 and B5). | 1 only with `lump_sum_m` above 0 and an earlier or a running care case: `claims_count_init` above 0 or a `claim_status` in claim |
+| `death_benefit_pct` | contract datum | number 0 to 1 | `0.0` | The share of the premiums paid that is refunded on death, in place of the switch; after the care case began, less the annuities and the lump sum paid (catalogue of the class, entry Z1). | of meaning only with `death_benefit_form` = `premium_refund` or `premium_refund_net`, or `beitragsrueckgewaehr` = `True`<br>a share of `prem_cum_pp_init` |
+| `annuity_guarantee_m` | contract datum | whole number ≥ 0 | `0` | The guaranteed number of monthly care annuities; on a death before they are paid the rest is paid at once (catalogue of the class, entry Z2). | goes with `death_benefit_form` = `guarantee_months`<br>stands beside `guarantee_period_m` |
+| `grade_duration_m_init` | in-force value | whole number ≥ 0 | `0` | The time in the present care grade (catalogue of the class, entry B1). | of meaning only with a `claim_status` in claim<br>at most `claim_duration_m_init` |
+| `annuity_esc_factor_init` | in-force value | number ≥ 1 | `1.0` | The rise of the annuity to date (catalogue of the class, entry B3). | 1 with `annuity_esc_rate` = 0 or `duration_m_init` = 0 |
+| `esc_max_m` | contract datum | whole number ≥ 0 | `0` | The longest time of benefit over which the annuity rises (catalogue of the class, entry V8). | of meaning only with `annuity_esc_rate` above 0<br>0 means: no limit |
+| `waiver_permanent_init` | in-force value | 0 or 1 | `0` | Marks the waiver of the premium as final, reached after a time of annuity in the high grades (catalogue of the class, entries V5 and B12). | 1 only with `prem_status` = `waiver` |
+| `annuity_locked_init` | in-force value | 0 or 1 | `0` | Marks the annuity as fixed for life, reached after a time in the high grades; it then holds also after a downgrade or the end of the care need (catalogue of the class, entries V5 and B12). | 1 follows a time in a high grade, which `grade_duration_m_init` counts<br>1 holds whatever `claim_status` says later |
+| `sv_at_paid_up_init` | in-force value | number ≥ 0 | `0.0` | The surrender value at the time the contract became paid-up, which takes the place of the premiums paid as the base of the death benefit (catalogue of the class, entry R10). | of meaning only with `prem_status` = `paid_up`<br>takes over from `prem_cum_pp_init` as the base of the premium refund |
+| `res_death_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the reserve of the death benefit in the account tariff against a single premium, which keeps one reserve for the care annuity and one for the death benefit (catalogue of the class, entries T7 and B8). | of meaning only with `tariff_id` = `konto_einmalbeitrag` |
+| `death_topup_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the additional amount of the death benefit in the account tariff, which melts down evenly to a high age and can fall away for lack of surplus (catalogue of the class, entries T7 and B8). | of meaning only with `tariff_id` = `konto_einmalbeitrag` |
 
 ### The value lists of a class
 
@@ -569,7 +569,7 @@ The lists the schema gives per class for a common column, from each product's `s
 
 One row per column of `result_cf()`, per product in the order of the frame: the columns a frame had before the build and, behind them, the columns stage A4 added. The written file `result_cf.csv` has `point_id` and `t` in front. The ten frames had 112 columns and have 209; with `point_id` and `t` the ten files had 132 columns and have 229, as the schema counts them: 97 new columns, 18 names several classes carry and 31 of one class. `tests/test_vorbau_report.py` holds the rows below to the header of the file each product writes.
 
-A new column is **zero in every month of every point**: its cell returns `0.0`, reads nothing and is read by nothing (section A4). The quantity named for it is what the column is to hold once a formula computes it; neither its sign nor its timing is set. For a new column of one class the quantity is the build's reading of the name, since the schema gives these columns by name alone. A column a frame had before the build keeps its name, its place and its cell, also where the schema has another common name for the quantity.
+A new column is **zero in every month of every point**: its cell returns `0.0`, reads nothing and is read by nothing (section A4). The quantity named for it is what the column is to hold once a formula computes it; neither its sign nor its timing is set. For a new column of one class the schema gives the name alone; the quantity was the build's reading of the name and was held against the catalogue of the class on 2026-11-25 ("What stays open", "The review against the catalogues"). A column a frame had before the build keeps its name, its place and its cell, also where the schema has another common name for the quantity.
 
 **KLV** (9 columns before the build, 5 added, 14 now; with `point_id` and `t` the written file has 16)
 
@@ -608,8 +608,8 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `zzr` | new, zero; a cell of the core | The *Zinszusatzreserve* at month t |
 | `claims_rider` | new, zero; a cell of the core | The benefits of the riders (*Zusatzbausteine*) in month t |
 | `claims_commutation` | new, zero; a cell of the core | The commutations (*Abfindung*) of month t, of a small annuity or after a death |
-| `transfer_in` | new, zero; a cell of the core | The capital received from another provider (*Anbieterwechsel*) in month t |
-| `transfer_out` | new, zero; a cell of the core | The capital paid out in month t by a transfer to another provider |
+| `transfer_in` | new, zero; a cell of the core | The capital received in month t from another provider (*Anbieterwechsel*) or by a *Versorgungsausgleich* |
+| `transfer_out` | new, zero; a cell of the core | The capital paid out in month t by a transfer to another provider or by a *Versorgungsausgleich* |
 | `fees_event` | new, zero; a cell of the core | The fees charged per event in month t |
 | `premiums_topup` | new, zero; a cell of the product | The *Zuzahlungen* collected in month t, apart from the *laufende Beiträge* |
 
@@ -638,10 +638,10 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `claims_annuity_bonus` | new, zero; a cell of the core | The annuity or benefit paid from surplus in month t |
 | `claims_survivor` | new, zero; a cell of the core | The survivors' benefits of month t |
 | `transfer_in` | new, zero; a cell of the core | The capital received from another provider (*Anbieterwechsel*) in month t |
-| `claims_va` | new, zero; a cell of the product | The payouts of month t under a *Versorgungsausgleich* |
-| `zulagen_reclaimed` | new, zero; a cell of the product | The *Zulagen* reclaimed from the contract in month t |
-| `subsidy_withheld` | new, zero; a cell of the product | The subsidy withheld from a payout of month t on a *schädliche Verwendung* |
-| `garantieluecke_cf` | new, zero; a cell of the product | The provider's payment of month t that closes the gap to the *Beitragsgarantie* |
+| `claims_va` | new, zero; a cell of the product | The capital that leaves the contract in month t by a *Versorgungsausgleich*, a part exit by internal or external division |
+| `zulagen_reclaimed` | new, zero; a cell of the product | The *Zulagen* the allowance office reclaims in month t, charged to the contract |
+| `subsidy_withheld` | new, zero; a cell of the product | The *Zulagen* withheld from a payout of month t on a *schädliche Verwendung* and passed on to the allowance office, an item in transit |
+| `garantieluecke_cf` | new, zero; a cell of the product | The filling-up the provider pays in month t, at the start of the annuity, where the capital lies below the *Beitragsgarantie* |
 
 **RV** (10 columns before the build, 10 added, 20 now; with `point_id` and `t` the written file has 22)
 
@@ -663,10 +663,10 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `claims_rider` | new, zero; a cell of the core | The benefits of the riders (*Zusatzbausteine*) in month t |
 | `loan_cf` | new, zero; a cell of the core | The cash flow of the policy loan (*Policendarlehen*) in month t |
 | `claims_annuity_bonus` | new, zero; a cell of the core | The annuity or benefit paid from surplus in month t |
-| `claims_guarantee` | new, zero; a cell of the core | The payments of the guarantee period after a death in month t |
+| `claims_guarantee` | new, zero; a cell of the core | The payments of the guarantee period after a death in month t, which stand inside `annuity_payments` today |
 | `claims_survivor` | new, zero; a cell of the core | The survivors' benefits of month t |
 | `bwr_alloc` | new, zero; a cell of the core | The *Bewertungsreserven* allocated in month t |
-| `annuity_guar` | new, zero; a cell of the product | The guaranteed part of the annuity payments of month t |
+| `annuity_guar` | new, zero; a cell of the product | The guaranteed part of the annuity payments of month t; `claims_annuity_bonus` is to hold the part from surplus |
 
 **FRV** (19 columns before the build, 14 added, 33 now; with `point_id` and `t` the written file has 35)
 
@@ -697,14 +697,14 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `claims_annuity` | new, zero; a cell of the core | The annuity payments of month t |
 | `fees_event` | new, zero; a cell of the core | The fees charged per event in month t |
 | `av_conv` | new, zero; a cell of the product | The conventional pot of the account at month t |
-| `av_guard` | new, zero; a cell of the product | The pot of the account held in the guarantee fund at month t |
-| `guar_value` | new, zero; a cell of the product | The value of the guarantee at month t |
-| `guar_shortfall` | new, zero; a cell of the product | The shortfall of the account against the guarantee at month t |
+| `av_guard` | new, zero; a cell of the product | The pot of the account in the *Wertsicherungsfonds*, the protected fund of the dynamic hybrid, at month t |
+| `guar_value` | new, zero; a cell of the product | The level of the guarantee (*Garantiestand*) at month t |
+| `guar_shortfall` | new, zero; a cell of the product | The amount by which the account lies below the present value of the guarantee at month t |
 | `surplus_credit` | new, zero; a cell of the product | The surplus credited to the account in month t |
-| `kickback_cf` | new, zero; a cell of the product | The fund kickbacks of month t |
+| `kickback_cf` | new, zero; a cell of the product | The refunds of the fund companies (*Rückvergütung*) of month t, a stream of its own of which a share per fund is passed on |
 | `guarantee_fee` | new, zero; a cell of the product | The guarantee fee charged in month t |
-| `annuity_guar_pp` | new, zero; a cell of the product | The guaranteed annuity per policy at month t, a state of the conversion |
-| `annuity_curr_pp` | new, zero; a cell of the product | The current annuity per policy at month t, a state of the conversion |
+| `annuity_guar_pp` | new, zero; a cell of the product | The annuity per policy by the guaranteed annuity factor at month t, a state of the conversion |
+| `annuity_curr_pp` | new, zero; a cell of the product | The annuity per policy by the current annuity factor at month t, a state of the conversion |
 
 **Index** (8 columns before the build, 9 added, 17 now; with `point_id` and `t` the written file has 19)
 
@@ -724,9 +724,9 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `claims_rider` | new, zero; a cell of the core | The benefits of the riders (*Zusatzbausteine*) in month t |
 | `loan_cf` | new, zero; a cell of the core | The cash flow of the policy loan (*Policendarlehen*) in month t |
 | `claims_annuity` | new, zero; a cell of the core | The annuity payments of month t |
-| `claims_guarantee` | new, zero; a cell of the core | The payments of the guarantee period after a death in month t |
-| `bwr_alloc` | new, zero; a cell of the core | The *Bewertungsreserven* allocated in month t |
-| `res_guar` | new, zero; a cell of the product | The reserve for the guarantee at month t |
+| `claims_guarantee` | new, zero; a cell of the core | The payments after a death in the annuity phase in month t: those of the guarantee period or the rest of the capital |
+| `bwr_alloc` | new, zero; a cell of the core | The *Bewertungsreserven* allocated in month t beyond the base amounts (*Sockelbeträge*) |
+| `res_guar` | new, zero; a cell of the product | The prospective value of the guarantee at maturity at month t, the reference of the *Zinszusatzreserve* |
 
 **Sofort** (8 columns before the build, 8 added, 16 now; with `point_id` and `t` the written file has 18)
 
@@ -742,12 +742,12 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `net_cf` | before the build | The net cash flow of month t, income positive |
 | `res_tariff` | new, zero; a cell of the core | The *Deckungskapital* on the tariff's own bases at month t |
 | `zzr` | new, zero; a cell of the core | The *Zinszusatzreserve* at month t |
-| `claims_partial` | new, zero; a cell of the core | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
+| `claims_partial` | new, zero; a cell of the core | The capital called in month t (*Kapitalabruf*) |
 | `claims_rider` | new, zero; a cell of the core | The benefits of the riders (*Zusatzbausteine*) in month t |
-| `claims_commutation` | new, zero; a cell of the core | The commutations (*Abfindung*) of month t, of a small annuity or after a death |
+| `claims_commutation` | new, zero; a cell of the core | The commutations (*Abfindung*) of month t of the rest of the guarantee period after a death |
 | `claims_survivor` | new, zero; a cell of the core | The survivors' benefits of month t |
-| `payments_suspended` | new, zero; a cell of the product | The annuity payments suspended in month t |
-| `recoveries` | new, zero; a cell of the product | The overpaid annuity recovered in month t |
+| `payments_suspended` | new, zero; a cell of the product | The annuity payments withheld in month t for want of a proof of life, paid when it arrives |
+| `recoveries` | new, zero; a cell of the product | The overpaid annuities claimed back in month t after a late notice of death |
 
 **RLV** (9 columns before the build, 8 added, 17 now; with `point_id` and `t` the written file has 19)
 
@@ -766,9 +766,9 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `zzr` | new, zero; a cell of the core | The *Zinszusatzreserve* at month t |
 | `claims_rider` | new, zero; a cell of the core | The benefits of the riders (*Zusatzbausteine*) in month t |
 | `prem_deferred_cf` | new, zero; a cell of the core | The deferred premiums (*Stundung*) of month t and their back payment |
-| `claims_advance` | new, zero; a cell of the product | The death benefit paid in advance in month t, on a terminal illness |
-| `claims_surrender` | new, zero; a cell of the product | The surrender payouts of month t |
-| `prem_guaranteed` | new, zero; a cell of the product | The guaranteed premium of month t, beside the billed one in `premiums` |
+| `claims_advance` | new, zero; a cell of the product | The death benefit paid in advance and the partial benefits of month t: on a terminal illness, a severe illness, a severe accident injury, long-term care |
+| `claims_surrender` | new, zero; a cell of the product | The small surrender value paid in month t where the paid-up minimum sum is missed |
+| `prem_guaranteed` | new, zero; a cell of the product | The guaranteed gross premium (*Bruttobeitrag*) of month t, beside the billed one in `premiums` |
 | `surplus_death_bonus` | new, zero; a cell of the product | The *Todesfallbonus* paid from surplus in month t |
 
 **BU** (13 columns before the build, 14 added, 27 now; with `point_id` and `t` the written file has 29)
@@ -790,7 +790,7 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `net_cf` | before the build | The net cash flow of month t, income positive |
 | `res_tariff` | new, zero; a cell of the core | The *Deckungskapital* on the tariff's own bases at month t |
 | `zzr` | new, zero; a cell of the core | The *Zinszusatzreserve* at month t |
-| `claims_annuity_bonus` | new, zero; a cell of the core | The annuity or benefit paid from surplus in month t |
+| `claims_annuity_bonus` | new, zero; a cell of the core | The bonus annuity paid from surplus while a benefit is paid, in month t |
 | `prem_deferred_cf` | new, zero; a cell of the core | The deferred premiums (*Stundung*) of month t and their back payment |
 | `claims_lump_sum` | new, zero; a cell of the core | The one-off benefits of month t: a capital benefit, an immediate aid |
 | `res_claim` | new, zero; a cell of the core | The *Deckungsrückstellung* of the benefits in payment at month t |
@@ -798,10 +798,10 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `claims_au` | new, zero; a cell of the product | The benefits of month t on an *Arbeitsunfähigkeit* |
 | `claims_ci` | new, zero; a cell of the product | The benefits of month t on a critical illness |
 | `claims_care` | new, zero; a cell of the product | The care benefits of month t |
-| `claims_assist` | new, zero; a cell of the product | The assistance benefits of month t |
+| `claims_assist` | new, zero; a cell of the product | The one-off aids of month t for a reorganisation of the business and for rehabilitation, beside the reintegration aid of `claims_reintegration` |
 | `surplus_payout` | new, zero; a cell of the product | The surplus paid out in month t |
-| `prem_refund` | new, zero; a cell of the product | The premiums refunded in month t |
-| `pols_pending` | new, zero; a cell of the product | The count of claims pending at month t |
+| `prem_refund` | new, zero; a cell of the product | The premiums paid during the assessment of a claim and refunded in month t after its acknowledgement |
+| `pols_pending` | new, zero; a cell of the product | The count of lives at month t whose claim is reported and not yet decided |
 
 **Pflege** (12 columns before the build, 10 added, 22 now; with `point_id` and `t` the written file has 24)
 
@@ -821,14 +821,14 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `liability_cf` | before the build | The same stream outgo positive, −`net_cf` |
 | `res_tariff` | new, zero; a cell of the core | The *Deckungskapital* on the tariff's own bases at month t |
 | `zzr` | new, zero; a cell of the core | The *Zinszusatzreserve* at month t |
-| `claims_partial` | new, zero; a cell of the core | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
+| `claims_partial` | new, zero; a cell of the core | The withdrawals of month t |
 | `claims_rider` | new, zero; a cell of the core | The benefits of the riders (*Zusatzbausteine*) in month t |
 | `claims_annuity_bonus` | new, zero; a cell of the core | The annuity or benefit paid from surplus in month t |
 | `claims_lump_sum` | new, zero; a cell of the core | The one-off benefits of month t: a capital benefit, an immediate aid |
 | `res_claim` | new, zero; a cell of the core | The *Deckungsrückstellung* of the benefits in payment at month t |
 | `pols_paid_up` | new, zero; a cell of the core | The count of paid-up contracts at month t |
-| `prem_waived` | new, zero; a cell of the product | The premiums waived in month t |
-| `res_active` | new, zero; a cell of the product | The reserve of the active lives at month t |
+| `prem_waived` | new, zero; a cell of the product | The premiums waived in month t, a memo item |
+| `res_active` | new, zero; a cell of the product | The reserve of the active lives at month t, with `res_claim` the split of `res_tariff` |
 
 ## Departures from the schema
 
@@ -1034,12 +1034,115 @@ The rule "no remark on results in any file" was applied as follows. What tells t
 **Conditions between columns**
 
 - **They are not checked and not tested**, by the owner's rule; a point may state what no contract can.
-- **They are the build's reading** (decision 90). Uncertain above all: whether `topup_cum_pp_init` and `prem_rider_cum_pp_init` are parts of `prem_cum_pp_init` or stand beside it; what `increment_basis`, `prem_employer_share`, `payout_plan_id`, `bwr_key_init`, `sockel_pp_init` and `manual_adj_pp_init` are tied to; the conditions of the columns whose meaning the build read off the name (next entry).
-- **The meanings read off a name** (decisions 58 and 69) have to be set right by the commit that first computes the column. Model point columns: `av_spread_diff_pp_init`, `transition_annuity_m` (RV), `subsidy_pp_ann` (FRV), `elect_step`, `av_prem_ytd_pp_init`, `sockel_cum_pp_init` (Index), `no_realisation` (Sofort), `commute_defer`, `successor_switch_m` (Riester), `death_benefit_pct`, `annuity_locked_init` (Pflege), `guarantee_form`, `pols_gtd_init` (Basis). Result columns: `claims_va`, `garantieluecke_cf`, `subsidy_withheld` (Riester), `av_guard`, `guar_value`, `kickback_cf` (FRV), `recoveries`, `payments_suspended` (Sofort), `prem_guaranteed` (RLV), `claims_assist`, `surplus_payout`, `pols_pending` (BU), `res_active` (Pflege).
-- **One fact in two columns, held together by nothing.** A common column beside a column of the class that is read today: `prem_status` and `paidup_at_init` (Basis); `annuitize_share` and `kapitalwahl_rate` (RV), `teilkapital_share` (Riester), `kapitalwahl` (FRV), `ann_option` (Index); `death_benefit_form` and `db_incl_surplus` (RV), `beitragsrueckgewaehr` (Pflege); `prem_current_pp` and `premium_mth` (Pflege); `issue_year`, `issue_month` and `issue_date` (RLV); `acq_open_pp_init` and `alpha_amort_pp_init` (RV); `guar_capital_pp` and `guar_pp_init` (Riester); `rf_guar_pp` and `rentenfaktor_id` (FRV); `topup_m`, `topup_amount` and the recurring `zuzahlung_pp`, `zuzahlung_end_m` (Basis), `contrib_extra_pp` (Riester); `nv_m`, `nv_sum` and `nvg_schedule_id` (RLV); `tariff_generation`, `net_tariff`, `tariff_tier`, `sales_channel` and `cost_group` (Basis, RV, FRV) with `rechnungszins`. Two common columns: `ret_age` and `deferment_period_m` (RV, Sofort); `prem_end_age` and `cover_end_age` (BU); `call_from_m`, `extend_term_m` and `ret_age_earliest`, `ret_age_latest`; `layer` = `reinsured` and `tariff_id` = `rueckdeckung`. A new column of the class beside a common one: `single_premium` (Pflege) and `prem_form`, `prem_gross_level_pp`; `sum_current_init` (RLV) and `sum_assured`; `refund_base_pp_init` (RV) and `prem_cum_pp_init`; `rating_inc_factor` (BU) and `rating_factor`; `annuity_guarantee_m` (Pflege) and `guarantee_period_m`; `mort_table_id` (RLV) and `tariff_generation`; `index_choice`, `index_cap` (FRV) and the index columns of Index.
-- **One column with two meanings by product:** `prem_cum_pp_init` (before the instalment loading in Index, as paid in RV and FRV); `annuity_esc_rate` (BU steps on the anniversary of the onset, Pflege compounds monthly); `prem_current_pp` (in BU the level premium before the instalment loading and before the rating); `tariff_id` (upstream's name of the cost key of Basis, RV and FRV, now `cost_group`, returns with another meaning); `survivor_share` (with a second life in Sofort, without one in Basis).
+- **They are the build's reading** (decision 90), reviewed against the catalogues on 2026-11-25 (next section). Settled there: `topup_cum_pp_init` and `prem_rider_cum_pp_init` are parts of `prem_cum_pp_init`; what `increment_basis`, `prem_employer_share`, `payout_plan_id`, `bwr_key_init`, `sockel_pp_init` and `manual_adj_pp_init` are tied to stands in their rows. Still a reading: the conditions of the common columns no product reads whose row names no catalogue entry.
+- **The meanings read off a name** (decisions 58 and 69) are confirmed, set right or sharpened against the catalogue of the class, column by column (next section). One stays read off its name: the result column `surplus_payout` (BU).
+- **One fact in two columns, held together by nothing.** A common column beside a column of the class that is read today: `prem_status` and `paidup_at_init` (Basis); `annuitize_share` and `kapitalwahl_rate` (RV), `teilkapital_share` (Riester), `kapitalwahl` (FRV), `ann_option` (Index); `death_benefit_form` and `db_incl_surplus` (RV), `beitragsrueckgewaehr` (Pflege); `prem_current_pp` and `premium_mth` (Pflege); `issue_year`, `issue_month` and `issue_date` (RLV); `acq_open_pp_init` and `alpha_amort_pp_init` (RV), of which the class column states the part already amortised and the common one the part still open; `guar_capital_pp` and `guar_pp_init` (Riester); `rf_guar_pp` and `rentenfaktor_id` (FRV); `topup_m`, `topup_amount` and the recurring `zuzahlung_pp`, `zuzahlung_end_m` (Basis), `contrib_extra_pp` (Riester); `nv_m`, `nv_sum` and `nvg_schedule_id` (RLV); `tariff_generation`, `net_tariff`, `tariff_tier`, `sales_channel` and `cost_group` (Basis, RV, FRV) with `rechnungszins`. Two common columns: `ret_age` and `deferment_period_m` (RV, Sofort); `prem_end_age` and `cover_end_age` (BU); `call_from_m`, `extend_term_m` and `ret_age_earliest`, `ret_age_latest`; `layer` = `reinsured` and `tariff_id` = `rueckdeckung`. A new column of the class beside a common one: `single_premium` (Pflege) and `prem_form`, `prem_gross_level_pp`; `sum_current_init` (RLV) and `sum_assured`; `refund_base_pp_init` (RV) and `prem_cum_pp_init`; `rating_inc_factor` (BU) and `rating_factor`; `annuity_guarantee_m` (Pflege) and `guarantee_period_m`; `mort_table_id` (RLV) and `tariff_generation`; `index_choice`, `index_cap` (FRV) and the index columns of Index.
+- **One column with two meanings by product:** `prem_cum_pp_init` (before the instalment loading in Index, as paid in RV and FRV); `annuity_esc_rate` (BU steps on the anniversary of the onset, Pflege compounds monthly); `prem_current_pp` (in BU the level premium before the instalment loading and before the rating); `rating_factor` (in BU a factor on the gross premium only, in RLV a factor on the mortality rate); `tariff_id` (upstream's name of the cost key of Basis, RV and FRV, now `cost_group`, returns with another meaning); `survivor_share` (with a second life in Sofort, without one in Basis).
 - **A column and a cell of one name that do not meet:** `annuity_guar_pp` (a result cell of FRV, a cell of Sofort), `birth_year` (a cell of eight products), `prem_gross_level_pp` (a cell of KLV, BU and RLV), `cover_end_age` (a cell of RLV). A point states one value in the column and the model computes another under the name. The commit that first reads such a column has to decide.
 - **Further objections kept with a column:** the neutral keys `standard` of `occupation_class` and `none` and `all_or_nothing` of `benefit_scale_id` are keys of no shipped table, so a product that reads the column through a lookup (BU, Pflege) refuses them there; `annuity_death_form` of Sofort is compared with `none` only, its second value stands in the check of the read cell and in no branch; `smoker` of KLV feeds no formula; the same key of `tariff_id` means different things in two classes (`staffel`, `verbunden`, `rueckdeckung`, `hybrid_statisch`, `hybrid_dynamisch`); `joint_form` is `first` on Sofort's two points with a second life, which the model computes as a survivor's annuity.
+
+**The review against the catalogues** (2026-11-25; the owner's answer to question 4)
+
+What was held against what. The schema cites, per column, the entries of the catalogue of specialities of a product class; the catalogues are documents beside the schema and no files of this repository. Each is a collection of material, one line per entry with its sources, drafted for the schema and not proofread; an entry its author marks as own knowledge is evidenced by nothing else. The review held
+
+- the 118 columns of a class the build added against the entries the schema cites for them, every one; the row of each names the entries;
+- the 57 columns of a class the tables carried before the build against the table of the attributes in the product's `technical-notes.md` and the cell that reads the column;
+- the 31 result columns of one class, and the common result columns where a catalogue says what they hold in its class, against the section of the catalogue on new result columns;
+- the common columns named uncertain below, 18 common columns of KLV's catalogue (KLV has no new column of its own), the 22 common columns RV or BU carry, against their technical notes, and six common columns of Sofort's catalogue.
+
+A row was rewritten where the catalogue or the notes say more or say otherwise; `meaning` in the schema files and the rows of the technical notes follow. No type, bound, value list, neutral value or value of a model point was changed, and no code: the docstrings of the zero cells of the result columns keep the build's wording until a commit computes the column.
+
+*The model point columns read off the name* (decision 58):
+
+- `av_spread_diff_pp_init` (RV, entry B11): set right. It is the difference between the account with the acquisition charge spread over five years and the zillmerised account, not a difference "in the surrender value"; above 0 only in the first five years.
+- `transition_annuity_m` (RV, entry Z3): confirmed as a temporary annuity to the survivors after a death. The catalogue names the benefit and gives no rule; amount and payee stay open.
+- `subsidy_pp_ann` (FRV, entry T9): set right. It is the allowance of a Riester contract in fund-linked form; of meaning with `layer` = `riester` alone, not with `direct`.
+- `elect_step` (Index, entry T5): set right. 0 means that any share can be elected, not "not used"; 0.25 is the election in quarters, 1 all or nothing.
+- `av_prem_ytd_pp_init` (Index, entries B5 and U6): confirmed and sharpened: premiums and top-ups since the last index date, with an interest of their own. Whether `av_pp_init` holds the amount stays open.
+- `sockel_cum_pp_init` (Index, entries B8 and U9): sharpened: the sum with interest of the base amounts of the participation in the valuation reserves, against which the entitlement is compared at the end of the accumulation.
+- `no_realisation` (Sofort, entry R6): set right. It is the agreed exclusion of realisation that protects the contract from seizure; it bars the call of capital and the commutation. That it excludes `surrender_in_deferral` the catalogue does not say; the condition was taken out.
+- `commute_defer` (Riester, entry V14): confirmed and sharpened: the commutation of a small annuity moves to 1 January of the following year, without interest.
+- `successor_switch_m` (Riester, entry V23): confirmed: the switch into the successor product, from 2027 on. What the new contract forms hold is not evidenced.
+- `death_benefit_pct` (Pflege, entry Z1): set right. It is the share of the premiums paid that is refunded on death, of meaning with a premium refund alone, not with every death benefit.
+- `annuity_locked_init` (Pflege, entries V5 and B12): confirmed, the condition set right: the annuity fixed for life holds also after a downgrade or the end of the care need, so it is not tied to a `claim_status` in claim.
+- `guarantee_form` (Basis, entry V16): confirmed.
+- `pols_gtd_init` (Basis, entry B8): confirmed.
+
+*The result columns read off the name* (decision 69):
+
+- `claims_va` (Riester): confirmed: the exit of capital by a *Versorgungsausgleich*.
+- `garantieluecke_cf` (Riester): confirmed and sharpened: the filling-up the provider pays at the start of the annuity.
+- `subsidy_withheld` (Riester): confirmed and sharpened: allowances withheld from a harmful payout, an item in transit.
+- `av_guard` (FRV): set right. It is the pot in the *Wertsicherungsfonds* of the dynamic hybrid, not a pot in a guarantee fund.
+- `guar_value` (FRV): sharpened: the level of the guarantee.
+- `kickback_cf` (FRV, entry K6): confirmed: the refunds of the fund companies.
+- `recoveries` (Sofort, entry V12): confirmed: overpaid annuities claimed back after a late notice of death.
+- `payments_suspended` (Sofort, entry V11): confirmed: payments withheld for want of a proof of life.
+- `prem_guaranteed` (RLV): confirmed: the stream of the gross premiums.
+- `claims_assist` (BU, entry Z6): sharpened: the aids for reorganisation and rehabilitation.
+- `pols_pending` (BU, entry V7): confirmed: the lives whose claim is reported and not decided.
+- `res_active` (Pflege): confirmed: with `res_claim` the split of `res_tariff`.
+- `surplus_payout` (BU): **stays open.** The catalogue names the column without a word on it.
+
+*The conditions named uncertain:*
+
+- `topup_cum_pp_init` and `prem_rider_cum_pp_init` are **parts of** `prem_cum_pp_init`. The catalogues of Basis (entry B1), FRV (B7) and Index (B9) give the premiums paid broken down by regular premiums, riders and top-ups; FRV's sum of the premiums paid, which `prem_cum_pp_init` seeds, counts a top-up; RV's catalogue (B8) takes the premiums of riders out of the premiums paid to reach the base of the refund. No catalogue says it in one sentence; the commit that first reads one of the two has to hold it.
+- `increment_basis` (Riester G11 and G12, Index G11) hangs on an increase of the contract: an allowance, a top-up, a raised premium, each a slice that may carry another tariff generation.
+- `prem_employer_share` (Index B9 and V18) is a share of the premiums paid, of meaning with `layer` = `direct`. The build had read it as a split of the running premium; whether it is that too is not said.
+- `payout_plan_id` (KLV T3, Riester T7) hangs on the tariff: `teilauszahlung` in KLV, `auszahlungsplan` in Riester. Confirmed.
+- `bwr_key_init` and `sockel_pp_init` (KLV U8, U9 and B4) hang on each other: the base amount is set against what the key allots. In Index `sockel_cum_pp_init` holds the sum of the base amounts.
+- `manual_adj_pp_init` (KLV B12) goes with `special_terms_id`. Which opening value it corrects **stays open**: the entry is its author's own knowledge and says no more.
+
+*Set right beyond these lists* (found by the sample):
+
+- `alpha_amort_pp_init` (RV, carried before the build): the build had it as the acquisition charge still to be amortised. The notes and the cell have it as the charge **already** amortised; the common `acq_open_pp_init` is its complement, not the same fact.
+- `beitragsverrechnung` (BU, carried): the build had it as the share of the surplus set against the premium. It is the premium payable as a share of the gross premium, one less that share.
+- `kapitalwahl` (FRV, carried): whether the capital option is taken, a split of the report; not whether it is "shown".
+- `beitragssumme` (Riester, carried): the sum fixed at conclusion; "own contributions" was not in the notes.
+- `fund_switches_used_init` (FRV, B11): the free switches used in the running year, not to date.
+- `guarantee_fee_ann` (FRV, T6 and K7): a rate of the account value in a variable annuity or a guarantee fund; not tied to `guar_level`.
+- `index_month` (Index, A1 and B3) and `av_min_pp_init` (Index, B7): see the findings below, and the shadow account of the minimum surrender value in place of "the minimum account value".
+- `annuity_start_offset_m` and `commute_guar_share` (Sofort, B10 and V2): months beyond the deferment years; the share of the guaranteed annuities that is called in the month `wd_m`, not one that "can be" commuted.
+- `prognosis_m` and `care_benefit_scale_id` (BU, G8 and Z4): 0 is the lasting disability; the scale gives a share of the insured annuity per care level and is no rider annuity in euros.
+- `dementia_rider_annuity`, `sv_at_paid_up_init`, `res_death_pp_init` and `death_topup_pp_init` (Pflege, T6, R10, T7 and B8): the rider stands beside the trigger and does not need it; the surrender value at the conversion is the base of the death benefit from then on; the two last belong to the account tariff `konto_einmalbeitrag` alone.
+- `schedule_change_m` and `convert_m` (RLV, V9 and V6): the change of the repayment plan; the exchange into a capital-forming insurance, an exit that is no lapse.
+- `claims_advance` (RLV): the partial benefits on a severe illness, an accident injury and long-term care beside the advance on a terminal illness.
+- `rating_factor` (common): a factor on the gross premium in BU, on the mortality rate in RLV; named under the columns with two meanings.
+
+*The sample per product* (rows held against the source; rows whose reason, conditions or `meaning` were rewritten, sharpening included; of these wrong before):
+
+| Product | Rows of the class held | Rewritten | Wrong before |
+|---|---|---|---|
+| KLV | 4, and 18 common rows of its catalogue | 7 common rows | none |
+| Basis | 16 | 10 | none |
+| Riester | 24 | 11 | `beitragssumme` |
+| RV | 9, and its 14 carried common rows | 4 | `alpha_amort_pp_init`, `av_spread_diff_pp_init` |
+| FRV | 12 | 7 | `kapitalwahl`, `fund_switches_used_init`, `subsidy_pp_ann` |
+| Index | 20 | 10 | `elect_step`, `index_month`, `av_min_pp_init` |
+| Sofort | 7, and 6 common rows of its catalogue | 6 | `no_realisation`, `commute_guar_share` |
+| RLV | 20 | 10 | none |
+| BU | 34, and its 10 carried common rows | 13 | `beitragsverrechnung`, `care_benefit_scale_id` |
+| Pflege | 29 | 14 | `death_benefit_pct`, `annuity_locked_init`, `dementia_rider_annuity`, `res_death_pp_init`, `death_topup_pp_init` |
+
+Fifteen common rows were rewritten in all, the seven of KLV's catalogue among them. Where the first rows of a product showed an error, every row of its class was held; in the end that was every product.
+
+*Findings on bounds, lists and neutral values* (nothing was changed; the commit that first computes the column has to decide):
+
+- `index_month` (Index): the catalogue gives the neutral value 1 as "the policy year". As a calendar month, 1 says that only for a contract issued in January; the row now reads 1 as "the index year runs with the policy year". Whether 2 to 12 count calendar months or months of the policy year the catalogue does not say.
+- `death_benefit_pct` (Pflege): the neutral value is 0, and the model refunds the premiums in full where `beitragsrueckgewaehr` is `True`. So 0 has to mean "not used: the switch decides", not a refund of nothing.
+- `beitragsverrechnung` (BU): a number from 0 without an upper bound; by its meaning it is at most 1.
+- `teilkapital_share` (Riester) and `buz_prem_share` (Basis): numbers 0 to 1; the statute caps the first at 0.30, the rule for the rider keeps the second below 0.50.
+- `benefit_pct_pg1` to `benefit_pct_pg5` (Pflege): the catalogue wants them not falling with the grade; the conditions say so, the check does not.
+- `successor_switch_m` (Riester): the catalogue gives "from 2027 on"; a policy month has no such bound.
+- `fund_switches_used_init` (FRV): a count within a year, where the other `…_init` counts run to date.
+- `guarantee_form` and the other lists of a class's own columns: as the catalogues give them.
+
+*Still open after the review:*
+
+- `surplus_payout` (BU) and the rule of `transition_annuity_m` (RV), of `care_uplift_pct` (Sofort) and of `successor_switch_m` (Riester): the catalogue names them and no more.
+- Whether `av_pp_init` holds `av_prem_ytd_pp_init` (Index); which opening value `manual_adj_pp_init` corrects; whether `prem_employer_share` also splits the running premium.
+- The common columns no product reads and whose row names no catalogue entry: their reasons and conditions are still the build's reading.
+- The docstrings of the zero cells of `subsidy_withheld`, `av_guard`, `claims_advance` and the other result columns set right here keep the older wording.
 
 **The check**
 
@@ -1091,7 +1194,7 @@ The rule "no remark on results in any file" was applied as follows. What tells t
 1. **Do the remarks on results that stand as a record stay?** The list above says what stands where. The alternative is to strike the telling of results from `docs/core.md`, `docs/roadmap.md`, `docs/performance.md` and the product documents as well.
 2. **`ret_age` and `deferment_period_m` in RV and Sofort.** Both stand in the tables and state one fact; the model reads the period. Which of the two leads, and does the other stay? The name `deferment_period_m` and its group are settings of the principal and await the owner's word.
 3. **The open decisions of the schema** stand as the schema left them: whether the columns of the index participation become common (they are of the class in Index and FRV); whether the annuity phase is computed in every annuity class; `layer` in place of a flag of direct insurance; when the existing columns that double a common one are replaced, product by product; one list of generations for all classes; whether existing result columns take the common names.
-4. **The meanings and conditions the build read off names** (lists above): who confirms them, and against which source?
+4. **The meanings and conditions the build read off names** (lists above): who confirms them, and against which source? *Answered (owner, 2026-11-25): researched against the catalogues of the classes; the outcome stands in "The review against the catalogues".*
 5. **Balances and counts in `result_cf()`**, and the sign and timing of the new result columns.
 6. **A column and a cell of one name** (`annuity_guar_pp`, `birth_year`, `prem_gross_level_pp`, `cover_end_age`): rename the cell, or read the column in it?
 7. **Riester's `pup_m` and Basis' `zuzahlung_end_m`:** keep the rules to convert back as the schema states them, or take the variants named above?

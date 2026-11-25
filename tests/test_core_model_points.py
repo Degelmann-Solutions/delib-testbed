@@ -1,0 +1,209 @@
+"""The schema of the model points and the check of every row against it (``docs/core.md``,
+"The schema of the model points").
+
+- Every shipped model point table carries every column of the schema, and the schema
+  refuses none of its points.
+- ``schema_accepts`` judges the text of a field against the column's type, bounds and list;
+  ``schema_allowed`` gives the range in words.
+- A refused point raises in ``model_point()`` with a message that names the point, the
+  column, the value and the allowed range; a field without a value is refused; the other
+  points read the values of the shipped table, with their types.
+- A table that lacks a column of the schema, carries a column twice or a ``point_id`` twice
+  raises for every point.
+- A schema file with an unknown type, a list that does not exist or another header raises
+  naming the file.
+- The runner prints a refused point as a failure of that point; the other points give the
+  results of the shipped table.
+
+The tests change scratch copies only and project shipped points only.
+"""
+from __future__ import annotations
+
+import subprocess
+import sys
+
+import modelx as mx
+import pandas as pd
+import pytest
+
+from helpers import (MODELS, ROOT, RUNNER, edit_point, parse_output, product_copy,
+                     raised_value_error)
+
+RLV = "risikolebensversicherung"
+
+
+def schema_file(folder, product: str, name: str):
+    """A schema file of the core in a scratch copy, which holds the core's files itself."""
+    return folder / MODELS[product] / "CoreData" / name
+
+
+def read_copy(folder, product: str, name: str):
+    return mx.read_model(folder / MODELS[product], name=name)
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_every_shipped_table_carries_the_schema_and_no_point_is_refused(product, product_models):
+    data = product_models(product).Data
+    schema = data.schema_columns()
+    assert schema
+    assert set(schema) <= set(data.model_point_table().reset_index().columns)
+    assert data.model_point_refused() == {}
+    assert data.model_point_table_dict() == data.model_point_table().to_dict("index")
+
+
+@pytest.mark.parametrize("column, text, accepted", [
+    ("point_id", "7", True), ("point_id", "+7", True), ("point_id", "7.0", False),
+    ("point_id", "seven", False), ("point_id", "", False),
+    ("issue_age", "35", True), ("issue_age", "0", True), ("issue_age", "-1", False),
+    ("issue_age", "35.0", False), ("issue_age", " 35", False), ("issue_age", "3_5", False),
+    ("sex", "M", True), ("sex", "F", True), ("sex", "m", False), ("sex", "-", False),
+    ("pols_if_init", "1.0", True), ("pols_if_init", "1e-3", True), ("pols_if_init", "2", True),
+    ("pols_if_init", "0", False), ("pols_if_init", "-0.5", False), ("pols_if_init", "nan", False),
+    ("pols_if_init", "inf", False), ("pols_if_init", "1_0", False), ("pols_if_init", "one", False),
+    ("duration_m_init", "185", True), ("duration_m_init", "-12", False),
+])
+def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, product_models):
+    data = product_models(RLV).Data
+    assert data.schema_accepts(column, text) is accepted
+
+
+def test_schema_allowed_gives_the_range_in_words(product_models):
+    data = product_models(RLV).Data
+    assert data.schema_allowed("point_id") == "a whole number"
+    assert data.schema_allowed("issue_age") == "a whole number >= 0"
+    assert data.schema_allowed("pols_if_init") == "a finite number > 0.0"
+    assert data.schema_allowed("sex") == "one of M, F"
+
+
+def test_a_refused_point_raises_and_the_others_read_the_shipped_values(tmp_path, product_models):
+    shipped = product_models(RLV).Data.model_point_table_dict()
+    folder = product_copy(tmp_path, RLV)
+    edit_point(folder, 2, issue_age="abc")
+    edit_point(folder, 5, pols_if_init="0.0", sex="X")
+    copy = read_copy(folder, RLV, "RefusedProbe")
+    try:
+        refused = copy.Data.model_point_refused()
+        assert sorted(refused) == [2, 5]
+        assert refused[2]["line"] == 2 and refused[5]["line"] == 5
+        message = ("model point 2 is refused: column 'issue_age' has the value 'abc',"
+                   " allowed is a whole number >= 0")
+        with pytest.raises(Exception) as raised:
+            copy.Projection[2].model_point()
+        assert raised_value_error(raised, message) and message in str(raised.value)
+        with pytest.raises(Exception) as raised:
+            copy.Projection[5].result_cf()
+        assert ("model point 5 is refused: column 'sex' has the value 'X', allowed is one of"
+                " M, F; column 'pols_if_init' has the value '0.0', allowed is a finite number"
+                " > 0.0") in str(raised.value)
+        assert sorted(copy.Data.model_point_table().index) == sorted(shipped)
+        rows = copy.Data.model_point_table_dict()
+        assert sorted(rows) == sorted(set(shipped) - {2, 5})
+        for point_id, row in rows.items():
+            assert dict(copy.Projection[point_id].model_point()) == row == shipped[point_id]
+            assert [type(v) for v in row.values()] == [type(v) for v in shipped[point_id].values()]
+    finally:
+        copy.close()
+
+
+@pytest.mark.parametrize("text", ["", "NA", "null"])
+def test_a_field_without_a_value_is_refused(tmp_path, text):
+    folder = product_copy(tmp_path, RLV)
+    edit_point(folder, 3, sex=text)
+    copy = read_copy(folder, RLV, "NoValueProbe")
+    try:
+        with pytest.raises(Exception) as raised:
+            copy.Projection[3].model_point()
+        assert ("model point 3 is refused: column 'sex' has no value, allowed is one of M, F"
+                in str(raised.value))
+        assert 3 not in copy.Data.model_point_table_dict()
+    finally:
+        copy.close()
+
+
+def rewrite(folder, change) -> None:
+    """Rewrite a scratch model point table through ``change``, a function of its text frame."""
+    path = folder / "model_point_table.csv"
+    table = pd.read_csv(path, dtype=str, keep_default_na=False)
+    change(table).to_csv(path, index=False)
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda table: table.drop(columns=["sex"]), "lacks the columns ['sex'] of the schema"),
+    (lambda table: table.assign(point_id=["1"] + list(table["point_id"][1:-1]) + ["1"]),
+     "has a point_id that is no whole number or stands twice: '1'"),
+])
+def test_a_fault_of_the_table_raises_for_every_point(tmp_path, change, message):
+    folder = product_copy(tmp_path, RLV)
+    rewrite(folder, change)
+    copy = read_copy(folder, RLV, "TableFaultProbe")
+    try:
+        for point_id in (1, 2):
+            with pytest.raises(Exception) as raised:
+                copy.Projection[point_id].model_point()
+            assert message in str(raised.value)
+            assert "model point table" in str(raised.value)
+    finally:
+        copy.close()
+
+
+def test_a_column_standing_twice_raises_for_every_point(tmp_path):
+    folder = product_copy(tmp_path, RLV)
+    path = folder / "model_point_table.csv"
+    lines = path.read_text(encoding="ascii").split("\n")
+    path.write_text("\n".join(line + "," + line.split(",")[2] if line else line
+                              for line in lines), encoding="ascii")
+    assert lines[0].split(",")[2] == "issue_age"
+    copy = read_copy(folder, RLV, "TwiceProbe")
+    try:
+        with pytest.raises(Exception, match=r"the columns \['issue_age'\] stand twice"):
+            copy.Projection[1].model_point()
+    finally:
+        copy.close()
+
+
+@pytest.mark.parametrize("name, old, new, message", [
+    ("schema_columns.csv", ",int,0,", ",integer,0,", "has the unknown type 'integer'"),
+    ("schema_columns.csv", ",list,,,,sex,", ",list,,,,gender,",
+     "names the value list 'gender', which no value-list file holds"),
+    ("schema_columns.csv", "column,group,", "name,group,", "has the columns ['name', 'group',"),
+    ("schema_columns.csv", ",int,0,,,,0,", ",int,zero,,,,0,", "has the bound min = 'zero'"),
+    ("schema_values.csv", "sex,F,", "sex,M,", "value 'M' stands twice in the list 'sex'"),
+])
+def test_a_fault_of_a_schema_file_raises_naming_the_file(tmp_path, name, old, new, message):
+    folder = product_copy(tmp_path, RLV)
+    path = schema_file(folder, RLV, name)
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    copy = read_copy(folder, RLV, "SchemaFaultProbe")
+    try:
+        with pytest.raises(Exception) as raised:
+            copy.Projection[1].model_point()
+        assert message in str(raised.value) and name in str(raised.value)
+    finally:
+        copy.close()
+
+
+def test_the_runner_fails_a_refused_point_and_runs_the_others(tmp_path):
+    """The hash covers the points that ran: with point 2 refused it is the hash of the table
+    without the line of point 2."""
+    refused = product_copy(tmp_path, RLV, "refused")
+    edit_point(refused, 2, issue_age="abc")
+    without = product_copy(tmp_path, RLV, "without")
+    path = without / "model_point_table.csv"
+    lines = path.read_text(encoding="ascii").split("\n")
+    assert lines[2].startswith("2,")
+    path.write_text("\n".join(lines[:2] + lines[3:]), encoding="ascii")
+    runs = {name: subprocess.Popen([sys.executable, str(RUNNER), str(folder)], cwd=ROOT,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            for name, folder in (("refused", refused), ("without", without))}
+    results = {name: (run.communicate(timeout=600), run.returncode) for name, run in runs.items()}
+    (stdout, stderr), code = results["refused"]
+    assert code == 1
+    assert [line for line in stderr.splitlines() if line.startswith("FAILED ")] == [
+        "FAILED point 2: result_cf raised ValueError: model point 2 is refused: column"
+        " 'issue_age' has the value 'abc', allowed is a whole number >= 0"]
+    (stdout_without, stderr_without), code = results["without"]
+    assert code == 0, stderr_without
+    assert int(parse_output(stdout)["model points"]) == len(lines) - 2
+    assert parse_output(stdout)["sha256"] == parse_output(stdout_without)["sha256"]

@@ -38,6 +38,242 @@ def model_point_table():
         input_dir() / model_point_file, index_col="point_id")        # noqa: F821
 
 
+def schema_paths():
+    """The files of the schema of the model points: ``{role: path}``.
+
+    ``"columns"`` is the description of the common columns, ``schema_columns.csv`` beside
+    the core's loaders, and ``"values"`` the value lists every class shares,
+    ``schema_values.csv`` there; both are found as the core parameter file is, through the
+    product's ``CoreData`` space folder.  The files are read by these fixed names, without a
+    filename Reference.
+    """
+    return {"columns": _model.path / "CoreData" / "schema_columns.csv",   # noqa: F821
+            "values": _model.path / "CoreData" / "schema_values.csv"}     # noqa: F821
+
+
+def schema_rows():
+    """The data rows of each schema file as text: ``{role: [{header: field}, ...]}``.
+
+    Each file of ``schema_paths()`` read once per model as text (``dtype=str``,
+    ``keep_default_na=False``) and without a header, as the parameter files are.  Raises
+    ``ValueError`` naming the file for one that is missing or cannot be parsed, for a header
+    other than the role's columns and for a row with fewer fields than the header.
+    """
+    headers = {
+        "columns": ["column", "group", "kind", "type", "min", "above", "max", "values",
+                    "empty", "neutral", "meaning", "provenance"],
+        "values": ["list", "value", "provenance"]}
+    rows = {}
+    for role, path in schema_paths().items():
+        try:
+            table = pd.read_csv(path, header=None, dtype=str,         # noqa: F821
+                                keep_default_na=False).values.tolist()
+        except (OSError, ValueError) as error:
+            raise ValueError(f"schema file {path} cannot be read: {error}") from None
+        if table[0] != headers[role]:
+            raise ValueError(
+                f"schema file {path} has the columns {table[0]}, not {headers[role]}")
+        for fields in table[1:]:
+            if not all(isinstance(field, str) for field in fields):
+                raise ValueError(f"schema file {path} has a row with too few fields: {fields}")
+        rows[role] = [dict(zip(table[0], fields)) for fields in table[1:]]
+    return rows
+
+
+def schema_values():
+    """The value lists of the schema: ``{role: {list: (value, ...)}}``, in the files' order.
+
+    One entry per value-list file of ``schema_rows()``; a list is the rows of one name, and
+    a column of ``schema_columns()`` names the list it is checked against.  The keys of a
+    key column are a list like any other.  Raises ``ValueError`` naming the file for a row
+    without a list name or a value, for a value padded with whitespace and for a value
+    standing twice in a list.
+    """
+    paths = schema_paths()
+    lists = {}
+    for role, rows in schema_rows().items():
+        if role == "columns":
+            continue
+        found = {}
+        for row in rows:
+            name, value = row["list"], row["value"]
+            if not name or not value or value != value.strip():
+                raise ValueError(
+                    f"value list {name!r} in {paths[role]} has the value {value!r}: a list"
+                    f" name or a value is empty or padded with whitespace")
+            if value in found.setdefault(name, []):
+                raise ValueError(
+                    f"value {value!r} stands twice in the list {name!r} in {paths[role]}")
+            found[name].append(value)
+        lists[role] = {name: tuple(values) for name, values in found.items()}
+    return lists
+
+
+def schema_columns():
+    """The columns of the schema: ``{column: {...}}``, in the order of the file.
+
+    A column's entry holds its ``"type"``, the bounds the file gives among ``"min"``
+    (lowest value), ``"above"`` (a bound the value must exceed) and ``"max"`` (highest
+    value), ``"allowed"``, the values of its list or ``None``, and ``"empty"``, whether the
+    column may be empty (``schema_accepts``).  The types: ``int`` a whole number, ``number``
+    a finite number, ``text`` any text, ``list`` a value of the list the file's column
+    ``values`` names among the shared lists.  The file's ``group``, ``kind``, ``neutral``
+    and ``meaning`` describe the column and are checked by nothing.
+
+    Raises ``ValueError`` naming the file and the column for a column standing twice, an
+    unknown type, a bound that is no number of the column's type or stands on a column that
+    is no number, a list that does not exist, a list named on a column that is no list and an
+    ``empty`` other than 0 or 1.
+    """
+    path = schema_paths()["columns"]
+    lists = schema_values()
+    columns = {}
+    for row in schema_rows()["columns"]:
+        name, kind = row["column"], row["type"]
+        if not name or name in columns:
+            raise ValueError(f"column {name!r} is empty or stands twice in {path}")
+        if kind not in ("int", "number", "text", "list"):
+            raise ValueError(f"column {name!r} in {path} has the unknown type {kind!r}")
+        entry = {"type": kind, "allowed": None, "empty": row["empty"] == "1"}
+        if row["empty"] not in ("0", "1"):
+            raise ValueError(f"column {name!r} in {path} has empty = {row['empty']!r}, not 0 or 1")
+        for bound in ("min", "above", "max"):
+            if not row[bound]:
+                continue
+            try:
+                if kind not in ("int", "number"):
+                    raise ValueError(kind)
+                entry[bound] = int(row[bound]) if kind == "int" else float(row[bound])
+            except ValueError:
+                raise ValueError(
+                    f"column {name!r} in {path} has the bound {bound} = {row[bound]!r}, no"
+                    f" number of the type {kind}") from None
+        if kind == "list":
+            if row["values"] not in lists["values"]:
+                raise ValueError(
+                    f"column {name!r} in {path} names the value list {row['values']!r},"
+                    f" which no value-list file holds")
+            entry["allowed"] = lists["values"][row["values"]]
+        elif row["values"]:
+            raise ValueError(
+                f"column {name!r} in {path} is no list and names the value list"
+                f" {row['values']!r}")
+        columns[name] = entry
+    return columns
+
+
+def schema_allowed(column):
+    """The allowed range of a schema column in words, for the message of a refusal."""
+    entry = schema_columns()[column]
+    if entry["allowed"] is not None:
+        words = "one of " + ", ".join(entry["allowed"])
+    elif entry["type"] == "text":
+        words = "a text"
+    else:
+        words = "a whole number" if entry["type"] == "int" else "a finite number"
+        if "min" in entry:
+            words += f" >= {entry['min']}"
+        if "above" in entry:
+            words += f" > {entry['above']}"
+        if "max" in entry:
+            words += f" <= {entry['max']}"
+    if entry["empty"]:
+        words += ", or - for empty"
+    return words
+
+
+def schema_accepts(column, text):
+    """Whether the schema column ``column`` accepts ``text``, the text of a field.
+
+    Each column is checked for itself, against its type, its bounds and its list; nothing
+    is checked between columns.  ``-`` is the empty value of a column that may be empty and
+    is accepted there before anything else.  A field without text or padded with whitespace
+    is refused.  A whole number is ASCII digits after an optional sign; a number is what
+    ``float`` reads from ASCII text without an underscore, and finite, so ``nan`` and
+    ``inf`` are refused.
+    """
+    entry = schema_columns()[column]
+    if entry["empty"] and text == "-":
+        return True
+    if not text or text != text.strip() or not text.isascii():
+        return False
+    if entry["type"] == "text":
+        return True
+    if entry["allowed"] is not None:
+        return text in entry["allowed"]
+    if entry["type"] == "int":
+        if not (text[1:] if text[0] in "+-" else text).isdigit():
+            return False
+        number = int(text)
+    else:
+        try:
+            number = float(text)
+        except ValueError:
+            return False
+        if "_" in text or not abs(number) < float("inf"):
+            return False
+    if "min" in entry and number < entry["min"]:
+        return False
+    if "above" in entry and not number > entry["above"]:
+        return False
+    if "max" in entry and number > entry["max"]:
+        return False
+    return True
+
+
+def model_point_refused():
+    """The model points the schema refuses: ``{point_id: {"line": ..., "message": ...}}``.
+
+    The model point table read once more, as text, and held against ``schema_columns()``
+    field by field, so that a value is judged as it is written and not as the typed read
+    of the whole column turned it.  ``"line"`` is the 0-based line of the point in the
+    file, the header being line 0, and ``"message"`` names the point and, for every refused
+    field, the column, the value and the allowed range.  A field pandas reads as missing,
+    an empty one or one of its markers such as ``NA``, ``null`` and ``None``, has no value
+    and is refused; the empty value of a column that may be empty is ``-``.
+    ``Projection.model_point`` raises the message for a refused point, and the other points
+    run on ``model_point_table_dict()``, which leaves the refused lines out.
+
+    What concerns the table and no single point raises ``ValueError`` here, and so for every
+    point: a column of the schema the table lacks, a column standing twice, an empty line,
+    a ``point_id`` that is no whole number or stands twice.
+    """
+    path = input_dir() / model_point_file                            # noqa: F821
+    table = pd.read_csv(path, header=None, dtype=str,                # noqa: F821
+                        skip_blank_lines=False).values.tolist()
+    names = table[0]
+    schema = schema_columns()
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:
+        raise ValueError(f"model point table {path}: the columns {twice} stand twice")
+    missing = [name for name in schema if name not in names]
+    if missing:
+        raise ValueError(f"model point table {path} lacks the columns {missing} of the schema")
+    at = names.index("point_id")
+    keys = [fields[at] for fields in table[1:]]
+    refused = {}
+    for line, fields in enumerate(table[1:], start=1):
+        key = fields[at]
+        if not isinstance(key, str) or not schema_accepts("point_id", key) \
+                or keys.count(key) > 1:
+            raise ValueError(
+                f"model point table {path}: line {line + 1} is empty or has a point_id"
+                f" that is no whole number or stands twice: {key!r}")
+        faults = []
+        for name, text in zip(names, fields):
+            if name not in schema:
+                continue
+            if not isinstance(text, str):
+                faults.append(f"column {name!r} has no value, allowed is {schema_allowed(name)}")
+            elif not schema_accepts(name, text):
+                faults.append(
+                    f"column {name!r} has the value {text!r}, allowed is {schema_allowed(name)}")
+        if faults:
+            refused[int(key)] = {"line": line,
+                                 "message": f"model point {key} is refused: " + "; ".join(faults)}
+    return refused
+
+
 def param_core_path():
     """The core parameter file, ``param_core.csv`` beside the core's loaders.
 
@@ -331,8 +567,16 @@ def model_point_table_dict():
     Built once per model from ``model_point_table()``; ``Projection.model_point`` returns
     the selected point's row from it.  The values are the table's own, boxed as Python
     ``int``, ``float``, ``bool`` and ``str`` with the same bits.
+
+    Where the schema refuses points (``model_point_refused()``), the table is read once more
+    without their lines, the same typed read otherwise: a value that is no number in a
+    refused line then does not turn its whole column into text for the points that run.
     """
-    return model_point_table().to_dict("index")
+    lines = [fault["line"] for fault in model_point_refused().values()]
+    if not lines:
+        return model_point_table().to_dict("index")
+    return pd.read_csv(input_dir() / model_point_file,               # noqa: F821
+                       index_col="point_id", skiprows=lines).to_dict("index")
 
 
 def lapse_table_dict():

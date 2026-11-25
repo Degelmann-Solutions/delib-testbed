@@ -132,6 +132,13 @@ CORE_CELLS = {
     "Data": {
         "input_dir": dict.fromkeys(MODELS, "derived"),
         "model_point_table": dict.fromkeys(MODELS, "derived"),
+        "schema_paths": dict.fromkeys(MODELS, "derived"),
+        "schema_rows": dict.fromkeys(MODELS, "derived"),
+        "schema_values": dict.fromkeys(MODELS, "derived"),
+        "schema_columns": dict.fromkeys(MODELS, "derived"),
+        "schema_allowed": dict.fromkeys(MODELS, "derived"),
+        "schema_accepts": dict.fromkeys(MODELS, "derived"),
+        "model_point_refused": dict.fromkeys(MODELS, "derived"),
         "lapse_table_index": {"berufsunfaehigkeit": "derived",
                               "fondsgebundene_rentenversicherung": "derived",
                               "indexpolice": "override",

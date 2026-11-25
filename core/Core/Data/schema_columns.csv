@@ -1,0 +1,6 @@
+column,group,kind,type,min,above,max,values,empty,neutral,meaning,provenance
+point_id,keys,key,int,,,,,0,,"Key of the row in the model point table, unique in the table","the schema of the model points, group 1.1, keys"
+sex,persons,contract,list,,,,sex,0,,Sex of the insured life,"the schema of the model points, group 1.3, persons, ages and dates"
+issue_age,persons,contract,int,0,,,,0,,"Age of the insured life at issue, in years","the schema of the model points, group 1.3, persons, ages and dates"
+duration_m_init,persons,state,int,0,,,,0,,Completed policy months at the valuation date; 0 for new business,"the schema of the model points, group 1.3, persons, ages and dates"
+pols_if_init,status_state,state,number,,0,,,0,,The policy count the model point stands for at the valuation date,"the schema of the model points, group 1.6, status and in-force values"

@@ -30,7 +30,15 @@ def model_point():
     The row is shared with ``data.model_point_table_dict()``, so it is returned read-only, as
     a ``types.MappingProxyType``: a cell that assigned into it would change the point for
     every later read, and raises ``TypeError`` instead.
+
+    A point the schema of the model points refuses (``data.model_point_refused()``) raises
+    ``ValueError`` with the message of the refusal, which names the column, the value and
+    the allowed range; every cell of the point reads its columns here, so the point ends
+    there and the other points run.
     """
+    refused = data.model_point_refused()                             # noqa: F821
+    if point_id in refused:                                          # noqa: F821
+        raise ValueError(refused[point_id]["message"])               # noqa: F821
     return types.MappingProxyType(                                   # noqa: F821
         data.model_point_table_dict()[point_id])                     # noqa: F821
 

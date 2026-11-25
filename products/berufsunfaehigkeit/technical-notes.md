@@ -335,13 +335,13 @@ German ones, and each now carries a document that was read.
 | `assist_paid_pp_init` | number ≥ 0 | The amount of assistance benefits paid up to the valuation date, per policy. Neutral value `0.0` on every point | none |
 | `claim_cause` | enum {unknown, psyche, bewegungsapparat, krebs, herz_kreislauf, unfall, sonstige} | The cause of the claim; unknown where it is not recorded. Neutral value `unknown` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last twenty-seven rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last twenty-seven rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `beitragsdyn_rate`, where these notes name it, is no column: it is the cell that gives the column `dyn_rate` as the effective rate, 0 on the `level` form (its row above).
 
 `pols_if_init` is the model-point column read by `pols_if_init()`, **1.0 on every model point**: the
 model is a per-policy probability projection, one model point at a time, so `pols_if(0) == 1.0` exactly
 and `result_cf()`'s first `pols_if` value is that. A column since phase 3, where it was the literal 1.0.
 
-**The shipped model point table.** Thirteen points, `bu_rente_mth` in EUR per month, `LD` the
+**The shipped model point table.** Thirteen points of the tariff and the ten schema points behind them, `bu_rente_mth` in EUR per month, `LD` the
 *Leistungsdynamik* and `WE` the *Wiedereingliederungshilfe* in monthly *Renten*. Every column not
 shown takes its base value (`annuity_esc_rate` 0,02, `premium_form` `level`, `dyn_rate`
 0,00, `prem_current_pp` 0, `beitragsverrechnung` 0,70, `rating_factor` 1,00, `au_klausel` false,
@@ -587,13 +587,13 @@ source supplies.
 | Commission | Not a separate line — it sits inside `load_acq_bsum_once`, which is the German taxonomy | **[std]** |
 | `prem_freq_load` — *Ratenzahlungszuschlag* | annual **1,00**; half-yearly **1,02**; quarterly **1,03**; monthly **1,05** | German market convention `[unverified]`; **[std]** |
 
-**Input files.** Seven CSVs, `param_tariff_type.csv` with `accept_factor`, the first-order loads and the charges among them, sit beside `run.py`, read once per model by the unparameterized `Data`
+**Input files.** Seven CSVs (the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, lie beside them and are read by the core), `param_tariff_type.csv` with `accept_factor`, the first-order loads and the charges among them, sit beside `run.py`, read once per model by the unparameterized `Data`
 Space (the `annuallife/TradLife_A` layout). Every one but `model_point_table.csv` carries a
 **`provenance` column**, one tag per row, as delib's second ruling requires.
 
 | File | Index | Value columns |
 |---|---|---|
-| `model_point_table.csv` | `point_id` | the 22 model-point attributes above (no `provenance` — a model point is a configuration, not an assumption) |
+| `model_point_table.csv` | `point_id` | the 234 further columns of the table above: the tariff's 22 model-point attributes, the common columns of the schema and the 27 columns of the class the schema build added (no `provenance` — a model point is a configuration, not an assumption) |
 | `inception_table.csv` | `age` (18 – 66) | `inc_rate`, `provenance` |
 | `claim_duration_table.csv` | `dur_year` (1 – 11, the last being ultimate) | `recov_rate`, `provenance` |
 | `occupation_table.csv` | `occupation_class` (BG1 – BG5) | `occ_factor`, `label`, `provenance` |
@@ -758,7 +758,7 @@ identity — putting them there is how a multi-state model silently loses mass.
 keep rolling, so `check_states` and `check_pols_roll_fwd` still close. Those lives do **not** resume
 paying premium **[std]** — they are still *berufsunfähig*, and the *Beitragsbefreiung* clause is
 read here as keyed to the state rather than to the payment. The alternative reading is defensible;
-it is named so that a user who takes it knows what to change. On eleven of the thirteen model points
+it is named so that a user who takes it knows what to change. On eleven of the thirteen model points of the tariff
 `benefit_end_age = cover_end_age` and the question does not arise.
 
 ### Cash flows and net_cf

@@ -26,7 +26,7 @@ print("model point {}: {} - {}{} {}{} - Versicherungssumme {:,.0f} EUR {}, "
           "" if proj.lives() == 1 else " + {}{} (verbundene Leben)".format(
               proj.issue_age2(), proj.smoker2()),
           proj.sum_assured(), proj.benefit_schedule_id(),
-          proj.policy_term(), proj.cover_end_age(), proj.prem_term()))
+          proj.policy_term(), proj.term_end_age(), proj.prem_term()))
 print("premium form = {}   Zahlweise = {} ({} instalments, load {:.3f})   "
       "surplus = {}".format(
           proj.prem_form(), proj.prem_freq(), proj.instalments(),

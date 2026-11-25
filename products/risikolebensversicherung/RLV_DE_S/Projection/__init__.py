@@ -34,8 +34,8 @@ throughout: ``duration_mth(t) = t`` is the completed policy months at the start 
 are keyed on, and the attained age is ``age(t) = issue_age + duration(t)``, stepping on
 the anniversary and not monthly. The frame is indexed by ``t``; the policy year is derived
 and never indexed by. Cover ends at attained age ``issue_age + policy_term``;
-``cover_end_age()`` is derived from the term rather than carried beside it, so the two
-cannot disagree.
+``term_end_age()`` is derived from the term, so the two cannot disagree, and the model
+point's ``cover_end_age``, the end age a point may state, is read by no formula.
 
 The two-speed structure that follows is the library's convention: :func:`mort_rate` and
 :func:`lapse_rate` are the **annual** rates of the policy year containing month ``t`` —
@@ -501,11 +501,13 @@ def issue_date():
     return model_point()["issue_date"]
 
 
-def cover_end_age():
+def term_end_age():
     """The attained age at which cover ends, ``issue_age + policy_term``.
 
-    **Derived, never carried**, so the term and the end age cannot disagree.  The last
-    covered policy year is the one at attained age ``cover_end_age() - 1``.
+    **Derived from the term**, so the term and the end age cannot disagree.  The last
+    covered policy year is the one at attained age ``term_end_age() - 1``.  The cell does not
+    carry the name of the model point's column ``cover_end_age``, which no formula reads:
+    the frame, the premium and the benefits all run on the term.
     """
     return issue_age() + policy_term()
 

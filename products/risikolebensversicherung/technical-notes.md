@@ -83,8 +83,8 @@ the library's retired-names register.
   unchanged by the conversion.
 - **Cover ends at attained age `issue_age + policy_term`**, and the last covered month is
   `t = proj_len() − 1`, the twelfth month of the policy year at attained age
-  `issue_age + policy_term − 1`. `cover_end_age` is **derived**, not carried, so the two cannot
-  disagree.
+  `issue_age + policy_term − 1`. The end age `term_end_age()` is **derived** from the term, so the
+  two cannot disagree; the column `cover_end_age`, which a point may state, is read by no formula.
 - **Timing conventions [std].** A *Zahlbeitrag* **instalment** on the *Zahlweise*'s own cycle at the
   **beginning** of month `t` — one month in twelve for an `annual` payer, every month for a
   `monthly` one; acquisition cost and initial commission at issue, i.e. in month `t = 0` of a
@@ -335,7 +335,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `capital_conv_pp_init` | number ≥ 0 | The capital per policy at the start of the annuity. Neutral value `0.0` on every point | none |
 | `payout_arrears_pp_init` | number ≥ 0 | Annuity payments per policy that are owed and not yet paid. Neutral value `0.0` on every point | none |
 | `overpaid_pp_init` | number ≥ 0 | Annuity payments per policy paid in excess and to be recovered. Neutral value `0.0` on every point | none |
-| `cover_end_age` | int ≥ 0 | The age at which the cover ends; 0 for lifelong or not used. Neutral value `0` on every point | none |
+| `cover_end_age` | int ≥ 0 | The age at which the cover ends; 0 for lifelong or not used. Neutral value `0` on every point; read by no formula, the cover ends with `policy_term_m`, and the cell of the derived end age is `term_end_age()` | none |
 | `prem_end_age` | int ≥ 0 | The age at which the premium payment ends; 0 where not used. Neutral value `0` on every point | none |
 | `karenz_m` | int ≥ 0 | The waiting time between the onset of a claim and the first payment, in months. Neutral value `0` on every point | none |
 | `karenz_m_left_init` | int ≥ 0 | Months of that waiting time still to run at the valuation date. Neutral value `0` on every point | none |

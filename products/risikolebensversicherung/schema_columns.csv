@@ -1,0 +1,3 @@
+column,group,kind,type,min,above,max,values,empty,neutral,meaning,provenance
+nvg_schedule_id,class,key,text,,,,,0,,Key of the schedule of guaranteed insurability increases,"a column of the product's own, carried before the schema build"
+issue_date,class,contract,text,,,,,0,,"The date of issue, for reporting","a column of the product's own, carried before the schema build"

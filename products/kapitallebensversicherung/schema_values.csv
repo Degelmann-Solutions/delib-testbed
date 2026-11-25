@@ -27,3 +27,5 @@ prem_status,arrears,"the schema of the model points, the values of the class"
 prem_status,waiver,"the schema of the model points, the values of the class"
 claim_status,none,"the schema of the model points, the values of the class"
 claim_status,call_phase,"the schema of the model points, the values of the class"
+unterjaehrig_form,unecht,the values the product's read cell accepts
+unterjaehrig_form,echt,the values the product's read cell accepts

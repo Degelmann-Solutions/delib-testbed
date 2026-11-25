@@ -159,3 +159,5 @@ lockin_rule,none,the schema of the model points
 lockin_rule,annual,the schema of the model points
 lockin_rule,monthly,the schema of the model points
 lockin_rule,plan,the schema of the model points
+truth,True,the truth values of the shipped model point tables
+truth,False,the truth values of the shipped model point tables

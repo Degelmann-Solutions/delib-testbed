@@ -1,0 +1,9 @@
+column,group,kind,type,min,above,max,values,empty,neutral,meaning,provenance
+zuzahlung_pp,class,contract,number,0,,,,0,,The top-up of a year per policy,"a column of the product's own, carried before the schema build"
+zuzahlung_end_m,class,event,int,0,,,,0,,Last policy month with a top-up; 0 for none,"a column of the product's own, carried before the schema build"
+paidup_at_init,class,state,int,0,,1,,0,,"1 where the contract is paid-up at the valuation date, 0 otherwise","a column of the product's own, carried before the schema build"
+buz_prem_share,class,contract,number,0,,1,,0,,The share of the premium that buys the disability rider,"a column of the product's own, carried before the schema build"
+cost_group,class,key,text,,,,,0,,Key of the cost group in the cost table,"a column of the product's own, carried before the schema build"
+beh_table_id,class,key,text,,,,,0,,Key of the behaviour table,"a column of the product's own, carried before the schema build"
+scenario_id,class,key,text,,,,,0,,Key of the surplus scenario,"a column of the product's own, carried before the schema build"
+rf_scenario_id,class,key,text,,,,,0,,Key of the scenario of the annuity factor,"a column of the product's own, carried before the schema build"

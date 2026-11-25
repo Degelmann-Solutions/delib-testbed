@@ -1,0 +1,7 @@
+column,group,kind,type,min,above,max,values,empty,neutral,meaning,provenance
+prem_charged_inst_level_pp,class,contract,number,0,,,,0,,The level premium of an instalment as charged,"a column of the product's own, carried before the schema build"
+db_pct,class,contract,number,0,,,,0,,The death benefit as a multiple of the fund balance,"a column of the product's own, carried before the schema build"
+cost_group,class,key,text,,,,,0,,Key of the cost group in the cost table,"a column of the product's own, carried before the schema build"
+scenario_id,class,key,text,,,,,0,,Key of the fund scenario,"a column of the product's own, carried before the schema build"
+rentenfaktor_id,class,key,text,,,,,0,,Key of the table of annuity factors,"a column of the product's own, carried before the schema build"
+kapitalwahl,class,contract,list,,,,truth,0,,Whether the capital option is shown,"a column of the product's own, carried before the schema build"

@@ -1,0 +1,6 @@
+column,group,kind,type,min,above,max,values,empty,neutral,meaning,provenance
+rente_mth,class,contract,number,0,,,,0,,The insured annuity of a month at the top grade,"a column of the product's own, carried before the schema build"
+premium_mth,class,contract,number,0,,,,0,,The stated premium of a month; 0 for the premium from the equivalence,"a column of the product's own, carried before the schema build"
+wartezeit_m,class,contract,int,0,,,,0,,The waiting period from inception in months,"a column of the product's own, carried before the schema build"
+beitragsrueckgewaehr,class,contract,list,,,,truth,0,,Whether a refund of premiums on death is insured,"a column of the product's own, carried before the schema build"
+stornoabzug_rate,class,contract,number,0,,,,0,,The rate of the surrender charge,"a column of the product's own, carried before the schema build"

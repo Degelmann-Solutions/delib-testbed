@@ -28,3 +28,5 @@ claim_status,none,"the schema of the model points, the values of the class"
 claim_status,call_phase,"the schema of the model points, the values of the class"
 claim_status,annuity,"the schema of the model points, the values of the class"
 claim_status,guarantee_runoff,"the schema of the model points, the values of the class"
+contrib_form,mindest,the values the product's read cell accepts
+contrib_form,fixed,the values the product's read cell accepts

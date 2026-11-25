@@ -23,3 +23,7 @@ prem_status,waiver,"the schema of the model points, the values of the class"
 claim_status,none,"the schema of the model points, the values of the class"
 claim_status,call_phase,"the schema of the model points, the values of the class"
 claim_status,annuity,"the schema of the model points, the values of the class"
+payoff_form,cap,the values the product's read cell accepts
+payoff_form,quote,the values the product's read cell accepts
+ann_option,annuity,the values the product's read cell accepts
+ann_option,cash,the values the product's read cell accepts

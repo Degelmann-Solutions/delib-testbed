@@ -1,0 +1,8 @@
+column,group,kind,type,min,above,max,values,empty,neutral,meaning,provenance
+bu_rente_mth,class,contract,number,0,,,,0,,The insured annuity of a month,"a column of the product's own, carried before the schema build"
+benefit_end_age,class,contract,int,0,,,,0,,The age at which the benefit ends,"a column of the product's own, carried before the schema build"
+premium_form,class,contract,class_list,,,,premium_form,0,,Whether the premium is level or indexed,"a column of the product's own, carried before the schema build"
+beitragsverrechnung,class,contract,number,0,,,,0,,The surplus share set against the premium,"a column of the product's own, carried before the schema build"
+au_klausel,class,contract,list,,,,truth,0,,Whether a benefit on incapacity for work is insured,"a column of the product's own, carried before the schema build"
+au_uplift,class,contract,number,0,,,,0,,The factor on the incidence for that benefit,"a column of the product's own, carried before the schema build"
+wiedereingliederung_m,class,contract,int,0,,,,0,,The number of monthly annuities paid as reintegration aid,"a column of the product's own, carried before the schema build"

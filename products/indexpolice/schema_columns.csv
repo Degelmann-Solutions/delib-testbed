@@ -1,0 +1,7 @@
+column,group,kind,type,min,above,max,values,empty,neutral,meaning,provenance
+payoff_form,class,contract,class_list,,,,payoff_form,0,,The form of the participation in the index,"a column of the product's own, carried before the schema build"
+index_id,class,key,text,,,,,0,,Key of the index,"a column of the product's own, carried before the schema build"
+elect_id,class,key,text,,,,,0,,Key of the path of the yearly elections,"a column of the product's own, carried before the schema build"
+death_min_rate,class,contract,number,0,,,,0,,The minimum death benefit as a share of the sum of premiums,"a column of the product's own, carried before the schema build"
+ann_option,class,contract,class_list,,,,ann_option,0,,Whether the benefit is taken as an annuity or in cash,"a column of the product's own, carried before the schema build"
+surr_charge_on,class,contract,int,0,,1,,0,,"1 where a surrender charge is taken, 0 otherwise","a column of the product's own, carried before the schema build"

@@ -9,8 +9,11 @@
 - A refused point raises in ``model_point()`` with a message that names the point, the
   column, the value and the allowed range; a field without a value is refused; the other
   points read the values of the shipped table, with their types.
-- A table that lacks a column of the schema, carries a column twice or a ``point_id`` twice
-  raises for every point.
+- A table carries exactly the columns of the schema, the common ones and the product's own:
+  one that lacks a column of the schema, carries a column the schema does not describe, a
+  column twice or a ``point_id`` twice raises for every point.
+- The columns of a product's own are described in its ``schema_columns.csv``; a column
+  described there and in the core's file raises.
 - A schema file with an unknown type, a list that does not exist or another header raises
   naming the file; so does a class whose value-list file lacks a list the schema names.
 - A class list is the list of the product's class: a key of one class is refused in another.
@@ -36,6 +39,13 @@ from helpers import (CORE_MODEL, MODELS, ROOT, RUNNER, edit_point, parse_output,
 RLV = "risikolebensversicherung"
 # The common columns of the schema: nine groups, 200 columns and ``deferment_period_m``.
 COMMON_COLUMNS = 201
+# The columns of a product's own, described in its ``schema_columns.csv``; stage A3 of the
+# schema build adds to them.
+OWN_COLUMNS = {
+    "basisrente": 8, "berufsunfaehigkeit": 7, "fondsgebundene_rentenversicherung": 6,
+    "indexpolice": 6, "kapitallebensversicherung": 4, "klassische_rentenversicherung": 6,
+    "pflegerentenversicherung": 5, "riester_rente": 13, "risikolebensversicherung": 2,
+    "sofortrente": 0}
 GROUPS = {"keys": 14, "contract": 6, "persons": 20, "benefit_premium": 27, "surplus": 12,
           "status_state": 37, "events": 31, "annuity_phase": 37, "fund_guarantee": 17}
 
@@ -53,8 +63,10 @@ def read_copy(folder, product: str, name: str):
 def test_every_shipped_table_carries_the_schema_and_no_point_is_refused(product, product_models):
     data = product_models(product).Data
     schema = data.schema_columns()
-    assert len(schema) == COMMON_COLUMNS
-    assert set(schema) <= {"point_id", *data.model_point_table().columns}
+    assert len(schema) == COMMON_COLUMNS + OWN_COLUMNS[product]
+    assert list(schema)[:COMMON_COLUMNS] == list(
+        pd.read_csv(data.schema_paths()["columns"], dtype=str, keep_default_na=False)["column"])
+    assert set(schema) == {"point_id", *data.model_point_table().columns}
     assert data.model_point_refused() == {}
     assert data.model_point_table_dict() == data.model_point_table().to_dict("index")
 
@@ -135,6 +147,15 @@ def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, produ
     (RLV, "glide_rule_id", "standard", True), (RLV, "glide_rule_id", "steil", False),
     (RLV, "guar_level", "0.9", True), (RLV, "guar_level", "1.1", False),
     (RLV, "lockin_rule", "plan", True),
+    (RLV, "nvg_schedule_id", "nosuch", True), (RLV, "issue_date", "2026-01-01", True),
+    ("kapitallebensversicherung", "unterjaehrig_form", "echt", True),
+    ("kapitallebensversicherung", "unterjaehrig_form", "halb", False),
+    ("kapitallebensversicherung", "zillmer_on", "1", True),
+    ("kapitallebensversicherung", "zillmer_on", "True", False),
+    ("berufsunfaehigkeit", "au_klausel", "True", True),
+    ("berufsunfaehigkeit", "au_klausel", "1", False),
+    ("riester_rente", "teilkapital_share", "0.30", True),
+    ("riester_rente", "teilkapital_share", "1.5", False),
 ])
 def test_a_class_list_is_the_list_of_the_products_class(product, column, text, accepted,
                                                         product_models):
@@ -222,6 +243,10 @@ def rewrite(folder, change) -> None:
 
 @pytest.mark.parametrize("change, message", [
     (lambda table: table.drop(columns=["sex"]), "lacks the columns ['sex'] of the schema"),
+    (lambda table: table.drop(columns=["nvg_schedule_id", "lockin_rule"]),
+     "lacks the columns ['lockin_rule', 'nvg_schedule_id'] of the schema"),
+    (lambda table: table.assign(extra="0", note="x"),
+     "carries the columns ['extra', 'note'], which the schema does not describe"),
     (lambda table: table.assign(point_id=["1"] + list(table["point_id"][1:-1]) + ["1"]),
      "has a point_id that is no whole number or stands twice: '1'"),
 ])
@@ -273,6 +298,21 @@ def test_a_fault_of_a_schema_file_raises_naming_the_file(tmp_path, name, old, ne
         with pytest.raises(Exception) as raised:
             copy.Projection[1].model_point()
         assert message in str(raised.value) and name in str(raised.value)
+    finally:
+        copy.close()
+
+
+def test_a_column_described_by_the_core_and_by_the_product_raises(tmp_path):
+    folder = product_copy(tmp_path, RLV)
+    path = folder / "schema_columns.csv"
+    text = path.read_text(encoding="utf-8")
+    assert text.count("\nissue_date,") == 1
+    path.write_text(text.replace("\nissue_date,", "\nissue_year,"), encoding="utf-8")
+    copy = read_copy(folder, RLV, "TwiceDescribedProbe")
+    try:
+        with pytest.raises(Exception) as raised:
+            copy.Projection[1].model_point()
+        assert f"column 'issue_year' is empty or stands twice in {path}" in str(raised.value)
     finally:
         copy.close()
 

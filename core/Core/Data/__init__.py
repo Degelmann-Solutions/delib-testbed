@@ -44,13 +44,16 @@ def schema_paths():
     ``"columns"`` is the description of the common columns, ``schema_columns.csv`` beside
     the core's loaders, and ``"values"`` the value lists every class shares,
     ``schema_values.csv`` there; both are found as the core parameter file is, through the
-    product's ``CoreData`` space folder.  ``"class_values"`` is the value lists of the
-    product's class, ``schema_values.csv`` in the product folder: a list whose values the
-    schema gives per class lies with the product, the core naming no product.  The files
-    are read by these fixed names, without a filename Reference.
+    product's ``CoreData`` space folder.  ``"class_columns"`` is the description of the
+    columns of the product's own, ``schema_columns.csv`` in the product folder, in the
+    columns of the core's file, and ``"class_values"`` the value lists of the product's
+    class, ``schema_values.csv`` there: a list whose values the schema gives per class, or
+    the list of a column of the product's own, lies with the product, the core naming no
+    product.  The files are read by these fixed names, without a filename Reference.
     """
     return {"columns": _model.path / "CoreData" / "schema_columns.csv",   # noqa: F821
             "values": _model.path / "CoreData" / "schema_values.csv",     # noqa: F821
+            "class_columns": input_dir() / "schema_columns.csv",
             "class_values": input_dir() / "schema_values.csv"}
 
 
@@ -67,6 +70,7 @@ def schema_rows():
                     "empty", "neutral", "meaning", "provenance"],
         "values": ["list", "value", "provenance"],
         "class_values": ["list", "value", "provenance"]}
+    headers["class_columns"] = headers["columns"]
     rows = {}
     for role, path in schema_paths().items():
         try:
@@ -96,7 +100,7 @@ def schema_values():
     paths = schema_paths()
     lists = {}
     for role, rows in schema_rows().items():
-        if role == "columns":
+        if role in ("columns", "class_columns"):
             continue
         found = {}
         for row in rows:
@@ -114,7 +118,8 @@ def schema_values():
 
 
 def schema_columns():
-    """The columns of the schema: ``{column: {...}}``, in the order of the file.
+    """The columns of the schema: ``{column: {...}}``, the common columns in the order of the
+    core's file, then the columns of the product's own in the order of the product's file.
 
     A column's entry holds its ``"type"``, the bounds the file gives among ``"min"``
     (lowest value), ``"above"`` (a bound the value must exceed) and ``"max"`` (highest
@@ -125,15 +130,16 @@ def schema_columns():
     name among the lists of the product's class.  The file's ``group``, ``kind``,
     ``neutral`` and ``meaning`` describe the column and are checked by nothing.
 
-    Raises ``ValueError`` naming the file and the column for a column standing twice, an
-    unknown type, a bound that is no number of the column's type or stands on a column that
+    Raises ``ValueError`` naming the file and the column for a column standing twice, in
+    one file or in both, an unknown type, a bound that is no number of the column's type or stands on a column that
     is no number, a list that does not exist, a list named on a column that is no list and an
     ``empty`` other than 0 or 1.
     """
-    path = schema_paths()["columns"]
     lists = schema_values()
     columns = {}
-    for row in schema_rows()["columns"]:
+    described = [(schema_paths()[role], row) for role in ("columns", "class_columns")
+                 for row in schema_rows()[role]]
+    for path, row in described:
         name, kind = row["column"], row["type"]
         if not name or name in columns:
             raise ValueError(f"column {name!r} is empty or stands twice in {path}")
@@ -241,8 +247,9 @@ def model_point_refused():
     run on ``model_point_table_dict()``, which leaves the refused lines out.
 
     What concerns the table and no single point raises ``ValueError`` here, and so for every
-    point: a column of the schema the table lacks, a column standing twice, an empty line,
-    a ``point_id`` that is no whole number or stands twice.
+    point: the table carries exactly the columns of the schema, so a column of the schema
+    the table lacks, a column the schema does not describe and a column standing twice raise,
+    and so do an empty line and a ``point_id`` that is no whole number or stands twice.
     """
     path = input_dir() / model_point_file                            # noqa: F821
     table = pd.read_csv(path, header=None, dtype=str,                # noqa: F821
@@ -255,6 +262,11 @@ def model_point_refused():
     missing = [name for name in schema if name not in names]
     if missing:
         raise ValueError(f"model point table {path} lacks the columns {missing} of the schema")
+    unknown = [name for name in names if name not in schema]
+    if unknown:
+        raise ValueError(
+            f"model point table {path} carries the columns {unknown}, which the schema does"
+            f" not describe")
     at = names.index("point_id")
     keys = [fields[at] for fields in table[1:]]
     refused = {}
@@ -267,8 +279,6 @@ def model_point_refused():
                 f" that is no whole number or stands twice: {key!r}")
         faults = []
         for name, text in zip(names, fields):
-            if name not in schema:
-                continue
             if not isinstance(text, str):
                 faults.append(f"column {name!r} has no value, allowed is {schema_allowed(name)}")
             elif not schema_accepts(name, text):

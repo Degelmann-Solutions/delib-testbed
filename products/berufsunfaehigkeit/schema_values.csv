@@ -36,3 +36,5 @@ claim_status,claim_pending,"the schema of the model points, the values of the cl
 claim_status,claim_limited,"the schema of the model points, the values of the class"
 claim_status,runoff,"the schema of the model points, the values of the class"
 claim_status,au_claim,"the schema of the model points, the values of the class"
+premium_form,level,the values the product's read cell accepts
+premium_form,dynamik,the values the product's read cell accepts

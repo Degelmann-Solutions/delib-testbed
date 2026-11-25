@@ -101,7 +101,7 @@ German terms of art keep their German form in prose.
 | `duration_m_init` | int | Complete months elapsed at the projection start; `0` for new business. The frame opens at this `t` | 11 (240), 12 (336) |
 | `claim_status` | enum {none, pg1…pg5} | State at the projection start: `none` an active life, `pg<g>` a life in claim at *Pflegegrad* g | 12 (`pg3`, in claim) |
 | `rente_mth` | float | The *vereinbarte Pflegerente* at *Pflegegrad* 5, EUR per month — the scaling constant of the whole benefit | 13 (1 500), 14 (500) |
-| `staffel_id` | str | Key into `benefit_scale_table.csv`: `delib_std` or `bahr` | 5 (`bahr`) |
+| `benefit_scale_id` | str | Key into `benefit_scale_table.csv`: `delib_std` or `bahr` | 5 (`bahr`) |
 | `prem_end_age` | int | Attained age at which the *Beitrag* ceases; `110` (= `omega_age`) means lifelong | 4 and 9 (65, *abgekürzte Beitragszahlungsdauer*) |
 | `prem_form`, `prem_freq` | enum {regular, single}; enum {monthly, quarterly, half_yearly, annual}, the keys of `prem_freq_table.csv` | Premium form, `single` the *Einmalbeitrag*; the instalment frequency of a `regular` premium, not read for `single` (shipped as `annual` there) | 1, 3, 4, 5, 6 |
 | `premium_mth` | float | The contractual monthly *Beitrag*. **`0.0` means "derive by equivalence"** | 10 (75.00 supplied), 11 and 12 (in-force premiums) |
@@ -126,7 +126,7 @@ and `duration_m_init` shifts where the frame **starts** without changing `proj_l
 | 2 | M, entry 45, otherwise identical to 1 | Unisex pricing against a sex-specific projection: same `premium_mth_pp()`, different claims |
 | 3 | F, entry 55, quarterly, lifelong, `delib_std` | The upper half of the purchase cluster; quarterly instalments |
 | 4 | M, entry 40, premiums to age 65, half-yearly | *Abgekürzte Beitragszahlungsdauer*; half-yearly instalments; the paid-up tail |
-| 5 | F, entry 50, annual mode, `staffel_id = bahr` | The statutory 10/20/30/40/100 grid, where *Pflegegrad* 1 **is** insured and waived |
+| 5 | F, entry 50, annual mode, `benefit_scale_id = bahr` | The statutory 10/20/30/40/100 grid, where *Pflegegrad* 1 **is** insured and waived |
 | 6 | F, entry 60, `prem_form = single` | The *Einmalbeitrag*: one payment at `t = 0`, no premium-paying ledger thereafter |
 | 7 | M, entry 50, `wartezeit_months = 36`, `karenz_m = 6`, monthly | Both waiting devices, and the *Karenz* ledger |
 | 8 | F, entry 45, `leistungsdynamik = 0.02`, monthly | The escalation ledger; `esc_pg` diverges from `pols_pg` |
@@ -162,7 +162,7 @@ cells in the `Data` Space (the `annuallife/TradLife_A` layout). Every file **exc
 | File | Index columns | Value columns | Content |
 |---|---|---|---|
 | `model_point_table.csv` | `point_id` | the nineteen attributes above | The fourteen model points. **Exempt** from `provenance` |
-| `benefit_scale_table.csv` | `staffel_id`, `pflegegrad` | `benefit_pct`, `provenance` | The *Leistungsstaffel*: 0/30/50/75/100 % for `delib_std`, 10/20/30/40/100 % for `bahr` [R8] |
+| `benefit_scale_table.csv` | `benefit_scale_id`, `pflegegrad` | `benefit_pct`, `provenance` | The *Leistungsstaffel*: 0/30/50/75/100 % for `delib_std`, 10/20/30/40/100 % for `bahr` [R8] |
 | (table factory) | `sex`, `age` | `pflege_aktive_proxy`, `pflege_pg1_proxy` … `pflege_pg5_proxy` | No file: the annual death rates of the active state and of each *Pflegegrad*, ages 18–109, both sexes, from the core's table factory, chosen by `mort_table` and `mort_pg1_table` … `mort_pg5_table` of `param_tariff_type.csv` |
 | `incidence_table.csv` | `sex`, `age` | `inc_rate`, `provenance` | Annual rate of entering **any** *Pflegegrad* from the active state, ages 18–109, both sexes |
 | `care_table.csv` | `pflegegrad` | `entry_share`, `det_rate`, `rec_rate`, `provenance` | The in-care transitions in five rows: the distribution of the grade first entered, the annual deterioration rate to the next grade and the annual recovery rate to the previous grade or to active; the mortality of a grade is its table |
@@ -852,7 +852,7 @@ for any of them exists in this corpus** (research gap 20).
 **Configuration.** Model point 1, the anchor cell, in full: `point_id = 1`;
 `policy_id = "PFL-000001"`; `sex = F`; `issue_age = 45`; `duration_m_init = 0`;
 `claim_status = none`; `rente_mth = 1,000.00` EUR per month, the *vereinbarte Pflegerente* at
-*Pflegegrad* 5; `staffel_id = delib_std`, so the *Leistungsstaffel* is
+*Pflegegrad* 5; `benefit_scale_id = delib_std`, so the *Leistungsstaffel* is
 0 / 30 / 50 / 75 / 100 % across grades 1 to 5; `prem_end_age = 110`, equal to `omega_age`, so the
 *Beitrag* is payable for life; `prem_freq = monthly`, so `prem_cycle = 1` and a *Beitrag* is
 due in every month of the term; `premium_mth = 0.00`, the sentinel that makes the model strike the

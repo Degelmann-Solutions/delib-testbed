@@ -134,7 +134,7 @@ def benefit_scale_table():
     """
     return pd.read_csv(                                              # noqa: F821
         input_dir() / benefit_scale_file,                            # noqa: F821
-        index_col=["staffel_id", "pflegegrad"])
+        index_col=["benefit_scale_id", "pflegegrad"])
 
 
 def incidence_table():
@@ -183,7 +183,7 @@ def surrender_table():
 
 
 def benefit_scale_table_dict():
-    """The *Leistungsstaffel* as a dict by column: ``{column: {(staffel_id, grade): pct}}``.
+    """The *Leistungsstaffel* as a dict by column: ``{column: {(benefit_scale_id, grade): pct}}``.
 
     Built once per model from ``benefit_scale_table()``, keyed by the tuple of its two index
     columns; ``Projection.benefit_pct`` reads its ``benefit_pct`` column.

@@ -299,6 +299,7 @@ CORE_CELLS = {
         "annuity_esc_rate": {"berufsunfaehigkeit": "derived"},
         "claim_duration_m_init": {"berufsunfaehigkeit": "derived"},
         "occupation_class": {"berufsunfaehigkeit": "derived"},
+        "benefit_scale_id": {"pflegerentenversicherung": "derived"},
         "prem_term_y": {"fondsgebundene_rentenversicherung": "derived",
                         "indexpolice": "derived",
                         "klassische_rentenversicherung": "derived"},

@@ -322,17 +322,6 @@ def rente_mth():
     return float(model_point()["rente_mth"])
 
 
-def staffel_id():
-    """The key into *benefit_scale_table.csv* naming this policy's *Leistungsstaffel*.
-
-    ``delib_std`` is 0 / 30 / 50 / 75 / 100 %; ``bahr`` is the statutory
-    10 / 20 / 30 / 40 / 100 % minimum grid of § 127 SGB XI.  The difference is not only a
-    level: on ``bahr`` *Pflegegrad* 1 is insured, so a grade-1 life is **waived** there and
-    **pays** on ``delib_std``.
-    """
-    return str(model_point()["staffel_id"])
-
-
 def prem_end_age():
     """The attained age at which the *Beitrag* ceases; ``110`` means lifelong.
 
@@ -449,7 +438,11 @@ def horizon_age():
 def benefit_pct(g):
     """pi_g: the *Leistungsstaffel* percentage at *Pflegegrad* ``g``.
 
-    Read from *benefit_scale_table.csv* on this policy's ``staffel_id``.  The annuity paid
+    Read from *benefit_scale_table.csv* on this policy's ``benefit_scale_id``, the core's
+    read of the model point's column of that name.  ``delib_std`` is 0 / 30 / 50 / 75 /
+    100 %; ``bahr`` is the statutory 10 / 20 / 30 / 40 / 100 % minimum grid of § 127 SGB XI.
+    The difference is not only a level: on ``bahr`` *Pflegegrad* 1 is insured, so a grade-1
+    life is **waived** there and **pays** on ``delib_std``.  The annuity paid
     at grade ``g`` is ``benefit_pct(g) x rente_mth()``, irrespective of the care setting:
     the same amount is payable at home and in a *Pflegeheim*, which is what makes the
     product a *Summenversicherung* and removes any need to prove where care is given.
@@ -461,7 +454,7 @@ def benefit_pct(g):
     differ by more than the headline suggests.
     """
     return float(data.benefit_scale_table_dict()["benefit_pct"][     # noqa: F821
-        (staffel_id(), g)])
+        (benefit_scale_id(), g)])
 
 
 def waiver_flag(g):

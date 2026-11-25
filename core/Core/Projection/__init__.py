@@ -334,6 +334,15 @@ def occupation_class():
     return model_point()["occupation_class"]                         # noqa: F821
 
 
+def benefit_scale_id():
+    """The key of the benefit scale of the policy: the share of the benefit by degree.
+
+    From the model point's ``benefit_scale_id`` column, a key of the product's table of
+    scales.  The scales and what they pay stay the product's.
+    """
+    return str(model_point()["benefit_scale_id"])                    # noqa: F821
+
+
 def deferment_period_m():
     """The agreed deferment period in months; 0 = no deferment or not used.
 

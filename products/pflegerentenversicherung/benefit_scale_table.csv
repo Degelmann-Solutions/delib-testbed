@@ -1,4 +1,4 @@
-staffel_id,pflegegrad,benefit_pct,provenance
+benefit_scale_id,pflegegrad,benefit_pct,provenance
 delib_std,1,0.0000,"[std] Pflegegrad 1 is not a funding event in SGB XI either, so the mainstream Leistungsstaffel insures nothing there"
 delib_std,2,0.3000,[std] upper end of the observed 10-30% market range; grade 2 is where care at home begins in earnest
 delib_std,3,0.5000,[std] mid-range and the modal market value in the 30-50% band

@@ -40,7 +40,7 @@ A fifth determination stands beside the four departures (owner, 2026-11-24); it 
 |---|---|---|
 | A0 | Remove the stored results; comparison tool | built |
 | A1 | Rename columns and unify time | built: all ten products; one column stayed in its unit under the rule without exception, `premium_mth` of Pflege |
-| A2 | Common columns, read and checked in the core | not begun |
+| A2 | Common columns, read and checked in the core | built: all nine groups in all ten tables, 201 common columns; the check per row and the exact set of columns in the core; "empty" is the text `-` |
 | A3 | Class-specific columns | not begun |
 | A4 | Result columns | not begun |
 | A5 | New shipped points and tests | not begun |
@@ -72,7 +72,7 @@ Built; what stays open stands at the end of this section.
 
 - **Older remarks on results stand in the documents.** `docs/core.md` outside "Commit trailers", `docs/roadmap.md`, `docs/performance.md`, the phase table and the status of `README.md`, and some docstrings of the tests say of commits before the branch point that they were byte-identical or changed results, and name the baseline files, the removed tool, the pinned hashes and the old trailers. They are records of that history and were left as they are; whether the rule "no remark on results in any file" reaches back to them is for the owner, at the latest for the review of stage A6.
 - **Result values in documents were not searched for.** No document was read for worked examples that quote a result of a shipped point; the product documents copied from upstream were not touched.
-- **Departure 1 is not yet recorded in `docs/core.md`;** stage A2, which builds the check in the core, records it.
+- **Departure 1 is not yet recorded in `docs/core.md`;** stage A2, which builds the check in the core, records it. (Recorded with stage A2, in "What enters the core".)
 - **`docs/core.md`, "Measuring rules", and the measuring tool stand unchanged,** though departure 3 suspends them on this branch.
 - **The comparison tool is tried on what this stage has:** the ten products with equal results, and scratch trees for `values equal` and `DIFFERENT`. It has not yet met a commit that adds result columns (A4) or points (A5), nor one that changes `uv.lock`.
 
@@ -254,3 +254,136 @@ Nothing of the renaming table is open. What the stage leaves for later stages:
 - **`tests/test_core.py`** asks every product that is no override to derive a core cell: a core cell named like a product cell needs the product cell gone or its reason in the same commit.
 - **Line references.** A row or a line added to a product's `model.md` or `technical-notes.md` moves the lines the override reasons cite (decision 20); stage A2 adds rows to "Model point attributes" of every `technical-notes.md` and has to carry the references along.
 - **Value lists as data.** The values the product cells accept are literals in their formulas, as they were. Stage A2 moves the value lists into tables.
+
+### A2
+
+Built, for all nine groups of the schema and all ten tables. Each table carries the 201 common columns, the core reads them checked, and no read cell was added for a new column. What stays open, and what stage A3 has to know, stands at the end of this section.
+
+**What is built**
+
+- **The schema as data.** `core/Core/Data/schema_columns.csv` describes the 201 common columns, one row each: `column`, `group`, `kind` (`key`, `contract`, `state`, `event`, `status`), `type`, the bounds `min`, `above` (a bound the value must exceed) and `max`, `values` (the name of the value list), `empty` (1 where the column may be empty), `neutral`, `meaning`, `provenance`. `core/Core/Data/schema_values.csv` holds the value lists every class shares, `list`, `value`, `provenance`; the keys of a key column are such a list. A product folder holds three files: `schema_values.csv`, the lists the schema gives per class and the lists of the product's own columns; `schema_neutral.csv`, the neutral values of the class; and `schema_columns.csv`, the description of the product's own columns in the form of the core's file. `docs/core.md`, "The schema of the model points", describes files, types and cells.
+- **The types** are `int`, `number`, `text`, `list` (a shared list) and `class_list` (a list of the product's class). The technical limits of a column stand in `schema_columns.csv` and in no parameter file.
+- **The check per row** stands in the core's `Data`: `schema_paths`, `schema_rows`, `schema_values`, `schema_columns`, `schema_allowed(column)`, `schema_accepts(column, text)` and `model_point_refused()`, all in `CORE_CELLS`. `model_point_refused()` reads the table once more as text and holds every field against its column; the typed read `model_point_table()` stands as it was. A refused point raises in `model_point()` with the message
+
+      model point 2 is refused: column 'issue_age' has the value 'abc', allowed is a whole number >= 0
+
+  with one such clause per refused field, joined by `; `, and `has no value` for a field without one. The runner prints the point as `FAILED point 2: result_cf raised ValueError: model point 2 is refused: …`, exits 1 and runs the other points; the runner itself was not changed. `model_point_table_dict()` leaves refused lines out by reading the table without them, so a text in a number column of a refused line does not change the types of the points that run.
+- **The table carries exactly the columns of the schema.** A column of the schema the table lacks, a column neither description names, a column standing twice, an empty line and a `point_id` that is no whole number or stands twice raise for every point of the table.
+- **The representation of "empty" is the text `-`.** A column that may be empty (`empty` = 1: `host_policy_id`, `surplus_use_next`, `prem_freq_next`, `annuity_freq_next`, `fund_alloc_next_id`) carries `-` on every shipped point. A field without text, and every text pandas reads as missing (`NA`, `N/A`, `null`, `None`, `nan` and the like), is a missing entry and is refused in every column. `-` was already the value of `smoker2` for "no second life"; in `smoker` and `smoker2` it is a value of the list and not the empty marker.
+- **The columns in the tables.** A group's commit appended its columns to every table that lacked them, in the order of the schema, behind what the table had; a column a table carried keeps its place and its values. The tables have 201 common columns and their own: KLV 205 columns, Basis 209, Riester 214, RV 207, FRV 207, Index 207, Sofort 201, RLV 203, BU 208, Pflege 206.
+- **The silent default is gone.** The core's `prem_form()` reads `model_point()["prem_form"]`; KLV, Riester and BU carry `regular` on every point.
+- **Departure 1** is recorded in `docs/core.md`, "What enters the core".
+
+**The groups**
+
+| Group | Columns | `group` in the file | Lists added |
+|---|---|---|---|
+| 1.1 keys | 14 | `keys` | shared: `tariff_generation`, `tariff_tier`, `tariff_line`, `layer`, `pension_commitment`, `sales_channel`, the keys of `collective_id`, `surplus_group`, `special_terms_id`, `benefit_exclusion_id`; per class: `tariff_id` |
+| 1.2 contract and slices | 6 | `contract` | shared: `slice_kind`, `increment_basis` |
+| 1.3 persons, ages and dates | 20 | `persons` | shared: `sex`, `smoker`, `joint_form`, the keys of `occupation_class` |
+| 1.4 benefit and premium | 27 | `benefit_premium` | shared: `prem_form`, `frequency`, `rating_kind`, the keys of `premium_pattern_id`, `int_step_id`, `payout_plan_id`, `benefit_schedule_id`, `benefit_scale_id`; per class: `death_benefit_form` |
+| 1.5 surplus | 12 | `surplus` | per class: `surplus_use`, `surplus_use_payout` |
+| 1.6 status and in-force values | 37 | `status_state` | shared: `pause_effect`; per class: `prem_status`, `claim_status` |
+| 1.7 agreed future events | 31 | `events` | shared: `dyn_form`, `dyn_step_form`, `topup_effect` |
+| 1.8 annuity and benefit phase | 37 | `annuity_phase` | shared: `rf_form`, `rf_clause`, `annuity_death_form`, `annuity_timing` |
+| 1.9 funds and guarantee | 17 | `fund_guarantee` | shared: the keys of `fund_id`, `fund_alloc_id`, `glide_rule_id`, and `guarantee_base`, `guarantee_scope`, `lockin_rule` |
+
+**Values that are derived for the point** (where a table did not carry the column)
+
+| Column | Tables | Value |
+|---|---|---|
+| `policy_id` | BU, Riester | the text `BU-` or `RIE-` and the `point_id` in six digits |
+| `contract_id` | all | the point's `policy_id` |
+| `issue_year` | FRV, Index, BU, Pflege | `2027 − duration_m_init // 12`, the valuation year less the completed policy years |
+| `issue_year` | RLV | the year of the point's `issue_date` (2026 for new business, 2014 for the in-force point) |
+| `birth_year` | all but Sofort | `issue_year − issue_age` |
+| `tax_start_year` | all | the point's `issue_year` |
+| `sex2` | all but Sofort | the point's `sex` |
+| `lives` | Sofort | 2 on the points with a second life (`issue_age2 > 0`, points 4 and 5), 1 otherwise |
+| `prem_status` | all | `paying`; `complete` on a point with `prem_form = single` and on every point of Sofort; `paid_up` on Basis' points with `paidup_at_init = 1` (7, 14); `waiver` on the point in claim of BU (7) and of Pflege (12) |
+| `claim_status` | the eight tables without the column | `none`; `annuity` on Sofort's points without a deferment (all but 6) and on Basis' point in payment (8) |
+| `annuitize_share` | all | 0 in KLV, RLV, BU and Pflege; 1 in Basis and Sofort; `1 − teilkapital_share` in Riester; `1 − kapitalwahl_rate` in RV; 0 where `kapitalwahl` is set and 1 otherwise in FRV; 1 on `ann_option = annuity` and 0 on `cash` in Index |
+| `ret_age` | RV, Sofort | `issue_age + deferment_period_m // 12` (the fifth determination) |
+| `prem_end_age` | BU | the point's `cover_end_age` |
+
+**Neutral values of a class** (`schema_neutral.csv`; a column the class carried before is not named, its rows keep their values)
+
+| Column | Value by class |
+|---|---|
+| `tariff_id` | the first value of the class's list: KLV `gemischt`, Basis `basis_klassisch`, Riester `konto_rentenfaktor`, RV `rente_aufgeschoben`, FRV `fonds_rein`, Index `index_select`, Sofort `sofort`, RLV `risiko_konstant`, BU `sbu`, Pflege `staffel` |
+| `tariff_generation` | Riester `2022`; `2025` otherwise, from the core's file |
+| `death_benefit_form` | KLV, RLV `sum`; Riester `account`; Index `account_min_share`; Basis, Sofort, BU, Pflege `none` |
+| `benefit_scale_id` | BU `all_or_nothing`; `none` otherwise |
+| `surplus_use` | Basis, Riester, RV `ansammlung`; FRV `fonds`; Index `index_wahl`; BU `beitragsverrechnung`; Sofort, Pflege `none` |
+| `surplus_use_payout` | Basis `teildynamisch`; Index `volldynamisch`; KLV, Riester, FRV, RLV, BU, Pflege `none` |
+| `prem_status` | Sofort `complete`; `paying` otherwise |
+| `claim_status` | Sofort `annuity`; `none` otherwise |
+| `topup_effect` | KLV `term`; `benefit` otherwise |
+| `guarantee_period_m` | FRV `120`; 0 otherwise |
+| `annuity_death_form` | RV, Riester, FRV `guarantee_period`; `none` otherwise |
+
+**Decisions of the build** (taken without asking)
+
+30. *The order of the commits.* One commit built the schema table and the check for the five columns that stood in all ten tables, `point_id`, `sex`, `issue_age`, `duration_m_init` and `pols_if_init`. Nine commits followed, one per group and none split. A last commit closed the check: a table carries exactly the described columns. It stands last because the check for an unknown column can only hold once every column of every table is described, and that needed the description of the products' own columns as well (decision 45).
+31. *The check judges the text.* pandas infers the type of a column from all its rows, so one text in a number column turns every value of the column into text. The check therefore reads the table a second time as text and judges each field as it is written; the typed read, with the types every formula has relied on, is not changed. `12.0` is no whole number, `1_000` no number, a field padded with whitespace is refused.
+32. *Where the check stands.* The cells stand in the core's `Data`, which the counting command of the mutants and the core quota do not count, and `model_point()` raises for a refused point. No cell was added to a `Projection`, so M stays 5,398, M_core 274, and the pinned pairs of `tests/test_core_quota.py` stand.
+33. *A refused point reaches the runner as any point that raises.* The runner was not changed. It takes the points from `model_point_table()`, which keeps every line; the refused point fails in its first read of a column.
+34. *Types and bounds* follow the schema's words: an age, a calendar year, a count, a policy month and a number of months are whole numbers from 0; a calendar month is 1 to 12; an amount "≥ 0" is a number from 0; a share is 0 to 1; "greater than 0" is the bound `above`. Without a bound, as the schema says "any" or gives no sign: `point_id`, `contract_date_offset_m`, `rating_age_shift`, `ret_shift_m`, `res_tariff_pp_init`, `manual_adj_pp_init`. `guarantee_m_left_init` is a whole number from −1. No upper bound was set that the schema does not name.
+35. *Which lists lie where.* Per class, in the product folder: `tariff_id`, `death_benefit_form`, `surplus_use` (also the list of `surplus_use_next`), `surplus_use_payout`, `prem_status`, `claim_status`. Shared, in the core: every other list, also those for which the schema names the values some classes use (`slice_kind`, `joint_form`, `layer`, `smoker`, `pause_effect`, `topup_effect`), `tariff_generation` as one list, `annuity_death_form`, and one list `frequency` for `prem_freq`, `prem_freq_next`, `annuity_freq` and `annuity_freq_next`. The lists of `death_benefit_form` per class are read off the column "classes" of the schema's table of the forms.
+36. *Key tables are value lists.* A key column is checked against a list of `schema_values.csv` like any other; the list is the key's table, with the neutral key and further keys. Where a shipped table of a product holds keys of the column, the list holds those: `occupation_class` (`standard`, `BG1` to `BG5`), `benefit_schedule_id` (`konstant`, `linear_fallend`, `annuitaet_fallend_3pct`), `benefit_scale_id` (`none`, `all_or_nothing`, `delib_std`, `bahr`), `glide_rule_id` (`none`, `standard`). Elsewhere the build set two placeholder keys beside the neutral one, marked as a setting in the `provenance`: `collective_id` (`rahmen_a`, `rahmen_b`), `surplus_group` (`gruppe_a`, `gruppe_b`), `special_terms_id` (`sonder_a`, `sonder_b`), `benefit_exclusion_id` (`ausschluss_a`, `ausschluss_b`), `premium_pattern_id` (`steigend_a`, `fallend_a`), `int_step_id` (`treppe_a`, `treppe_b`), `payout_plan_id` (`plan_a`, `plan_b`), `fund_id` (`fonds_a`, `fonds_b`), `fund_alloc_id` (`mix_a`, `mix_b`). No formula reads a key list, and no table with further columns was made for a key.
+37. *The neutral value as data.* The core's file gives the neutral value that holds for every class and leaves it empty where every row states its own. A class that differs says so in its `schema_neutral.csv`, because no file under `core/` may name a product. No cell reads a neutral value; a test holds that each is a value its column accepts.
+38. *Numbers are written as the column's type.* A neutral number is `0.0`, `1.0`, `100.0`, a neutral whole number `0`, `1`, `-1`.
+39. *`policy_id` of BU and Riester* is a text with a prefix, as in the other tables, so that pandas reads a text and not a number.
+40. *`issue_year`.* Derived as the schema says for FRV, Index, BU and Pflege. RLV's points carry an `issue_date` of their own, 1 January 2026 for new business, so their `issue_year` is the year of that date, not 2027 less the duration. The test of the valuation date takes all tables but RLV's and keeps the policy anniversary for the five products whose formulas read a calendar year; BU's point 7, 200 months in force, gets `2027 − 16`.
+41. *`surplus_use_payout` where the schema disagrees with itself.* The table of the group gives `none` as the neutral value outside RV and Sofort; the value lists per class name the neutral value first and hold no `none` for Basis and Index. The build follows the lists: `teildynamisch` for Basis, `volldynamisch` for Index.
+42. *`joint_form` is `first` everywhere,* as the schema's table says, also on Sofort's two points with a second life, which the model computes as a survivor's annuity; the schema's own remark names `survivor` as Sofort's present behaviour. `sex2` is the first life's sex where the table had none, also in RLV, whose point 10 has two lives.
+43. *`annuitize_share`.* The schema gives 0 for KLV and RLV and one less the existing capital-option column for the annuity classes. Basis and Sofort have no such column and get 1; BU and Pflege are neither and get 0. FRV's `kapitalwahl` is a switch and Index' `ann_option` a word; the build read them as 0 or 1.
+44. *`deferment_period_m` stands behind `ret_age`* in the group of the annuity and benefit phase. `ret_age` of RV and Sofort is written into the rows; the core's `ret_age()` is still called by no cell of the two.
+45. *The products' own columns are described in A2.* "Exactly the columns of the schema" needs every column of a table described. Each product folder therefore got `schema_columns.csv` with the columns its table carried before the stage and that are not common: KLV 4, Basis 8, Riester 13, RV 6, FRV 6, Index 6, Sofort none (the header alone), RLV 2, BU 7, Pflege 5, 57 in all. Their types are the least that holds on the shipped points: an amount or rate a number from 0, a count of months a whole number from 0, a share 0 to 1 where the name says so, a switch written 0 and 1 a whole number 0 to 1, a switch written `True` and `False` the shared list `truth`, a word the list its read cell accepts (`unterjaehrig_form`, `contrib_form`, `payoff_form`, `ann_option`, `premium_form`), and a key of a product's own table (`scenario_id`, `cost_group`, `rf_scenario_id`, `beh_table_id`, `income_id`, `zulage_id`, `rentenfaktor_id`, `index_id`, `elect_id`, `nvg_schedule_id`) and `issue_date` a `text`. Stage A3 adds its rows to these files.
+46. *The existing read cells and their checks stand.* No product cell was changed. The schema's check comes first, so a cell's own check is reached only by a value of the schema's list that the cell does not compute (table below).
+47. *Plain read cells of common columns stay where they are* (the open question of A1): RLV `benefit_schedule_id`, `issue_age2`; BU `cover_end_age`; Pflege `prem_end_age`; KLV `bonus_si_init`, `term_bonus_pp_init`; FRV `unit_price_init`, `topup_amount`, `wd_amount`; Index `guar_level`, `prem_gross_level_pp`; Sofort `prem_gross_level_pp`; and Basis, RV and BU's `prem_gross_level_pp` read common columns in formulas. Moving them is no part of the stage and would move the pinned counts.
+48. *Tests that probed a cell's check* with a value outside the schema's list take a value of the list the cell refuses, or a table without the row: RLV's smoker `N10`, Index' `prem_form` `combined`, a `prem_freq` whose row the scratch table lacks, a frequency the scratch schema admits, Pflege's `pg5` beyond a care table of four grades. The runner's raising points name an unknown `nvg_schedule_id`, a `text` column, where they named an unknown `benefit_schedule_id`. The test that held the cost-table products free of a column `tariff_id`, upstream's name of `cost_group`, lets the common column stand. `tests/test_core_model_points.py` is new and covers the schema, the check and the refusal on scratch copies; the tests of acceptance and refusal per column are stage A5.
+49. *The documents.* Every `technical-notes.md` lists the new columns at the end of "Model point attributes", one row each with range, meaning and the value on the shipped points, and a paragraph behind the table says what they are. The rows moved the lines behind the table; of the 193 references `products/<product>/technical-notes.md:<line>` in the products' docstrings and in `docs/core.md`, the 166 that cite a line behind the table were moved with it in each commit, each checked to cite the line it cited before. `UPSTREAM.md` names the groups with their number of columns, not every column. The docstrings of the products' `__init__.py` that count the input CSVs of their `Data` were left: the schema files are read by the core's cells by fixed name and have no filename Reference.
+50. *No row of `model.md` was added.* Two sentences that counted the columns of a table (Basis, Riester) and two in the technical notes (RV, Index) say that the common columns stand beside the tariff's own.
+
+**Where the schema's lists and the read cells lie apart**
+
+The check accepts every value of the schema's list. A read cell that guards a formula accepts what the formulas compute; a value in the list and outside the cell's set passes the check and raises in the cell when it is read.
+
+| Column | Read cell | The cell accepts | The schema's list holds beside it |
+|---|---|---|---|
+| `smoker` | core `smoker()` | `N`, `R` | `-`, `N10`, `NN` |
+| `smoker2` | RLV | `N`, `R`, `-` | `N10`, `NN` |
+| `prem_form` | core `prem_form()`, RLV's override | `regular`, `single` | `combined` |
+| `prem_freq` | core `prem_freq()` | the keys of the product's `prem_freq_table.csv`, all four in the nine tables | nothing; Sofort has no such table and carries `annual` |
+| `surplus_use` | KLV | `ansammlung`, `bonus`, `beitragsverrechnung` | `bar`, `todesfallbonus`, `dauerabkuerzung`, `fonds`, `erlebensbonus` |
+| `surplus_use` | RLV | `beitragsverrechnung`, `none` | `todesfallbonus`, `bonus`, `ansammlung` |
+| `claim_status` | BU | `none`, `claim` | `claim_pending`, `claim_limited`, `runoff`, `au_claim` |
+| `claim_status` | Pflege | `none`, `pg1` to the top grade of `care_table.csv` | `ps1` to `ps3`, `claim_pending` |
+| `death_benefit_form` | FRV | `account`, `premium_refund`, `pct_account`, `sum` | `min_invest`, `survivor_rank` |
+| `death_benefit_form` | RV, in the formulas | `premium_refund`, `reserve`, `max` | `none`, `premium_refund_plus_surplus` |
+| `surplus_use_payout` | RV, in the formula | `konstant`, `teildynamisch`, `volldynamisch` | `fallend`, `zusatzdynamik` |
+| `surplus_use_payout` | Sofort | `none`, `konstant`, `teildynamisch`, `volldynamisch` | `fallend`, `gewinnrente_dynamik`, `rentenerhoehung`, `bar` |
+| `annuity_death_form` | Sofort | `none`, `premium_refund_less_annuity` | the six further forms |
+| `occupation_class` | BU, the lookup in `occupation_table.csv` | `BG1` to `BG5` | `standard` |
+| `benefit_scale_id` | Pflege, the lookup in `benefit_scale_table.csv` | `delib_std`, `bahr` | `none`, `all_or_nothing` |
+
+The lists agree with the cells for `sex`, `lives` (1, 2), `annuity_freq` and `annuity_timing` of Sofort, `glide_rule_id` of FRV, `benefit_schedule_id` of RLV and the lists of the products' own columns. In the eight tables that got `claim_status`, `prem_status` and the other status and form columns new, no cell reads them. Conditions between columns stay unchecked: the core's `prem_term()` still holds `1 <= prem_term <= policy_term`, RLV's `smoker2` its rule for two lives, and nothing holds `lives`, `issue_age2` and `joint_form` together.
+
+**Open in A2**
+
+- **Nothing of the 201 columns is open.** Every group is in every table.
+- **The products' own descriptions are a first form** (decision 45): the bounds are generous, and a key of a product's own table is a `text` that only the lookup refuses. Stage A3 or the review of A6 may tighten them.
+- **`schema_neutral.csv` is read by no cell.** Stage A5, which sets columns to neutral in a second run, is its first reader.
+- **Objections kept with the columns** (the instruction asks for the column and the objection): the neutral values of decisions 41 to 43; `tariff_id` is upstream's name of the cost key in Basis, RV and FRV, now `cost_group`, and returns with another meaning; `ret_age` and `deferment_period_m` state one fact twice in RV and Sofort, and nothing holds them together; `prem_end_age` of BU repeats `cover_end_age`; `birth_year` of Sofort is a column its overrides read, in the nine other tables a derived value no cell reads, while Basis, RV and Riester compute the birth year in a cell.
+- **A text field with a comma or a quote** in a model point table was not tried; the tables hold none.
+- **Line numbers of a refusal.** `model_point_refused()` counts the lines of the file as pandas reads them; a quoted field with a line break would shift them. No table holds one.
+
+**What stage A3 finds**
+
+- **Where a class-specific description goes.** `products/<product>/schema_columns.csv` exists in every product folder, with the twelve columns of the core's file (`column,group,kind,type,min,above,max,values,empty,neutral,meaning,provenance`) and one row per column of the product's own; Sofort's holds the header alone, KLV's needs no new row. A new column gets a row there (`group` is `class`), its neutral value in `neutral`, and the column goes to the end of the product's `model_point_table.csv` with that value in every row. The core's check reads the file already; no code is needed for a new column, and a column in the table without a row, or a row without the column, fails every point of the product.
+- **Value lists of a class-specific column** are rows of the product's `schema_values.csv` (`list,value,provenance`), named in the column's `values`, with the type `class_list`; a list every class shares is a row group of the core's `schema_values.csv` with the type `list` (`truth` holds `True` and `False`). A column that may be empty has `empty` = 1 and carries `-`.
+- **A name can stand in one description only.** A class-specific column named like a common one raises when the files are read.
+- **Tests.** `OWN_COLUMNS` in `tests/test_core_model_points.py` pins the number of own columns per product and moves with each product's commit. `tests/test_provenance.py` needs no new row in `UPSTREAM.md` for the three schema files, which are listed; the rows of `schema_columns.csv` and `model_point_table.csv` there name the columns and have to follow.
+- **The documents.** New rows of "Model point attributes" go to the end of the table, before the paragraph on the common columns or behind the tariff's own rows; every row added moves the cited lines behind it, and the references `products/<product>/technical-notes.md:<line>` have to follow in the same commit.
+- **The typed read.** A new column must not change how pandas types an existing one; appended columns do not. A column of whole numbers is read as `int`, one written `True`/`False` as `bool`, and `-` makes a column text.

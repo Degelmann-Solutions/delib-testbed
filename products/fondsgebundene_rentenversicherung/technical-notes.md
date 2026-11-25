@@ -319,10 +319,10 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `guar_capital_pp` | number ≥ 0 | The guaranteed capital per policy; 0 for the capital from the guarantee level. Neutral value `0.0` on every point | none |
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
-| `fund_switches_used_init` | int ≥ 0 | The number of fund switches used up to the valuation date. Neutral value `0` on every point | none |
-| `guarantee_fee_ann` | number ≥ 0 | The fee of the guarantee as a rate of a year. Neutral value `0.0` on every point | none |
+| `fund_switches_used_init` | int ≥ 0 | The number of free fund switches used in the running year at the valuation date. Neutral value `0` on every point | none |
+| `guarantee_fee_ann` | number ≥ 0 | The fee of the guarantee as a rate of the account value of a year. Neutral value `0.0` on every point | none |
 | `annuity_phase_form` | enum {conventional, fund_linked} | Whether the annuity phase is conventional or fund-linked. Neutral value `conventional` on every point | none |
-| `subsidy_pp_ann` | number ≥ 0 | The subsidy paid into the contract in a year, per policy. Neutral value `0.0` on every point | none |
+| `subsidy_pp_ann` | number ≥ 0 | The allowance of a year paid into a contract of the Riester layer, per policy. Neutral value `0.0` on every point | none |
 | `index_choice` | enum {none, index, interest} | The choice between the participation in an index and the secure interest; none for a tariff without an index. Neutral value `none` on every point | none |
 | `index_cap` | number ≥ 0 | The cap of the index participation; 0 for not used. Neutral value `0.0` on every point | none |
 
@@ -859,7 +859,7 @@ weighted by that row's `pols_if`, so dividing a flow by it recovers the per-poli
 end-of-month count is `pols_if_at(t, "AFT_DECR")`, and the closing fund of the surviving cohort is
 `av_pp(t+1) × pols_if(t+1)`, not `av_at(t, ·)`.
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries fourteen further columns, in this order: `res_tariff`, `zzr`, `claims_rider`, `claims_annuity`, `fees_event`, `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp` and `annuity_curr_pp`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_rider`, `claims_annuity` and `fees_event` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp` and `annuity_curr_pp` are cells of this tariff alone, and the schema gives their names only, so the description below is read off the name. `res_tariff`, `zzr`, `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `annuity_guar_pp` and `annuity_curr_pp` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries fourteen further columns, in this order: `res_tariff`, `zzr`, `claims_rider`, `claims_annuity`, `fees_event`, `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp` and `annuity_curr_pp`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_rider`, `claims_annuity` and `fees_event` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp` and `annuity_curr_pp` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff`, `zzr`, `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `annuity_guar_pp` and `annuity_curr_pp` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
@@ -869,14 +869,14 @@ end-of-month count is `pols_if_at(t, "AFT_DECR")`, and the closing fund of the s
 | `claims_annuity` | The annuity payments of month t |
 | `fees_event` | The fees charged per event in month t |
 | `av_conv` | The conventional pot of the account at month t |
-| `av_guard` | The pot of the account held in the guarantee fund at month t |
-| `guar_value` | The value of the guarantee at month t |
-| `guar_shortfall` | The shortfall of the account against the guarantee at month t |
+| `av_guard` | The pot of the account in the *Wertsicherungsfonds*, the protected fund of the dynamic hybrid, at month t |
+| `guar_value` | The level of the guarantee (*Garantiestand*) at month t |
+| `guar_shortfall` | The amount by which the account lies below the present value of the guarantee at month t |
 | `surplus_credit` | The surplus credited to the account in month t |
-| `kickback_cf` | The fund kickbacks of month t |
+| `kickback_cf` | The refunds of the fund companies (*Rückvergütung*) of month t, a stream of its own of which a share per fund is passed on |
 | `guarantee_fee` | The guarantee fee charged in month t |
-| `annuity_guar_pp` | The guaranteed annuity per policy at month t, a state of the conversion |
-| `annuity_curr_pp` | The current annuity per policy at month t, a state of the conversion |
+| `annuity_guar_pp` | The annuity per policy by the guaranteed annuity factor at month t, a state of the conversion |
+| `annuity_curr_pp` | The annuity per policy by the current annuity factor at month t, a state of the conversion |
 
 Seven `check_*()` cells are published, each a `bool` over all `t` with a per-`t`
 `check_*_resid(t)` companion:

@@ -315,12 +315,12 @@ German ones, and each now carries a document that was read.
 | `benefit_end_month` | int, 0 to 12 | Calendar month in which the benefit ends; 0 for the policy anniversary. Neutral value `0` on every point | none |
 | `abstract_referral` | int, 0 to 1 | 1 where the insured may be referred to another occupation in the abstract, 0 otherwise. Neutral value `0` on every point | none |
 | `concrete_referral_waiver` | int, 0 to 1 | 1 where the concrete referral is waived, 0 otherwise. Neutral value `0` on every point | none |
-| `prognosis_m` | enum {0, 6, 36} | The prognosis period in months. Neutral value `6` on every point | none |
+| `prognosis_m` | enum {0, 6, 36} | The prognosis period in months; 0 for a lasting disability. Neutral value `6` on every point | none |
 | `occ_scheme_id` | enum {bg3, bg4, bg5, bg12, scoring} | Key of the scheme of the occupation classes. Neutral value `bg5` on every point | none |
 | `occ_code_raw` | str, or `-` for empty | The occupation code as recorded; `-` for none. Neutral value `-` on every point | none |
 | `occ_recheck_m` | int ≥ 0 | Policy month of the review of the occupation class; 0 for never. Neutral value `0` on every point | none |
 | `trigger_set_id` | enum {standard, ausloeser_a, ausloeser_b} | Key of the list of the benefit triggers. Neutral value `standard` on every point | none |
-| `care_benefit_scale_id` | enum {none, pflege_a, pflege_b} | Key of the scale of the benefit on long-term care; none for none. Neutral value `none` on every point | none |
+| `care_benefit_scale_id` | enum {none, pflege_a, pflege_b} | Key of the scale of the share of the annuity per care level; none for none. Neutral value `none` on every point | none |
 | `au_m_max` | enum {0, 24, 36} | The longest payment on incapacity for work in months; 0 for none. Neutral value `0` on every point | none |
 | `au_m_used_init` | int, 0 to 36 | Months of the payment on incapacity for work used up to the valuation date. Neutral value `0` on every point | none |
 | `ci_benefit_m` | int, 0 to 18 | The number of monthly annuities paid on a critical illness; 0 for none. Neutral value `0` on every point | none |
@@ -790,13 +790,13 @@ charging it again at the valuation date is pitfall 14.
     claims_bu_rente, claims_reintegration, claims_lapse, expenses, claim_expenses,
     liability_cf, net_cf
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries fourteen further columns, in this order: `res_tariff`, `zzr`, `claims_annuity_bonus`, `prem_deferred_cf`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `claims_au`, `claims_ci`, `claims_care`, `claims_assist`, `surplus_payout`, `prem_refund` and `pols_pending`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_annuity_bonus`, `prem_deferred_cf`, `claims_lump_sum`, `res_claim` and `pols_paid_up` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `claims_au`, `claims_ci`, `claims_care`, `claims_assist`, `surplus_payout`, `prem_refund` and `pols_pending` are cells of this tariff alone, and the schema gives their names only, so the description below is read off the name. `res_tariff`, `zzr`, `res_claim`, `pols_paid_up` and `pols_pending` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries fourteen further columns, in this order: `res_tariff`, `zzr`, `claims_annuity_bonus`, `prem_deferred_cf`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `claims_au`, `claims_ci`, `claims_care`, `claims_assist`, `surplus_payout`, `prem_refund` and `pols_pending`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_annuity_bonus`, `prem_deferred_cf`, `claims_lump_sum`, `res_claim` and `pols_paid_up` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `claims_au`, `claims_ci`, `claims_care`, `claims_assist`, `surplus_payout`, `prem_refund` and `pols_pending` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"); `surplus_payout`, which the catalogue names without a word on it, is still read off the name. `res_tariff`, `zzr`, `res_claim`, `pols_paid_up` and `pols_pending` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
 | `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
 | `zzr` | The *Zinszusatzreserve* at month t |
-| `claims_annuity_bonus` | The annuity or benefit paid from surplus in month t |
+| `claims_annuity_bonus` | The bonus annuity paid from surplus while a benefit is paid, in month t |
 | `prem_deferred_cf` | The deferred premiums (*Stundung*) of month t and their back payment |
 | `claims_lump_sum` | The one-off benefits of month t: a capital benefit, an immediate aid |
 | `res_claim` | The *Deckungsrückstellung* of the benefits in payment at month t |
@@ -804,10 +804,10 @@ charging it again at the valuation date is pitfall 14.
 | `claims_au` | The benefits of month t on an *Arbeitsunfähigkeit* |
 | `claims_ci` | The benefits of month t on a critical illness |
 | `claims_care` | The care benefits of month t |
-| `claims_assist` | The assistance benefits of month t |
+| `claims_assist` | The one-off aids of month t for a reorganisation of the business and for rehabilitation, beside the reintegration aid of `claims_reintegration` |
 | `surplus_payout` | The surplus paid out in month t |
-| `prem_refund` | The premiums refunded in month t |
-| `pols_pending` | The count of claims pending at month t |
+| `prem_refund` | The premiums paid during the assessment of a claim and refunded in month t after its acknowledgement |
+| `pols_pending` | The count of lives at month t whose claim is reported and not yet decided |
 
 `result_states()` publishes beside it `pols_inception`, `pols_recovery`, `pols_reactivation`,
 `pols_death`, `pols_lapse`, `inc_rate`, `recov_rate`, `mort_rate`, `lapse_rate`, `bu_rente_pp`,

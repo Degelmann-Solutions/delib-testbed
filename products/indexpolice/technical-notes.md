@@ -155,7 +155,7 @@ rebuild them exactly rather than take them on trust:
 
 ## Model point attributes
 
-Twenty-two columns of the tariff and, after them, the common columns of the schema. The last column of the table says which model points exercise the attribute away
+Twenty-two columns of the tariff, after them the common columns of the schema and, at the end, the fourteen columns of the class the schema build added. The last column of the table says which model points exercise the attribute away
 from its base value, so that no column is carried without being tested.
 
 | Attribute | Type | Meaning | Exercised by |
@@ -367,8 +367,22 @@ from its base value, so that no column is carried without being tested.
 | `guarantee_scope` | enum {maturity, surrender, call_phase} | When the guarantee holds. Neutral value `maturity` on every point | none |
 | `guar_capital_pp` | number ≥ 0 | The guaranteed capital per policy; 0 for the capital from the guarantee level. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
+| `index_month` | int, 1 to 12 | Calendar month in which the index year begins. Neutral value `1` on every point | none |
+| `index_m_elapsed_init` | int, 0 to 11 | Months of the running index year elapsed at the valuation date. Neutral value `0` on every point | none |
+| `index_ytd_return_init` | number | The index return of the running index year up to the valuation date. Neutral value `0.0` on every point | none |
+| `elect_w_init` | number, 0 to 1 | The share of the account value that participates in the index in the running index year. Neutral value `1.0` on every point | none |
+| `elect_step` | enum {0.0, 0.25, 1.0} | The step in which the share between index and secure interest is elected; 0 for not used. Neutral value `0.0` on every point | none |
+| `index_id2` | enum {zero_path, houseidx_vol5, eqidx_vol17}, or `-` for empty | Key of a second index; `-` for none. Neutral value `-` on every point | none |
+| `index_share2` | number, 0 to 1 | The share of the participation that follows the second index. Neutral value `0.0` on every point | none |
+| `index_id_next` | enum {zero_path, houseidx_vol5, eqidx_vol17}, or `-` for empty | Key of the index from the switch month on; `-` for no switch. Neutral value `-` on every point | none |
+| `index_switch_m` | int ≥ 0 | Policy month of the switch of the index; 0 for never. Neutral value `0` on every point | none |
+| `fx_factor_on` | int, 0 to 1 | 1 where a currency factor applies to the index return, 0 otherwise. Neutral value `0` on every point | none |
+| `guar_sv_table_id` | enum {none, tabelle_a, tabelle_b} | Key of the table of guaranteed surrender values; none for none. Neutral value `none` on every point | none |
+| `av_prem_ytd_pp_init` | number ≥ 0 | The premiums of the running index year in the account value at the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `av_min_pp_init` | number ≥ 0 | The minimum account value at the valuation date, per policy; 0 for the derived one. Neutral value `0.0` on every point | none |
+| `sockel_cum_pp_init` | number ≥ 0 | The base participation accumulated up to the valuation date, per policy. Neutral value `0.0` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last fourteen rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
 
 **The thirteen model points.** Between them they cover both premium forms, all four payment
 frequencies, both payoff designs, all three index paths, all four election paths, both

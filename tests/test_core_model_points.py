@@ -43,7 +43,7 @@ COMMON_COLUMNS = 201
 # schema build adds to them.
 OWN_COLUMNS = {
     "basisrente": 16, "berufsunfaehigkeit": 7, "fondsgebundene_rentenversicherung": 12,
-    "indexpolice": 6, "kapitallebensversicherung": 4, "klassische_rentenversicherung": 9,
+    "indexpolice": 20, "kapitallebensversicherung": 4, "klassische_rentenversicherung": 9,
     "pflegerentenversicherung": 5, "riester_rente": 24, "risikolebensversicherung": 2,
     "sofortrente": 0}
 GROUPS = {"keys": 14, "contract": 6, "persons": 20, "benefit_premium": 27, "surplus": 12,

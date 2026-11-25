@@ -27,3 +27,12 @@ payoff_form,cap,the values the product's read cell accepts
 payoff_form,quote,the values the product's read cell accepts
 ann_option,annuity,the values the product's read cell accepts
 ann_option,cash,the values the product's read cell accepts
+elect_step,0.0,"the schema of the model points, the values of the column of the class"
+elect_step,0.25,"the schema of the model points, the values of the column of the class"
+elect_step,1.0,"the schema of the model points, the values of the column of the class"
+index_id,zero_path,the keys of the shipped index tables
+index_id,houseidx_vol5,the keys of the shipped index tables
+index_id,eqidx_vol17,the keys of the shipped index tables
+guar_sv_table_id,none,the neutral key of the schema
+guar_sv_table_id,tabelle_a,a setting of the build
+guar_sv_table_id,tabelle_b,a setting of the build

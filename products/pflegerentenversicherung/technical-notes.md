@@ -302,7 +302,7 @@ German terms of art keep their German form in prose.
 | `trigger_def` | enum {sgb_pg, sgb_ps, adl, adl_or_sgb} | The definition of the care case: the care grades (`sgb_pg`) or the care levels (`sgb_ps`) of the social code, the activities of daily living (adl), or the activities or the code (`adl_or_sgb`). Neutral value `sgb_pg` on every point | none |
 | `trigger_law_version` | str | The date of the version of the law the definition refers to, as year-month-day. Neutral value `2017-01-01` on every point | none |
 | `dementia_trigger` | int, 0 to 1 | 1 where dementia triggers the benefit by itself, 0 otherwise. Neutral value `0` on every point | none |
-| `dementia_rider_annuity` | number ≥ 0 | The insured annuity of the dementia rider; 0 for none. Neutral value `0.0` on every point | none |
+| `dementia_rider_annuity` | number ≥ 0 | The insured annuity of the dementia rider, paid until the care annuity begins; 0 for none. Neutral value `0.0` on every point | none |
 | `benefit_pct_pg1` | number, -1 to 1 | The share of the annuity paid in care grade 1, 0 to 1; -1 for the share of `benefit_scale_id`. Neutral value `-1.0` on every point | none |
 | `benefit_pct_pg2` | number, -1 to 1 | The share of the annuity paid in care grade 2, 0 to 1; -1 for the share of `benefit_scale_id`. Neutral value `-1.0` on every point | none |
 | `benefit_pct_pg3` | number, -1 to 1 | The share of the annuity paid in care grade 3, 0 to 1; -1 for the share of `benefit_scale_id`. Neutral value `-1.0` on every point | none |
@@ -313,16 +313,16 @@ German terms of art keep their German form in prose.
 | `single_premium` | number ≥ 0 | The single premium of the contract; 0 for none. Neutral value `0.0` on every point | none |
 | `lump_sum_m` | int, 0 to 12 | The lump sum on the first care case as a number of monthly annuities; 0 for none. Neutral value `0` on every point | none |
 | `lump_sum_paid_init` | int, 0 to 1 | 1 where that lump sum has been paid at the valuation date, 0 otherwise. Neutral value `0` on every point | none |
-| `death_benefit_pct` | number, 0 to 1 | The share that sets the death benefit; 0 for none. Neutral value `0.0` on every point | none |
-| `annuity_guarantee_m` | int ≥ 0 | Months for which the annuity is paid on after death; 0 for none. Neutral value `0` on every point | none |
+| `death_benefit_pct` | number, 0 to 1 | The share of the premiums paid that is refunded on death; 0 for not used. Neutral value `0.0` on every point | none |
+| `annuity_guarantee_m` | int ≥ 0 | The guaranteed number of monthly annuities, of which the rest is paid at once on death; 0 for none. Neutral value `0` on every point | none |
 | `grade_duration_m_init` | int ≥ 0 | Months in the present care grade at the valuation date. Neutral value `0` on every point | none |
 | `annuity_esc_factor_init` | number ≥ 1 | The factor by which the annuity has risen up to the valuation date; 1 for none. Neutral value `1.0` on every point | none |
 | `esc_max_m` | int ≥ 0 | The longest time in months over which the annuity rises; 0 for no limit. Neutral value `0` on every point | none |
 | `waiver_permanent_init` | int, 0 to 1 | 1 where the waiver of the premium is permanent at the valuation date, 0 otherwise. Neutral value `0` on every point | none |
-| `annuity_locked_init` | int, 0 to 1 | 1 where the annuity reached is kept at the valuation date, 0 otherwise. Neutral value `0` on every point | none |
-| `sv_at_paid_up_init` | number ≥ 0 | The surrender value at the time the contract became paid-up. Neutral value `0.0` on every point | none |
-| `res_death_pp_init` | number ≥ 0 | The reserve of the death benefit at the valuation date, per policy. Neutral value `0.0` on every point | none |
-| `death_topup_pp_init` | number ≥ 0 | The top-up of the death benefit at the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `annuity_locked_init` | int, 0 to 1 | 1 where the annuity is fixed for life at the valuation date, whatever the later grade, 0 otherwise. Neutral value `0` on every point | none |
+| `sv_at_paid_up_init` | number ≥ 0 | The surrender value at the time the contract became paid-up, the base of the death benefit from then on. Neutral value `0.0` on every point | none |
+| `res_death_pp_init` | number ≥ 0 | The reserve of the death benefit of the account tariff at the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `death_topup_pp_init` | number ≥ 0 | The melting additional amount of the death benefit of the account tariff at the valuation date, per policy. Neutral value `0.0` on every point | none |
 
 The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last twenty-four rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
 
@@ -883,20 +883,20 @@ and then `liability_cf`:
 | 11 | `net_cf` | `premiums - claims_annuity - claims_lapse - claims_death - expenses - claim_expenses` |
 | 12 | `liability_cf` | The same stream outgo-positive, `-net_cf(t)` exactly. Published as a column because the conventions suite verifies the sign convention in the frame rather than in prose |
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries ten further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `prem_waived` and `res_active`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim` and `pols_paid_up` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `prem_waived` and `res_active` are cells of this tariff alone, and the schema gives their names only, so the description below is read off the name. `res_tariff`, `zzr`, `res_claim`, `pols_paid_up` and `res_active` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries ten further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `prem_waived` and `res_active`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim` and `pols_paid_up` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `prem_waived` and `res_active` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff`, `zzr`, `res_claim`, `pols_paid_up` and `res_active` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
 | `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
 | `zzr` | The *Zinszusatzreserve* at month t |
-| `claims_partial` | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
+| `claims_partial` | The withdrawals of month t |
 | `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
 | `claims_annuity_bonus` | The annuity or benefit paid from surplus in month t |
 | `claims_lump_sum` | The one-off benefits of month t: a capital benefit, an immediate aid |
 | `res_claim` | The *Deckungsrückstellung* of the benefits in payment at month t |
 | `pols_paid_up` | The count of paid-up contracts at month t |
-| `prem_waived` | The premiums waived in month t |
-| `res_active` | The reserve of the active lives at month t |
+| `prem_waived` | The premiums waived in month t, a memo item |
+| `res_active` | The reserve of the active lives at month t, with `res_claim` the split of `res_tariff` |
 
 A second frame, `result_states()`, publishes the ledgers and rates a reader needs to follow the
 projection: `pols_pg1` … `pols_pg5`, `pols_karenz`, `pols_entry`, `pols_grad`, `pols_reactiv`,

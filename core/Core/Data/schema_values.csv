@@ -142,3 +142,20 @@ annuity_death_form,multiple,the schema of the model points
 annuity_death_form,fund_linked_db,the schema of the model points
 annuity_timing,advance,the schema of the model points
 annuity_timing,arrears,the schema of the model points
+fund_id,composite,the neutral key of the schema: the one composite fund
+fund_id,fonds_a,"Setzung of the schema build: a placeholder key, read by no formula"
+fund_id,fonds_b,"Setzung of the schema build: a placeholder key, read by no formula"
+fund_alloc_id,single,the neutral key of the schema: one fund
+fund_alloc_id,mix_a,"Setzung of the schema build: a placeholder key, read by no formula"
+fund_alloc_id,mix_b,"Setzung of the schema build: a placeholder key, read by no formula"
+glide_rule_id,none,the neutral key of the schema: no rule
+glide_rule_id,standard,a key of the shipped rule table of the unit-linked class
+guarantee_base,gross,the schema of the model points
+guarantee_base,savings,the schema of the model points
+guarantee_scope,maturity,the schema of the model points
+guarantee_scope,surrender,the schema of the model points
+guarantee_scope,call_phase,the schema of the model points
+lockin_rule,none,the schema of the model points
+lockin_rule,annual,the schema of the model points
+lockin_rule,monthly,the schema of the model points
+lockin_rule,plan,the schema of the model points

@@ -1,6 +1,7 @@
 """The schema of the model points and the check of every row against it (``docs/core.md``,
 "The schema of the model points").
 
+- The schema describes 201 common columns in nine groups, in the order of the groups.
 - Every shipped model point table carries every column of the schema, and the schema
   refuses none of its points.
 - ``schema_accepts`` judges the text of a field against the column's type, bounds and list;
@@ -29,10 +30,14 @@ import modelx as mx
 import pandas as pd
 import pytest
 
-from helpers import (MODELS, ROOT, RUNNER, edit_point, parse_output, product_copy,
+from helpers import (CORE_MODEL, MODELS, ROOT, RUNNER, edit_point, parse_output, product_copy,
                      raised_value_error)
 
 RLV = "risikolebensversicherung"
+# The common columns of the schema: nine groups, 200 columns and ``deferment_period_m``.
+COMMON_COLUMNS = 201
+GROUPS = {"keys": 14, "contract": 6, "persons": 20, "benefit_premium": 27, "surplus": 12,
+          "status_state": 37, "events": 31, "annuity_phase": 37, "fund_guarantee": 17}
 
 
 def schema_file(folder, product: str, name: str):
@@ -48,10 +53,20 @@ def read_copy(folder, product: str, name: str):
 def test_every_shipped_table_carries_the_schema_and_no_point_is_refused(product, product_models):
     data = product_models(product).Data
     schema = data.schema_columns()
-    assert schema
+    assert len(schema) == COMMON_COLUMNS
     assert set(schema) <= {"point_id", *data.model_point_table().columns}
     assert data.model_point_refused() == {}
     assert data.model_point_table_dict() == data.model_point_table().to_dict("index")
+
+
+def test_the_schema_has_nine_groups_of_common_columns():
+    table = pd.read_csv(CORE_MODEL / "Data" / "schema_columns.csv", dtype=str,
+                        keep_default_na=False)
+    assert table["group"].value_counts().to_dict() == GROUPS
+    assert sum(GROUPS.values()) == COMMON_COLUMNS == len(table)
+    assert list(dict.fromkeys(table["group"])) == list(GROUPS)
+    assert set(table["kind"]) == {"key", "contract", "state", "event", "status"}
+    assert set(table.loc[table["empty"] == "1", "neutral"]) == {"-"}
 
 
 @pytest.mark.parametrize("column, text, accepted", [
@@ -115,6 +130,11 @@ def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, produ
     (RLV, "annuity_freq_next", "-", True), (RLV, "annuity_freq", "-", False),
     (RLV, "annuity_death_form", "capital_less_annuity", True),
     (RLV, "annuity_timing", "midyear", False), (RLV, "survivor_share", "0.6", True),
+    (RLV, "unit_price_init", "0", False), (RLV, "unit_price_init", "118.4", True),
+    (RLV, "fund_alloc_next_id", "-", True), (RLV, "fund_alloc_id", "-", False),
+    (RLV, "glide_rule_id", "standard", True), (RLV, "glide_rule_id", "steil", False),
+    (RLV, "guar_level", "0.9", True), (RLV, "guar_level", "1.1", False),
+    (RLV, "lockin_rule", "plan", True),
 ])
 def test_a_class_list_is_the_list_of_the_products_class(product, column, text, accepted,
                                                         product_models):

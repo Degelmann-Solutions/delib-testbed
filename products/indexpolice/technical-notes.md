@@ -367,20 +367,20 @@ from its base value, so that no column is carried without being tested.
 | `guarantee_scope` | enum {maturity, surrender, call_phase} | When the guarantee holds. Neutral value `maturity` on every point | none |
 | `guar_capital_pp` | number ≥ 0 | The guaranteed capital per policy; 0 for the capital from the guarantee level. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
-| `index_month` | int, 1 to 12 | Calendar month in which the index year begins. Neutral value `1` on every point | none |
+| `index_month` | int, 1 to 12 | Month in which the index year begins; 1 for an index year that runs with the policy year. Neutral value `1` on every point | none |
 | `index_m_elapsed_init` | int, 0 to 11 | Months of the running index year elapsed at the valuation date. Neutral value `0` on every point | none |
 | `index_ytd_return_init` | number | The index return of the running index year up to the valuation date. Neutral value `0.0` on every point | none |
 | `elect_w_init` | number, 0 to 1 | The share of the account value that participates in the index in the running index year. Neutral value `1.0` on every point | none |
-| `elect_step` | enum {0.0, 0.25, 1.0} | The step in which the share between index and secure interest is elected; 0 for not used. Neutral value `0.0` on every point | none |
+| `elect_step` | enum {0.0, 0.25, 1.0} | The step in which the share between index and secure interest is elected; 0 for any share. Neutral value `0.0` on every point | none |
 | `index_id2` | enum {zero_path, houseidx_vol5, eqidx_vol17}, or `-` for empty | Key of a second index; `-` for none. Neutral value `-` on every point | none |
-| `index_share2` | number, 0 to 1 | The share of the participation that follows the second index. Neutral value `0.0` on every point | none |
+| `index_share2` | number, 0 to 1 | The share of the account in the index that follows the second index. Neutral value `0.0` on every point | none |
 | `index_id_next` | enum {zero_path, houseidx_vol5, eqidx_vol17}, or `-` for empty | Key of the index from the switch month on; `-` for no switch. Neutral value `-` on every point | none |
 | `index_switch_m` | int ≥ 0 | Policy month of the switch of the index; 0 for never. Neutral value `0` on every point | none |
 | `fx_factor_on` | int, 0 to 1 | 1 where a currency factor applies to the index return, 0 otherwise. Neutral value `0` on every point | none |
 | `guar_sv_table_id` | enum {none, tabelle_a, tabelle_b} | Key of the table of guaranteed surrender values; none for none. Neutral value `none` on every point | none |
-| `av_prem_ytd_pp_init` | number ≥ 0 | The premiums of the running index year in the account value at the valuation date, per policy. Neutral value `0.0` on every point | none |
-| `av_min_pp_init` | number ≥ 0 | The minimum account value at the valuation date, per policy; 0 for the derived one. Neutral value `0.0` on every point | none |
-| `sockel_cum_pp_init` | number ≥ 0 | The base participation accumulated up to the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `av_prem_ytd_pp_init` | number ≥ 0 | The premiums and top-ups paid in since the last index date at the valuation date, per policy; they do not take part in the running index year. Neutral value `0.0` on every point | none |
+| `av_min_pp_init` | number ≥ 0 | The shadow account of the minimum surrender value at the valuation date, per policy; 0 for the derived one. Neutral value `0.0` on every point | none |
+| `sockel_cum_pp_init` | number ≥ 0 | The base amounts of the participation in the valuation reserves credited up to the valuation date, with interest, per policy. Neutral value `0.0` on every point | none |
 
 The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last fourteen rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `duration_init` and `prem_term_y`, where these notes name them, are no columns: they are the cells that give the columns `duration_m_init` and `prem_term_m` in the whole years the formulas count in (their rows above).
 
@@ -848,7 +848,7 @@ The first column is `pols_if` and the frame contains `net_cf`, as the house styl
 `result_cf_annual()` sums it into policy years, indexed by the 1-based `policy_year`, which is the view
 the worked example below is stated on.
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries nine further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity`, `claims_guarantee`, `bwr_alloc` and `res_guar`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity`, `claims_guarantee` and `bwr_alloc` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `res_guar` is a cell of this tariff alone, and the schema gives its name only, so the description below is read off the name. `res_tariff`, `zzr` and `res_guar` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries nine further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity`, `claims_guarantee`, `bwr_alloc` and `res_guar`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `loan_cf`, `claims_annuity`, `claims_guarantee` and `bwr_alloc` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `res_guar` is a cell of this tariff alone, and the schema gives its name only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff`, `zzr` and `res_guar` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
@@ -858,9 +858,9 @@ the worked example below is stated on.
 | `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
 | `loan_cf` | The cash flow of the policy loan (*Policendarlehen*) in month t |
 | `claims_annuity` | The annuity payments of month t |
-| `claims_guarantee` | The payments of the guarantee period after a death in month t |
-| `bwr_alloc` | The *Bewertungsreserven* allocated in month t |
-| `res_guar` | The reserve for the guarantee at month t |
+| `claims_guarantee` | The payments after a death in the annuity phase in month t: those of the guarantee period or the rest of the capital |
+| `bwr_alloc` | The *Bewertungsreserven* allocated in month t beyond the base amounts (*Sockelbeträge*) |
+| `res_guar` | The prospective value of the guarantee at maturity at month t, the reference of the *Zinszusatzreserve* |
 
 **The account movements live in `result_index()`**, the annual state table: `guar_int`,
 `surplus_credit`, `index_credit` and `av` beside the *Indexjahr* itself. They are **state movements,

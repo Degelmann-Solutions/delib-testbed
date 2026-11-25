@@ -138,7 +138,7 @@ ruling, asserted by the conventions suite.
 
 | File | Index columns | Value columns | What it is |
 |---|---|---|---|
-| `model_point_table.csv` | `point_id` | the 25 attributes below | The policies. Exempt from the provenance rule: a model point is a configuration, not an assumption |
+| `model_point_table.csv` | `point_id` | the 216 further columns of the table below: the tariff's 25 attributes, the common columns of the schema and the eight columns of the class the schema build added | The policies. Exempt from the provenance rule: a model point is a configuration, not an assumption |
 | `surplus_table.csv` | `scenario_id`, `t` | `decl_rate`, `ann_bonus_rate` | The declared *laufende Verzinsung* in the *Aufschubphase* and the *Überschussrente* uplift in the *Rentenphase*, by scenario and projection year |
 | `rentenfaktor_table.csv` | `rf_scenario_id`, `age` | `rf_curr` | The insurer's *aktueller Rentenfaktor* at each conversion age, by scenario |
 | `charge_table.csv` | `cost_group` | `charge_acq_bsum_once` | One row per cost group: the one cost item the groups differ in. The other charges, `terminal_bonus_rate` and the insurer's own expense and commission scale, equal in both groups, are rows of `param_tariff_type.csv` |
@@ -382,7 +382,7 @@ basis and provenance.
 | `pols_gtd_init` | number ≥ 0 | The policies in the guarantee period after death at the valuation date. Neutral value `0.0` on every point | none |
 | `surv_ann_pp_init` | number ≥ 0 | The survivor's annuity of a year in payment at the valuation date, per policy. Neutral value `0.0` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last eight rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last eight rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `duration_init`, `zuzahlung_end_dur` and `guarantee_period_y`, where these notes name them, are no columns: they are the cells that give the columns `duration_m_init`, `zuzahlung_end_m` and `guarantee_period_m` in the whole years the formulas count in (their rows above).
 
 **There is no `surr_rate`, no `lapse_rate` and no `kapitalwahl` column**, and their absence is a
 statutory fact rather than a modelling simplification [R1] [R14] [REG-R39]. `lapse_rate` is the name a
@@ -399,7 +399,7 @@ which is the honest arrangement: averaging the two cohorts' reserves is pitfall 
 the premium-free share as point 14, with the same contract facts and `policy_id`.
 
 **Every model point opens at the valuation date 1 January 2027** (decision of 2026-11-11), so
-`issue_year + duration_init = 2027` on all fourteen. The ten new-business points are business of
+`issue_year + duration_init = 2027` on all fourteen points of the tariff, and on the schema points, which take both columns from their point of descent. The ten new-business points of the tariff are business of
 2027. The in-force points keep their year of issue and every contract fact and carry their state at
 that date, rolled forward one year by the model itself from the state they had at 1 January 2026:
 `pols_if_init`, `av_pp_init` and `annuity_pp_init` are the model's own `pols_paying(12)` and `av_pp(1)`
@@ -464,7 +464,7 @@ point 7 (0,997071) and 0,992606 on point 8 (0,987282); the per-policy balances, 
 
 **The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from; the computation behind the columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right.
 
-Between them the fourteen exercise both premium forms, all four payment frequencies, all three
+Between them the fourteen points of the tariff exercise both premium forms, all four payment frequencies, all three
 in-force shapes (accumulating, paid-up, in payment) and a part-paid-up book as two points, both option
 modules separately and together, both age-floor cohorts, four guarantee vintages and four boundary cases.
 

@@ -209,7 +209,7 @@ at *Rentenbeginn* — 206 772,17 € of annuity claims against 223 432,33 € wi
 The *Zillmerung* is **spread over five years and capped at 25 ‰ of the *Beitragssumme***
 [R16] [REG-R16]. `alpha_amort_pp(k)` is equal at `k = 0 … 4`, zero from `k = 5`, and the five
 instalments sum to `charge_acq_bsum_once × beitragssumme()` exactly. The window is a window of the
-**contract**, not of the projection, so model point 6 — in force at `duration_init = 18` —
+**contract**, not of the projection, so model point 6 — in force at `duration_m_init = 216`, `duration_init() = 18` —
 sees `alpha_amort_pp(k) = 0` in every year; on a single-premium contract the five instalments
 still run and the debit outlives the one premium that paid for it. One arithmetic coincidence
 in the worked example is not a coincidence: `commissions(0) = 0.025 × S = 4 094,85 €` is the
@@ -356,7 +356,7 @@ still zero.
 
 ## Inputs are external files
 
-The eight input CSVs live **in this directory**, beside `run.py`; `Basis_DE_S/` holds only
+The eight input CSVs live **in this directory**, beside `run.py`, and beside them the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, which the core reads by their fixed names (`docs/core.md`, "The schema of the model points"); `Basis_DE_S/` holds only
 formulas:
 
 ```
@@ -406,14 +406,14 @@ grid the declared rate is quoted on — so it is **0-based** like the frame and 
 not moved. Neither file was re-keyed when the grid went monthly: both are annual tables of an
 annual contract, and both are read through the annual clock. `rentenfaktor_table.csv` is keyed on the
 conversion `age`, which is no time index. On `model_point_table.csv`, `duration_m_init` is the
-**elapsed count of policy months**, read as its completed years `duration_init = duration_m_init // 12`,
+**elapsed count of policy months**, read as its completed years `duration_init() = duration_m_init // 12`,
 and `zuzahlung_end_m` the **last policy month** with a *Zuzahlung*, read as the elapsed
-policy-year count `zuzahlung_end_dur = zuzahlung_end_m // 12`; both counts of years are already
+policy-year count `zuzahlung_end_dur() = zuzahlung_end_m // 12`; both counts of years are already
 0-based by nature, so neither shifts; `issue_year` is a calendar year, and `issue_age` and `ret_age` are ages.
 
 | File | Contents | Provenance |
 |---|---|---|
-| `model_point_table.csv` | Fourteen model points, the tariff's 25 attributes, the common columns of the schema build and the eight columns of the class the build added each, every one opening at the valuation date 1 January 2027 (`issue_year + duration_m_init / 12 = 2027`). **Point 1 is the worked-example anchor cell** (M45 → 67, concluded 2027, 6 000 € annual + 4 000 € *Zuzahlung*, 2 % *Dynamik*, `rechnungszins` 1,00 %, no riders). Points 2–14 exercise the *Einmalbeitrag*, all four payment frequencies, all three in-force shapes, a part-paid-up book as two points (6 and 14), the survivor's annuity and the *Rentengarantiezeit* separately and together, both age-floor cohorts, four guarantee vintages, and four boundary cases | anchor cell **[std]**, the technical notes' worked example |
+| `model_point_table.csv` | Twenty-four model points, the fourteen of the tariff and behind them the ten schema points of the schema build, each computed as the point it descends from (`technical-notes.md`); the tariff's 25 attributes, the common columns of the schema build and the eight columns of the class the build added each, every one opening at the valuation date 1 January 2027 (`issue_year + duration_m_init / 12 = 2027`). **Point 1 is the worked-example anchor cell** (M45 → 67, concluded 2027, 6 000 € annual + 4 000 € *Zuzahlung*, 2 % *Dynamik*, `rechnungszins` 1,00 %, no riders). Points 2–14 exercise the *Einmalbeitrag*, all four payment frequencies, all three in-force shapes, a part-paid-up book as two points (6 and 14), the survivor's annuity and the *Rentengarantiezeit* separately and together, both age-floor cohorts, four guarantee vintages, and four boundary cases | anchor cell **[std]**, the technical notes' worked example |
 | `surplus_table.csv` | `decl_rate` and `ann_bonus_rate` by scenario and `t`. **Its `t` is the model's own projection *year* `k` and is 0-based**, running 0…94: the 2,60 % band is `t = 0…9`, the 2,40 % band `t = 10…19`, 2,20 % thereafter | **[std]** — 2,60 % / 2,40 % / 2,20 % declared, 1,0 % *Überschussrente*. A scenario, not a forecast: **no declared rate specific to a Basisrente was established anywhere in the delib corpus**, and the sibling files' rates are Schicht-3 and endowment figures that must not be relabelled |
 | `rentenfaktor_table.csv` | `rf_curr` by scenario and conversion age 60–75 | **[std]** — 31,50 € at 67, graded 3,5 % per year of age; the `low` scenario is 0.88 of it, and exists so model point 13 exercises the other branch of the `max`. **No *Rentenfaktor* level, range or time series exists anywhere in the delib corpus**, for this or any product (gap 4) |
 | `charge_table.csv` | One row per cost group, keyed by `cost_group`, with the one cost item the groups differ in, `charge_acq_bsum_once`; the other account charges, the *Schlussüberschussanteil* and the insurer's own expense and commission scale are equal in both groups and are rows of `param_tariff_type.csv` | `charge_acq_bsum_once` 25 ‰ (and 40 ‰ pre-LVRG) is [R16] [REG-R16] [REG-R20]; **every other cost item is [std]**. Two cost groups ship, `de_basis_std` and `de_basis_zill40`, so the in-force cohorts carry their own cap |
@@ -573,7 +573,7 @@ proprietary or unreachable. Nothing here is a market observation.
 | Eligible-survivor probability | `elig_surv_prob = 0.55` | In substance a marriage-survival probability. **One of the most consequential [std] numbers in the whole delib library** |
 | Annuity timing | One instalment a month, **in advance**, on `pols_if(t)` | The **compression** onto an annual grid is gone: the monthly step pays the instalment to whoever is alive at the start of each month, which is what the contract promises and is worth 4 457,98 € of the anchor's payout phase. What stays **[std]** is *vorschüssig* against *nachschüssig* — no German convention was established (gap 21) — and paying in arrears instead would move the annuity by about one month's interest |
 | Processing order and age basis | The contribution in the year's first month, interest at year end, death at the end of each month, the freeze after the last month's deaths; age last birthday at conclusion, stepping on the anniversary | The order is declared once and asserted, because every roll-forward identity depends on it. No German age convention was established, and mortality here drives the annuity's duration rather than a benefit amount, so a half-year offset is second order |
-| The fourteen model points | — | Configurations, not observations: no carrier's entry ages, premium minima, permitted *Rentenbeginn* range or option terms were established (gap 1, gap 8) |
+| The fourteen model points of the tariff | — | Configurations, not observations: no carrier's entry ages, premium minima, permitted *Rentenbeginn* range or option terms were established (gap 1, gap 8) |
 | The *Kleinbetragsrenten-Abfindung* left unimplemented | — | Schicht 1 permits the commutation at 1,5 % of the monthly *Bezugsgröße* [R23] [REG-R42]; the model omits it because `Riester_DE_S` carries the mechanic, and because the retrieved wordings make it the **insurer's** election rather than the policyholder's [S12], so there is no take-up assumption to make. The only absence in this model that German law does not compel |
 
 The only quantities that are **not** standardizations are the 25 ‰ and 40 ‰ *Höchstzillmersätze*

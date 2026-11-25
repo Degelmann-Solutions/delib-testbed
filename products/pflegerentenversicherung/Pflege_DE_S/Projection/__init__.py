@@ -294,19 +294,19 @@ _spaces = []
 # ---------------------------------------------------------------------------
 # Cells
 
-def status_init():
-    """The state at the projection start: ``aktiv`` or ``pg1`` up to the top grade of
+def claim_status():
+    """The state at the projection start: ``none`` or ``pg1`` up to the top grade of
     ``care_table.csv``, ``pg<n>`` with ``n = data.pflegegrad_count()``.
 
-    An ``aktiv`` point seeds :func:`pols_act`; a point in claim seeds :func:`pols_pg` at
+    A ``none`` point, an active life, seeds :func:`pols_act`; a point in claim seeds :func:`pols_pg` at
     its grade with the *Karenzzeit* already served, because a life in payment at the
     valuation date has served whatever deferral its contract carried.  Model point 12 is
     the in-claim case.  Any other status raises ``ValueError``.
     """
     n = data.pflegegrad_count()                                      # noqa: F821
-    v = str(model_point()["status"])
-    if v not in ("aktiv",) + tuple("pg%d" % g for g in range(1, n + 1)):
-        raise ValueError("invalid status %r" % v)
+    v = str(model_point()["claim_status"])
+    if v not in ("none",) + tuple("pg%d" % g for g in range(1, n + 1)):
+        raise ValueError("invalid claim_status %r" % v)
     return v
 
 
@@ -792,8 +792,8 @@ def pols_ledger(t):
     n = data.pflegegrad_count()                                      # noqa: F821
     k = karenz_m()
     if t <= t_start():
-        status = status_init()
-        act = pols_if_init() if status == "aktiv" else 0.0
+        status = claim_status()
+        act = pols_if_init() if status == "none" else 0.0
         pg = tuple(pols_if_init() if status == "pg%d" % g else 0.0 for g in range(1, n + 1))
         none = (0.0,) * n
         return (act, pg, pg, tuple((0.0,) * k for g in range(1, n + 1)), none, none)
@@ -863,7 +863,7 @@ def pols_ledger(t):
 def pols_act(t):
     """l_A(t): lives in the **active** state at the start of month ``t``.
 
-    Seeded at ``t_start()`` from :func:`status_init` and rolled forward as
+    Seeded at ``t_start()`` from :func:`claim_status` and rolled forward as
 
         l_A(t+1) = [ l_A(t) p_stay(t) + pols_reactiv(t) ] (1 - w(t))
 
@@ -954,7 +954,7 @@ def pols_pg(t, g):
     """l_g(t): lives in *Pflegegrad* ``g`` at the start of month ``t``, *Karenz* served.
 
     The ledger the annuity is paid on.  Seeded at ``t_start()`` from
-    :func:`status_init` — an in-claim model point opens with its whole cohort here, at its
+    :func:`claim_status` — an in-claim model point opens with its whole cohort here, at its
     grade, with the deferral already served — and rolled forward as
 
         l_g(t+1) = l_g(t) p_stay + l_{g-1}(t) p_worse + l_{g+1}(t) p_better + grad_g(t)
@@ -1682,7 +1682,7 @@ def tar_ledger(t):
 def tar_pols_act(t):
     """The first-order active ledger, from one policy at issue.
 
-    Seeded at ``t = 0`` with 1.0 whatever the model point's ``status`` is, because the
+    Seeded at ``t = 0`` with 1.0 whatever the model point's ``claim_status`` is, because the
     premium is struck **at issue on an active life** — an in-force point that supplies its
     own premium never reaches this engine at all — and rolled forward with **no lapse**.
     The absence of lapse is both German first-order practice and what keeps the model

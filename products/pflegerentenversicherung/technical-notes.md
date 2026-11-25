@@ -99,7 +99,7 @@ German terms of art keep their German form in prose.
 | `sex` | enum {M, F} | The **projection** basis. Pricing is unisex [REG-R34], so this must not reach `premium_mth_pp()` | 1 (F) vs 2 (M), identical otherwise |
 | `issue_age` | int | Age last birthday at issue; drives `proj_len()` and every rate lookup | 14 (18, the youngest permitted), 13 (65, the oldest) |
 | `duration_m_init` | int | Complete months elapsed at the projection start; `0` for new business. The frame opens at this `t` | 11 (240), 12 (336) |
-| `status` | enum {aktiv, pg1…pg5} | State at the projection start | 12 (`pg3`, in claim) |
+| `claim_status` | enum {none, pg1…pg5} | State at the projection start: `none` an active life, `pg<g>` a life in claim at *Pflegegrad* g | 12 (`pg3`, in claim) |
 | `rente_mth` | float | The *vereinbarte Pflegerente* at *Pflegegrad* 5, EUR per month — the scaling constant of the whole benefit | 13 (1 500), 14 (500) |
 | `staffel_id` | str | Key into `benefit_scale_table.csv`: `delib_std` or `bahr` | 5 (`bahr`) |
 | `prem_end_age` | int | Attained age at which the *Beitrag* ceases; `110` (= `omega_age`) means lifelong | 4 and 9 (65, *abgekürzte Beitragszahlungsdauer*) |
@@ -122,7 +122,7 @@ and `duration_m_init` shifts where the frame **starts** without changing `proj_l
 
 | # | Configuration | What it exercises |
 |---|---|---|
-| 1 | **Anchor.** F, entry 45, aktiv, 1 000 €/mth, `delib_std`, lifelong, monthly, premium derived | The worked example |
+| 1 | **Anchor.** F, entry 45, active (`none`), 1 000 €/mth, `delib_std`, lifelong, monthly, premium derived | The worked example |
 | 2 | M, entry 45, otherwise identical to 1 | Unisex pricing against a sex-specific projection: same `premium_mth_pp()`, different claims |
 | 3 | F, entry 55, quarterly, lifelong, `delib_std` | The upper half of the purchase cluster; quarterly instalments |
 | 4 | M, entry 40, premiums to age 65, half-yearly | *Abgekürzte Beitragszahlungsdauer*; half-yearly instalments; the paid-up tail |
@@ -132,8 +132,8 @@ and `duration_m_init` shifts where the frame **starts** without changing `proj_l
 | 8 | F, entry 45, `leistungsdynamik = 0.02`, monthly | The escalation ledger; `esc_pg` diverges from `pols_pg` |
 | 9 | M, entry 45, `beitragsrueckgewaehr = True`, premiums to age 65, monthly | The death-benefit stream, `claims_death` non-zero |
 | 10 | F, entry 48, `premium_mth = 75.00`, `stornoabzug_rate = 0.05` | A supplied premium instead of a derived one; a non-zero *Stornoabzug* |
-| 11 | M, entry 42, `duration_m_init = 240`, aktiv, monthly | An in-force point opening at `t = 240` with 20 years run |
-| 12 | F, entry 55, `duration_m_init = 336`, `status = pg3` | An in-force point **in claim**: waived premium and a paying state at the frame's first row |
+| 11 | M, entry 42, `duration_m_init = 240`, active (`none`), monthly | An in-force point opening at `t = 240` with 20 years run |
+| 12 | F, entry 55, `duration_m_init = 336`, `claim_status = pg3` | An in-force point **in claim**: waived premium and a paying state at the frame's first row |
 | 13 | **Boundary.** M, entry 65 (top of the observed band), 1 500 €/mth, `rating_factor = 1.50` | Shortest pre-claim period, highest premium, a *Risikozuschlag* |
 | 14 | **Boundary.** F, entry 18 (bottom of the band), 500 €/mth, monthly | Longest projection (`proj_len() = 1104`, `t = 0 … 1103`), smallest benefit, expense-dominated |
 
@@ -690,7 +690,7 @@ Inside month `t`, in this order. Nothing here is optional: several of the pitfal
 this list executed in a different sequence.
 
 1. **Set the clocks.** `x(t) = issue_age + t // 12`; `y(t) = t // 12 + 1`. At
-   `t = duration_m_init()` seed the ledgers from `status` and `pols_if_init()` instead of rolling
+   `t = duration_m_init()` seed the ledgers from `claim_status` and `pols_if_init()` instead of rolling
    them in — an active point seeds `pols_act`, a point in claim seeds `pols_pg(·, g)` at its grade
    with the *Karenz* already served.
 2. **Classify the in-force.** `pols_in_term(t)`, then `pols_waived(t)` from the paying grades, then
@@ -851,7 +851,7 @@ for any of them exists in this corpus** (research gap 20).
 
 **Configuration.** Model point 1, the anchor cell, in full: `point_id = 1`;
 `policy_id = "PFL-000001"`; `sex = F`; `issue_age = 45`; `duration_m_init = 0`;
-`status = aktiv`; `rente_mth = 1,000.00` EUR per month, the *vereinbarte Pflegerente* at
+`claim_status = none`; `rente_mth = 1,000.00` EUR per month, the *vereinbarte Pflegerente* at
 *Pflegegrad* 5; `staffel_id = delib_std`, so the *Leistungsstaffel* is
 0 / 30 / 50 / 75 / 100 % across grades 1 to 5; `prem_end_age = 110`, equal to `omega_age`, so the
 *Beitrag* is payable for life; `prem_freq = monthly`, so `prem_cycle = 1` and a *Beitrag* is

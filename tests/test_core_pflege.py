@@ -9,7 +9,7 @@ and its care-grade rates.
   values; a missing ``recov_load_first`` row raises; its entrants and graduations are the ledger's
   own and equal the formulas they had beside it; its month-keyed rates depend on the month only
   through the attained age, as the age-keyed transitions assume.
-- Its number of care grades and the states of ``status_init`` are read from its care table,
+- Its number of care grades and the states of ``claim_status`` are read from its care table,
   and its surrender cap is the last policy year of its surrender table, so a scratch copy
   with a further row reads it.
 """
@@ -159,11 +159,11 @@ def test_pflege_grade_count_is_read_from_the_care_table(product_models):
     assert "mort_rate_care_pg%d" % count in columns
 
 
-def _status_init_error(item) -> str:
-    """The error line of ``status_init()``'s error, which must be a ``ValueError``; modelx
+def _claim_status_error(item) -> str:
+    """The error line of ``claim_status()``'s error, which must be a ``ValueError``; modelx
     wraps it in a ``FormulaError`` whose text also holds the formula source."""
     with pytest.raises(Exception) as raised:
-        item.status_init()
+        item.claim_status()
     if isinstance(raised.value, ValueError):
         return f"ValueError: {raised.value}"
     head = str(raised.value).split("Formula traceback:", 1)[0]
@@ -172,12 +172,12 @@ def _status_init_error(item) -> str:
     return line
 
 
-def test_pflege_status_init_reads_its_states_from_the_care_table(tmp_path, product_models):
-    """``status_init`` accepts ``aktiv`` and ``pg1`` up to the top grade of
+def test_pflege_claim_status_reads_its_states_from_the_care_table(tmp_path, product_models):
+    """``claim_status`` accepts ``none`` and ``pg1`` up to the top grade of
     ``care_table.csv``: on a four-grade copy ``pg4`` is accepted and ``pg5`` is not."""
     shipped = product_models("pflegerentenversicherung")
-    for point_id, status in shipped.Data.model_point_table()["status"].items():
-        assert shipped.Projection[point_id].status_init() == status
+    for point_id, status in shipped.Data.model_point_table()["claim_status"].items():
+        assert shipped.Projection[point_id].claim_status() == status
     folder = product_copy(tmp_path, "pflegerentenversicherung")
     care = folder / "care_table.csv"
     lines = care.read_text(encoding="utf-8").splitlines(keepends=True)
@@ -185,18 +185,18 @@ def test_pflege_status_init_reads_its_states_from_the_care_table(tmp_path, produ
     care.write_text("".join(lines[:-1]), encoding="utf-8")
     table = folder / "model_point_table.csv"
     rows = table.read_text(encoding="utf-8").splitlines(keepends=True)
-    assert rows[1].startswith("1,") and ",aktiv," in rows[1]
+    assert rows[1].startswith("1,") and ",none," in rows[1]
     for status in ("pg4", "pg5", "pg0", "foo"):
-        rows[1] = re.sub(r",(aktiv|pg\d|foo),", f",{status},", rows[1], count=1)
+        rows[1] = re.sub(r",(none|pg\d|foo),", f",{status},", rows[1], count=1)
         table.write_text("".join(rows), encoding="utf-8")
         copy = mx.read_model(folder / MODELS["pflegerentenversicherung"], name="StatusProbe")
         try:
             assert copy.Data.pflegegrad_count() == 4
             item = copy.Projection[1]
             if status == "pg4":
-                assert item.status_init() == "pg4"
+                assert item.claim_status() == "pg4"
             else:
-                assert _status_init_error(item) == f"ValueError: invalid status '{status}'"
+                assert _claim_status_error(item) == f"ValueError: invalid claim_status '{status}'"
         finally:
             copy.close()
 

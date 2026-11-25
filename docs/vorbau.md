@@ -34,7 +34,15 @@ A fifth determination stands beside the four departures (owner, 2026-11-24); it 
 
 5. **The deferment period is a term in months.** There is one more common column, `deferment_period_m`: the agreed deferment period in months, 0 for no deferment or not used, in the group of the annuity and benefit phase. In A1 the deferment columns of RV (`aufschub_y`) and of Sofort (`defer_years`) become `deferment_period_m`, new = 12 × old, read back as new // 12. `ret_age` stays a common column, an age in years, as in the schema: in A2 these two products get it with the derived value `issue_age` plus the deferment years, and the other eight tables get `deferment_period_m` = 0. The schema thus has 201 common columns instead of 200 and 376 columns in all instead of 375, one more per table.
 
-   The decision that the deferment period is a term in months is the owner's. The column name `deferment_period_m`, the place of the column in group 1.8 and the choice to leave `ret_age` an age, with a derived value in RV and Sofort, are settings of the principal of the build sessions of 2026-11-24: neither the schema nor the owner set them.
+   The decision that the deferment period is a term in months is the owner's. The column name `deferment_period_m`, the place of the column in group 1.8 and the choice to leave `ret_age` an age, with a derived value in RV and Sofort, were settings of the principal of the build sessions of 2026-11-24. The owner confirmed them on 2026-11-25: name and group of `deferment_period_m` stay as built, the period leads in RV and Sofort, and `ret_age` stays beside it as a derived column.
+
+The owner read the closing report and decided on its questions on 2026-11-25 ("What stays open", "Questions to the owner"):
+
+- **Question 1, the remarks on results that stand as a record:** they stay.
+- **Question 2, `ret_age` and `deferment_period_m` in RV and Sofort:** `deferment_period_m` leads; its name and its group stay; `ret_age` stays beside it as the derived column it was built as.
+- **Question 4, the meanings and conditions the build read off names:** to be researched against the catalogues of the classes. The review of 2026-11-25 did so; its outcome stands in the rows of the columns and in "What stays open", "The review against the catalogues".
+- **Question 5, balances and counts in `result_cf()`, sign and timing of the new result columns:** accepted as built. Sign and timing of a new column are set by the commit that first computes it.
+- **Question 6, a column and a cell of one name:** to be joined; built after this review, by a later session.
 
 ## Stand per build stage
 
@@ -48,7 +56,7 @@ A fifth determination stands beside the four departures (owner, 2026-11-24); it 
 | A5 | New shipped points and tests | built: ten schema points behind the points of every table, 100 in all, each with values that are not neutral in the new columns of one group; tests of acceptance, of refusal and of equality over a second run |
 | A6 | Documentation and the closing report | built: the documents reviewed for old column names and for sentences that count columns, points and files; this report closed with one row per column, 376 in all, one per result column, the departures from the schema, the decisions of all stages in one list and what stays open |
 
-The sections "The columns of the model points" to "What stays open" are the closing report; the sections A0 to A6 behind them are the record of the stages, each as it was written at the end of its session.
+The sections "The columns of the model points" to "What stays open" are the closing report; the sections A0 to A6 behind them are the record of the stages, each as it was written at the end of its session. The owner's decisions of 2026-11-25 and the review against the catalogues of the classes came after stage A6; they are written into the closing report, and the stage sections and the list of the decisions stay as they were.
 
 ## The columns of the model points
 
@@ -838,7 +846,7 @@ What the build made otherwise than the schema handed to it says, each with its r
 
 | Matter | The schema | Built | Reason |
 |---|---|---|---|
-| The deferment period of RV and Sofort | `aufschub_y` (RV) and `defer_years` (Sofort) become `ret_age`, an age in years, `issue_age` plus the deferment; converted back as `ret_age − issue_age`. 200 common columns, 375 columns | `aufschub_y` and `defer_years` became `deferment_period_m`, the agreed deferment period in months, new = 12 × old, read back as new // 12. `deferment_period_m` is a common column, in the group of the annuity and benefit phase behind `ret_age`, 0 in the eight other tables. 201 common columns, 376 columns, one more per table | The owner decided on 2026-11-24, against the recommendation of the schema's open point 7, that the deferment period is a term in months. That decision is the owner's. The name `deferment_period_m`, the place of the column in group 1.8 and the choice to leave `ret_age` a common column and an age, with the derived value `issue_age + deferment_period_m // 12` in RV and Sofort, are settings of the principal of the build sessions; neither the owner nor the schema set them |
+| The deferment period of RV and Sofort | `aufschub_y` (RV) and `defer_years` (Sofort) become `ret_age`, an age in years, `issue_age` plus the deferment; converted back as `ret_age − issue_age`. 200 common columns, 375 columns | `aufschub_y` and `defer_years` became `deferment_period_m`, the agreed deferment period in months, new = 12 × old, read back as new // 12. `deferment_period_m` is a common column, in the group of the annuity and benefit phase behind `ret_age`, 0 in the eight other tables. 201 common columns, 376 columns, one more per table | The owner decided on 2026-11-24, against the recommendation of the schema's open point 7, that the deferment period is a term in months. That decision is the owner's. The name `deferment_period_m`, the place of the column in group 1.8 and the choice to leave `ret_age` a common column and an age, with the derived value `issue_age + deferment_period_m // 12` in RV and Sofort, were settings of the principal of the build sessions, which neither the owner nor the schema had set; the owner confirmed name, group and the derived `ret_age` on 2026-11-25 |
 
 **Columns that stayed in their unit** (the rule without exception: a change of unit that does not return bit for bit is not built)
 
@@ -1014,9 +1022,9 @@ Gathered from all stages. The lists "Open in …" of the stage sections are the 
 - *The sentences that count columns and points* (A3, A5; decisions 71 and 82): set right (decision 88).
 - *The run time of the tests in `README.md`* (A5): the approximate figure is set right; nothing was measured for the repository.
 - *"Measuring rules" in `docs/core.md`* (A0): marked as suspended on this branch.
-- *The older remarks on results* (A0): decided by a setting of the principal, below.
+- *The older remarks on results* (A0): decided by a setting of the principal, below, which the owner confirmed on 2026-11-25.
 
-**Remarks on results that stand as a record** (a setting of the principal of the build sessions, for the owner to decide on afterwards)
+**Remarks on results that stand as a record** (a setting of the principal of the build sessions; the owner decided on 2026-11-25 that they stay)
 
 The rule "no remark on results in any file" was applied as follows. What tells the history before the branch point stays as a record. Removed is only what stands today as a valid stored result (a hash of a result file, a number a result could be checked against) or describes as valid a rule or a tool that no longer exists. A worked example of a `technical-notes.md` describes the model and stays.
 
@@ -1038,7 +1046,7 @@ The rule "no remark on results in any file" was applied as follows. What tells t
 - **The meanings read off a name** (decisions 58 and 69) are confirmed, set right or sharpened against the catalogue of the class, column by column (next section). One stays read off its name: the result column `surplus_payout` (BU).
 - **One fact in two columns, held together by nothing.** A common column beside a column of the class that is read today: `prem_status` and `paidup_at_init` (Basis); `annuitize_share` and `kapitalwahl_rate` (RV), `teilkapital_share` (Riester), `kapitalwahl` (FRV), `ann_option` (Index); `death_benefit_form` and `db_incl_surplus` (RV), `beitragsrueckgewaehr` (Pflege); `prem_current_pp` and `premium_mth` (Pflege); `issue_year`, `issue_month` and `issue_date` (RLV); `acq_open_pp_init` and `alpha_amort_pp_init` (RV), of which the class column states the part already amortised and the common one the part still open; `guar_capital_pp` and `guar_pp_init` (Riester); `rf_guar_pp` and `rentenfaktor_id` (FRV); `topup_m`, `topup_amount` and the recurring `zuzahlung_pp`, `zuzahlung_end_m` (Basis), `contrib_extra_pp` (Riester); `nv_m`, `nv_sum` and `nvg_schedule_id` (RLV); `tariff_generation`, `net_tariff`, `tariff_tier`, `sales_channel` and `cost_group` (Basis, RV, FRV) with `rechnungszins`. Two common columns: `ret_age` and `deferment_period_m` (RV, Sofort); `prem_end_age` and `cover_end_age` (BU); `call_from_m`, `extend_term_m` and `ret_age_earliest`, `ret_age_latest`; `layer` = `reinsured` and `tariff_id` = `rueckdeckung`. A new column of the class beside a common one: `single_premium` (Pflege) and `prem_form`, `prem_gross_level_pp`; `sum_current_init` (RLV) and `sum_assured`; `refund_base_pp_init` (RV) and `prem_cum_pp_init`; `rating_inc_factor` (BU) and `rating_factor`; `annuity_guarantee_m` (Pflege) and `guarantee_period_m`; `mort_table_id` (RLV) and `tariff_generation`; `index_choice`, `index_cap` (FRV) and the index columns of Index.
 - **One column with two meanings by product:** `prem_cum_pp_init` (before the instalment loading in Index, as paid in RV and FRV); `annuity_esc_rate` (BU steps on the anniversary of the onset, Pflege compounds monthly); `prem_current_pp` (in BU the level premium before the instalment loading and before the rating); `rating_factor` (in BU a factor on the gross premium only, in RLV a factor on the mortality rate); `tariff_id` (upstream's name of the cost key of Basis, RV and FRV, now `cost_group`, returns with another meaning); `survivor_share` (with a second life in Sofort, without one in Basis).
-- **A column and a cell of one name that do not meet:** `annuity_guar_pp` (a result cell of FRV, a cell of Sofort), `birth_year` (a cell of eight products), `prem_gross_level_pp` (a cell of KLV, BU and RLV), `cover_end_age` (a cell of RLV). A point states one value in the column and the model computes another under the name. The commit that first reads such a column has to decide.
+- **A column and a cell of one name that do not meet:** `annuity_guar_pp` (a result cell of FRV, a cell of Sofort), `birth_year` (a cell of eight products), `prem_gross_level_pp` (a cell of KLV, BU and RLV), `cover_end_age` (a cell of RLV). A point states one value in the column and the model computes another under the name. Decided by the owner on 2026-11-25: to be joined; built after this review, by a later session.
 - **Further objections kept with a column:** the neutral keys `standard` of `occupation_class` and `none` and `all_or_nothing` of `benefit_scale_id` are keys of no shipped table, so a product that reads the column through a lookup (BU, Pflege) refuses them there; `annuity_death_form` of Sofort is compared with `none` only, its second value stands in the check of the read cell and in no branch; `smoker` of KLV feeds no formula; the same key of `tariff_id` means different things in two classes (`staffel`, `verbunden`, `rueckdeckung`, `hybrid_statisch`, `hybrid_dynamisch`); `joint_form` is `first` on Sofort's two points with a second life, which the model computes as a survivor's annuity.
 
 **The review against the catalogues** (2026-11-25; the owner's answer to question 4)
@@ -1170,8 +1178,8 @@ Fifteen common rows were rewritten in all, the seven of KLV's catalogue among th
 
 **The result columns**
 
-- **Sign and timing** of the 97 new columns are not set.
-- **Balances and counts in a cash flow frame:** `res_tariff`, `zzr`, `res_claim`, `res_guar`, `res_active`, `av_conv`, `av_guard`, `guar_value`, the two annuities per policy of FRV, `pols_paid_up` and `pols_pending` stand in `result_cf()`, where the notes of Basis keep the *Deckungskapital* out on purpose. The annual frames sum every new column as a flow, and `result_cf_counts()` does not know the two counts (decision 73).
+- **Sign and timing** of the 97 new columns are not set. Accepted by the owner (2026-11-25): the commit that first computes a column sets its sign and its timing.
+- **Balances and counts in a cash flow frame:** `res_tariff`, `zzr`, `res_claim`, `res_guar`, `res_active`, `av_conv`, `av_guard`, `guar_value`, the two annuities per policy of FRV, `pols_paid_up` and `pols_pending` stand in `result_cf()`, where the notes of Basis keep the *Deckungskapital* out on purpose. The annual frames sum every new column as a flow, and `result_cf_counts()` does not know the two counts (decision 73). Accepted by the owner as built (2026-11-25).
 - **`claims_survivor` of Basis** is to change its meaning by the schema; not touched.
 - **Existing columns under another name than the schema's common one:** `annuity_payments` (RV, Sofort), `withdrawals` (FRV), `claims_transfer` (Riester), and the counts `pols_annuity`, `pols_annuity_pay`, `pols_actv`, `pols_act`.
 
@@ -1191,12 +1199,12 @@ Fifteen common rows were rewritten in all, the seven of KLV's catalogue among th
 
 **Questions to the owner**
 
-1. **Do the remarks on results that stand as a record stay?** The list above says what stands where. The alternative is to strike the telling of results from `docs/core.md`, `docs/roadmap.md`, `docs/performance.md` and the product documents as well.
-2. **`ret_age` and `deferment_period_m` in RV and Sofort.** Both stand in the tables and state one fact; the model reads the period. Which of the two leads, and does the other stay? The name `deferment_period_m` and its group are settings of the principal and await the owner's word.
+1. **Do the remarks on results that stand as a record stay?** The list above says what stands where. The alternative is to strike the telling of results from `docs/core.md`, `docs/roadmap.md`, `docs/performance.md` and the product documents as well. *Answered (owner, 2026-11-25): they stay.*
+2. **`ret_age` and `deferment_period_m` in RV and Sofort.** Both stand in the tables and state one fact; the model reads the period. Which of the two leads, and does the other stay? The name `deferment_period_m` and its group are settings of the principal and await the owner's word. *Answered (owner, 2026-11-25): `deferment_period_m` leads in RV and Sofort; name and group stay; `ret_age` stays beside it as the derived column.*
 3. **The open decisions of the schema** stand as the schema left them: whether the columns of the index participation become common (they are of the class in Index and FRV); whether the annuity phase is computed in every annuity class; `layer` in place of a flag of direct insurance; when the existing columns that double a common one are replaced, product by product; one list of generations for all classes; whether existing result columns take the common names.
 4. **The meanings and conditions the build read off names** (lists above): who confirms them, and against which source? *Answered (owner, 2026-11-25): researched against the catalogues of the classes; the outcome stands in "The review against the catalogues".*
-5. **Balances and counts in `result_cf()`**, and the sign and timing of the new result columns.
-6. **A column and a cell of one name** (`annuity_guar_pp`, `birth_year`, `prem_gross_level_pp`, `cover_end_age`): rename the cell, or read the column in it?
+5. **Balances and counts in `result_cf()`**, and the sign and timing of the new result columns. *Answered (owner, 2026-11-25): accepted as built; sign and timing are set by the commit that first computes a column.*
+6. **A column and a cell of one name** (`annuity_guar_pp`, `birth_year`, `prem_gross_level_pp`, `cover_end_age`): rename the cell, or read the column in it? *Answered (owner, 2026-11-25): to be joined; built after this review.*
 7. **Riester's `pup_m` and Basis' `zuzahlung_end_m`:** keep the rules to convert back as the schema states them, or take the variants named above?
 8. **`premium_mth` of Pflege:** does it stay a column of the class in euros a month for good?
 9. **One `change_m` for every agreed change** of a contract: two changes at different dates cannot be stated.

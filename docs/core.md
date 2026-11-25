@@ -386,12 +386,12 @@ The renamed columns and cells, old name to new name, in the order of the commits
 | Index | cell | `prem_gross_pp(k)` | `prem_pp(k)` |
 | Index | cell | `prem_base_pp(k)` | `prem_gross_pp(k)` |
 | Index | cell | `prem_paid_pp(k)` | `prem_gross_cum_pp(k)` |
-| Index | column and cell | `prem_paid_init` | `prem_gross_cum_pp_init` |
+| Index | column and cell | `prem_paid_init` | `prem_gross_cum_pp_init` (`prem_cum_pp_init` since the schema build, [vorbau.md](vorbau.md)) |
 | RV | column | `prem_gross_pp` | `prem_gross_level_pp` |
 | RV | column | `premium_single_pp` | removed: the *Einmalbeitrag* of model point 2, 50000.00, stands in `prem_gross_level_pp` |
 | BU | cell | `prem_gross_pp(t)` | `prem_charged_inst_pp(t)` |
 | BU | cell | `prem_gross_ann_pp(t)` | `prem_gross_pp(t)` |
-| BU | column | `gross_prem_ann` | `prem_gross_level_std_pp` |
+| BU | column | `gross_prem_ann` | `prem_gross_level_std_pp` (`prem_current_pp` since the schema build, [vorbau.md](vorbau.md)) |
 | BU | cell | `gross_prem_ann()` | removed: `prem_gross_level_pp()` reads the column |
 | BU | cell | `prem_zahl_pp(t)` | `prem_inst_pp(t)`, folded into the core's term (result commit) |
 | BU | cell | `surplus_credit_pp(t)` | `prem_rebate_inst_pp(t)` (result commit) |
@@ -418,7 +418,7 @@ Every rename and every `prem_due` commit is byte-identical. The `prem_due` commi
 
 ## The schema of the model points
 
-The columns the ten model point tables share are described once, as data beside the core's loaders, the columns of a product's own in the same form in its folder, and every value of a table is checked against that description when the table is read ([vorbau.md](vorbau.md), stage A2). A table carries exactly the described columns: there is no silent default for a column that is missing and no column the check passes over. Nothing is checked between columns: a column is limited for itself, by type, bounds and value list, and what columns have to do with each other is documented, not checked.
+The columns the ten model point tables share are described once, as data beside the core's loaders, the columns of a product's own in the same form in its folder, and every value of a table is checked against that description when the table is read ([vorbau.md](vorbau.md), stage A2). A table carries exactly the described columns: there is no silent default for a column that is missing and no column the check passes over. Nothing is checked between columns: a column is limited for itself, by type, bounds and value list, and what columns have to do with each other is documented, not checked. The conditions stand in the closing report of the build, one row per column with its kind, range, neutral value and conditions to other columns ([vorbau.md](vorbau.md), "The columns of the model points").
 
 **The files.** Two lie in `core/Core/Data/` and are found through the product's `CoreData` folder as the core parameter file is, three lie in the product folder; all are read by their fixed names, without a filename Reference, as text.
 
@@ -877,7 +877,7 @@ From the branch `vorbau/schema` on, the repository holds no stored results, and 
 
 ## Measuring rules
 
-Rules for a story or experiment that measures speed (`tools/measure_marginal.py`), learnt in epic-night-run and epic-parameter-files:
+**Suspended on the branch `vorbau/schema`.** The night criterion and every run-time measurement do not apply there (owner, 2026-11-24; [vorbau.md](vorbau.md), "Departures from the rules of the repository", departure 3): nothing is measured and nothing is optimised on that branch, the figures of this file, of [roadmap.md](roadmap.md) and of [performance.md](performance.md) stand as they were measured before the branch point, on fewer model points and narrower tables, and the rules below hold again where measuring is taken up. Rules for a story or experiment that measures speed (`tools/measure_marginal.py`), learnt in epic-night-run and epic-parameter-files:
 
 - **A rise above 10 % is reasoned with a control.** If a product's `t_marginal` on the branch lies more than 10 % above `main` (epic-night-run, N4), the rise is explained only with alternating runs of a `main` control in the same session: a worktree of `main` (`git worktree add /tmp/<story>-main main`), the same command run in turn on the branch and in the worktree, at least three times each, `uptime` before every run. The plan records the figures of every run and the load average they ran at. A rise that stays within the control's own spread is noise; one beyond it has a cause to name before the commit lands.
 - **A forecast plan provides the controls from the start.** A plan that measures a forecast (`tools/measure_marginal.py`) provides from the start targeted alternating control runs per product: the `main` worktree and the run order of the rule above, planned for every product, and run for every product whose `t_marginal` rises above 10 %, not only for the one first noticed (epic-parameter-files, entry 13; retrospective A10).

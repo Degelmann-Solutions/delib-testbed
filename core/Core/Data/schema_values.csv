@@ -47,5 +47,20 @@ special_terms_id,sonder_b,"Setzung of the schema build: a placeholder key, read 
 benefit_exclusion_id,none,the neutral key of the schema: no exclusion
 benefit_exclusion_id,ausschluss_a,"Setzung of the schema build: a placeholder key, read by no formula"
 benefit_exclusion_id,ausschluss_b,"Setzung of the schema build: a placeholder key, read by no formula"
+slice_kind,stamm,"the schema of the model points, the whole list in every class"
+slice_kind,dynamik,"the schema of the model points, the whole list in every class"
+slice_kind,zuzahlung,"the schema of the model points, the whole list in every class"
+slice_kind,nachversicherung,"the schema of the model points, the whole list in every class"
+slice_kind,beitragserhoehung,"the schema of the model points, the whole list in every class"
+slice_kind,uebertragung,"the schema of the model points, the whole list in every class"
+slice_kind,versorgungsausgleich,"the schema of the model points, the whole list in every class"
+slice_kind,zulage,"the schema of the model points, the whole list in every class"
+slice_kind,verlaengerung,"the schema of the model points, the whole list in every class"
+slice_kind,verrentung,"the schema of the model points, the whole list in every class"
+slice_kind,entnahme_ausgleich,"the schema of the model points, the whole list in every class"
+slice_kind,auffuellung,"the schema of the model points, the whole list in every class"
+slice_kind,bonus,"the schema of the model points, the whole list in every class"
+increment_basis,inception,the schema of the model points
+increment_basis,current,the schema of the model points
 sex,M,the codes of the shipped model point tables
 sex,F,the codes of the shipped model point tables

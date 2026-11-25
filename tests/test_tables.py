@@ -1818,7 +1818,7 @@ def test_bu_points_that_differ_in_sex_alone_share_the_premium_and_not_the_frame(
     # pitfall 12 of BU's technical notes: sex must not enter the premium
     model = product_models(BU)
     points = model.Data.model_point_table()
-    columns = [column for column in points.columns if column not in ("sex", "policy_id")]
+    columns = [column for column in points.columns if column not in ("sex", "policy_id", "contract_id")]
     assert list(points.loc[1, columns]) == list(points.loc[2, columns])
     assert {points.at[1, "sex"], points.at[2, "sex"]} == {"M", "F"}
     woman, man = model.Projection[1], model.Projection[2]

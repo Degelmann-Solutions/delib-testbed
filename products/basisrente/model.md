@@ -356,7 +356,7 @@ still zero.
 
 ## Inputs are external files
 
-The eight input CSVs live **in this directory**, beside `run.py`, and beside them the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, which the core reads by their fixed names (`docs/core.md`, "The schema of the model points"); `Basis_DE_S/` holds only
+The eight input CSVs live **in this directory**, beside `run.py`, and beside them the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, the first two read by the core by their fixed names, the third read by no cell (`docs/core.md`, "The schema of the model points"); `Basis_DE_S/` holds only
 formulas:
 
 ```

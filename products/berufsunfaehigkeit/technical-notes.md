@@ -587,7 +587,7 @@ source supplies.
 | Commission | Not a separate line — it sits inside `load_acq_bsum_once`, which is the German taxonomy | **[std]** |
 | `prem_freq_load` — *Ratenzahlungszuschlag* | annual **1,00**; half-yearly **1,02**; quarterly **1,03**; monthly **1,05** | German market convention `[unverified]`; **[std]** |
 
-**Input files.** Seven CSVs (the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, lie beside them and are read by the core), `param_tariff_type.csv` with `accept_factor`, the first-order loads and the charges among them, sit beside `run.py`, read once per model by the unparameterized `Data`
+**Input files.** Seven CSVs (the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, lie beside them, the first two read by the core), `param_tariff_type.csv` with `accept_factor`, the first-order loads and the charges among them, sit beside `run.py`, read once per model by the unparameterized `Data`
 Space (the `annuallife/TradLife_A` layout). Every one but `model_point_table.csv` carries a
 **`provenance` column**, one tag per row, as delib's second ruling requires.
 

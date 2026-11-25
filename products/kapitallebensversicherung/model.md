@@ -338,7 +338,7 @@ collect the whole year's premium from a cohort measured at the year's start.
 ## Inputs are external files
 
 The six input CSVs live **in this directory**, beside `run.py` — not inside the model
-folder; beside them lie the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, which the core reads by their fixed names (`docs/core.md`, "The schema of the model points"). `KLV_DE_S/` holds nothing but formulas:
+folder; beside them lie the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, the first two read by the core by their fixed names, the third read by no cell (`docs/core.md`, "The schema of the model points"). `KLV_DE_S/` holds nothing but formulas:
 
 ```
 products/kapitallebensversicherung/

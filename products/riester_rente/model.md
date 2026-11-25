@@ -331,7 +331,7 @@ split, and the notes say so under *Key sensitivities*.
 ## Inputs are external files
 
 The seven input CSVs live **in this directory**, beside `run.py` — not inside the model
-folder; beside them lie the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, which the core reads by their fixed names (`docs/core.md`, "The schema of the model points"). `Riester_DE_S/` holds nothing but formulas, and no mortality file is among the inputs: the
+folder; beside them lie the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, the first two read by the core by their fixed names, the third read by no cell (`docs/core.md`, "The schema of the model points"). `Riester_DE_S/` holds nothing but formulas, and no mortality file is among the inputs: the
 death rates come from the core's table factory (below):
 
 ```

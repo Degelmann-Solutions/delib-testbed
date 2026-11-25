@@ -408,7 +408,7 @@ survivor's-annuity state.
 
 ## Assumption inputs
 
-**The seven input files.** All inputs are **external CSVs beside `run.py`** (the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, lie beside them and are read by the core), read once per model by
+**The seven input files.** All inputs are **external CSVs beside `run.py`** (the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, lie beside them, the first two read by the core), read once per model by
 the unparameterized `Data` Space (the `annuallife/TradLife_A` layout). Every file but the model point
 table carries a per-row `provenance` column, this library's second ruling.
 

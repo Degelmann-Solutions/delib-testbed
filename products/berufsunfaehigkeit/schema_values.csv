@@ -38,3 +38,33 @@ claim_status,runoff,"the schema of the model points, the values of the class"
 claim_status,au_claim,"the schema of the model points, the values of the class"
 premium_form,level,the values the product's read cell accepts
 premium_form,dynamik,the values the product's read cell accepts
+benefit_form,annuity,"the schema of the model points, the values of the column of the class"
+benefit_form,waiver_only,"the schema of the model points, the values of the column of the class"
+benefit_form,lump_sum,"the schema of the model points, the values of the column of the class"
+benefit_form,annuity_plus_lump,"the schema of the model points, the values of the column of the class"
+prognosis_m,0,"the schema of the model points, the values of the column of the class"
+prognosis_m,6,"the schema of the model points, the values of the column of the class"
+prognosis_m,36,"the schema of the model points, the values of the column of the class"
+occ_scheme_id,bg3,"the schema of the model points, the values of the column of the class"
+occ_scheme_id,bg4,"the schema of the model points, the values of the column of the class"
+occ_scheme_id,bg5,"the schema of the model points, the values of the column of the class"
+occ_scheme_id,bg12,"the schema of the model points, the values of the column of the class"
+occ_scheme_id,scoring,"the schema of the model points, the values of the column of the class"
+trigger_set_id,standard,the neutral key of the schema
+trigger_set_id,ausloeser_a,a setting of the build
+trigger_set_id,ausloeser_b,a setting of the build
+care_benefit_scale_id,none,the neutral key of the schema
+care_benefit_scale_id,pflege_a,a setting of the build
+care_benefit_scale_id,pflege_b,a setting of the build
+au_m_max,0,"the schema of the model points, the values of the column of the class"
+au_m_max,24,"the schema of the model points, the values of the column of the class"
+au_m_max,36,"the schema of the model points, the values of the column of the class"
+benefit_index_type,fixed,"the schema of the model points, the values of the column of the class"
+benefit_index_type,index,"the schema of the model points, the values of the column of the class"
+claim_cause,unknown,"the schema of the model points, the values of the column of the class"
+claim_cause,psyche,"the schema of the model points, the values of the column of the class"
+claim_cause,bewegungsapparat,"the schema of the model points, the values of the column of the class"
+claim_cause,krebs,"the schema of the model points, the values of the column of the class"
+claim_cause,herz_kreislauf,"the schema of the model points, the values of the column of the class"
+claim_cause,unfall,"the schema of the model points, the values of the column of the class"
+claim_cause,sonstige,"the schema of the model points, the values of the column of the class"

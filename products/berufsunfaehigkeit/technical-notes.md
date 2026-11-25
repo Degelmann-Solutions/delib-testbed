@@ -307,8 +307,35 @@ German ones, and each now carries a document that was read.
 | `guar_capital_pp` | number ≥ 0 | The guaranteed capital per policy; 0 for the capital from the guarantee level. Neutral value `0.0` on every point | none |
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
+| `benefit_form` | enum {annuity, waiver_only, lump_sum, annuity_plus_lump} | The form of the benefit: an annuity, the waiver of the premium alone, a lump sum, or an annuity with a lump sum. Neutral value `annuity` on every point | none |
+| `host_prem_waived_pp` | number ≥ 0 | The premium of the host contract that is waived in a claim, per policy and year. Neutral value `0.0` on every point | none |
+| `disability_degree_init` | number, 0 to 100 | The degree of disability at the valuation date in per cent. Neutral value `0.0` on every point | none |
+| `benefit_term_max_m` | int ≥ 0 | The longest benefit term in months; 0 for the payment up to the benefit end age. Neutral value `0` on every point | none |
+| `cover_end_month` | int, 0 to 12 | Calendar month in which the cover ends; 0 for the policy anniversary. Neutral value `0` on every point | none |
+| `benefit_end_month` | int, 0 to 12 | Calendar month in which the benefit ends; 0 for the policy anniversary. Neutral value `0` on every point | none |
+| `abstract_referral` | int, 0 to 1 | 1 where the insured may be referred to another occupation in the abstract, 0 otherwise. Neutral value `0` on every point | none |
+| `concrete_referral_waiver` | int, 0 to 1 | 1 where the concrete referral is waived, 0 otherwise. Neutral value `0` on every point | none |
+| `prognosis_m` | enum {0, 6, 36} | The prognosis period in months. Neutral value `6` on every point | none |
+| `occ_scheme_id` | enum {bg3, bg4, bg5, bg12, scoring} | Key of the scheme of the occupation classes. Neutral value `bg5` on every point | none |
+| `occ_code_raw` | str, or `-` for empty | The occupation code as recorded; `-` for none. Neutral value `-` on every point | none |
+| `occ_recheck_m` | int ≥ 0 | Policy month of the review of the occupation class; 0 for never. Neutral value `0` on every point | none |
+| `trigger_set_id` | enum {standard, ausloeser_a, ausloeser_b} | Key of the list of the benefit triggers. Neutral value `standard` on every point | none |
+| `care_benefit_scale_id` | enum {none, pflege_a, pflege_b} | Key of the scale of the benefit on long-term care; none for none. Neutral value `none` on every point | none |
+| `au_m_max` | enum {0, 24, 36} | The longest payment on incapacity for work in months; 0 for none. Neutral value `0` on every point | none |
+| `au_m_used_init` | int, 0 to 36 | Months of the payment on incapacity for work used up to the valuation date. Neutral value `0` on every point | none |
+| `ci_benefit_m` | int, 0 to 18 | The number of monthly annuities paid on a critical illness; 0 for none. Neutral value `0` on every point | none |
+| `benefit_index_type` | enum {fixed, index} | Whether the annuity in payment rises by a fixed rate or with an index. Neutral value `fixed` on every point | none |
+| `rating_inc_factor` | number ≥ 1 | The factor of a substandard risk on the incidence; 1 at standard rates. Neutral value `1.0` on every point | none |
+| `job_change_option` | int, 0 to 1 | 1 where the occupation class may be reviewed on a change of occupation, 0 otherwise. Neutral value `0` on every point | none |
+| `extension_option` | int, 0 to 1 | 1 where the cover may be extended, 0 otherwise. Neutral value `0` on every point | none |
+| `claim_ack_m_left` | int ≥ 0 | Months a limited acknowledgement of the claim still runs; 0 for none. Neutral value `0` on every point | none |
+| `runoff_m_init` | int, 0 to 3 | Months of the payment after the end of the claim already paid at the valuation date. Neutral value `0` on every point | none |
+| `recovery_m_init` | int ≥ 0 | Months since the reactivation at the valuation date; 0 for none. Neutral value `0` on every point | none |
+| `assist_count_init` | int ≥ 0 | The number of assistance benefits paid up to the valuation date. Neutral value `0` on every point | none |
+| `assist_paid_pp_init` | number ≥ 0 | The amount of assistance benefits paid up to the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `claim_cause` | enum {unknown, psyche, bewegungsapparat, krebs, herz_kreislauf, unfall, sonstige} | The cause of the claim; unknown where it is not recorded. Neutral value `unknown` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last twenty-seven rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
 
 `pols_if_init` is the model-point column read by `pols_if_init()`, **1.0 on every model point**: the
 model is a per-policy probability projection, one model point at a time, so `pols_if(0) == 1.0` exactly

@@ -5,3 +5,6 @@ scenario_id,class,key,text,,,,,0,,Key of the scenario of the declared rates,"a c
 db_incl_surplus,class,contract,int,0,,1,,0,,"1 where the death benefit includes the surplus, 0 otherwise","a column of the product's own, carried before the schema build"
 kapitalwahl_rate,class,contract,number,0,,1,,0,,The assumed share of contracts that take the capital,"a column of the product's own, carried before the schema build"
 alpha_amort_pp_init,class,state,number,0,,,,0,,The acquisition charge per policy still to be amortised,"a column of the product's own, carried before the schema build"
+refund_base_pp_init,class,state,number,0,,,,0,0.0,"The base of the premium refund at the valuation date, per policy; 0 for the premiums paid, prem_cum_pp_init","the schema of the model points, the columns of the class"
+av_spread_diff_pp_init,class,state,number,0,,,,0,0.0,"The difference from the spreading of the acquisition costs in the surrender value at the valuation date, per policy","the schema of the model points, the columns of the class"
+transition_annuity_m,class,contract,int,0,,,,0,0,The number of months a transition annuity is paid; 0 for none,"the schema of the model points, the columns of the class"

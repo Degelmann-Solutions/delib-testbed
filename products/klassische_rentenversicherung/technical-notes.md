@@ -124,7 +124,7 @@ citations do establish is the shape of each recursion, and that is what this fil
 
 ## Model point attributes
 
-The tariff's own columns and, after them, the common columns of the schema. `model_point_table.csv` is indexed by `point_id` and is the one input file exempt
+The tariff's own columns, after them the common columns of the schema and, at the end, the three columns of the class the schema build added. `model_point_table.csv` is indexed by `point_id` and is the one input file exempt
 from the `provenance` rule, because a model point is a *configuration* rather than an assumption.
 The right-hand column names the points that exercise each attribute away from its base value.
 
@@ -337,8 +337,11 @@ The right-hand column names the points that exercise each attribute away from it
 | `guarantee_scope` | enum {maturity, surrender, call_phase} | When the guarantee holds. Neutral value `maturity` on every point | none |
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
+| `refund_base_pp_init` | number ≥ 0 | The base of the premium refund at the valuation date, per policy; 0 for the premiums paid, `prem_cum_pp_init`. Neutral value `0.0` on every point | none |
+| `av_spread_diff_pp_init` | number ≥ 0 | The difference from the spreading of the acquisition costs in the surrender value at the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `transition_annuity_m` | int ≥ 0 | The number of months a transition annuity is paid; 0 for none. Neutral value `0` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last three rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
 
 **The fourteen model points.** Point 1 is the worked example's anchor cell. Point 2 states its
 *Einmalbeitrag* in `prem_gross_level_pp`, the one premium column of every form. Between them the points

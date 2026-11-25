@@ -178,7 +178,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `policy_term_m` | int ≥ 0 | The policy term in months; 0 where the class has none. Neutral value `0` on every point | none |
 | `prem_gross_level_pp` | number ≥ 0 | The agreed level premium of a year per policy. Neutral value `0.0` on every point | none |
 | `prem_current_pp` | number ≥ 0 | The premium of a year as currently paid; 0 for the premium the model derives. Neutral value `0.0` on every point | none |
-| `prem_employer_share` | number, 0 to 1 | The share of the premium the employer pays. Neutral value `0.0` on every point | none |
+| `prem_employer_share` | number, 0 to 1 | The share of the premiums the employer has financed. Neutral value `0.0` on every point | none |
 | `premium_pattern_id` | enum {level, steigend_a, fallend_a} | Key of the premium pattern over the term. Neutral value `level` on every point | none |
 | `rechnungszins` | number ≥ 0 | The technical interest rate of the contract. Neutral value `0.0` on every point | none |
 | `int_step_id` | enum {none, treppe_a, treppe_b} | Key of a stepped technical interest rate. Neutral value `none` on every point | none |
@@ -208,7 +208,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
-| `sockel_pp_init` | number ≥ 0 | The base share of the valuation reserves per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
 | `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status. Here `paying`, and `complete` on the point with `prem_form = single` | all, derived |
 | `claim_status` | enum {none, call_phase, glide, annuity} | The benefit side of the contract's status, the phases included. Neutral value `none` on every point | none |
 | `av_pp_init` | number ≥ 0 | The account value or reserve per policy at the valuation date. Neutral value `0.0` on every point | none |

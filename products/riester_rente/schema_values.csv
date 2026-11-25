@@ -30,3 +30,6 @@ claim_status,annuity,"the schema of the model points, the values of the class"
 claim_status,guarantee_runoff,"the schema of the model points, the values of the class"
 contrib_form,mindest,the values the product's read cell accepts
 contrib_form,fixed,the values the product's read cell accepts
+wd_kind,none,"the schema of the model points, the values of the column of the class"
+wd_kind,eigenheim,"the schema of the model points, the values of the column of the class"
+wd_kind,versorgungsausgleich,"the schema of the model points, the values of the column of the class"

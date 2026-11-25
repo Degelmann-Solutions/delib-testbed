@@ -391,8 +391,19 @@ value; the thirteen points are described under *Worked example*.
 | `guar_capital_pp` | number ≥ 0 | The guaranteed capital per policy; 0 for the capital from the guarantee level. Neutral value `0.0` on every point | none |
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
+| `zulage_cum_pp_init` | number ≥ 0 | The allowances credited up to the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `pool_gefoerdert_pp_init` | number ≥ 0 | The subsidised part of the capital at the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `pool_ungefoerdert_pp_init` | number ≥ 0 | The unsubsidised part of the capital at the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `guar_carve_out_cum_pp_init` | number ≥ 0 | The amounts carved out of the premium guarantee up to the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `guar_reduction_pp_init` | number ≥ 0 | The reduction of the premium guarantee by withdrawals up to the valuation date, per policy. Neutral value `0.0` on every point | none |
+| `wd_kind` | enum {none, eigenheim, versorgungsausgleich} | The kind of a withdrawal of capital: eigenheim for the home, versorgungsausgleich for the pension split on divorce; none for no withdrawal. Neutral value `none` on every point | none |
+| `wd_repay_m` | int ≥ 0 | Policy month of the repayment of the withdrawn capital; 0 for never. Neutral value `0` on every point | none |
+| `wd_repay_amount` | number ≥ 0 | The amount repaid in that month. Neutral value `0.0` on every point | none |
+| `zulage_delay_extra_m` | int, 0 to 24 | Further months by which the allowance arrives late. Neutral value `0` on every point | none |
+| `commute_defer` | int, 0 to 1 | 1 where the commutation of a small annuity is deferred, 0 otherwise. Neutral value `0` on every point | none |
+| `successor_switch_m` | int ≥ 0 | Policy month of the switch to the successor product; 0 for never. Neutral value `0` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last eleven rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
 
 Three of these are the ones a reader from another market is most likely to mis-set. `zulage_init_pp`
 exists **only** because the Zulage arrives a year late [R11], so an in-force point opens owing one;

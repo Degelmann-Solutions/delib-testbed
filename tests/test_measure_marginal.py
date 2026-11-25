@@ -20,7 +20,7 @@ from helpers import (ROOT, TOOLS_DIR, edit_point, folder_hashes, load_runner, lo
 TOOL = TOOLS_DIR / "measure_marginal.py"
 PRODUCT = "risikolebensversicherung"
 FOLDER = ROOT / "products" / PRODUCT
-N_POINTS = 14
+N_POINTS = 24
 # The export engine's slope is small (tens of ms per contract against an export of about a
 # second), so its tool runs use a larger K: with K = 2 and one repeat, the parallel runs of the
 # fixture made T(K·n) come out below T(n) now and then, and the tool rightly said unreliable.

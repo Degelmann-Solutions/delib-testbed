@@ -17,7 +17,7 @@ from helpers import (ROOT, RUNNER, edit_point, folder_hashes, load_runner, parse
 
 PRODUCT = "risikolebensversicherung"
 FOLDER = ROOT / "products" / PRODUCT
-N_POINTS = 14
+N_POINTS = 24
 
 
 def guarded() -> dict[str, str]:
@@ -356,7 +356,9 @@ def test_keep_lines_chooses_the_collected_lines_and_leaves_hash_and_digests_alon
     assert sha_none == runs["write_a"][1]["sha256"]
     assert sha_none == sha_three
     assert digests_none == digests_three and sorted(digests_none) == list(range(1, N_POINTS + 1))
-    assert len(set(digests_none.values())) == N_POINTS
+    # a digest covers a point's frame, not its id: the ten schema points (docs/vorbau.md,
+    # stage A5) are still computed as the points they descend from and repeat their digests
+    assert len(set(digests_none.values())) == N_POINTS - 10
 
 
 def failed_lines(stderr: str) -> list[str]:

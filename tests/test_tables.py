@@ -2970,7 +2970,7 @@ def test_rlv_declares_on_the_margin_of_the_tables_over_the_best_estimate(product
         # the Zahlbeitrag stands at about four fifths of the Bruttobeitrag, 0.57 before
         assert 0.79 < 1.0 - item.beitragsverrechnung_rate() < 0.84
         declared += 1
-    assert declared == 13
+    assert declared == 23
     anchor = model.Projection[1]
     assert f"{anchor.prem_gross_level_pp():.6f}" == "826.875656"
     assert f"{anchor.beitragsverrechnung_rate():.8f}" == "0.18282785"

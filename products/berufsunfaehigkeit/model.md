@@ -170,7 +170,7 @@ every month — so `prem_freq_load` is a genuine loading on the tariff premium r
 re-expression of it. Running the shadow from inception rather than from the valuation date is
 what gives an in-force point the premium its contract was struck at: **model point 6 is model
 point 1 fifteen years on, and the two price identically at 964,7582 € p.a.** Model point 13
-supplies `prem_gross_level_std_pp = 2 400,00 €` instead, so the override branch ships too.
+supplies `prem_current_pp = 2 400,00 €` instead, so the override branch ships too.
 
 ## The *Beitragsbefreiung* is the absence of a premium, not a benefit
 
@@ -355,7 +355,7 @@ arriving in another, or arrives in two. The first fixes the definition, the seco
 | *Wiedereingliederungshilfe* | `wiedereingliederung_months` | `6`, and `0` on model point 12 | Monthly *Renten* paid on each **completed** run-off |
 | *Leistungsdynamik* | `annuity_esc_rate` | `0.02`, and `0.00` on model point 12 | In-claim escalation on each onset anniversary |
 | *Risikozuschlag* | `rating_factor` | `1.00` | A multiplier on the *Bruttobeitrag* alone |
-| Premium override | `prem_gross_level_std_pp` | `0.0` = derive by equivalence | Model point 13 supplies 2 400,00 € p.a. instead |
+| Premium override | `prem_current_pp` | `0.0` = derive by equivalence | Model point 13 supplies 2 400,00 € p.a. instead |
 
 Model point 12 is the anchor with both escalations off: its equivalence gives 824,13 € against
 the anchor's 964,76 €, so the *Leistungsdynamik* and the *Wiedereingliederungshilfe* together

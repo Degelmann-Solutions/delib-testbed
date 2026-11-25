@@ -113,7 +113,7 @@ German ones, and each now carries a document that was read.
 | `premium_form` | enum {`level`, `dynamik`} | Level *Bruttobeitrag*, or *Beitragsdynamik* | 4 (`dynamik`) |
 | `dyn_rate` | float p.a. | Effective *Beitragsdynamik*, net of declined increases; read as 0 on the `level` form (the cell `beitragsdyn_rate`) | 4 (0,03) |
 | `prem_freq` | enum {`monthly`,`quarterly`,`half_yearly`,`annual`} | Payment frequency; keys `prem_freq_table.csv` | 1 (monthly), 4 (annual), 5 (quarterly), 6 (half-yearly) |
-| `prem_gross_level_std_pp` | EUR p.a. | *Bruttobeitrag* override; **0 = derive by equivalence** | 13 (2 400,00) |
+| `prem_current_pp` | EUR p.a. | *Bruttobeitrag* override; **0 = derive by equivalence** | 13 (2 400,00) |
 | `beitragsverrechnung` | float | *Zahlbeitrag* / *Bruttobeitrag* | all at 0,70; 13 at 0,55 |
 | `rating_factor` | float | *Risikozuschlag* — a multiplier on the *Bruttobeitrag* **only** | 11 (1,50) |
 | `au_klausel` | bool | *AU-Klausel* switch | 10 (true) |
@@ -130,7 +130,7 @@ and `result_cf()`'s first `pols_if` value is that. A column since phase 3, where
 **The shipped model point table.** Thirteen points, `bu_rente_mth` in EUR per month, `LD` the
 *Leistungsdynamik* and `WE` the *Wiedereingliederungshilfe* in monthly *Renten*. Every column not
 shown takes its base value (`annuity_esc_rate` 0,02, `premium_form` `level`, `dyn_rate`
-0,00, `prem_gross_level_std_pp` 0, `beitragsverrechnung` 0,70, `rating_factor` 1,00, `au_klausel` false,
+0,00, `prem_current_pp` 0, `beitragsverrechnung` 0,70, `rating_factor` 1,00, `au_klausel` false,
 `au_uplift` 1,00, `WE` 6, `duration_m_init` 0, `claim_duration_init` 0).
 
 | # | claim_status | entry | sex | BG | *BU-Rente* | cover/benefit end | K | what it exercises |
@@ -450,7 +450,7 @@ administration loadings are proportional to it:
 
     =>  P = (PV_rente + PV_wgh + PV_cost + PV_admin) / ( PV_prem x (1 - β) - A x BS_unit )
 
-Then `prem_gross_level_pp() = ρ × P`, or `ρ × prem_gross_level_std_pp` where the model point overrides it.
+Then `prem_gross_level_pp() = ρ × P`, or `ρ × prem_current_pp` where the model point overrides it.
 **The equivalence is struck before `ρ` and without lapse**, which is deliberate on both counts: a
 *Risikozuschlag* prices an individually assessed impairment the base table does not carry, and the
 model does not carry it either, so the loaded contract is priced above its own modelled cost — the
@@ -742,7 +742,7 @@ for any of them, and the two that would matter most are the two no source suppli
 `sex = F`, `occupation_class = BG1` (*Bürotätigkeit*, `occ_factor` 1,00), `bu_rente_mth = 1 500,00 €`,
 `cover_end_age = 67`, `benefit_end_age = 67`, `karenz_m = 0`, `annuity_esc_rate = 0,02`,
 `premium_form = level`, `dyn_rate = 0,00`, `prem_freq = monthly` (`prem_cycle = 1`,
-`prem_freq_load = 1,05`), `prem_gross_level_std_pp = 0` so the *Bruttobeitrag* is **derived by equivalence**,
+`prem_freq_load = 1,05`), `prem_current_pp = 0` so the *Bruttobeitrag* is **derived by equivalence**,
 `beitragsverrechnung = 0,70`, `rating_factor = 1,00`, `au_klausel = false`, `au_uplift = 1,00`,
 `wiedereingliederung_months = 6`, `duration_m_init = 0`, `claim_duration_init = 0`. Hence
 `pols_if_init() = 1,0`, `proj_len() = 12 × (67 − 30) = 444`, and the projection runs over

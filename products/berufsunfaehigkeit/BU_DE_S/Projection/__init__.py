@@ -193,7 +193,7 @@ administration loadings are proportional to it, so
         / ( PV_prem x (1 - load_admin_prem_inst) - load_acq_bsum_once x BS_unit )
 
 and :func:`prem_gross_level_pp` is ``rating_factor() x P``, or ``rating_factor() x
-prem_gross_level_std_pp`` where the model point states it. **The recursion is acyclic**: no
+prem_current_pp`` where the model point states it. **The recursion is acyclic**: no
 decrement in this model depends on the premium, so nothing in the ``pv_*`` cells depends
 on ``P``. The equivalence is struck **before** the *Risikozuschlag* and **without lapse**,
 which is deliberate on both counts — German pricing does not anticipate lapse, because a
@@ -970,7 +970,7 @@ def beitragssumme_unit():
 def prem_gross_level_pp():
     """P: the **level annual** *Bruttobeitrag* per policy, in euros.
 
-    ``rating_factor()`` times either the model point's ``prem_gross_level_std_pp``, the
+    ``rating_factor()`` times either the model point's ``prem_current_pp``, the
     level annual premium before the *Risikozuschlag*, or, where that is zero (**0 means
     derive by equivalence**; only model point 13 supplies one, a real tariff would read it
     off a rate card, and no German BU rate card was obtained), the premium the equivalence
@@ -988,7 +988,7 @@ def prem_gross_level_pp():
     This is the *Bruttobeitrag*: the contractually guaranteed **maximum**.  What is
     actually charged is :func:`prem_inst_pp`, ``beitragsverrechnung()`` times it.
     """
-    prem_std = float(model_point()["prem_gross_level_std_pp"])
+    prem_std = float(model_point()["prem_current_pp"])
     if prem_std > 0.0:
         return rating_factor() * prem_std
     numer = (pv_rente_first() + pv_wiedereingl_first()

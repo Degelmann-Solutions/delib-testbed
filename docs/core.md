@@ -315,7 +315,7 @@ The inventory, every model-point column and cell that holds a premium amount, by
 | Basis | `prem_total_pp(k)` | cell | the total contribution including the BUZ share, reporting only |
 | Basis | `prem_to_av_pp(k)` | cell | the premium credited to the account after the charges |
 | Basis | `prem_inst_pp(t)` | cell | the year's `prem_pp` plus `zuz_pp` in the first month of the projection year |
-| BU | `prem_gross_level_std_pp` | column | level annual premium before φ and before the *Risikozuschlag*; 0 means derive by equivalence |
+| BU | `prem_current_pp` | column | level annual premium before φ and before the *Risikozuschlag*; 0 means derive by equivalence; `prem_gross_level_std_pp` until the schema build ([vorbau.md](vorbau.md)) |
 | BU | `prem_gross_level_pp()` | cell | annual premium before φ at inception, `rating_factor()` times the column or the equivalence premium |
 | BU | `prem_gross_pp(t)` | cell | annual premium before φ of the policy year of month t, with the *Beitragsdynamik* |
 | BU | `prem_charged_inst_pp(t)` | cell | the instalment due in month t, before the *Beitragsverrechnung* |

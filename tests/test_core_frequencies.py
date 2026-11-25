@@ -208,17 +208,17 @@ def test_rv_single_premium_sits_in_the_one_premium_column(product_models):
 
 
 def test_bu_stated_premium_is_the_level_premium_before_the_risikozuschlag(product_models):
-    """BU's column ``prem_gross_level_std_pp`` is the level annual premium before the
+    """BU's column ``prem_current_pp`` is the level annual premium before the
     *Risikozuschlag*: point 13 states it and ``prem_gross_level_pp()`` is ``rating_factor()``
     times it; every other point carries 0 and derives its premium by equivalence."""
     model = product_models("berufsunfaehigkeit")
     points = model.Data.model_point_table()
     assert "gross_prem_ann" not in points.columns
-    stated = [int(p) for p in points.index if points.at[p, "prem_gross_level_std_pp"] > 0.0]
+    stated = [int(p) for p in points.index if points.at[p, "prem_current_pp"] > 0.0]
     assert stated == [13]
     for point_id in points.index:
         item = model.Projection[int(point_id)]
-        column = float(points.at[point_id, "prem_gross_level_std_pp"])
+        column = float(points.at[point_id, "prem_current_pp"])
         if column > 0.0:
             assert item.prem_gross_level_pp() == item.rating_factor() * column
         else:

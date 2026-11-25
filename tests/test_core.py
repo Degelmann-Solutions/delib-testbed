@@ -541,12 +541,12 @@ CORE_CELLS = {
                      "riester_rente": "derived"},
         # The derivation hooks of the table factory (docs/core.md, "The table factory"): a
         # product that defines the name reads its own mortality file until its switch.
-        "birth_year": {"basisrente": "override",
-                       "klassische_rentenversicherung": "override",
-                       "riester_rente": "override",
+        "birth_year": {"basisrente": "derived",
+                       "klassische_rentenversicherung": "derived",
+                       "riester_rente": "derived",
                        "sofortrente": "override"},
         "mort_table_name": {},
-        "mort_rate_table": {"riester_rente": "override"},
+        "mort_rate_table": {},
         "mort_rate_at_age": {"basisrente": "derived",
                              "berufsunfaehigkeit": "derived",
                              "indexpolice": "derived",

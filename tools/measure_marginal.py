@@ -141,16 +141,16 @@ DEFAULT_WORKERS = (1, 4, 8, 12, 16, 24)
 # PR #38). M_CORE counts the cells of the core's Projection and of its table factory Tables.
 # Every commit that moves a literal out of O6 updates them; recounting is the roadmap's
 # command, not this tool's, and tests/test_measure_marginal.py runs it against these constants.
-M_CORE = 274
+M_CORE = 273
 M_PRODUCT = {
-    "basisrente": 625,
+    "basisrente": 624,
     "berufsunfaehigkeit": 500,
     "fondsgebundene_rentenversicherung": 429,
     "indexpolice": 338,
     "kapitallebensversicherung": 425,
-    "klassische_rentenversicherung": 594,
+    "klassische_rentenversicherung": 593,
     "pflegerentenversicherung": 821,
-    "riester_rente": 611,
+    "riester_rente": 610,
     "risikolebensversicherung": 298,
     "sofortrente": 483,
 }

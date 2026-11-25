@@ -421,23 +421,6 @@ _spaces = []
 
 # ---------------------------------------------------------------------------
 # Cells
-
-def birth_year():
-    """g: the year of birth the generational table is read at, issue year less issue age.
-
-    DAV 2004 R is a *Generationentafel*: mortality is indexed by birth cohort and the
-    expected future improvement is built into the table rather than applied on top of it.
-    The table's rate at attained age ``x`` is that of the calendar year ``g + x``, which is
-    ``calendar_year(t)`` at ``x = age(t)``: the age and the calendar year step together on
-    the anniversary, on an in-force point as on new business (``issue_year + duration_init``
-    is the valuation year 2027 on every point).
-
-    Override reason: the first-order table is generational, read at the attained age and
-    the birth year, products/basisrente/technical-notes.md:126
-    """
-    return issue_year() - issue_age()
-
-
 def horizon_age():
     """The attained age at which the projection ends: ``omega_age()``.
 

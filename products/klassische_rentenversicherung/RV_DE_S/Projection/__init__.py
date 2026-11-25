@@ -476,24 +476,6 @@ def horizon_age():
     """
     return omega_age()
 
-
-def birth_year():
-    """g: the year of birth the generational table is read at, issue year less issue age.
-
-    DAV 2004 R is a *Generationentafel*: mortality is indexed by birth cohort and the
-    expected future improvement is built into the table rather than applied on top of it.
-    The table's rate at attained age ``x`` is that of the calendar year ``g + x``, which is
-    ``calendar_year(t)`` at ``x = age(t)``.  A period-table proxy, priced at an
-    annuitisation decades ahead, understates the liability by a margin that dwarfs every
-    other assumption — on the anchor cell, born 1977, the annuitant reaches 67 in 2044,
-    thirty-nine improvement years after the table's 2005 base.
-
-    Override reason: the first-order table is generational, read at the attained age and
-    the birth year, products/klassische_rentenversicherung/technical-notes.md:526
-    """
-    return issue_year() - issue_age()
-
-
 def mort_be_factor():
     """The loading from the first-order table to the best estimate, from *param_tariff_type.csv*.
 

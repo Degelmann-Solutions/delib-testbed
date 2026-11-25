@@ -329,8 +329,8 @@ Its base rate for the base year 2005 is `0.008 × 1.11^(x − 65)` for a man and
 woman, and its improvement is 2,5 % a year up to age 75, linear to 1,25 % at 90 and to zero at
 120. DAV 2004 R is a *Generationentafel*: the improvement lives **inside** the basis rather than
 being applied on top of it [R17] [REG-R49]. So the table is read at the insured's year of birth,
-`birth_year() = issue_year − issue_age`, and its rate at attained age `x` is that of the calendar
-year `birth_year() + x`, which is `calendar_year(t)` at `x = age(t)`; two points that reach the
+`birth_year()`, the point's column, and its rate at attained age `x` is that of the calendar year
+`birth_year() + x`, `calendar_year(t)` at `x = age(t)` on every shipped point; two points that reach the
 same attained age in different calendar years see different rates — model points 6 and 9, both
 men, reach age 60 in 2029 and 2037, at 0.00297361 and 0.00242840. Treating the basis as a period
 table is the notes' fifteenth pitfall. The best estimate is read on the insured's **own sex**

@@ -104,8 +104,8 @@ The derivation hooks of the core's ``Projection``:
   is not clamped. On a scratch copy whose two tables close at the last age a point attains
   the best estimate and the tariff rates are 1 there, not the factor or a load.
 - RV reads its death rates through the factory alone, as the first reader of a generational
-  table: on every shipped point ``birth_year()`` is the issue year less the issue age and
-  ``birth_year() + age(t)`` the calendar year; ``mort_rate(t)`` is ``min(1, 1.15 *
+  table: on every shipped point ``birth_year()`` is the model point's ``birth_year``, the
+  issue year less the issue age, and ``birth_year() + age(t)`` the calendar year; ``mort_rate(t)`` is ``min(1, 1.15 *
   q(dav2004r_proxy, sex, age(t), birth_year))`` through the core's cells, and 1 where the
   table rate is 1; the tariff rate ``mort_rate_tariff(t)`` is the blend of 45 % men and 55 %
   women at the same age and birth year, the same for a man and a woman, and stands in the
@@ -164,9 +164,9 @@ The derivation hooks of the core's ``Projection``:
   on every shipped point ``mort_rate(t)`` is ``min(1, 1.15 * q(dav2004r_proxy, sex, age(t),
   birth_year))`` through the core's cells, none overridden but the factor, and a woman's
   table rate is 0.6 of a man's at equal age and birth year; the package's sixteen rate rows
-  are among those the table's own check holds to six digits. ``birth_year()`` is the issue
-  year less the issue age, 1969 on the in-force points 6 and 14, and ``birth_year() +
-  age(t)`` the calendar year on every point.
+  are among those the table's own check holds to six digits. ``birth_year()`` is the
+  point's column, the issue year less the issue age, 1969 on the in-force points 6 and 14,
+  and ``birth_year() + age(t)`` the calendar year on every point.
   ``omega_age()`` is the table's end age 121 and the frame runs to it, ``proj_len_y() = 121 -
   age(0)``, one year less than before the switch; at age 120 the best estimate is exactly 1,
   the certainty falls in the anniversary month and ``pols_if(proj_len())`` is 0, and age 121
@@ -178,7 +178,7 @@ The derivation hooks of the core's ``Projection``:
 - Riester reads its death rates through the factory alone, the eighth switched product and the
   first whose two roles sit on different kinds of table. Accumulation: on every shipped point
   ``mort_rate(t)`` is ``min(1, 0.75 * q(dav2008t_proxy, sex, age(t)))`` through the core's
-  ``mort_rate_at_age`` and ``mort_rate_base`` on its own ``mort_rate_table``, and the period
+  ``mort_rate_at_age``, ``mort_rate_base`` and ``mort_rate_table``, and the period
   table is never read with a birth year; a man and a woman of equal age differ. Payout:
   ``mort_rate(t)`` is ``min(1, 1.15 * q(dav2004r_proxy, sex, age(t), birth_year))`` through
   its hook ``annuity_mort_rate``, 1 where the table rate is 1. The package's twenty rate rows
@@ -189,11 +189,11 @@ The derivation hooks of the core's ``Projection``:
   the annuitant table, ``proj_len_y() = 121 - age(0)``, ten years more than before the
   switch; at age 120 the rate is exactly 1, the certainty falls in the anniversary month,
   ``pols_if(proj_len())`` is 0, and age 121 raises in both tables. ``birth_year()`` is the
-  issue year less the issue age, and ``birth_year() + age(t)`` the calendar year on every
-  point. Its folder holds no mortality file or column, its tariff-type file no
+  point's column, the issue year less the issue age, and ``birth_year() + age(t)`` the
+  calendar year on every point. Its folder holds no mortality file or column, its tariff-type file no
   ``mort_base_year``, its ``Data`` no mortality Reference or cell of its own, its
-  ``Projection`` no mortality cell of its own but the factor, the phase switch, the payout
-  hook and the read of the main role, and no read of the factory but those and the end age.
+  ``Projection`` no mortality cell of its own but the factor, the phase switch and the
+  payout hook, and no read of the factory but the hook and the end age.
 - Sofort reads its death rates through the factory alone, the ninth switched product and the
   fourth reader of ``dav2004r_proxy``, with two lives on one table: its hook
   ``mort_rate_gen`` is ``q(dav2004r_proxy, sex, x, birth_year)`` for each life, the unisex
@@ -233,8 +233,8 @@ The derivation hooks of the core's ``Projection``:
   (``switched_copy``), the hooks deliver the table's rate on the point's own sex,
   its unisex blend and its end age, ``mort_rate`` stands on them, and the copy runs through
   both engines of the runner with the same results, the factory called without a birth
-  year; with a ``birth_year`` cell and the generational fixture table the hooks pass the
-  birth year on, and without the cell the generational table raises.
+  year though every point states one; with the generational fixture table the hooks pass
+  the birth year of the point on, the one its column ``birth_year`` states.
 - A table rate of 1 passes through the core's derivation as 1 (AD-12): on a copy whose
   fixture table closes at the last age a point attains, with Index' best-estimate factor and a
   trend term below 1 and a loading above 1, ``mort_rate`` and ``mort_rate_tariff`` are 1 at the end age minus
@@ -290,7 +290,7 @@ import modelx as mx
 import pytest
 
 from helpers import (CORE_MODEL, MODELS, PRODUCTS_DIR, ROOT, add_layer_rows,
-                     drop_layer_rows, formula_cells,
+                     drop_layer_rows, edit_point, formula_cells,
                      load_runner, loader_error, param_usage, product_copy)
 
 RLV = "risikolebensversicherung"
@@ -1630,14 +1630,11 @@ def test_only_a_switched_product_reaches_a_hook_that_reads_the_factory(product, 
     assert ("mort_table_smoker" in model.Projection.cells) == (product == RLV)
     assert ("mort_table_grade" in model.Projection.cells) == (product == PFLEGE)
     assert ("annuity_mort_rate" in model.Projection.cells) == (product == "riester_rente")
-    # the read of the main role without a birth year is Riester's, whose main role is a period
-    # table and whose second role the generational one
-    assert model.Projection.cells["mort_rate_table"]._is_defined() == (
-        product == "riester_rente")
-    # the cohort of a generational table is the product's: RV's, Basis' and Riester's, and
-    # Sofort's since the scaffold
-    assert model.Projection.cells["birth_year"]._is_defined() == (
-        product in (RV, "basisrente", "riester_rente", "sofortrente"))
+    # the read of the main role is the core's in every product: it hands the birth year to a
+    # generational table alone, so Riester, whose main role is a period table, derives it too
+    assert model.Projection.cells["mort_rate_table"]._is_derived()
+    # the birth year is the core's read of the model point's column; Sofort's has a second life
+    assert model.Projection.cells["birth_year"]._is_defined() == (product == "sofortrente")
 
 
 OLD_MORTALITY_LOADERS = ("mort_table", "mort_table_index", "mort_table_dict")
@@ -1708,7 +1705,8 @@ def test_index_best_estimate_is_the_factorys_rate_times_its_factor(product_model
         item = projection[point_id]
         sex = item.sex()
         assert item.mort_table_name() == "dav2008t_proxy"
-        assert item.mort_be_factor() == 0.75 and item.birth_year() == 0
+        assert item.mort_be_factor() == 0.75
+        assert item.birth_year() == item.model_point()["birth_year"] > 0
         for t in range(item.t_start(), item.proj_len()):
             x = item.age(t)
             rate = tables.q("dav2008t_proxy", sex, x)
@@ -1799,7 +1797,8 @@ def test_bu_active_best_estimate_is_the_factorys_rate_times_its_factor(product_m
         sex = item.sex()
         sexes.add(sex)
         assert item.mort_table_name() == DAV2008T
-        assert item.mort_be_factor() == 0.75 and item.birth_year() == 0
+        assert item.mort_be_factor() == 0.75
+        assert item.birth_year() == item.model_point()["birth_year"] > 0
         for t in range(0, item.proj_len()):
             x = item.age(t)
             rate = tables.q(DAV2008T, sex, x)
@@ -2044,16 +2043,16 @@ def test_rv_reads_the_table_at_the_cohort_and_runs_to_its_end_age(product_models
     model = product_models(RV)
     projection, tables = model.Projection, model.CoreTables
     cells = projection.cells
-    for name in ("birth_year", "horizon_age"):
-        assert cells[name]._is_defined(), name
-        assert "Override reason:" in cells[name].formula.source, name
-    assert cells["omega_age"]._is_derived()
+    assert cells["horizon_age"]._is_defined()
+    assert "Override reason:" in cells["horizon_age"].formula.source
+    assert cells["omega_age"]._is_derived() and cells["birth_year"]._is_derived()
     assert model.Data.param("mort_table") == DAV2004R
     assert tables.end_age(DAV2004R) == 121
     cohorts = set()
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         assert item.mort_table_name() == DAV2004R
+        assert item.birth_year() == item.model_point()["birth_year"]
         assert item.birth_year() == item.issue_year() - item.issue_age()
         assert item.omega_age() == 121 == tables.end_age(DAV2004R) == item.horizon_age()
         # the frame is the one the item omega_age 121 gave: to the end age, no survivor left
@@ -2272,7 +2271,8 @@ def test_klv_tariff_rate_is_the_unisex_blend_of_the_factorys_table(product_model
     by_age, seen = {}, set()
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
-        assert item.mort_table_name() == DAV2008T and item.birth_year() == 0
+        assert item.mort_table_name() == DAV2008T
+        assert item.birth_year() == item.model_point()["birth_year"] > 0
         assert item.unisex_mix_male() == 0.5
         for t in range(item.t_start(), item.proj_len()):
             x = item.age(t)
@@ -2456,7 +2456,8 @@ def test_frv_tariff_rate_is_the_unisex_blend_of_the_factorys_table(product_model
     by_age, seen = {}, set()
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
-        assert item.mort_table_name() == DAV2008T and item.birth_year() == 0
+        assert item.mort_table_name() == DAV2008T
+        assert item.birth_year() == item.model_point()["birth_year"] > 0
         assert item.unisex_mix_male() == 0.5
         for t in range(item.t_start(), item.proj_len()):
             x = item.age(t)
@@ -3108,10 +3109,9 @@ def test_basis_runs_to_the_tables_end_age_and_closes_there(product_models):
     model = product_models(BASIS)
     projection, tables = model.Projection, model.CoreTables
     cells = projection.cells
-    for name in ("birth_year", "horizon_age"):
-        assert cells[name]._is_defined(), name
-        assert "Override reason:" in cells[name].formula.source, name
-    assert cells["omega_age"]._is_derived()
+    assert cells["horizon_age"]._is_defined()
+    assert "Override reason:" in cells["horizon_age"].formula.source
+    assert cells["omega_age"]._is_derived() and cells["birth_year"]._is_derived()
     assert tables.end_age(DAV2004R) == 121
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
@@ -3137,6 +3137,7 @@ def test_basis_reads_the_table_at_the_cohort_of_every_point(product_models):
     projection = model.Projection
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
+        assert item.birth_year() == item.model_point()["birth_year"]
         assert item.birth_year() == item.issue_year() - item.issue_age()
         for t in range(0, item.proj_len(), 12):
             # the table's calendar year, birth year plus attained age, is the projection
@@ -3218,8 +3219,9 @@ RIESTER_PAYOUT_PACKAGE_RATES = {
     ("F", 80, 1995): (0.00526077, 0.00604989, 0.006839),
     ("F", 95, 1995): (0.0451214, 0.0518896, 0.0586578),
 }
-RIESTER_CORE_MORT_CELLS = ("mort_table_name", "mort_rate_at_age", "mort_rate_base",
-                           "mort_rate_mth", "unisex_blend", "unisex_mix_male")
+RIESTER_CORE_MORT_CELLS = ("mort_table_name", "mort_rate_table", "birth_year",
+                           "mort_rate_at_age", "mort_rate_base", "mort_rate_mth",
+                           "unisex_blend", "unisex_mix_male")
 
 
 def six(value: float) -> float:
@@ -3251,7 +3253,7 @@ def test_riester_accumulation_best_estimate_is_the_period_tables_rate_times_its_
     cells = projection.cells
     for name in RIESTER_CORE_MORT_CELLS:
         assert cells[name]._is_derived(), name
-    for name in ("mort_rate_table", "birth_year", "mort_rate", "mort_be_factor"):
+    for name in ("mort_rate", "mort_be_factor"):
         assert cells[name]._is_defined(), name
         assert "Override reason:" in cells[name].formula.source, name
     assert model.Data.param("mort_table") == DAV2008T
@@ -3271,7 +3273,7 @@ def test_riester_accumulation_best_estimate_is_the_period_tables_rate_times_its_
             assert item.mort_rate(t) == min(1.0, 0.75 * rate), (point_id, t)
             months += 1
     assert sexes == {"M", "F"} and months > 0
-    # the main role is never read with a birth year, though ``birth_year()`` is overridden
+    # the main role is never read with a birth year, though the point states one
     held = [key for key in tables.q if key[0] == DAV2008T]
     assert held and all(key[3] is None and key[4] is None for key in held)
     assert projection[1].birth_year() != 0
@@ -3395,6 +3397,7 @@ def test_riester_reads_the_annuitant_table_at_the_cohort_of_every_point(product_
     in_force = 0
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
+        assert item.birth_year() == item.model_point()["birth_year"]
         assert item.birth_year() == item.issue_year() - item.issue_age()
         in_force += item.duration_init() > 0
         for t in range(0, item.proj_len(), 12):
@@ -3426,7 +3429,7 @@ def test_riester_holds_no_mortality_file_item_reference_or_formula(product_model
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if "mort" in name and cell._is_defined())
-    assert own == ["annuity_mort_rate", "mort_be_factor", "mort_rate", "mort_rate_table"]
+    assert own == ["annuity_mort_rate", "mort_be_factor", "mort_rate"]
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & set(model.Data.cells)
@@ -3442,17 +3445,16 @@ def test_riester_holds_no_mortality_file_item_reference_or_formula(product_model
                      "annuity_mort_table_dict", "mort_base_year", "mort_table_index",
                      "\"improvement\"", "qx_base"):
             assert name not in source, (space, name)
-    # its reads of the factory: the period table without a birth year in its override of
-    # ``mort_rate_table``, the annuitant table at the birth year in its payout hook, and the
-    # end age of the annuitant table in ``omega_age``
+    # its reads of the factory: the annuitant table at the birth year in its payout hook and
+    # the end age of the annuitant table in ``omega_age``; the period table of the main role
+    # is read by the core's ``mort_rate_table``, without a birth year
     cells = dict(formula_cells(folder / MODELS[RIESTER] / "Projection" / "__init__.py"))
     reads = {name: sorted(ast.unparse(node) for node in ast.walk(cell)
                           if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
                           and node.value.id == "tables")
              for name, cell in cells.items()}
     assert {name: found for name, found in reads.items() if found} == {
-        "mort_rate_table": ["tables.q"], "annuity_mort_rate": ["tables.q"],
-        "omega_age": ["tables.end_age"]}
+        "annuity_mort_rate": ["tables.q"], "omega_age": ["tables.end_age"]}
     item = model.Projection[1]
     item.result_cf()
     assert len(model.CoreTables.q) > 0
@@ -4073,18 +4075,15 @@ def unswitched_copy(tmp_path: Path) -> Path:
 
 def switched_copy(tmp_path: Path, table: str, birth_year: int | None = None) -> Path:
     """A scratch copy of Index with the fixture tables that chooses ``table`` as its
-    ``mort_table`` in place of the shipped choice; with ``birth_year``, a cell of that name
-    returning it. Index has no ``mort_rate_at_age`` of its own, and its ``mort_be_factor``
-    0.75 stands."""
+    ``mort_table`` in place of the shipped choice; with ``birth_year``, model point 1 states
+    it in its column of that name. Index has no ``mort_rate_at_age`` and no ``birth_year``
+    of its own, and its ``mort_be_factor`` 0.75 stands."""
     folder = fixture_copy(tmp_path)
     path = folder / MODELS[INDEX] / "Projection" / "__init__.py"
     assert "def mort_rate_at_age(" not in path.read_text(encoding="utf-8")
+    assert "def birth_year(" not in path.read_text(encoding="utf-8")
     if birth_year is not None:
-        add_cells(path,
-                  'def birth_year():\n'
-                  '    """A fixture birth year.\n\n'
-                  '    Override reason: test fixture, tests/test_tables.py\n    """\n'
-                  f'    return {birth_year}\n')
+        edit_point(folder, 1, birth_year=str(birth_year))
     path = folder / "param_tariff_type.csv"
     drop_layer_rows(path, "mort_table")
     add_layer_rows(path, {"mort_table": table, "unisex_mix_male": "0.45"})
@@ -4106,7 +4105,8 @@ def test_the_hooks_deliver_the_chosen_table(tmp_path):
             sex = points.at[point_id, "sex"]
             sexes.add(sex)
             assert item.mort_table_name() == "period_fixture"
-            assert item.birth_year() == 0          # no birth year: the factory gets None
+            # the point states a birth year; a period table is read without it
+            assert item.birth_year() == points.at[point_id, "birth_year"] > 0
             assert item.omega_age() == 121 == tables.end_age("period_fixture")
             for x in (0, 40, 67, 119, 120):
                 rate = tables.q("period_fixture", sex, x)
@@ -4144,13 +4144,21 @@ def test_the_hooks_pass_the_birth_year_on(tmp_path):
         model.close()
 
 
-def test_a_generational_table_without_a_birth_year_cell_raises(tmp_path):
+def test_a_generational_table_is_read_at_the_birth_year_of_each_point(tmp_path):
     folder = switched_copy(tmp_path, "gen_fixture")
-    model = mx.read_model(folder / MODELS[INDEX], name="SwitchedNoBirthProbe")
+    model = mx.read_model(folder / MODELS[INDEX], name="SwitchedPointsProbe")
     try:
-        line = raised_line(lambda: model.Projection[1].mort_rate_at_age(50))
-        assert line == ("ValueError: table 'gen_fixture': birth_year is missing, the table is"
-                        " generational")
+        projection, tables = model.Projection, model.CoreTables
+        assert projection.cells["birth_year"]._is_derived()
+        points = model.Data.model_point_table()
+        cohorts = set()
+        for point_id in points.index[:4]:
+            item = projection[point_id]
+            cohort = int(points.at[point_id, "birth_year"])
+            cohorts.add(cohort)
+            assert item.birth_year() == cohort
+            assert item.mort_rate_at_age(50) == tables.q("gen_fixture", item.sex(), 50, cohort)
+        assert len(cohorts) > 1
     finally:
         model.close()
 

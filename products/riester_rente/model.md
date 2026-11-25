@@ -386,9 +386,9 @@ frequency-loading invariance is tested.
 (`docs/core.md`, "The table factory"). The tariff chooses two tables in `param_tariff_type.csv`:
 `mort_table` = `dav2008t_proxy`, the **[std]** proxy of **DAV 2008 T** [REG-R48], a period table
 by sex for the deaths before *Rentenbeginn*, read through the core's hooks without a birth year
-(the product's override of `mort_rate_table` says why), and `annuity_mort_table` =
+(the core's `mort_rate_table` hands one to a generational table alone), and `annuity_mort_table` =
 `dav2004r_proxy`, the **[std]** **generational** proxy of **DAV 2004 R** [REG-R49], read by the
-product's hook `annuity_mort_rate(sex, x)` at the birth year `issue_year − issue_age`. Both close
+product's hook `annuity_mort_rate(sex, x)` at the birth year, the point's `birth_year`. Both close
 with `q = 1` at 120, so `omega_age()` is 121, the end age of the annuitant table. The tables'
 parameters are rows of `core/Core/Data/param_tables.csv`, and `uv run python tools/params.py
 riester_rente` lists them beside the tariff's items. What a replacement must preserve is that the

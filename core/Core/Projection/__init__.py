@@ -475,13 +475,13 @@ def omega_age():
 
 
 def birth_year():
-    """The year of birth a generational table is read at; 0, none, for a period table.
+    """The year of birth of the insured life, from the model point's ``birth_year`` column.
 
-    A product whose model point carries a birth year overrides it.  0 stands for no birth
-    year because modelx refuses ``None`` as the value of a cell of a product's
-    ``Projection``; ``mort_rate_table`` hands it to the table factory as ``None``.
+    The cohort a generational table is read at: ``mort_rate_table`` hands it to the table
+    factory where the table of the main role is generational, and nothing reads it where
+    that table is a period table.  A product with a second life overrides it.
     """
-    return 0
+    return int(model_point()["birth_year"])                          # noqa: F821
 
 
 def ret_age():
@@ -567,11 +567,15 @@ def mort_table_name():
 def mort_rate_table(sex_code, x):
     """The rate of the main role's table for ``sex_code`` at attained age x.
 
-    ``tables.q`` at ``mort_table_name()`` and ``birth_year()``, no birth year (0) passed as
-    ``None``: the one read of the table factory in the core.  A product with several roles
-    or a select table reads ``tables.q`` in a cell of its own.
+    ``tables.q`` at ``mort_table_name()``, with ``birth_year()`` where the table is
+    generational and without a birth year where it is a period table, which refuses one: the
+    one read of the table factory in the core.  A product with several roles or a select
+    table reads ``tables.q`` in a cell of its own.
     """
-    return tables.q(mort_table_name(), sex_code, x, birth_year() or None)   # noqa: F821
+    table = mort_table_name()
+    _law, trend_law, _names = tables.definition(table)               # noqa: F821
+    return tables.q(table, sex_code, x,                              # noqa: F821
+                    birth_year() if trend_law is not None else None)
 
 
 def mort_rate_at_age(x):

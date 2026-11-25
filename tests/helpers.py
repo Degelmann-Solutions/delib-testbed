@@ -281,7 +281,9 @@ SCHEMA_POINTS = {product: {n + i: i for i in range(1, 11)} for product, n in OLD
 # The columns a schema point takes from the point it descends from: the columns the product's
 # table carried before the schema build, which its formulas read, and behind them the columns
 # of the build that a core cell reads for the product or a test holds to another column
-# (``prem_form``, ``issue_year``, Sofort's ``prem_freq``; docs/vorbau.md, stage A5). Every
+# (``prem_form``, ``issue_year``, Sofort's ``prem_freq``; docs/vorbau.md, stage A5) and the
+# columns a later commit joined with the cell of their name (``birth_year`` in the three
+# products that read a generational table through the core's hooks). Every
 # other column but the two keys of the point, ``point_id`` and ``policy_id``, is a new column:
 # no formula of the product reads it. The commit that first computes a new column moves it
 # here.
@@ -291,7 +293,7 @@ CARRIED_COLUMNS = {
         "prem_gross_level_pp", "prem_freq", "dyn_rate", "zuzahlung_pp", "zuzahlung_end_m",
         "paidup_at_init", "av_pp_init", "annuity_pp_init", "rechnungszins", "rf_guar_pp",
         "guarantee_period_m", "survivor_share", "buz_prem_share", "cost_group", "beh_table_id",
-        "scenario_id", "rf_scenario_id"),
+        "scenario_id", "rf_scenario_id", "birth_year"),
     "berufsunfaehigkeit": (
         "claim_status", "issue_age", "sex", "occupation_class", "bu_rente_mth", "cover_end_age",
         "benefit_end_age", "karenz_m", "annuity_esc_rate", "premium_form", "dyn_rate", "prem_freq",
@@ -321,7 +323,7 @@ CARRIED_COLUMNS = {
         "cost_group", "rf_guar_pp", "rf_scenario_id", "scenario_id", "guar_capital_pp",
         "death_benefit_form", "db_incl_surplus", "guarantee_period_m", "kapitalwahl_rate", "pup_m",
         "dyn_rate", "surplus_use_payout", "av_pp_init", "av_sur_pp_init", "prem_cum_pp_init",
-        "alpha_amort_pp_init"),
+        "alpha_amort_pp_init", "birth_year"),
     "pflegerentenversicherung": (
         "sex", "issue_age", "duration_m_init", "claim_status", "rente_mth", "benefit_scale_id",
         "prem_end_age", "prem_form", "prem_freq", "premium_mth", "rating_factor", "wartezeit_m",
@@ -332,7 +334,8 @@ CARRIED_COLUMNS = {
         "rechnungszins", "beitragssumme", "contrib_form", "contrib_fixed_pp", "contrib_ratio",
         "contrib_extra_pp", "rider_prem_pp", "income_id", "income_init", "zulage_id",
         "zulage_init_pp", "prem_freq", "pup_m", "av_pp_init", "av_sur_pp_init", "guar_pp_init",
-        "teilkapital_share", "rf_guar_pp", "guarantee_period_m", "scenario_id", "prem_form"),
+        "teilkapital_share", "rf_guar_pp", "guarantee_period_m", "scenario_id", "prem_form",
+        "birth_year"),
     "risikolebensversicherung": (
         "issue_age", "sex", "smoker", "sum_assured", "policy_term_m", "prem_term_m", "prem_form",
         "prem_freq", "benefit_schedule_id", "nvg_schedule_id", "surplus_use", "lives", "issue_age2",

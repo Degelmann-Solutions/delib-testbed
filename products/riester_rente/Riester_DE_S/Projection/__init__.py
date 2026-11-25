@@ -144,7 +144,7 @@ l(t)(1-q), l(t+1)          pols_if_at(t, timing)           BEF_DECR / AFT_DEATH 
 q(t)                       mort_rate(t)                    ANNUAL death rate of the year
 q_mth(t)                   mort_rate_mth(t)                Its geometric twelfth
 (table)                    mort_rate_at_age(x)             Accumulation table rate at x
-g                          birth_year()                    Issue year less issue age
+g                          birth_year()                    Year of birth, model point
 q(s, x)                    annuity_mort_rate(s, x)         Generational annuitant rate
 w(t)                       lapse_rate(t)                   ANNUAL surrender rate
 (gate)                     lapse_factor(t)                 0 from t_conv()
@@ -613,39 +613,6 @@ def omega_age():
     ``annuity_mort_table``, the table factory's, products/riester_rente/technical-notes.md:60
     """
     return tables.end_age(data.param("annuity_mort_table"))         # noqa: F821
-
-
-def birth_year():
-    """g: the year of birth the generational annuitant table is read at, issue year less issue age.
-
-    DAV 2004 R is a *Generationentafel*: mortality is indexed by birth cohort and the
-    expected future improvement is built into the table rather than applied on top of it.
-    The table's rate at attained age ``x`` is that of the calendar year ``g + x``, which is
-    ``calendar_year(t)`` at ``x = age(t)``: the age and the calendar year step together on
-    the anniversary, on an in-force point as on new business (``issue_year + duration_init``
-    is the valuation year 2027 on every point).
-
-    Override reason: the payout table is generational, read at the attained age and the
-    birth year, products/riester_rente/technical-notes.md:632
-    """
-    return issue_year() - issue_age()
-
-
-def mort_rate_table(sex_code, x):
-    """The rate of the accumulation table ``mort_table`` for ``sex_code`` at attained age x.
-
-    ``tables.q(mort_table_name(), sex_code, x)``, **without** a birth year: the main role
-    is the period table ``dav2008t_proxy``, and ``q`` refuses a birth year on a period
-    table.  The core's ``mort_rate_at_age``, ``mort_rate_base`` and ``mort_rate_mth`` read
-    it unchanged.
-
-    Override reason: the main role is a period table, while ``birth_year()`` is overridden
-    for the generational table of the second role, which the core's cell would hand to the
-    period table, products/riester_rente/technical-notes.md:631
-    """
-    return tables.q(mort_table_name(), sex_code, x)                  # noqa: F821
-
-
 def annuity_mort_rate(sex_code, x):
     """q(x): the **generational** annuitant death rate of ``sex_code`` at attained age x.
 

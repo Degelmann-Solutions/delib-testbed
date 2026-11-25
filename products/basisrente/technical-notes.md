@@ -124,8 +124,8 @@ prose, where they are the name of the thing.
   anniversary **[std]**: no German convention was established, and here mortality drives the annuity's
   duration rather than any benefit amount, so a half-year offset is second order. `mort_rate` is
   generational [R17] [REG-R49]: the table is read at the attained age and the birth year
-  `birth_year() = issue_year − issue_age`, and its rate is that of the calendar year
-  `birth_year() + age(t) = calendar_year(t)`. Both the age and the calendar year step on the
+  `birth_year()`, the point's column, `issue_year − issue_age` on every shipped point, where its
+  rate is that of the calendar year `birth_year() + age(t) = calendar_year(t)`. Both step on the
   anniversary, so the twelve months of a projection year share one annual death rate and
   `mort_rate_mth` is its geometric twelfth.
 
@@ -168,7 +168,7 @@ basis and provenance.
 | `policy_id` | str | The carrier's own reference, carried for reporting | all |
 | `sex` | enum {M, F} | The best-estimate decrements only: the table is read on the own sex (values package of the table factory, open point 10). **Must not enter pricing**: unisex is mandatory for contracts concluded from 21 December 2012 [REG-R34], and no cell forms a tariff rate from the table, the guaranteed *Rentenfaktor* being a model-point fact | 1–14 |
 | `issue_age` | int | Age last birthday at conclusion (*Eintrittsalter*) | all |
-| `issue_year` | int | Calendar year the contract was concluded. Fixes the age-floor cohort (60 before 2012, 62 after) [R1] [R8], the guarantee vintage [REG-R15] and the generational mortality cohort [R17] | 6, 14, 7, 8 (pre-2012 / pre-2015 / pre-2010) |
+| `issue_year` | int | Calendar year the contract was concluded. Fixes the age-floor cohort (60 before 2012, 62 after) [R1] [R8], the guarantee vintage [REG-R15] and, with `issue_age`, the generational mortality cohort [R17] that the column `birth_year` states; no formula reads `issue_year` since `birth_year()` reads that column | 6, 14, 7, 8 (pre-2012 / pre-2015 / pre-2010) |
 | `duration_m_init` | int | Completed policy **months** at the valuation date 1 January 2027; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, so `issue_year + duration_init = 2027`; a value that is no multiple of 12 is accepted and computed as its completed years | 6, 7, 8, 14 |
 | `ret_age` | int | Attained age at *Rentenbeginn* | 6, 14 (60, the pre-2012 floor), 12 (70) |
 | `pols_if_init` | float | Policies the model point represents at the valuation date | all; below 1 on the in-force points 6, 7, 8, 14 |
@@ -209,7 +209,7 @@ basis and provenance.
 | `host_policy_id` | str, or `-` for empty | The policy a rider contract is attached to. Neutral value `-` on every point | none |
 | `coinsurance_share` | number, above 0 to 1 | The share of the contract this carrier holds in a coinsurance. Neutral value `1.0` on every point | none |
 | `issue_month` | int, 1 to 12 | Calendar month of issue. Neutral value `1` on every point | none |
-| `birth_year` | int ≥ 0 | Calendar year of birth of the insured life. Here `issue_year − issue_age` | all, derived |
+| `birth_year` | int ≥ 0 | Calendar year of birth of the insured life, the cohort the generational table is read at, through the core's `birth_year()`. `issue_year − issue_age` on every point | all, derived |
 | `birth_month` | int, 1 to 12 | Calendar month of birth of the insured life. Neutral value `1` on every point | none |
 | `main_due_month` | int, 1 to 12 | Calendar month of the main premium due date. Neutral value `1` on every point | none |
 | `contract_date_offset_m` | int | Months between the technical start and the contract date. Neutral value `0` on every point | none |
@@ -453,7 +453,7 @@ point 7 (0,997071) and 0,992606 on point 8 (0,987282); the per-policy balances, 
 | 14 | **In-force and *beitragsfrei* since the valuation date** — point 6's premium-free cohort | as point 6, `paidup_at_init = 1`, `pols_if_init = 0,019896`, `av_pp_init = 81 656,79 €` |
 | 15 | **Schema point: keys.** Descends from point 1 and is still computed as point 1: no formula reads the columns it sets | as 1 with `policy_id` = `DE-BAS-0015`, `tariff_id` = `basis_hinterbliebene`, `tariff_generation` = `2017`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
 | 16 | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: no formula reads the columns it sets | as 2 with `policy_id` = `DE-BAS-0016`, `contract_id` = `DE-BAS-0002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `DE-BAS-0002`, `coinsurance_share` = `0.5` |
-| 17 | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets | as 3 with `policy_id` = `DE-BAS-0017`, `issue_month` = `7`, `birth_year` = `1978`, `birth_month` = `9`, `main_due_month` = `7`, `contract_date_offset_m` = `6`, `tax_start_year` = `2026`, `smoker` = `N`, `lives` = `2`, `issue_age2` = `40`, `birth_year2` = `1985`, `birth_month2` = `3`, `sex2` = `F`, `smoker2` = `N`, `joint_form` = `last`, `life2_alive_init` = `0`, `occupation_class` = `BG2` |
+| 17 | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets | as 3 with `policy_id` = `DE-BAS-0017`, `issue_month` = `7`, `birth_month` = `9`, `main_due_month` = `7`, `contract_date_offset_m` = `6`, `tax_start_year` = `2026`, `smoker` = `N`, `lives` = `2`, `issue_age2` = `40`, `birth_year2` = `1985`, `birth_month2` = `3`, `sex2` = `F`, `smoker2` = `N`, `joint_form` = `last`, `life2_alive_init` = `0`, `occupation_class` = `BG2` |
 | 18 | **Schema point: benefit and premium.** Descends from point 4 and is still computed as point 4: no formula reads the columns it sets | as 4 with `policy_id` = `DE-BAS-0018`, `sum_assured` = `25000.0`, `policy_term_m` = `240`, `prem_term_m` = `120`, `prem_current_pp` = `1260.0`, `prem_employer_share` = `0.5`, `premium_pattern_id` = `steigend_a`, `int_step_id` = `treppe_a`, `payout_plan_id` = `plan_a`, `benefit_schedule_id` = `linear_fallend`, `benefit_scale_id` = `delib_std`, `death_benefit_form` = `reserve_annuitized`, `risk_rider_sum` = `10000.0`, `rating_factor` = `1.25`, `rating_add_permille` = `2.5`, `rating_age_shift` = `3`, `rating_end_m` = `60`, `rating_kind` = `medical`, `accident_rider_sum` = `20000.0`, `di_waiver` = `1`, `di_rider_annuity` = `6000.0`, `ci_share` = `0.5`, `care_rider_annuity` = `3000.0`, `survivor_rider_annuity` = `2400.0` |
 | 19 | **Schema point: surplus.** Descends from point 5 and is still computed as point 5: no formula reads the columns it sets | as 5 with `policy_id` = `DE-BAS-0019`, `surplus_use` = `bonusrente`, `surplus_use_next` = `ansammlung`, `surplus_switch_m` = `61`, `surplus_use_payout` = `volldynamisch`, `av_sur_pp_init` = `350.0`, `bonus_si_init` = `800.0`, `term_bonus_pp_init` = `120.0`, `bonus_res_pp_init` = `400.0`, `bonus_annuity_pp_init` = `60.0`, `risk_bonus_pct` = `0.25`, `bwr_key_init` = `150.0`, `sockel_pp_init` = `200.0` |
 | 20 | **Schema point: status and in-force values.** Descends from point 6 and is still computed as point 6: no formula reads the columns it sets | as 6 with `policy_id` = `DE-BAS-0020`, `prem_status` = `complete`, `claim_status` = `call_phase`, `res_tariff_pp_init` = `4200.0`, `res_claim_pp_init` = `900.0`, `prem_cum_pp_init` = `6000.0`, `topup_cum_pp_init` = `1000.0`, `prem_rider_cum_pp_init` = `300.0`, `wd_cum_pp_init` = `500.0`, `paid_up_si_init` = `15000.0`, `paid_up_annuity_pp_init` = `480.0`, `paid_up_m_init` = `12`, `reinstate_count_init` = `1`, `arrears_pp_init` = `100.0`, `deferred_prem_pp_init` = `200.0`, `deferral_m_left` = `6`, `deferral_interest` = `1`, `deferral_instalments_left` = `12`, `pause_m_left` = `3`, `pause_m_used_init` = `6`, `pause_effect` = `term`, `loan_pp_init` = `2000.0`, `loan_rate` = `0.04`, `prem_deposit_pp_init` = `1500.0`, `admin_res_pp_init` = `75.0`, `res_topup_pp_init` = `950.0`, `acq_open_pp_init` = `400.0`, `acq_m_left_init` = `36`, `dyn_objections_init` = `2`, `nv_count_init` = `1`, `nv_sum_used_init` = `10000.0`, `claims_count_init` = `1`, `transfer_in_pp_init` = `8000.0`, `transfer_in_guar_pp_init` = `7000.0`, `other_annuity_pp` = `1200.0`, `manual_adj_pp_init` = `-50.0` |
@@ -605,7 +605,7 @@ surrender, no assignment, no provider transfer, no commutation. That is the prod
 | `q(t)` | `mort_rate(t)` | best-estimate **annual** death rate of the year month `t` falls in, `mort_rate_base(t) × mort_be_factor` |
 | `q_mth(t)` | `mort_rate_mth(t)` | its geometric twelfth, `1 − (1 − q(t))^(1/12)`; **the rate the recursion applies** |
 | `qᵗ(x)` | `mort_rate_at_age(x)` | the first-order table rate at attained age `x`, own sex, birth year `g`: the rate of the calendar year `g + x` |
-| `g` | `birth_year()` | the birth year the generational table is read at, `issue_year − issue_age` |
+| `g` | `birth_year()` | the birth year the generational table is read at, the point's column `birth_year`, `issue_year − issue_age` on every shipped point |
 | `f(t)` | `bf_rate(t)` | *Beitragsfreistellung* rate, **annual**, applied after the death decrement of the year's last month |
 | `g(t)` | `pols_gtd(t)` | *Rentengarantiezeit* continuations running at the start of month `t` |
 | `A(k)`, `Aᵖ(k)`, `Aᶠ(k)` | `av_at(k, ·)`, `av_pp_at(k, ·)`, `av_pu_at(k, ·)` | *Deckungskapital*: fund level, per paying policy, and premium-free block at fund level |
@@ -1183,7 +1183,7 @@ so `prem_freq_load = 1.000`; `dyn_rate = 0.02`; `zuzahlung_pp = 4,000.00 €` p.
 `survivor_share = 0.00`, so the survivor rider is **off** and `claims_death(t) = 0` at every `t`;
 `buz_prem_share = 0.00`; `cost_group = de_basis_std`; `beh_table_id = base`;
 `scenario_id = base`; `rf_scenario_id = base`. Hence `age(0) = 45`,
-`k_conv() = 67 − 45 = 22` and `t_conv() = 264`, `birth_year() = 2027 − 45 = 1982`,
+`k_conv() = 67 − 45 = 22` and `t_conv() = 264`, `birth_year() = 1982`, the column, `2027 − 45`,
 `omega_age() = 121`, `proj_len_y() = 121 − 45 = 76` and `proj_len() = 912`: twenty-two
 years of *Aufschubphase* at attained ages 45 to 66, then fifty-four years of *Rentenphase* at attained
 ages 67 to 120. The annual table below therefore shows **selected rows** of
@@ -1577,7 +1577,7 @@ open points 9, 10 and 12 (a)). Items 1, 4 and 9 above describe the model as it w
 their wording; this is what stands now:
 
 - **The table is the factory's and is read by sex.** `mort_rate_at_age(x)` is the core's cell,
-  `tables.q` on the own sex at `birth_year() = issue_year − issue_age`; Basis holds no mortality
+  `tables.q` on the own sex at `birth_year()`, the point's column `birth_year`; Basis holds no mortality
   file, column, item or formula of its own and only `mort_be_factor` 1.15. The best estimate is a
   man's or a woman's, where it was unisex; the *Rentenfaktor* and with it the conversion are
   unchanged, since no cell of the model forms a tariff rate from the table.

@@ -174,7 +174,7 @@ series shifted one period while every cash flow beside it stays right.
 
 ``pols_pg(t, g)`` and ``esc_pg(t, g)`` are the **same population** counted two ways. The
 first is a head count; the second weights each life by its own escalation factor since its
-annuity began. With ``leistungsdynamik = 0`` they are identical at every ``t`` and ``g``,
+annuity began. With ``annuity_esc_rate = 0`` they are identical at every ``t`` and ``g``,
 which :func:`check_esc_ledger` asserts. The annuity is weighted on ``esc_pg`` and never on
 ``pols_pg``, because using the head count would silently drop the escalation on the model
 points that carry one.
@@ -248,7 +248,7 @@ Five constructions are implemented and switched off through the model point, so 
 run reproduces the worked example while the machinery stays visible and testable:
 the *Wartezeit* (``wartezeit_m = 0``), the *Karenzzeit* (``karenz_m = 0``, in
 which case the ledger is empty and a life graduates in the month it enters), the
-*Leistungsdynamik* (``leistungsdynamik = 0``, in which case ``esc_pg == pols_pg``), the
+*Leistungsdynamik* (``annuity_esc_rate = 0``, in which case ``esc_pg == pols_pg``), the
 *Beitragsrückgewähr* (``beitragsrueckgewaehr = False``, in which case ``claims_death`` is
 structurally zero) and the *Stornoabzug* (``stornoabzug_rate = 0``). Model points 7, 8, 9 and
 10 switch them on one at a time.
@@ -356,20 +356,6 @@ def wartezeit_m():
     Model point 7 carries 36 months.
     """
     return int(model_point()["wartezeit_m"])
-
-
-def leistungsdynamik():
-    """d: the annual escalation of the annuity **in payment**; ``0.0`` in the base run.
-
-    Not to be confused with a *Beitragsdynamik*, which raises premium and cover before
-    claim and is not modelled at all.  The economic case for this one is that the
-    *Eigenanteil* a resident pays rises continuously while the statutory benefit is uprated
-    episodically, so a level annuity loses ground throughout a spell.  Its cost is much
-    smaller than it looks — the annuity is paid to a population with heavily elevated
-    mortality, so the escalation compounds over three to five years, not fifteen.  Model
-    point 8 carries 2 % a year.
-    """
-    return float(model_point()["leistungsdynamik"])
 
 
 def beitragsrueckgewaehr():
@@ -836,7 +822,7 @@ def pols_ledger(t):
         reactiv += kar0[0][z - 1]
     reactiv = reactiv * p[0][3]
     act = (act0 * pa[0] + reactiv) * (1.0 - lapse_rate_mth(t - 1))
-    factor = (1.0 + leistungsdynamik()) ** (1.0 / 12.0)
+    factor = (1.0 + annuity_esc_rate()) ** (1.0 / 12.0)
     pg = []
     esc = []
     for g in range(1, n + 1):
@@ -969,9 +955,19 @@ def esc_pg(t, g):
     Carrying the escalation as a **value ledger** rather than as a duration-since-onset
     cohort dimension is what keeps the model O(n) instead of O(n squared); the price is
     that it reports only the aggregate escalation, which is all the cash flow needs.  With
-    ``leistungsdynamik = 0`` the extra factor is 1 and this is the :func:`pols_pg`
+    ``annuity_esc_rate = 0`` the extra factor is 1 and this is the :func:`pols_pg`
     recursion exactly, so the two ledgers agree at every ``t`` and ``g`` —
     :func:`check_esc_ledger` asserts it.
+
+    ``d`` is the core's ``annuity_esc_rate()``, the model point's column of that name: the
+    annual escalation of the annuity **in payment**, ``0.0`` in the base run.  Not to be
+    confused with a *Beitragsdynamik*, which raises premium and cover before claim and is
+    not modelled at all.  The economic case for this one is that the *Eigenanteil* a
+    resident pays rises continuously while the statutory benefit is uprated episodically,
+    so a level annuity loses ground throughout a spell.  Its cost is much smaller than it
+    looks — the annuity is paid to a population with heavily elevated mortality, so the
+    escalation compounds over three to five years, not fifteen.  Model point 8 carries
+    2 % a year.
 
     The annuity is weighted on **this** ledger and never on :func:`pols_pg`.  Using the
     head count would silently drop the escalation on every model point that carries one,
@@ -1655,7 +1651,7 @@ def tar_ledger(t):
     for z in range(1, k + 1):
         reactiv += kar0[0][z - 1]
     act = act0 * pa[0] + reactiv * p[0][3]
-    factor = (1.0 + leistungsdynamik()) ** (1.0 / 12.0)
+    factor = (1.0 + annuity_esc_rate()) ** (1.0 / 12.0)
     pg = []
     esc = []
     for g in range(1, n + 1):
@@ -2043,7 +2039,7 @@ def check_waiver():
 def check_esc_ledger_resid(t):
     """The escalation-ledger residual in month ``t``; zero everywhere.
 
-    With ``leistungsdynamik = 0`` it is ``sum_g [ esc_pg(t, g) - pols_pg(t, g) ]``, which
+    With ``annuity_esc_rate = 0`` it is ``sum_g [ esc_pg(t, g) - pols_pg(t, g) ]``, which
     must be **exactly** zero: the two recursions are then identical and any difference is a
     coding divergence between them.  With a positive dynamic it is the sum of the *negative*
     parts of the same differences, which must be zero because an escalated ledger can never
@@ -2056,7 +2052,7 @@ def check_esc_ledger_resid(t):
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     state = pols_ledger(t)
-    if leistungsdynamik() == 0.0:
+    if annuity_esc_rate() == 0.0:
         return sum(state[2][g - 1] - state[1][g - 1] for g in range(1, n + 1))
     return sum(min(0.0, state[2][g - 1] - state[1][g - 1]) for g in range(1, n + 1))
 

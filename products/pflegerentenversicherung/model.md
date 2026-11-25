@@ -181,7 +181,7 @@ duration-since-onset cohort dimension keeps the model `O(n)` instead of `O(n²)`
 it reports only the aggregate escalation, which is all the cash flow needs. The annuity is weighted
 on `esc_pg` and **never** on `pols_pg` — using the head count would silently drop the escalation on
 every model point that carries one, and no total in the frame would look wrong. With
-`leistungsdynamik = 0` the two ledgers are identical at every `t` and `g`, which
+`annuity_esc_rate = 0` the two ledgers are identical at every `t` and `g`, which
 `check_esc_ledger()` asserts as an equality on the base run and as a domination
 (`esc_pg ≥ pols_pg`) wherever the dynamic is positive.
 
@@ -301,7 +301,7 @@ here instead of silently changing the answer. The largest residual in the anchor
 | `check_pols_roll_fwd` | `pols_if(t+1) = pols_if(t) − pols_death(t) − pols_lapse(t)`: lives leave the in-force population **only** by death or surrender, and every *Pflegegrad* transition is internal to it |
 | `check_states` | `pols_act(t) + Σ_{g,z} pols_karenz(t,g,z) + Σ_g pols_pg(t,g) + pols_dead_cum(t) + pols_lapse_cum(t) = pols_if_init()`: the three live ledgers and the two absorbing counts partition the initial cohort at every `t` |
 | `check_waiver` | `pols_prem(t) + pols_waived(t) = pols_in_term(t)`: the *Beitragsbefreiung* splits the in-term population and neither loses nor creates a policy |
-| `check_esc_ledger` | `esc_pg(t,g) ≥ pols_pg(t,g)` for every `t, g`, with **equality** when `leistungsdynamik = 0` |
+| `check_esc_ledger` | `esc_pg(t,g) ≥ pols_pg(t,g)` for every `t, g`, with **equality** when `annuity_esc_rate = 0` |
 | `check_prem_equiv` | `Σ_t check_prem_equiv_resid(t) ≈ 0`: the gross premium closes the first-order equivalence, re-assembled from the tariff ledgers rather than from the closed form |
 
 `check_pols_roll_fwd` and `check_states` are not one statement made twice: the first telescopes the
@@ -322,7 +322,7 @@ reproduces the worked example while the machinery stays visible and testable.
 |---|---|---|---|---|
 | *Wartezeit* | `wartezeit_m` | `0` | point 7 (36) | Zeroes `inc_force(t)` while `t < wartezeit_m()`, so care beginning inside it is not covered at all. Near-universal in the subsidised *Pflege-Bahr* product, near-absent in the underwritten one, because the *Gesundheitsprüfung* does the same screening [R8] |
 | *Karenzzeit* | `karenz_m` | `0` | point 7 (6) | Populates `pols_karenz(t, g, z)`. With `K = 0` the ledger is empty and `pols_grad` degenerates to `pols_entry` |
-| *Leistungsdynamik* | `leistungsdynamik` | `0.00` | point 8 (0.02) | Escalates the annuity **in payment** at `(1 + d)^(1/12)` a month through `esc_pg`. Not a *Beitragsdynamik*, which is not modelled at all |
+| *Leistungsdynamik* | `annuity_esc_rate` | `0.00` | point 8 (0.02) | Escalates the annuity **in payment** at `(1 + d)^(1/12)` a month through `esc_pg`. Not a *Beitragsdynamik*, which is not modelled at all |
 | *Beitragsrückgewähr* | `beitragsrueckgewaehr` | `False` | point 9 (`True`) | Makes `claims(t,"DEATH") = prem_cum_max_pp(t) × pols_death(t)`, structurally zero otherwise, and adds the `D1` leg to the equivalence |
 | *Stornoabzug* | `stornoabzug_rate` | `0.00` | point 10 (0.05) | Reduces the *Rückkaufswert* by a contractual fraction. Zero in the base run because a deduction is admissible only if agreed, appropriate and **quantified in the contract** [R11] [REG-R28], and no level for any German *Pflegerenten* tariff was established |
 
@@ -391,7 +391,7 @@ differences are worth naming rather than glossing:
 |---|---|---|---|
 | `pols_pg(t, g)`, `g = 1 … 5` | `pols_part` / `pols_tot` | `pols_dis_dur(t, z)` | The **ledger dimension** differs: a *Pflegegrad* here, a two-level French severity there, a claim-duration cohort in BU. Only this model's is a benefit *schedule* |
 | `wartezeit_m` | `carence_months(cause)` | — | Both run from **inception**; the French one forks by cause of onset. `karenz_m` / `franchise_months` / `karenz_m` all run from **onset** instead |
-| `leistungsdynamik` | in-claim revalorisation | `annuity_esc_rate` | The escalation of the annuity in payment |
+| `annuity_esc_rate` | in-claim revalorisation | `annuity_esc_rate` | The escalation of the annuity in payment |
 | `mort_force_care(t, g)` | `mort_rate_partial` / `mort_rate_total` | `mort_rate_dis(t, z)` | Impaired-life mortality by state; only this model's tables state it as a multiple of the active **force**. `pols_prem` — in force less waived — means the same on all three |
 | `check_net_cf`, `check_pols_roll_fwd`, `check_states` | same names | same names | The three identities mean the same thing on all three models |
 

@@ -108,7 +108,7 @@ German terms of art keep their German form in prose.
 | `rating_factor` | float | *Risikozuschlag* multiplier on the gross premium; `1.00` at standard rates | 13 (1.50) |
 | `wartezeit_m` | int | *Wartezeit* from inception, in months | 7 (36) |
 | `karenz_m` | int | *Karenzzeit* from onset, in months | 7 (6) |
-| `leistungsdynamik` | float | Annual escalation of the annuity in payment; `0.0` = off | 8 (0.02) |
+| `annuity_esc_rate` | float | Annual escalation of the annuity in payment; `0.0` = off | 8 (0.02) |
 | `beitragsrueckgewaehr` | bool | *Beitragsrückgewähr* death benefit on/off | 9 (True) |
 | `stornoabzug_rate` | float | Deduction from the *Rückkaufswert*, as a fraction; `0.0` = off | 10 (0.05) |
 | `pols_if_init` | float | Policy count at the frame's first `t`; `1.0` everywhere here | all |
@@ -129,7 +129,7 @@ and `duration_m_init` shifts where the frame **starts** without changing `proj_l
 | 5 | F, entry 50, annual mode, `benefit_scale_id = bahr` | The statutory 10/20/30/40/100 grid, where *Pflegegrad* 1 **is** insured and waived |
 | 6 | F, entry 60, `prem_form = single` | The *Einmalbeitrag*: one payment at `t = 0`, no premium-paying ledger thereafter |
 | 7 | M, entry 50, `wartezeit_m = 36`, `karenz_m = 6`, monthly | Both waiting devices, and the *Karenz* ledger |
-| 8 | F, entry 45, `leistungsdynamik = 0.02`, monthly | The escalation ledger; `esc_pg` diverges from `pols_pg` |
+| 8 | F, entry 45, `annuity_esc_rate = 0.02`, monthly | The escalation ledger; `esc_pg` diverges from `pols_pg` |
 | 9 | M, entry 45, `beitragsrueckgewaehr = True`, premiums to age 65, monthly | The death-benefit stream, `claims_death` non-zero |
 | 10 | F, entry 48, `premium_mth = 75.00`, `stornoabzug_rate = 0.05` | A supplied premium instead of a derived one; a non-zero *Stornoabzug* |
 | 11 | M, entry 42, `duration_m_init = 240`, active (`none`), monthly | An in-force point opening at `t = 240` with 20 years run |
@@ -199,7 +199,7 @@ Forward moves are deterioration, backward moves are *Herabstufung* and, out of P
 | `duration_mth(t)`, `policy_year(t)`, `age(t)` | Months since issue (equal to `t`), the *Versicherungsjahr* `t // 12 + 1`, and the attained age `issue_age + t // 12` | monthly |
 | `pols_act(t)`, `pols_karenz(t, g, z)` | Lives active at the start of month `t`; lives in *Pflegegrad* `g` whose *Karenzzeit* clock stands at `z`, `1 ≤ z ≤ karenz_m`, the ledger being empty when `karenz_m = 0` | monthly recursion |
 | `pols_pg(t, g)` | Lives in *Pflegegrad* `g` at the start of month `t` whose *Karenzzeit* has been served — the ledger the annuity is paid on | monthly recursion |
-| `esc_pg(t, g)` | The **escalation-weighted** counterpart of `pols_pg(t, g)`: the sum over those lives of `(1 + leistungsdynamik)^(months since the annuity began / 12)`. Equal to `pols_pg` exactly when the dynamic is off | monthly recursion |
+| `esc_pg(t, g)` | The **escalation-weighted** counterpart of `pols_pg(t, g)`: the sum over those lives of `(1 + annuity_esc_rate)^(months since the annuity began / 12)`. Equal to `pols_pg` exactly when the dynamic is off | monthly recursion |
 | `pols_care(t)`, `pols_if(t)` | Everyone in care, waiting or paid, `Σ_z Σ_g pols_karenz + Σ_g pols_pg`; and `pols_act + pols_care`, the in-force count at the **start** of month `t` | monthly |
 | `pols_if_at(t, timing)` | `"BEF_DECR"` = `pols_if(t)`; `"AFT_DECR"` = `pols_if(t + 1)`. End-of-period state goes through here and never through `pols_if` | monthly |
 | `pols_in_term(t)`, `pols_waived(t)`, `pols_prem(t)` | In-force units inside the premium term (`age(t) < prem_end_age`); of those, the units in a *Pflegegrad* whose `benefit_pct` is positive — the *Beitragsbefreiung* population; and the difference, the units that actually pay | monthly |
@@ -450,7 +450,7 @@ a 50 / 50 mix while writing 60 / 40" is model risk 7 [REG-R34].
 | `δ_g(t)`, `ρ_g(t)`, `w(t)` | forces of deterioration `g → g+1` and recovery `g → g-1` (from PG1, to active); and the monthly lapse probability from the active state, `lapse_rate_mth`, **0** outside the premium term |
 | `ℓ_A(t)`, `W_{g,z}(t)`, `ℓ_g(t)` | `pols_act(t)`, `pols_karenz(t, g, z)`, `pols_pg(t, g)` |
 | `E_g(t)` | `esc_pg(t, g)`, the escalation-weighted counterpart of `ℓ_g` |
-| `d`, `K` | `leistungsdynamik`, the annual escalation of the annuity in payment; `karenz_m` |
+| `d`, `K` | `annuity_esc_rate`, the annual escalation of the annuity in payment; `karenz_m` |
 | `i` | `rechnungszins`; `v = (1 + i) ** (-1/12)`, used **only** in the pricing engine |
 | `α`, `β`, `γ`, `c`, `f` | `load_acq_bsum_once`, `load_admin_prem_inst`, `load_admin_pp_mth`, `load_claim_pp_inst`, `expense_infl` |
 
@@ -676,7 +676,7 @@ on every model point.
 | `check_pols_roll_fwd` | `pols_if(t+1) = pols_if(t) - pols_death(t) - pols_lapse(t)`: lives leave the in-force population only by death or surrender, and every *Pflegegrad* transition is internal |
 | `check_states` | `pols_act(t) + Σ_{g,z} pols_karenz(t,g,z) + Σ_g pols_pg(t,g) + pols_dead_cum(t) + pols_lapse_cum(t) = pols_if_init()`: the ledgers plus the absorbed partition the initial cohort at every `t` |
 | `check_waiver` | `pols_prem(t) + pols_waived(t) = pols_in_term(t)`: the *Beitragsbefreiung* splits the in-term population and neither loses nor creates a policy |
-| `check_esc_ledger` | `esc_pg(t,g) ≥ pols_pg(t,g)` for every `t, g` when `leistungsdynamik ≥ 0`, with **equality** when it is zero |
+| `check_esc_ledger` | `esc_pg(t,g) ≥ pols_pg(t,g)` for every `t, g` when `annuity_esc_rate ≥ 0`, with **equality** when it is zero |
 | `check_prem_equiv` | `Σ_t check_prem_equiv_resid(t) ≈ 0`: the gross premium closes the first-order equivalence, assembled from the tariff ledgers rather than from the closed form |
 
 `check_net_cf` is mandatory across the library; the other five are this product's own. All six use
@@ -857,7 +857,7 @@ for any of them exists in this corpus** (research gap 20).
 *Beitrag* is payable for life; `prem_freq = monthly`, so `prem_cycle = 1` and a *Beitrag* is
 due in every month of the term; `premium_mth = 0.00`, the sentinel that makes the model strike the
 *Beitrag* by equivalence; `rating_factor = 1.00`, standard rates; `wartezeit_m = 0`;
-`karenz_m = 0`; `leistungsdynamik = 0.00`; `beitragsrueckgewaehr = False`;
+`karenz_m = 0`; `annuity_esc_rate = 0.00`; `beitragsrueckgewaehr = False`;
 `stornoabzug_rate = 0.00`; `pols_if_init = 1.0`. Hence `proj_len() = 12 × (110 − 45) = 780`, the
 frame runs from `t = 0` to `t = proj_len() − 1 = 779`, and the projection covers attained ages 45 to 109 — 780
 monthly rows, of which the table below shows a representative selection together with the

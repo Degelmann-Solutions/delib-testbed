@@ -460,14 +460,6 @@ def wiedereingliederung_m():
     return int(model_point()["wiedereingliederung_m"])
 
 
-def claim_duration_init():
-    """Months since the onset of the BU at ``t = 0``, for a ``claim`` model point.
-
-    Zero on every ``none`` point.  See :func:`seed_claim_dur` for the cohort it seeds.
-    """
-    return int(model_point()["claim_duration_init"])
-
-
 # --- the time frame ---
 
 def horizon_age():
@@ -557,12 +549,16 @@ def claim_year(z):
 def seed_claim_dur():
     """The claim-duration cohort the initial population occupies, or 0 if it is not seeded.
 
-    ``claim_duration_init() + 1`` on a ``claim`` model point, 0 on a ``none`` one: a
-    claim whose onset was ``claim_duration_init()`` months before the valuation month is
+    ``claim_duration_m_init() + 1`` on a ``claim`` model point, 0 on a ``none`` one: a
+    claim whose onset was ``claim_duration_m_init()`` months before the valuation month is
     in its next month of duration at the start of it, exactly as a claim recognised at the
     end of month ``t`` sits at ``z = 1`` at the start of month ``t + 1``.
+
+    ``claim_duration_m_init()`` is the core's read of the model point's column of that
+    name, the months since the onset of the BU at ``t = 0``; the column is zero on every
+    ``none`` point.
     """
-    return claim_duration_init() + 1 if claim_status() == "claim" else 0
+    return claim_duration_m_init() + 1 if claim_status() == "claim" else 0
 
 
 def max_claim_dur():

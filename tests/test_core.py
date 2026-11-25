@@ -297,6 +297,7 @@ CORE_CELLS = {
         "survivor_share": {"sofortrente": "derived"},
         "annuity_pp_init": {"sofortrente": "derived"},
         "annuity_esc_rate": {"berufsunfaehigkeit": "derived"},
+        "claim_duration_m_init": {"berufsunfaehigkeit": "derived"},
         "occupation_class": {"berufsunfaehigkeit": "derived"},
         "prem_term_y": {"fondsgebundene_rentenversicherung": "derived",
                         "indexpolice": "derived",

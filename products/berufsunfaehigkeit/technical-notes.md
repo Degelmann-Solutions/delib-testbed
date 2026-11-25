@@ -120,7 +120,7 @@ German ones, and each now carries a document that was read.
 | `au_uplift` | float | Inception uplift when the clause is on. **Shipped at 1,00 everywhere** — no source quantifies it (gap 12) | 10, inertly |
 | `wiedereingliederung_m` | int | *Wiedereingliederungshilfe*, in monthly *Renten*; 0 = off | all at 6; 12 at 0 |
 | `duration_m_init` | int | Elapsed policy months at `t = 0`; 0 for new business | 6 (180), 7 (200) |
-| `claim_duration_init` | int | Months since onset at `t = 0`, for a `claim` point | 7 (8) |
+| `claim_duration_m_init` | int | Months since onset at `t = 0`, for a `claim` point | 7 (8) |
 | `rechnungszins` | float p.a. | *Rechnungszins*, the *Höchstrechnungszins* of 1,00 %: DeckRV § 2 Abs. 1 fixes it at 1 Prozent and § 2 Abs. 2 makes the rate used at conclusion apply for the whole term; the 1 January 2025 commencement is [unverified] [R13] [REG-R14] [REG-R15]; used only in the equivalence | all at 0,01 |
 
 `pols_if_init` is the model-point column read by `pols_if_init()`, **1.0 on every model point**: the
@@ -131,7 +131,7 @@ and `result_cf()`'s first `pols_if` value is that. A column since phase 3, where
 *Leistungsdynamik* and `WE` the *Wiedereingliederungshilfe* in monthly *Renten*. Every column not
 shown takes its base value (`annuity_esc_rate` 0,02, `premium_form` `level`, `dyn_rate`
 0,00, `prem_current_pp` 0, `beitragsverrechnung` 0,70, `rating_factor` 1,00, `au_klausel` false,
-`au_uplift` 1,00, `WE` 6, `duration_m_init` 0, `claim_duration_init` 0).
+`au_uplift` 1,00, `WE` 6, `duration_m_init` 0, `claim_duration_m_init` 0).
 
 | # | claim_status | entry | sex | BG | *BU-Rente* | cover/benefit end | K | what it exercises |
 |---|---|---|---|---|---|---|---|---|
@@ -141,7 +141,7 @@ shown takes its base value (`annuity_esc_rate` 0,02, `premium_form` `level`, `dy
 | 4 | none | 25 | F | BG2 | 1 200 | 67 / 67 | 0 | the second **premium form**, `dynamik` at 3 %, **annual** mode |
 | 5 | none | 40 | M | BG3 | 2 000 | 67 / 67 | 6 | *Karenzzeit* 6, **quarterly** mode |
 | 6 | none | 30 | F | BG1 | 1 500 | 67 / 67 | 0 | **in-force active**, `duration_m_init` 180, **half-yearly** mode |
-| 7 | claim | 35 | M | BG3 | 1 800 | 67 / 67 | 0 | **in-force in claim**, `duration_m_init` 200, `claim_duration_init` 8 |
+| 7 | claim | 35 | M | BG3 | 1 800 | 67 / 67 | 0 | **in-force in claim**, `duration_m_init` 200, `claim_duration_m_init` 8 |
 | 8 | none | 50 | M | BG5 | 1 000 | 60 / 60 | 3 | **boundary** — short term, heaviest class, *Endalter* 60 |
 | 9 | none | 45 | F | BG2 | 1 500 | 67 / **63** | 0 | **boundary** — *Leistungsendalter* below the *Versicherungsdauer* |
 | 10 | none | 33 | M | BG1 | 1 500 | 67 / 67 | 0 | *AU-Klausel* **on** with `au_uplift` 1,00 — an invariance test |
@@ -744,7 +744,7 @@ for any of them, and the two that would matter most are the two no source suppli
 `premium_form = level`, `dyn_rate = 0,00`, `prem_freq = monthly` (`prem_cycle = 1`,
 `prem_freq_load = 1,05`), `prem_current_pp = 0` so the *Bruttobeitrag* is **derived by equivalence**,
 `beitragsverrechnung = 0,70`, `rating_factor = 1,00`, `au_klausel = false`, `au_uplift = 1,00`,
-`wiedereingliederung_m = 6`, `duration_m_init = 0`, `claim_duration_init = 0`. Hence
+`wiedereingliederung_m = 6`, `duration_m_init = 0`, `claim_duration_m_init = 0`. Hence
 `pols_if_init() = 1,0`, `proj_len() = 12 × (67 − 30) = 444`, and the projection runs over
 attained ages 30 to 66 inclusive — 444 monthly rows, `t = 0 … 443`, of which the table below shows
 a selection and the totals cover all of them.

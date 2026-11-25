@@ -63,7 +63,7 @@ left alone. `claim_duration_table.csv` is keyed by `dur_year` 1–10 with row 11
 the **claim** year since onset, on the 1-based claim-duration clock `z` and independent of
 `t`; unchanged. `inception_table.csv` is keyed by attained `age`, reached through `age(t)`;
 unchanged. The mortality tables are the table factory's, read at `age(t)` too. In `model_point_table.csv`, `duration_m_init` and
-`claim_duration_init` are **elapsed counts**, already 0-based by nature, and neither is a
+`claim_duration_m_init` are **elapsed counts**, already 0-based by nature, and neither is a
 point on the frame's axis — the frame always opens at `t = 0` and carries the elapsed
 duration as an offset inside `duration_mth(t)` — so both are unchanged.
 
@@ -420,7 +420,7 @@ Five names needed care:
 | `i(x)` vs the composed rate | `inc_rate_base` / `inc_rate` | The table rate and the rate after κ, α and υ, published separately so a substituted table already net of declinature is visible |
 | `l_r(t,k)` vs `V_r(t,k)` | `pols_runoff_slot` / `runoff_val` | A count and a value: the run-off carries frozen *BU-Renten*, so both are needed |
 
-`claim_status`, `au_klausel` and `claim_duration_init` drive little or nothing in the base
+`claim_status`, `au_klausel` and `claim_duration_m_init` drive little or nothing in the base
 parameterization and are exposed as documented cells rather than dropped: a silently missing
 column is worse than an inert one. `sex` selects the sex both mortality tables are read at for
 the best estimate and never reaches the premium.

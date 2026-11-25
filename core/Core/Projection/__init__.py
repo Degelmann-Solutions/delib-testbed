@@ -316,6 +316,15 @@ def annuity_esc_rate():
     return float(model_point()["annuity_esc_rate"])                  # noqa: F821
 
 
+def claim_duration_m_init():
+    """The months since the onset of the claim at the valuation date; 0 = no claim runs.
+
+    From the model point's ``claim_duration_m_init`` column, completed months.  Which state
+    a product seeds with it stays the product's.
+    """
+    return int(model_point()["claim_duration_m_init"])               # noqa: F821
+
+
 def occupation_class():
     """The occupational rating class of the insured person, a key of the product's table.
 

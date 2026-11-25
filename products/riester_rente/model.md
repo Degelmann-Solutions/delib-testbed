@@ -495,6 +495,8 @@ accumulation year — 1 501,11 € in the first — then −10 934,20 € in the
 *Teilkapitalauszahlung* leaves in one payment, then a long thin annuity tail, for an
 undiscounted total of −13 204,69 €.
 
+**Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries eleven more, `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor`, `transfer_in`, `claims_va`, `zulagen_reclaimed`, `subsidy_withheld` and `garantieluecke_cf`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). All are **zero in every month** and stand outside `net_cf`, `liability_cf` and every check: the model computes none of them yet. The technical notes list them with the quantity each is to hold.
+
 ## Naming
 
 Cells follow lifelib's `basiclife/BasicTerm_S` where that model has an analogue and

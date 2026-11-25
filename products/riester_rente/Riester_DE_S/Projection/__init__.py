@@ -713,7 +713,7 @@ def lapse_factor(t):
     """The factor on the table surrender rate: 0 from ``t_conv()``, else 1.
 
     Override reason: a contract in payment cannot be surrendered, so the rate is zero from
-    ``t_conv()``, products/riester_rente/technical-notes.md:974
+    ``t_conv()``, products/riester_rente/technical-notes.md:990
     """
     if not is_accum(t):
         return 0.0
@@ -1807,7 +1807,7 @@ def net_cf_income_columns():
     removes the most tempting way to break the identity.
 
     Override reason: the *Zulagen* are income beside the contribution,
-    products/riester_rente/technical-notes.md:922
+    products/riester_rente/technical-notes.md:938
     """
     return ("premiums", "zulagen")
 
@@ -1825,7 +1825,7 @@ def check_net_cf_scale(t):
     of the month that failed.
 
     Override reason: the statement is checked relative to the guaranteed annuity at
-    Rentenbeginn, products/riester_rente/technical-notes.md:922
+    Rentenbeginn, products/riester_rente/technical-notes.md:938
     """
     return max(1.0, guar_pp(k_conv() + 1))                           # noqa: F821
 
@@ -2021,6 +2021,42 @@ def check_zulage_lag():
                for k in range(proj_len_y()))
 
 
+def claims_va(t):
+    """The payouts of month t under a *Versorgungsausgleich*; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def zulagen_reclaimed(t):
+    """The *Zulagen* reclaimed from the contract in month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def subsidy_withheld(t):
+    """The subsidy withheld from a payout of month t on a *schädliche Verwendung*; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def garantieluecke_cf(t):
+    """The provider's payment of month t that closes the gap to the *Beitragsgarantie*; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
 def result_cf_columns():
     """The columns of :func:`result_cf`, ``(label, cell)`` pairs in their order.
 
@@ -2047,6 +2083,12 @@ def result_cf_columns():
     of them, including a contract commuted at *Rentenbeginn*, which then carries zeros to
     the end rather than being truncated.
 
+    Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
+    ``claims_partial``, ``claims_rider``, ``claims_annuity_bonus``, ``claims_survivor``,
+    ``transfer_in``, ``claims_va``, ``zulagen_reclaimed``, ``subsidy_withheld`` and
+    ``garantieluecke_cf``: each is zero in every month, since no formula computes it yet, and
+    none enters ``net_cf`` or a check.
+
     Override reason: the statement carries the annuity-paying count, the *Zulagen* and the
     six claim kinds, products/riester_rente/technical-notes.md:901-903
     """
@@ -2065,6 +2107,17 @@ def result_cf_columns():
         ("commissions", commissions),                                # noqa: F821
         ("net_cf", net_cf),                                          # noqa: F821
         ("liability_cf", liability_cf),                              # noqa: F821
+        ("res_tariff", res_tariff),                                  # noqa: F821
+        ("zzr", zzr),                                                # noqa: F821
+        ("claims_partial", claims_partial),                          # noqa: F821
+        ("claims_rider", claims_rider),                              # noqa: F821
+        ("claims_annuity_bonus", claims_annuity_bonus),              # noqa: F821
+        ("claims_survivor", claims_survivor),                        # noqa: F821
+        ("transfer_in", transfer_in),                                # noqa: F821
+        ("claims_va", claims_va),                                    # noqa: F821
+        ("zulagen_reclaimed", zulagen_reclaimed),                    # noqa: F821
+        ("subsidy_withheld", subsidy_withheld),                      # noqa: F821
+        ("garantieluecke_cf", garantieluecke_cf),                    # noqa: F821
     )
 
 

@@ -911,6 +911,22 @@ single most important reporting decision in this model: **the Zulage is a contri
 different payer** [R8], and a statement that folds it into `premiums` cannot answer the one question
 the product is about.
 
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eleven further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor`, `transfer_in`, `claims_va`, `zulagen_reclaimed`, `subsidy_withheld` and `garantieluecke_cf`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor` and `transfer_in` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `claims_va`, `zulagen_reclaimed`, `subsidy_withheld` and `garantieluecke_cf` are cells of this tariff alone, and the schema gives their names only, so the description below is read off the name. `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+
+| Column | The quantity it is to hold; zero until a formula computes it |
+|---|---|
+| `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
+| `zzr` | The *Zinszusatzreserve* at month t |
+| `claims_partial` | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
+| `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
+| `claims_annuity_bonus` | The annuity or benefit paid from surplus in month t |
+| `claims_survivor` | The survivors' benefits of month t |
+| `transfer_in` | The capital received from another provider (*Anbieterwechsel*) in month t |
+| `claims_va` | The payouts of month t under a *Versorgungsausgleich* |
+| `zulagen_reclaimed` | The *Zulagen* reclaimed from the contract in month t |
+| `subsidy_withheld` | The subsidy withheld from a payout of month t on a *schädliche Verwendung* |
+| `garantieluecke_cf` | The provider's payment of month t that closes the gap to the *Beitragsgarantie* |
+
 ### The check identities the model publishes
 
 **The residual's argument follows its cells' clock.** Two take a **month** and four a projection

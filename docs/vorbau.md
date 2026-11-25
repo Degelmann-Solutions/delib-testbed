@@ -43,7 +43,7 @@ A fifth determination stands beside the four departures (owner, 2026-11-24); it 
 | A2 | Common columns, read and checked in the core | built: all nine groups in all ten tables, 201 common columns; the check per row and the exact set of columns in the core; "empty" is the text `-` |
 | A3 | Class-specific columns | built: 118 new columns in nine products, described in each product's `schema_columns.csv`, the neutral value in every row; KLV has none |
 | A4 | Result columns | built: 97 new result columns in the ten result tables, each zero in every month; the 18 quantities several classes carry are cells of the core, the 31 of one class cells of its product |
-| A5 | New shipped points and tests | not begun |
+| A5 | New shipped points and tests | built: ten schema points behind the points of every table, 100 in all, each with values that are not neutral in the new columns of one group; tests of acceptance, of refusal and of equality over a second run |
 | A6 | Documentation and the closing report | not begun |
 
 ### A0
@@ -534,3 +534,103 @@ No count and no name departs from the schema: 97 new columns, 18 common names an
 - **Pinned by tests:** the columns of KLV's frame (`tests/test_core_projection.py`), the pairs of executed and core formulas of nine products (`tests/test_core_quota.py`; Index has none), and, as before, the number of points of the product `tests/test_runner.py` and `tests/test_measure_marginal.py` run and the frame lengths per point of Sofort in `tests/test_tables.py`. New points do not move the pairs unless they execute a cell no shipped point executes today.
 - **The comparison tool** names new points like new columns, at most eight by id.
 - **Line references:** a row added to the table of the points in a `technical-notes.md` moves the cited lines behind it, now also the two ranges the overrides of KLV and RLV cite.
+
+### A5
+
+Built, for all ten products: one commit per product with ten new model points, in the order of the schema, then three commits of tests, one per kind. What stays open, and what stage A6 has to know, stands at the end of this section.
+
+**What is built**
+
+- **The points.** Every model point table holds ten points behind the points it had, the *schema points*: 15 to 24 in KLV, Basis, RV, Sofort, RLV and Pflege, 14 to 23 in Riester, FRV, Index and BU. The points a table had stand unchanged, byte for byte, under the ids 1 to n.
+- **A schema point descends from one of the first ten points,** point n + i from point i. It takes that point's value in every column a formula of the product reads (the *carried* columns, below), has a `policy_id` of its own in the pattern of the table, and carries values that are not neutral in new columns. The first nine schema points take the nine groups of the schema in its order, each setting the new columns of its group and no other; the tenth sets the new columns of the product's own. KLV has none, and its tenth point sets the new columns of all nine groups at once.
+- **Neutral, on a schema point,** is the value of the point it descends from: the neutral value of the schema or the value that was derived for that point in A2. For `contract_id` it is the point's own `policy_id`, as on every other point; the schema point of the group contract and slices carries the `contract_id` of the point it descends from, as a second slice of that contract.
+- **The values are settings of the build,** each chosen within its column's type, bounds and list alone. They do not fit one another and need not fit the tariff: a point says `lives` = 2 beside the neutral `joint_form`, a `pup_m` beside `prem_status` = `paying`, a `deferment_period_m` on a term insurance. No condition between columns was looked at; the commit that first computes a column has to set the points right.
+- **No computation.** No formula, no cell and no file of a model was changed. The commits of the points change the model point tables, the documents, line references in docstrings and counts in tests.
+- **The documents.** Every `technical-notes.md` lists the schema points: as rows of the table of the model points where the notes have one (in BU and Sofort with the cells of the point of descent in the table's own columns), in a table of their own behind the paragraph on the points in FRV and RV. A row names the point of descent, the group and every column set with its value, and says that the point is still computed as the point it descends from; a paragraph behind the table says what the schema points are. `UPSTREAM.md` names the points in the rows of `model_point_table.csv` and `technical-notes.md`. The references `products/<product>/technical-notes.md:<line>` behind the new lines moved with them, in the products' docstrings and in `docs/core.md`, each held against the line it cited before.
+- **The tests** are three files, one per kind, on data they share in `tests/helpers.py` (below).
+
+**The counts**
+
+| Product | Points before | Schema points | Columns of the table | Carried | New | Set on a schema point | Not set |
+|---|---|---|---|---|---|---|---|
+| KLV | 14 | 15 to 24 | 205 | 22 | 181 | 180 | `surplus_use_payout` |
+| Basis | 14 | 15 to 24 | 217 | 24 | 191 | 191 | none |
+| Riester | 13 | 14 to 23 | 225 | 27 | 196 | 196 | none |
+| RV | 14 | 15 to 24 | 210 | 27 | 181 | 181 | none |
+| FRV | 13 | 14 to 23 | 213 | 27 | 184 | 184 | none |
+| Index | 13 | 14 to 23 | 221 | 21 | 198 | 197 | `surplus_use` |
+| Sofort | 14 | 15 to 24 | 208 | 21 | 185 | 183 | `death_benefit_form`, `surplus_use` |
+| RLV | 14 | 15 to 24 | 221 | 20 | 199 | 197 | `surplus_use_payout`, `claim_status` |
+| BU | 13 | 14 to 23 | 235 | 24 | 209 | 208 | `death_benefit_form` |
+| Pflege | 14 | 15 to 24 | 230 | 19 | 209 | 208 | `surplus_use_payout` |
+
+The columns of a table are its two keys of the point, `point_id` and `policy_id`, the carried columns and the new ones. A column that is not set has a list of its class with one value, the neutral one; the schema gives the column no other value in that class.
+
+**Which columns are new** (the owner's rule: a column is new for a product when no formula of the product reads it)
+
+- **Carried** are the columns the product's table had before stage A2, without `policy_id`, and behind them columns of the build that a schema point also takes from its point of descent:
+
+| Column | Products | Why it is carried |
+|---|---|---|
+| `prem_form` | Riester, BU | a formula reads it: the column came in A2 with `regular` on every point, in place of the silent default of the core's `prem_form()`, and formulas of both products call that cell |
+| `prem_form` | KLV | no formula of KLV calls the core's `prem_form()`, but the cell reads and checks the column for every product, and the test of the premium forms calls it on every point and holds a single premium to the annual frequency; KLV states its *Einmalbeitrag* as `prem_term_m` = 12 |
+| `issue_year` | FRV, Index, BU, Pflege | the value derived in A2, the valuation year less the completed policy years; the test of the valuation date holds every shipped point to it |
+| `issue_year` | RLV | the year of the point's `issue_date`, to which a test holds it |
+| `prem_freq` | Sofort | every point of Sofort is a single premium, and the test of the single premiums holds the column at `annual` on every point of the product |
+
+- **`policy_id` is a key of the point** and neither carried nor new: every point has its own. A schema point is computed as its point of descent under another `policy_id`, in the eight tables that had the column before A2 as in the two that got it there.
+- **Everything else is new:** the common columns of A2 a table did not have, among them `deferment_period_m` in the eight products other than RV and Sofort, and the class-specific columns of A3. Columns a table had before A2 and that no formula reads, such as `smoker` of KLV, stand among the carried ones; they carry values that are not neutral already.
+- **How it was found.** For every product the runner ran the product with the schema points, and the frame of every schema point was held against the frame of its point of descent, line by line, outside the repository; then, per schema point, a copy in which every point the table had carries that schema point's values was held against a run of the table as it was. The first comparison leaves a column undetected whose formula does not reach the one point of descent; the second found one such case.
+
+**Findings**
+
+1. **`prem_form` of Riester.** A schema point that set `prem_form` to `single` was not computed as its point of descent. The column is read (table above). The schema points carry it; no formula was changed.
+2. **`prem_form` of BU.** The schema point that set it was computed as its point of descent, point 4. With the value on every point the table had, other points were computed differently: the column is read, and the point of descent alone did not show it. Carried, as in Riester.
+3. **Cells named like a new column.** Several products compute a cell under the name of a column the schema added: `birth_year` (eight products: all but Sofort, whose overrides read the column, and RLV), `prem_gross_level_pp` (KLV, BU, RLV), `annuity_guar_pp` (the result cell of FRV, a cell of Sofort). These cells do not read the column: a value in the column moves nothing. A schema point therefore states one value in the column and the model computes another under the same name; the objection of A4 to the double name `annuity_guar_pp` holds for the three.
+4. **No other schema point departed from its point of descent,** in any product, and no value had to be replaced by another for that reason.
+
+**The tests**
+
+- **`tests/helpers.py`** holds what the tests share: `OLD_POINTS`, the number of points a table had; `SCHEMA_POINTS`, the point of descent per schema point; `CARRIED_COLUMNS`, the carried columns per product; and readers of a table as text with the neutral value of a new column on a schema point and the values a schema point sets. The session fixture `runs`, the run of every product as shipped with its written file, moved from `tests/test_baseline.py` to `tests/conftest.py`, where the new tests share it.
+- **Acceptance, `tests/test_schema_points.py`.** The points a table had stand first and the schema points behind them; a schema point equals its point of descent in every carried column; every new column has a value that is not neutral on a schema point unless its list holds one value; every group has its schema point; the schema refuses no point and accepts every value set and every neutral one; no value of a schema point changes the type the typed read gives a column; and the run as shipped raises on no point and writes rows for every point, with neutral values and with others.
+- **Refusal, `tests/test_schema_refusal.py`.** The tests call the check and no projection. Per product one scratch copy has three points rewritten: point 1 carries a value of the wrong kind in every column but `point_id` (a text no list holds, a broken number, a number that is not whole, no value in a column that accepts any text), point 2 a value below the lower bound of every column that has one, point 3 a value above every upper bound. `model_point_refused()` refuses exactly the three, each with the message of A2, one clause per column in the order of the table with column, value and allowed range. Beside it: the bounds of every number column are accepted at the bound and refused beyond it, and every value of the list of every list column is accepted, `-` where the column may be empty.
+- **Equality over a second run, `tests/test_schema_second_run.py`.** Per product two scratch copies of the product folder are run by the runner beside the run as shipped, twenty runs in parallel, and the written files are compared byte for byte, run against run. In the copy `neutral` every schema point has its new columns set to neutral; in the copy `set` the j-th point the table had carries the values of the j-th schema point in that point's new columns, the eleventh and later ones those of the first again. One test holds that the copies change new columns only; a further one, within the run as shipped, that a schema point gives the frame of its point of descent. No test holds a number of a result.
+
+**Decisions of the build** (taken without asking)
+
+75. *Ten points per product, point n + i from point i.* One schema point per group and one for the class; the points of descent are the first ten points of each table, so that the schema points lie on different shipped configurations and the rule can be stated in one line. No point of descent was chosen to suit its group: the point of the annuity phase descends from point 8 whatever point 8 is.
+76. *A `policy_id` of its own.* The instruction has a new point take every other column from an existing point. A second point under the `policy_id` of the first would say that the two rows are one policy, as Basis' points 6 and 14 are, the two parts of one book; the schema points continue the table's pattern (`DE-KLV-0015`, `BU-000014`), each under an id no other point has, and `contract_id` follows as the neutral value.
+77. *What "new" means* is the table above; the list of the carried columns stands in `tests/helpers.py` as data, because the tests of the second run need it and because the commit that first computes a column has to move the column there.
+78. *The columns that stay.* `issue_year`, KLV's `prem_form` and Sofort's `prem_freq` could carry another value the check accepts, and no formula would read it. They stay because tests of the shipped points hold them to another column, and those tests state conventions of the repository (every point opens at the valuation date; a single premium is annual). The other reading, to free the schema points from these tests, was not taken.
+79. *The notation of a value* is that of its column: a whole number where the column holds whole numbers, a number with a decimal point where it holds such, so that the typed read gives every column the type it had. A test holds it.
+80. *Values of a list:* the value the build chose where it is another than the neutral one, else the next value of the list. For a class list this is mostly the second value of the class.
+81. *Counts that follow the points* were set to the new number of points in the commit of the product that moved them: `N_POINTS` of `tests/test_runner.py` and `tests/test_measure_marginal.py` (RLV, 24), the number of distinct point digests there (the schema points repeat the digest of their point of descent), the single-premium points `tests/test_core_frequencies.py` counts (12, were 6), the participating points of RLV and the points of Sofort without a survivor's annuity in `tests/test_tables.py`, and Sofort's frame lengths, which a schema point takes from its point of descent. These are properties of the shipped input. Nothing measured was touched: the mutant counts M and M_core, the figures of `tools/measure_marginal.py`, the core quotas and the forecasts of the documents stand, and nothing was measured anew, though every run now has more points.
+82. *The rows in the notes.* The instruction asks for the points in the table of the points. Where the table has columns of the tariff (BU, Sofort) a row repeats the cells of the point of descent and says the rest in the last cell; FRV and RV, which describe their points in a paragraph, got a table. The headings and sentences that count the points in words (`The fourteen model points`, `Between them the fourteen exercise`) were left: they speak of the points the table had.
+83. *The second run takes one schema point per shipped point,* as the instruction words it, by turns, so that every schema point lands on at least one point. The copy `set` leaves the `policy_id` of a point alone and sets `contract_id` where a schema point set it.
+84. *The fixture `runs` moved to `tests/conftest.py`* instead of a second run of the products as shipped for the new tests.
+85. *The refusal test covers `point_id` by `schema_accepts` alone:* a `point_id` that is no whole number is a fault of the table and raises for every point, which `tests/test_core_model_points.py` holds.
+86. *A comparison within the run* (a schema point against its point of descent) was added to the tests of the second run, beyond the three kinds the instruction names: it is the sentence of the technical notes, that the computation is still that of the point of descent, as a test.
+
+**Where the schema and the code lie apart**
+
+- **A list of one value** leaves a column without a second value in its class (table of the counts): the schema's lists of `surplus_use_payout` for KLV, RLV and Pflege, of `claim_status` for RLV, of `death_benefit_form` for BU and Sofort and of `surplus_use` for Index and Sofort hold the neutral value alone.
+- **Values of the schema's lists that a read cell refuses** (the table of A2) concern carried columns only; no schema point sets one.
+- **A schema point can state what the model would round:** the events and terms in months of a schema point are no multiples the rounding rules of A1 were written for, and nothing reads them yet.
+
+**The comparison tool**
+
+`tools/compare_parent.py` met commits that add points for the first time. No defect was found and it was not changed. Its line names at most eight new points and counts the rest.
+
+**Open in A5**
+
+- **Nothing of the points and of the three kinds of tests is open.**
+- **Eight columns, over six products, have no value that is not neutral** on any schema point, for the reason of the list (table of the counts), and `issue_year` in five products, `prem_form` in KLV and `prem_freq` in Sofort stay at the value of the point of descent (decision 78).
+- **The values are not a consistent contract** (above); a reader must not take a schema point for a tariff example.
+- **The sentences that count points** in the notes and elsewhere were not reviewed (decision 82).
+- **`README.md`, "Quick start",** still gives `uv run pytest -q` about two minutes; the suite is larger by now. No run time was measured for the repository.
+
+**What stage A6 finds**
+
+- **`CARRIED_COLUMNS` in `tests/helpers.py`** is, per product, the list of the columns a formula reads today, with the exceptions named above; every other column of the schema is unread. It is a starting point for the conditions between columns the closing report has to state.
+- **The schema points are documented in the technical notes only;** `model.md`, the worked examples and the documents under `docs/` other than this report and `docs/core.md` do not name them.
+- **A commit of phase B that first computes a column** has to move the column to `CARRIED_COLUMNS`, give the schema points that set it a value that fits the point or the neutral one, rewrite their rows in the notes, and expect `tests/test_schema_second_run.py` to fail until it has.

@@ -912,6 +912,19 @@ conventions suite reads the identity **off the frame** — a model that publishe
 cells and omits the column fails `test_net_cf_is_income_positive`. `expenses` **excludes**
 `commissions` here, which is its own column, and `net_cf` subtracts the two separately.
 
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eight further columns, in this order: `res_tariff`, `zzr`, `claims_rider`, `prem_deferred_cf`, `claims_advance`, `claims_surrender`, `prem_guaranteed` and `surplus_death_bonus`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_rider` and `prem_deferred_cf` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `claims_advance`, `claims_surrender`, `prem_guaranteed` and `surplus_death_bonus` are cells of this tariff alone, and the schema gives their names only, so the description below is read off the name. `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. One of the columns meets a statement of these notes: the guaranteed premium stream is the cell `prem_charged_inst_pp` and no column, as said above; `prem_guaranteed` is the schema's column for it and holds nothing of it while it is zero. The columns the frame had before keep their names and their order.
+
+| Column | The quantity it is to hold; zero until a formula computes it |
+|---|---|
+| `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
+| `zzr` | The *Zinszusatzreserve* at month t |
+| `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
+| `prem_deferred_cf` | The deferred premiums (*Stundung*) of month t and their back payment |
+| `claims_advance` | The death benefit paid in advance in month t, on a terminal illness |
+| `claims_surrender` | The surrender payouts of month t |
+| `prem_guaranteed` | The guaranteed premium of month t, beside the billed one in `premiums` |
+| `surplus_death_bonus` | The *Todesfallbonus* paid from surplus in month t |
+
 ### The published `check_*` identities
 
 Five, each with a per-`t` residual companion `check_*_resid(t)`, each returning a `bool` over all

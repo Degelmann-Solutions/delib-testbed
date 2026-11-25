@@ -550,7 +550,7 @@ def mort_be_factor():
     benefits' tariff value :func:`beitragsverrechnung_rate` strikes the declaration on.
 
     Override reason: the best estimate is 0.75 of the first-order death tables, a tariff
-    parameter in *param_tariff_type.csv*, products/risikolebensversicherung/model.md:479
+    parameter in *param_tariff_type.csv*, products/risikolebensversicherung/model.md:481
     """
     return data.param("mort_be_factor")                              # noqa: F821
 
@@ -572,7 +572,7 @@ def mort_rate_base(t):
 
     Override reason: the table rate is read on sex and smoker status, and for two lives
     combined to the first-death rate before loading,
-    products/risikolebensversicherung/model.md:495
+    products/risikolebensversicherung/model.md:497
     """
     q_a = mort_rate_at_age(sex(), smoker(), age(t))
     if lives() == 1:
@@ -644,7 +644,7 @@ def mort_rate(t):
 
     Override reason: the second-order rate carries the *Risikozuschlag* and the
     selective-lapse loading beside the best-estimate factor,
-    products/risikolebensversicherung/model.md:496
+    products/risikolebensversicherung/model.md:498
     """
     q = mort_rate_base(t)
     if q >= 1.0:
@@ -862,7 +862,7 @@ def lapse_factor(t):
 
     Override reason: the lapse is zero through the whole final policy year, where cover
     expires, and loaded by the premium-shock multiplier elsewhere,
-    products/risikolebensversicherung/technical-notes.md:964
+    products/risikolebensversicherung/technical-notes.md:977
     """
     if duration(t) >= proj_len_y() - 1:
         return 0.0
@@ -1334,7 +1334,7 @@ def check_net_cf_tol(t):
     tolerance scales with the sum insured, which is the largest number in the statement.
 
     Override reason: the statement is checked to check_tol relative to the sum insured,
-    products/risikolebensversicherung/model.md:500
+    products/risikolebensversicherung/model.md:502
     """
     return data.param("check_tol") * max(sum_assured(), 1.0)           # noqa: F821
 
@@ -1526,6 +1526,65 @@ def result_pols_columns():
         ("res_pp", lambda t: res_pp_at(duration(t), "BEF_PREM")),    # noqa: F821
         ("res_zill_pp",
          lambda t: res_zill_pp_at(duration(t), "BEF_PREM")),         # noqa: F821
+    )
+
+
+def claims_advance(t):
+    """The death benefit paid in advance in month t, on a terminal illness; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def claims_surrender(t):
+    """The surrender payouts of month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def prem_guaranteed(t):
+    """The guaranteed premium of month t, beside the billed one in ``premiums``; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def surplus_death_bonus(t):
+    """The *Todesfallbonus* paid from surplus in month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def result_cf_added_columns():
+    """The result columns of the schema build behind the core's statement, all zero.
+
+    ``res_tariff``, ``zzr``, ``claims_rider`` and ``prem_deferred_cf``, each the core's cell of
+    its name, and ``claims_advance``, ``claims_surrender``, ``prem_guaranteed`` and
+    ``surplus_death_bonus``, cells of this tariff alone.  No formula computes them yet: every
+    column is zero in every month, and none enters ``net_cf`` or a check.
+
+    Override reason: the tariff publishes eight result columns of the schema behind the core's
+    statement, products/risikolebensversicherung/technical-notes.md:915-926
+    """
+    return (
+        ("res_tariff", res_tariff),                                  # noqa: F821
+        ("zzr", zzr),                                                # noqa: F821
+        ("claims_rider", claims_rider),                              # noqa: F821
+        ("prem_deferred_cf", prem_deferred_cf),                      # noqa: F821
+        ("claims_advance", claims_advance),                          # noqa: F821
+        ("claims_surrender", claims_surrender),                      # noqa: F821
+        ("prem_guaranteed", prem_guaranteed),                        # noqa: F821
+        ("surplus_death_bonus", surplus_death_bonus),                # noqa: F821
     )
 
 

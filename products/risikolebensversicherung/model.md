@@ -426,6 +426,8 @@ undiscounted, the tariff was struck at 1,00 % on no-lapse survivorship, and no r
 held against the later years. The *difference* is the unisex cross-subsidy the law
 requires, and the model is meant to show that rather than hide it.
 
+**Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries eight more, `res_tariff`, `zzr`, `claims_rider`, `prem_deferred_cf`, `claims_advance`, `claims_surrender`, `prem_guaranteed` and `surplus_death_bonus`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). All are **zero in every month** and stand outside `net_cf`, `liability_cf` and every check: the model computes none of them yet. The technical notes list them with the quantity each is to hold.
+
 ## Naming
 
 Cells follow lifelib's `basiclife/BasicTerm_S` wherever that model has an analogue —

@@ -2982,8 +2982,12 @@ def test_rlv_holds_no_mortality_file_column_item_reference_or_formula(product_mo
     for path in sorted(folder.glob("*.csv")):
         with path.open(encoding="utf-8", newline="") as handle:
             header = next(csv.reader(handle))
+        # ``mort_table_id`` of the model points is a column of the schema of the class
+        # (docs/vorbau.md, stage A3): it is checked on reading and no cell reads it.
+        schema_own = {"mort_table_id"} if path.name == "model_point_table.csv" else set()
         assert not [column for column in header
-                    if "mort" in column or column.startswith("qx")], path
+                    if ("mort" in column or column.startswith("qx"))
+                    and column not in schema_own], path
     model = product_models(RLV)
     layer = model.Data.param_layers()["tariff_type"]
     assert {item: layer[item] for item in layer

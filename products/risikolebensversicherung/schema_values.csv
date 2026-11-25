@@ -21,3 +21,5 @@ prem_status,paused,"the schema of the model points, the values of the class"
 prem_status,arrears,"the schema of the model points, the values of the class"
 prem_status,waiver,"the schema of the model points, the values of the class"
 claim_status,none,"the schema of the model points, the values of the class"
+mort_table_id,tafel_a,a setting of the build
+mort_table_id,tafel_b,a setting of the build

@@ -358,8 +358,26 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `guar_capital_pp` | number ≥ 0 | The guaranteed capital per policy; 0 for the capital from the guarantee level. Neutral value `0.0` on every point | none |
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
+| `sum_current_init` | number ≥ 0 | The sum insured at the valuation date; 0 for the sum from the initial sum and the schedule. Neutral value `0.0` on every point | none |
+| `loan_rate_agreed` | number ≥ 0 | The agreed interest rate of the loan the sum insured follows. Neutral value `0.0` on every point | none |
+| `loan_repay_rate` | number ≥ 0 | The agreed rate of repayment of that loan. Neutral value `0.0` on every point | none |
+| `repay_free_m` | int, 0 to 60 | Months without repayment at the start of the loan. Neutral value `0` on every point | none |
+| `schedule_change_m` | int ≥ 0 | Policy month of a change of the benefit schedule; 0 for never. Neutral value `0` on every point | none |
+| `smoker_next` | enum {-, N, R, N10, NN}, or `-` for empty | Smoker status from the change month on; `-` for no change. Neutral value `-` on every point | none |
+| `smoker_change_m` | int ≥ 0 | Policy month of the change of the smoker status; 0 for never. Neutral value `0` on every point | none |
+| `occupation_next` | enum {standard, BG1, BG2, BG3, BG4, BG5}, or `-` for empty | Key of the occupation class after a change; `-` for no change. Neutral value `-` on every point | none |
+| `convert_m` | int ≥ 0 | Policy month of the conversion into another tariff; 0 for never. Neutral value `0` on every point | none |
+| `suicide_clock_start_m` | int ≥ 0 | Policy month from which the waiting period for suicide counts; 0 for the start of the contract. Neutral value `0` on every point | none |
+| `adv_benefit_count_init` | int ≥ 0 | The number of advance benefits paid up to the valuation date. Neutral value `0` on every point | none |
+| `adv_benefit_paid_init` | number ≥ 0 | The amount of advance benefits paid up to the valuation date. Neutral value `0.0` on every point | none |
+| `terminal_adv` | int, 0 to 1 | 1 where the sum is advanced on a terminal illness, 0 otherwise. Neutral value `0` on every point | none |
+| `temp_uplift_share` | number, 0 to 1 | A temporary uplift of the sum insured as a share of the sum. Neutral value `0.0` on every point | none |
+| `temp_uplift_m_left` | int ≥ 0 | Months the temporary uplift still runs; 0 for none. Neutral value `0` on every point | none |
+| `care_bonus_share` | number, 0 to 1 | The additional benefit on long-term care as a share of the sum. Neutral value `0.0` on every point | none |
+| `survivor_option` | int, 0 to 1 | 1 where the surviving life may continue the cover, 0 otherwise. Neutral value `0` on every point | none |
+| `mort_table_id` | enum {tafel_a, tafel_b}, or `-` for empty | Key of the mortality table; `-` for the table of the tariff generation. Neutral value `-` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last eighteen rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet.
 
 Four of these are worth a sentence each. **`sex` is carried and must not be priced on**: art. 5(2)
 of the Gender Directive was struck down with effect from 21 December 2012 [R13] [REG-R34], while the

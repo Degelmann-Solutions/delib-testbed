@@ -1242,7 +1242,7 @@ def check_net_cf_scale(t):
     :func:`check_net_cf_resid` gives the signed residual of the month that failed.
 
     Override reason: the statement is checked relative to the single premium of the book,
-    products/sofortrente/technical-notes.md:857
+    products/sofortrente/technical-notes.md:870
     """
     return max(prem_gross_level_pp() * pols_if_init(), 1.0)                  # noqa: F821
 
@@ -1491,6 +1491,24 @@ def check_tariff_int_rate():
                 <= hoechstrechnungszins() + roll_fwd_tol())           # noqa: F821
 
 
+def payments_suspended(t):
+    """The annuity payments suspended in month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
+def recoveries(t):
+    """The overpaid annuity recovered in month t; 0.
+
+    A result column of the schema of the result tables, of this product class alone, which
+    no formula computes yet: zero in every month.
+    """
+    return 0.0
+
+
 def result_cf_columns():
     """The columns of :func:`result_cf`, ``(label, cell)`` pairs in their order.
 
@@ -1507,6 +1525,11 @@ def result_cf_columns():
     and no tail state: the annuitant's survival has reached zero and the guarantee has
     expired, so nothing remains to be paid.
 
+    Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
+    ``claims_partial``, ``claims_rider``, ``claims_commutation``, ``claims_survivor``,
+    ``payments_suspended`` and ``recoveries``: each is zero in every month, since no formula
+    computes it yet, and none enters ``net_cf`` or a check.
+
     Override reason: the statement carries the annuity payments and its two claim kinds, no
     commission, and liability_cf before net_cf, products/sofortrente/technical-notes.md:844-845
     """
@@ -1519,6 +1542,14 @@ def result_cf_columns():
         ("expenses", expenses),                                      # noqa: F821
         ("liability_cf", liability_cf),                              # noqa: F821
         ("net_cf", net_cf),                                          # noqa: F821
+        ("res_tariff", res_tariff),                                  # noqa: F821
+        ("zzr", zzr),                                                # noqa: F821
+        ("claims_partial", claims_partial),                          # noqa: F821
+        ("claims_rider", claims_rider),                              # noqa: F821
+        ("claims_commutation", claims_commutation),                  # noqa: F821
+        ("claims_survivor", claims_survivor),                        # noqa: F821
+        ("payments_suspended", payments_suspended),                  # noqa: F821
+        ("recoveries", recoveries),                                  # noqa: F821
     )
 
 

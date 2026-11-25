@@ -399,6 +399,8 @@ costs the same to pay as the annuitant's. The tariff *loadings* `load_acq_sp_onc
 between the loadings and the expenses is the modelled *Kostenüberschuss*, 300,00 € at
 inception on the anchor cell.
 
+**Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries eight more, `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_commutation`, `claims_survivor`, `payments_suspended` and `recoveries`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). All are **zero in every month** and stand outside `net_cf`, `liability_cf` and every check: the model computes none of them yet. The technical notes list them with the quantity each is to hold.
+
 ## Naming
 
 Cells follow lifelib's `basiclife/BasicTerm_S` and `savings/CashValue_SE` wherever those

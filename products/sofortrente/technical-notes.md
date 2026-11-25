@@ -846,6 +846,19 @@ outgo-positive orientation; both are published as columns rather than one standi
 `result_pols()` publishes `lives_if_1`, `lives_if_2`, `certain_floor`, `payment_factor`,
 `annuity_guar_pp`, `annuity_surp_pp`, `annuity_pp`, `refund_pp`, `cum_annuity_guar_pp` and `pols_if`.
 
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eight further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_commutation`, `claims_survivor`, `payments_suspended` and `recoveries`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_commutation` and `claims_survivor` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `payments_suspended` and `recoveries` are cells of this tariff alone, and the schema gives their names only, so the description below is read off the name. `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+
+| Column | The quantity it is to hold; zero until a formula computes it |
+|---|---|
+| `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
+| `zzr` | The *Zinszusatzreserve* at month t |
+| `claims_partial` | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
+| `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
+| `claims_commutation` | The commutations (*Abfindung*) of month t, of a small annuity or after a death |
+| `claims_survivor` | The survivors' benefits of month t |
+| `payments_suspended` | The annuity payments suspended in month t |
+| `recoveries` | The overpaid annuity recovered in month t |
+
 ### Published `check_*` identities
 
 Nine, each returning a `bool` over all `t` and, where a per-period residual exists, publishing it at

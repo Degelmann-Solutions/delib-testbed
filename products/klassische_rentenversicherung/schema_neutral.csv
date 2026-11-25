@@ -3,3 +3,4 @@ tariff_id,rente_aufgeschoben,"the schema of the model points, the neutral value 
 surplus_use,ansammlung,"the schema of the model points, the neutral value of the class"
 prem_status,paying,"the schema of the model points, the neutral value of the class"
 claim_status,none,"the schema of the model points, the neutral value of the class"
+annuity_death_form,guarantee_period,"the schema of the model points, the neutral value of the class"

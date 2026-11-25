@@ -652,7 +652,7 @@ def mort_be_factor():
 
     Override reason: the best estimate of active lives is 0.75 of the first-order death
     table, a tariff parameter in *param_tariff_type.csv*,
-    products/berufsunfaehigkeit/technical-notes.md:442
+    products/berufsunfaehigkeit/technical-notes.md:475
     """
     return data.param("mort_be_factor")                              # noqa: F821
 
@@ -1358,7 +1358,7 @@ def pols_lapse(t):
     compute, so a lapse is a pure decrement and ``claims(t, "LAPSE")`` is zero.
 
     Override reason: the lapses come from the *aktiv* ledger only, after its deaths; lives
-    in claim or run-off do not lapse, products/berufsunfaehigkeit/technical-notes.md:322
+    in claim or run-off do not lapse, products/berufsunfaehigkeit/technical-notes.md:355
     """
     return (pols_actv(t) - pols_death_actv(t)) * lapse_rate_mth(t)
 
@@ -1587,7 +1587,7 @@ def pols_death(t):
     model.
 
     Override reason: the deaths are the sum of the three ledgers' deaths, active, disabled
-    and run-off, each at its own rate, products/berufsunfaehigkeit/technical-notes.md:655
+    and run-off, each at its own rate, products/berufsunfaehigkeit/technical-notes.md:688
     """
     return pols_death_actv(t) + pols_death_dis(t) + pols_death_runoff(t)
 
@@ -1635,7 +1635,7 @@ def pols_prem(t):
 
     Override reason: lives in claim past the *Karenzzeit* pay no premium (*Beitragsbefreiung*),
     so the premium-paying count is the *aktiv* ledger plus the disabled inside the
-    *Karenzzeit*, products/berufsunfaehigkeit/technical-notes.md:314
+    *Karenzzeit*, products/berufsunfaehigkeit/technical-notes.md:347
     """
     dis = dis_cohorts(t)[0]
     return pols_actv(t) + sum(dis[:karenz_m()].tolist())
@@ -1661,7 +1661,7 @@ def prem_inst_pp(t):
     (docs/core.md, "Contract data and charges").
 
     Override reason: the premium is the *Zahlbeitrag* instalment, the instalment due less
-    the *Beitragsverrechnung*, products/berufsunfaehigkeit/technical-notes.md:326
+    the *Beitragsverrechnung*, products/berufsunfaehigkeit/technical-notes.md:359
     """
     return beitragsverrechnung() * prem_charged_inst_pp(t)
 
@@ -1670,7 +1670,7 @@ def claim_kinds():
     """The three benefit kinds of :func:`claims`: ``BU_RENTE``, ``REINTEGRATION``, ``LAPSE``.
 
     Override reason: the claims are the *BU-Rente*, the *Wiedereingliederungshilfe* and the
-    zero lapse benefit, products/berufsunfaehigkeit/technical-notes.md:688
+    zero lapse benefit, products/berufsunfaehigkeit/technical-notes.md:721
     """
     return ("BU_RENTE", "REINTEGRATION", "LAPSE")
 
@@ -1698,9 +1698,9 @@ def claims_other(t, kind):
     published scope statement rather than a missing column.
 
     Override reason: the *BU-Rente* is paid to the disabled cohorts past the *Karenzzeit*
-    and the run-off slots, products/berufsunfaehigkeit/technical-notes.md:679, the
+    and the run-off slots, products/berufsunfaehigkeit/technical-notes.md:712, the
     *Wiedereingliederungshilfe* on completed run-offs,
-    products/berufsunfaehigkeit/technical-notes.md:680, no per-policy amount times a
+    products/berufsunfaehigkeit/technical-notes.md:713, no per-policy amount times a
     decrement
     """
     if kind == "BU_RENTE":
@@ -1742,7 +1742,7 @@ def expenses(t):
 
     Override reason: the acquisition charge is added to the proportional administration
     before the flat administration, ``(acq + prop) + flat``, an order the core's
-    ``acq + maint + claim`` would reassociate, products/berufsunfaehigkeit/technical-notes.md:682
+    ``acq + maint + claim`` would reassociate, products/berufsunfaehigkeit/technical-notes.md:715
     """
     acq = 0.0
     if t == 0 and duration_m_init() == 0:
@@ -1796,7 +1796,7 @@ def net_cf(t):
 
     Override reason: the claim total is subtracted at once and the
     *Leistungsbearbeitungskosten* after the expenses,
-    products/berufsunfaehigkeit/technical-notes.md:715
+    products/berufsunfaehigkeit/technical-notes.md:748
     """
     return premiums(t) - claims(t) - expenses(t) - claim_expenses(t)
 
@@ -1835,7 +1835,7 @@ def check_net_cf_scale(t):
     """The scale of :func:`check_net_cf`'s tolerance in month t: the *BU-Rente*, at least 1.
 
     Override reason: the statement is checked relative to the month's BU-Rente per policy,
-    products/berufsunfaehigkeit/technical-notes.md:715
+    products/berufsunfaehigkeit/technical-notes.md:748
     """
     return max(1.0, abs(bu_rente_pp(t)))                            # noqa: F821
 
@@ -2026,7 +2026,7 @@ def result_cf_columns():
 
     Override reason: the statement carries the three state counts, the paying count, the
     three claim kinds and the claims-handling cost,
-    products/berufsunfaehigkeit/technical-notes.md:700-702
+    products/berufsunfaehigkeit/technical-notes.md:733-735
     """
     return (
         ("pols_if", pols_if),                                        # noqa: F821
@@ -2079,7 +2079,7 @@ def result_states_columns():
     rate applied to a cohort is ``recov_rate(z)`` and belongs to the cohort.
 
     Override reason: the frame publishes the transitions, the rates and the per-policy
-    amounts of the three-state ledger, products/berufsunfaehigkeit/technical-notes.md:704
+    amounts of the three-state ledger, products/berufsunfaehigkeit/technical-notes.md:737
     """
     return (
         ("pols_inception", pols_inception),                          # noqa: F821

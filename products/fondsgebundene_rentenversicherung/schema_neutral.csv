@@ -4,3 +4,5 @@ surplus_use,fonds,"the schema of the model points, the neutral value of the clas
 surplus_use_payout,none,"the schema of the model points, the neutral value of the class"
 prem_status,paying,"the schema of the model points, the neutral value of the class"
 claim_status,none,"the schema of the model points, the neutral value of the class"
+guarantee_period_m,120,"the schema of the model points, the neutral value of the class"
+annuity_death_form,guarantee_period,"the schema of the model points, the neutral value of the class"

@@ -49,7 +49,7 @@ def test_every_shipped_table_carries_the_schema_and_no_point_is_refused(product,
     data = product_models(product).Data
     schema = data.schema_columns()
     assert schema
-    assert set(schema) <= set(data.model_point_table().reset_index().columns)
+    assert set(schema) <= {"point_id", *data.model_point_table().columns}
     assert data.model_point_refused() == {}
     assert data.model_point_table_dict() == data.model_point_table().to_dict("index")
 
@@ -109,6 +109,12 @@ def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, produ
     (RLV, "prem_freq", "-", False), (RLV, "prem_adj_factor", "0", False),
     (RLV, "prem_adj_factor", "0.95", True), (RLV, "annuitize_share", "0.7", True),
     (RLV, "annuitize_share", "1.2", False), (RLV, "topup_effect", "prem_buyout", True),
+    (RLV, "ret_shift_m", "-6", True), (RLV, "guarantee_m_left_init", "-1", True),
+    (RLV, "guarantee_m_left_init", "-2", False), (RLV, "deferment_period_m", "60", True),
+    (RLV, "deferment_period_m", "-12", False), (RLV, "ret_month", "0", False),
+    (RLV, "annuity_freq_next", "-", True), (RLV, "annuity_freq", "-", False),
+    (RLV, "annuity_death_form", "capital_less_annuity", True),
+    (RLV, "annuity_timing", "midyear", False), (RLV, "survivor_share", "0.6", True),
 ])
 def test_a_class_list_is_the_list_of_the_products_class(product, column, text, accepted,
                                                         product_models):

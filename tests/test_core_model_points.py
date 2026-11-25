@@ -104,6 +104,11 @@ def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, produ
     (RLV, "claim_status", "none", True), (RLV, "claim_status", "claim", False),
     (RLV, "res_tariff_pp_init", "-125.5", True), (RLV, "manual_adj_pp_init", "-1", True),
     (RLV, "res_claim_pp_init", "-1", False), (RLV, "deferral_interest", "2", False),
+    (RLV, "pup_m", "121", True), (RLV, "pup_m", "-1", False), (RLV, "pup_m", "12.5", False),
+    (RLV, "prem_freq_next", "-", True), (RLV, "prem_freq_next", "quarterly", True),
+    (RLV, "prem_freq", "-", False), (RLV, "prem_adj_factor", "0", False),
+    (RLV, "prem_adj_factor", "0.95", True), (RLV, "annuitize_share", "0.7", True),
+    (RLV, "annuitize_share", "1.2", False), (RLV, "topup_effect", "prem_buyout", True),
 ])
 def test_a_class_list_is_the_list_of_the_products_class(product, column, text, accepted,
                                                         product_models):

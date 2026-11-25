@@ -4,3 +4,4 @@ death_benefit_form,sum,"the schema of the model points, the neutral value of the
 surplus_use_payout,none,"the schema of the model points, the neutral value of the class"
 prem_status,paying,"the schema of the model points, the neutral value of the class"
 claim_status,none,"the schema of the model points, the neutral value of the class"
+topup_effect,term,"the schema of the model points, the neutral value of the class"

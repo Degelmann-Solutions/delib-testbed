@@ -113,3 +113,14 @@ pause_effect,fund,the schema of the model points
 pause_effect,premium,the schema of the model points
 pause_effect,guarantee_new_basis,the schema of the model points
 pause_effect,guarantee_unchanged,the schema of the model points
+dyn_form,premium,the schema of the model points
+dyn_form,benefit,the schema of the model points
+dyn_step_form,annual,the schema of the model points
+dyn_step_form,triennial,the schema of the model points
+topup_effect,term,the schema of the model points
+topup_effect,benefit,the schema of the model points
+topup_effect,fund,the schema of the model points
+topup_effect,new_slice,the schema of the model points
+topup_effect,prem_buyout,the schema of the model points
+topup_effect,guarantee_new_basis,the schema of the model points
+topup_effect,guarantee_unchanged,the schema of the model points

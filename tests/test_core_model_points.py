@@ -44,7 +44,7 @@ COMMON_COLUMNS = 201
 OWN_COLUMNS = {
     "basisrente": 16, "berufsunfaehigkeit": 34, "fondsgebundene_rentenversicherung": 12,
     "indexpolice": 20, "kapitallebensversicherung": 4, "klassische_rentenversicherung": 9,
-    "pflegerentenversicherung": 5, "riester_rente": 24, "risikolebensversicherung": 20,
+    "pflegerentenversicherung": 29, "riester_rente": 24, "risikolebensversicherung": 20,
     "sofortrente": 7}
 GROUPS = {"keys": 14, "contract": 6, "persons": 20, "benefit_premium": 27, "surplus": 12,
           "status_state": 37, "events": 31, "annuity_phase": 37, "fund_guarantee": 17}

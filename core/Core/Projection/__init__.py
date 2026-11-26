@@ -580,13 +580,26 @@ def horizon_age():
     return issue_age() + policy_term()                               # noqa: F821
 
 
+def horizon_rest_mth():
+    """The months of a policy year begun at which the frame ends: ``policy_term_m() % 12``.
+
+    The policy term ends ``policy_term()`` whole years and these months after issue, so the
+    frame runs that many months past the anniversary at ``horizon_age()``; 0 for a term of
+    whole years.  A product whose horizon is an age, reached on a policy anniversary,
+    overrides it with 0.
+    """
+    return policy_term_m() % 12                                      # noqa: F821
+
+
 def proj_len():
     """The number of projected months, the frame's exclusive end.
 
-    ``12 x (horizon_age() - issue_age()) - clock_offset_mth()``: the months from issue to
-    the horizon, less those completed before ``t = 0``.
+    ``12 x (horizon_age() - issue_age()) + horizon_rest_mth() - clock_offset_mth()``: the
+    months from issue to the horizon, the months of a policy year begun included, less
+    those completed before ``t = 0``.
     """
-    return 12 * (horizon_age() - issue_age()) - clock_offset_mth()   # noqa: F821
+    return (12 * (horizon_age() - issue_age()) + horizon_rest_mth()  # noqa: F821
+            - clock_offset_mth())                                    # noqa: F821
 
 
 def proj_len_y():

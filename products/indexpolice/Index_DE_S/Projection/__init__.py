@@ -353,6 +353,15 @@ def horizon_age():
     return ret_age()
 
 
+def horizon_rest_mth():
+    """The months of a policy year begun at which the frame ends: 0.
+
+    Override reason: the horizon is an age, reached on a policy anniversary, not the policy
+    term, so no months of a year begun follow it, docs/core.md
+    """
+    return 0
+
+
 def index_month(t):
     """``m(t)``: which month of its *Indexjahr* month t is, **1-based**: ``t % 12 + 1``.
 

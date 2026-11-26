@@ -10,6 +10,10 @@
 - ``is_anniv(t)`` is the last month of a policy year, the month after which the policy
   year steps, on every clock: on every shipped point of every product, BU's valuation
   months inside a policy year among them.
+- A policy term that is no whole number of years ends the frame in its month: a scratch
+  point of RLV runs to the month after its last anniversary that the term names and its
+  survivors mature there; on Basis, whose horizon is an age, the months of a policy term
+  move nothing.
 - The initial commission falls on new business alone: a scratch point of KLV a few months
   in force pays none in the frame's first month, where the shipped point pays it.
 
@@ -28,6 +32,8 @@ KLV = "kapitallebensversicherung"
 # RLV's in-force point (144 elapsed months) and Basis' in-force point (216 elapsed months).
 RLV_IN_FORCE, BASIS_IN_FORCE = 8, 6
 KLV_NEW = 1   # a new-business point of KLV
+RLV_NEW = 1   # a new-business point of RLV, 300 months of term
+BASIS_TERM = 18   # Basis' schema point that states a policy term
 BEGUN = 5   # months of a policy year begun
 
 
@@ -109,5 +115,34 @@ def test_the_initial_commission_falls_on_new_business_alone(tmp_path, product_mo
         item = copy.Projection[KLV_NEW]
         assert item.t_start() == BEGUN and item.duration_init() == 0
         assert item.comm_init(item.t_start()) == 0.0
+    finally:
+        copy.close()
+
+
+def test_a_policy_term_begun_ends_the_frame_in_its_month(tmp_path, product_models):
+    shipped = product_models(RLV).Projection[RLV_NEW]
+    assert shipped.horizon_rest_mth() == 0
+    term = shipped.policy_term_m() + BEGUN
+    copy = scratch(tmp_path, RLV, "TermProbe", RLV_NEW, policy_term_m=str(term))
+    try:
+        item = copy.Projection[RLV_NEW]
+        assert item.policy_term() == shipped.policy_term()
+        assert item.horizon_rest_mth() == BEGUN
+        assert item.proj_len() == term == shipped.proj_len() + BEGUN
+        assert item.result_cf().index[-1] == term - 1
+        assert item.pols_maturity(term - 2) == 0.0 < item.pols_maturity(term - 1)
+    finally:
+        copy.close()
+
+
+def test_the_months_of_a_term_move_no_horizon_at_an_age(tmp_path, product_models):
+    shipped = product_models(BASIS).Projection[BASIS_TERM]
+    assert shipped.policy_term_m() % 12 == 0 < shipped.policy_term_m()
+    copy = scratch(tmp_path, BASIS, "AgeHorizonProbe", BASIS_TERM,
+                   policy_term_m=str(shipped.policy_term_m() + BEGUN))
+    try:
+        item = copy.Projection[BASIS_TERM]
+        assert item.horizon_rest_mth() == 0
+        assert item.proj_len() == shipped.proj_len()
     finally:
         copy.close()

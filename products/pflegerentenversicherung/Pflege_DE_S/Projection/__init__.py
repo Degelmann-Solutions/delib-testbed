@@ -412,6 +412,15 @@ def horizon_age():
     return omega_age()
 
 
+def horizon_rest_mth():
+    """The months of a policy year begun at which the frame ends: 0.
+
+    Override reason: the horizon is an age, reached on a policy anniversary, not the policy
+    term, so no months of a year begun follow it, docs/core.md
+    """
+    return 0
+
+
 def benefit_pct(g):
     """pi_g: the *Leistungsstaffel* percentage at *Pflegegrad* ``g``.
 

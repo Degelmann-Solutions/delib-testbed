@@ -693,9 +693,10 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 | `comm_renew_makler` | 1.0% of the charged *Bruttobeitrag* instalment from year 2 for a makler contract (the 1.5% of `comm_renew_prem_inst` is not read) | second order (`comm_renew`) | **[std]** decision of 2026-11-26 (task Vertriebsweg makler Provision) |
 | `acq_run_prem_direkt` | 2.5% of each premium, over the *Beitragszahlungsdauer*, for a direkt contract (0 for every other channel and for a net tariff) | first order (`acq_run_prem_rate`) | **[std]** decision of 2026-11-26; "The direkt acquisition cost" |
 | `net_tariff` (switch, no rate) | 1 for a net tariff: `alpha_rate`, `zillmer_rate`, `surcharge_frac`, `acq_run_prem_rate`, `expense_acq_pp_once`, `comm_init_rate` and `comm_renew` are all 0; the administration items below are unchanged | first and second order | **[std]** decision of 2026-11-26 (task Nettotarif); "The net tariff" |
-| `load_admin_prem_inst` | 3.0% of the *Bruttobeitrag*, over the *Beitragszahlungsdauer* | first order | form [R28]; level **[std]** |
+| `load_admin_prem_inst` | 3.0% of the *Bruttobeitrag*, over the *Beitragszahlungsdauer*; 0 on an *Einmalbeitrag* (`is_single`, decision of 2026-11-26) | first order | form [R28]; level **[std]** |
+| `acq_single_prem_rate` | 3.0% of the *Einmalbeitrag*, the one-off *Abschlusskosten* of a single premium (`prem_term_m` = 12), for every channel but a net tariff; loaded as `alpha_rate`, booked at issue as `acq_single_pp` | first and second order | **[std]** decision of 2026-11-26 (task Einmalbeitrag); "The single premium" |
 | `load_admin_sum_ann` | 1.5 ‰ of the *Versicherungssumme* p.a., over the *Versicherungsdauer* | first order | form **not established**, gap 17; **[std]** |
-| `expense_acq_pp_once` | 300 EUR per policy at issue, not on a direkt or a net contract | second order | **[std]** |
+| `expense_acq_pp_once` | 300 EUR per policy at issue, not on a direkt or a net contract, nor on an *Einmalbeitrag* (which carries `acq_single_pp` instead) | second order | **[std]** |
 | `comm_acq_bsum_once` | 2.5% of the *Beitragssumme* at conclusion; 4.0% for a generation before 2015 (`param_keyed.csv`) | second order | set at the 25 ‰ *zillmering* ceiling [R7] (40 ‰ before 2015), which is **not** a commission cap — "Eine Deckelung der Provisionen ist gesetzlich nicht vorgesehen" [R29]; **no carrier commission rate is established**, so **[std]** with no observation behind it |
 | `comm_renew_prem_inst` | 1.5% of the *Bruttobeitrag* from year 2 (*Bestandsprovision*) | second order | mechanism [R29]; level **[std]** |
 | `expense_admin_pp_ann` | 45 EUR per in-force policy p.a. | second order | **[std]** |
@@ -891,6 +892,26 @@ identity with `δ` in it; `check_equivalence_resid()` is zero where the point st
 - **Other channels.** `standard` has `δ` = 0 and keeps the tariff's own *Abschlusskosten*; `makler` has no `δ`.
 - **Model points.** No shipped model point carries `sales_channel` `direkt`; the channel is exercised only by a point
   that states it.
+
+### The single premium (*Einmalbeitrag*)
+
+**[std], decision of 2026-11-26 (task Einmalbeitrag).** The single premium is identified by `prem_term_m` = 12
+(`is_single()`), as `int_step_active` identifies it; the model has no `prem_form` value `single`, every point
+carries `regular` in that column, and no column was added. On a single premium:
+
+- **Abschlusskosten** = `acq_single_prem_rate` = **3 %** of the *Einmalbeitrag*, for every `sales_channel`, paid
+  **at once** in month `t_start` (`acq_single_pp()` = 0,03 · `beitragssumme()`, which is the premium because `m` = 1).
+  It replaces the 300 EUR expense at issue of `expenses(t)`.
+- `alpha_rate` = 3 % in the pricing equivalence, so the premium funds the cash cost it is struck on.
+- **No Zillmerung** (`zillmer_rate` = 0, so `zillmer_amount` = 0 and the reserve does not start negative), **no
+  makler surcharge** (`surcharge_frac` = 0), **no running cost** (`acq_run_prem_rate` = 0, also for a direkt contract).
+- **No Inkassokosten**: `load_admin_prem_inst` = 0, so the premium carries no collection loading (`β` = 0).
+- The commission follows the channel as before (`comm_init_rate`, `comm_renew`), and the administration loadings
+  `load_admin_sum_ann` and `expense_admin_pp_ann` are unchanged.
+- A net tariff keeps none of it: `acq_single_pp` and `alpha_rate` are 0 there, as before.
+
+The `check_equivalence` identity is unchanged in form: it closes on the premium with `β` = 0 and `α` = 3 %, and
+`check_zillmer_cap` holds with a zero Zillmer.
 
 ### The net tariff (*Nettotarif*)
 
@@ -1223,7 +1244,8 @@ claims(t, "DEATH")    = pols_death(t)    · benefit_death_pp(t)
 claims(t, "MATURITY") = pols_maturity(t) · benefit_maturity_pp(t)
 claims(t, "LAPSE")    = pols_lapse(t)    · surr_value_pp(t)
 
-expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and sales_channel ≠ direkt and net_tariff = 0}
+expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and sales_channel ≠ direkt and net_tariff = 0 and prem_term_m ≠ 12}
+                 + acq_single_prem_rate · beitragssumme · 1{t = t_start and duration_init = 0 and prem_term_m = 12 and net_tariff = 0}
                  + expense_admin_pp_ann/12 · inflation_factor(t) · pols_if(t)
                  + expense_claim_pp_once · ( pols_death(t) + pols_lapse(t) + pols_maturity(t) )
 commissions(t) = comm_init_rate · beitragssumme · 1{t = t_start and duration_init = 0}

@@ -133,6 +133,8 @@ phi                 prem_freq_load()                       Ratenzahlungszuschlag
 (makler)            surcharge_pp(), surcharge_years()      Makler surcharge per year, years k < s
 (direkt)            acq_run_prem_rate()                    Running Abschlusskosten, share of each premium
 (net)               is_net_tariff()                        Nettotarif: no acquisition cost, no commission
+(single)            is_single()                            Einmalbeitrag: prem_term_m 12
+(single)            acq_single_pp()                        One-off 3 % of the Einmalbeitrag, at issue
 (none)              instalments()                          Payments a year
 (pricing)           tariff_death_pv(purpose),              The equivalence's parts, on
                     tariff_maturity_pv(purpose),           the bases of a purpose
@@ -554,6 +556,40 @@ def is_direkt():
     return sales_channel() == "direkt"
 
 
+def is_single():
+    """Whether the model point is an *Einmalbeitrag*: ``prem_term_m`` 12, the premium paid once at issue.
+
+    This model has no ``prem_form`` switch that reads ``single``: every point carries ``regular``
+    in that column, so the single premium is identified by its premium term, as
+    :func:`int_step_active` identifies it (decision of 2026-11-26).  A single premium carries
+    the one-off *Abschlusskosten* :func:`acq_single_pp` at issue, the same rate as its pricing
+    loading :func:`alpha_rate`, and it carries no collection loading (:func:`load_admin_prem_inst`),
+    no Zillmerung (:func:`zillmer_rate`), no makler surcharge (:func:`surcharge_frac`) and no
+    running acquisition cost (:func:`acq_run_prem_rate`).  A net tariff keeps none of it.
+
+    Override reason: the single premium is the model point's premium term of 12 months,
+    products/kapitallebensversicherung/product-spec.md, "Charges"
+    """
+    return prem_term_m() == 12                                       # noqa: F821
+
+
+def acq_single_pp():
+    """The one-off *Abschlusskosten* of an *Einmalbeitrag* per policy, in euros, paid at issue.
+
+    ``acq_single_prem_rate`` of *param_tariff_type.csv*, 3,0 % of the *Einmalbeitrag* (decision of
+    2026-11-26), times the *Beitragssumme*, which for a single premium is the premium itself.  It
+    is booked in :func:`expenses_pp` in the month ``t_start()`` and replaces the 300 € one-off
+    expense there; it is the cash side of the same rate that :func:`alpha_rate` loads into the
+    premium, so the pricing funds it.  0 where the point is not a single premium or is a net tariff.
+
+    Override reason: the one-off acquisition cost of a single premium is 3 % of the premium, paid
+    at once, products/kapitallebensversicherung/product-spec.md, "Charges"
+    """
+    if is_single() and not is_net_tariff():                          # noqa: F821
+        return param("acq_single_prem_rate") * beitragssumme()       # noqa: F821
+    return 0.0
+
+
 def is_net_tariff():
     """Whether the model point is a *Nettotarif*, ``net_tariff`` 1: a tariff without acquisition
     commission, from the model point's ``net_tariff`` column (0 or 1; any other value raises).
@@ -859,6 +895,8 @@ def zillmer_rate(purpose):
     """
     if is_net_tariff():                                              # noqa: F821
         return 0.0
+    if is_single():                                                  # noqa: F821
+        return 0.0
     if is_direkt():                                                  # noqa: F821
         return 0.0
     if is_makler():                                                  # noqa: F821
@@ -926,6 +964,8 @@ def alpha_rate(purpose):
     """
     if is_net_tariff():                                              # noqa: F821
         return 0.0
+    if is_single():                                                  # noqa: F821
+        return param("acq_single_prem_rate")                         # noqa: F821
     if is_direkt():                                                  # noqa: F821
         return 0.0
     if is_makler():                                                  # noqa: F821
@@ -945,7 +985,7 @@ def surcharge_frac():
     Override reason: the makler's acquisition cost is zillmered at 25 ‰ and the rest is a
     surcharge on the premium, products/kapitallebensversicherung/product-spec.md, "Charges"
     """
-    if not is_makler() or is_net_tariff():                           # noqa: F821
+    if not is_makler() or is_net_tariff() or is_single():            # noqa: F821
         return 0.0
     return alpha_rate("prem") - zillmer_rate("prem")
 
@@ -1004,6 +1044,8 @@ def load_admin_prem_inst(purpose):
     3,0 % **[std]**.  The *form* - a percentage of the gross premium over the premium-paying
     period - is what the corpus establishes; the level is not.
     """
+    if is_single():                                                  # noqa: F821
+        return 0.0
     return param_basis(purpose, "load_admin_prem_inst")              # noqa: F821
 
 
@@ -1021,6 +1063,8 @@ def acq_run_prem_rate():
     products/kapitallebensversicherung/product-spec.md, "Charges"
     """
     if is_net_tariff():                                              # noqa: F821
+        return 0.0
+    if is_single():                                                  # noqa: F821
         return 0.0
     if is_direkt():                                                  # noqa: F821
         return param("acq_run_prem_direkt")                          # noqa: F821
@@ -2477,6 +2521,9 @@ def claim_expenses(t):
 def expenses_pp(t):
     """The per-policy expense in **month** t, in euros, excluding claim handling **[std]**.
 
+    On an *Einmalbeitrag* (:func:`is_single`) the acquisition expense at issue is :func:`acq_single_pp`,
+    3 % of the premium, in place of the 300 € below (decision of 2026-11-26).
+
     The 300 € acquisition expense at issue - **only** in month ``t_start()`` and **only** for a
     new-business point, an in-force point having incurred it long ago, and a single amount
     rather than a twelfth of one, and **not** on a direkt contract, which carries no one-off
@@ -2492,9 +2539,12 @@ def expenses_pp(t):
     modestly exceeds what the *Zillmerung* recovers, so that the anchor cell carries the
     new-business strain a real German endowment carries.
     """
-    acq = (param("expense_acq_pp_once")                              # noqa: F821
-           if (t == t_start() and is_new_business() and not is_direkt()
-               and not is_net_tariff()) else 0.0)                    # noqa: F821
+    acq = 0.0
+    if t == t_start() and is_new_business() and not is_net_tariff():
+        if is_single():                                              # noqa: F821
+            acq = acq_single_pp()                                    # noqa: F821
+        elif not is_direkt():                                        # noqa: F821
+            acq = param("expense_acq_pp_once")                       # noqa: F821
     return (acq + param("expense_admin_pp_ann") / 12.0               # noqa: F821
             * inflation_factor(t))
 

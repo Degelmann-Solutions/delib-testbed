@@ -698,6 +698,7 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 | `load_admin_sum_ann` | 1.5 ‰ of the *Versicherungssumme* p.a., over the *Versicherungsdauer* | first order | form **not established**, gap 17; **[std]** |
 | `load_admin_paid_up_res` | 2.0 ‰ of the *Deckungskapital* p.a. for a *beitragsfreier* Vertrag, a twelfth a month on the in-force, in place of the 1.5 ‰ of the *Versicherungssumme* for such a contract; no premium-based cost on it | second order (`expenses_paid_up_pp`) | **[std]** decision of 2026-11-26 (task Beitragsfreie Verträge); "The paid-up administration cost" |
 | `load_admin_bonus_si` | 1.0 ‰ of the *Bonussumme* p.a., on top of the other administration costs, on every contract holding a bonus sum, paid-up or not; no premium-based cost | second order (`expenses_bonus_pp`), not in the first-order premium equivalence | **[std]** decision of 2026-11-26 (task Verwaltungskosten Bonus); "The bonus administration cost" |
+| `load_admin_av_sur` | 0.5 ‰ of the *Überschussguthaben* p.a. (`av_sur_pp`), on top of the other administration costs, on every contract holding a balance, whatever the *Überschussverwendung*, paid-up or not; no premium-based cost | second order (`expenses_av_pp`), not in the first-order premium equivalence | **[std]** decision of 2026-11-26 (task Verwaltungskosten Ansammlungsguthaben); "The accumulated-surplus administration cost" |
 | `expense_acq_pp_once` | 300 EUR per policy at issue, not on a direkt or a net contract, nor on an *Einmalbeitrag* (which carries `acq_single_pp` instead) | second order | **[std]** |
 | `comm_acq_bsum_once` | 2.5% of the *Beitragssumme* at conclusion; 4.0% for a generation before 2015 (`param_keyed.csv`) | second order | set at the 25 ‰ *zillmering* ceiling [R7] (40 ‰ before 2015), which is **not** a commission cap — "Eine Deckelung der Provisionen ist gesetzlich nicht vorgesehen" [R29]; **no carrier commission rate is established**, so **[std]** with no observation behind it |
 | `comm_renew_prem_inst` | 1.5% of the *Bruttobeitrag* from year 2 (*Bestandsprovision*) | second order | mechanism [R29]; level **[std]** |
@@ -964,6 +965,31 @@ expenses_maint(t)    = (expenses_pp(t) + expenses_paid_up_pp(t) + expenses_bonus
   surplus is borne from the cash flow and not priced into the premium. The reserves, the § 169 value, the bonus sum and the
   surplus credit are unchanged: the charge is a cash-flow line only and does not enter `res_pp`. `expenses(t)` carries it, so
   `check_net_cf` reconciles it without a change.
+
+### The accumulated-surplus administration cost (*Verwaltungskosten* auf das Ansammlungsguthaben)
+
+**[std], decision of 2026-11-26 (task Verwaltungskosten Ansammlungsguthaben).** A contract that holds an *Überschussguthaben*
+carries *Verwaltungskosten* on that balance, one twelfth of 0,5 ‰ a month, in addition to the other administration costs:
+
+```
+expenses_av_pp(t) = load_admin_av_sur / 12 · max(av_sur_pp(k), 0),   k = duration(t)
+expenses_maint(t) = (expenses_pp(t) + expenses_paid_up_pp(t) + expenses_bonus_pp(t) + expenses_av_pp(t)) · pols_if(t)
+```
+
+- The rate `load_admin_av_sur` = **0,0005** (0,5 ‰) of the *Überschussguthaben* per policy year, `av_sur_pp(k)` being the balance
+  per policy at the start of policy year `k` (the *verzinsliche Ansammlung* balance, which receives declared surplus and never
+  premium), a twelfth of it a month on `pols_if(t)`.
+- The base is the balance as held, whichever *Überschussverwendung* the contract runs. Under `ansammlung` it grows with the
+  credit; under `bonus` and `beitragsverrechnung` it is the balance the contract carried into the frame, and where the frame opens at issue
+  it is zero and the charge is zero.
+- **Whether the contract pays premium or is paid up does not matter.** The balance stays in force after `Beitragsfreistellung` and
+  after the premium term, and so does the charge, which therefore needs no premium to fund it.
+- Not inflated: the rate is a share of a balance, not a price. `expense_admin_pp_ann` (45 EUR) is unchanged.
+- **Not in the pricing.** The first-order premium equivalence of `check_equivalence_resid` does not carry it, just as it does not
+  carry the bonus or the paid-up rate. The reserves, the § 169 value, the balances and the surplus credit are unchanged: the charge
+  is a cash-flow line only and does not enter `av_sur_pp` or `res_pp`. The balance is read at the start of the policy year, as the
+  bonus charge reads its sum, so the charge of a year does not depend on the credit made in that year. `expenses(t)` carries it,
+  so `check_net_cf` reconciles it without a change.
 
 ### The paid-up administration cost (*beitragsfreie Verträge*)
 
@@ -1332,6 +1358,7 @@ expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and 
                  + expense_admin_pp_ann/12 · inflation_factor(t) · pols_if(t)
                  + load_admin_paid_up_res/12 · max(res_pp(k, "res"), 0) · 1{is_paid_up(k)} · pols_if(t)   (k = duration(t); beitragsfreier Vertrag, "The paid-up administration cost")
                  + load_admin_bonus_si/12 · max(bonus_si_pp(k), 0) · pols_if(t)   (k = duration(t); the Bonussumme, "The bonus administration cost")
+                 + load_admin_av_sur/12 · max(av_sur_pp(k), 0) · pols_if(t)   (k = duration(t); the Überschussguthaben, "The accumulated-surplus administration cost")
                  + expense_claim_pp_once · ( pols_death(t) + pols_lapse(t) + pols_maturity(t) )
 commissions(t) = comm_init_rate · beitragssumme · 1{t = t_start and duration_init = 0}
                  + comm_renew · prem_charged_inst_pp(t) · pols_if(t)   for k ≥ 1

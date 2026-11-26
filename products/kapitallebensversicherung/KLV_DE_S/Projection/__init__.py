@@ -202,9 +202,10 @@ claims_*            claims(t, kind)                        DEATH / MATURITY / LA
 (none)              inflation_factor(t)                    Expense inflation factor
 (none)              claim_expenses(t)                      Claim handling expense
 (none)              expenses_pp(t)                         Per-policy expense in month t
-(none)              expenses_maint(t)                      (expenses_pp(t) + expenses_paid_up_pp(t) + expenses_bonus_pp(t)) x pols_if(t)
+(none)              expenses_maint(t)                      (expenses_pp(t) + expenses_paid_up_pp(t) + expenses_bonus_pp(t) + expenses_av_pp(t)) x pols_if(t)
 (none)              expenses_paid_up_pp(t)                 Verwaltungskosten of a paid-up contract, per policy
 (none)              expenses_bonus_pp(t)                   Verwaltungskosten on the bonus sum insured, per policy
+(none)              expenses_av_pp(t)                      Verwaltungskosten on the Ueberschussguthaben, per policy
 (none)              expenses_claim(t)                      claim_expenses(t)
 E(t)                expenses(t)                            Expense outgo, no commission
 (none)              comm_init_rate()                       Initial rate on the Beitragssumme
@@ -2678,15 +2679,48 @@ def expenses_bonus_pp(t):
     return admin_bonus_rate() * max(bonus_si_pp(duration(t)), 0.0) / 12.0   # noqa: F821
 
 
+def admin_av_rate():
+    """The *Verwaltungskosten* on the *Ansammlungsguthaben*, 0,5 ‰ of the *Überschussguthaben* p.a.,
+    ``load_admin_av_sur`` of *param_tariff_type.csv* (decision of 2026-11-26).
+
+    It is charged **in addition** to the other administration costs, on every contract that holds
+    an *Überschussguthaben*, whatever the *Überschussverwendung* and whether it pays premium or is
+    paid up. It is not a premium-based cost, so it does not enter :func:`load_admin_prem_inst` or
+    the first-order premium equivalence of :func:`check_equivalence_resid`; like the bonus rate it is
+    a cash-flow line only.
+
+    Override reason: the accumulated surplus carries 0,5 ‰ of its balance p.a. as Verwaltungskosten,
+    products/kapitallebensversicherung/product-spec.md, "Charges" (footnote 35)
+    """
+    return param("load_admin_av_sur")                                # noqa: F821
+
+
+def expenses_av_pp(t):
+    """The *Verwaltungskosten* on the *Ansammlungsguthaben* per policy in month t, in euros **[std]**.
+
+    :func:`admin_av_rate` times the *Überschussguthaben* per policy at the start of the policy
+    year the month falls in, ``av_sur_pp(duration(t))`` floored at zero, a twelfth of it in each
+    month of that year. Not inflated: the rate is a share of a balance, not a price. Zero where no
+    balance is held. The balance is the one :func:`av_sur_pp` carries, so the charge follows what is
+    held under any *Überschussverwendung*. :func:`expenses_maint` books it on :func:`pols_if`, beside
+    the maintenance expense.
+
+    Override reason: the accumulated surplus carries 0,5 ‰ of its balance p.a. as Verwaltungskosten,
+    products/kapitallebensversicherung/product-spec.md, "Charges" (footnote 35)
+    """
+    return admin_av_rate() * max(av_sur_pp(duration(t)), 0.0) / 12.0   # noqa: F821
+
+
 def expenses_maint(t):
     """The per-policy expense on the in-force,
-    ``(expenses_pp(t) + expenses_paid_up_pp(t) + expenses_bonus_pp(t)) x pols_if(t)`` **[std]**.
+    ``(expenses_pp(t) + expenses_paid_up_pp(t) + expenses_bonus_pp(t) + expenses_av_pp(t)) x pols_if(t)`` **[std]**.
 
     :func:`expenses_pp` folds the acquisition expense of month ``t_start()`` into the
     month's per-policy rate beside the maintenance, so the core's acquisition term keeps its
     neutral 0.  :func:`expenses_paid_up_pp` adds the paid-up contract's *Verwaltungskosten* on the
     reserve, zero where the contract is not paid-up; :func:`expenses_bonus_pp` adds the
-    *Verwaltungskosten* on the bonus sum insured, zero where none is held.  Commission is not in the expenses:
+    *Verwaltungskosten* on the bonus sum insured, zero where none is held; :func:`expenses_av_pp`
+    adds the *Verwaltungskosten* on the *Ansammlungsguthaben*, zero where none is held.  Commission is not in the expenses:
     :func:`commissions` is a separate line, so the six flow columns of :func:`result_cf` sum to
     :func:`net_cf` rather than double-counting the commission.  This is the rule on **every delib model that has a
     commission to publish** — ``Basis_DE_S``, ``Riester_DE_S``, ``RLV_DE_S`` and
@@ -2697,7 +2731,7 @@ def expenses_maint(t):
     products/kapitallebensversicherung/technical-notes.md:834, in one per-policy rate, and a
     paid-up contract the administration on its reserve
     """
-    return (expenses_pp(t) + expenses_paid_up_pp(t) + expenses_bonus_pp(t)) * pols_if(t)    # noqa: F821
+    return (expenses_pp(t) + expenses_paid_up_pp(t) + expenses_bonus_pp(t) + expenses_av_pp(t)) * pols_if(t)    # noqa: F821
 
 
 def expenses_claim(t):

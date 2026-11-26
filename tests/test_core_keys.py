@@ -249,7 +249,7 @@ GENERATION_TABLES = {
     "berufsunfaehigkeit": ("lapse_table",),
     "fondsgebundene_rentenversicherung": ("lapse_table",),
     "indexpolice": ("lapse_table",),
-    "kapitallebensversicherung": ("lapse_table",),
+    "kapitallebensversicherung": ("lapse_table", "deckrv_table", "surplus_rate_table"),
     "klassische_rentenversicherung": ("lapse_table",),
     "pflegerentenversicherung": ("lapse_table",),
     "riester_rente": ("lapse_table",),
@@ -313,3 +313,4 @@ def test_table_generations_refuses_a_table_without_rows_of_every_generation(tmp_
     finally:
         copy.close()
     assert "no rows of every generation" in str(raised.value)
+

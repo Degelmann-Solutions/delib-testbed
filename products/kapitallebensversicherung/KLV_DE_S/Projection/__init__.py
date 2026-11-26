@@ -560,7 +560,8 @@ def hoechstrechnungszins():
     clamped to its range, with the split years 1994 and 2000 at the higher rate,
     products/kapitallebensversicherung/technical-notes.md:447
     """
-    rates = data.deckrv_table_dict()["hoechstrechnungszins"]         # noqa: F821
+    rates = data.deckrv_table_dict_of(                               # noqa: F821
+        table_generation(data.deckrv_table_generations()))["hoechstrechnungszins"]   # noqa: F821
     y = min(max(issue_year(), int(min(rates))), int(max(rates)))
     return float(rates[y])
 
@@ -573,7 +574,8 @@ def zillmer_max():
     which is a floor on the **value**: :func:`check_zillmer_cap` and :func:`check_surr_floor`
     assert the two separately for that reason.
     """
-    rates = data.deckrv_table_dict()["hoechstzillmersatz"]           # noqa: F821
+    rates = data.deckrv_table_dict_of(                               # noqa: F821
+        table_generation(data.deckrv_table_generations()))["hoechstzillmersatz"]   # noqa: F821
     y = min(max(issue_year(), int(min(rates))), int(max(rates)))
     return float(rates[y])
 
@@ -986,7 +988,9 @@ def decl_rate(k):
     """
     hi = data.surplus_rate_years()[scenario_id()][1]                 # noqa: F821
     y = min(policy_year_y(k), hi)
-    return float(data.surplus_rate_table_dict()["decl_rate"][(scenario_id(), y)])  # noqa: F821
+    table = data.surplus_rate_table_dict_of(                         # noqa: F821
+        table_generation(data.surplus_rate_table_generations()))     # noqa: F821
+    return float(table["decl_rate"][(scenario_id(), y)])
 
 
 def zins_ueberschuss_rate(k):
@@ -1012,7 +1016,9 @@ def term_rate(k):
     """
     hi = data.surplus_rate_years()[scenario_id()][1]                 # noqa: F821
     y = min(policy_year_y(k), hi)
-    return float(data.surplus_rate_table_dict()["term_rate"][(scenario_id(), y)])  # noqa: F821
+    table = data.surplus_rate_table_dict_of(                         # noqa: F821
+        table_generation(data.surplus_rate_table_generations()))     # noqa: F821
+    return float(table["term_rate"][(scenario_id(), y)])
 
 
 def ans_rate(k):
@@ -1027,7 +1033,9 @@ def ans_rate(k):
     """
     hi = data.surplus_rate_years()[scenario_id()][1]                 # noqa: F821
     y = min(policy_year_y(k), hi)
-    return float(data.surplus_rate_table_dict()["ans_rate"][(scenario_id(), y)])  # noqa: F821
+    table = data.surplus_rate_table_dict_of(                         # noqa: F821
+        table_generation(data.surplus_rate_table_generations()))     # noqa: F821
+    return float(table["ans_rate"][(scenario_id(), y)])
 
 
 def surplus_base_pp(k):
@@ -1345,7 +1353,8 @@ def stornoabzug_rate(k):
     five-year spreading denies it.  It bites on the **guaranteed value only**; see
     :func:`surr_value_pp`.
     """
-    rates = data.lapse_table_dict()["stornoabzug_rate"]              # noqa: F821
+    rates = data.lapse_table_dict_of(                                # noqa: F821
+        table_generation(data.lapse_table_generations()))["stornoabzug_rate"]   # noqa: F821
     return float(rates[min(policy_year_y(k), int(max(rates)))])
 
 

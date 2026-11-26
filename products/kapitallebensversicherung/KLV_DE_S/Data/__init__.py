@@ -149,10 +149,11 @@ def surplus_rate_table():
     *Ansammlungszinssatz*.  Three scenarios ship: ``base``, ``low`` and ``nil``.  The
     ``policy_year`` key is the **contractual, 1-based** label, read through
     ``Projection.policy_year(t) = t + 1``.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / surplus_rate_file,                             # noqa: F821
-        index_col=["scenario_id", "policy_year"])
+    return table_rows(surplus_rate_file, ("scenario_id", "policy_year"), "-")   # noqa: F821
 
 
 def deckrv_table():
@@ -163,9 +164,11 @@ def deckrv_table():
     *Beitragssumme*.  Both are fixed at conclusion and **stay with the contract for its
     whole term**, which is why the German in-force book is a stack of cohorts and why they
     are keyed by ``issue_year`` rather than by projection year.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / deckrv_file, index_col="issue_year")           # noqa: F821
+    return table_rows(deckrv_file, "issue_year", "-")               # noqa: F821
 
 
 def surplus_rate_table_dict():
@@ -176,6 +179,17 @@ def surplus_rate_table_dict():
     their names.
     """
     return surplus_rate_table().to_dict()
+
+
+def surplus_rate_table_generations():
+    """The generations with rows of their own in ``surplus_rate_file``, ``table_generations``."""
+    return table_generations(surplus_rate_file, ("scenario_id", "policy_year"))   # noqa: F821
+
+
+def surplus_rate_table_dict_of(generation):
+    """``surplus_rate_table_dict()`` of ``generation``, ``table_dict_of``: the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(surplus_rate_file, ("scenario_id", "policy_year"), generation)   # noqa: F821
 
 
 def surplus_rate_years():
@@ -198,6 +212,17 @@ def deckrv_table_dict():
     first and last key and read the columns they use.
     """
     return deckrv_table().to_dict()
+
+
+def deckrv_table_generations():
+    """The generations with rows of their own in ``deckrv_file``, ``table_generations``."""
+    return table_generations(deckrv_file, "issue_year")             # noqa: F821
+
+
+def deckrv_table_dict_of(generation):
+    """``deckrv_table_dict()`` of ``generation``, ``table_dict_of``: the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(deckrv_file, "issue_year", generation)     # noqa: F821
 
 
 # ---------------------------------------------------------------------------

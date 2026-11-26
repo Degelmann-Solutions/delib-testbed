@@ -854,7 +854,7 @@ def mort_rate_first_at_age(x):
     q = mort_rate_tariff_at_age(x, "prem")
     if q >= 1.0:
         return 1.0
-    return min(1.0, q * param("mort_actv_load_first"))               # noqa: F821
+    return min(1.0, q * param_basis("prem", "mort_actv_load_first"))  # noqa: F821
 
 
 def mort_rate_first_mth(s):
@@ -875,7 +875,7 @@ def mort_rate_dis_first_at_age(x):
     claims run longer on the pricing basis than on the best-estimate one.  A blend of 1
     passes through as 1, whatever the load.
     """
-    load = param("mort_dis_load_first")                              # noqa: F821
+    load = param_basis("prem", "mort_dis_load_first")                # noqa: F821
     blends = [unisex_blend(q_m, q_f) for q_m, q_f in zip(mort_rate_dis_at_age("M", x),
                                                         mort_rate_dis_at_age("F", x))]
     return tuple(1.0 if q >= 1.0 else min(1.0, q * load) for q in blends)
@@ -1000,6 +1000,9 @@ def prem_gross_level_pp():
     states a premium there is computed on it: the cell returns the stated premium as it
     stands, the *Risikozuschlag* in it, before ``prem_current_pp`` and the equivalence.
 
+    The equivalence reads the costs and the first-order loads of the premium's set,
+    ``param_basis("prem", ...)``, and discounts at its interest.
+
     Override reason: the premium follows from ``prem_current_pp`` or from the benefit by the
     equivalence where the model point states none in the column of the cell's name,
     products/berufsunfaehigkeit/technical-notes.md:164
@@ -1012,8 +1015,9 @@ def prem_gross_level_pp():
         return rating_factor() * prem_std
     numer = (pv_rente_first() + pv_wiedereingl_first()
              + pv_claim_cost_first() + pv_admin_first())
-    denom = (pv_prem_unit_first() * (1.0 - param("load_admin_prem_inst"))       # noqa: F821
-             - param("load_acq_bsum_once") * beitragssumme_unit())       # noqa: F821
+    denom = (pv_prem_unit_first()
+             * (1.0 - param_basis("prem", "load_admin_prem_inst"))       # noqa: F821
+             - param_basis("prem", "load_acq_bsum_once") * beitragssumme_unit())  # noqa: F821
     return rating_factor() * numer / denom
 
 
@@ -1336,7 +1340,8 @@ def pv_claim_cost_first():
     """
     total = 0.0
     for s in range(0, first_len()):
-        total += (disc_factor_mth(s, "prem") * param("load_claim_assess_pp_once")       # noqa: F821
+        total += (disc_factor_mth(s, "prem")
+                  * param_basis("prem", "load_claim_assess_pp_once")     # noqa: F821
                   * pols_inception_first(s))
         if age_first(s) < benefit_end_age():
             if karenz_m() == 0:
@@ -1344,7 +1349,8 @@ def pv_claim_cost_first():
             else:
                 in_payment = sum(dis_cohorts_first(s)[0][karenz_m():].tolist())
             paying = in_payment + pols_runoff_first(s)
-            total += (disc_factor_mth(s, "prem") * param("load_claim_admin_pp_mth")       # noqa: F821
+            total += (disc_factor_mth(s, "prem")
+                      * param_basis("prem", "load_claim_admin_pp_mth")   # noqa: F821
                       * paying)
     return total
 
@@ -1357,7 +1363,8 @@ def pv_admin_first():
     administration loading is not here — it is proportional to the premium, so it stays on
     the left-hand side of the equivalence and reduces the denominator instead.
     """
-    return sum(disc_factor_mth(s, "prem") * param("load_admin_pp_ann") / 12.0       # noqa: F821
+    return sum(disc_factor_mth(s, "prem")
+               * param_basis("prem", "load_admin_pp_ann") / 12.0       # noqa: F821
                * pols_if_first(s)
                for s in range(0, first_len()))
 
@@ -1780,17 +1787,20 @@ def expenses(t):
     taxonomy.  Claim handling is not here either — it is :func:`claim_expenses`, because
     it scales with claims rather than with policies.
 
+    The loadings it pays out are the premium's, read on the costs of the premium,
+    ``param_basis("prem", ...)``.
+
     Override reason: the acquisition charge is added to the proportional administration
     before the flat administration, ``(acq + prop) + flat``, an order the core's
     ``acq + maint + claim`` would reassociate, products/berufsunfaehigkeit/technical-notes.md:771
     """
     acq = 0.0
     if t == 0 and duration_m_init() == 0:
-        acq = (param("load_acq_bsum_once")                           # noqa: F821
+        acq = (param_basis("prem", "load_acq_bsum_once")             # noqa: F821
                * prem_gross_level_pp() * beitragssumme_unit())
-    admin_prop = (param("load_admin_prem_inst")                      # noqa: F821
+    admin_prop = (param_basis("prem", "load_admin_prem_inst")        # noqa: F821
                   * prem_charged_inst_pp(t) * pols_prem(t))
-    admin_flat = param("load_admin_pp_ann") / 12.0 * pols_if(t)       # noqa: F821
+    admin_flat = param_basis("prem", "load_admin_pp_ann") / 12.0 * pols_if(t)  # noqa: F821
     return acq + admin_prop + admin_flat
 
 
@@ -1807,8 +1817,11 @@ def claim_expenses(t):
     with claims rather than with policies, and because both are flat euro amounts, which
     is what makes a heavier occupational class carry a premium slightly below the ratio of
     its inception rates.
+
+    The loadings it pays out are the premium's, read on the costs of the premium,
+    ``param_basis("prem", ...)``.
     """
-    assess = param("load_claim_assess_pp_once") * pols_inception(t)       # noqa: F821
+    assess = param_basis("prem", "load_claim_assess_pp_once") * pols_inception(t)  # noqa: F821
     maint = 0.0
     if age(t) < benefit_end_age():
         if karenz_m() == 0:
@@ -1816,7 +1829,7 @@ def claim_expenses(t):
         else:
             in_payment = sum(dis_cohorts(t)[0][karenz_m():].tolist())
         paying = in_payment + pols_runoff(t)
-        maint = param("load_claim_admin_pp_mth") * paying            # noqa: F821
+        maint = param_basis("prem", "load_claim_admin_pp_mth") * paying  # noqa: F821
     return assess + maint
 
 

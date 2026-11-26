@@ -851,7 +851,7 @@ def mort_rate_first_at_age(x):
     carries **no lapse at all**.  A blend of 1, the table's closing age or its cap, is a
     certainty and passes through as 1, whatever the load.
     """
-    q = mort_rate_tariff_at_age(x)
+    q = mort_rate_tariff_at_age(x, "prem")
     if q >= 1.0:
         return 1.0
     return min(1.0, q * param("mort_actv_load_first"))               # noqa: F821

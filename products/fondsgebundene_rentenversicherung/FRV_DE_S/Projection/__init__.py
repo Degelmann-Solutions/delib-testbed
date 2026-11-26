@@ -1224,7 +1224,7 @@ def mort_rate_tariff_mth(t):
     would land entirely in the risk result, which is exactly the quantity the model is
     trying to measure.
     """
-    return mort_rate_tariff(t) / 12.0
+    return mort_rate_tariff(t, "prem") / 12.0
 
 
 def mort_rate_mth(t):

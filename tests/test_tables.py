@@ -107,7 +107,7 @@ The derivation hooks of the core's ``Projection``:
   table: on every shipped point ``birth_year()`` is the model point's ``birth_year``, the
   issue year less the issue age, and ``birth_year() + age(t)`` the calendar year; ``mort_rate(t)`` is ``min(1, 1.15 *
   q(dav2004r_proxy, sex, age(t), birth_year))`` through the core's cells, and 1 where the
-  table rate is 1; the tariff rate ``mort_rate_tariff(t)`` is the blend of 45 % men and 55 %
+  table rate is 1; the tariff rate ``mort_rate_tariff(t, "prem")`` is the blend of 45 % men and 55 %
   women at the same age and birth year, the same for a man and a woman, and stands in the
   column ``mort_rate_guar`` and in ``charge_risk_pp``; ``omega_age()`` is the table's end
   age 121 and the frame runs to it; the rates are the values package's to six digits. A
@@ -119,7 +119,7 @@ The derivation hooks of the core's ``Projection``:
   own and no read of the factory besides the core's hooks.
 - KLV reads its death rates through the factory alone, the fourth switched product and the
   third reader of ``dav2008t_proxy``, which is its former file's law in full precision. The
-  tariff rate: on every shipped point ``mort_rate_tariff_at_age(x)`` is the core's cell,
+  tariff rate: on every shipped point ``mort_rate_tariff_at_age(x, "prem")`` is the core's cell,
   ``0.5 q_M + 0.5 q_F`` of the table, the same whatever the point's sex, and the premium of
   points 1 and 7, which differ in sex, is one. The best estimate: ``mort_rate(t)`` is
   ``q(dav2008t_proxy, own sex, age(t)) * 0.75``, and on a scratch copy whose table closes at
@@ -131,7 +131,7 @@ The derivation hooks of the core's ``Projection``:
   its own and no read of the factory besides the core's hooks.
 - FRV reads its death rates through the factory alone, the fifth switched product and the
   fourth reader of ``dav2008t_proxy``. The tariff rate: on every shipped point
-  ``mort_rate_tariff(t)`` is the core's cell, ``0.5 q_M + 0.5 q_F`` of the table at the
+  ``mort_rate_tariff(t, "prem")`` is the core's cell, ``0.5 q_M + 0.5 q_F`` of the table at the
   attained age, the same whatever the point's sex, the values package's "Tariff new" to six
   digits. The best estimate: ``mort_rate(t)`` is ``q(dav2008t_proxy, own sex, age(t)) *
   0.75`` through the core's ``mort_rate_base``, the package's "BE new". The monthly split is
@@ -456,6 +456,11 @@ CHOICE_READERS = {"mort_table": {"mort_table_name"}, "mort_dis_table": {"mort_ra
                   "mort_nr_table": {"mort_table_smoker"}, "mort_r_table": {"mort_table_smoker"},
                   "annuity_mort_table": {"annuity_mort_rate", "omega_age"},
                   **{f"mort_pg{grade}_table": {"mort_table_grade"} for grade in range(1, 6)}}
+# The main role's table is read for a purpose too, by the core's ``mort_table_basis``, where a
+# formula reads the core's first-order rate on the table: BU, FRV, KLV and RV.
+BASIS_CHOICE_READERS = {product: {"mort_table": {"mort_table_basis"}} for product in (
+    "berufsunfaehigkeit", "fondsgebundene_rentenversicherung", "kapitallebensversicherung",
+    "klassische_rentenversicherung")}
 
 
 def tables_file(folder: Path, product: str = RLV) -> Path:
@@ -1844,7 +1849,7 @@ def test_bu_active_tariff_rate_is_the_load_on_the_unisex_blend(product_models):
         for s in range(0, item.first_len()):
             x = item.age_first(s)
             mixed = blend(tables.q(DAV2008T, "M", x), tables.q(DAV2008T, "F", x))
-            assert item.mort_rate_tariff_at_age(x) == mixed
+            assert item.mort_rate_tariff_at_age(x, "prem") == mixed
             assert item.mort_rate_first_at_age(x) == mixed * 0.6 < 1.0, (point_id, s)
             assert item.mort_rate_first_mth(s) == twelfth(mixed * 0.6)
             # the same rate whatever the sex of the model point: sex does not price
@@ -2009,7 +2014,7 @@ def test_bu_passes_a_table_rate_of_1_through_its_factor_and_its_loads(tmp_path):
             # at the closing age: 1, not 0.75, 0.6 or 0.7
             assert tables.q(DAV2008T, sex, 66) == 1.0
             assert item.mort_rate_base(last) == 1.0 == item.mort_rate(last)
-            assert item.mort_rate_tariff_at_age(66) == 1.0
+            assert item.mort_rate_tariff_at_age(66, "prem") == 1.0
             assert item.mort_rate_first_at_age(66) == 1.0 == item.mort_rate_first_mth(last_first)
             for z in (1, 13, 61, 133):
                 assert item.mort_rate_dis(last, z) == 1.0 == item.mort_rate_dis_mth(last, z)
@@ -2123,8 +2128,8 @@ def test_rv_tariff_rate_is_the_unisex_blend_at_the_cohort(product_models):
             male, female = tables.q(DAV2004R, "M", x, cohort), tables.q(DAV2004R, "F", x, cohort)
             mixed = 0.45 * male + (1.0 - 0.45) * female
             assert mixed == blend(r_rate("M", x, cohort), r_rate("F", x, cohort), 0.45)
-            assert item.mort_rate_tariff_at_age(x) == mixed == item.mort_rate_tariff_base(t)
-            assert item.mort_rate_tariff(t) == mixed, (point_id, t)
+            assert item.mort_rate_tariff_at_age(x, "prem") == mixed == item.mort_rate_tariff_base(t, "prem")
+            assert item.mort_rate_tariff(t, "prem") == mixed, (point_id, t)
             # between the two sexes' table rates, and not the own sex's
             assert female <= mixed <= male
             if male < 1.0:
@@ -2136,13 +2141,13 @@ def test_rv_tariff_rate_is_the_unisex_blend_at_the_cohort(product_models):
         frame = item.result_pols()
         aufschub = item.aufschub_y()
         for k in range(item.k_start(), item.proj_len_y()):
-            assert frame.at[k + 1, "mort_rate_guar"] == item.mort_rate_tariff(12 * k)
+            assert frame.at[k + 1, "mort_rate_guar"] == item.mort_rate_tariff(12 * k, "prem")
             assert frame.at[k + 1, "mort_rate"] == item.mort_rate(12 * k)
             if k < aufschub:
-                assert item.charge_risk_pp(k) == item.mort_rate_tariff(12 * k) * item.nar_pp(k)
+                assert item.charge_risk_pp(k) == item.mort_rate_tariff(12 * k, "prem") * item.nar_pp(k)
             else:
                 assert item.charge_risk_pp(k) == 0.0
-        assert item.mort_rate_tariff(item.proj_len() - 1) == 1.0
+        assert item.mort_rate_tariff(item.proj_len() - 1, "prem") == 1.0
     # a man and a woman of equal age and birth year have one tariff rate: points 4, 7 and 12
     shared = [rates for rates in by_key.values() if len(rates) == 2]
     assert len(shared) >= 76
@@ -2151,7 +2156,7 @@ def test_rv_tariff_rate_is_the_unisex_blend_at_the_cohort(product_models):
     assert (four.sex(), seven.sex(), twelve.sex()) == ("F", "F", "M")
     assert four.birth_year() == seven.birth_year() == twelve.birth_year() == 1982
     for t in range(0, twelve.proj_len(), 12):
-        assert four.mort_rate_tariff(t) == twelve.mort_rate_tariff(t) == seven.mort_rate_tariff(t)
+        assert four.mort_rate_tariff(t, "prem") == twelve.mort_rate_tariff(t, "prem") == seven.mort_rate_tariff(t, "prem")
         assert four.mort_rate(t) < twelve.mort_rate(t) or twelve.mort_rate(t) == 1.0
 
 
@@ -2172,7 +2177,7 @@ def test_rv_points_that_differ_in_sex_alone_share_the_charges_and_not_the_decrem
         assert her.birth_year() == him.birth_year() == 1977
         aufschub = him.aufschub_y()
         for k in range(aufschub):
-            assert her.mort_rate_tariff(12 * k) == him.mort_rate_tariff(12 * k)
+            assert her.mort_rate_tariff(12 * k, "prem") == him.mort_rate_tariff(12 * k, "prem")
             assert her.charge_risk_pp(k) == him.charge_risk_pp(k) > 0.0
             assert her.prem_pp(k) == him.prem_pp(k)
             assert her.av_pp(k) == him.av_pp(k) and her.av_sur_pp(k) == him.av_sur_pp(k)
@@ -2279,9 +2284,9 @@ def test_klv_tariff_rate_is_the_unisex_blend_of_the_factorys_table(product_model
             male, female = tables.q(DAV2008T, "M", x), tables.q(DAV2008T, "F", x)
             mixed = 0.5 * male + (1.0 - 0.5) * female
             assert mixed == blend(makeham_rate("M", x), makeham_rate("F", x)) < 1.0
-            assert item.mort_rate_tariff_at_age(x) == mixed == item.mort_rate_tariff_base(t)
+            assert item.mort_rate_tariff_at_age(x, "prem") == mixed == item.mort_rate_tariff_base(t, "prem")
             # the neutral load: the rating factor loads the death leg, not the rate
-            assert item.mort_rate_tariff(t) == mixed, (point_id, t)
+            assert item.mort_rate_tariff(t, "prem") == mixed, (point_id, t)
             assert female < mixed < male and mixed != item.mort_rate_at_age(x)
             by_age.setdefault(x, {})[item.sex()] = mixed
             if x in KLV_TARIFF_PACKAGE_RATES:
@@ -2289,7 +2294,7 @@ def test_klv_tariff_rate_is_the_unisex_blend_of_the_factorys_table(product_model
                 seen.add(x)
         # the first-order survivorship of the premium and the reserves stands on it
         x0 = item.issue_age()
-        assert item.pols_tariff(1) == 1.0 - item.mort_rate_tariff_at_age(x0)
+        assert item.pols_tariff(1, "prem") == 1.0 - item.mort_rate_tariff_at_age(x0, "prem")
     assert seen == set(KLV_TARIFF_PACKAGE_RATES)
     # the same whatever the point's sex: every age a man and a woman both attain
     shared = [rates for rates in by_age.values() if len(rates) == 2]
@@ -2300,11 +2305,11 @@ def test_klv_tariff_rate_is_the_unisex_blend_of_the_factorys_table(product_model
     assert (man.sex(), woman.sex()) == ("M", "F")
     assert man.prem_gross_level_pp() == woman.prem_gross_level_pp()
     for t in range(0, man.proj_len(), 12):
-        assert man.mort_rate_tariff(t) == woman.mort_rate_tariff(t)
+        assert man.mort_rate_tariff(t, "prem") == woman.mort_rate_tariff(t, "prem")
         assert woman.mort_rate(t) < man.mort_rate(t)
     # the anchor of the worked example: 0.0012 for a man of 37, the blend to twelve decimals
     assert tables.q(DAV2008T, "M", 37) == pytest.approx(0.0012, abs=1e-14)
-    assert f"{man.mort_rate_tariff(0):.12f}" == "0.001048144252"
+    assert f"{man.mort_rate_tariff(0, "prem"):.12f}" == "0.001048144252"
 
 
 def test_klv_best_estimate_is_the_factorys_rate_times_its_factor(product_models):
@@ -2355,14 +2360,14 @@ def test_klv_passes_a_table_rate_of_1_through_its_factor(tmp_path):
         assert item.mort_be_factor() == 0.75
         assert tables.q(DAV2008T, "M", 66) == 1.0 == tables.q(DAV2008T, "F", 66)
         assert item.mort_rate_base(last) == 1.0 == item.mort_rate(last)
-        assert item.mort_rate_tariff_at_age(66) == 1.0 == item.mort_rate_tariff(last)
+        assert item.mort_rate_tariff_at_age(66, "prem") == 1.0 == item.mort_rate_tariff(last, "prem")
         # the certainty falls in the anniversary month
         assert item.mort_rate_mth(last) == 1.0 and item.mort_rate_mth(last - 1) == 0.0
         # the year before, the factor acts on the table rate
         before = last - 12
         assert item.age(before) == 65
         assert item.mort_rate(before) == makeham_rate("M", 65) * 0.75 < 1.0
-        assert item.mort_rate_tariff(before) == blend(makeham_rate("M", 65),
+        assert item.mort_rate_tariff(before, "prem") == blend(makeham_rate("M", 65),
                                                       makeham_rate("F", 65)) < 1.0
     finally:
         model.close()
@@ -2464,9 +2469,9 @@ def test_frv_tariff_rate_is_the_unisex_blend_of_the_factorys_table(product_model
             male, female = tables.q(DAV2008T, "M", x), tables.q(DAV2008T, "F", x)
             mixed = 0.5 * male + (1.0 - 0.5) * female
             assert mixed == blend(makeham_rate("M", x), makeham_rate("F", x)) < 1.0
-            assert item.mort_rate_tariff_at_age(x) == mixed == item.mort_rate_tariff_base(t)
+            assert item.mort_rate_tariff_at_age(x, "prem") == mixed == item.mort_rate_tariff_base(t, "prem")
             # the neutral load
-            assert item.mort_rate_tariff(t) == mixed, (point_id, t)
+            assert item.mort_rate_tariff(t, "prem") == mixed, (point_id, t)
             assert female < mixed < male and mixed != item.mort_rate_base(t)
             by_age.setdefault(x, {})[item.sex()] = mixed
             if x in FRV_TARIFF_PACKAGE_RATES:
@@ -2480,7 +2485,7 @@ def test_frv_tariff_rate_is_the_unisex_blend_of_the_factorys_table(product_model
     # the anchor of the worked example: a man of 37, the blend to twelve decimals
     anchor = projection[1]
     assert (anchor.sex(), anchor.age(0)) == ("M", 37)
-    assert f"{anchor.mort_rate_tariff(0):.12f}" == "0.001048144252"
+    assert f"{anchor.mort_rate_tariff(0, "prem"):.12f}" == "0.001048144252"
 
 
 def test_frv_best_estimate_is_the_factorys_rate_on_the_own_sex_times_its_factor(product_models):
@@ -2503,8 +2508,8 @@ def test_frv_best_estimate_is_the_factorys_rate_on_the_own_sex_times_its_factor(
             assert item.mort_rate_at_age(x) == rate == item.mort_rate_base(t)
             assert item.mort_rate(t) == rate * 0.75, (point_id, t)
             # no fixed share of the tariff rate, which is the blend: below it for both sexes
-            assert item.mort_rate(t) < item.mort_rate_tariff(t)
-            assert item.mort_rate(t) != 0.75 * item.mort_rate_tariff(t)
+            assert item.mort_rate(t) < item.mort_rate_tariff(t, "prem")
+            assert item.mort_rate(t) != 0.75 * item.mort_rate_tariff(t, "prem")
             if (sex, x) in BE_PACKAGE_RATES:
                 assert float(f"{item.mort_rate(t):.6g}") == BE_PACKAGE_RATES[(sex, x)]
                 seen.add((sex, x))
@@ -2528,7 +2533,7 @@ def test_frv_monthly_rates_are_the_linear_twelfth_of_the_annual_rates(product_mo
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         for t in range(item.t_start(), item.proj_len()):
-            assert item.mort_rate_tariff_mth(t) == item.mort_rate_tariff(t) / 12.0, (point_id, t)
+            assert item.mort_rate_tariff_mth(t) == item.mort_rate_tariff(t, "prem") / 12.0, (point_id, t)
             assert item.mort_rate_mth(t) == item.mort_rate(t) / 12.0, (point_id, t)
             # not the core's geometric twelfth
             assert item.mort_rate_mth(t) != 1.0 - (1.0 - item.mort_rate(t)) ** (1.0 / 12.0)
@@ -2556,13 +2561,13 @@ def test_frv_passes_a_table_rate_of_1_through_its_factor(tmp_path):
         assert item.mort_be_factor() == 0.75
         assert tables.q(DAV2008T, "M", 66) == 1.0 == tables.q(DAV2008T, "F", 66)
         assert item.mort_rate_base(last) == 1.0 == item.mort_rate(last)
-        assert item.mort_rate_tariff_at_age(66) == 1.0 == item.mort_rate_tariff(last)
+        assert item.mort_rate_tariff_at_age(66, "prem") == 1.0 == item.mort_rate_tariff(last, "prem")
         assert item.mort_rate_mth(last) == 1.0 / 12.0 == item.mort_rate_tariff_mth(last)
         # the year before, the factor acts on the table rate
         before = last - 12
         assert item.age(before) == 65
         assert item.mort_rate(before) == makeham_rate("M", 65) * 0.75 < 1.0
-        assert item.mort_rate_tariff(before) == blend(makeham_rate("M", 65),
+        assert item.mort_rate_tariff(before, "prem") == blend(makeham_rate("M", 65),
                                                       makeham_rate("F", 65)) < 1.0
     finally:
         model.close()
@@ -2586,11 +2591,11 @@ def test_frv_points_that_differ_in_sex_alone_share_the_risk_charge_and_not_the_d
         assert (her.sex(), him.sex()) == ("F", "M")
         charged = 0
         for t in range(him.proj_len()):
-            assert her.mort_rate_tariff(t) == him.mort_rate_tariff(t)
+            assert her.mort_rate_tariff(t, "prem") == him.mort_rate_tariff(t, "prem")
             assert her.mort_rate_tariff_mth(t) == him.mort_rate_tariff_mth(t)
             assert her.charge_risk_pp(t) == him.charge_risk_pp(t)
             assert her.av_pp_at(t, "BEF_DECR") == him.av_pp_at(t, "BEF_DECR")
-            assert her.mort_rate(t) < him.mort_rate(t) < him.mort_rate_tariff(t)
+            assert her.mort_rate(t) < him.mort_rate(t) < him.mort_rate_tariff(t, "prem")
             assert her.mort_rate_mth(t) < him.mort_rate_mth(t)
             charged += him.charge_risk_pp(t) > 0.0
         assert charged == 94
@@ -2804,11 +2809,11 @@ def test_rlv_tariff_rate_is_the_rating_factor_on_the_unisex_blend(product_models
             x = item.age(t)
             mixed = blend(makeham_rate("M", x, table), makeham_rate("F", x, table))
             assert mixed == blend(tables.q(table, "M", x), tables.q(table, "F", x)) < 1.0
-            assert item.mort_rate_blend(t) == mixed == item.mort_rate_tariff_base(t)
+            assert item.mort_rate_blend(t) == mixed == item.mort_rate_tariff_base(t, "prem")
             # the rating factor alone: no further load on the first-order table
-            assert item.mort_load_tariff(t) == factor
-            assert item.mort_rate_tariff(t) == factor * mixed, (item.point_id, t)
-            assert item.mort_rate_tariff(t) != 2.25 * factor * mixed
+            assert item.mort_load_tariff(t, "prem") == factor
+            assert item.mort_rate_tariff(t, "prem") == factor * mixed, (item.point_id, t)
+            assert item.mort_rate_tariff(t, "prem") != 2.25 * factor * mixed
             if (table, x) in RLV_TARIFF_PACKAGE_RATES:
                 assert float(f"{mixed:.6g}") == RLV_TARIFF_PACKAGE_RATES[(table, x)]
                 seen.add((table, x))
@@ -2818,9 +2823,9 @@ def test_rlv_tariff_rate_is_the_rating_factor_on_the_unisex_blend(product_models
     # points 1 and 2 differ in sex alone: one tariff rate, one premium
     man, woman = model.Projection[1], model.Projection[2]
     assert (man.sex(), woman.sex()) == ("M", "F")
-    assert man.mort_rate_tariff(0) == woman.mort_rate_tariff(0)
+    assert man.mort_rate_tariff(0, "prem") == woman.mort_rate_tariff(0, "prem")
     assert man.prem_gross_level_pp() == woman.prem_gross_level_pp()
-    assert f"{man.mort_rate_tariff(0):.9f}" == "0.000719368"
+    assert f"{man.mort_rate_tariff(0, "prem"):.9f}" == "0.000719368"
 
 
 def test_rlv_combines_two_lives_by_the_first_death_rule_before_any_factor(product_models):
@@ -2843,7 +2848,7 @@ def test_rlv_combines_two_lives_by_the_first_death_rule_before_any_factor(produc
         b_a = blend(tables.q(NR, "M", x), tables.q(NR, "F", x))
         b_b = blend(tables.q(NR, "M", x2), tables.q(NR, "F", x2))
         assert item.mort_rate_blend(t) == b_a + b_b - b_a * b_b
-        assert item.mort_rate_tariff(t) == 1.0 * (b_a + b_b - b_a * b_b)
+        assert item.mort_rate_tariff(t, "prem") == 1.0 * (b_a + b_b - b_a * b_b)
     assert f"{item.mort_rate_base(0):.10f}" == "0.0019262044"
 
 
@@ -2906,7 +2911,7 @@ def test_rlv_loads_the_best_estimate_for_selective_lapse_and_caps_it_at_1(tmp_pa
             factor = 1.0 + 0.3 * max(0.0, item.lapse_cum(t) - 0.05)
             assert item.sel_lapse_factor(t) == factor
             assert item.mort_rate(t) == min(1.0, 0.75 * 1.0 * tables.q(NR, "M", x) * factor)
-            assert item.mort_rate_tariff(t) == blend(tables.q(NR, "M", x), tables.q(NR, "F", x))
+            assert item.mort_rate_tariff(t, "prem") == blend(tables.q(NR, "M", x), tables.q(NR, "F", x))
             loaded += factor > 1.0
         assert loaded == 24
         rated = model.Projection[13]
@@ -2936,13 +2941,13 @@ def test_rlv_passes_a_table_rate_of_1_through_its_factors(tmp_path):
             last = item.proj_len() - 1
             assert (item.lives(), item.age(last), item.mort_be_factor()) == (lives, 59, 0.75)
             assert item.mort_rate_base(last) == 1.0 == item.mort_rate(last)
-            assert item.mort_rate_blend(last) == 1.0 == item.mort_rate_tariff(last)
+            assert item.mort_rate_blend(last) == 1.0 == item.mort_rate_tariff(last, "prem")
             assert item.mort_rate_mth(last) == 1.0 and item.mort_rate_mth(last - 1) == 0.0
             # the year before, the factor acts on the table rate
             before = last - 12
             assert item.age(before) == 58
             assert item.mort_rate(before) == 0.75 * item.mort_rate_base(before) < 0.75
-            assert item.mort_rate_tariff(before) == item.mort_rate_blend(before) < 1.0
+            assert item.mort_rate_tariff(before, "prem") == item.mort_rate_blend(before) < 1.0
         couple = model.Projection[10]
         last = couple.proj_len() - 1
         # the second life is 57 there, below its table's end: the combined rate is set to 1
@@ -3602,7 +3607,7 @@ def test_sofort_tariff_rate_is_the_unisex_blend_at_the_cohort(tmp_path, product_
                 if x >= 121:
                     continue
                 blend = 0.45 * r_rate("M", x, cohort) + (1.0 - 0.45) * r_rate("F", x, cohort)
-                assert item.mort_rate_tariff(t, life) == blend, (point_id, life, t)
+                assert item.mort_rate_tariff(t, "prem", life) == blend, (point_id, life, t)
     # a scratch copy whose anchor is a woman: the tariff rate, the annuity factor and the
     # guaranteed annuity are the man's, the best estimate and the decrements her own
     folder = product_copy(tmp_path, SOFORT)
@@ -3616,7 +3621,7 @@ def test_sofort_tariff_rate_is_the_unisex_blend_at_the_cohort(tmp_path, product_
         her, him = woman.Projection[1], projection[1]
         assert (her.sex(), him.sex()) == ("F", "M")
         for t in range(0, him.proj_len(), 12):
-            assert her.mort_rate_tariff(t) == him.mort_rate_tariff(t), t
+            assert her.mort_rate_tariff(t, "prem") == him.mort_rate_tariff(t, "prem"), t
         assert her.annuity_factor() == him.annuity_factor()
         assert her.annuity_pp_derived() == him.annuity_pp_derived()
         for t in range(0, him.proj_len() - 12 * 8, 12):
@@ -3639,7 +3644,7 @@ def test_sofort_reads_no_rate_past_the_end_age_of_a_joint_life_frame(product_mod
         for t in range(item.t_start(), item.proj_len()):
             if item.age(t, older) >= 121:
                 assert item.mort_rate(t, older) == 1.0
-                assert item.mort_rate_tariff(t, older) == 1.0
+                assert item.mort_rate_tariff(t, "prem", older) == 1.0
                 assert item.mort_rate_mth(t, older) == 1.0
                 assert item.lives_if(t, older) == 0.0
                 past += 1
@@ -3666,7 +3671,7 @@ def test_sofort_second_life_without_a_survivors_annuity_reads_nothing(product_mo
         without += 1
         for t in (item.t_start(), item.t_start() + 12, item.proj_len() - 1):
             assert item.mort_rate(t, 2) == 0.0
-            assert item.mort_rate_tariff(t, 2) == 0.0
+            assert item.mort_rate_tariff(t, "prem", 2) == 0.0
             assert item.lives_if(t, 2) == 0.0
     assert without == 20
 
@@ -3909,7 +3914,7 @@ def test_pflege_rates_are_the_values_packages(shipped_tables, product_models, ta
     if grade:
         assert six(item.tar_mort_rate_care(x, grade)) == tariff
     else:
-        assert six(item.mort_rate_tariff(item.age_month(x))) == tariff
+        assert six(item.mort_rate_tariff(item.age_month(x), "prem")) == tariff
 
 
 def test_pflege_best_estimate_of_an_active_life_is_the_tables_rate(product_models):
@@ -3979,10 +3984,10 @@ def test_pflege_tariff_rates_are_the_loads_on_the_unisex_blend(product_models):
                 if x >= 45:
                     assert man.tar_mort_rate_care(x, grade) == expected, (x, grade)
             else:
-                assert woman.mort_rate_tariff(woman.age_month(x)) == expected, x
+                assert woman.mort_rate_tariff(woman.age_month(x), "prem") == expected, x
                 if x >= 45:
-                    assert man.mort_rate_tariff(man.age_month(x)) == expected, x
-    assert woman.mort_rate_tariff(woman.age_month(109)) == 1.0
+                    assert man.mort_rate_tariff(man.age_month(x), "prem") == expected, x
+    assert woman.mort_rate_tariff(woman.age_month(109), "prem") == 1.0
     assert woman.tar_mort_rate_care(109, 5) == 1.0
     # the in-care tariff rate stands on the grade's table, no longer on the blended active
     # force (open point 14 (b)): below today's at grade 5, 0.769363 against 0.775086 at 95
@@ -4115,8 +4120,8 @@ def test_the_hooks_deliver_the_chosen_table(tmp_path):
                 assert item.mort_rate_at_age(x) == rate
                 assert rate == (law(sex, x) if x < 120 else 1.0)
                 male, female = (tables.q("period_fixture", s, x) for s in "MF")
-                assert item.mort_rate_tariff_at_age(x) == 0.45 * male + (1.0 - 0.45) * female
-            assert item.mort_rate_tariff_at_age(120) == 1.0
+                assert item.mort_rate_tariff_at_age(x, "prem") == 0.45 * male + (1.0 - 0.45) * female
+            assert item.mort_rate_tariff_at_age(120, "prem") == 1.0
             for t in (item.t_start(), item.t_start() + 13, item.proj_len() - 1):
                 rate = tables.q("period_fixture", sex, item.age(t))
                 assert item.mort_be_trend(t) == 1.0 and item.mort_be_factor() == 0.75
@@ -4185,7 +4190,7 @@ def mort_be_trend(t):
     return 0.5
 
 
-def mort_load_tariff(t):
+def mort_load_tariff(t, purpose):
     """A fixture loading above 1.
 
     Override reason: test fixture, tests/test_tables.py
@@ -4222,11 +4227,11 @@ def test_a_table_rate_of_1_passes_through_the_factor_and_the_load(tmp_path):
             last = item.proj_len() - 1
             assert item.age(last) == 66
             # at the closing age, end age minus one: 1, not the factor, the trend or the load
-            assert item.mort_rate_base(last) == 1.0 == item.mort_rate_tariff_base(last)
-            assert item.mort_be_factor() == 0.75 and item.mort_load_tariff(last) == 1.25
+            assert item.mort_rate_base(last) == 1.0 == item.mort_rate_tariff_base(last, "prem")
+            assert item.mort_be_factor() == 0.75 and item.mort_load_tariff(last, "prem") == 1.25
             assert item.mort_be_trend(last) == 0.5 == item.mort_be_trend(last - 12)
             assert item.mort_rate(last) == 1.0
-            assert item.mort_rate_tariff(last) == 1.0
+            assert item.mort_rate_tariff(last, "prem") == 1.0
             # the year before, the factor and the load act on the table rate
             before = last - 12
             assert item.age(before) == 65
@@ -4234,8 +4239,8 @@ def test_a_table_rate_of_1_passes_through_the_factor_and_the_load(tmp_path):
             blend = 0.45 * law("M", 65) + (1.0 - 0.45) * law("F", 65)
             assert item.mort_rate_base(before) == rate < 1.0
             assert item.mort_rate(before) == rate * 0.75 * 0.5
-            assert item.mort_rate_tariff_base(before) == blend < 1.0
-            assert item.mort_rate_tariff(before) == 1.25 * blend
+            assert item.mort_rate_tariff_base(before, "prem") == blend < 1.0
+            assert item.mort_rate_tariff(before, "prem") == 1.25 * blend
         assert sexes == {"M", "F"}
     finally:
         model.close()
@@ -4299,7 +4304,8 @@ def test_the_scan_of_a_shipped_product_holds_the_tables_and_no_problem(product, 
     assert read == {item for table in choices.values() for item in SHIPPED_ITEMS[table]}
     for choice, table in choices.items():
         readers = usage.reads[choice]
-        assert readers == CHOICE_READERS[choice] and readers <= usage.reachable
+        expected = CHOICE_READERS[choice] | BASIS_CHOICE_READERS.get(product, {}).get(choice, set())
+        assert readers == expected and readers <= usage.reachable
         for item in SHIPPED_ITEMS[table]:
             assert usage.reads[item] == readers, item
     if not choices:

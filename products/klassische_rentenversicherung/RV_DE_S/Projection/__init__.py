@@ -190,7 +190,7 @@ Delta(k)                    spread_diff_pp(k)               Vtilde(k) - V(k)
 i                           rechnungszins()                 Rechnungszins
 d(k)                        decl_rate(k)                    Declared laufende Verzinsung
 b(k)                        bonus_rate(k)                   max(0, d(k) - i)
-q*(t)                       mort_rate_tariff(t)             First-order mortality, unisex
+q*(t)                       mort_rate_tariff(t, purpose)    First-order mortality, unisex
 (base)                      mort_rate_base(t)               Table rate, own sex, the base of q
 q(t)                        mort_rate(t)                    Best-estimate mortality, annual
 q^m(t)                      mort_rate_mth(t)                The monthly rate applied
@@ -737,7 +737,7 @@ def charge_risk_pp(k):
     """
     if k >= aufschub_y():
         return 0.0
-    return mort_rate_tariff(12 * k) * nar_pp(k)
+    return mort_rate_tariff(12 * k, "prem") * nar_pp(k)
 
 
 def charge_due_pp(k):
@@ -2147,7 +2147,7 @@ def result_pols():
     return pd.DataFrame(                                             # noqa: F821
         {
             "pols_if": [pols_if(12 * k) for k in ks],
-            "mort_rate_guar": [mort_rate_tariff(12 * k) for k in ks],
+            "mort_rate_guar": [mort_rate_tariff(12 * k, "prem") for k in ks],
             "mort_rate": [mort_rate(12 * k) for k in ks],
             "lapse_rate": [lapse_rate(12 * k) for k in ks],
             "prem_pp": [prem_pp(k) for k in ks],

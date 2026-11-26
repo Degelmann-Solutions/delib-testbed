@@ -109,9 +109,9 @@ Q(t) tilde                 mort_rate_base(t)               Own-sex rate, first d
 (unisex blend)             mort_rate_blend(t)              50/50 blend, first death
 q2(t)                      mort_rate(t)                    Second-order annual rate
 q2m(t)                     mort_rate_mth(t)                The same, applied in month t
-q1(t)                      mort_rate_tariff(t)             First-order tariff rate
-rf                         mort_load_tariff(t)             Loading of the tariff rate
-(unisex blend)             mort_rate_tariff_base(t)        Base of the tariff rate
+q1(t)                      mort_rate_tariff(t, purpose)    First-order tariff rate
+rf                         mort_load_tariff(t, purpose)    Loading of the tariff rate
+(unisex blend)             mort_rate_tariff_base(t, p)     Base of the tariff rate
 rf                         rating_factor()                 Risikozuschlag multiplier
 (none)                     mort_table_smoker(r)            Death table of a smoker status
 kappa                      mort_be_factor()                Best estimate / first order
@@ -122,10 +122,10 @@ w_cum(t)                   lapse_cum(t)                    Cumulative lapse prop
 M_shock(t)                 shock_lapse_factor(t)           Premium-shock multiplier
 (gate)                     lapse_factor(t)                 0 in the final year, else M
 (none)                     sel_lapse_factor(t)             Loading on persisters
-v^y                        disc_factor(y)                  Rechnungszins discount
-p1(y)                      pols_tariff(y)                  Tariff survivorship, no lapse
-ae                         tariff_annuity()                Premium annuity-due
-A                          tariff_benefit_pv()             APV of death benefits
+v^y                        disc_factor(y, purpose)         Rechnungszins discount
+p1(y)                      pols_tariff(y, purpose)         Tariff survivorship, no lapse
+ae                         tariff_annuity(purpose)         Premium annuity-due
+A                          tariff_benefit_pv(purpose)      APV of death benefits
 Gamma                      tariff_term_annuity()           Sum-exposure annuity
 B(y)                       tariff_schedule(y)              Sum insured of year y
 G                          prem_gross_level_pp()           Bruttobeitrag, before phi
@@ -654,8 +654,11 @@ def mort_rate(t):
     return min(1.0, mort_be_factor() * rating_factor() * q * sel_lapse_factor(t))
 
 
-def mort_load_tariff(t):
+def mort_load_tariff(t, purpose):
     """The loading of the first-order tariff rate: the *Risikozuschlag* ``rf`` alone.
+
+    The same for every purpose: the *Risikozuschlag* is a term of the contract, not a basis
+    of a purpose.
 
     q1(t), :func:`mort_rate_tariff`, is this times the unisex blend, its base.  It prices
     the *Bruttobeitrag* and the first-order *Deckungskapital* and enters nothing else.  The
@@ -674,8 +677,12 @@ def mort_load_tariff(t):
     return rating_factor()
 
 
-def mort_rate_tariff_base(t):
+def mort_rate_tariff_base(t, purpose):
     """The base of the first-order tariff rate: the unisex blend, :func:`mort_rate_blend`.
+
+    The blend of the smoker tables the tariff type chooses, for every purpose: the tables of
+    a purpose's set (``param_basis``) do not reach :func:`mort_table_smoker`, which the best
+    estimate reads too (``docs/core.md``, "The calculation bases per purpose").
 
     Override reason: the tariff rate is the unisex blend combined over two lives by the
     first-death rule, not one table read at the attained age,
@@ -1154,13 +1161,13 @@ def res_pp_at(y, timing):
         raise ValueError("invalid timing")
     if y >= proj_len_y():
         return 0.0
-    p_y = pols_tariff(y)
+    p_y = pols_tariff(y, "res")
     claims_pv = sum(
-        disc_factor(u - y + 1, "res") * (pols_tariff(u) / p_y)
-        * mort_rate_tariff(12 * u) * benefit_pp(12 * u)
+        disc_factor(u - y + 1, "res") * (pols_tariff(u, "res") / p_y)
+        * mort_rate_tariff(12 * u, "res") * benefit_pp(12 * u)
         for u in range(y, proj_len_y()))
     prem_pv = prem_net_level_pp("res") * sum(
-        disc_factor(u - y, "res") * (pols_tariff(u) / p_y)
+        disc_factor(u - y, "res") * (pols_tariff(u, "res") / p_y)
         for u in range(y, prem_term()))
     return claims_pv - prem_pv
 
@@ -1180,8 +1187,8 @@ def res_zill_pp_at(y, timing):
     purposes — the *Nullstellung* question — was **not established**, and because this
     model publishes no balance-sheet reserve the question does not reach its cash flows.
     """
-    p_y = pols_tariff(y) if y < proj_len_y() else 1.0
-    remaining = sum(disc_factor(u - y, "res") * (pols_tariff(u) / p_y)
+    p_y = pols_tariff(y, "res") if y < proj_len_y() else 1.0
+    remaining = sum(disc_factor(u - y, "res") * (pols_tariff(u, "res") / p_y)
                     for u in range(max(y, 0), prem_term()))
     zill = (param("load_acq_bsum_once") * prem_term() * prem_gross_level_pp()       # noqa: F821
             * remaining / tariff_annuity("res"))
@@ -1451,7 +1458,7 @@ def check_res_roll_fwd_resid(y):
     tariff was struck at issue.
     """
     lhs = (res_pp_at(y, "AFT_PREM")) * (1.0 + rechnungszins())       # noqa: F821
-    q1 = mort_rate_tariff(12 * y)
+    q1 = mort_rate_tariff(12 * y, "res")
     rhs = (q1 * benefit_pp(12 * y)
            + (1.0 - q1) * res_pp_at(y + 1, "BEF_PREM"))
     return lhs - rhs
@@ -1529,7 +1536,7 @@ def result_pols_columns():
         ("pols_maturity", pols_maturity),                            # noqa: F821
         ("mort_rate", mort_rate),                                    # noqa: F821
         ("mort_rate_mth", mort_rate_mth),                            # noqa: F821
-        ("mort_rate_tar", mort_rate_tariff),                         # noqa: F821
+        ("mort_rate_tar", lambda t: mort_rate_tariff(t, "prem")),    # noqa: F821
         ("lapse_rate", lapse_rate),                                  # noqa: F821
         ("lapse_rate_mth", lapse_rate_mth),                          # noqa: F821
         ("benefit_pp", benefit_pp),                                  # noqa: F821

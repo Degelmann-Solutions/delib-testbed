@@ -113,8 +113,8 @@ SE                  sum_assured()                          Guaranteed Erlebensfa
 SD                  sum_death()                            Guaranteed Todesfallleistung
 i1                  rechnungszins()                        First-order interest rate
 v1^k                disc_factor(k, purpose)                First-order discount factor
-kpx                 pols_tariff(k)                         First-order survival from issue
-q1(x)               mort_rate_tariff_at_age(x)             First-order tariff rate at age
+kpx                 pols_tariff(k, purpose)                First-order survival from issue
+q1(x)               mort_rate_tariff_at_age(x, purpose)    First-order tariff rate at age
                                                            x - the unisex blend of the
                                                            tariff's table, which prices
                                                            and reserves; the core's cell
@@ -754,7 +754,7 @@ def pv_benefit_fut(k):
     death = 0.0
     p = 1.0
     for j in range(rem):
-        q = mort_rate_tariff_at_age(x + j)
+        q = mort_rate_tariff_at_age(x + j, "res")
         death += disc_factor(j + 1, "res") * p * rating_factor() * q
         p *= (1.0 - q)
     return sum_death() * death + sum_assured() * disc_factor(rem, "res") * p
@@ -776,7 +776,7 @@ def ann_due_prem_fut(k):
     p = 1.0
     for j in range(rem):
         s += disc_factor(j, "res") * p
-        p *= (1.0 - mort_rate_tariff_at_age(x + j))
+        p *= (1.0 - mort_rate_tariff_at_age(x + j, "res"))
     return s
 
 
@@ -908,7 +908,7 @@ def res_pp_at(k, timing):
                 if (k < prem_term() and not is_paid_up(k)) else 0.0)
         return res_pp(k) + prem + bfz_uplift_pp(k)
     if timing == "AFT_INT":
-        q = mort_rate_tariff_at_age(age_y(k))
+        q = mort_rate_tariff_at_age(age_y(k), "res")
         si = bfz_si_pp() if is_paid_up(k) else sum_assured()
         return ((res_pp_at(k, "AFT_PREM") * (1.0 + rechnungszins())
                  - rating_factor() * q * si * death_ratio()) / (1.0 - q))
@@ -969,7 +969,7 @@ def bfz_uplift_pp(k):
     if bfz_year() <= 0 or k != bfz_year() - 1 or not is_paid_up(k + 1):
         return 0.0
     return ((res_guar_pp(k) - res_zill_pp(k + 1))
-            * (1.0 - mort_rate_tariff_at_age(age_y(k))) / (1.0 + rechnungszins()))
+            * (1.0 - mort_rate_tariff_at_age(age_y(k), "res")) / (1.0 + rechnungszins()))
 
 
 def res_guar_pp(k):

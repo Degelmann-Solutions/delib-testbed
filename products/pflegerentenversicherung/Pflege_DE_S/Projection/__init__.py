@@ -143,7 +143,7 @@ net_cf(t)                   net_cf(t)                       Net cash flow, incom
 i                           rechnungszins()                 Technical rate, pricing only
 v**t                        disc_factor_mth(t, purpose)     (1 + i)^(-t/12)
 (first order)               tar_mort_rate_blend(x, g)       Blended table q of a state
-(first order)               mort_rate_tariff(t)             Blended, margined active q
+(first order)               mort_rate_tariff(t, purpose)    Blended, margined active q
 (first order)               tar_mort_rate_care(x, g)        Blended, margined in-care q
 (first order)               tar_inc_rate(x)                 Blended, margined incidence
 (first order)               tar_det_rate(g)                 Margined deterioration
@@ -1477,8 +1477,12 @@ def tar_mort_rate_blend(x, g):
     return unisex_blend(tables.q(table, "M", x), tables.q(table, "F", x))  # noqa: F821
 
 
-def mort_rate_tariff(t):
+def mort_rate_tariff(t, purpose):
     """The first-order active-life death rate: blended across the sexes, margined.
+
+    The blend of the tables the tariff type chooses, for every purpose: the tables of a
+    purpose's set (``param_basis``) do not reach :func:`mort_table_grade`, which the best
+    estimate reads too (``docs/core.md``, "The calculation bases per purpose").
 
     ``mort_actv_load_first x [ mix q_M(x) + (1 - mix) q_F(x) ]`` on ``pflege_aktive_proxy``,
     capped at 1, and 1 where the blend is 1, at the table's closing age 109: a certainty
@@ -1577,7 +1581,7 @@ def tar_p_act(t):
     :func:`check_prem_equiv`, and splitting them would triple the pricing engine's surface
     for no gain.
     """
-    mu_a = -math.log(1.0 - min(mort_rate_tariff(t), 1.0 - param("rate_cap_eps")))       # noqa: F821
+    mu_a = -math.log(1.0 - min(mort_rate_tariff(t, "prem"), 1.0 - param("rate_cap_eps")))       # noqa: F821
     if duration_mth(t) < wartezeit_m() or age(t) >= omega_age() - 1:
         mu_i = 0.0
     else:

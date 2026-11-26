@@ -637,6 +637,8 @@ CORE_CELLS = {
                        "sofortrente": "override"},
         "mort_table_name": {},
         "mort_rate_table": {},
+        "mort_rate_table_of": {},
+        "mort_rate_table_basis": {},
         "mort_rate_at_age": {"basisrente": "derived",
                              "berufsunfaehigkeit": "derived",
                              "indexpolice": "derived",

@@ -97,6 +97,9 @@ def test_a_row_gives_its_value_to_its_purpose_alone(tmp_path, product_models):
         assert item.param_basis("prem", "mort_nr_table") == "dav2008t_nr_proxy"
         assert item.param("load_acq_bsum_once") == 0.025
         assert item.rechnungszins() == rate
+        assert item.disc_factor(3, "res") == (1.0 + 0.0175) ** -3
+        assert item.disc_factor(3, "prem") == (1.0 + rate) ** -3
+        assert item.disc_factor_mth(36, "res") == item.disc_factor(3, "res")
         assert copy.Data.param_basis_sets() == {
             "prem": {}, "res": {"rechnungszins": 0.0175, "mort_nr_table": "dav2008t_proxy"},
             "surr": {"load_acq_bsum_once": 0.04}, "bonus": {"rechnungszins": 0}}
@@ -143,3 +146,25 @@ def test_the_loader_refuses_an_item_with_values_per_tariff(tmp_path):
     finally:
         copy.close()
     assert "has values per tariff or generation" in str(raised.value)
+
+
+def test_the_table_of_a_purpose_acts_on_the_core_s_first_order_rate(tmp_path, product_models):
+    klv = "kapitallebensversicherung"
+    shipped = product_models(klv).Projection[POINT]
+    folder = product_copy(tmp_path, klv)
+    write_basis(folder, "res,mort_table,dav2004r_proxy")
+    copy = mx.read_model(folder / MODELS[klv], name="BasisTableProbe")
+    try:
+        item = copy.Projection[POINT]
+        assert item.mort_table_basis("res") == "dav2004r_proxy"
+        assert item.mort_table_basis("prem") == item.mort_table_name() == "dav2008t_proxy"
+        x = item.age(0)
+        own = item.unisex_blend(
+            copy.CoreTables.q("dav2004r_proxy", "M", x, item.birth_year()),
+            copy.CoreTables.q("dav2004r_proxy", "F", x, item.birth_year()))
+        assert item.mort_rate_tariff_at_age(x, "res") == own
+        assert item.mort_rate_tariff_at_age(x, "prem") == shipped.mort_rate_tariff_at_age(x, "prem")
+        assert item.mort_rate_tariff_at_age(x, "res") != item.mort_rate_tariff_at_age(x, "prem")
+        assert item.mort_rate(0) == shipped.mort_rate(0)
+    finally:
+        copy.close()

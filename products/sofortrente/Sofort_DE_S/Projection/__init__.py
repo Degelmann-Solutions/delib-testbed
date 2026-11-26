@@ -86,7 +86,7 @@ q(x, s, g)       mort_rate_gen(x, s, g)                Table rate; s = M, F or U
 T(t)             mort_be_trend(t, life)                Best-estimate trend term
 q2(t)            mort_rate(t, life)                    Annual second-order rate
 (none)           mort_rate_mth(t, life)                Its monthly equivalent
-q1(t)            mort_rate_tariff(t, life)             Annual first-order unisex rate
+q1(t)            mort_rate_tariff(t, purpose, life)    Annual first-order unisex rate
 (none)           mort_rate_tariff_mth(t, life)         Its monthly equivalent
 l_a(t), l_s(t)   lives_if(t, life)                     Second-order survival to start of t
 d_a(t), d_s(t)   lives_death(t, life)                  Deaths during month t
@@ -595,8 +595,13 @@ def mort_rate_mth(t, life=1):
     return 1.0 - (1.0 - mort_rate(t, life)) ** (1.0 / 12.0)
 
 
-def mort_rate_tariff(t, life=1):
+def mort_rate_tariff(t, purpose, life=1):
     """The **annual** first-order rate on the **unisex** blend, used only for pricing.
+
+    The generational surface of the table the tariff type chooses, for every purpose: the
+    table of a purpose's set (``mort_table_basis``) does not reach :func:`mort_rate_gen`,
+    which the best estimate reads too (``docs/core.md``, "The calculation bases per
+    purpose").
 
     Two things separate it from :func:`mort_rate` and both are deliberate.  It is
     **first order** — the table rate itself, with no best-estimate factor or trend term,
@@ -616,7 +621,7 @@ def mort_rate_tariff(t, life=1):
 
 def mort_rate_tariff_mth(t, life=1):
     """The monthly equivalent of :func:`mort_rate_tariff`: ``1 - (1 - q)^(1/12)`` **[std]**."""
-    return 1.0 - (1.0 - mort_rate_tariff(t, life)) ** (1.0 / 12.0)
+    return 1.0 - (1.0 - mort_rate_tariff(t, "prem", life)) ** (1.0 / 12.0)
 
 
 def lives_if(t, life=1):

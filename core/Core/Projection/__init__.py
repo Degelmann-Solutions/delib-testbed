@@ -971,18 +971,35 @@ def mort_table_name():
     return param("mort_table")                                       # noqa: F821
 
 
-def mort_rate_table(sex_code, x):
-    """The rate of the main role's table for ``sex_code`` at attained age x.
+def mort_rate_table_of(table, sex_code, x):
+    """The rate of the factory's table ``table`` for ``sex_code`` at attained age x.
 
-    ``tables.q`` at ``mort_table_name()``, with ``birth_year()`` where the table is
-    generational and without a birth year where it is a period table, which refuses one: the
-    one read of the table factory in the core.  A product with several roles or a select
-    table reads ``tables.q`` in a cell of its own.
+    ``tables.q`` at the table, with ``birth_year()`` where the table is generational and
+    without a birth year where it is a period table, which refuses one: the one read of the
+    table factory in the core.  A product with several roles or a select table reads
+    ``tables.q`` in a cell of its own.
     """
-    table = mort_table_name()
     _law, trend_law, _names = tables.definition(table)               # noqa: F821
     return tables.q(table, sex_code, x,                              # noqa: F821
                     birth_year() if trend_law is not None else None)
+
+
+def mort_rate_table(sex_code, x):
+    """The rate of the main role's table for ``sex_code`` at attained age x.
+
+    ``mort_rate_table_of(mort_table_name(), sex_code, x)``, the table of the item
+    ``mort_table``: the base of the best estimate.
+    """
+    return mort_rate_table_of(mort_table_name(), sex_code, x)        # noqa: F821
+
+
+def mort_rate_table_basis(sex_code, x, purpose):
+    """The rate of the main role's table in the set of calculation bases of ``purpose``.
+
+    ``mort_rate_table_of(mort_table_basis(purpose), sex_code, x)``: the table the purpose
+    chooses, else the table of the item ``mort_table``.  The base of a first-order rate.
+    """
+    return mort_rate_table_of(mort_table_basis(purpose), sex_code, x)   # noqa: F821
 
 
 def mort_rate_at_age(x):
@@ -1258,47 +1275,53 @@ def unisex_blend(q_m, q_f):
     return w * q_m + (1.0 - w) * q_f
 
 
-def mort_load_tariff(t):
-    """The loading on the first-order base rate in month t: 1, neutral."""
+def mort_load_tariff(t, purpose):
+    """The loading on the first-order base rate of ``purpose`` in month t: 1, neutral."""
     return 1.0
 
 
-def mort_rate_tariff_at_age(x):
-    """The first-order base rate at attained age x: the unisex blend of the table's rates.
+def mort_rate_tariff_at_age(x, purpose):
+    """The first-order base rate of ``purpose`` at attained age x: the unisex blend of the
+    rates of the purpose's table.
 
-    ``unisex_blend`` of ``mort_rate_table("M", x)`` and ``mort_rate_table("F", x)``.
+    ``unisex_blend`` of ``mort_rate_table_basis("M", x, purpose)`` and
+    ``mort_rate_table_basis("F", x, purpose)``.
     """
-    return unisex_blend(mort_rate_table("M", x), mort_rate_table("F", x))   # noqa: F821
+    return unisex_blend(mort_rate_table_basis("M", x, purpose),      # noqa: F821
+                        mort_rate_table_basis("F", x, purpose))      # noqa: F821
 
 
-def mort_rate_tariff_base(t):
-    """The first-order base rate in month t, ``mort_rate_tariff_at_age(age(t))``."""
-    return mort_rate_tariff_at_age(age(t))                           # noqa: F821
+def mort_rate_tariff_base(t, purpose):
+    """The first-order base rate of ``purpose`` in month t,
+    ``mort_rate_tariff_at_age(age(t), purpose)``."""
+    return mort_rate_tariff_at_age(age(t), purpose)                  # noqa: F821
 
 
-def mort_rate_tariff(t):
-    """The first-order (tariff) annual death rate in month t.
+def mort_rate_tariff(t, purpose):
+    """The first-order (tariff) annual death rate of ``purpose`` in month t.
 
-    ``mort_load_tariff(t) x mort_rate_tariff_base(t)``: the base rate at ``age(t)`` times
-    its loading, 1 unless the product loads it.  A base rate of 1 is a certainty and passes
-    through as 1, whatever the loading.
+    ``mort_load_tariff(t, purpose) x mort_rate_tariff_base(t, purpose)``: the base rate at
+    ``age(t)`` on the purpose's table times its loading, 1 unless the product loads it.  A
+    base rate of 1 is a certainty and passes through as 1, whatever the loading.
     """
-    q = mort_rate_tariff_base(t)                                     # noqa: F821
+    q = mort_rate_tariff_base(t, purpose)                            # noqa: F821
     if q >= 1.0:
         return 1.0
-    return mort_load_tariff(t) * q                                   # noqa: F821
+    return mort_load_tariff(t, purpose) * q                          # noqa: F821
 
 
-def pols_tariff(y):
-    """p1(y): the tariff survivorship entering policy year y, mortality only.
+def pols_tariff(y, purpose):
+    """p1(y): the tariff survivorship entering policy year y on the mortality of ``purpose``.
 
     ``p1(0) = 1`` and ``p1(y) = p1(y - 1) x (1 - q1(12 (y - 1)))`` on the first-order
-    annual rate :func:`mort_rate_tariff`, read at the opening month of each policy year.
-    It always starts at issue, also on an in-force point: the tariff was struck then.
+    annual rate :func:`mort_rate_tariff` of the purpose, read at the opening month of each
+    policy year.  It always starts at issue, also on an in-force point: the tariff was
+    struck then.
     """
     if y <= 0:
         return 1.0
-    return pols_tariff(y - 1) * (1.0 - mort_rate_tariff(12 * (y - 1)))  # noqa: F821
+    return pols_tariff(y - 1, purpose) * (                           # noqa: F821
+        1.0 - mort_rate_tariff(12 * (y - 1), purpose))               # noqa: F821
 
 
 def tariff_annuity(purpose):
@@ -1308,7 +1331,7 @@ def tariff_annuity(purpose):
     purpose where a formula of that purpose values the premiums.  Equal to 1 where
     ``prem_term() = 1``, so a single premium falls out of the same equivalence.
     """
-    return sum(disc_factor(y, purpose) * pols_tariff(y)              # noqa: F821
+    return sum(disc_factor(y, purpose) * pols_tariff(y, purpose)     # noqa: F821
                for y in range(prem_term()))                          # noqa: F821
 
 
@@ -1341,9 +1364,9 @@ def tariff_death_pv(purpose):
     annual rate and sum are read at that year's opening month.
     """
     return tariff_death_sum() * sum(                                 # noqa: F821
-        disc_factor(y + 1, purpose) * pols_tariff(y)                 # noqa: F821
+        disc_factor(y + 1, purpose) * pols_tariff(y, purpose)        # noqa: F821
         * tariff_death_load(y)                                       # noqa: F821
-        * mort_rate_tariff(12 * y) * tariff_schedule(y)              # noqa: F821
+        * mort_rate_tariff(12 * y, purpose) * tariff_schedule(y)     # noqa: F821
         for y in range(proj_len_y()))                                # noqa: F821
 
 
@@ -1351,7 +1374,7 @@ def tariff_maturity_pv(purpose):
     """The first-order present value at issue of the survival benefit, ``SE v^n p1(n)``, on
     the bases of ``purpose``."""
     return (tariff_maturity_sum() * disc_factor(policy_term(), purpose)   # noqa: F821
-            * pols_tariff(policy_term()))                            # noqa: F821
+            * pols_tariff(policy_term(), purpose))                   # noqa: F821
 
 
 def tariff_benefit_pv(purpose):
@@ -1367,7 +1390,7 @@ def tariff_term_annuity(purpose):
     The base of a loading on the sum insured that runs for as long as there is a sum at
     risk, not only over the paying term.
     """
-    return sum(disc_factor(y, purpose) * pols_tariff(y)              # noqa: F821
+    return sum(disc_factor(y, purpose) * pols_tariff(y, purpose)     # noqa: F821
                * tariff_schedule(y)                                  # noqa: F821
                for y in range(proj_len_y()))                         # noqa: F821
 

@@ -216,7 +216,7 @@ def test_rlv_tariff_survivorship_is_one_at_issue_on_an_in_force_point(product_mo
     assert len(in_force), "no in-force model point"
     item = model.Projection[in_force[0]]
     assert item.t_start() > 0
-    assert item.pols_tariff(0) == 1.0
+    assert item.pols_tariff(0, "prem") == 1.0
 
 
 @pytest.mark.parametrize("product", ["kapitallebensversicherung", "risikolebensversicherung"])

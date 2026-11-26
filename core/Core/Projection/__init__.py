@@ -605,14 +605,17 @@ def calendar_year(t):
 
 
 def is_anniv(t):
-    """Whether month t is the **last** month of its policy year: ``t % 12 == 11``.
+    """Whether month t is the **last** month of its policy year: ``duration_mth(t) % 12 == 11``.
 
     The month the annual machinery acts in, the month before the next anniversary.  A
     decrement that is a certainty rather than a rate (an annual rate of 1) cannot be spread
     geometrically over twelve months without emptying the cohort eleven months early, so the
-    monthly rates place it here.
+    monthly rates place it here.  Read on the completed policy months, so it is the policy
+    year's last month on every clock: ``t % 12 == 11`` where ``t = 0`` is an anniversary
+    (the inception clock, a clock offset of whole years), and the month before the
+    anniversary also where ``t = 0`` is a valuation month inside a policy year.
     """
-    return t % 12 == 11
+    return duration_mth(t) % 12 == 11                                # noqa: F821
 
 
 def mort_be_factor():

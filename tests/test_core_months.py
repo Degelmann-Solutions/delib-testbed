@@ -7,6 +7,9 @@
   frame in the month of its policy year begun: its first row, its opening count and its
   policy year; in one of Basis, on the clock of the anniversary before the valuation date,
   the frame opens the months of the year begun after ``t = 0``.
+- ``is_anniv(t)`` is the last month of a policy year, the month after which the policy
+  year steps, on every clock: on every shipped point of every product, BU's valuation
+  months inside a policy year among them.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -73,3 +76,22 @@ def test_on_the_anniversary_clock_the_frame_opens_after_t_zero(tmp_path, product
         assert item.duration_mth(item.t_start()) == elapsed
     finally:
         copy.close()
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_the_anniversary_month_is_the_last_of_its_policy_year(product, product_models):
+    _, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    for point_id in rows:
+        item = projection[point_id]
+        start = item.t_start()
+        for t in range(start, min(item.proj_len(), start + 24)):
+            steps = item.policy_year(t + 1) == item.policy_year(t) + 1
+            assert item.is_anniv(t) == steps, (product, point_id, t)
+
+
+def test_bu_marks_the_anniversary_inside_its_valuation_year(product_models):
+    item = product_models("berufsunfaehigkeit").Projection[7]
+    assert item.duration_m_init() % 12 != 0 and item.t_start() == 0
+    first = [t for t in range(12) if item.is_anniv(t)]
+    assert first == [11 - item.duration_m_init() % 12]

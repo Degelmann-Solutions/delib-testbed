@@ -64,6 +64,14 @@ An item of ``param_basis.csv``, the sets of calculation bases per purpose
 ``rechnungszins`` where the core's ``int_rate`` is not reachable) and where a table choice
 names a table the factory does not hold; the items of every table a choice of a set names
 count as read, and such a table as chosen.
+An item of ``param_table_keys.csv``, the keyed table accesses (``param_table_keys()``), is
+read for a life through a literal ``table_access("<item>", ...)`` or
+``table_access_of("<item>", ...)`` of a reachable cell; any other reference to the two is a
+read by a computed name, a problem.  The problems of the file are an item no reachable cell
+reads so and a table naming a table the factory does not hold; the items of every table its
+rows name count as read by the cells that read the item so, and such a table as chosen.
+The keyed reads are kept apart from the reads of the layers (``key_reads``): a cell that
+reads the keyed access of a choice does not read the choice item of the tariff type.
 ``tools/params.py``, the view of a tariff's parameters, builds on this scan.
 """
 import ast
@@ -77,13 +85,16 @@ BASIS_LOADER = "param_basis"
 BASIS_ITEM = "rechnungszins"
 BASIS_INTEREST = "int_rate"
 READERS = frozenset({"param_dict", "param_layers", "param_rows", "param_paths", "param_keyed",
-                     "param_keyed_rows", "param_basis_rows", "param_basis_sets"})
+                     "param_keyed_rows", "param_basis_rows", "param_basis_sets",
+                     "param_table_keys_rows", "param_table_keys"})
 # the files beside the core's loaders, each with what the problem line calls it
 CORE_PATHS = {"param_core_path": "the core file is the core's param_core.csv",
               "param_tables_path": "the table parameter file is the core's param_tables.csv"}
 PATHS = frozenset({*CORE_PATHS, "param_tariff_path", "param_keyed_path", "param_basis_path",
-                   "param_file"})
-LOADER_CELLS = READERS | {LOADER, BASIS_LOADER, "basis_set"}
+                   "param_table_keys_path", "param_file"})
+# the reads of a keyed table access, each with the item's name as its first argument
+KEY_LOADERS = frozenset({"table_access", "table_access_of"})
+LOADER_CELLS = READERS | KEY_LOADERS | {LOADER, BASIS_LOADER, "basis_set"}
 PRODUCT_LAYERS = ("tariff_type", "tariff")
 TABLES_LAYER = "tables"
 CHOICE_SUFFIX = "_table"
@@ -101,7 +112,10 @@ class Usage:
     ``param_keyed()``, ``{item: {(tariff_id, tariff_generation): value}}``, the values per
     tariff and generation of ``param_keyed.csv``.  ``basis`` is ``param_basis_sets()``,
     ``{purpose: {item: value}}``, the sets of calculation bases per purpose of
-    ``param_basis.csv``.
+    ``param_basis.csv``.  ``table_keys`` is ``param_table_keys()``, ``{item: {(generation,
+    sex, smoker): (table, age_shift, factor)}}``, the keyed table accesses of
+    ``param_table_keys.csv``, and ``key_reads`` maps each item read through a literal
+    ``table_access`` or ``table_access_of`` to the reachable cells reading it so.
     """
 
     layers: dict
@@ -113,6 +127,8 @@ class Usage:
     choices: dict
     keyed: dict = None
     basis: dict = None
+    table_keys: dict = None
+    key_reads: dict = None
 
 
 def _references(tree: ast.AST) -> set[str]:
@@ -159,6 +175,24 @@ def _param_reads(tree: ast.AST) -> tuple[list[tuple[str, bool]], bool]:
     indirect = any((_is_loader(node) or _is_basis_loader(node)) and id(node) not in literal
                    for node in ast.walk(tree))
     return items, indirect
+
+
+def _key_reads(tree: ast.AST) -> tuple[list[str], bool]:
+    """The items of the literal ``table_access("<item>", ...)`` and
+    ``table_access_of("<item>", ...)`` calls in ``tree``, and whether ``tree`` references the
+    two in any other way, a read of a keyed access by a computed name."""
+    items = []
+    literal = set()
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in KEY_LOADERS and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)):
+            items.append(node.args[0].value)
+            literal.add(id(node.func))
+    computed = any(isinstance(node, ast.Name) and node.id in KEY_LOADERS
+                   and id(node) not in literal for node in ast.walk(tree))
+    return items, computed
 
 
 def _cells(model) -> dict[str, list]:
@@ -208,7 +242,10 @@ def scan(model) -> Usage:
     keyed = dict(data.param_keyed())
     basis = {purpose: dict(values) for purpose, values in data.param_basis_sets().items()}
     basis_file = data.param_basis_path().name
+    table_keys = dict(data.param_table_keys())
+    keys_file = data.param_table_keys_path().name
     reads = {}
+    key_reads = {}
     pointless = {}
     for name in sorted(reachable):
         if name in LOADER_CELLS:
@@ -221,6 +258,12 @@ def scan(model) -> Usage:
                 reads.setdefault(item, set()).add(name)
                 if not (projection and bare):
                     pointless.setdefault(item, set()).add(name)
+            keys, computed = _key_reads(tree)
+            for item in keys:
+                key_reads.setdefault(item, set()).add(name)
+            if computed:
+                problems.append(f"cell {name} reads a keyed table access by a computed name, "
+                                f"not by a literal table_access(\"<item>\", ...)")
         if indirect_ref and name not in indirect:
             problems.append(f"cell {name} reads a parameter by a computed name and is not "
                             f"declared in param_indirect()")
@@ -261,6 +304,13 @@ def scan(model) -> Usage:
             if table not in tables:
                 problems.append(f"item {choice!r} of the purpose {purpose!r} in {basis_file} "
                                 f"names the table {table!r}, which the factory does not hold")
+    for choice, values in table_keys.items():
+        for key, (table, _shift, _factor) in values.items():
+            for item in tables.get(table, ()) if choice in key_reads else ():
+                reads.setdefault(item, set()).update(key_reads[choice])
+            if table not in tables:
+                problems.append(f"item {choice!r} of {keys_file} names the table {table!r} "
+                                f"for {key}, which the factory does not hold")
 
     for name in sorted(cells):
         if name in LOADER_CELLS:
@@ -289,6 +339,10 @@ def scan(model) -> Usage:
             problems.append(f"cell {name} reads the item {item!r}, which has values per tariff "
                             f"or generation in {keyed_file}, without the point: through "
                             f"data.param or in Data, not through the Projection's param")
+    for item in sorted(table_keys):
+        if item not in key_reads:
+            problems.append(f"item {item!r} of {keys_file} is read by no reachable cell "
+                            f"through table_access or table_access_of")
     for purpose, values in basis.items():
         for item in values:
             used = BASIS_INTEREST in reachable if item == BASIS_ITEM else item in reads
@@ -320,7 +374,9 @@ def scan(model) -> Usage:
     return Usage(layers=layers,
                  reads={item: frozenset(names) for item, names in reads.items()},
                  reachable=frozenset(reachable), indirect=indirect, problems=problems,
-                 tables=tables, choices=choices, keyed=keyed, basis=basis)
+                 tables=tables, choices=choices, keyed=keyed, basis=basis,
+                 table_keys=table_keys,
+                 key_reads={item: frozenset(names) for item, names in key_reads.items()})
 
 
 def unused_core_items(usages) -> list[str]:
@@ -344,4 +400,7 @@ def unchosen_tables(usages) -> list[str]:
     chosen |= {table for usage in usages for values in (usage.basis or {}).values()
                for choice, table in values.items()
                if choice.endswith(CHOICE_SUFFIX) and choice in usage.reads}
+    chosen |= {table for usage in usages for choice, values in (usage.table_keys or {}).items()
+               if choice in (usage.key_reads or {})
+               for table, _shift, _factor in values.values()}
     return sorted(held - chosen)

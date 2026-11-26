@@ -165,6 +165,56 @@ def table_generation(generations):
     return "-"
 
 
+def table_access_of(item, sex_code, smoker_code):
+    """The keyed access of the table choice ``item`` for a life of ``sex_code`` and
+    ``smoker_code``: ``(table, age_shift, factor)``, or ``()``.
+
+    Of the rows the product's ``param_table_keys.csv`` gives the item
+    (``data.param_table_keys()``), the row whose keys hold for the point's
+    ``tariff_generation()``, for ``sex_code`` and for ``smoker_code``, each key ``-`` or the
+    life's value, and that names the most of them; the loader leaves one such row at most
+    for every life.  ``()`` where the item has no row that holds for the life, also on
+    every product without the file: the life then reads the table the item names, at age
+    shift 0 and factor 1.  The point's generation is read only where a row of the item names
+    a generation.  Called with the item's name as a string literal,
+    ``table_access_of("<item>", ...)``, so that the usage scan finds it.
+    """
+    rows = data.param_table_keys().get(item)                         # noqa: F821
+    if rows is None:
+        return ()
+    generation = "-"
+    if any(key[0] != "-" for key in rows):
+        generation = tariff_generation()                             # noqa: F821
+    life = (generation, sex_code, smoker_code)
+    found, named = (), -1
+    for key, access in rows.items():
+        if all(k in ("-", v) for k, v in zip(key, life)):
+            count = sum(k != "-" for k in key)
+            if count > named:
+                found, named = access, count
+    return found
+
+
+def table_access(item, sex_code):
+    """The keyed access of the table choice ``item`` for the insured life of ``sex_code``:
+    ``table_access_of(item, sex_code, <smoker status>)``, ``(table, age_shift, factor)`` or
+    ``()``.
+
+    The smoker status is the insured life's, :func:`smoker_key`, read only where a row of
+    the item names a smoker status; ``sex_code`` is an argument, since a unisex blend reads
+    the table of both sexes for one life.  ``()`` without a row of the item, the model
+    point unread.  Called with the item's name as a string literal,
+    ``table_access("<item>", ...)``, so that the usage scan finds it.
+    """
+    rows = data.param_table_keys().get(item)                         # noqa: F821
+    if rows is None:
+        return ()
+    smoker_code = "-"
+    if any(key[2] != "-" for key in rows):
+        smoker_code = smoker_key()                                   # noqa: F821
+    return table_access_of(item, sex_code, smoker_code)              # noqa: F821
+
+
 def sum_assured():
     """The sum insured at issue, from the model point's ``sum_assured`` column."""
     return float(model_point()["sum_assured"])                       # noqa: F821
@@ -278,6 +328,17 @@ def smoker():
     if v not in smoker_codes():                                      # noqa: F821
         raise ValueError("invalid smoker")
     return v
+
+
+def smoker_key():
+    """The smoker status of the insured life as a key of a table access, as text.
+
+    The model point's ``smoker``, any value of the list ``smoker`` of the schema, ``-``
+    where the tariff does not ask, which :func:`smoker` refuses.  Read by
+    :func:`table_access` only where a row of ``param_table_keys.csv`` names a smoker
+    status.
+    """
+    return str(model_point()["smoker"])                              # noqa: F821
 
 
 def policy_term_m():

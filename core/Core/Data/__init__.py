@@ -667,6 +667,132 @@ def param_basis_sets():
     return sets
 
 
+def param_table_keys_path():
+    """The optional file of the keyed table accesses, ``param_table_keys.csv`` in the product
+    folder."""
+    return input_dir() / "param_table_keys.csv"
+
+
+def param_table_keys_rows():
+    """The data rows of ``param_table_keys_path()``: ``[[item, tariff_generation, sex, smoker,
+    value, age_shift, factor, basis, provenance], ...]``.
+
+    Read once per model as text (``dtype=str``, ``keep_default_na=False``) and without a
+    header, as the layer files are, in the order of the file; ``[]`` where the file does not
+    exist.  Raises ``ValueError`` naming the file for a file that cannot be parsed (a row
+    wider than the header) and for a header other than the nine columns ``item``,
+    ``tariff_generation``, ``sex``, ``smoker``, ``value``, ``age_shift``, ``factor``,
+    ``basis`` and ``provenance``, in that order.
+    """
+    path = param_table_keys_path()
+    if not path.is_file():
+        return []
+    columns = ["item", "tariff_generation", "sex", "smoker", "value", "age_shift", "factor",
+               "basis", "provenance"]
+    try:
+        table = pd.read_csv(path, header=None, dtype=str,             # noqa: F821
+                            keep_default_na=False).values.tolist()
+    except (OSError, ValueError) as error:
+        raise ValueError(f"parameter file {path} cannot be read: {error}") from None
+    if table[0] != columns:
+        raise ValueError(f"parameter file {path} has the columns {table[0]}, not {columns}")
+    return table[1:]
+
+
+def param_table_keys():
+    """The keyed table accesses: ``{item: {(tariff_generation, sex, smoker): (table,
+    age_shift, factor)}}``.
+
+    The rows of ``param_table_keys_rows()``, each the access of a table choice
+    ``<role>_table`` for the lives its three key columns name, ``-`` standing for every
+    generation, every sex or every smoker status: the table read, the years added to the
+    attained age it is read at (an ``int``) and the factor on its rate (a ``float``);
+    ``{}`` without the file.  ``Projection.table_access_of`` reads the access of a life here
+    and, where no row holds for it, the life reads the role's item of the tariff type at
+    age shift 0 and factor 1.  The table name is checked as in the layers (``param_value``).
+
+    Raises ``ValueError`` naming the file and, for a row, the item: an item that is empty or
+    padded with whitespace or is no table choice (a name ending in ``_table``); an item that
+    stands in no file of the tariff type or the tariff (``param_layers()``), naming the core
+    file or the table parameter file where it stands there (the core lock); an item with
+    values per tariff or generation in ``param_keyed.csv`` (``param_keyed()``) or with a
+    value of a purpose in ``param_basis.csv`` (``param_basis_sets()``), so that no life is
+    left to an order between the files; a ``tariff_generation``, ``sex`` or ``smoker`` that
+    is neither ``-`` nor a value of its list (``schema_columns()``), and a row with ``-`` in
+    all three, which is the choice of the tariff type and stands in its file; a table name
+    the layers would refuse, an age shift that is no whole number and a factor that is no
+    finite number ``>= 0``; a key standing twice for one item; and two rows of an item that
+    can both hold for one life, neither naming every key the other names, without the row
+    that names the keys of both, so that no life is left to an order between the two.
+    """
+    rows = param_table_keys_rows()
+    if not rows:
+        return {}
+    path = param_table_keys_path()
+    layers = param_layers()
+    keyed = param_keyed()
+    sets = param_basis_sets()
+    schema = schema_columns()
+    accesses = {}
+    for item, generation, sex, smoker, text, shift, factor, *_ in rows:
+        if not item or item != item.strip() or not item.endswith("_table"):
+            raise ValueError(
+                f"parameter item {item!r} in {path} is empty, padded with whitespace or no"
+                f" table choice <role>_table")
+        for layer in ("core", "tables"):
+            if item in layers[layer]:
+                raise ValueError(
+                    f"parameter {item!r} is a {layer} item of {param_paths()[layer]}; the"
+                    f" file {path} must not hold it")
+        if not any(item in layers.get(layer, {}) for layer in ("tariff_type", "tariff")):
+            raise ValueError(
+                f"parameter {item!r} in {path} stands in no file of the tariff type or the"
+                f" tariff; a keyed access replaces the choice there")
+        if item in keyed or any(item in values for values in sets.values()):
+            raise ValueError(
+                f"parameter {item!r} in {path} has values per tariff or generation in"
+                f" {param_keyed_path()} or a value of a purpose in {param_basis_path()}; a"
+                f" keyed access replaces the choice of the tariff type")
+        key = (generation, sex, smoker)
+        for column, value in zip(("tariff_generation", "sex", "smoker"), key):
+            if value != "-" and value not in schema[column]["allowed"]:
+                raise ValueError(
+                    f"parameter {item!r} in {path} has the {column} {value!r}, allowed is"
+                    f" {schema_allowed(column)} or - for every {column}")
+        if key == ("-", "-", "-"):
+            raise ValueError(
+                f"parameter {item!r} in {path} has - for every generation, sex and smoker"
+                f" status; that choice stands in the file of the tariff type")
+        table = param_value(item, text, str(path))
+        if not shift.strip().lstrip("+-").isdigit():
+            raise ValueError(
+                f"parameter {item!r} has the age_shift {shift!r} in {path}, allowed is a"
+                f" whole number")
+        try:
+            scale = float(factor)
+        except ValueError:
+            scale = -1.0
+        if not 0.0 <= scale < float("inf"):
+            raise ValueError(
+                f"parameter {item!r} has the factor {factor!r} in {path}, allowed is a finite"
+                f" number >= 0")
+        if key in accesses.setdefault(item, {}):
+            raise ValueError(
+                f"parameter {item!r} stands twice for tariff_generation {generation!r}, sex"
+                f" {sex!r} and smoker {smoker!r} in {path}")
+        accesses[item][key] = (table, int(shift), scale)
+    for item, values in accesses.items():
+        for first in values:
+            for second in values:
+                meet = all(a == "-" or b == "-" or a == b for a, b in zip(first, second))
+                join = tuple(b if a == "-" else a for a, b in zip(first, second))
+                if meet and join not in (first, second) and join not in values:
+                    raise ValueError(
+                        f"parameter {item!r} in {path} has a row for {first} and one for"
+                        f" {second}, which can both hold for one life, but none for {join}")
+    return accesses
+
+
 def param_indirect():
     """The cells that read parameters other than by a literal ``param("<item>")``.
 

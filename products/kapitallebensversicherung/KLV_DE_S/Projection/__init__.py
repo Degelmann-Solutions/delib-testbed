@@ -111,7 +111,7 @@ x(t), x(k)          age(t), age_y(k)                       Attained age, on each
 y(t) = k + 1        policy_year(t)                         Contractual 1-based policy year
 SE                  sum_assured()                          Guaranteed Erlebensfallleistung
 SD                  sum_death()                            Guaranteed Todesfallleistung
-i1                  rechnungszins()                        First-order interest rate
+i1                  int_rate(purpose)                      First-order interest rate
 v1^k                disc_factor(k, purpose)                First-order discount factor
 kpx                 pols_tariff(k, purpose)                First-order survival from issue
 q1(x)               mort_rate_tariff_at_age(x, purpose)    First-order tariff rate at age
@@ -125,8 +125,9 @@ q1(x)               mort_rate_tariff_at_age(x, purpose)    First-order tariff ra
 q(t)                mort_rate(t)                           Best-estimate annual mortality
 qm(t)               mort_rate_mth(t)                       The same, applied in month t
 f                   rating_factor()                        Risikozuschlag on the death leg
-alpha, beta, gamma  alpha_rate(p), load_admin_prem_inst(), Zillmersatz; premium loading;
-                    load_admin_sum_ann()                   sum-insured loading
+alpha, beta, gamma  alpha_rate(purpose),                   Zillmersatz; premium loading;
+                    load_admin_prem_inst(purpose),         sum-insured loading, of the
+                    load_admin_sum_ann(purpose)            costs of a purpose
 phi                 prem_freq_load()                       Ratenzahlungszuschlag
 (none)              instalments()                          Payments a year
 (pricing)           tariff_death_pv(purpose),              The equivalence's parts, on
@@ -139,16 +140,17 @@ BS                  beitragssumme()                        Beitragssumme = B x m
 A                   zillmer_amount(purpose)                Zillmered acquisition cost
 P^n                 prem_net_level_pp(purpose)             Net level premium
 P^Z                 prem_zill_pp()                         Zillmer premium
-(prospective)       pv_benefit_fut(k),                     The reserve's parts
-                    ann_due_prem_fut(k)
-V^n, V^Z, V^min     res_net_pp(k), res_zill_pp(k),         The three constructions
-                    res_min_pp(k)
-V(k)                res_pp(k)                              Deckungskapital at start of year k
+(prospective)       pv_benefit_fut(k, purpose),            The reserve's parts, on the
+                    ann_due_prem_fut(k, purpose)           bases of a purpose
+V^n, V^Z, V^min     res_net_pp(k, purpose),                The three constructions
+                    res_zill_pp(k, purpose),
+                    res_min_pp(k, purpose)
+V(k)                res_pp(k, purpose)                     Deckungskapital at start of year k
 (within year)       res_pp_at(k, timing)                   BEF_PREM / AFT_PREM / AFT_INT
 G(k)                res_guar_pp(k)                         Section 169 value at end of year k
 (closing)           res_guar_close_pp(t)                   The same, standing at end of month t
 RK(t)               surr_value_pp(t)                       Rueckkaufswert payable in month t
-(unit paid-up)      pu_single_prem(k)                      Single premium for one unit
+(unit paid-up)      pu_single_prem(k, p)                   Single premium for one unit
 (none)              bfz_si_pp()                            Beitragsfreie Versicherungssumme
 (none)              bfz_uplift_pp(k)                       Section 169 uplift on election
 (none)              is_paid_up(k)                          Whether the contract is beitragsfrei
@@ -207,7 +209,7 @@ liability_cf(t)     liability_cf(t)                        The same stream, outg
 The single most common way to get this product wrong. The *laufende Verzinsung* **is** the
 *Garantieverzinsung* plus the *laufende Zinsüberschussbeteiligung*, so
 
-    zins_ueberschuss_rate(k) = max(0, decl_rate(k) - rechnungszins())
+    zins_ueberschuss_rate(k) = max(0, decl_rate(k) - int_rate("bonus"))
 
 is 1,70 pp on the anchor cell's 2,70 % declaration against a 1,00 % guarantee, and never
 2,70 pp on top of 1,00 pp. The interest-surplus rate is **derived and never an input**. The
@@ -624,17 +626,19 @@ def alpha_rate(purpose):
     return param_basis(purpose, "load_acq_bsum_once")                # noqa: F821
 
 
-def load_admin_prem_inst():
-    """beta: the collection loading, a fraction of the *Bruttobeitrag* over ``prem_term``.
+def load_admin_prem_inst(purpose):
+    """beta: the collection loading of the costs of ``purpose``, a fraction of the
+    *Bruttobeitrag* over ``prem_term``.
 
     3,0 % **[std]**.  The *form* - a percentage of the gross premium over the premium-paying
     period - is what the corpus establishes; the level is not.
     """
-    return param("load_admin_prem_inst")                             # noqa: F821
+    return param_basis(purpose, "load_admin_prem_inst")              # noqa: F821
 
 
-def load_admin_sum_ann():
-    """gamma: the administration loading, a fraction of the *Versicherungssumme* p.a.
+def load_admin_sum_ann(purpose):
+    """gamma: the administration loading of the costs of ``purpose``, a fraction of the
+    *Versicherungssumme* p.a.
 
     1,5 ‰ over the whole *Versicherungsdauer* **[std]**.  Neither the form nor the level is
     established anywhere in the corpus, which is why the reserve carries no separate
@@ -642,7 +646,7 @@ def load_admin_sum_ann():
     pricing equation funds the running cost and the classical reserve convention assumes the
     ongoing loadings meet it.
     """
-    return param("load_admin_sum_ann")                               # noqa: F821
+    return param_basis(purpose, "load_admin_sum_ann")                # noqa: F821
 
 
 # --- pricing on the first-order basis --------------------------------------
@@ -715,8 +719,8 @@ def prem_gross_level_pp():
     if stated > 0.0:
         return stated
     return ((tariff_benefit_pv("prem")
-             + load_admin_sum_ann() * sum_assured() * tariff_term_annuity("prem"))
-            / ((1.0 - load_admin_prem_inst()) * tariff_annuity("prem")
+             + load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))
+            / ((1.0 - load_admin_prem_inst("prem")) * tariff_annuity("prem")
                - alpha_rate("prem") * prem_term()))
 
 
@@ -733,8 +737,9 @@ def prem_zill_pp():
 
 # --- the Deckungskapital ---------------------------------------------------
 
-def pv_benefit_fut(k):
-    """The first-order present value of the remaining guaranteed benefits at the start of k.
+def pv_benefit_fut(k, purpose):
+    """The first-order present value of the remaining guaranteed benefits at the start of k,
+    on the bases of ``purpose``.
 
     Prospective, over the remaining term ``n - k`` for the 0-based **policy year** ``k``, on
     the attained age ``age_y(k)``, with the *Risikozuschlag* on the death leg only.  At
@@ -754,14 +759,15 @@ def pv_benefit_fut(k):
     death = 0.0
     p = 1.0
     for j in range(rem):
-        q = mort_rate_tariff_at_age(x + j, "res")
-        death += disc_factor(j + 1, "res") * p * rating_factor() * q
+        q = mort_rate_tariff_at_age(x + j, purpose)
+        death += disc_factor(j + 1, purpose) * p * rating_factor() * q
         p *= (1.0 - q)
-    return sum_death() * death + sum_assured() * disc_factor(rem, "res") * p
+    return sum_death() * death + sum_assured() * disc_factor(rem, purpose) * p
 
 
-def ann_due_prem_fut(k):
-    """The first-order annuity-due factor over the **remaining** premium-paying period.
+def ann_due_prem_fut(k, purpose):
+    """The first-order annuity-due factor over the **remaining** premium-paying period, on the
+    bases of ``purpose``.
 
     ``sum over j = 0 .. max(0, m - k) - 1 of v1^j * jp(x(k))`` for the 0-based **policy
     year** ``k``.  Zero once the *Beitragszahlungsdauer* has run out, which is what makes the
@@ -775,13 +781,14 @@ def ann_due_prem_fut(k):
     s = 0.0
     p = 1.0
     for j in range(rem):
-        s += disc_factor(j, "res") * p
-        p *= (1.0 - mort_rate_tariff_at_age(x + j, "res"))
+        s += disc_factor(j, purpose) * p
+        p *= (1.0 - mort_rate_tariff_at_age(x + j, purpose))
     return s
 
 
-def res_net_pp(k):
-    """V^n: the **net** prospective reserve at the start of policy year k, per policy.
+def res_net_pp(k, purpose):
+    """V^n: the **net** prospective reserve at the start of policy year k, per policy, on the
+    bases of ``purpose``: ``res`` for the reserve, ``surr`` for the surrender value.
 
     ``pv_benefit_fut(k) - prem_net_level_pp() * ann_due_prem_fut(k)``, and therefore exactly
     zero at ``k = 0`` on a new-business point - which is the equivalence principle stated as a
@@ -792,11 +799,13 @@ def res_net_pp(k):
     :func:`sum_assured` for the whole remaining term, whether or not the contract has been
     made paid-up.  What the contract actually holds is :func:`res_pp`.
     """
-    return pv_benefit_fut(k) - prem_net_level_pp("res") * ann_due_prem_fut(k)
+    return (pv_benefit_fut(k, purpose)
+            - prem_net_level_pp(purpose) * ann_due_prem_fut(k, purpose))
 
 
-def res_zill_pp(k):
-    """V^Z: the *gezillmerte Deckungskapital* at the start of policy year k, per policy.
+def res_zill_pp(k, purpose):
+    """V^Z: the *gezillmerte Deckungskapital* at the start of policy year k, per policy, on the
+    bases of ``purpose``.
 
     ``res_net_pp(k) - zillmer_amount() * ann_due_prem_fut(k) / tariff_annuity()``: the net
     reserve less the part of the acquisition cost the future premiums have yet to repay.
@@ -810,12 +819,14 @@ def res_zill_pp(k):
     ceiling, or over a long term with a short premium period, it is negative for longer.  With
     ``zillmer_on = 0`` it coincides with :func:`res_net_pp`.
     """
-    return (res_net_pp(k)
-            - zillmer_amount("res") * ann_due_prem_fut(k) / tariff_annuity("res"))
+    return (res_net_pp(k, purpose)
+            - zillmer_amount(purpose) * ann_due_prem_fut(k, purpose)
+            / tariff_annuity(purpose))
 
 
-def res_min_pp(k):
-    """V^min: the § 169 Abs. 3 VVG floor reserve at the start of policy year k, per policy.
+def res_min_pp(k, purpose):
+    """V^min: the § 169 Abs. 3 VVG floor reserve at the start of policy year k, per policy,
+    on the bases of ``purpose``.
 
     ``res_net_pp(k) - zillmer_amount() * max(0, 1 - k/5)`` for the 0-based **policy year** ``k``:
     the same net reserve with the *angesetzte Abschluss- und Vertriebskosten* spread **evenly over the
@@ -827,7 +838,7 @@ def res_min_pp(k):
     :func:`res_zill_pp` only at durations 0 and ``m``.  A model publishing only the Zillmer
     reserve as the surrender value understates it at essentially every duration.
     """
-    return (res_net_pp(k) - zillmer_amount("res")
+    return (res_net_pp(k, purpose) - zillmer_amount(purpose)
             * max(0.0, 1.0 - k / param("surr_spread_years")))        # noqa: F821
 
 
@@ -856,8 +867,10 @@ def is_paid_up(k):
             and bfz_si_pp() >= param("bfz_min_sum"))                 # noqa: F821
 
 
-def res_pp(k):
-    """V(k): the guaranteed *Deckungskapital* per policy at the **start** of policy year k.
+def res_pp(k, purpose):
+    """V(k): the guaranteed *Deckungskapital* per policy at the **start** of policy year k, on
+    the bases of ``purpose``: ``res`` for the reserve, ``surr`` where the surrender value
+    reads it.
 
     The *gezillmerte* construction :func:`res_zill_pp` while the contract is premium-paying,
     and ``bfz_si_pp() * pu_single_prem(k)`` once it is *beitragsfrei* - the reserve of the
@@ -872,8 +885,8 @@ def res_pp(k):
     *gezillmert* values stay visible.  ``av_sur_pp(k)`` is explicitly not part of it.
     """
     if is_paid_up(k):
-        return bfz_si_pp() * pu_single_prem(k)
-    return res_zill_pp(k)
+        return bfz_si_pp() * pu_single_prem(k, purpose)
+    return res_zill_pp(k, purpose)
 
 
 def res_pp_at(k, timing):
@@ -902,21 +915,23 @@ def res_pp_at(k, timing):
         :func:`check_res_roll_fwd` its teeth.
     """
     if timing == "BEF_PREM":
-        return res_pp(k)
+        return res_pp(k, "res")
     if timing == "AFT_PREM":
         prem = (prem_zill_pp()
                 if (k < prem_term() and not is_paid_up(k)) else 0.0)
-        return res_pp(k) + prem + bfz_uplift_pp(k)
+        return res_pp(k, "res") + prem + bfz_uplift_pp(k)
     if timing == "AFT_INT":
         q = mort_rate_tariff_at_age(age_y(k), "res")
         si = bfz_si_pp() if is_paid_up(k) else sum_assured()
-        return ((res_pp_at(k, "AFT_PREM") * (1.0 + rechnungszins())
+        return ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate("res"))
                  - rating_factor() * q * si * death_ratio()) / (1.0 - q))
     raise ValueError("invalid timing")
 
 
-def pu_single_prem(k):
-    """The first-order single premium at the start of year k for **one unit** of paid-up cover.
+def pu_single_prem(k, purpose):
+    """The first-order single premium at the start of year k for **one unit** of paid-up cover,
+    on the bases of ``purpose``: ``prem`` for the paid-up sum, ``bonus`` for the bonus sum,
+    ``res`` and ``surr`` for the reserve of a paid-up contract.
 
     ``pv_benefit_fut(k) / sum_assured()``: the present value of one euro of
     *Erlebensfallleistung* with ``death_ratio`` euros of *Todesfallleistung* over the
@@ -927,7 +942,7 @@ def pu_single_prem(k):
     (:func:`bfz_si_pp`), and the price at which the *Bonussystem* buys bonus sum insured
     (:func:`bonus_si_pp`).  At ``k = proj_len_y()`` it is exactly 1.
     """
-    return pv_benefit_fut(k) / sum_assured()
+    return pv_benefit_fut(k, purpose) / sum_assured()
 
 
 def bfz_si_pp():
@@ -948,7 +963,7 @@ def bfz_si_pp():
     if bfz_year() <= 0:
         return 0.0
     e = bfz_year() - 1
-    return res_guar_pp(e) / pu_single_prem(e + 1)
+    return res_guar_pp(e) / pu_single_prem(e + 1, "prem")
 
 
 def bfz_uplift_pp(k):
@@ -968,8 +983,8 @@ def bfz_uplift_pp(k):
     """
     if bfz_year() <= 0 or k != bfz_year() - 1 or not is_paid_up(k + 1):
         return 0.0
-    return ((res_guar_pp(k) - res_zill_pp(k + 1))
-            * (1.0 - mort_rate_tariff_at_age(age_y(k), "res")) / (1.0 + rechnungszins()))
+    return ((res_guar_pp(k) - res_zill_pp(k + 1, "res"))
+            * (1.0 - mort_rate_tariff_at_age(age_y(k), "res")) / (1.0 + int_rate("res")))
 
 
 def res_guar_pp(k):
@@ -986,8 +1001,8 @@ def res_guar_pp(k):
     base of the paid-up purchase and the base of the *Bewertungsreserven* share.
     """
     if is_paid_up(k):
-        return max(res_pp(k + 1), 0.0)
-    return max(res_zill_pp(k + 1), res_min_pp(k + 1), 0.0)
+        return max(res_pp(k + 1, "surr"), 0.0)
+    return max(res_zill_pp(k + 1, "surr"), res_min_pp(k + 1, "surr"), 0.0)
 
 
 # --- the Ueberschussbeteiligung --------------------------------------------
@@ -1021,7 +1036,7 @@ def zins_ueberschuss_rate(k):
     the guarantee: the reserve still rolls forward at the full :func:`rechnungszins`, so the
     surplus is zero and never negative.
     """
-    return max(0.0, decl_rate(k) - rechnungszins())
+    return max(0.0, decl_rate(k) - int_rate("bonus"))
 
 
 def term_rate(k):
@@ -1193,7 +1208,7 @@ def bonus_si_pp(k):
     """
     if k <= k_start():
         return bonus_si_init()
-    add = (surplus_credit_pp(k - 1) / pu_single_prem(k)
+    add = (surplus_credit_pp(k - 1) / pu_single_prem(k, "bonus")
            if surplus_use() == "bonus" else 0.0)
     return bonus_si_pp(k - 1) + add
 
@@ -1809,7 +1824,7 @@ def check_res_roll_fwd_resid(k):
     It is a **policy-year** identity and stays one on the monthly grid: an annual Fackler
     recursion at an annual *Rechnungszins*, which is what the tariff defines.
     """
-    return res_pp_at(k, "AFT_INT") - res_pp(k + 1)
+    return res_pp_at(k, "AFT_INT") - res_pp(k + 1, "res")
 
 
 def check_res_roll_fwd():
@@ -1841,7 +1856,7 @@ def check_surplus_roll_fwd_resid(k):
     if surplus_use() == "bonus":
         return (bonus_si_pp(k + 1)
                 - (bonus_si_pp(k)
-                   + surplus_credit_pp(k) / pu_single_prem(k + 1)))
+                   + surplus_credit_pp(k) / pu_single_prem(k + 1, "bonus")))
     return prem_rebate_pp(k) - min(
         prem_pp(k),
         surplus_credit_pp(k - 1) if k > k_start() else 0.0)
@@ -1877,8 +1892,8 @@ def check_surr_floor_resid(k):
     """
     r = min(0.0, res_guar_pp(k)) + min(0.0, surr_value_pp(12 * k + 11))
     if not is_paid_up(k):
-        r += min(0.0, res_guar_pp(k) - res_zill_pp(k + 1))
-        r += min(0.0, res_guar_pp(k) - res_min_pp(k + 1))
+        r += min(0.0, res_guar_pp(k) - res_zill_pp(k + 1, "surr"))
+        r += min(0.0, res_guar_pp(k) - res_min_pp(k + 1, "surr"))
     return r
 
 
@@ -1931,10 +1946,10 @@ def check_equivalence_resid(t):
     """
     if float(model_point()["prem_gross_level_pp"]) > 0.0:
         return 0.0
-    return (prem_gross_level_pp() * (1.0 - load_admin_prem_inst()) * tariff_annuity("prem")
+    return (prem_gross_level_pp() * (1.0 - load_admin_prem_inst("prem")) * tariff_annuity("prem")
             - alpha_rate("prem") * beitragssumme()
             - tariff_benefit_pv("prem")
-            - load_admin_sum_ann() * sum_assured() * tariff_term_annuity("prem"))
+            - load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))
 
 
 def check_equivalence():
@@ -1958,7 +1973,7 @@ def check_rechnungszins_cap_resid(t):
     a build script because a German model point's cohort *is* an assumption: a 4,00 %
     guarantee on a 2026 issue year is not a stress, it is a data error.
     """
-    return min(0.0, hoechstrechnungszins() - rechnungszins())
+    return min(0.0, hoechstrechnungszins() - int_rate("res"))
 
 
 def check_rechnungszins_cap():
@@ -2026,7 +2041,7 @@ def result_surplus():
             "zins_ueberschuss_rate": [zins_ueberschuss_rate(k) for k in ks],
             "surplus_base_pp": [surplus_base_pp(k) for k in ks],
             "surplus_credit_pp": [surplus_credit_pp(k) for k in ks],
-            "res_pp": [res_pp(k) for k in ks],
+            "res_pp": [res_pp(k, "res") for k in ks],
             "av_sur_pp": [av_sur_pp(k) for k in ks],
             "term_bonus_pp": [term_bonus_pp(k) for k in ks],
             "surr_value_pp": [surr_value_pp(12 * k + 11) for k in ks],

@@ -185,3 +185,24 @@ def test_the_costs_of_a_purpose_act_on_the_zillmer_charge(tmp_path, product_mode
         assert item.prem_gross_level_pp() == shipped.prem_gross_level_pp()
     finally:
         copy.close()
+
+
+def test_klv_reads_the_bases_of_the_purpose_of_each_formula(tmp_path, product_models):
+    klv = "kapitallebensversicherung"
+    shipped = product_models(klv).Projection[POINT]
+    folder = product_copy(tmp_path, klv)
+    write_basis(folder, "surr,rechnungszins,0.03", "bonus,rechnungszins,0")
+    copy = mx.read_model(folder / MODELS[klv], name="BasisKlvProbe")
+    try:
+        item = copy.Projection[POINT]
+        k = 5
+        assert item.res_pp(k, "res") == shipped.res_pp(k, "res")
+        assert item.res_pp_at(k, "AFT_INT") == shipped.res_pp_at(k, "AFT_INT")
+        assert item.prem_gross_level_pp() == shipped.prem_gross_level_pp()
+        assert item.res_zill_pp(k + 1, "surr") != shipped.res_zill_pp(k + 1, "surr")
+        assert item.res_guar_pp(k) != shipped.res_guar_pp(k)
+        assert item.zins_ueberschuss_rate(k) == max(0.0, item.decl_rate(k))
+        assert shipped.zins_ueberschuss_rate(k) == max(
+            0.0, shipped.decl_rate(k) - shipped.rechnungszins())
+    finally:
+        copy.close()

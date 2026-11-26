@@ -217,7 +217,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `av_pp_init` | number ≥ 0 | The account value or reserve per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `res_tariff_pp_init` | number | The reserve on the tariff basis per policy at the valuation date; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
 | `res_claim_pp_init` | number ≥ 0 | The reserve of a benefit in payment per policy; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
-| `prem_cum_pp_init` | number ≥ 0 | The premiums paid per policy up to the valuation date. Neutral value `0.0` on every point | none |
+| `prem_cum_pp_init` | number ≥ 0 | The premiums paid per policy up to the valuation date, the seed of the *aufgelaufene Beitragssumme* (section "The aufgelaufene Beitragssumme"). Neutral value `0.0` on every point | `prem_cum_pp(t)` |
 | `topup_cum_pp_init` | number ≥ 0 | The top-ups paid per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `prem_rider_cum_pp_init` | number ≥ 0 | The rider premiums paid per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `wd_cum_pp_init` | number ≥ 0 | The withdrawals taken per policy up to the valuation date. Neutral value `0.0` on every point | none |
@@ -1571,6 +1571,36 @@ columns, so `check_net_cf` reconciles through `net_cf_income_columns()` unchange
 none is changed. The reserves are not touched: the deposit is not a premium credit of the first-order basis, and the
 reserve recursion, the § 169 value and the surplus ledgers do not read it. Neutral points carry 0, so the baseline is
 unchanged. Untested: there is no shell.
+
+### The aufgelaufene Beitragssumme (premiums paid to date)
+
+Decision of 2026-11-27 [std], footnote 54 of `product-spec.md`. The premiums paid per policy, the *aufgelaufene
+Beitragssumme*, start at the model point's column `prem_cum_pp_init` (euros, neutral 0.0 on every shipped point) and
+are carried forward through the frame. Its cells are `prem_settled_pp(t)` and `prem_cum_pp(t)`.
+
+```
+prem_settled_pp(t) = prem_inst_pp(t) + deferral_repay_pp(t)      premium settled in month t, per policy
+prem_cum_pp(t)     = prem_cum_pp_init                            t < t_start()
+                   = prem_cum_pp(t − 1) + prem_settled_pp(t)     from t_start()
+```
+
+**What counts.** The instalment `prem_inst_pp(t)` counts whole, whether it is collected in cash or drawn from the premium
+deposit (`deposit_draw_pp(t)`): a draw settles a premium that falls due in that month. Hence the deposit's own balance is
+counted as it is drawn, and not at the valuation date, so `prem_cum_pp_init` should carry only the premiums already settled
+to that date and not the undrawn deposit (**[std]**). The deferred repayment `deferral_repay_pp(t)` counts, since it is paid
+*zusätzlich zum Beitrag*. Not counted: an instalment owed in arrears (`prem_owed_inst_pp`), an instalment deferred
+(`deferral_inst_pp`), and the part of an instalment a pause or a paid-up election does not charge, since `prem_inst_pp`
+is zero there. The *Beitragsverrechnung* offset is a policyholder rebate and is not a payment, so `prem_inst_pp`, net of it,
+is what counts. The loading φ and the makler surcharge are in `prem_inst_pp`, so they count as paid, as the core's
+premium base after φ does.
+
+**Per policy.** The cumulative sum is a per-policy amount and is **not** weighted by `pols_if(t)`, as a *Beitragsrückgewähr*
+base is not either. Nothing is set off against it: no benefit, surrender or set-off reads it, and it is a state
+published beside the frame, not a cash flow. It is therefore non-decreasing in `t`, and at the end of the frame it equals
+`prem_cum_pp_init` plus the sum of `prem_settled_pp(t)` over the frame.
+
+**Statement and checks.** The cells are not in `result_cf()` and no check cell reads them; none is changed. Neutral points
+carry `prem_cum_pp_init` = 0 and nothing else moves, so the baseline is unchanged. Untested: there is no shell.
 
 ### Zahlungsverzug (premium default within the frame)
 

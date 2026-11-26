@@ -192,6 +192,8 @@ B phi               prem_pp(k)                             Annual Zahlbeitrag be
 (none)              prem_owed_inst_pp(t)                   Instalment owed, not collected, in arrears
 (none)              arrears_accrued_pp(t)                  Arrears accrued to month t, per policy
 (none)              premiums(t)                            Premium income in month t
+(none)              prem_settled_pp(t)                     Premium settled in month t, per policy, for the cumulative sum
+(none)              prem_cum_pp(t)                         Aufgelaufene Beitragssumme per policy at end of t, from prem_cum_pp_init
 w(t)                lapse_rate(t)                          Annual surrender rate of the year
 wm(t)               lapse_rate_mth(t)                      The same, applied in month t
 sigma(k)            stornoabzug_rate(k)                    Stornoabzug rate
@@ -3286,6 +3288,35 @@ def premiums(t):
     part of the instalment, products/kapitallebensversicherung/product-spec.md, footnote 52
     """
     return (prem_inst_pp(t) + deferral_repay_pp(t) - deposit_draw_pp(t)) * pols_prem(t)   # noqa: F821
+
+
+def prem_settled_pp(t):
+    """The premium paid per policy in month t, in euros, counted for the *aufgelaufene Beitragssumme*: the
+    instalment that settles in month t, :func:`prem_inst_pp`, plus the repayment of the deferred premiums,
+    :func:`deferral_repay_pp`.
+
+    The instalment counts **whole**, whether it is collected in cash or drawn from the premium deposit
+    (:func:`deposit_draw_pp`): a deposit draw settles a premium that falls due, so it is a premium paid
+    in the month it is drawn, and the deposit's own balance is counted only as it is drawn. An instalment
+    owed in arrears or deferred is not paid and is not counted (:func:`prem_owed_inst_pp`,
+    :func:`deferral_inst_pp`). Per policy, not weighted by :func:`pols_if`, as the cumulative sum is a
+    per-policy amount (product-spec.md footnote 54).
+    """
+    return prem_inst_pp(t) + deferral_repay_pp(t)                    # noqa: F821
+
+
+def prem_cum_pp(t):
+    """The *aufgelaufene Beitragssumme* per policy **standing at the end of month t**, in euros: the premiums
+    paid to date, seeded at :func:`prem_cum_pp_init` and carried forward through the frame by
+    :func:`prem_settled_pp`.
+
+    Before ``t_start()`` it is the valuation-date value :func:`prem_cum_pp_init`; from ``t_start()`` on it is the
+    balance of the month before plus the premium settled in month t. It never falls, since no benefit or
+    surrender is set off against it (product-spec.md footnote 54).
+    """
+    if t < t_start():                                                # noqa: F821
+        return prem_cum_pp_init()                                    # noqa: F821
+    return prem_cum_pp(t - 1) + prem_settled_pp(t)                   # noqa: F821
 
 
 # --- decrements ------------------------------------------------------------

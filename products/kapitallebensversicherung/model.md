@@ -258,6 +258,13 @@ with the benefit, and the set-off of arrears, deferred premiums and loan applies
 the surrender gate and the *Stornoabzug*. Point 20 carries 1500 and the other points 0. See `technical-notes.md`, "The premium deposit
 (*Beitragsdepot*)", and footnote 52 of `product-spec.md`.
 
+**Aufgelaufene Beitragssumme** (premiums paid to date, decision of 2026-11-27). The premiums paid per policy start at the
+model point's column `prem_cum_pp_init` and are carried through the frame: `prem_cum_pp(t)` stands at `prem_cum_pp_init`
+before `t_start()`, then adds `prem_settled_pp(t)` each month, the instalment `prem_inst_pp(t)` plus the deferred repayment
+`deferral_repay_pp(t)`. An instalment drawn from the deposit counts whole, as it settles a premium; arrears and deferred
+instalments do not count. The sum is per policy, not weighted by `pols_if(t)`, and no benefit or set-off reads it. See
+`technical-notes.md`, "The aufgelaufene Beitragssumme", and footnote 54 of `product-spec.md`.
+
 **Premium deferral** (*Stundung*, decision of 2026-11-26). A contract with `prem_status` `deferred` pays no premium for
 `deferral_m_left` months from the valuation date, as the core already reads it; the instalments falling due in those months
 are carried to a deferred stock, `deferred_prem_bal_pp(t)`, which starts at `deferred_prem_pp_init` and accrues monthly at the

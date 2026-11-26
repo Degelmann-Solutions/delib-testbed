@@ -2416,7 +2416,8 @@ def test_klv_holds_no_mortality_file_reference_or_formula(product_models):
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if "mort" in name and cell._is_defined())
-    assert own == ["mort_be_factor"]
+    # beside the factor, the hook of the core's reserve, which reads the core's annual tariff
+    assert own == ["mort_be_factor", "res_mort_mth"]
     for name in ("mort_rate_tariff_at_age", "mort_rate_at_age"):
         assert model.Projection.cells[name]._is_derived(), name
     assert not [name for name, cell in model.Data.cells.items()

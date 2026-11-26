@@ -961,6 +961,26 @@ The `term_rate` row is then not read for these points. The base is the contractu
 *Versicherungssumme*, which stays the base after a *Beitragsfreistellung* [std]; the accrual is
 paid at the *Ablauf* and on death and not on surrender, as before, and it does not compound.
 
+**The death floor of generations 1942, 1967 and 1987 [std] (task Todesfallmindestleistung, 2026-11-26).** While a
+*laufender Beitrag* is paid, the *Todesfallleistung* of these generations is at least 120 % of the *Versicherungssumme*
+(`death_floor_ratio` = 1,2, the item of `param_keyed.csv`; 0 for every other generation in `param_tariff_type.csv`).
+The *Überschussbeteiligung* is credited **against** the floor: the surplus balances of the death benefit do not add to
+the 120 %, they fill it. The rule, in `death_floor_active` (a *laufender Beitrag*: `prem_term_m` ≠ 12 and `prem_pp(k)` > 0,
+so an *Einmalbeitrag* never qualifies and a *Beitragsfreistellung* or the years after the *Beitragszahlungsdauer* do not),
+is applied in `benefit_full_pp`:
+
+```
+benefit_full_pp(t) = max( sum_death + surplus balances(t),  death_floor_ratio · sum_assured )   while death_floor_active
+                   = sum_death + surplus balances(t)                                              otherwise
+```
+
+The floor is a rule of the **claim** only. `sum_death` (the tariff's and the reserve's death sum, `pv_benefit_fut`,
+`res_death_pp`, the premium equivalence) is not raised, so the premium and the reserve are those of the unfloored
+guaranteed sum. A floored claim above the guaranteed sum is therefore not priced and not reserved by this model; it is
+open whether a guaranteed 120 % should enter the premium and the reserve, and the notes do not decide it. The
+`suicide_share` of the first three years still pays the surrender value (the substitution of § 161 VVG) and the floor does not
+touch it; the maturity benefit is not floored either.
+
 **The risk surplus of generations 1942, 1967 and 1987 [std] (task Risikoüberschuss, 2026-11-26).** These
 generations add a *Risikoüberschuss* to the interest surplus, a flat share of the annual *Bruttobeitrag*
 (`risk_surplus_pct` = 0,01, the item of `param_keyed.csv`; 0 for every other generation in
@@ -1044,7 +1064,8 @@ pols_maturity(t)   = pols_if(t) · (1 − mort_rate_mth(t))    at t = 12n − 1,
 pols_if(t+1)       = pols_if(t) − pols_death(t) − pols_lapse(t)   formed as pols_if(t) · (1 − mort_rate_mth(t)) · (1 − lapse_rate_mth(t))
 
 benefit_full_pp(t)     = sum_death + av_sur_close_pp(t) + bonus_si_close_pp(t)
-                         + term_bonus_close_pp(t)
+                         + term_bonus_close_pp(t), at least death_floor_ratio · sum_assured
+                         while death_floor_active (generations 1942, 1967, 1987; see "The death floor")
 benefit_death_pp(t)    = (1 − suicide_share) · benefit_full_pp(t) + suicide_share · surr_value_pp(t)
                                                             for duration(t) < 3 (months 0–35),
                                                             else benefit_full_pp(t)

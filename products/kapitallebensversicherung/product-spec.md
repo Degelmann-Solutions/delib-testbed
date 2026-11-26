@@ -403,6 +403,16 @@ Footnotes to **[std]** rows:
     *Risikoergebnis* minimum. The rate and the base are **[std]** (`param_keyed.csv`, `risk_surplus_pct` =
     0,01; `param_tariff_type.csv`, `risk_surplus_from_year` = 3). No shipped model point carries these
     generations.
+27. **The death floor of generations 1942, 1967 and 1987 is a product decision of 2026-11-26, not a
+    finding.** While a premium is paid on a *laufender Beitrag* (not an *Einmalbeitrag*, and not after a
+    *Beitragsfreistellung* or the end of the *Beitragszahlungsdauer*), the *Todesfallleistung* is at least
+    **120 %** of the *Versicherungssumme*. The *Überschussbeteiligung* is credited against that 120 %: the
+    guaranteed sum plus the surplus balances is compared with the floor, and the larger is paid, so the
+    surplus does not add to the floor. No retrieved source gives the level of such a floor for an endowment.
+    The floor is a rule of the claim only; the premium and the reserve are still struck on the guaranteed
+    sum, which the model does not raise (see technical-notes, "The death floor"). `death_floor_ratio` = 1,2
+    (`param_keyed.csv`); 0 for every other generation (`param_tariff_type.csv`). No shipped model point
+    carries these generations.
 
 
 ### Termination and values

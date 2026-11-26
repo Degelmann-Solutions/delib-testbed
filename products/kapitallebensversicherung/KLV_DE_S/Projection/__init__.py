@@ -2011,6 +2011,31 @@ def res_guar_close_pp(t):
     return res_guar_pp(k) if is_anniv(t) else res_guar_pp(k - 1)
 
 
+def death_floor_ratio():
+    """The *Todesfallleistung* floor as a share of the sum insured, from the item
+    ``death_floor_ratio``: 1.2 (120 %) for generations 1942, 1967 and 1987, 0 elsewhere.
+
+    Override reason: generations 1942, 1967 and 1987 pay a death benefit of at least 120 % of the
+    Versicherungssumme while a laufender Beitrag is paid, products/kapitallebensversicherung/param_keyed.csv
+    """
+    return float(param("death_floor_ratio"))                         # noqa: F821
+
+
+def death_floor_active(k):
+    """Whether the death floor applies in policy year k: the ratio is above 0, the contract is on a
+    *laufender Beitrag* (``prem_term_m`` is not 12, so an *Einmalbeitrag* never qualifies), and a
+    premium is charged in the year (:func:`prem_pp` is positive, which is false after the
+    *Beitragszahlungsdauer* and in a *beitragsfreie* year).
+
+    The same test as :func:`risk_surplus_active`: the floor stops with the premium, so a
+    *Beitragsfreistellung* and the years after the premium term pay the death benefit as they
+    would without it.
+    """
+    return (death_floor_ratio() > 0.0                                # noqa: F821
+            and prem_term_m() != 12                                  # noqa: F821
+            and prem_pp(k) > 0.0)                                    # noqa: F821
+
+
 def benefit_full_pp(t):
     """The full death benefit per claim in month t, before the § 161 VVG substitution.
 
@@ -2022,10 +2047,21 @@ def benefit_full_pp(t):
 
     The guaranteed leg carries no timing question at all: it is a **sum**, not a balance.  A
     *beitragsfrei* contract's is ``bfz_si_pp() * death_ratio()`` instead of ``sum_death()``.
+
+    The floor of :func:`death_floor_active`: while a *laufender Beitrag* is paid, the death benefit
+    is the larger of ``death_floor_ratio() * sum_assured()`` and the sum above, so the surplus
+    balances are **credited against** the 120 % and do not add to it.  The floor is a rule of the
+    benefit only: :func:`sum_death`, the tariff's and the reserve's death sum, does not carry it.
+
+    Override reason: the death benefit of generations 1942, 1967 and 1987 is at least 120 % of the
+    Versicherungssumme while a laufender Beitrag is paid, products/kapitallebensversicherung/technical-notes.md, "The death floor of generations 1942, 1967 and 1987"
     """
     si = bfz_si_pp() if is_paid_up(duration(t)) else sum_assured()
-    return (si * death_ratio() + av_sur_close_pp(t)
-            + bonus_si_close_pp(t) + term_bonus_close_pp(t))
+    benefit = (si * death_ratio() + av_sur_close_pp(t)
+               + bonus_si_close_pp(t) + term_bonus_close_pp(t))
+    if death_floor_active(duration(t)):                              # noqa: F821
+        benefit = max(benefit, death_floor_ratio() * sum_assured())  # noqa: F821
+    return benefit
 
 
 def benefit_death_pp(t):

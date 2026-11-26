@@ -257,6 +257,12 @@ surrender, the choice that does not invent an entitlement the sources do not des
 parameter is exposed rather than hard-coded because it is what would move surrender values
 most.
 
+For generations 1942, 1967 and 1987 the death benefit is first floored: while a *laufender Beitrag* is paid,
+`benefit_full_pp(t)` is the larger of 120 % of the sum insured and the guaranteed sum plus the surplus balances
+(`death_floor_ratio` = 1,2 in `param_keyed.csv`, `death_floor_active`), so the surplus is credited against the
+120 % and does not add to it. The floor is a claim rule only: `sum_death`, the tariff's and the reserve's death
+sum, is not raised, so the premium and the reserve are not priced on it (technical-notes, "The death floor").
+
 The same amount is what a suicide inside three years is paid. § 161 VVG makes the insurer
 *leistungsfrei* **and** obliges it to pay the *Rückkaufswert* including *Überschussanteile*
 under § 169 [R4], so the German rule is a benefit **substitution** and not a forfeiture —

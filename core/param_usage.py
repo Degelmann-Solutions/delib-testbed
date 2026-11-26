@@ -24,9 +24,9 @@ In a reachable cell a call ``param("<item>")`` (or ``data.param("<item>")``) wit
 literal reads that item.  Any other reference to ``param`` is an indirect read, which the cell
 has to declare in ``param_indirect()``, ``{cell: (item, ...)}``; the declared items count as
 read by the cell.  A cell other than the loader cells must not reference the readers behind
-``param`` (``param_dict``, ``param_layers``, ``param_rows``, ``param_paths``) or the files
-they read (``param_core_path``, ``param_tables_path``, ``param_tariff_path``,
-``param_file``), and a product must not define ``param_core_path`` or ``param_tables_path``:
+``param`` (``param_dict``, ``param_layers``, ``param_rows``, ``param_paths``, ``param_keyed``,
+``param_keyed_rows``) or the files they read (``param_core_path``, ``param_tables_path``,
+``param_tariff_path``, ``param_keyed_path``, ``param_file``), and a product must not define ``param_core_path`` or ``param_tables_path``:
 the core file and the table parameter file are the ones beside the core's loaders.
 
 A tariff chooses its tables by the items named ``<role>_table`` of its tariff-type and tariff
@@ -58,11 +58,12 @@ from dataclasses import dataclass
 SPACES = ("Projection", "Data")
 ROOT_PREFIXES = ("result_", "check_")
 LOADER = "param"
-READERS = frozenset({"param_dict", "param_layers", "param_rows", "param_paths"})
+READERS = frozenset({"param_dict", "param_layers", "param_rows", "param_paths", "param_keyed",
+                     "param_keyed_rows"})
 # the files beside the core's loaders, each with what the problem line calls it
 CORE_PATHS = {"param_core_path": "the core file is the core's param_core.csv",
               "param_tables_path": "the table parameter file is the core's param_tables.csv"}
-PATHS = frozenset({*CORE_PATHS, "param_tariff_path", "param_file"})
+PATHS = frozenset({*CORE_PATHS, "param_tariff_path", "param_keyed_path", "param_file"})
 LOADER_CELLS = READERS | {LOADER}
 PRODUCT_LAYERS = ("tariff_type", "tariff")
 TABLES_LAYER = "tables"

@@ -70,6 +70,29 @@ def tariff_generation():
     return str(model_point()["tariff_generation"])                   # noqa: F821
 
 
+def param(item):
+    """The parameter ``item`` for the model point: its value for the point's tariff and
+    generation where the product's ``param_keyed.csv`` gives one, else ``data.param(item)``.
+
+    The one read of a parameter in a ``Projection``, always called with the item's name as a
+    string literal, ``param("<item>")``, so that the usage scan finds every item read.  Of
+    the rows ``data.param_keyed()`` holds for the item, the row of the pair
+    (``tariff_id()``, ``tariff_generation()``) holds first, then the row of the tariff for
+    every generation, then the row of the generation for every tariff; the loader refuses
+    an item with a row of either of the last two kinds and none of the pair.  For an item
+    without such rows, the keys of the point are not read, and the value is the one of
+    ``data.param`` for every point.  An unknown item raises ``KeyError`` there.
+    """
+    keyed = data.param_keyed().get(item)                             # noqa: F821
+    if keyed is None:
+        return data.param(item)                                      # noqa: F821
+    for key in ((tariff_id(), tariff_generation()), (tariff_id(), "-"),
+                ("-", tariff_generation())):
+        if key in keyed:
+            return keyed[key]
+    return data.param(item)                                          # noqa: F821
+
+
 def sum_assured():
     """The sum insured at issue, from the model point's ``sum_assured`` column."""
     return float(model_point()["sum_assured"])                       # noqa: F821
@@ -583,7 +606,7 @@ def mort_be_trend(t):
 
 def mort_table_name():
     """The table of the main mortality role, the tariff's item ``mort_table``."""
-    return data.param("mort_table")                                  # noqa: F821
+    return param("mort_table")                                       # noqa: F821
 
 
 def mort_rate_table(sex_code, x):
@@ -854,7 +877,7 @@ def disc_factor(y):
 
 def unisex_mix_male():
     """The male share of the unisex tariff blend, from the product's *param_tariff_type.csv*."""
-    return data.param("unisex_mix_male")                             # noqa: F821
+    return param("unisex_mix_male")                                  # noqa: F821
 
 
 def unisex_blend(q_m, q_f):
@@ -1077,7 +1100,7 @@ def expense_infl():
     product whose costs inflate otherwise, keying the rate by tariff or cost set, overrides the
     cell with its lookup.
     """
-    return data.param("expense_infl")                                # noqa: F821
+    return param("expense_infl")                                     # noqa: F821
 
 
 def inflation_years(t):
@@ -1199,7 +1222,7 @@ def roll_fwd_tol():
     A float comparison tolerance, not an actuarial assumption: each check scales it by the
     magnitude of what it compares.  A tariff without the item raises ``KeyError``.
     """
-    return data.param("check_tol")                                   # noqa: F821
+    return param("check_tol")                                        # noqa: F821
 
 
 def res_tariff(t):

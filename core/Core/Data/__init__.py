@@ -390,25 +390,7 @@ def param_layers():
             if not item or item != item.strip():
                 raise ValueError(
                     f"parameter item {item!r} in {path} is empty or padded with whitespace")
-            text = text.strip()
-            if not text:
-                raise ValueError(f"parameter {item!r} has no value in {path}")
-            if item.endswith("_table"):
-                if not (text.isascii() and text[0].isalpha() and text == text.lower()
-                        and text.replace("_", "a").isalnum()):
-                    raise ValueError(
-                        f"parameter {item!r} has the value {text!r} in {path}, no table name")
-                value = text
-            else:
-                try:
-                    value = int(text) if text.lstrip("+-").isdigit() else float(text)
-                except ValueError:
-                    raise ValueError(
-                        f"parameter {item!r} has the value {text!r} in {path}, no number"
-                    ) from None
-                if not abs(value) < float("inf"):
-                    raise ValueError(
-                        f"parameter {item!r} has the value {text!r} in {path}, not finite")
+            value = param_value(item, text, str(path))
             if item in values:
                 raise ValueError(f"parameter {item!r} stands twice in {path}")
             if item in seen:
@@ -431,6 +413,35 @@ def param_layers():
     return layers
 
 
+def param_value(item, text, path):
+    """The value of the parameter ``item`` from the ``text`` of its row in the file ``path``.
+
+    The text stripped; digits only after an optional sign is a Python ``int``, any other a
+    Python ``float``; an item named ``<role>_table`` holds a table name, a ``str`` of
+    lower-case ASCII letters, digits and underscores after a first letter.  Raises
+    ``ValueError`` naming the item and the file for a text that is empty, no number, not
+    finite or, for a table choice, no name.  Called by ``param_layers()`` and
+    ``param_keyed()`` for every row they read.
+    """
+    text = text.strip()
+    if not text:
+        raise ValueError(f"parameter {item!r} has no value in {path}")
+    if item.endswith("_table"):
+        if not (text.isascii() and text[0].isalpha() and text == text.lower()
+                and text.replace("_", "a").isalnum()):
+            raise ValueError(
+                f"parameter {item!r} has the value {text!r} in {path}, no table name")
+        return text
+    try:
+        value = int(text) if text.lstrip("+-").isdigit() else float(text)
+    except ValueError:
+        raise ValueError(
+            f"parameter {item!r} has the value {text!r} in {path}, no number") from None
+    if not abs(value) < float("inf"):
+        raise ValueError(f"parameter {item!r} has the value {text!r} in {path}, not finite")
+    return value
+
+
 def param_dict():
     """Every parameter of the tariff by ``item``: ``{item: value}``, built once per model.
 
@@ -446,6 +457,106 @@ def param_dict():
 def param(item):
     """The parameter ``item`` from ``param_dict()``; an unknown item raises ``KeyError``."""
     return param_dict()[item]
+
+
+def param_keyed_path():
+    """The optional file of the values per tariff and generation, ``param_keyed.csv`` in the
+    product folder."""
+    return input_dir() / "param_keyed.csv"
+
+
+def param_keyed_rows():
+    """The data rows of ``param_keyed_path()``:
+    ``[[tariff_id, tariff_generation, item, value, basis, provenance], ...]``.
+
+    Read once per model as text (``dtype=str``, ``keep_default_na=False``) and without a
+    header, as the layer files are, in the order of the file; ``[]`` where the file does not
+    exist.  Raises ``ValueError`` naming the file for a file that cannot be parsed (a row
+    wider than the header) and for a header other than the six columns ``tariff_id``,
+    ``tariff_generation``, ``item``, ``value``, ``basis`` and ``provenance``, in that order.
+    """
+    path = param_keyed_path()
+    if not path.is_file():
+        return []
+    columns = ["tariff_id", "tariff_generation", "item", "value", "basis", "provenance"]
+    try:
+        table = pd.read_csv(path, header=None, dtype=str,             # noqa: F821
+                            keep_default_na=False).values.tolist()
+    except (OSError, ValueError) as error:
+        raise ValueError(f"parameter file {path} cannot be read: {error}") from None
+    if table[0] != columns:
+        raise ValueError(f"parameter file {path} has the columns {table[0]}, not {columns}")
+    return table[1:]
+
+
+def param_keyed():
+    """The values per tariff and generation: ``{item: {(tariff_id, tariff_generation): value}}``.
+
+    The rows of ``param_keyed_rows()``, each the value of an item for the tariff and the
+    generation its two key columns name, ``-`` standing for every tariff or every
+    generation; ``{}`` without the file.  ``Projection.param`` reads a point's value here
+    and, where no row holds for the point, the value of ``param_dict()``.  A value is typed
+    as in the layers (``param_value``).
+
+    Raises ``ValueError`` naming the file and, for a row, the item: an item that is empty or
+    padded with whitespace; a ``tariff_id`` that is neither ``-`` nor a value of the class's
+    list ``tariff_id``, a ``tariff_generation`` that is neither ``-`` nor a value of the list
+    ``tariff_generation`` (``schema_columns()``), and a row with ``-`` in both, which is the
+    value of the tariff type and stands in its file; an item that stands in no layer of the
+    tariff type or the tariff (``param_layers()``), naming the core file or the table
+    parameter file where it stands there (the core lock); a value the layers would refuse;
+    an item standing twice for one pair of keys; and an item with a row for a tariff
+    (``tariff_id``, ``-``) and a row for a generation (``-``, ``tariff_generation``) but none
+    for the pair, so that no point is left to an order between the two.
+    """
+    rows = param_keyed_rows()
+    if not rows:
+        return {}
+    path = param_keyed_path()
+    layers = param_layers()
+    schema = schema_columns()
+    keyed = {}
+    for tariff, generation, item, text, *_ in rows:
+        if not item or item != item.strip():
+            raise ValueError(
+                f"parameter item {item!r} in {path} is empty or padded with whitespace")
+        if tariff != "-" and tariff not in schema["tariff_id"]["allowed"]:
+            raise ValueError(
+                f"parameter {item!r} in {path} has the tariff_id {tariff!r}, allowed is"
+                f" {schema_allowed('tariff_id')} or - for every tariff")
+        if generation != "-" and generation not in schema["tariff_generation"]["allowed"]:
+            raise ValueError(
+                f"parameter {item!r} in {path} has the tariff_generation {generation!r},"
+                f" allowed is {schema_allowed('tariff_generation')} or - for every generation")
+        if tariff == "-" and generation == "-":
+            raise ValueError(
+                f"parameter {item!r} in {path} has - for every tariff and every generation;"
+                f" that value stands in the file of the tariff type")
+        for layer in ("core", "tables"):
+            if item in layers[layer]:
+                raise ValueError(
+                    f"parameter {item!r} is a {layer} item of {param_paths()[layer]}; the"
+                    f" file {path} must not hold it")
+        if not any(item in layers.get(layer, {}) for layer in ("tariff_type", "tariff")):
+            raise ValueError(
+                f"parameter {item!r} in {path} stands in no file of the tariff type or the"
+                f" tariff; a value per tariff or generation replaces a value there")
+        value = param_value(item, text, str(path))
+        if (tariff, generation) in keyed.setdefault(item, {}):
+            raise ValueError(
+                f"parameter {item!r} stands twice for tariff_id {tariff!r} and"
+                f" tariff_generation {generation!r} in {path}")
+        keyed[item][(tariff, generation)] = value
+    for item, values in keyed.items():
+        for tariff, generation in values:
+            if generation != "-":
+                continue
+            for other, year in values:
+                if other == "-" and (tariff, year) not in values:
+                    raise ValueError(
+                        f"parameter {item!r} in {path} has a row for the tariff {tariff!r}"
+                        f" and one for the generation {year!r} but none for the pair")
+    return keyed
 
 
 def param_indirect():

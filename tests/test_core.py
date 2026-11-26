@@ -193,6 +193,10 @@ CORE_CELLS = {
         "param_dict": dict.fromkeys(MODELS, "derived"),
         "param": dict.fromkeys(MODELS, "derived"),
         "param_indirect": dict.fromkeys(MODELS, "derived"),
+        "param_value": dict.fromkeys(MODELS, "derived"),
+        "param_keyed_path": dict.fromkeys(MODELS, "derived"),
+        "param_keyed_rows": dict.fromkeys(MODELS, "derived"),
+        "param_keyed": dict.fromkeys(MODELS, "derived"),
         "lapse_table_dict": dict.fromkeys(MODELS, "derived"),
         "rentenfaktor_table_dict": dict.fromkeys(MODELS, "derived"),
         "prem_freq_table_dict": dict.fromkeys(MODELS, "derived"),
@@ -212,6 +216,7 @@ CORE_CELLS = {
         # parameter files", "Values per tariff and generation").
         "tariff_id": dict.fromkeys(MODELS, "derived"),
         "tariff_generation": dict.fromkeys(MODELS, "derived"),
+        "param": dict.fromkeys(MODELS, "derived"),
         "sum_assured": {"fondsgebundene_rentenversicherung": "derived",
                         "kapitallebensversicherung": "derived",
                         "risikolebensversicherung": "derived"},

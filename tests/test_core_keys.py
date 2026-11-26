@@ -251,7 +251,7 @@ GENERATION_TABLES = {
     "indexpolice": ("lapse_table",),
     "kapitallebensversicherung": ("lapse_table", "deckrv_table", "surplus_rate_table"),
     "klassische_rentenversicherung": ("lapse_table",),
-    "pflegerentenversicherung": ("lapse_table",),
+    "pflegerentenversicherung": ("lapse_table", "surrender_table"),
     "riester_rente": ("lapse_table",),
     "risikolebensversicherung": ("lapse_table",),
     "sofortrente": ("hoechstrechnungszins_table",),

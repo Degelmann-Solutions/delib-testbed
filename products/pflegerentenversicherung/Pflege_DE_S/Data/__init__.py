@@ -180,9 +180,11 @@ def surrender_table():
     cited facts — the 25 ‰ *Zillmerung* allowance, which is why the first two years are
     zero, and the § 169 Abs. 3 VVG five-year spread floor, which is why it turns positive
     in year three — and no cited level, because none was established.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / surrender_file, index_col="policy_year")       # noqa: F821
+    return table_rows(surrender_file, "policy_year", "-")           # noqa: F821
 
 
 def benefit_scale_table_dict():
@@ -219,6 +221,17 @@ def surrender_table_dict():
     ``Projection.rkw_pp`` reads its ``rkw_prem_ratio`` column.
     """
     return surrender_table().to_dict()
+
+
+def surrender_table_generations():
+    """The generations with rows of their own in ``surrender_file``, ``table_generations``."""
+    return table_generations(surrender_file, "policy_year")         # noqa: F821
+
+
+def surrender_table_dict_of(generation):
+    """``surrender_table_dict()`` of ``generation``, ``table_dict_of``: the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(surrender_file, "policy_year", generation) # noqa: F821
 
 
 def surrender_table_last_year():

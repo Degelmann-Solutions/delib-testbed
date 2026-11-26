@@ -1213,7 +1213,9 @@ def rkw_pp(t):
     falls inside § 169 VVG at all is an open question this library states rather than
     assumes away; the table encodes the answer for a contract that does.
     """
-    ratio = float(data.surrender_table_dict()["rkw_prem_ratio"][     # noqa: F821
+    table = data.surrender_table_dict_of(                            # noqa: F821
+        table_generation(data.surrender_table_generations()))        # noqa: F821
+    ratio = float(table["rkw_prem_ratio"][
         min(policy_year(t), data.surrender_table_last_year())])     # noqa: F821
     return ratio * prem_cum_max_pp(t) * (1.0 - stornoabzug_rate())
 

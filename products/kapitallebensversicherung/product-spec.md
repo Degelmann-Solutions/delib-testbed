@@ -632,6 +632,17 @@ Footnotes to **[std]** rows:
     carry `deferred_prem_pp_init` 0.0, `deferral_m_left` 0, `deferral_interest` 0 and `deferral_instalments_left` 0, and no shipped
     point is deferred. The rule is **[std]**: no source states the deferral's length, its interest or its repayment. The technical
     notes give the mechanics ("The premium deferral (*Stundung*)").
+48. **Premium pause (*Beitragspause*) with a reduced benefit within the projection. This is a product decision of 2026-11-26, not a finding.**
+    A contract whose `prem_status` is `paused` and whose `pause_effect` is `benefit` pays no premium for `pause_m_left` months from
+    the valuation date (the model point's column, counted in months). The instalments that fall due in those months are not collected,
+    and nothing is repaid afterwards: the contract stays premium-paying, and from the end of the pause the premium is the same as
+    before. The sum insured falls by the share of the premium annuity that the pause removes, so that premium and benefit are
+    equivalent again after the pause: the sum is multiplied by the premium annuity that remains over the whole one (the first-order
+    basis of the premium). The reduced sum applies to the death, maturity and surrender benefits, the surplus of the flat rates and the
+    reserves, and the reserves credit no premium for a pause year. A pause with another `pause_effect` (`term`, `reserve`, `fund`,
+    `premium`, `guarantee_new_basis`, `guarantee_unchanged`) is not built and raises an error. Neutral points carry `pause_m_left` 0 and
+    `pause_effect` `benefit`, and no shipped point is paused. The rule is **[std]**: no source states the pause's length, its
+    effect on the sum or the repayment. The technical notes give the mechanics ("The premium pause (*Beitragspause*)").
 
 
 ### Termination and values

@@ -260,6 +260,14 @@ stock still standing at an exit is set off against the benefit with the premium 
 deferred. Point 20 carries an opening stock and a repayment count with a `paying` state, so its repayment is live in the
 base run. See `technical-notes.md`, "The premium deferral (*Stundung*)", and footnote 47 of `product-spec.md`.
 
+**Premium pause with a reduced benefit** (*Beitragspause*, decision of 2026-11-26). A contract with `prem_status` `paused` and
+`pause_effect` `benefit` pays no premium for `pause_m_left` months from the valuation date, as the core already reads it; nothing
+is repaid, and the contract stays premium-paying. The sum insured is multiplied by `pause_si_factor()`, the premium annuity that
+remains after the pause over the whole one (`ann_due_prem_pause(k)` less the lost instalments, `pause_lost_ann(k)`), so that
+premium and benefit are equivalent again afterwards. The reserves read the reduced sum and credit no premium for a pause year
+(`prem_credit_pp(k)`). Other `pause_effect` values raise an error where a pause runs. No shipped point is paused. See
+`technical-notes.md`, "The premium pause (*Beitragspause*)", and footnote 48 of `product-spec.md`.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as

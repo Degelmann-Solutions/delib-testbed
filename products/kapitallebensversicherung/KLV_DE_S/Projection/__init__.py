@@ -1141,10 +1141,10 @@ def sum_insured_pp(k):
     """
     s = pu_share(k)
     if s <= 0.0:
-        return sum_assured()                                         # noqa: F821
+        return sum_assured_pause()                                   # noqa: F821
     if s >= 1.0:
         return bfz_si_pp()                                           # noqa: F821
-    return (1.0 - s) * sum_assured() + s * bfz_si_pp()               # noqa: F821
+    return (1.0 - s) * sum_assured_pause() + s * bfz_si_pp()         # noqa: F821
 
 
 def res_paid_up_pp(k):
@@ -1954,7 +1954,7 @@ def prem_credit_pp(k):
     :func:`prem_zill_pp` otherwise."""
     if reinstated(k):                                                # noqa: F821
         return reinst_prem_net_pp("res")                             # noqa: F821
-    return prem_zill_pp()
+    return prem_zill_pp() * (1.0 - pause_lost_frac(k))               # noqa: F821
 
 
 def reinst_prem_gross_pp():
@@ -1976,6 +1976,109 @@ def prem_level_pp(k):
     if reinstated(k):                                                # noqa: F821
         return reinst_prem_gross_pp()                                # noqa: F821
     return prem_gross_level_pp()                                     # noqa: F821
+
+
+# --- the premium pause (Beitragspause) -------------------------------------
+
+def pause_effect():
+    """What a premium pause reduces, from the model point's column ``pause_effect``, a value of the
+    list of the schema. Only ``benefit`` is built: the sum insured falls so that premium and benefit are
+    equivalent again after the pause (:func:`pause_si_factor`). The other values are the core's list and
+    raise ``ValueError`` where a pause runs (decision of 2026-11-26, product-spec.md footnote 48).
+    """
+    v = model_point()["pause_effect"]                                # noqa: F821
+    if v not in ("benefit", "term", "reserve", "fund", "premium",
+                 "guarantee_new_basis", "guarantee_unchanged"):
+        raise ValueError("invalid pause_effect")
+    return v
+
+
+def pause_benefit_active():
+    """Whether a running premium pause reduces the sum insured: ``prem_status`` is ``paused`` at the
+    valuation date, ``pause_m_left`` is above 0 and ``pause_effect`` is ``benefit``. A pause with any
+    other effect raises ``ValueError``, since that effect is not built (decision of 2026-11-26).
+    """
+    if prem_status() != "paused" or pause_m_left() <= 0:             # noqa: F821
+        return False
+    if pause_effect() != "benefit":                                  # noqa: F821
+        raise ValueError("pause_effect other than benefit is not built")
+    return True
+
+
+def pause_lost_by_year():
+    """The premium the pause does not collect, per policy year, as a dict from the policy year ``k`` to
+    the share of that year's annual premium that falls due in a month the contract is ``paused``
+    (:func:`prem_status_mth`): each such instalment counts ``1 / instalments()``. Nothing is repaid
+    (decision of 2026-11-26, **[std]**). Empty where no pause reduces the benefit.
+    """
+    lost = {}
+    if not pause_benefit_active():                                   # noqa: F821
+        return lost
+    for t in range(t_start(), proj_len()):                           # noqa: F821
+        if prem_due(t) and prem_status_mth(t) == "paused":           # noqa: F821
+            y = duration(t)                                          # noqa: F821
+            lost[y] = lost.get(y, 0.0) + 1.0 / instalments()         # noqa: F821
+    return lost
+
+
+def pause_lost_frac(k):
+    """The share of the annual premium of policy year k that the pause does not collect, 0 to 1;
+    :func:`pause_lost_by_year` at k, 0 elsewhere. :func:`prem_credit_pp` reads it, so the reserve is
+    not credited with a premium the contract did not pay.
+    """
+    return pause_lost_by_year().get(k, 0.0)
+
+
+def pause_lost_ann(k, purpose):
+    """The first-order annuity-due of the premium the pause does not collect from policy year k on, on
+    the bases of ``purpose``: ``sum over j of disc_factor_fwd(k, j) p_j`` times the lost share of year
+    ``k + j``, the survival ``p_j`` as in :func:`ann_due_prem_fut`. Zero without a pause benefit.
+    """
+    lost = pause_lost_by_year()                                      # noqa: F821
+    later = [y for y in lost if y >= k]
+    if not later:
+        return 0.0
+    x = age_y(k)                                                     # noqa: F821
+    p = 1.0
+    total = 0.0
+    for j in range(max(later) - k + 1):
+        total += lost.get(k + j, 0.0) * disc_factor_fwd(k, j, purpose) * p   # noqa: F821
+        p *= (1.0 - mort_rate_tariff_at_age(x + j, purpose))         # noqa: F821
+    return total
+
+
+def ann_due_prem_pause(k, purpose):
+    """The annuity-due of the premium the contract still pays from policy year k on: :func:`ann_due_prem_fut`
+    less the instalments the pause does not collect (:func:`pause_lost_ann`). Equal to
+    :func:`ann_due_prem_fut` where no pause reduces the benefit. The reserves read it in place of
+    :func:`ann_due_prem_fut`, so the Zillmer and the net reserve follow the premium that is actually paid.
+    """
+    return ann_due_prem_fut(k, purpose) - pause_lost_ann(k, purpose)  # noqa: F821
+
+
+def pause_si_factor():
+    """The factor the pause puts on the sum insured: the premium annuity that remains after the pause over
+    the whole one, on the basis ``prem``, 1 where no pause reduces the benefit.
+
+    ``1 - pause_lost_ann(k0, "prem") / ann_due_prem_fut(k0, "prem")`` at the valuation year ``k0``. Where
+    the contract was equivalent before the pause, the reduced sum and the premium that is still paid are
+    equivalent after it: ``f PV(k0) = P (ann_due_prem_fut - pause_lost_ann)`` (decision of 2026-11-26,
+    **[std]**; product-spec.md footnote 48).
+    """
+    if not pause_benefit_active():                                   # noqa: F821
+        return 1.0
+    k0 = k_start()                                                   # noqa: F821
+    full = ann_due_prem_fut(k0, "prem")                              # noqa: F821
+    if full <= 0.0:
+        return 1.0
+    return 1.0 - pause_lost_ann(k0, "prem") / full                   # noqa: F821
+
+
+def sum_assured_pause():
+    """The contractual sum insured times :func:`pause_si_factor`: the sum a premium pause reduces. Equal to
+    :func:`sum_assured` where no pause reduces the benefit.
+    """
+    return sum_assured() * pause_si_factor()                         # noqa: F821
 
 
 # --- the Deckungskapital ---------------------------------------------------
@@ -2045,8 +2148,8 @@ def res_net_pp(k, purpose):
     if reinstated(k):                                                # noqa: F821
         return (pv_benefit_fut(k, purpose)                           # noqa: F821
                 - reinst_prem_net_pp(purpose) * ann_due_prem_fut(k, purpose))  # noqa: F821
-    return (pv_benefit_fut(k, purpose)
-            - prem_net_level_pp(purpose) * ann_due_prem_fut(k, purpose))
+    return (pause_si_factor() * pv_benefit_fut(k, purpose)           # noqa: F821
+            - prem_net_level_pp(purpose) * ann_due_prem_pause(k, purpose))  # noqa: F821
 
 
 def res_zill_pp(k, purpose):
@@ -2068,7 +2171,7 @@ def res_zill_pp(k, purpose):
     if reinstated(k):                                                # noqa: F821
         return res_net_pp(k, purpose)                                # no new acquisition cost
     return (res_net_pp(k, purpose)
-            - zillmer_amount(purpose) * ann_due_prem_fut(k, purpose)
+            - zillmer_amount(purpose) * ann_due_prem_pause(k, purpose)  # noqa: F821
             / tariff_annuity(purpose))
 
 
@@ -2590,7 +2693,7 @@ def base_surplus_pp(k):
     Override reason: generations 1942, 1967 and 1987 credit a basic surplus of 1 ‰ of the
     Versicherungssumme per year, products/kapitallebensversicherung/technical-notes.md, "The basic surplus of generations 1942, 1967 and 1987"
     """
-    return base_surplus_ssum_rate() * (1.0 - pu_share(k)) * sum_assured() if base_surplus_active(k) else 0.0  # noqa: F821
+    return base_surplus_ssum_rate() * (1.0 - pu_share(k)) * sum_assured_pause() if base_surplus_active(k) else 0.0  # noqa: F821
 
 
 def surplus_credit_pp(k):
@@ -2646,7 +2749,7 @@ def term_bonus_pp(k):
     if k <= k_start():
         return term_bonus_pp_init()
     if term_bonus_ssum_rate() > 0.0:
-        return term_bonus_pp(k - 1) + term_bonus_ssum_rate() * sum_assured()
+        return term_bonus_pp(k - 1) + term_bonus_ssum_rate() * sum_assured_pause()  # noqa: F821
     return term_bonus_pp(k - 1) + term_rate(k - 1) * surplus_base_pp(k - 1)
 
 
@@ -3245,7 +3348,7 @@ def benefit_full_pp(t):
     benefit = (si * death_ratio() + av_sur_close_pp(t)
                + bonus_si_close_pp(t) + term_bonus_close_pp(t))
     if death_floor_active(duration(t)):                              # noqa: F821
-        benefit = max(benefit, death_floor_ratio() * sum_assured() * (1.0 - pu_share(duration(t))))  # noqa: F821
+        benefit = max(benefit, death_floor_ratio() * sum_assured_pause() * (1.0 - pu_share(duration(t))))  # noqa: F821
     return benefit
 
 

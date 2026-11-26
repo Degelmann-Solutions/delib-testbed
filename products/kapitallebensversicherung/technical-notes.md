@@ -230,9 +230,9 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `deferral_m_left` | int ≥ 0 | Months the premium deferral still runs, read by the core's `prem_status_mth` through the product's `prem_status_raw`. Neutral value `0` on every point | none |
 | `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest at the *Rechnungszins*, 0 otherwise (`deferral_interest()`). Neutral value `0` on every point | `deferral_rate_mth()` |
 | `deferral_instalments_left` | int ≥ 0 | Months of repayment of deferred premiums still to come, on top of the premium; 0 for repayment in one amount (see "The premium deferral (*Stundung*)"). Neutral value `0` on every point | `deferral_instalments_left()`, `deferral_repay_end_mth()`, `deferral_repay_pp(t)` |
-| `pause_m_left` | int ≥ 0 | Months the premium pause still runs. Neutral value `0` on every point | none |
+| `pause_m_left` | int ≥ 0 | Months the premium pause still runs. Neutral value `0` on every point | `pause_benefit_active()`, `pause_lost_by_year()` (see "The premium pause (*Beitragspause*)") |
 | `pause_m_used_init` | int ≥ 0 | Months of premium pause already used. Neutral value `0` on every point | none |
-| `pause_effect` | enum {benefit, term, reserve, fund, premium, guarantee_new_basis, guarantee_unchanged} | What a premium pause reduces or changes. Neutral value `benefit` on every point | none |
+| `pause_effect` | enum {benefit, term, reserve, fund, premium, guarantee_new_basis, guarantee_unchanged} | What a premium pause reduces or changes. Neutral value `benefit` on every point; only `benefit` is built | `pause_effect()`, `pause_benefit_active()` |
 | `loan_pp_init` | number ≥ 0 | The policy loan per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `loan_rate` | number ≥ 0 | The interest rate of the policy loan. Neutral value `0.0` on every point | none |
 | `prem_deposit_pp_init` | number ≥ 0 | The premium deposit per policy at the valuation date. Neutral value `0.0` on every point | none |
@@ -1606,6 +1606,45 @@ This was already the core's behaviour and is not changed here.
 - **Checks.** No check cell is changed. The premium flows of a deferred contract were already zero, and the repayment
   starts only after the deferral, so `premiums(0)` of a deferred point stays zero. Nothing was executed, because there
   is no shell.
+
+### The premium pause (*Beitragspause*)
+
+Decision of 2026-11-26 [std], footnote 48 of `product-spec.md`. A contract whose `prem_status` is `paused` and whose
+`pause_effect` is `benefit` pays no premium for `pause_m_left` months from the valuation month `duration_m_init()`. The
+core's `prem_status_mth` reads the state and `prem_flows(t)` is false in it, so `prem_inst_pp(t)`, `prem_charged_inst_pp(t)`,
+`premiums(t)`, `prem_pp(k)` and the renewal commission are zero there, as before; the product's `prem_status_raw(t)` ends the
+pause at `duration_m_init() + pause_m_left()`. Nothing is repaid and no stock is carried: the contract stays premium-paying,
+and from the end of the pause the premium is the one it was. What changes is the sum insured.
+
+- **Lost premium.** `pause_lost_by_year()` collects, per policy year `y = duration(t)`, the instalments that `prem_due(t)`
+  makes due in a month `t` the state `prem_status_mth(t)` is `paused`, each counting `1 / instalments()` of the annual
+  premium. `pause_lost_frac(k)` is that share of year `k`, 0 elsewhere.
+- **Premium annuity.** `ann_due_prem_pause(k, p) = ann_due_prem_fut(k, p) - pause_lost_ann(k, p)`, where
+  `pause_lost_ann(k, p) = sum_j disc_factor_fwd(k, j, p) x p_j x pause_lost_frac(k + j)`, with the survival `p_j` of
+  `ann_due_prem_fut`. It satisfies the recursion `A(k) = (1 - pause_lost_frac(k)) + v (1 - q(k)) A(k + 1)`, which is what
+  the Fackler roll-forward needs.
+- **Sum factor.** `pause_si_factor() = 1 - pause_lost_ann(k0, "prem") / ann_due_prem_fut(k0, "prem")` at the valuation year
+  `k0 = k_start()`: the premium annuity that remains after the pause over the whole one. Where the contract was equivalent
+  before the pause (`P_net A_full = PV_benefit`), the reduced sum and the premium still paid are equivalent after it:
+  `f PV = P_net (A_full - A_lost)`. `sum_assured_pause() = sum_assured() x pause_si_factor()` replaces `sum_assured()` in
+  `sum_insured_pp(k)`, so the death, maturity and surrender benefits and the risk capital carry it; in `base_surplus_pp`,
+  `term_bonus_pp` and the death floor of `benefit_full_pp` the flat rates of generations 1942, 1967 and 1987 are struck on
+  it too. The paid-up sum `bfz_si_pp()` and the purchase price `pu_single_prem` are not scaled.
+- **Reserves.** `res_net_pp(k, p) = pause_si_factor() x pv_benefit_fut(k, p) - prem_net_level_pp(p) x ann_due_prem_pause(k, p)`,
+  and `res_zill_pp` amortises the Zillmer cost over `ann_due_prem_pause`. `prem_credit_pp(k)` is multiplied by
+  `1 - pause_lost_frac(k)`, so the reserve credits no premium in a pause year. With `f PV(k0) = P_net A_pause(k0)` the net
+  reserve is zero at the valuation year, and `check_res_roll_fwd` closes in every year: the Fackler identity is the one of
+  the premium-paying years with the lost credit and the reduced sum, and the death leg `rating_factor x q x sum_insured_pp`
+  reads the same `f SA`.
+- **Not changed.** The premium `prem_gross_level_pp()`, the pricing equivalence (`prem_equiv_gross_pp`,
+  `check_equivalence`), `pu_single_prem`, `bfz_si_pp()` and the § 169 floor `res_min_pp` (its Zillmer amount is a constant
+  of the contract, not a function of the in-force premium). No check cell is changed.
+- **Other effects.** `pause_effect` values other than `benefit` (`term`, `reserve`, `fund`, `premium`,
+  `guarantee_new_basis`, `guarantee_unchanged`) are not built: `pause_benefit_active()` raises `ValueError` where such a
+  pause runs. The `pause_m_used_init` column is read by no formula, as the core states.
+- **Limits.** The factor is set on the first-order premium basis at the valuation year and is applied to the reserve
+  bases alike; the monthly lost instalments are placed at the start of their policy year's survival (the annual-grid
+  convention of the reserves). Nothing was executed, because there is no shell.
 
 ### The Überschussbeteiligung
 

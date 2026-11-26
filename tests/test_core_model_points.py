@@ -19,6 +19,7 @@
 - A class list is the list of the product's class: a key of one class is refused in another.
   The neutral values, of the core's description and of a class, are values their columns
   accept.
+- The list of the generations, one for every class, stands in ascending order from ``1942``.
 - The runner prints a refused point as a failure of that point; the other points give the
   results of the shipped table.
 
@@ -105,6 +106,7 @@ def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, produ
     ("berufsunfaehigkeit", "tariff_id", "staffel", True),
     ("berufsunfaehigkeit", "tariff_id", "verbunden", False),
     (RLV, "tariff_generation", "2025", True), (RLV, "tariff_generation", "2026", False),
+    (RLV, "tariff_generation", "1942", True), (RLV, "tariff_generation", "1941", False),
     (RLV, "net_tariff", "1", True), (RLV, "net_tariff", "2", False),
     (RLV, "policy_id", "RLV-000001", True), (RLV, "policy_id", "17", True),
     (RLV, "collective_id", "none", True), (RLV, "collective_id", "None", False),
@@ -160,6 +162,13 @@ def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, produ
 def test_a_class_list_is_the_list_of_the_products_class(product, column, text, accepted,
                                                         product_models):
     assert product_models(product).Data.schema_accepts(column, text) is accepted
+
+
+def test_the_generations_stand_in_ascending_order_from_1942(product_models):
+    """``tariff_generation`` is one list for every class, its first value ``1942``."""
+    generations = product_models(RLV).Data.schema_values()["values"]["tariff_generation"]
+    assert generations[0] == "1942"
+    assert list(generations) == sorted(generations, key=int)
 
 
 @pytest.mark.parametrize("product", sorted(MODELS))

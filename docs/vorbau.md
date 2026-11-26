@@ -104,7 +104,7 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 | `point_id` | key | whole number, any | none: every row states its own value | Names the row; the runner and every frame are keyed by it. Key of the point in all ten tables. | unique in the table |
 | `policy_id` | key | text | none: every row states its own value | Carries the carrier's reference into the reports. Key of the point in all ten tables. | rows of one policy that is split into books share it (Basis, points 6 and 14)<br>`contract_id` equals it where the contract has one slice |
 | `tariff_id` | key | list `tariff_id` of the class (table of the lists below) | by class: KLV `gemischt`; Basis `basis_klassisch`; Riester `konto_rentenfaktor`; RV `rente_aufgeschoben`; FRV `fonds_rein`; Index `index_select`; Sofort `sofort`; RLV `risiko_konstant`; BU `sbu`; Pflege `staffel` | Selects the tariff of the class whose rules a point is computed by. Carried by no product. | decides which columns of the class have a meaning for the point<br>the value `rueckdeckung` (RV, Sofort) says what `layer` = `reinsured` says |
-| `tariff_generation` | key | list `tariff_generation`: `1987`, `1994`, `2000`, `2002`, `2004`, `2005`, `2006`, `2007`, `2008`, `2009`, `2010`, `2012`, `2013`, `2014`, `2015`, `2017`, `2018`, `2022`, `2025` | `2025`; Riester `2022` | Selects the generation of the tariff basis: tables, interest steps, cost and surplus rules. Carried by no product. | not tied to `issue_year`: the generation is a feature of its own<br>today `rechnungszins` and the class column `cost_group` carry what it is to select |
+| `tariff_generation` | key | list `tariff_generation`: `1942`, `1987`, `1994`, `2000`, `2002`, `2004`, `2005`, `2006`, `2007`, `2008`, `2009`, `2010`, `2012`, `2013`, `2014`, `2015`, `2017`, `2018`, `2022`, `2025` | `2025`; Riester `2022` | Selects the generation of the tariff basis: tables, interest steps, cost and surplus rules. Carried by no product. | not tied to `issue_year`: the generation is a feature of its own<br>today `rechnungszins` and the class column `cost_group` carry what it is to select |
 | `tariff_tier` | key | list `tariff_tier`: `einzel`, `kollektiv` | `einzel` | Tells an individual tariff from a group tariff with its own cost and surplus terms. Carried by no product. | `kollektiv` goes with a `collective_id` other than `none` |
 | `tariff_line` | key | list `tariff_line`: `standard`, `basis`, `komfort`, `premium` | `standard` | Selects the cover line of a tariff sold in several lines. Carried by no product. | — |
 | `layer` | key | list `layer`: `private`, `basis`, `riester`, `direct`, `reinsured` | `private` | Places the contract in its layer of old-age provision, for tax and subsidy rules. Carried by no product. | `direct` gives `pension_commitment` and `prem_employer_share` their meaning<br>`reinsured` says what `tariff_id` = `rueckdeckung` says |
@@ -1816,3 +1816,29 @@ Asked for (owner, 2026-11-25): split `tests/test_runner.py` so that no file deci
 
 - The fixtures of decision 3 can compute through `once_per_session` as well; under `--dist load` a worker running one of their tests computes them again.
 - In the run in twelve processes at the starting point, `tests/test_measure_marginal.py` failed twice and passed alone (B0); after the block it did not fail.
+
+### Schema correction: the generations `1942` and `1967`
+
+Asked for: the list `tariff_generation` of the core takes the values `1942` and `1967`, before `1987`, one commit per value, each with its documentation; no point carries them. Built so far: `1942`. No model, no cell, no parameter and no table was touched, and no point; the comparison with the parent commit was run before and after the commit, for all ten products.
+
+**What is built**
+
+- **`core/Core/Data/schema_values.csv`** has the row `tariff_generation,1942` first in the list, before `1987`. The check accepts the value in every product (`tests/test_schema_refusal.py`, every value of every list); every point still carries the neutral value of its class, and no schema point changed.
+- **The documentation:** the row of `tariff_generation` in "The common columns" above, which `tests/test_vorbau_report.py` holds to the file; the row of the column in the table of the model point attributes of each of the ten `technical-notes.md`; and in `docs/core.md`, "The schema of the model points", the paragraph "The list of the generations".
+- **Tests** in `tests/test_core_model_points.py`, of the slim set: `1942` is accepted and `1941` refused, and the list stands in ascending order from `1942`.
+
+**How a later rule uses it.** `docs/core.md`, "The list of the generations": the column has no read cell yet, and the rule that first reads it adds the core cell `tariff_generation()` and moves the column into `CARRIED_COLUMNS`; no parameter file is keyed by the generation, and a rule that gives `1942` its meaning writes its row in a table of its own.
+
+**Decisions**
+
+1. *The provenance of the row.* The schema handed to the build does not name `1942`; the row names the correction of phase B as its source, in the words of the list's other rows.
+2. *No meaning and no condition.* The task names no meaning of the value; the row of the report keeps its reason and its conditions, and no class is said to give `1942` a meaning of its own.
+3. *`UPSTREAM.md` stays.* The rows of the ten `technical-notes.md` there say that the attribute table lists each common column "with its range" and name no value of the list, so no row changed.
+4. *The build report in the commit of the value.* One commit per value, with all of its documentation, this section included; the commit of `1967` writes it forward.
+5. *The checks.* The commit touches `core/`, `tests/` and every product folder; the full suite ran once before it, in six processes, one test file each, which holds the slim set, the run set and the core quota (the owner's decision, run the full suite once at the end).
+
+**What stays open**
+
+- The value `1967`, between `1942` and `1987`, in a commit of its own.
+- What `1942` selects in a class. The schema lets a value without a meaning of its own in a class compute like the next older generation; `1942` has none older, so a rule that reads the column has to say what a class without a meaning computes at `1942`.
+- The schema calls the oldest generations inadmissible for Basis; the shared list accepts them there, `1942` too, since the check limits a column for itself.

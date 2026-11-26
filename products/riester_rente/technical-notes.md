@@ -206,7 +206,7 @@ value; the points are described under *Worked example*.
 | `scenario_id` | str | Key into `surplus_scenario.csv`; names the `decl_rate` path | 11 (`low`) |
 | `policy_id` | str | The carrier's reference of the policy, for reporting. Here the text `RIE-` and the `point_id` in six digits | all, derived |
 | `tariff_id` | enum {konto_rentenfaktor, garantierente, garantierente_rentenfaktor, klassik_fonds, hybrid_statisch, hybrid_dynamisch, sofortrente, auszahlungsplan} | The tariff within the product class. Neutral value `konto_rentenfaktor` on every point | none |
-| `tariff_generation` | enum {1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2022` on every point | none |
+| `tariff_generation` | enum {1942, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2022` on every point | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |

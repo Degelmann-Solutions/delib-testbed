@@ -2687,9 +2687,11 @@ RLV_TARIFF_PACKAGE_RATES = {
     (R, 30): 0.00110944, (R, 40): 0.00234465, (R, 50): 0.00554848, (R, 65): 0.0221149,
 }
 RLV_ROLES = {"N": NR, "R": R}
+# beside its mortality cells, the hook of the core's reserve, which reads the core's annual
+# tariff
 RLV_OWN_MORT_CELLS = ["mort_be_factor", "mort_load_tariff", "mort_rate", "mort_rate_at_age",
                       "mort_rate_base", "mort_rate_blend", "mort_rate_tariff_base",
-                      "mort_table_smoker"]
+                      "mort_table_smoker", "res_mort_mth"]
 
 
 @pytest.mark.parametrize("table", [NR, R])

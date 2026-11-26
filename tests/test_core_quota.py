@@ -269,13 +269,13 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
     # the best-estimate factor is a product cell, in Index the one mortality cell of its own
     assert "mort_be_factor" in figures["executed_cells"]
     assert "mort_be_factor" not in figures["core_cells"]
-    blend = {"mort_rate_tariff_at_age", "unisex_blend", "unisex_mix_male"}
+    blend = {"mort_rate_tariff_at_age", "mort_tariff_unisex", "unisex_blend", "unisex_mix_male"}
     if product == "berufsunfaehigkeit":
         # the hook of the second role is BU's, the unisex blend of its tariff rates the core's
         assert "mort_rate_dis_at_age" in figures["executed_cells"]
         assert "mort_rate_dis_at_age" not in figures["core_cells"]
         assert blend <= set(figures["core_cells"])
-        assert (figures["executed"], figures["core"]) == (193, 70)
+        assert (figures["executed"], figures["core"]) == (194, 71)
     elif product == "basisrente":
         # no tariff rate from the table: the best estimate on the own sex is the core's, the
         # end age the table's; the horizon and the factor are its own cells, and nothing but
@@ -299,7 +299,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert "horizon_age" in figures["executed_cells"]
         assert "horizon_age" not in figures["core_cells"]
         assert "improve_rate" not in figures["executed_cells"]
-        assert (figures["executed"], figures["core"]) == (207, 104)
+        assert (figures["executed"], figures["core"]) == (208, 105)
     elif product == "kapitallebensversicherung":
         # the tariff rate that prices and reserves is the core's, on the unisex blend; of
         # its own mortality cells only the factor is left
@@ -309,7 +309,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == ["mort_be_factor"]
         assert "cost_id" not in figures["executed_cells"]   # went with its cost table
-        assert (figures["executed"], figures["core"]) == (210, 120)
+        assert (figures["executed"], figures["core"]) == (211, 121)
     elif product == "fondsgebundene_rentenversicherung":
         # the tariff rate below the Risikobeitrag is the core's, on the unisex blend, and the
         # base of the best estimate the core's, on the own sex; its own mortality cells are
@@ -320,7 +320,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == ["mort_be_factor", "mort_rate_mth",
                                              "mort_rate_tariff_mth"]
-        assert (figures["executed"], figures["core"]) == (189, 80)
+        assert (figures["executed"], figures["core"]) == (190, 81)
     else:
         assert not blend & set(figures["executed_cells"])
 

@@ -18,6 +18,10 @@
   copy of KLV a row for women gives the best estimate and the first-order rate of a woman
   the rate of its table at the shifted age times its factor, capped at 1, a rate of 1
   passing through, and leaves the rates of a man as shipped.
+- The tariff's choice of the unisex blend: ``mort_tariff_unisex()`` is 1 in every product
+  whose first-order rate is the core's, which reads the unisex blend on every shipped point;
+  a scratch copy of KLV that overrides it with 0 reads the rate of the own sex, at the keyed
+  access of the life where it has one.
 - The usage scan counts a literal ``table_access("<item>", ...)`` as a keyed read, the
   items of a table a row names as read by it and the table as chosen, and reports an item of
   the file no cell reads so, a table the factory does not hold and a read by a computed
@@ -298,3 +302,49 @@ def test_the_usage_scan_reports_rows_of_a_role_no_cell_reads_keyed(tmp_path):
     usage, _items = _scan(folder, "TableKeysSofortScan")
     assert len(usage.problems) == 1, usage.problems
     assert "'mort_table'" in usage.problems[0] and "read by no reachable cell" in usage.problems[0]
+
+
+TARIFF_PRODUCTS = ("berufsunfaehigkeit", "fondsgebundene_rentenversicherung",
+                   "kapitallebensversicherung", "klassische_rentenversicherung")
+MARKER = "# " + "-" * 75 + "\n# References"
+
+
+@pytest.mark.parametrize("product", TARIFF_PRODUCTS)
+def test_the_tariff_reads_the_unisex_blend_on_every_shipped_point(product, product_models):
+    model = product_models(product)
+    for point_id in model.Data.model_point_table().index.tolist():
+        item = model.Projection[point_id]
+        assert item.mort_tariff_unisex() == 1
+        x = item.issue_age()
+        for purpose in ("prem", "res"):
+            assert item.mort_rate_tariff_at_age(x, purpose) == item.unisex_blend(
+                item.mort_rate_table_basis("M", x, purpose),
+                item.mort_rate_table_basis("F", x, purpose))
+
+
+def test_a_tariff_of_the_own_sex_reads_the_table_of_the_insured(tmp_path, product_models):
+    shipped = product_models(KLV)
+    folder = product_copy(tmp_path, KLV)
+    write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,-2,1.1")
+    path = folder / "KLV_DE_S" / "Projection" / "__init__.py"
+    text = path.read_text(encoding="utf-8")
+    assert text.count(MARKER) == 1
+    path.write_text(text.replace(MARKER, (
+        'def mort_tariff_unisex():\n'
+        '    """The own sex.\n\n'
+        '    Override reason: test fixture, tests/test_core_table_keys.py\n    """\n'
+        '    return 0\n\n\n') + MARKER), encoding="utf-8")
+    copy = mx.read_model(folder / "KLV_DE_S", name="TableKeysOwnSex")
+    try:
+        tables = copy.CoreTables
+        man, woman = copy.Projection[POINT], copy.Projection[7]
+        x = 40
+        for purpose in ("prem", "res"):
+            assert man.mort_rate_tariff_at_age(x, purpose) == tables.q("dav2008t_proxy", "M", x)
+            assert man.mort_rate_tariff_at_age(x, purpose) != (
+                shipped.Projection[POINT].mort_rate_tariff_at_age(x, purpose))
+            assert woman.mort_rate_tariff_at_age(x, purpose) == min(
+                1.0, 1.1 * tables.q("dav2004r_proxy", "F", x - 2, woman.birth_year()))
+        assert man.mort_rate_at_age(x) == shipped.Projection[POINT].mort_rate_at_age(x)
+    finally:
+        copy.close()

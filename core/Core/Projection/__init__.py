@@ -1372,13 +1372,28 @@ def mort_load_tariff(t, purpose):
     return 1.0
 
 
+def mort_tariff_unisex():
+    """Whether the first-order rate reads the unisex blend of the two sexes (1) or the table
+    of the insured's own sex (0); 1, the tariffs' choice.
+
+    Sex may not enter the premium of a contract concluded from 21 December 2012, so a
+    tariff of a generation before may read the rate of the own sex.  A product whose tariff
+    or generation reads the own sex overrides it with its item, ``param("<item>")``.
+    """
+    return 1
+
+
 def mort_rate_tariff_at_age(x, purpose):
     """The first-order base rate of ``purpose`` at attained age x: the unisex blend of the
-    rates of the purpose's table.
+    rates of the purpose's table, or the rate of the own sex.
 
     ``unisex_blend`` of ``mort_rate_table_basis("M", x, purpose)`` and
-    ``mort_rate_table_basis("F", x, purpose)``.
+    ``mort_rate_table_basis("F", x, purpose)`` where :func:`mort_tariff_unisex` is 1, as in
+    every tariff; ``mort_rate_table_basis(sex(), x, purpose)``, the rate of the insured's
+    own sex, where it is 0.
     """
+    if not mort_tariff_unisex():                                     # noqa: F821
+        return mort_rate_table_basis(sex(), x, purpose)              # noqa: F821
     return unisex_blend(mort_rate_table_basis("M", x, purpose),      # noqa: F821
                         mort_rate_table_basis("F", x, purpose))      # noqa: F821
 

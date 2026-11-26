@@ -153,7 +153,7 @@ A(k)                       av_pp(k)                        Deckungskapital at th
                                                            AFT_CHARGE / AFT_GUAR /
                                                            AFT_CREDIT
 gamma, F(k)                charge_admin_av_ann, av_charge_pp(k)    Reserve charge rate; amount
-i_g, I(k)                  rechnungszins(), guar_int_pp(k) Rechnungszins; guaranteed
+i_g, I(k)                  int_rate(p), guar_int_pp(k)     Rechnungszins; guaranteed
                                                            interest
 (shadow)                   av_min_pp(k), av_min_pp_at(..)  The 169 Abs. 3 account
 G(k)                       index_base_pp(k)                Participating capital of the
@@ -922,7 +922,7 @@ def guar_int_pp(k):
     it is spent.  A model that credits the guarantee *and* the declared rate *and* the
     index payoff has spent the same money three times.
     """
-    return rechnungszins() * av_pp_at(k, "AFT_CHARGE")
+    return int_rate("res") * av_pp_at(k, "AFT_CHARGE")
 
 
 def guar_int(k):
@@ -1018,7 +1018,7 @@ def av_min_pp_at(k, timing):
         return (av_min_pp_at(k, "AFT_PREM")
                 * (1.0 - param("charge_admin_av_ann")))              # noqa: F821
     if timing == "AFT_GUAR":
-        return av_min_pp_at(k, "AFT_CHARGE") * (1.0 + rechnungszins())
+        return av_min_pp_at(k, "AFT_CHARGE") * (1.0 + int_rate("surr"))
     if timing == "AFT_CREDIT":
         return (av_min_pp_at(k, "AFT_GUAR")
                 + index_credit_pp(k) + surplus_credit_pp(k))

@@ -187,7 +187,7 @@ V after prem / after int    av_pp_at(k, timing)             BEF_PREM / AFT_PREM 
 A(k)                        av_sur_pp(k)                    Ansammlungsguthaben per policy
 Vtilde(k)                   av_spread_pp(k)                 Sec. 169(3) parallel account
 Delta(k)                    spread_diff_pp(k)               Vtilde(k) - V(k)
-i                           rechnungszins()                 Rechnungszins
+i                           int_rate(purpose)               Rechnungszins
 d(k)                        decl_rate(k)                    Declared laufende Verzinsung
 b(k)                        bonus_rate(k)                   max(0, d(k) - i)
 q*(t)                       mort_rate_tariff(t, purpose)    First-order mortality, unisex
@@ -261,7 +261,7 @@ This is the first thing to get right about a German profit-participating contrac
 first listed modeling pitfall. The *laufende Verzinsung* is the *Garantieverzinsung* **plus**
 the *laufende Zins√ºberschussbeteiligung*, not a surplus on top of the guarantee, so::
 
-    bonus_rate(k) = max(0, decl_rate(k) - rechnungszins())
+    bonus_rate(k) = max(0, decl_rate(k) - int_rate("bonus"))
 
 and the two credits together deliver ``decl_rate(k)`` on the post-premium *Deckungskapital*
 and never more. On the anchor cell that is 1,00 % into ``int_credited_pp`` and 1,55 % into
@@ -289,7 +289,7 @@ Premium in advance, then the charges, then the *Rechnungszins* on what is left ‚
 once a **policy year**, on the anniversary::
 
     av_pp_at(k, "AFT_PREM") = av_pp(k) + prem_to_av_pp(k) - charge_from_av_pp(k)
-    int_credited_pp(k)      = rechnungszins() * av_pp_at(k, "AFT_PREM")
+    int_credited_pp(k)      = int_rate("res") * av_pp_at(k, "AFT_PREM")
     av_pp_at(k, "AFT_INT")  = av_pp_at(k, "AFT_PREM") + int_credited_pp(k)
 
 **This ordering is a standardization.** No document in this product's corpus fixes the
@@ -847,13 +847,14 @@ def av_pp_at(k, timing):
 
 
 def int_credited_pp(k):
-    """The *Rechnungszins* credited per policy: ``rechnungszins() x av_pp_at(k, "AFT_PREM")``.
+    """The *Rechnungszins* credited per policy: ``int_rate("res") x av_pp_at(k, "AFT_PREM")``,
+    the interest of the reserve, the contract's *Rechnungszins* where it has no rate of its own.
 
     The **guaranteed** part of the year's crediting.  The declared *laufende Verzinsung* is
     this plus :func:`bonus_credited_pp`'s interest-surplus component, never this plus the
     whole declared rate.
     """
-    return rechnungszins() * av_pp_at(k, "AFT_PREM")
+    return int_rate("res") * av_pp_at(k, "AFT_PREM")
 
 
 def int_credited(k):
@@ -1024,7 +1025,7 @@ def spread_diff_pp_at(k, timing):
         return spread_diff_pp(k)
     if timing == "AFT_INT":
         return ((spread_diff_pp(k) + charge_acq_pp(k) - charge_acq_spread_pp(k))
-                * (1.0 + rechnungszins()))
+                * (1.0 + int_rate("surr")))
     raise ValueError("invalid timing")
 
 
@@ -1059,7 +1060,7 @@ def decl_rate(k):
 
 
 def bonus_rate(k):
-    """b(k): the interest-surplus rate, ``max(0, decl_rate(k) - rechnungszins())``.
+    """b(k): the interest-surplus rate, ``max(0, decl_rate(k) - int_rate("bonus"))``.
 
     1,55 % on the anchor cell's 1,00 % vintage against a 2,55 % declaration; **zero in every
     policy year** on point 6's 2,75 % vintage against the same declaration, because a contract already
@@ -1067,7 +1068,7 @@ def bonus_rate(k):
     important German result, not a modelling artefact, and it is what the ``max(0, .)``
     exists to produce.
     """
-    return max(0.0, decl_rate(k) - rechnungszins())
+    return max(0.0, decl_rate(k) - int_rate("bonus"))
 
 
 def lapse_rate(t):
@@ -1602,7 +1603,7 @@ def annuity_due_factor():
     """A **diagnostic**: the annuity-due factor on the shipped proxy at the guarantee basis.
 
     ``sum over the payout **months** of v^(s/12) x s/12 p_x`` with
-    ``v = 1 / (1 + rechnungszins())`` and survivorship from :func:`mort_rate_mth`, evaluated at
+    ``v = 1 / (1 + int_rate("prem"))`` and survivorship from :func:`mort_rate_mth`, evaluated at
     the annuitant's attained age at *Rentenbeginn*.  **No cash flow reads it.**
 
     It is a **monthly** annuity-due factor because the annuity is monthly, which is what the
@@ -1619,7 +1620,7 @@ def annuity_due_factor():
     *Rentenfaktoren* with it or accept an inconsistency the model will not flag.
     """
     n_mth = 12 * aufschub_y()
-    disc = (1.0 / (1.0 + rechnungszins())) ** (1.0 / 12.0)
+    disc = (1.0 / (1.0 + int_rate("prem"))) ** (1.0 / 12.0)
     surv = 1.0
     total = 0.0
     for s in range(n_mth, proj_len()):

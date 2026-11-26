@@ -174,7 +174,7 @@ U(k)                       surplus_acct_pp(k)              Ueberschussguthaben
 A(k) = D(k) + U(k)         av_total_pp(k)                  Account value per policy; D + U
 A(k), A(k)+S(k), A(k+1)    av_total_pp_at(k, timing)       BEF_PREM / AFT_PREM / AFT_INT
 A(k) l(12k)                av_total_at(k, timing)          The same, aggregated
-i                          rechnungszins()                 Guaranteed rate
+i                          int_rate(purpose)               Guaranteed rate
 j(k)                       decl_rate(k)                    Declared rate; INCLUDES i
 i (D+S)                    int_guar_pp(k)                  Guaranteed interest
 (j-i)(D+S) + j U           int_surplus_pp(k)               Declared surplus above it
@@ -1075,7 +1075,7 @@ def int_guar_pp(k):
     """
     if not is_accum_y(k):
         return 0.0
-    return rechnungszins() * (dk_pp(k) + prem_to_av_pp(k))
+    return int_rate("res") * (dk_pp(k) + prem_to_av_pp(k))
 
 
 def int_surplus_pp(k):
@@ -1089,7 +1089,7 @@ def int_surplus_pp(k):
     """
     if not is_accum_y(k):
         return 0.0
-    return ((decl_rate(k) - rechnungszins())
+    return ((decl_rate(k) - int_rate("bonus"))
             * (dk_pp(k) + prem_to_av_pp(k))
             + decl_rate(k) * surplus_acct_pp(k))
 
@@ -1115,7 +1115,7 @@ def dk_pp(k):
         return 0.0
     if k == 0:
         return av_pp_init()
-    return (dk_pp(k - 1) + prem_to_av_pp(k - 1)) * (1.0 + rechnungszins())
+    return (dk_pp(k - 1) + prem_to_av_pp(k - 1)) * (1.0 + int_rate("res"))
 
 
 def surplus_acct_pp(k):

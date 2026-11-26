@@ -236,7 +236,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == [
             "annuity_mort_rate", "mort_be_factor", "mort_rate"]
-        assert (figures["executed"], figures["core"]) == (196, 91)
+        assert (figures["executed"], figures["core"]) == (198, 93)
         return
     if product == "risikolebensversicherung":
         # its table depends on the life: the hook on the factory and the cell that maps the
@@ -287,7 +287,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if name.startswith("mort")) == ["mort_be_factor"]
         assert not {"calendar_year", "issue_year"} & set(figures["executed_cells"])
-        assert (figures["executed"], figures["core"]) == (148, 79)
+        assert (figures["executed"], figures["core"]) == (150, 81)
     elif generational:
         # the tariff rate is the core's, on the unisex blend, and the end age the table's
         tariff = {"mort_rate_tariff", "mort_rate_tariff_base", "mort_load_tariff"}
@@ -296,7 +296,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert "horizon_age" in figures["executed_cells"]
         assert "horizon_age" not in figures["core_cells"]
         assert "improve_rate" not in figures["executed_cells"]
-        assert (figures["executed"], figures["core"]) == (206, 103)
+        assert (figures["executed"], figures["core"]) == (207, 104)
     elif product == "kapitallebensversicherung":
         # the tariff rate that prices and reserves is the core's, on the unisex blend; of
         # its own mortality cells only the factor is left

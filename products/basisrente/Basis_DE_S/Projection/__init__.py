@@ -1091,7 +1091,7 @@ def cred_rate(k):
     great deal over a twenty-two-year deferment.  The reserve charge gamma is netted
     inside the same crediting step, in :func:`av_pp_at` and :func:`av_pu_at`.
     """
-    return max(rechnungszins(), decl_rate(k))
+    return max(int_rate("res"), decl_rate(k))
 
 
 def av_pp(k):

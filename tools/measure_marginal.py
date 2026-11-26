@@ -62,8 +62,9 @@ its own copy of it without the entries of the worst-placed mutant (``mutant_cach
 mutant misses every piece holding its cell, one for a product cell and two for a core cell
 (its piece of ``CoreProjection`` and the piece of ``Projection`` that inherits it), but one
 for a cell of the core's table factory, which no product space inherits (its piece of
-``CoreTables``); the cells are found by name in the cached entries, so a cell is in as many
-pieces as hold its name, and the worst-placed one is the cell whose pieces are largest
+``CoreTables``); the cells are found by name and the code of their function in the cached
+entries, so a cell is in as many pieces as hold its name with its code (a ``Data`` cell of a
+``Projection`` cell's name, ``param``, is another cell), and the worst-placed one is the cell whose pieces are largest
 together. Since the runner cuts pieces of similar size, that is a core cell, so
 ``fixed(W)`` is a core mutant's; it is used for the product mutants too, for whom it is
 slightly high. A source change that shifts a later cut between pieces, which would make the
@@ -118,6 +119,7 @@ measured at every ``W`` and the worst status is returned.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import pickle
@@ -417,6 +419,17 @@ def cache_entries(warm: Path) -> list[Path]:
     return sorted(p for p in warm.iterdir() if p.is_file() and not p.name.startswith("."))
 
 
+def _function_sources(code: str) -> dict[str, str]:
+    """The source of every top-level function of a piece's transformed ``code``, by name;
+    ``{}`` for code that does not parse."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return {}
+    return {node.name: ast.get_source_segment(code, node) for node in tree.body
+            if isinstance(node, ast.FunctionDef)}
+
+
 def mutant_cache(warm: Path, target: Path) -> Path:
     """A copy of the warm transform cache ``warm`` at ``target`` without the entries of the
     worst-placed mutant.
@@ -426,8 +439,10 @@ def mutant_cache(warm: Path, target: Path) -> Path:
     holds the cell and hits every other one: one piece for a product cell, two for a core
     cell (its piece of ``CoreProjection`` and the piece of ``Projection`` that inherits it),
     one for a cell of the core's table factory, which no product space inherits (its piece
-    of ``CoreTables``). The pieces of a cell are found by its name alone, so nothing here
-    knows the spaces.
+    of ``CoreTables``). The pieces of a cell are found by its name and the code of its
+    function in the piece, ``_f_<name>``, so nothing here knows the spaces: a ``Data`` cell
+    that shares its name with a ``Projection`` cell (``param``) has other code, and a
+    mutant of the one does not change the pieces of the other.
     The worst-placed cell is the name whose entries have the largest summed file size; all
     its entries are dropped, so every timed run transforms what the most expensive mutant
     would. Entries that do not unpickle to a dict and a code string are copied but not
@@ -435,7 +450,7 @@ def mutant_cache(warm: Path, target: Path) -> Path:
     """
     target.mkdir(parents=True)
     entries = cache_entries(warm)
-    holders: dict[str, list[Path]] = {}
+    holders: dict[tuple, list[Path]] = {}
     for entry in entries:
         try:
             with open(entry, "rb") as f:
@@ -444,8 +459,9 @@ def mutant_cache(warm: Path, target: Path) -> Path:
             continue
         if not isinstance(func_attrs, dict) or not isinstance(code, str):
             continue
+        functions = _function_sources(code)
         for name in func_attrs:
-            holders.setdefault(name, []).append(entry)
+            holders.setdefault((name, functions.get(f"_f_{name}")), []).append(entry)
     drop: set[Path] = set()
     if holders:
         worst = max(sorted(holders), key=lambda name: sum(p.stat().st_size for p in holders[name]))

@@ -131,6 +131,7 @@ alpha, beta, gamma  alpha_rate(purpose),                   Zillmersatz; premium 
                     load_admin_sum_ann(purpose)            costs of a purpose
 phi                 prem_freq_load()                       Ratenzahlungszuschlag
 (makler)            surcharge_pp(), surcharge_years()      Makler surcharge per year, years k < s
+(direkt)            acq_run_prem_rate()                    Running Abschlusskosten, share of each premium
 (none)              instalments()                          Payments a year
 (pricing)           tariff_death_pv(purpose),              The equivalence's parts, on
                     tariff_maturity_pv(purpose),           the bases of a purpose
@@ -512,15 +513,18 @@ def sales_channel():
     """The sales channel of the model point: ``standard``, ``makler`` or ``direkt``.
 
     From the model point's ``sales_channel`` column; raises ``ValueError`` for any other value.
-    Only ``makler`` changes a formula: its *Abschlusskosten* are 40 ‰ of the *Beitragssumme*,
+    ``makler`` changes a formula: its *Abschlusskosten* are 40 ‰ of the *Beitragssumme*,
     of which 25 ‰ are zillmered and the remaining 15 ‰ are recovered by a constant surcharge on
     the premium of the first five years (:func:`surcharge_pp`), and its commission is 40 ‰
-    initially and 1,0 % renewal (:func:`comm_init_rate`, :func:`comm_renew`).  ``standard`` and
-    ``direkt`` keep the tariff's own acquisition cost and commission in every generation
-    (decision of 2026-11-26).
+    initially and 1,0 % renewal (:func:`comm_init_rate`, :func:`comm_renew`).  ``direkt`` has no
+    one-off *Abschlusskosten*, no Zillmerung and no initial commission; its acquisition cost is
+    2,5 % of each premium over the premium term (:func:`acq_run_prem_rate`), and it keeps the
+    tariff's renewal commission.  ``standard`` keeps the tariff's own acquisition cost and
+    commission in every generation (decision of 2026-11-26).
 
     Override reason: the Vertriebsweg Makler carries its own acquisition-cost split and its own
-    commission, products/kapitallebensversicherung/product-spec.md, "Charges"
+    commission, and the Vertriebsweg direkt carries running instead of one-off acquisition costs,
+    products/kapitallebensversicherung/product-spec.md, "Charges"
     """
     v = model_point()["sales_channel"]                               # noqa: F821
     if v not in ("standard", "makler", "direkt"):
@@ -536,6 +540,17 @@ def is_makler():
     commission of :func:`comm_init_rate` and :func:`comm_renew`.
     """
     return sales_channel() == "makler"
+
+
+def is_direkt():
+    """Whether the model point is sold through the *Vertriebsweg* direkt, ``sales_channel`` ``direkt``.
+
+    Its switch for the running acquisition cost of :func:`acq_run_prem_rate` in place of the
+    one-off *Abschlusskosten*: no :func:`alpha_rate`, no :func:`zillmer_rate` (so no
+    :func:`zillmer_amount`), no ``expense_acq_pp_once`` in :func:`expenses_pp` and no initial
+    commission in :func:`comm_init_rate`.
+    """
+    return sales_channel() == "direkt"
 
 
 def bonus_si_init():
@@ -812,6 +827,7 @@ def zillmer_base():
 def zillmer_rate(purpose):
     """The *Zillmersatz* of the costs of ``purpose`` on the base :func:`zillmer_base`.
 
+    For a direkt contract 0: no one-off acquisition cost is zillmered (decision of 2026-11-26).
     For a makler contract the ``zillmer_bsum_makler`` of *param_tariff_type.csv*, 25 ‰ of the
     *Beitragssumme* (decision of 2026-11-26).  Otherwise, where :func:`zillmer_base_sum` is 1,
     the ``load_acq_ssum_zill`` of ``param_keyed.csv`` (35 ‰, decision of 2026-11-26); elsewhere
@@ -819,8 +835,11 @@ def zillmer_rate(purpose):
     it stands at the ceiling of the generation.
 
     Override reason: the Zillmersatz of a generation with the Versicherungssumme base is
-    its own rate in products/kapitallebensversicherung/param_keyed.csv
+    its own rate in products/kapitallebensversicherung/param_keyed.csv; a direkt contract is not
+    zillmered, products/kapitallebensversicherung/product-spec.md, "Charges"
     """
+    if is_direkt():                                                  # noqa: F821
+        return 0.0
     if is_makler():                                                  # noqa: F821
         return param("zillmer_bsum_makler")                          # noqa: F821
     if zillmer_base_sum():
@@ -872,14 +891,19 @@ def alpha_rate(purpose):
     charged in the premium whether or not the contract is zillmered; only
     :func:`zillmer_amount` carries ``zillmer_on``.
 
-    For a makler contract it is the total *Abschlusskosten* of ``acq_total_bsum_makler`` in
+    For a direkt contract 0: there is no one-off acquisition cost, the running cost is
+    :func:`acq_run_prem_rate` (decision of 2026-11-26).  For a makler contract it is the total
+    *Abschlusskosten* of ``acq_total_bsum_makler`` in
     *param_tariff_type.csv*, 40 ‰ of the *Beitragssumme* for every generation: 25 ‰ of it is
     zillmered (:func:`zillmer_rate`), the rest is the surcharge (:func:`surcharge_frac`).
 
     Override reason: the Zillmersatz is 40 ‰ for a generation before 2015 and 25 ‰ from 2015, a
     value per generation in products/kapitallebensversicherung/param_keyed.csv; the makler's
-    total is 40 ‰ of the Beitragssumme, products/kapitallebensversicherung/product-spec.md, "Charges"
+    total is 40 ‰ of the Beitragssumme, products/kapitallebensversicherung/product-spec.md, "Charges";
+    the direkt contract carries no one-off acquisition cost, the same source
     """
+    if is_direkt():                                                  # noqa: F821
+        return 0.0
     if is_makler():                                                  # noqa: F821
         return param("acq_total_bsum_makler")                        # noqa: F821
     return param_basis(purpose, "load_acq_bsum_once")                # noqa: F821
@@ -957,6 +981,24 @@ def load_admin_prem_inst(purpose):
     period - is what the corpus establishes; the level is not.
     """
     return param_basis(purpose, "load_admin_prem_inst")              # noqa: F821
+
+
+def acq_run_prem_rate():
+    """The *laufende Abschlusskosten* of a direkt contract, a fraction of each premium over the
+    *Beitragszahlungsdauer*: ``acq_run_prem_direkt`` of *param_tariff_type.csv*, 2,5 % (decision of
+    2026-11-26); 0 for every other sales channel.
+
+    It loads the first-order premium equivalence in the form of :func:`load_admin_prem_inst`, on
+    the same annuity over the premium term, and it stands in for the one-off acquisition cost,
+    which a direkt contract does not carry. It is not a cash-flow line: as with
+    the collection loading, the premium carries it, and no expense is booked against it.
+
+    Override reason: the direkt contract's acquisition cost is a running share of each premium,
+    products/kapitallebensversicherung/product-spec.md, "Charges"
+    """
+    if is_direkt():                                                  # noqa: F821
+        return param("acq_run_prem_direkt")                          # noqa: F821
+    return 0.0
 
 
 def load_admin_sum_ann(purpose):
@@ -1131,19 +1173,23 @@ def prem_equiv_gross_pp():
     Struck by the first-order equivalence principle, which is linear in ``B`` because the
     *Beitragssumme* is ``B * m``::
 
-        B (1 - beta) a_m + Z a_s - alpha B m = tariff_benefit_pv + gamma SE a_n
+        B (1 - beta - delta) a_m + Z a_s - alpha B m = tariff_benefit_pv + gamma SE a_n
 
     with the makler's surcharge ``Z = theta B m / s`` (:func:`surcharge_pp`, zero for every other
-    channel), so ``B = (tariff_benefit_pv + gamma SE a_n) / ((1 - beta) a_m + theta m a_s / s - alpha m)``.
+    channel) and the direkt contract's running cost :func:`acq_run_prem_rate` as a further
+    loading of the premium, so ``B = (tariff_benefit_pv + gamma SE a_n) / ((1 - beta - delta) a_m + theta m a_s / s - alpha m)``
+    with ``delta`` the running cost (zero where it does not apply).
     :func:`check_equivalence` asserts that the identity closes on this value.
 
     Override reason: the equivalence is struck on the premium before the flat reduction of
     women of generation 1967, products/kapitallebensversicherung/param_keyed.csv; the makler's
-    surcharge enters the premium's present value, products/kapitallebensversicherung/product-spec.md
+    surcharge enters the premium's present value, products/kapitallebensversicherung/product-spec.md;
+    the direkt contract's running cost loads the premium, the same source
     """
     return ((tariff_benefit_pv("prem")                               # noqa: F821
              + load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))  # noqa: F821
-            / ((1.0 - load_admin_prem_inst("prem")) * tariff_annuity("prem")  # noqa: F821
+            / ((1.0 - load_admin_prem_inst("prem") - acq_run_prem_rate())  # noqa: F821
+               * tariff_annuity("prem")                                  # noqa: F821
                + surcharge_frac() * prem_term() * ann_surcharge("prem")  # noqa: F821
                / surcharge_years()                                       # noqa: F821
                - alpha_rate("prem") * prem_term()))                      # noqa: F821
@@ -2407,7 +2453,8 @@ def expenses_pp(t):
 
     The 300 € acquisition expense at issue - **only** in month ``t_start()`` and **only** for a
     new-business point, an in-force point having incurred it long ago, and a single amount
-    rather than a twelfth of one - plus **one twelfth** of the 45 € annual maintenance
+    rather than a twelfth of one, and **not** on a direkt contract, which carries no one-off
+    acquisition cost (:func:`is_direkt`; decision of 2026-11-26) - plus **one twelfth** of the 45 € annual maintenance
     expense, inflated to the policy year the month falls in.  A policy that runs a full year
     therefore carries the same annual maintenance charge it did on the annual grid, but it is
     borne by the in-force of **each month** rather than of the anniversary, which is what makes
@@ -2419,7 +2466,7 @@ def expenses_pp(t):
     new-business strain a real German endowment carries.
     """
     acq = (param("expense_acq_pp_once")                              # noqa: F821
-           if (t == t_start() and is_new_business()) else 0.0)
+           if (t == t_start() and is_new_business() and not is_direkt()) else 0.0)
     return (acq + param("expense_admin_pp_ann") / 12.0               # noqa: F821
             * inflation_factor(t))
 
@@ -2463,11 +2510,15 @@ def comm_init_rate():
 
     A makler contract (:func:`is_makler`) pays 40 ‰ of the *Beitragssumme* in every generation,
     ``comm_acq_bsum_makler`` of *param_tariff_type.csv* (decision of 2026-11-26), in place of the
-    generation's ``comm_acq_bsum_once``.
+    generation's ``comm_acq_bsum_once``.  A direkt contract (:func:`is_direkt`) pays no initial
+    commission at all, 0 (decision of 2026-11-26).
 
     Override reason: the initial commission is the tariff's ``comm_acq_bsum_once`` of the
-    *Beitragssumme*, and the makler's is its own 40 ‰, products/kapitallebensversicherung/technical-notes.md:575
+    *Beitragssumme*, the makler's is its own 40 ‰, and the direkt contract has none,
+    products/kapitallebensversicherung/technical-notes.md:575
     """
+    if is_direkt():                                                  # noqa: F821
+        return 0.0
     if is_makler():                                                  # noqa: F821
         return param("comm_acq_bsum_makler")                         # noqa: F821
     return param("comm_acq_bsum_once")                               # noqa: F821
@@ -2486,7 +2537,8 @@ def comm_renew(t):
     being a policyholder rebate rather than a price reduction.
 
     A makler contract (:func:`is_makler`) receives 1,0 % instead of 1,5 %, ``comm_renew_makler``
-    of *param_tariff_type.csv* (decision of 2026-11-26), on the same base.
+    of *param_tariff_type.csv* (decision of 2026-11-26), on the same base.  A direkt contract keeps
+    the tariff's 1,5 %, since only its initial commission is struck off.
 
     Override reason: the renewal commission is a rate on the charged instalment from the
     second policy year, and the makler's rate is its own, products/kapitallebensversicherung/technical-notes.md:837
@@ -2723,7 +2775,8 @@ def check_surr_nonneg():
 def check_equivalence_resid(t):
     """The first-order pricing equivalence residual; the same value at every month t.
 
-    ``B (1 - beta) a_m + Z a_s - alpha B m - tariff_benefit_pv - gamma SE a_n``, with ``B`` the derived
+    ``B (1 - beta - delta) a_m + Z a_s - alpha B m - tariff_benefit_pv - gamma SE a_n``, with ``delta`` the
+    direkt contract's running cost :func:`acq_run_prem_rate` (zero otherwise) and ``B`` the derived
     premium of :func:`prem_equiv_gross_pp`, *before* the flat reduction of
     :func:`prem_reduction_factor`: the equivalence is struck on that premium, and the reduction is
     a price concession on top of it, not a change of the tariff's loadings.  ``Z a_s`` is the present
@@ -2740,7 +2793,8 @@ def check_equivalence_resid(t):
         return 0.0
     surcharge_pv = (surcharge_frac() * prem_equiv_gross_pp() * prem_term()
                     * ann_surcharge("prem") / surcharge_years())
-    return (prem_equiv_gross_pp() * (1.0 - load_admin_prem_inst("prem")) * tariff_annuity("prem")
+    return (prem_equiv_gross_pp() * (1.0 - load_admin_prem_inst("prem") - acq_run_prem_rate())
+            * tariff_annuity("prem")
             + surcharge_pv
             - alpha_rate("prem") * prem_equiv_gross_pp() * prem_term()
             - tariff_benefit_pv("prem")

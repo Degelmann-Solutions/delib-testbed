@@ -157,7 +157,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
 | `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
 | `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point | none |
-| `sales_channel` | enum {standard, makler, direkt} | The sales channel. `makler` carries the acquisition-cost split of "The makler acquisition cost" (40 ‰ of the *Beitragssumme*, 25 ‰ zillmered, 15 ‰ surcharged) and its commission (40 ‰ initially, 1,0 % renewal); `standard` and `direkt` keep the tariff's own cost and commission. Neutral value `standard` on every point otherwise | 15, 24 (makler) |
+| `sales_channel` | enum {standard, makler, direkt} | The sales channel. `makler` carries the acquisition-cost split of "The makler acquisition cost" (40 ‰ of the *Beitragssumme*, 25 ‰ zillmered, 15 ‰ surcharged) and its commission (40 ‰ initially, 1,0 % renewal); `direkt` carries no one-off acquisition cost, no Zillmerung and no initial commission, but a running acquisition cost of 2,5 % of each premium over the premium term and the tariff's renewal commission (see "The direkt acquisition cost"); `standard` keeps the tariff's own cost and commission. Neutral value `standard` on every point otherwise | 15, 24 (makler); none (direkt) |
 | `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
 | `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
 | `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. Neutral value `none` on every point | none |
@@ -553,7 +553,7 @@ premium is a different matter. The item `prem_female_reduction` of `param_keyed.
 
 ```
 B_F = 0,985 · B_eq                  Bruttobeitrag of a woman of generation 1967 (charged)
-B_eq = (tariff_benefit_pv + γ·SE·a_n) / ((1 − β)·a_m − α·m)     the equivalence premium, unchanged (for a makler contract the denominator carries the surcharge term of "The makler acquisition cost")
+B_eq = (tariff_benefit_pv + γ·SE·a_n) / ((1 − β − δ)·a_m − α·m)     the equivalence premium (for a makler contract the denominator carries the surcharge term of "The makler acquisition cost"; for a direkt contract δ = 2,5 % is the running acquisition cost of "The direkt acquisition cost", else δ = 0)
 ```
 
 `B_eq` is the premium the first-order equivalence strikes; the equivalence and the loadings `α`, `β`, `γ` stay on
@@ -691,9 +691,10 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 | `acq_surcharge_years` | 5 policy years over which the makler's surcharge is collected, cut to the premium term | first order (`surcharge_years`) | **[std]** decision of 2026-11-26 |
 | `comm_acq_bsum_makler` | 40 ‰ of the *Beitragssumme* at conclusion for a makler contract, every generation (the generation's `comm_acq_bsum_once` is not read) | second order (`comm_init_rate`) | **[std]** decision of 2026-11-26 (task Vertriebsweg makler Provision) |
 | `comm_renew_makler` | 1.0% of the charged *Bruttobeitrag* instalment from year 2 for a makler contract (the 1.5% of `comm_renew_prem_inst` is not read) | second order (`comm_renew`) | **[std]** decision of 2026-11-26 (task Vertriebsweg makler Provision) |
+| `acq_run_prem_direkt` | 2.5% of each premium, over the *Beitragszahlungsdauer*, for a direkt contract (0 for every other channel) | first order (`acq_run_prem_rate`) | **[std]** decision of 2026-11-26; "The direkt acquisition cost" |
 | `load_admin_prem_inst` | 3.0% of the *Bruttobeitrag*, over the *Beitragszahlungsdauer* | first order | form [R28]; level **[std]** |
 | `load_admin_sum_ann` | 1.5 ‰ of the *Versicherungssumme* p.a., over the *Versicherungsdauer* | first order | form **not established**, gap 17; **[std]** |
-| `expense_acq_pp_once` | 300 EUR per policy at issue | second order | **[std]** |
+| `expense_acq_pp_once` | 300 EUR per policy at issue, not on a direkt contract | second order | **[std]** |
 | `comm_acq_bsum_once` | 2.5% of the *Beitragssumme* at conclusion; 4.0% for a generation before 2015 (`param_keyed.csv`) | second order | set at the 25 ‰ *zillmering* ceiling [R7] (40 ‰ before 2015), which is **not** a commission cap — "Eine Deckelung der Provisionen ist gesetzlich nicht vorgesehen" [R29]; **no carrier commission rate is established**, so **[std]** with no observation behind it |
 | `comm_renew_prem_inst` | 1.5% of the *Bruttobeitrag* from year 2 (*Bestandsprovision*) | second order | mechanism [R29]; level **[std]** |
 | `expense_admin_pp_ann` | 45 EUR per in-force policy p.a. | second order | **[std]** |
@@ -739,7 +740,7 @@ optional modules are under *Policyholder behaviour modelling*.
 | `wᵐ(t)` | `lapse_rate_mth(t)` | the monthly rate applied, `= 1 − (1 − w(t))^(1/12)` **[std]** |
 | `l(t)` | `pols_if(t)` | policies in force at the **start** of month `t` |
 | `α`, `β`, `γ`, `φ` | `load_acq_bsum_once`, `load_admin_prem_inst`, `load_admin_sum_ann`, `prem_freq_load` | *Zillmersatz*; premium loading; sum-insured loading; *Ratenzahlungszuschlag*, 1.000 where `unterjaehrig_form = echt` |
-| `B`, `BS`, `A` | `prem_gross_level_pp`, `beitragssumme`, `zillmer_amount` | annual *Bruttobeitrag* before `φ`; *Beitragssumme* `= B × m`; zillmered acquisition cost `= zillmer_on × α × BS`, a makler's `= zillmer_on × 25 ‰ × BS` (`zillmer_bsum_makler`) |
+| `B`, `BS`, `A` | `prem_gross_level_pp`, `beitragssumme`, `zillmer_amount` | annual *Bruttobeitrag* before `φ`; *Beitragssumme* `= B × m`; zillmered acquisition cost `= zillmer_on × α × BS`, a makler's `= zillmer_on × 25 ‰ × BS` (`zillmer_bsum_makler`), a direkt's `= 0` |
 | `P^n`, `P^Z` | `prem_net_level_pp`, `prem_zill_pp` | net level premium; Zillmer premium |
 | `V(k)`, `V^n`, `V^Z`, `V^min` | `res_pp(k)`, `res_net_pp`, `res_zill_pp`, `res_min_pp` | *Deckungskapital* at the start of **policy year** `k`, and its three constructions |
 | `G(k)` | `res_guar_pp(k)` | the § 169 guaranteed value at the **end** of policy year `k` |
@@ -774,7 +775,7 @@ The *Bruttobeitrag* is struck by equivalence, which is linear in `B` because `BS
 B · tariff_annuity = tariff_benefit_pv + α · B · m
                      + β · B · tariff_annuity + γ · SE · tariff_term_annuity
 
-⇒  prem_equiv_gross_pp = ( tariff_benefit_pv + γ · SE · tariff_term_annuity ) / ( (1 − β) · tariff_annuity − α · m )
+⇒  prem_equiv_gross_pp = ( tariff_benefit_pv + γ · SE · tariff_term_annuity ) / ( (1 − β − δ) · tariff_annuity − α · m )   (δ = 0,025 for direkt, else 0)
 ```
 
 The charged *Bruttobeitrag* is this equivalence premium times the **reduction factor**, which is 1 for every
@@ -843,12 +844,14 @@ on which `θ` and the Zillmer rate are struck.
 - **Commission.** A makler contract pays the initial commission at **40 ‰ of the *Beitragssumme*** for every
   generation (`comm_acq_bsum_makler` = 0,040, in place of `comm_acq_bsum_once`: 25 ‰ from 2015, 40 ‰ before), and the
   renewal commission at **1,0 %** (`comm_renew_makler` = 0,010, in place of `comm_renew_prem_inst` = 1,5 %) on the same
-  instalment base as before. `comm_acq_bsum_once` and `comm_renew_prem_inst` are unchanged for `standard` and `direkt`.
+  instalment base as before. `comm_acq_bsum_once` and `comm_renew_prem_inst` are unchanged for `standard`; a `direkt`
+  contract pays no initial commission at all (see "The direkt acquisition cost").
   The renewal commission is charged on `prem_charged_inst_pp`, which now includes the surcharge instalments (a
   consequence of the premium the commission reads, not a separate decision). Commission is not part of the pricing
   equivalence, so `check_equivalence()` is unaffected.
 - **Other channels.** `standard` and `direkt` have `θ` = 0 and no surcharge: every formula returns the value it
-  returned before this decision, to the cent.
+  returned before this decision, to the cent. `direkt` is changed by its own decision (see "The direkt acquisition
+  cost"), not by this one.
 - **Generations 1942, 1967 and 1987.** A makler contract of these generations is zillmered at 25 ‰ of the
   *Beitragssumme* instead of 35 ‰ of the *Versicherungssumme*; `check_zillmer_cap()` tests the zillmered amount
   against the ceiling of the generation on its own base, `zillmer_cap_base()` (`zillmer_max · SA`), so a makler
@@ -856,6 +859,34 @@ on which `θ` and the Zillmer rate are struck.
 - **Model points.** Points 15 (generation 2017) and 24 (the in-force point, generation 2025) carry `sales_channel`
   `makler`. Both are now computed on this section, and no longer as their parents 1 and 10; see the table of the
   fourteen model points and the paragraph on the schema build.
+
+### The direkt acquisition cost (*Vertriebsweg direkt*)
+
+**[std], decision of 2026-11-26.** A contract with `sales_channel` = `direkt` carries **no one-off acquisition
+cost** of any kind. It has no *Abschlusskosten* on the *Beitragssumme* (`alpha_rate` returns 0), no *Zillmerung*
+(`zillmer_rate` returns 0, so `zillmer_amount` is 0 for every generation, including 1942, 1967 and 1987, whose
+zillmer otherwise runs on the *Versicherungssumme*), no initial commission (`comm_init_rate` returns 0), and no
+300 EUR acquisition expense at issue (`expenses_pp` omits `expense_acq_pp_once`). In their place it carries
+**laufende Abschlusskosten** of `acq_run_prem_direkt` = **0,0250** (2,5 %) of each premium over the whole
+premium-paying term, `acq_run_prem_rate()`:
+
+```
+δ      = acq_run_prem_rate()                = 0,025 for direkt, else 0
+B      = (tariff_benefit_pv + γ·SE·a_n) / ((1 − β − δ)·a_m + θ·m·ä_s / s − α·m)
+```
+
+`δ` is a loading of the first-order premium, of the same form as the collection loading `β` (a percentage of the
+*Bruttobeitrag* over the premium term, `tariff_annuity`). As with `β` and as with the makler's `α`, it is carried by the
+premium and not booked as an expense line, so `expenses(t)` does not show it. `check_equivalence()` asserts the
+identity with `δ` in it; `check_equivalence_resid()` is zero where the point states its premium.
+
+- **Reserves.** `zillmer_amount` is 0, so `res_zill_pp`, `res_min_pp`, the § 169 floor and the paid-up sum all coincide
+  with the net reserve; the net premium `prem_net_level_pp` carries no load, as before.
+- **Commission.** Initial commission 0. The renewal commission is unchanged at `comm_renew_prem_inst` = 1,5 % of the
+  charged instalment from the second policy year, since the decision concerns the initial commission only.
+- **Other channels.** `standard` has `δ` = 0 and keeps the tariff's own *Abschlusskosten*; `makler` has no `δ`.
+- **Model points.** No shipped model point carries `sales_channel` `direkt`; the channel is exercised only by a point
+  that states it.
 
 ### The stepped Rechnungszins (*Zinstreppe*)
 
@@ -1156,12 +1187,12 @@ claims(t, "DEATH")    = pols_death(t)    · benefit_death_pp(t)
 claims(t, "MATURITY") = pols_maturity(t) · benefit_maturity_pp(t)
 claims(t, "LAPSE")    = pols_lapse(t)    · surr_value_pp(t)
 
-expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0}
+expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and sales_channel ≠ direkt}
                  + expense_admin_pp_ann/12 · inflation_factor(t) · pols_if(t)
                  + expense_claim_pp_once · ( pols_death(t) + pols_lapse(t) + pols_maturity(t) )
 commissions(t) = comm_init_rate · beitragssumme · 1{t = t_start and duration_init = 0}
                  + comm_renew · prem_charged_inst_pp(t) · pols_if(t)   for k ≥ 1
-                 (comm_init_rate = comm_acq_bsum_makler, comm_renew = comm_renew_makler for a makler; else comm_acq_bsum_once, comm_renew_prem_inst)
+                 (comm_init_rate = comm_acq_bsum_makler, comm_renew = comm_renew_makler for a makler; 0 for a direkt; else comm_acq_bsum_once, comm_renew_prem_inst)
 net_cf(t)      = premiums(t) − claims(t,"DEATH") − claims(t,"MATURITY") − claims(t,"LAPSE")
                  − expenses(t) − commissions(t) liability_cf(t)= − net_cf(t)
 ```
@@ -1235,7 +1266,7 @@ on every model point.
 | `check_surplus_roll_fwd()` | The active surplus vehicle's ledger closes, per **policy year**: `av_sur_pp(k+1) == av_sur_pp(k)·(1 + a(k)) + C(k)` under `ansammlung`, the bonus-purchase identity under `bonus`, and `prem_rebate_pp(k) == min(prem_pp(k), C(k−1))` under `beitragsverrechnung`, with `C(k−1)` read as zero at `k = k_start` |
 | `check_surr_floor()` | § 169 Abs. 3, per **policy year**: `res_guar_pp(k) ≥ res_zill_pp(k+1)`, `≥ res_min_pp(k+1)` and `≥ 0`, and the *Rückkaufswert* at that year's anniversary `surr_value_pp(12k + 11) ≥ 0` |
 | `check_surr_nonneg()` | The *Rückkaufswert* is non-negative in **every month**. Added with the monthly grid, which quotes one in the eleven months of each policy year the annual grid never priced — months paid on the **last** anniversary's § 169 value, which is a different and smaller number |
-| `check_equivalence()` | The first-order pricing equivalence closes, on the derived premium before the generation 1967 women's reduction: `B_eq·(1 − β)·tariff_annuity + Z·ä_s − α·B_eq·m == tariff_benefit_pv + γ·SE·tariff_term_annuity`, `B_eq` = `prem_equiv_gross_pp`, `Z·ä_s` the makler's surcharge (zero for every other channel); true without asserting anything where the point states its premium in `prem_gross_level_pp` |
+| `check_equivalence()` | The first-order pricing equivalence closes, on the derived premium before the generation 1967 women's reduction: `B_eq·(1 − β − δ)·tariff_annuity + Z·ä_s − α·B_eq·m == tariff_benefit_pv + γ·SE·tariff_term_annuity`, `B_eq` = `prem_equiv_gross_pp`, `δ` = `acq_run_prem_rate` (2,5 % for direkt, else 0), `Z·ä_s` the makler's surcharge (zero for every other channel); true without asserting anything where the point states its premium in `prem_gross_level_pp` |
 | `check_rechnungszins_cap()`, `check_zillmer_cap()` | The two DeckRV ceilings of the point's generation: `rechnungszins ≤ hoechstrechnungszins()` under § 2 [REG-R14] [REG-R15], and the rate of the zillmer restated on the ceiling's base `≤ zillmer_max()` with `zillmer_amount ≤ zillmer_max · zillmer_cap_base()` under § 4 [R7] [REG-R16]; a makler's 25 ‰ of the *Beitragssumme* is tested against the 35 ‰ of the *Versicherungssumme* of generations 1942, 1967 and 1987 in euros |
 
 The last two are parameter invariants rather than roll-forward identities, and they live here rather

@@ -316,10 +316,11 @@ Footnotes to **[std]** rows:
 |---|---|---|
 | *Abschluss- und Vertriebskosten*, zillmered | 25 ‰ of the *Beitragssumme* — the statutory ceiling, used as the composite's level | ceiling [R7] [S15] [REG-R16]; the choice to sit at the ceiling **[std]** (15) |
 | *Abschluss- und Vertriebskosten*, *Vertriebsweg Makler* (`sales_channel` = `makler`) | 40 ‰ of the *Beitragssumme* for every generation, of which **25 ‰ zillmered** on the *Beitragssumme* and the remaining **15 ‰** recovered by a constant surcharge on the premium of the first five policy years (`acq_surcharge_years` = 5) | **[std]**, decision of 2026-11-26 (footnote 29); the ceiling [R7] applies to the zillmered part only |
+| *Abschluss- und Vertriebskosten*, *Vertriebsweg direkt* (`sales_channel` = `direkt`) | **No one-off acquisition cost**: no *Abschlusskosten* on the *Beitragssumme*, no *Zillmerung* and no 300 EUR acquisition expense at issue. Instead **laufende Abschlusskosten of 2,5 % of each premium** over the whole *Beitragszahlungsdauer* (`acq_run_prem_direkt` = 0,0250 in `param_tariff_type.csv`) | **[std]**, decision of 2026-11-26 (footnote 30) |
 | *Höchstzillmersatz* | May not exceed **25 ‰ (2,5 %)** of the *Beitragssumme* for the tariff generations from 2015, cut from **40 ‰** by the LVRG with effect from 1 January 2015; the ceiling is read by the tariff generation of the contract (40 ‰ up to generation 2013, 25 ‰ from 2015; decision of 2026-11-26), so a contract of an earlier generation keeps its 40 ‰ basis; the *Zillmersatz* and the initial commission of a generation before 2015 are 40 ‰ too, not 25 ‰ (`param_keyed.csv`, decision of 2026-11-26); for the generations **1942, 1967 and 1987** the ceiling is **35 ‰ of the *Versicherungssumme*** (`deckrv_table.csv`, `zillmer_base_sum` = 1), the *Zillmersatz* is that 35 ‰ on the *Versicherungssumme*, and the premium acquisition load and the initial commission stay 40 ‰ of the *Beitragssumme* (decision of 2026-11-26) | [R7] [S15] [REG-R16] [REG-R20] |
 | *Verwaltungskosten* | 3.0% of the *Bruttobeitrag* over the *Beitragszahlungsdauer*, plus 1.5 ‰ of the *Versicherungssumme* p.a. over the whole *Versicherungsdauer* | premium-proportional form established as "a percentage of the ongoing premium" [R28], level **[std]** (16); the sum-proportional form **not established** — gap 17; **[std]** (17) |
-| Commission | Initial 25 ‰ of the *Beitragssumme* at conclusion, 40 ‰ for a generation before 2015; renewal (*Bestandsprovision*) 1.5% of the *Bruttobeitrag* from year 2. For the *Vertriebsweg Makler* (`sales_channel` = `makler`), decision of 2026-11-26: initial **40 ‰** of the *Beitragssumme* for every generation and renewal **1,0 %** of the *Bruttobeitrag* from year 2 (footnote 29) | initial set at the statutory *zillmering* ceiling [R7], which is **not** a commission cap — "Eine Deckelung der Provisionen ist gesetzlich nicht vorgesehen" [R29]; the *Abschluss-/Bestandsprovision* trade-off named at ERGO [R29]; levels **[std]** (18) |
-| Insurer expenses | Acquisition 300 EUR per policy at issue over and above commission; maintenance 45 EUR p.a. inflating at 2.0% p.a.; claim expense 120 EUR per death, maturity or surrender claim | **[std]** (18) |
+| Commission | Initial 25 ‰ of the *Beitragssumme* at conclusion, 40 ‰ for a generation before 2015; renewal (*Bestandsprovision*) 1.5% of the *Bruttobeitrag* from year 2. For the *Vertriebsweg Makler* (`sales_channel` = `makler`), decision of 2026-11-26: initial **40 ‰** of the *Beitragssumme* for every generation and renewal **1,0 %** of the *Bruttobeitrag* from year 2 (footnote 29). For the *Vertriebsweg direkt* (`sales_channel` = `direkt`), decision of 2026-11-26: **no initial commission**, the renewal stays at 1.5 % (footnote 30) | initial set at the statutory *zillmering* ceiling [R7], which is **not** a commission cap — "Eine Deckelung der Provisionen ist gesetzlich nicht vorgesehen" [R29]; the *Abschluss-/Bestandsprovision* trade-off named at ERGO [R29]; levels **[std]** (18) |
+| Insurer expenses | Acquisition 300 EUR per policy at issue over and above commission (not on a `direkt` contract, footnote 30); maintenance 45 EUR p.a. inflating at 2.0% p.a.; claim expense 120 EUR per death, maturity or surrender claim | **[std]** (18) |
 | *Stornoabzug* | A pre-declared schedule falling from 10% of the *Deckungskapital* in years 1–5 to 2.5% from year 16 | one of **three observed shapes**, none of them this one: 5 % of the *Deckungskapital* plus 0/5/10/15 % by *Kapitalmarktsituation*, both decaying linearly to nil over the last ten years [S3] [R30]; 50 € + 0,15 % of premiums paid × years remaining [S9]; 100 € + 0,2 % of (*Versicherungssumme* − *Rückkaufswert*) [S18]; schedule **[std]** (19) |
 | *Effektivkosten* | Disclosed, not modeled. **No supervisory threshold exists**; the two observed values are BaFin's finding that in individual cases 2021 new business carried *Effektivkosten* "über vier Prozent" [R18] and the ÖSA BIB's own 5,3 % annual cost impact at twenty years [S10] | [R9] [R17] [R18] [S10] [REG-R31]; treatment **[std]** (20) |
 
@@ -434,12 +435,20 @@ Footnotes to **[std]** rows:
     is likewise its own, decided on the same date: the initial commission is **40 ‰ of the *Beitragssumme***
     for every generation (`comm_acq_bsum_makler`), and the renewal commission is **1,0 %** of the charged
     *Bruttobeitrag* instalment from the second policy year (`comm_renew_makler`), in place of 1,5 %.
-    The other channels, `standard` and `direkt`, keep the tariff's own cost and commission. Model points 15 and 24 carry the
-    makler.
+    The `standard` channel keeps the tariff's own cost and commission; the `direkt` channel is footnote 30.
+    Model points 15 and 24 carry the makler.
     The floor is a rule of the claim only; the premium and the reserve are still struck on the guaranteed
     sum, which the model does not raise (see technical-notes, "The death floor"). `death_floor_ratio` = 1,2
     (`param_keyed.csv`); 0 for every other generation (`param_tariff_type.csv`). No shipped model point
     carries these generations.
+30. **The direkt channel's acquisition cost is a product decision of 2026-11-26, not a finding.** For a contract
+    with `sales_channel` = `direkt` there is **no one-off acquisition cost**: no *Abschlusskosten* of 40 ‰ or 25 ‰
+    of the *Beitragssumme*, no *Zillmerung* (the zillmered amount is zero for every generation), no initial
+    commission (*Abschlussprovision*), and no 300 EUR acquisition expense at issue. Its acquisition cost is
+    instead **2,5 % of each premium** over the whole *Beitragszahlungsdauer* (`acq_run_prem_direkt` in
+    `param_tariff_type.csv`), a loading of the premium in the form of the collection loading, in the premium
+    equivalence (`technical-notes.md`, "The direkt acquisition cost"). The renewal commission is unchanged at 1,5 %.
+    No shipped model point carries the channel.
 
 
 ### Termination and values

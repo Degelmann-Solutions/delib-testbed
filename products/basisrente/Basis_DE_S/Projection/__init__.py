@@ -561,7 +561,9 @@ def zuz_take_up(k):
     """
     key = model_point()["beh_table_id"]
     d = min(policy_year_y(k), data.behaviour_table_durs()[key])      # noqa: F821
-    return float(data.behaviour_table_dict()["zuz_take_up"][(key, max(d, 1))])   # noqa: F821
+    table = data.behaviour_table_dict_of(                            # noqa: F821
+        table_generation(data.behaviour_table_generations()))        # noqa: F821
+    return float(table["zuz_take_up"][(key, max(d, 1))])
 
 
 def zuzahlung_end_m():
@@ -835,7 +837,9 @@ def bf_rate(t):
         return 0.0
     key = model_point()["beh_table_id"]
     d = min(policy_year(t), data.behaviour_table_durs()[key])        # noqa: F821
-    return float(data.behaviour_table_dict()["bf_rate"][(key, max(d, 1))])   # noqa: F821
+    table = data.behaviour_table_dict_of(                            # noqa: F821
+        table_generation(data.behaviour_table_generations()))        # noqa: F821
+    return float(table["bf_rate"][(key, max(d, 1))])
 
 
 def pols_paying(t):

@@ -154,10 +154,11 @@ def behaviour_table():
     the *Zuzahlung*, which is paid out of a profit not known until the year end and is
     therefore behavioural rather than contractual.  Both are **[std]** with no calibration
     evidence of any kind.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / behaviour_file,                                # noqa: F821
-        index_col=["beh_table_id", "dur"])
+    return table_rows(behaviour_file, ("beh_table_id", "dur"), "-")   # noqa: F821
 
 
 def option_table():
@@ -180,6 +181,17 @@ def behaviour_table_dict():
     columns; ``Projection.bf_rate`` and ``zuz_take_up`` read the columns of their names.
     """
     return behaviour_table().to_dict()
+
+
+def behaviour_table_generations():
+    """The generations with rows of their own in ``behaviour_file``, ``table_generations``."""
+    return table_generations(behaviour_file, ("beh_table_id", "dur"))   # noqa: F821
+
+
+def behaviour_table_dict_of(generation):
+    """``behaviour_table_dict()`` of ``generation``, ``table_dict_of``: the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(behaviour_file, ("beh_table_id", "dur"), generation)   # noqa: F821
 
 
 def behaviour_table_durs():

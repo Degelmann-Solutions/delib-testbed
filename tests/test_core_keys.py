@@ -245,7 +245,7 @@ def test_a_table_of_rows_of_every_generation_reads_as_without_the_column(tmp_pat
 # ``<table>_dict_of(generation)`` in its ``Data`` (docs/core.md, "Values per tariff and
 # generation").
 GENERATION_TABLES = {
-    "basisrente": (),
+    "basisrente": ("behaviour_table",),
     "berufsunfaehigkeit": ("lapse_table",),
     "fondsgebundene_rentenversicherung": ("lapse_table", "fund_scenario_table"),
     "indexpolice": ("lapse_table",),

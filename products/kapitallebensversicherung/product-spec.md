@@ -226,7 +226,7 @@ Footnotes to **[std]** rows:
 |---|---|---|
 | *Bruttobeitrag* | Level over the *Beitragszahlungsdauer*, computed by the model's own equivalence principle on the first-order basis; for a woman of generation 1967 reduced by a flat 1,5 % (decision of 2026-11-26), the reduction being a price concession on top of the equivalence and not a change of the loadings. **No German premium rate table, gross premium scale or tariff grid was located for any carrier** | mechanics [S3] [R28-family]; every premium level **[std]** (9) |
 | Premium decomposition | *Sparanteil* + *Risikoanteil* + *Kostenanteil*, the *Risikoanteil* depending on age, health, smoking and dangerous hobbies | [S11] [S12] [S13] [S15] group |
-| *Beitragssumme* | Total of all premiums payable over the agreed term = annual *Bruttobeitrag* × *Beitragszahlungsdauer*, before any *Ratenzahlungszuschlag*. Whether the base is measured before or after that loading **was not established**; before gives the smaller cap and is adopted | reference base for the acquisition-cost cap [R7] [S15] and the tax test [R12]; measurement **[std]** |
+| *Beitragssumme* | Total of all premiums payable over the agreed term = annual *Bruttobeitrag* × *Beitragszahlungsdauer*, before any *Ratenzahlungszuschlag* and without the makler's surcharge of footnote 29. Whether the base is measured before or after that loading **was not established**; before gives the smaller cap and is adopted | reference base for the acquisition-cost cap [R7] [S15] and the tax test [R12]; measurement **[std]** |
 | Payment frequency | Annual, half-yearly, quarterly, monthly | [S11] [S12] [S13] [S15] group |
 | *Ratenzahlungszuschlag* | 2% half-yearly, 3% quarterly, 5% monthly, applied **only** to *unechte unterjährige Beiträge* | market levels [R28]; the *echt*/*unecht* gate [R28]; the single value chosen **[std]** (10) |
 | Premium cessation | On death, on *Beitragsfreistellung*, and at the end of the *Beitragszahlungsdauer* | death [S7]; paid-up [R3] [REG-R28] |
@@ -315,6 +315,7 @@ Footnotes to **[std]** rows:
 | Parameter | Representative value | Basis |
 |---|---|---|
 | *Abschluss- und Vertriebskosten*, zillmered | 25 ‰ of the *Beitragssumme* — the statutory ceiling, used as the composite's level | ceiling [R7] [S15] [REG-R16]; the choice to sit at the ceiling **[std]** (15) |
+| *Abschluss- und Vertriebskosten*, *Vertriebsweg Makler* (`sales_channel` = `makler`) | 40 ‰ of the *Beitragssumme* for every generation, of which **25 ‰ zillmered** on the *Beitragssumme* and the remaining **15 ‰** recovered by a constant surcharge on the premium of the first five policy years (`acq_surcharge_years` = 5) | **[std]**, decision of 2026-11-26 (footnote 29); the ceiling [R7] applies to the zillmered part only |
 | *Höchstzillmersatz* | May not exceed **25 ‰ (2,5 %)** of the *Beitragssumme* for the tariff generations from 2015, cut from **40 ‰** by the LVRG with effect from 1 January 2015; the ceiling is read by the tariff generation of the contract (40 ‰ up to generation 2013, 25 ‰ from 2015; decision of 2026-11-26), so a contract of an earlier generation keeps its 40 ‰ basis; the *Zillmersatz* and the initial commission of a generation before 2015 are 40 ‰ too, not 25 ‰ (`param_keyed.csv`, decision of 2026-11-26); for the generations **1942, 1967 and 1987** the ceiling is **35 ‰ of the *Versicherungssumme*** (`deckrv_table.csv`, `zillmer_base_sum` = 1), the *Zillmersatz* is that 35 ‰ on the *Versicherungssumme*, and the premium acquisition load and the initial commission stay 40 ‰ of the *Beitragssumme* (decision of 2026-11-26) | [R7] [S15] [REG-R16] [REG-R20] |
 | *Verwaltungskosten* | 3.0% of the *Bruttobeitrag* over the *Beitragszahlungsdauer*, plus 1.5 ‰ of the *Versicherungssumme* p.a. over the whole *Versicherungsdauer* | premium-proportional form established as "a percentage of the ongoing premium" [R28], level **[std]** (16); the sum-proportional form **not established** — gap 17; **[std]** (17) |
 | Commission | Initial 25 ‰ of the *Beitragssumme* at conclusion, 40 ‰ for a generation before 2015; renewal (*Bestandsprovision*) 1.5% of the *Bruttobeitrag* from year 2 | initial set at the statutory *zillmering* ceiling [R7], which is **not** a commission cap — "Eine Deckelung der Provisionen ist gesetzlich nicht vorgesehen" [R29]; the *Abschluss-/Bestandsprovision* trade-off named at ERGO [R29]; levels **[std]** (18) |
@@ -420,6 +421,18 @@ Footnotes to **[std]** rows:
     *Sicherheitszuschlag*, and the guaranteed reserve does not move with it. The rate is **[std]**
     (`param_keyed.csv`, `base_surplus_ssum_rate` = 0,001; `param_tariff_type.csv`, `base_surplus_from_year` = 3).
     No shipped model point carries these generations.
+29. **The makler's acquisition cost is a product decision of 2026-11-26, not a finding.** No retrieved source
+    gives the split of the *Abschlusskosten* between a zillmered and a premium-recovered part for any carrier or
+    *Vertriebsweg*. For a contract with `sales_channel` = `makler` the *Abschlusskosten* are **40 ‰ of the
+    *Beitragssumme***, of which **25 ‰** are zillmered on the *Beitragssumme* (for every generation, including
+    1942, 1967 and 1987, whose own Zillmer base is the *Versicherungssumme*) and the other **15 ‰** are collected
+    by a **constant surcharge** on the premium of the first **five** policy years, each year the same amount
+    (`acq_total_bsum_makler`, `zillmer_bsum_makler`, `acq_surcharge_years` in `param_tariff_type.csv`). The
+    surcharge is not part of the *Beitragssumme*, is not loaded by the *Ratenzahlungszuschlag*, and is not
+    zillmered; it is struck so that its undiscounted total is 15 ‰ of the *Beitragssumme* and its present value
+    enters the pricing equivalence (`technical-notes.md`, "The makler acquisition cost"). Commission is unchanged.
+    The other channels, `standard` and `direkt`, keep the tariff's own cost. Model points 15 and 24 carry the
+    makler.
     The floor is a rule of the claim only; the premium and the reserve are still struck on the guaranteed
     sum, which the model does not raise (see technical-notes, "The death floor"). `death_floor_ratio` = 1,2
     (`param_keyed.csv`); 0 for every other generation (`param_tariff_type.csv`). No shipped model point

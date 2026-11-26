@@ -157,7 +157,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
 | `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
 | `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point | none |
-| `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point | none |
+| `sales_channel` | enum {standard, makler, direkt} | The sales channel. `makler` carries the acquisition-cost split of "The makler acquisition cost" (40 ‰ of the *Beitragssumme*, 25 ‰ zillmered, 15 ‰ surcharged); `standard` and `direkt` keep the tariff's own cost. Neutral value `standard` on every point otherwise | 15, 24 (makler) |
 | `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
 | `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
 | `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. Neutral value `none` on every point | none |
@@ -361,7 +361,7 @@ something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [R
 | 12 | **Boundary.** *Beitragsfreistellung* **failing** the *Mindestversicherungsleistung*, so the election becomes a surrender at the end of policy year 3 — `k` = 2, and the whole cohort leaves in **month 35** [R3] | M 45, term 20, SI **6,000**, `pup_m` = **37** |
 | 13 | **Non-*gezillmert*** — the § 169 floor is then slack and the three reserves coincide. **[std]**: all four retrieved wordings that state a method apply § 4 DeckRV *Zillmerung* [S7] [S9] [S18], so this point exercises the ceiling being a maximum rather than a market option anyone was observed taking | as 1 with `zillmer_on` = **0** |
 | 14 | **Boundary.** Unequal sums, old entry, a *Risikozuschlag*, and zero declared surplus | M 55 smoker, term 12, SI 30,000, ratio **0.60**, `rating_factor` **1.50**, `scenario_id` **nil** |
-| 15 | **Schema point: keys.** Descends from point 1 and is still computed as point 1: no formula reads the columns it sets | as 1 with `policy_id` = `DE-KLV-0015`, `tariff_id` = `termfix`, `tariff_generation` = `2017`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
+| 15 | **Schema point: keys.** Descends from point 1; its `sales_channel` `makler` is now computed (the acquisition-cost split of "The makler acquisition cost"), so it differs from point 1 by the 40 ‰ premium load and the 15 ‰ surcharge; no other formula reads the columns it sets | as 1 with `policy_id` = `DE-KLV-0015`, `tariff_id` = `termfix`, `tariff_generation` = `2017`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
 | 16 | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: no formula reads the columns it sets | as 2 with `policy_id` = `DE-KLV-0016`, `contract_id` = `DE-KLV-0002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `DE-KLV-0002`, `coinsurance_share` = `0.5` |
 | 17 | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets | as 3 with `policy_id` = `DE-KLV-0017`, `issue_month` = `7`, `birth_year` = `1989`, `birth_month` = `9`, `main_due_month` = `7`, `contract_date_offset_m` = `6`, `tax_start_year` = `2026`, `lives` = `2`, `issue_age2` = `40`, `birth_year2` = `1985`, `birth_month2` = `3`, `sex2` = `F`, `smoker2` = `N`, `joint_form` = `last`, `life2_alive_init` = `0`, `occupation_class` = `BG2` |
 | 18 | **Schema point: benefit and premium.** Descends from point 4 and is still computed as point 4: no formula reads the columns it sets | as 4 with `policy_id` = `DE-KLV-0018`, `prem_current_pp` = `1260.0`, `prem_employer_share` = `0.5`, `premium_pattern_id` = `steigend_a`, `int_step_id` = `treppe_a`, `payout_plan_id` = `plan_a`, `benefit_schedule_id` = `linear_fallend`, `benefit_scale_id` = `delib_std`, `death_benefit_form` = `premium_refund`, `risk_rider_sum` = `10000.0`, `rating_add_permille` = `2.5`, `rating_age_shift` = `3`, `rating_end_m` = `60`, `rating_kind` = `medical`, `accident_rider_sum` = `20000.0`, `di_waiver` = `1`, `di_rider_annuity` = `6000.0`, `ci_share` = `0.5`, `care_rider_annuity` = `3000.0`, `survivor_rider_annuity` = `2400.0` |
@@ -370,9 +370,9 @@ something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [R
 | 21 | **Schema point: agreed future events.** Descends from point 7 and is still computed as point 7: no formula reads the columns it sets | as 7 with `policy_id` = `DE-KLV-0021`, `bfz_share` = `0.5`, `reinstate_m` = `133`, `dyn_rate` = `0.03`, `dyn_end_m` = `240`, `dyn_form` = `benefit`, `dyn_step_form` = `triennial`, `topup_m` = `61`, `topup_amount` = `5000.0`, `topup_effect` = `fund`, `nv_m` = `73`, `nv_sum` = `10000.0`, `nv_end_age` = `50`, `wd_m` = `85`, `wd_amount` = `2000.0`, `call_from_m` = `241`, `extend_term_m` = `60`, `extend_m` = `229`, `annuitize_share` = `0.5`, `change_m` = `49`, `prem_freq_next` = `quarterly`, `prem_adj_m` = `37`, `prem_adj_factor` = `0.9`, `transfer_in_m` = `25`, `transfer_in_amount` = `8000.0`, `transfer_out_m` = `145`, `transfer_allowed` = `0`, `va_m` = `97`, `va_share` = `0.5`, `va_origin` = `1`, `collective_exit_m` = `109` |
 | 22 | **Schema point: annuity and benefit phase.** Descends from point 8 and is still computed as point 8: no formula reads the columns it sets | as 8 with `policy_id` = `DE-KLV-0022`, `ret_age` = `67`, `deferment_period_m` = `120`, `ret_month` = `7`, `ret_age_earliest` = `62`, `ret_age_latest` = `72`, `ret_shift_m` = `-12`, `rf_guar_pp` = `27.5`, `rf_guar_share` = `0.5`, `rf_form` = `guar_only`, `rf_int` = `0.0125`, `rf_clause` = `trustee`, `rf_reduced` = `1`, `annuity_guar_pp` = `1800.0`, `guarantee_period_m` = `60`, `guarantee_period_m_next` = `180`, `annuity_death_form` = `capital_less_annuity`, `annuity_term_m` = `240`, `annuity_freq` = `quarterly`, `annuity_freq_next` = `annual`, `annuity_timing` = `arrears`, `annuity_esc_rate` = `0.01`, `survivor_share` = `0.6`, `annuity_pp_init` = `2400.0`, `annuity_sur_pp_init` = `120.0`, `annuity_sur_guar_pp_init` = `60.0`, `annuity_duration_m_init` = `24`, `guarantee_m_left_init` = `36`, `annuity_paid_cum_pp_init` = `4800.0`, `capital_conv_pp_init` = `60000.0`, `payout_arrears_pp_init` = `200.0`, `overpaid_pp_init` = `100.0`, `cover_end_age` = `65`, `prem_end_age` = `60`, `karenz_m` = `6`, `karenz_m_left_init` = `3`, `claim_duration_m_init` = `18`, `claim_pending_m_init` = `4` |
 | 23 | **Schema point: funds and guarantee.** Descends from point 9 and is still computed as point 9: no formula reads the columns it sets | as 9 with `policy_id` = `DE-KLV-0023`, `fund_units_init` = `50.0`, `unit_price_init` = `105.0`, `surplus_units_init` = `5.0`, `fund_id` = `fonds_a`, `fund_alloc_id` = `mix_a`, `fund_alloc_next_id` = `mix_b`, `fund_switch_m` = `61`, `rebalancing` = `1`, `glide_rule_id` = `standard`, `units_guard_init` = `20.0`, `unit_price_guard_init` = `102.0`, `guar_level` = `0.8`, `guarantee_base` = `savings`, `guarantee_scope` = `surrender`, `guar_capital_pp` = `30000.0`, `lockin_pp_init` = `1000.0`, `lockin_rule` = `annual` |
-| 24 | **Schema point: all nine groups together.** Descends from point 10 and is still computed as point 10: no formula reads the columns it sets | as 10 with `policy_id` = `DE-KLV-0024` and every column that points 15 to 23 set, each with the value it has there, but `contract_id` = `DE-KLV-0010`, `host_policy_id` = `DE-KLV-0010`, `birth_year` = `1971`, `tax_start_year` = `2011` |
+| 24 | **Schema point: all nine groups together.** Descends from point 10; its `sales_channel` `makler` is computed (see "The makler acquisition cost"), so it differs from point 10 by the makler's acquisition cost, while the other columns it sets are still read by no formula | as 10 with `policy_id` = `DE-KLV-0024` and every column that points 15 to 23 set, each with the value it has there, but `contract_id` = `DE-KLV-0010`, `host_policy_id` = `DE-KLV-0010`, `birth_year` = `1971`, `tax_start_year` = `2011` |
 
-**The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from; the computation behind the columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right.
+**The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from, with one exception: `sales_channel` is now read by a formula (`makler`, "The makler acquisition cost"), so points 15 and 24 carry the makler's acquisition cost and differ from their parents by it. The computation behind the other columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right.
 
 ---
 
@@ -553,7 +553,7 @@ premium is a different matter. The item `prem_female_reduction` of `param_keyed.
 
 ```
 B_F = 0,985 · B_eq                  Bruttobeitrag of a woman of generation 1967 (charged)
-B_eq = (tariff_benefit_pv + γ·SE·a_n) / ((1 − β)·a_m − α·m)     the equivalence premium, unchanged
+B_eq = (tariff_benefit_pv + γ·SE·a_n) / ((1 − β)·a_m − α·m)     the equivalence premium, unchanged (for a makler contract the denominator carries the surcharge term of "The makler acquisition cost")
 ```
 
 `B_eq` is the premium the first-order equivalence strikes; the equivalence and the loadings `α`, `β`, `γ` stay on
@@ -685,7 +685,10 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 
 | Input | Value | Class | Tag |
 |---|---|---|---|
-| `load_acq_bsum_once` | 25 ‰ of the *Beitragssumme*, zillmered; 40 ‰ for a generation before 2015 | first order | ceiling [R7] [REG-R16]; level **[std]**; the generation's value in `param_keyed.csv` |
+| `load_acq_bsum_once` | 25 ‰ of the *Beitragssumme*, zillmered; 40 ‰ for a generation before 2015 | first order | ceiling [R7] [REG-R16]; level **[std]**; the generation's value in `param_keyed.csv`; not read by a makler contract |
+| `acq_total_bsum_makler` | 40 ‰ of the *Beitragssumme*, the total *Abschlusskosten* of a makler contract, every generation | first order (`alpha_rate`) | **[std]** decision of 2026-11-26; "The makler acquisition cost" |
+| `zillmer_bsum_makler` | 25 ‰ of the *Beitragssumme*, the zillmered part of a makler's *Abschlusskosten* | reserve (`zillmer_rate`) | **[std]** decision of 2026-11-26; the rest, 15 ‰, is the surcharge |
+| `acq_surcharge_years` | 5 policy years over which the makler's surcharge is collected, cut to the premium term | first order (`surcharge_years`) | **[std]** decision of 2026-11-26 |
 | `load_admin_prem_inst` | 3.0% of the *Bruttobeitrag*, over the *Beitragszahlungsdauer* | first order | form [R28]; level **[std]** |
 | `load_admin_sum_ann` | 1.5 ‰ of the *Versicherungssumme* p.a., over the *Versicherungsdauer* | first order | form **not established**, gap 17; **[std]** |
 | `expense_acq_pp_once` | 300 EUR per policy at issue | second order | **[std]** |
@@ -734,7 +737,7 @@ optional modules are under *Policyholder behaviour modelling*.
 | `wᵐ(t)` | `lapse_rate_mth(t)` | the monthly rate applied, `= 1 − (1 − w(t))^(1/12)` **[std]** |
 | `l(t)` | `pols_if(t)` | policies in force at the **start** of month `t` |
 | `α`, `β`, `γ`, `φ` | `load_acq_bsum_once`, `load_admin_prem_inst`, `load_admin_sum_ann`, `prem_freq_load` | *Zillmersatz*; premium loading; sum-insured loading; *Ratenzahlungszuschlag*, 1.000 where `unterjaehrig_form = echt` |
-| `B`, `BS`, `A` | `prem_gross_level_pp`, `beitragssumme`, `zillmer_amount` | annual *Bruttobeitrag* before `φ`; *Beitragssumme* `= B × m`; zillmered acquisition cost `= zillmer_on × α × BS` |
+| `B`, `BS`, `A` | `prem_gross_level_pp`, `beitragssumme`, `zillmer_amount` | annual *Bruttobeitrag* before `φ`; *Beitragssumme* `= B × m`; zillmered acquisition cost `= zillmer_on × α × BS`, a makler's `= zillmer_on × 25 ‰ × BS` (`zillmer_bsum_makler`) |
 | `P^n`, `P^Z` | `prem_net_level_pp`, `prem_zill_pp` | net level premium; Zillmer premium |
 | `V(k)`, `V^n`, `V^Z`, `V^min` | `res_pp(k)`, `res_net_pp`, `res_zill_pp`, `res_min_pp` | *Deckungskapital* at the start of **policy year** `k`, and its three constructions |
 | `G(k)` | `res_guar_pp(k)` | the § 169 guaranteed value at the **end** of policy year `k` |
@@ -801,6 +804,52 @@ prem_zill_pp      = prem_net_level_pp + zillmer_amount / tariff_annuity
 **Single premium.** `prem_term = 1` gives `tariff_annuity = 1` and `BS = B`, so the 25 ‰
 *Zillmersatz* buys almost nothing and the § 169 floor is slack from the first anniversary. That is
 the correct answer, not a degenerate case.
+
+### The makler acquisition cost (*Vertriebsweg Makler*)
+
+**[std], decision of 2026-11-26.** A contract with `sales_channel` = `makler` carries *Abschlusskosten* of
+**40 ‰ of the *Beitragssumme*** for every generation (`acq_total_bsum_makler` = 0,040 in *param_tariff_type.csv*;
+`alpha_rate` returns it for a makler). Of these, **25 ‰ are zillmered** (`zillmer_bsum_makler` = 0,025), struck on
+the *Beitragssumme* for every generation, including 1942, 1967 and 1987, which zillmer otherwise on the
+*Versicherungssumme*. The remaining **15 ‰** are not zillmered: they are recovered by a constant surcharge `Z` on the
+premium of the first `acq_surcharge_years` = 5 policy years, or of the whole premium term where that is shorter:
+
+```
+θ      = alpha_rate − zillmer_rate         = 0,040 − 0,025 = 0,015         surcharge_frac
+s      = min(5, prem_term)                                                 surcharge_years
+Z      = θ · BS / s                                                        surcharge_pp, per policy year k < s
+prem_pp(k) = B · φ + Z        for k < s, the same gate as the premium      (Z is not loaded by φ)
+ä_s    = Σ_{y < s} v^y · p1(y)                                             ann_surcharge
+```
+
+The pricing equation takes the surcharge's present value into the level premium, so that the *Abschlusskosten* are
+paid for in full on the first-order basis:
+
+```
+B = (tariff_benefit_pv + γ·SE·a_n) / ((1 − β)·a_m + θ·m·ä_s / s − α·m)
+```
+
+The undiscounted total of the surcharge over its years is exactly `θ · BS`, the 15 ‰; its present value is a little
+less, `θ · BS · ä_s / s`, which is the term the denominator adds. `check_equivalence()` asserts the identity with the
+surcharge's present value in it. `B` is the level premium of the equivalence; the surcharge is an addition to the
+*Zahlbeitrag* of the first five years and is not part of `prem_gross_level_pp`, nor of the *Beitragssumme* `B · m`
+on which `θ` and the Zillmer rate are struck.
+
+- **Reserves.** The surcharge is not in any reserve. The Zillmer amount is `zillmer_on · 0,025 · BS` (`zillmer_rate`,
+  `zillmer_base`), so `res_zill_pp`, `res_min_pp`, the § 169 floor and the paid-up sum run on 25 ‰; the net premium
+  `prem_net_level_pp` carries no load, as before.
+- **Commission.** `comm_acq_bsum_once` and `comm_renew_prem_inst` are unchanged in rate. The renewal commission is
+  charged on `prem_charged_inst_pp`, which now includes the surcharge instalments (a consequence of the premium the
+  commission reads, not a separate decision).
+- **Other channels.** `standard` and `direkt` have `θ` = 0 and no surcharge: every formula returns the value it
+  returned before this decision, to the cent.
+- **Generations 1942, 1967 and 1987.** A makler contract of these generations is zillmered at 25 ‰ of the
+  *Beitragssumme* instead of 35 ‰ of the *Versicherungssumme*; `check_zillmer_cap()` tests the zillmered amount
+  against the ceiling of the generation on its own base, `zillmer_cap_base()` (`zillmer_max · SA`), so a makler
+  zillmer that breaks that ceiling in euros is reported.
+- **Model points.** Points 15 (generation 2017) and 24 (the in-force point, generation 2025) carry `sales_channel`
+  `makler`. Both are now computed on this section, and no longer as their parents 1 and 10; see the table of the
+  fourteen model points and the paragraph on the schema build.
 
 ### The stepped Rechnungszins (*Zinstreppe*)
 
@@ -1179,8 +1228,8 @@ on every model point.
 | `check_surplus_roll_fwd()` | The active surplus vehicle's ledger closes, per **policy year**: `av_sur_pp(k+1) == av_sur_pp(k)·(1 + a(k)) + C(k)` under `ansammlung`, the bonus-purchase identity under `bonus`, and `prem_rebate_pp(k) == min(prem_pp(k), C(k−1))` under `beitragsverrechnung`, with `C(k−1)` read as zero at `k = k_start` |
 | `check_surr_floor()` | § 169 Abs. 3, per **policy year**: `res_guar_pp(k) ≥ res_zill_pp(k+1)`, `≥ res_min_pp(k+1)` and `≥ 0`, and the *Rückkaufswert* at that year's anniversary `surr_value_pp(12k + 11) ≥ 0` |
 | `check_surr_nonneg()` | The *Rückkaufswert* is non-negative in **every month**. Added with the monthly grid, which quotes one in the eleven months of each policy year the annual grid never priced — months paid on the **last** anniversary's § 169 value, which is a different and smaller number |
-| `check_equivalence()` | The first-order pricing equivalence closes, on the derived premium before the generation 1967 women's reduction: `B_eq·(1 − β)·tariff_annuity − α·B_eq·m == tariff_benefit_pv + γ·SE·tariff_term_annuity`, `B_eq` = `prem_equiv_gross_pp`; true without asserting anything where the point states its premium in `prem_gross_level_pp` |
-| `check_rechnungszins_cap()`, `check_zillmer_cap()` | The two DeckRV ceilings of the point's generation: `rechnungszins ≤ hoechstrechnungszins()` under § 2 [REG-R14] [REG-R15], and `load_acq_bsum_once ≤ zillmer_max()` with `zillmer_amount ≤ zillmer_max · beitragssumme` under § 4 [R7] [REG-R16] |
+| `check_equivalence()` | The first-order pricing equivalence closes, on the derived premium before the generation 1967 women's reduction: `B_eq·(1 − β)·tariff_annuity + Z·ä_s − α·B_eq·m == tariff_benefit_pv + γ·SE·tariff_term_annuity`, `B_eq` = `prem_equiv_gross_pp`, `Z·ä_s` the makler's surcharge (zero for every other channel); true without asserting anything where the point states its premium in `prem_gross_level_pp` |
+| `check_rechnungszins_cap()`, `check_zillmer_cap()` | The two DeckRV ceilings of the point's generation: `rechnungszins ≤ hoechstrechnungszins()` under § 2 [REG-R14] [REG-R15], and the rate of the zillmer restated on the ceiling's base `≤ zillmer_max()` with `zillmer_amount ≤ zillmer_max · zillmer_cap_base()` under § 4 [R7] [REG-R16]; a makler's 25 ‰ of the *Beitragssumme* is tested against the 35 ‰ of the *Versicherungssumme* of generations 1942, 1967 and 1987 in euros |
 
 The last two are parameter invariants rather than roll-forward identities, and they live here rather
 than in a build script because a German model point's generation **is** an assumption: a 4,00 % guarantee

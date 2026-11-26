@@ -130,6 +130,7 @@ alpha, beta, gamma  alpha_rate(purpose),                   Zillmersatz; premium 
                     load_admin_prem_inst(purpose),         sum-insured loading, of the
                     load_admin_sum_ann(purpose)            costs of a purpose
 phi                 prem_freq_load()                       Ratenzahlungszuschlag
+(makler)            surcharge_pp(), surcharge_years()      Makler surcharge per year, years k < s
 (none)              instalments()                          Payments a year
 (pricing)           tariff_death_pv(purpose),              The equivalence's parts, on
                     tariff_maturity_pv(purpose),           the bases of a purpose
@@ -507,6 +508,33 @@ def surplus_use():
     return v
 
 
+def sales_channel():
+    """The sales channel of the model point: ``standard``, ``makler`` or ``direkt``.
+
+    From the model point's ``sales_channel`` column; raises ``ValueError`` for any other value.
+    Only ``makler`` changes a formula: its *Abschlusskosten* are 40 ‰ of the *Beitragssumme*,
+    of which 25 ‰ are zillmered and the remaining 15 ‰ are recovered by a constant surcharge on
+    the premium of the first five years (:func:`surcharge_pp`).  ``standard`` and ``direkt``
+    keep the tariff's own acquisition cost in every generation (decision of 2026-11-26).
+
+    Override reason: the Vertriebsweg Makler carries its own acquisition-cost split,
+    products/kapitallebensversicherung/product-spec.md, "Charges"
+    """
+    v = model_point()["sales_channel"]                               # noqa: F821
+    if v not in ("standard", "makler", "direkt"):
+        raise ValueError("invalid sales_channel")
+    return v
+
+
+def is_makler():
+    """Whether the model point is sold through the *Vertriebsweg* Makler, ``sales_channel`` ``makler``.
+
+    The one switch of the acquisition-cost split of :func:`alpha_rate`, :func:`zillmer_rate`,
+    :func:`zillmer_base`, :func:`surcharge_frac` and the premium equivalence.
+    """
+    return sales_channel() == "makler"
+
+
 def bonus_si_init():
     """The bonus sum insured already bought at ``t_start()``, in euros.
 
@@ -749,28 +777,49 @@ def zillmer_base_sum():
     return int(data.deckrv_table_dict()["zillmer_base_sum"][int(tariff_generation())])   # noqa: F821
 
 
-def zillmer_base():
-    """The base the *Zillmersatz* is struck on, ``Z``: the *Versicherungssumme* where
-    :func:`zillmer_base_sum` is 1, else the *Beitragssumme* :func:`beitragssumme`.
+def zillmer_cap_base():
+    """The base of the § 4 DeckRV ceiling of this contract's generation: the *Versicherungssumme*
+    where :func:`zillmer_base_sum` is 1, else the *Beitragssumme* :func:`beitragssumme`.
 
-    Override reason: the Zillmer base of generations 1942, 1967 and 1987 is the
-    *Versicherungssumme*, products/kapitallebensversicherung/product-spec.md, "Charges"
+    The ceiling of the generation is struck on this base whatever the sales channel; the
+    *Zillmersatz* of a makler contract is struck on the *Beitragssumme* in :func:`zillmer_base`.
+
+    Override reason: the ceiling of generations 1942, 1967 and 1987 is struck on the
+    *Versicherungssumme*, products/kapitallebensversicherung/deckrv_table.csv
     """
     if zillmer_base_sum():
         return sum_assured()                                         # noqa: F821
     return beitragssumme()                                           # noqa: F821
 
 
+def zillmer_base():
+    """The base the *Zillmersatz* is struck on, ``Z``: the *Beitragssumme* :func:`beitragssumme`
+    for a makler contract, else :func:`zillmer_cap_base`, the *Versicherungssumme* for
+    generations 1942, 1967 and 1987 and the *Beitragssumme* for every other.
+
+    Override reason: the Zillmer base of generations 1942, 1967 and 1987 is the
+    *Versicherungssumme*, and the makler's 25 ‰ is a *Beitragssumme* rate,
+    products/kapitallebensversicherung/product-spec.md, "Charges"
+    """
+    if is_makler():                                                  # noqa: F821
+        return beitragssumme()                                       # noqa: F821
+    return zillmer_cap_base()
+
+
 def zillmer_rate(purpose):
     """The *Zillmersatz* of the costs of ``purpose`` on the base :func:`zillmer_base`.
 
-    Where :func:`zillmer_base_sum` is 1, the ``load_acq_ssum_zill`` of ``param_keyed.csv``
-    (35 ‰, decision of 2026-11-26); elsewhere :func:`alpha_rate`, the *Beitragssumme* rate.
-    The *Zillmersatz* is the ceiling's level, so it stands at the ceiling of the generation.
+    For a makler contract the ``zillmer_bsum_makler`` of *param_tariff_type.csv*, 25 ‰ of the
+    *Beitragssumme* (decision of 2026-11-26).  Otherwise, where :func:`zillmer_base_sum` is 1,
+    the ``load_acq_ssum_zill`` of ``param_keyed.csv`` (35 ‰, decision of 2026-11-26); elsewhere
+    :func:`alpha_rate`, the *Beitragssumme* rate.  The *Zillmersatz* is the ceiling's level, so
+    it stands at the ceiling of the generation.
 
     Override reason: the Zillmersatz of a generation with the Versicherungssumme base is
     its own rate in products/kapitallebensversicherung/param_keyed.csv
     """
+    if is_makler():                                                  # noqa: F821
+        return param("zillmer_bsum_makler")                          # noqa: F821
     if zillmer_base_sum():
         return param_basis(purpose, "load_acq_ssum_zill")            # noqa: F821
     return alpha_rate(purpose)
@@ -820,10 +869,81 @@ def alpha_rate(purpose):
     charged in the premium whether or not the contract is zillmered; only
     :func:`zillmer_amount` carries ``zillmer_on``.
 
+    For a makler contract it is the total *Abschlusskosten* of ``acq_total_bsum_makler`` in
+    *param_tariff_type.csv*, 40 ‰ of the *Beitragssumme* for every generation: 25 ‰ of it is
+    zillmered (:func:`zillmer_rate`), the rest is the surcharge (:func:`surcharge_frac`).
+
     Override reason: the Zillmersatz is 40 ‰ for a generation before 2015 and 25 ‰ from 2015, a
-    value per generation in products/kapitallebensversicherung/param_keyed.csv
+    value per generation in products/kapitallebensversicherung/param_keyed.csv; the makler's
+    total is 40 ‰ of the Beitragssumme, products/kapitallebensversicherung/product-spec.md, "Charges"
     """
+    if is_makler():                                                  # noqa: F821
+        return param("acq_total_bsum_makler")                        # noqa: F821
     return param_basis(purpose, "load_acq_bsum_once")                # noqa: F821
+
+
+def surcharge_frac():
+    """θ: the share of the *Beitragssumme* the surcharge of a makler contract recovers, the
+    *Abschlusskosten* less the zillmered part, ``alpha_rate("prem") - zillmer_rate("prem")``
+    = 15 ‰; 0 for every other sales channel.
+
+    The surcharge is the premium-side recovery of the acquisition cost that is not zillmered:
+    the whole of it, θ × BS, is collected in the first :func:`surcharge_years` policy years in
+    equal instalments of :func:`surcharge_pp` (decision of 2026-11-26).
+
+    Override reason: the makler's acquisition cost is zillmered at 25 ‰ and the rest is a
+    surcharge on the premium, products/kapitallebensversicherung/product-spec.md, "Charges"
+    """
+    if not is_makler():                                              # noqa: F821
+        return 0.0
+    return alpha_rate("prem") - zillmer_rate("prem")
+
+
+def surcharge_years():
+    """s: the number of policy years the surcharge is collected over, ``min(5, prem_term())``.
+
+    The five years of ``acq_surcharge_years`` in *param_tariff_type.csv*, cut to the premium term
+    where that is shorter, so a single premium carries its surcharge in its one year.
+
+    Override reason: the surcharge runs over the first five policy years,
+    products/kapitallebensversicherung/product-spec.md, "Charges"
+    """
+    return min(int(param("acq_surcharge_years")), prem_term())       # noqa: F821
+
+
+def ann_surcharge(purpose):
+    """ä_s: the first-order annuity-due of the surcharge years on the bases of ``purpose``,
+    ``sum over y < surcharge_years() of v^y p1(y)``.
+
+    The premium equivalence weighs the surcharge with it, so that its present value at issue
+    is exactly the share of the *Beitragssumme* it recovers, on the same bases as the level
+    premium.
+
+    Override reason: the surcharge is collected in the first five policy years only,
+    products/kapitallebensversicherung/technical-notes.md, "The makler acquisition cost"
+    """
+    return sum(disc_factor(y, purpose) * pols_tariff(y, purpose)    # noqa: F821
+               for y in range(surcharge_years()))                   # noqa: F821
+
+
+def surcharge_pp():
+    """Z: the constant annual surcharge per policy in each of the first :func:`surcharge_years`
+    policy years, ``θ × BS / s`` with ``BS`` the :func:`beitragssumme`; 0 for every other sales
+    channel.
+
+    It is added to the annual *Zahlbeitrag* of those years in :func:`prem_pp`, after the
+    *Ratenzahlungszuschlag* (it is no price loading), and it is part of the premium the
+    renewal commission is charged on, like any premium instalment.  Its undiscounted total
+    over the surcharge years is θ × BS; its present value is the equivalence's term in
+    :func:`prem_equiv_gross_pp`.
+
+    Override reason: the surcharge is a constant amount per year of the first five policy years,
+    products/kapitallebensversicherung/technical-notes.md, "The makler acquisition cost"
+    """
+    s = surcharge_years()                                            # noqa: F821
+    if s <= 0 or surcharge_frac() == 0.0:                            # noqa: F821
+        return 0.0
+    return surcharge_frac() * beitragssumme() / s                    # noqa: F821
 
 
 def load_admin_prem_inst(purpose):
@@ -1008,18 +1128,22 @@ def prem_equiv_gross_pp():
     Struck by the first-order equivalence principle, which is linear in ``B`` because the
     *Beitragssumme* is ``B * m``::
 
-        B (1 - beta) a_m - alpha B m = tariff_benefit_pv + gamma SE a_n
+        B (1 - beta) a_m + Z a_s - alpha B m = tariff_benefit_pv + gamma SE a_n
 
-    so ``B = (tariff_benefit_pv + gamma SE a_n) / ((1 - beta) a_m - alpha m)``.
+    with the makler's surcharge ``Z = theta B m / s`` (:func:`surcharge_pp`, zero for every other
+    channel), so ``B = (tariff_benefit_pv + gamma SE a_n) / ((1 - beta) a_m + theta m a_s / s - alpha m)``.
     :func:`check_equivalence` asserts that the identity closes on this value.
 
     Override reason: the equivalence is struck on the premium before the flat reduction of
-    women of generation 1967, products/kapitallebensversicherung/param_keyed.csv
+    women of generation 1967, products/kapitallebensversicherung/param_keyed.csv; the makler's
+    surcharge enters the premium's present value, products/kapitallebensversicherung/product-spec.md
     """
     return ((tariff_benefit_pv("prem")                               # noqa: F821
              + load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))  # noqa: F821
             / ((1.0 - load_admin_prem_inst("prem")) * tariff_annuity("prem")  # noqa: F821
-               - alpha_rate("prem") * prem_term()))                          # noqa: F821
+               + surcharge_frac() * prem_term() * ann_surcharge("prem")  # noqa: F821
+               / surcharge_years()                                       # noqa: F821
+               - alpha_rate("prem") * prem_term()))                      # noqa: F821
 
 
 def prem_gross_level_pp():
@@ -1811,13 +1935,17 @@ def prem_pp(k):
     stops the premium; zero otherwise.  ``m`` premiums fall in years ``k = 0 ... m - 1``, the
     0-based reading of "payable over the *Beitragszahlungsdauer*".  An annual amount:
     ``phi`` loads the year's *Bruttobeitrag* once, and what is collected in a month is
-    :func:`prem_charged_inst_pp`.
+    :func:`prem_charged_inst_pp`.  In the first :func:`surcharge_years` policy years a makler
+    contract adds the constant :func:`surcharge_pp` to it, unloaded by ``phi``.
     """
     if not prem_due(12 * k):
         return 0.0
     if not prem_flows(12 * k):                                       # noqa: F821
         return 0.0
-    return prem_gross_level_pp() * prem_freq_load()
+    premium = prem_gross_level_pp() * prem_freq_load()
+    if k < surcharge_years():                                        # noqa: F821
+        premium += surcharge_pp()                                    # noqa: F821
+    return premium
 
 
 def prem_paid_pp(k):
@@ -2582,11 +2710,12 @@ def check_surr_nonneg():
 def check_equivalence_resid(t):
     """The first-order pricing equivalence residual; the same value at every month t.
 
-    ``B (1 - beta) a_m - alpha B m - tariff_benefit_pv - gamma SE a_n``, with ``B`` the derived
+    ``B (1 - beta) a_m + Z a_s - alpha B m - tariff_benefit_pv - gamma SE a_n``, with ``B`` the derived
     premium of :func:`prem_equiv_gross_pp`, *before* the flat reduction of
     :func:`prem_reduction_factor`: the equivalence is struck on that premium, and the reduction is
-    a price concession on top of it, not a change of the tariff's loadings.  It does not depend on
-    ``t`` - the equivalence is struck once, at issue - and it carries the argument only so
+    a price concession on top of it, not a change of the tariff's loadings.  ``Z a_s`` is the present
+    value of the makler's surcharge, zero for every other sales channel (:func:`surcharge_frac`).
+    It does not depend on ``t`` - the equivalence is struck once, at issue - and it carries the argument only so
     that every ``check_*`` in this library has the same shape.  Zero where the model point
     states the premium in ``prem_gross_level_pp``: there is no equivalence to assert.
 
@@ -2596,7 +2725,10 @@ def check_equivalence_resid(t):
     """
     if float(model_point()["prem_gross_level_pp"]) > 0.0:
         return 0.0
+    surcharge_pv = (surcharge_frac() * prem_equiv_gross_pp() * prem_term()
+                    * ann_surcharge("prem") / surcharge_years())
     return (prem_equiv_gross_pp() * (1.0 - load_admin_prem_inst("prem")) * tariff_annuity("prem")
+            + surcharge_pv
             - alpha_rate("prem") * prem_equiv_gross_pp() * prem_term()
             - tariff_benefit_pv("prem")
             - load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))
@@ -2638,10 +2770,12 @@ def check_rechnungszins_cap():
 def check_zillmer_cap_resid(t):
     """The § 4 DeckRV ceiling residual; zero unless the *Zillmersatz* exceeds the generation's cap.
 
-    ``min(0, zillmer_max() - zillmer_rate()) + min(0, zillmer_max() * zillmer_base()
-    - zillmer_amount())``, the same value at every ``t``: the rate against the ceiling and the
-    zillmered amount against the ceiling applied to the base of the generation, the
-    *Beitragssumme* or, for generations 1942, 1967 and 1987, the *Versicherungssumme*.
+    ``min(0, zillmer_max() - zillmer_rate() zillmer_base() / zillmer_cap_base()) + min(0,
+    zillmer_max() * zillmer_cap_base() - zillmer_amount())``, the same value at every ``t``: the
+    rate against the ceiling and the zillmered amount against the ceiling applied to the base of
+    the generation, the *Beitragssumme* or, for generations 1942, 1967 and 1987, the
+    *Versicherungssumme*.  A makler's 25 ‰ of the *Beitragssumme* is therefore tested against the
+    ceiling of a generation that is struck on the *Versicherungssumme* in euros, not in rates.
 
     It is asserted **separately** from :func:`check_surr_floor` on purpose.  § 4 DeckRV caps
     **how much** may be zillmered at all - a cap on the *charge* - while § 169 Abs. 3 VVG
@@ -2649,8 +2783,11 @@ def check_zillmer_cap_resid(t):
     *value*.  Conflating the two is a documented failure mode, and one search summary in the
     research corpus does exactly that.
     """
-    return (min(0.0, zillmer_max() - zillmer_rate("res"))
-            + min(0.0, zillmer_max() * zillmer_base() - zillmer_amount("res")))
+    # The rate is restated on the base of the ceiling, so that a makler's Beitragssumme rate is
+    # compared with the ceiling of a generation struck on the Versicherungssumme; for every other
+    # channel the two bases coincide and the ratio is 1.
+    return (min(0.0, zillmer_max() - zillmer_rate("res") * zillmer_base() / zillmer_cap_base())
+            + min(0.0, zillmer_max() * zillmer_cap_base() - zillmer_amount("res")))
 
 
 def check_zillmer_cap():

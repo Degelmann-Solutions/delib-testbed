@@ -276,7 +276,8 @@ def prem_status():
     From the model point's ``prem_status`` column, a value of the class's list
     ``prem_status`` (the product's ``schema_values.csv``): ``paying``, ``complete``,
     ``paid_up``, ``deferred``, ``paused``, ``arrears``, ``waiver``, in some classes
-    ``dormant``.  The read cell of the column: a rule reads the state here, never
+    ``dormant``.  The read cell of the column, which :func:`prem_status_mth` carries over
+    the month grid: a rule asks for the state of a month there and in its questions, never
     ``model_point()["prem_status"]`` itself.
     """
     return str(model_point()["prem_status"])                         # noqa: F821
@@ -294,6 +295,115 @@ def claim_status():
     alone overrides it with a check against them.
     """
     return str(model_point()["claim_status"])                        # noqa: F821
+
+
+def deferral_m_left():
+    """The months a running premium deferral (*Stundung*) still runs at the valuation date.
+
+    From the model point's ``deferral_m_left`` column; of meaning with
+    ``prem_status() == "deferred"`` alone, where :func:`prem_status_mth` reads it.
+    """
+    return int(model_point()["deferral_m_left"])                     # noqa: F821
+
+
+def pause_m_left():
+    """The months a running premium pause (*Beitragspause*) still runs at the valuation date.
+
+    From the model point's ``pause_m_left`` column; of meaning with
+    ``prem_status() == "paused"`` alone, where :func:`prem_status_mth` reads it.
+    """
+    return int(model_point()["pause_m_left"])                        # noqa: F821
+
+
+def pup_start_mth():
+    """The completed policy months from which an agreed *Beitragsfreistellung* holds; -1, none.
+
+    The hook of the way into the paid-up state, on the scale of :func:`duration_mth`: a
+    contract ``paying`` at the valuation date is ``paid_up`` in month t where
+    ``0 <= pup_start_mth() <= duration_mth(t)``, also in a month before the valuation date
+    where the election was made before it.  -1, the neutral value: the core computes no
+    election of its own.  A product that computes the agreed election of the model point,
+    the column :func:`pup_m`, overrides the hook with the month its own formulas count it
+    from, the policy month ``pup_m() - 1`` itself or the start of the policy or projection
+    year it falls in.
+    """
+    return -1
+
+
+def prem_status_mth(t):
+    """The premium side of the contract's state in month t, one of the values of
+    :func:`prem_status`.
+
+    The state of the valuation date carried over the month grid: ``deferred`` and
+    ``paused`` run out after :func:`deferral_m_left` and :func:`pause_m_left` months, so
+    from the completed policy months ``duration_m_init()`` plus those months on the state
+    is ``paying``; ``paying`` turns ``paid_up`` from :func:`pup_start_mth` on, where that is
+    0 or more; every other state, ``complete``, ``paid_up``, ``arrears``, ``waiver`` and
+    ``dormant``, holds over the frame.  The end of the premium term is no state: it is
+    :func:`in_prem_term`, and when an instalment falls due is the product's.  On the
+    neutral values, ``paying`` and no election, the state is ``paying`` in every month.
+    """
+    s = prem_status()                                                # noqa: F821
+    m = duration_mth(t)                                              # noqa: F821
+    if s == "deferred":
+        if m >= duration_m_init() + deferral_m_left():               # noqa: F821
+            s = "paying"
+    elif s == "paused":
+        if m >= duration_m_init() + pause_m_left():                  # noqa: F821
+            s = "paying"
+    if s == "paying":
+        start = pup_start_mth()                                      # noqa: F821
+        if start >= 0 and m >= start:
+            return "paid_up"
+    return s
+
+
+def is_prem_paying(t):
+    """Whether the contract is *beitragspflichtig* in month t, its state ``paying``."""
+    return prem_status_mth(t) == "paying"                            # noqa: F821
+
+
+def is_prem_paid_up(t):
+    """Whether the contract is *beitragsfrei* in month t, its state ``paid_up``.
+
+    Paid-up at the valuation date or by the agreed *Beitragsfreistellung* of
+    :func:`pup_start_mth`.  Whether the election holds or fails a minimum benefit, and what
+    the paid-up contract insures, is the product's.
+    """
+    return prem_status_mth(t) == "paid_up"                           # noqa: F821
+
+
+def is_prem_deferred(t):
+    """Whether the premium is deferred (*gestundet*) in month t, the state ``deferred``."""
+    return prem_status_mth(t) == "deferred"                          # noqa: F821
+
+
+def is_prem_paused(t):
+    """Whether the premium is paused (*Beitragspause*) in month t, the state ``paused``."""
+    return prem_status_mth(t) == "paused"                            # noqa: F821
+
+
+def is_prem_arrears(t):
+    """Whether the premium is in arrears (*Verzug*) in month t, the state ``arrears``."""
+    return prem_status_mth(t) == "arrears"                           # noqa: F821
+
+
+def is_prem_waived(t):
+    """Whether the premium is waived (*Beitragsbefreiung*) in month t, the state ``waiver``."""
+    return prem_status_mth(t) == "waiver"                            # noqa: F821
+
+
+def prem_flows(t):
+    """Whether the premium that falls due in month t flows: the state lets the policyholder pay.
+
+    ``True`` where the contract is ``paying`` in month t (:func:`is_prem_paying`), ``False``
+    in every other state; a single premium, ``prem_form() == "single"``, is no question of
+    the state and flows where it falls due, also where the state after it is ``complete``.
+    Whether and how much falls due in month t (the frequency, the premium term, the single
+    premium at conclusion) is the product's ``prem_due`` and amount; the premium a product
+    collects in month t is due and flows.
+    """
+    return prem_form() == "single" or is_prem_paying(t)              # noqa: F821
 
 
 def guarantee_period_m():

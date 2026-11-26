@@ -14,6 +14,18 @@
   the agreed future events and ``surplus_switch_m`` and ``fund_switch_m`` beside it), are
   past, acting or never as the schema's convention says; FRV's own months of its *Beitragsfreistellung*,
   *Zuzahlung* and *Teilentnahme* are the core's month of the frame where they are set.
+- A value from an event month on: ``event_value(constant, changes, t)`` is the value of the
+  change in effect in month t with the latest month, of the later pair at a tie, and the
+  constant before the first change, for a month of 0 and for a past month.
+- Without an event every quantity is the constant of today: on every shipped point of
+  every product the hooks of the sum insured, the premium, the payment frequency and the
+  policy term are empty, and ``sum_assured_mth``, ``prem_gross_level_pp_mth``,
+  ``prem_freq_mth`` (with ``instalments_mth`` and ``prem_cycle_mth``) and
+  ``policy_term_m_mth`` give ``sum_assured()``, ``prem_gross_level_pp()``, ``prem_freq()``
+  (``instalments()``, ``prem_cycle()``) and ``policy_term_m()`` in every month read.
+- A hook that agrees a change: on the shipped points of RLV, read into a model of its own
+  whose four hooks agree a change, each quantity is the constant before the event's month
+  and the agreed value from it on; a frequency without a row in the table raises.
 
 The tests read shipped points only.
 """
@@ -21,6 +33,7 @@ from __future__ import annotations
 
 import csv
 
+import modelx as mx
 import pytest
 
 from helpers import CORE_MODEL, MODELS, PRODUCTS_DIR, raised_value_error, read_points
@@ -133,3 +146,122 @@ def test_frv_counts_its_events_in_the_month_of_the_frame(product_models):
                 assert item.event_t(m) == month()
                 seen.add(column)
     assert seen == {"pup_m", "topup_m", "wd_m"}
+
+
+# --------------------------------------------------------------------------- the quantities
+
+# Every product with a table of premium frequencies; Sofort's points are single premiums, and
+# it has none.
+FREQUENCY_PRODUCTS = [p for p in PRODUCTS if (PRODUCTS_DIR / p / "prem_freq_table.csv").exists()]
+
+
+def months_of(item):
+    """The months a test reads a quantity at: the first two of the frame and its last."""
+    start, end = item.t_start(), item.proj_len()
+    return sorted({start, start + 1, max(start, end - 1)})
+
+
+def test_every_product_but_sofort_has_premium_frequencies():
+    assert [p for p in PRODUCTS if p not in FREQUENCY_PRODUCTS] == ["sofortrente"]
+
+
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_without_an_event_every_quantity_is_the_constant_of_today(product, product_models):
+    model = product_models(product)
+    for point_id in read_points(PRODUCTS_DIR / product)[1]:
+        item = model.Projection[point_id]
+        assert item.sum_assured_changes() == ()
+        assert item.prem_gross_level_pp_changes() == ()
+        assert item.prem_freq_changes() == ()
+        assert item.policy_term_m_changes() == ()
+        for t in months_of(item):
+            assert item.sum_assured_mth(t) == item.sum_assured()
+            assert type(item.sum_assured_mth(t)) is float
+            assert item.prem_gross_level_pp_mth(t) == item.prem_gross_level_pp()
+            assert type(item.prem_gross_level_pp_mth(t)) is float
+            assert item.policy_term_m_mth(t) == item.policy_term_m()
+            assert type(item.policy_term_m_mth(t)) is int
+            if product in FREQUENCY_PRODUCTS:
+                assert item.prem_freq_mth(t) == item.prem_freq()
+                assert item.instalments_mth(t) == item.instalments()
+                assert item.prem_cycle_mth(t) == item.prem_cycle()
+
+
+@pytest.mark.parametrize("product", ["kapitallebensversicherung", "basisrente",
+                                     "berufsunfaehigkeit"])
+def test_a_value_holds_from_its_event_month_on(product, product_models):
+    model = product_models(product)
+    in_force = 0
+    for point_id in read_points(PRODUCTS_DIR / product)[1]:
+        item = model.Projection[point_id]
+        done = item.duration_m_init()
+        past = tuple((m, v) for m, v in ((1, 7.0), (done, 1.0)) if 1 <= m <= done)
+        in_force += bool(past)
+        t3, t4, t6 = (item.event_t(done + n) for n in (3, 4, 6))
+        changes = past + ((done + 3, 2.0), (0, 3.0), (done + 6, 4.0), (done + 6, 5.0),
+                          (done + 4, 6.0))
+        assert [item.event_value(100.0, changes, t) for t in (t3 - 1, t3, t4, t6, t6 + 1)] == [
+            100.0, 2.0, 6.0, 5.0, 5.0]
+        assert {item.event_value(100.0, past + ((0, 3.0),), t)
+                for t in (0, item.t_start(), item.proj_len() - 1)} == {100.0}
+        assert item.event_value("annual", (), item.t_start()) == "annual"
+    assert in_force
+
+
+# The hooks of a rule that agrees one change, 13 policy months after the valuation date.
+
+def _sum_assured_changes():
+    return ((duration_m_init() + 13, 2.0 * sum_assured()),)                # noqa: F821
+
+
+def _prem_gross_level_pp_changes():
+    return ((duration_m_init() + 13, 1.5 * prem_gross_level_pp()),)        # noqa: F821
+
+
+def _prem_freq_changes():
+    other = "quarterly" if prem_freq() != "quarterly" else "monthly"     # noqa: F821
+    return ((duration_m_init() + 13, other),)                            # noqa: F821
+
+
+def _policy_term_m_changes():
+    return ((duration_m_init() + 13, policy_term_m() + 24),)              # noqa: F821
+
+
+def _prem_freq_changes_unknown():
+    return ((duration_m_init() + 13, "weekly"),)                         # noqa: F821
+
+
+def test_a_hook_that_agrees_a_change_acts_on_its_quantity_from_its_month():
+    product = "risikolebensversicherung"
+    model = mx.read_model(PRODUCTS_DIR / product / MODELS[product], name="EventsProbe")
+    try:
+        space = model.Projection
+        space.sum_assured_changes.formula = _sum_assured_changes
+        space.prem_gross_level_pp_changes.formula = _prem_gross_level_pp_changes
+        space.prem_freq_changes.formula = _prem_freq_changes
+        space.policy_term_m_changes.formula = _policy_term_m_changes
+        for point_id in read_points(PRODUCTS_DIR / product)[1]:
+            item = space[point_id]
+            t = item.event_t(item.duration_m_init() + 13)
+            assert t >= item.t_start()
+            before = (item.sum_assured(), item.prem_gross_level_pp(), item.prem_freq(),
+                      item.instalments(), item.prem_cycle(), item.policy_term_m())
+            assert (item.sum_assured_mth(t - 1), item.prem_gross_level_pp_mth(t - 1),
+                    item.prem_freq_mth(t - 1), item.instalments_mth(t - 1),
+                    item.prem_cycle_mth(t - 1), item.policy_term_m_mth(t - 1)) == before
+            frequency = "quarterly" if item.prem_freq() != "quarterly" else "monthly"
+            for month in (t, t + 1):
+                assert item.sum_assured_mth(month) == 2.0 * item.sum_assured()
+                assert item.prem_gross_level_pp_mth(month) == 1.5 * item.prem_gross_level_pp()
+                assert item.prem_freq_mth(month) == frequency
+                assert item.instalments_mth(month) == {"quarterly": 4, "monthly": 12}[frequency]
+                assert item.prem_cycle_mth(month) == {"quarterly": 3, "monthly": 1}[frequency]
+                assert item.policy_term_m_mth(month) == item.policy_term_m() + 24
+        space.prem_freq_changes.formula = _prem_freq_changes_unknown
+        item = space[1]
+        assert item.prem_freq_mth(item.t_start()) == item.prem_freq()
+        with pytest.raises(Exception) as raised:
+            item.prem_freq_mth(item.event_t(item.duration_m_init() + 13))
+        assert raised_value_error(raised, "invalid prem_freq weekly")
+    finally:
+        model.close()

@@ -343,6 +343,23 @@ def sum_assured():
     return float(model_point()["sum_assured"])                       # noqa: F821
 
 
+def sum_assured_changes():
+    """The agreed changes of the sum insured: pairs ``(m, value)``, the event month from
+    which the sum insured is ``value``; ``()``, none.
+
+    The hook of :func:`sum_assured_mth`.  Empty in the core, which agrees no change of its
+    own; a rule that changes the sum from an event month on (an increase by
+    *Nachversicherung*, a reduction) returns the pair from the columns of its event.
+    """
+    return ()
+
+
+def sum_assured_mth(t):
+    """The sum insured in month t: ``sum_assured()`` changed by ``sum_assured_changes()``,
+    ``event_value``; ``sum_assured()`` in every month where no change is agreed."""
+    return float(event_value(sum_assured(), sum_assured_changes(), t))   # noqa: F821
+
+
 def rating_factor():
     """The *Risikozuschlag*, a multiplier from the model point; 1.00 at standard rates."""
     return float(model_point()["rating_factor"])                     # noqa: F821
@@ -406,6 +423,41 @@ def prem_cycle():
     the elected frequency rather than an assumption, so no table holds it.
     """
     return 12 // instalments()
+
+
+def prem_freq_changes():
+    """The agreed changes of the premium payment frequency: pairs ``(m, frequency)``, the
+    event month from which the premium is paid at ``frequency``, a key of
+    *prem_freq_table.csv*; ``()``, none.
+
+    The hook of :func:`prem_freq_mth`.  Empty in the core, which agrees no change of its
+    own; a rule that changes the frequency from an event month on returns the pair from
+    the columns of its event.
+    """
+    return ()
+
+
+def prem_freq_mth(t):
+    """The premium payment frequency in month t: ``prem_freq()`` changed by
+    ``prem_freq_changes()``, ``event_value``; ``prem_freq()`` in every month where no change
+    is agreed.  Raises ``ValueError`` for a frequency the table has no row for."""
+    v = event_value(prem_freq(), prem_freq_changes(), t)             # noqa: F821
+    if v not in data.prem_freq_table_dict()["instalments"]:          # noqa: F821
+        raise ValueError("invalid prem_freq " + str(v))
+    return v
+
+
+def instalments_mth(t):
+    """The number of premium instalments a year in month t, for ``prem_freq_mth(t)``;
+    ``instalments()`` where no change of the frequency is agreed."""
+    return int(data.prem_freq_table_dict()[                          # noqa: F821
+        "instalments"][prem_freq_mth(t)])                            # noqa: F821
+
+
+def prem_cycle_mth(t):
+    """Months between premium instalments in month t, ``12 // instalments_mth(t)``;
+    ``prem_cycle()`` where no change of the frequency is agreed."""
+    return 12 // instalments_mth(t)                                  # noqa: F821
 
 
 def prem_form():
@@ -476,6 +528,25 @@ def policy_term():
     years are dropped by the integer division.
     """
     return policy_term_m() // 12                                     # noqa: F821
+
+
+def policy_term_m_changes():
+    """The agreed changes of the policy term: pairs ``(m, months)``, the event month from
+    which the policy term is ``months``, counted from issue as ``policy_term_m()``; ``()``,
+    none.
+
+    The hook of :func:`policy_term_m_mth`.  Empty in the core, which agrees no change of its
+    own; a rule that extends or shortens the term from an event month on returns the pair
+    from the columns of its event.
+    """
+    return ()
+
+
+def policy_term_m_mth(t):
+    """The policy term in months as it stands in month t: ``policy_term_m()`` changed by
+    ``policy_term_m_changes()``, ``event_value``; ``policy_term_m()`` in every month where
+    no change is agreed.  The frame, :func:`proj_len`, ends with ``policy_term_m()``."""
+    return int(event_value(policy_term_m(), policy_term_m_changes(), t))   # noqa: F821
 
 
 def prem_term_m():
@@ -1080,6 +1151,25 @@ def event_falls(m, t):
     return event_acts(m) and t == event_t(m)                         # noqa: F821
 
 
+def event_value(constant, changes, t):
+    """The value of a contract quantity in month t, ``constant`` changed by agreed events.
+
+    ``changes`` is a tuple of pairs ``(m, value)``, an event month and the value the
+    quantity has from that policy month on.  The value of the change in effect in month t
+    (:func:`event_in_effect`) with the latest month, of the later pair where two name one
+    month; ``constant``, the quantity of today, where none is in effect: before the first
+    change, where ``changes`` is empty, for a month of 0 and for a past month, whose value
+    the model point states already.  The one way a quantity of the contract changes from
+    an event month on: ``sum_assured_mth``, ``prem_gross_level_pp_mth``, ``prem_freq_mth``
+    and ``policy_term_m_mth`` read it with the changes of their hook.
+    """
+    value, month = constant, 0
+    for m, new in changes:
+        if event_in_effect(m, t) and m >= month:                     # noqa: F821
+            value, month = new, m
+    return value
+
+
 def duration(t):
     """The completed policy years at the start of month t, ``duration_mth(t) // 12``."""
     return duration_mth(t) // 12                                     # noqa: F821
@@ -1491,6 +1581,26 @@ def prem_gross_level_pp():
     the point states where it is not.
     """
     return float(model_point()["prem_gross_level_pp"])               # noqa: F821
+
+
+def prem_gross_level_pp_changes():
+    """The agreed changes of the level annual gross premium: pairs ``(m, value)``, the
+    event month from which the premium of a year per policy is ``value``; ``()``, none.
+
+    The hook of :func:`prem_gross_level_pp_mth`.  Empty in the core, which agrees no change
+    of its own; a rule that changes the premium from an event month on (an adjustment by a
+    factor, a premium of a changed contract) returns the pair from the columns of its
+    event.
+    """
+    return ()
+
+
+def prem_gross_level_pp_mth(t):
+    """The level annual gross premium per policy in month t: ``prem_gross_level_pp()``
+    changed by ``prem_gross_level_pp_changes()``, ``event_value``; ``prem_gross_level_pp()``,
+    the read of the column or the product's premium, where no change is agreed."""
+    return float(event_value(prem_gross_level_pp(),                  # noqa: F821
+                             prem_gross_level_pp_changes(), t))      # noqa: F821
 
 
 def beitragssumme_prem():

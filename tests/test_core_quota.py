@@ -194,7 +194,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
             "mort_rate_care", "mort_rate_tariff", "mort_table_grade", "tar_mort_rate_blend",
             "tar_mort_rate_care"]
         assert BIRTH_YEAR not in figures["executed_cells"]
-        assert (figures["executed"], figures["core"]) == (157, 64)
+        assert (figures["executed"], figures["core"]) == (157, 65)
         return
     if product == "sofortrente":
         # two lives on the generational table through a hook of its own, the main role named
@@ -215,7 +215,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
                       if "mort" in name) == [
             "mort_be_factor", "mort_be_trend", "mort_rate", "mort_rate_gen", "mort_rate_mth",
             "mort_rate_tariff", "mort_rate_tariff_mth"]
-        assert (figures["executed"], figures["core"]) == (121, 48)
+        assert (figures["executed"], figures["core"]) == (121, 49)
         return
     if product == "riester_rente":
         # two roles on two kinds of table: the period table of the accumulation through the
@@ -316,7 +316,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == ["mort_be_factor", "mort_rate_mth",
                                              "mort_rate_tariff_mth"]
-        assert (figures["executed"], figures["core"]) == (178, 70)
+        assert (figures["executed"], figures["core"]) == (178, 71)
     else:
         assert not blend & set(figures["executed_cells"])
 

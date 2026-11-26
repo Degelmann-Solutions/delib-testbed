@@ -433,19 +433,6 @@ def annuity_inst_pp_init():
     return annuity_pp_init() / ann_freq()
 
 
-def t_start():
-    """t0: the first projected month index, ``duration_m_init()``.
-
-    Where the frame *starts* is a product fact rather than a house convention: a
-    new-business point opens at 0 and an in-force point at the duration it has already run.
-    What the library asserts instead is contiguity and the frame's *end*.
-
-    Override reason: the model point carries the elapsed duration in months, so the frame
-    opens at ``duration_m_init()``, products/sofortrente/technical-notes.md:53
-    """
-    return duration_m_init()
-
-
 def horizon_mths(life=1):
     """``12 (omega_age - issue_age(life))``: the month at which that life's survival ends.
 

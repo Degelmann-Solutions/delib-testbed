@@ -397,15 +397,6 @@ def stornoabzug_rate():
     return float(model_point()["stornoabzug_rate"])
 
 
-def t_start():
-    """The month the frame opens at, ``duration_m_init()``; 0 for new business.
-
-    Override reason: the model point carries the elapsed duration in months, so the frame
-    opens at ``duration_m_init()``, products/pflegerentenversicherung/technical-notes.md:43
-    """
-    return duration_m_init()
-
-
 def horizon_age():
     """The attained age at which the projection ends: ``omega_age()``.
 

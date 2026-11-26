@@ -535,21 +535,6 @@ def kapitalwahl():
 
 # ----------------------------------------  the frame
 
-def t_start():
-    """The first projected policy month, ``duration_m_init()`` — 0-based.
-
-    0 for new business, 96 for the in-force cell: ``t`` counts policy months from the
-    contract's own inception with ``t = 0`` the inception month, so the elapsed-month count
-    **is** the first projected index and needs no ``+ 1``.  Because the origin is inception
-    rather than the valuation date, a single :func:`charge_acq_pp` rule serves the
-    new-business and the in-force cell without a duration offset.
-
-    Override reason: the model point carries the elapsed duration in months, so the frame
-    opens at ``duration_m_init()``, products/fondsgebundene_rentenversicherung/technical-notes.md:70
-    """
-    return duration_m_init()
-
-
 def horizon_age():
     """The attained age at which the projection ends: ``ret_age()``, *Rentenbeginn*.
 

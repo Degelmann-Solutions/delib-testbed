@@ -265,6 +265,13 @@ before `t_start()`, then adds `prem_settled_pp(t)` each month, the instalment `p
 instalments do not count. The sum is per policy, not weighted by `pols_if(t)`, and no benefit or set-off reads it. See
 `technical-notes.md`, "The aufgelaufene Beitragssumme", and footnote 54 of `product-spec.md`.
 
+**Sondervereinbarung `sonder_a`** (no *Stornoabzug* on a surrender, decision of 2026-11-27). The model point's `special_terms_id`
+is read by `special_terms_key()`, which refuses any value but `none` and `sonder_a`; `stornoabzug_waived()` is true for `sonder_a`,
+and `res_guar_leg_pp(t)` then returns `res_guar_close_pp(t)` with no deduction, in place of the percentage, the euro amounts of
+generations 1994 to 2007 and 1942, 1967 and 1987, and the fixed 50 euro of `sterbegeld`. The gate, the open acquisition cost, the
+arrears, the deferred premiums, the loan and the premium deposit act as before. Points 15 and 24 carry `sonder_a`. See
+`technical-notes.md`, "The special terms (Sondervereinbarung `sonder_a`)", and footnote 55 of `product-spec.md`.
+
 **Premium deferral** (*Stundung*, decision of 2026-11-26). A contract with `prem_status` `deferred` pays no premium for
 `deferral_m_left` months from the valuation date, as the core already reads it; the instalments falling due in those months
 are carried to a deferred stock, `deferred_prem_bal_pp(t)`, which starts at `deferred_prem_pp_init` and accrues monthly at the

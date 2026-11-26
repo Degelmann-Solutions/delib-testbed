@@ -329,7 +329,9 @@ where ``res_guar_leg_pp(t)`` is the guaranteed value less the *Stornoabzug*: for
 value less 10 per mille of the riskierte Kapital, :func:`stornoabzug_risk_pp`, and for generations
 1942, 1967 and 1987 the same value less 2 % of the sum of the premiums still outstanding,
 :func:`stornoabzug_prem_pp`, and for the tariff ``sterbegeld`` the same value less a fixed 50 euro per
-policy, :func:`stornoabzug_fix_pp` (decisions of 2026-11-26).
+policy, :func:`stornoabzug_fix_pp` (decisions of 2026-11-26). Where the special terms of the contract
+are ``sonder_a`` (:func:`stornoabzug_waived`, footnote 55) the leg is ``res_guar_close_pp(t)`` with no
+deduction at all.
 
 The last leg is the open acquisition cost of an in-force point (:func:`acq_open_bal_pp`), which
 is repaid out of the premium in equal monthly parts over :func:`acq_m_left_init` months and is
@@ -3480,6 +3482,40 @@ def stornoabzug_fix_pp():
     return float(param("stornoabzug_fix_pp"))                        # noqa: F821
 
 
+def special_terms_key():
+    """The key of the individually agreed special terms of the model point, ``special_terms_id``:
+    ``none`` for a contract without them, ``sonder_a`` for the Sondervereinbarung that waives the
+    *Stornoabzug* on a surrender (product-spec.md, footnote 55).
+
+    ``sonder_b`` is a value of the schema, but no term of it is modelled in this product, so a point
+    that carries it is refused and does not run as ``none``.
+
+    Override reason: the special terms of the contract decide whether the surrender value is
+    struck with a Stornoabzug, products/kapitallebensversicherung/product-spec.md, footnote 55
+    """
+    v = model_point()["special_terms_id"]                            # noqa: F821
+    if v not in ("none", "sonder_a"):
+        raise ValueError("special_terms_id " + str(v) + " is not modelled in this product")
+    return v
+
+
+def stornoabzug_waived():
+    """Whether the special terms of the contract waive the *Stornoabzug* on a surrender: the key
+    ``sonder_a`` of :func:`special_terms_key`.
+
+    The switch of :func:`res_guar_leg_pp`. Where it holds the guaranteed leg is the § 169 value
+    :func:`res_guar_close_pp` with no deduction at all, in every generation and for every tariff,
+    the percentage, the euro amounts of generations 1994 to 2007 and of 1942, 1967 and 1987, and
+    the fixed 50 euro of the tariff ``sterbegeld`` alike. Nothing else in the surrender value
+    changes: the gate, the surplus balances, the premium deposit, the premium arrears, the policy
+    loan and the open acquisition cost of :func:`acq_open_bal_pp` are as before.
+
+    Override reason: a Sondervereinbarung that waives the Stornoabzug on a surrender,
+    products/kapitallebensversicherung/product-spec.md, footnote 55
+    """
+    return special_terms_key() == "sonder_a"
+
+
 def premiums_outstanding_pp(t):
     """The sum of the premium instalments per policy still to fall due after the end of month t,
     in euros: the *noch ausstehende Beiträge* of the contract at that date.
@@ -3501,11 +3537,14 @@ def res_guar_leg_pp(t):
     :func:`stornoabzug_prem_rate` is above 0 it is the euro amount :func:`stornoabzug_prem_pp` on the
     premiums still outstanding. In all three the leg is floored at zero, since the deduction can exceed
     the guaranteed value. Elsewhere the leg is the percentage of :func:`stornoabzug_rate` taken on the
-    guaranteed value, as before.
+    guaranteed value, as before. Where :func:`stornoabzug_waived` holds (the special terms ``sonder_a``,
+    footnote 55) no deduction is taken of any kind and the leg is :func:`res_guar_close_pp` itself.
 
     Override reason: a lapse pays the Rueckkaufswert, of which the reserve covers the guaranteed
     leg, products/kapitallebensversicherung/technical-notes.md
     """
+    if stornoabzug_waived():                                         # noqa: F821
+        return res_guar_close_pp(t)                                  # noqa: F821
     if stornoabzug_fix_pp() > 0.0:                                   # noqa: F821
         return max(0.0, res_guar_close_pp(t) - stornoabzug_fix_pp())  # noqa: F821
     if stornoabzug_risk_rate() > 0.0:                                # noqa: F821

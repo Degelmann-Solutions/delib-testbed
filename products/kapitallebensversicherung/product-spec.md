@@ -259,6 +259,7 @@ Footnotes to **[std]** rows:
 | *Erlebensfallleistung* | The agreed *Versicherungssumme* at the *Ablauftermin* named in the *Versicherungsschein*, **plus** the accumulated *Überschussbeteiligung*; the contract ends with the payment | [S7] § 3 I (3); [S1] § 1 (1); surplus [R1]; reported as a guaranteed part plus a *Schlussüberschuss* and a *Bewertungsreserven* share on the annual *Standmitteilung* [S2] [REG-R25] |
 | *Todesfallleistung* | The agreed death sum on death before the *Ablauf*, **plus** the accumulated *Überschussbeteiligung*; the contract ends with the payment, so no further premium falls due | [S7] § 3 I (5); [S1] § 1 (1); [S11]. **Premium cessation is expressly stipulated only in the *Termfixversicherung*** — "Bei Tod der versicherten Person vor dem Ablauftermin werden keine Beiträge mehr fällig" [S7] § 3 II — where the benefit falls due at the fixed date irrespective of survival and the contract does not end on death |
 | *Schlussüberschussanteil* | Accrued over the term and paid at the *Ablauf*; treated as payable on death and **not** on surrender in the base run. **Generations 1942, 1967 and 1987 [std] (decision of 2026-11-26):** accrued at 3 ‰ of the *Versicherungssumme* per completed *Versicherungsjahr* (footnote 25), not at a rate on the *Deckungskapital* | mechanism [S16] [S3]; **no rate of any kind was established** — level and payability **[std]** (12) |
+| *Risikoüberschuss* (generations 1942, 1967 and 1987 only) | 1,0 % of the annual *Bruttobeitrag* per *Versicherungsjahr* from the third one, credited while a premium is paid on a *laufender Beitrag*, added to the interest surplus and allocated by the *Überschussverwendung* like it; nothing in a *beitragsfreie* year | **[std]** (26) — no rate was established; the margin release is not modelled |
 | *Beteiligung an den Bewertungsreserven* | On termination, half of the amount then determined, allocated by a causation-oriented procedure — **but only to the extent the *Bewertungsreserven* exceed the *Sicherungsbedarf*** from contracts with an interest guarantee | [R1] [R8] [REG-R24] [REG-R9]; **set to zero in the base run** **[std]** (13) |
 | *Selbsttötung* | The insurer is *leistungsfrei* where the *versicherte Person* intentionally takes her own life **within three years of conclusion**, unless the act was done in a state excluding free determination of the will caused by a *krankhafte Störung der Geistestätigkeit*; the period may be **extended** by agreement. **The insurer must nevertheless pay the *Rückkaufswert* including *Überschussanteile* under § 169** | [R4] [REG-R26] |
 | Acceleration benefit | **None in the base product.** Nothing in the corpus describes a terminal-illness or disability acceleration as a standard feature; the German market attaches a *Berufsunfähigkeits-Zusatzversicherung* as a separate rider, and § 165 VVG's practical note records that such riders are **regularly lost on *Beitragsfreistellung*** [R3] | scope **[std]** |
@@ -391,6 +392,17 @@ Footnotes to **[std]** rows:
     rather than the sum in force after a *Beitragsfreistellung* are **[std]** (`param_keyed.csv`,
     `term_bonus_ssum_rate` = 0,003); the payability is unchanged: paid at the *Ablauf* and on death, not on
     surrender. No shipped model point carries these generations.
+26. **The risk surplus of generations 1942, 1967 and 1987 is a product decision of 2026-11-26, not a
+    finding.** No retrieved source gives a *Risikoüberschuss* rate for an endowment, so these generations
+    credit a flat **1,0 %** of the annual *Bruttobeitrag* as a *Risikoüberschuss*, from the third
+    *Versicherungsjahr* on, while a premium is paid on a *laufender Beitrag* (not an *Einmalbeitrag*, and
+    not after a *Beitragsfreistellung* or the end of the *Beitragszahlungsdauer*). The base is the premium
+    before the *Ratenzahlungszuschlag*, without the per-policy *Stückkosten*, which the tariff premium does
+    not carry. It is an addition to the interest surplus, allocated like it by the contract's
+    *Überschussverwendung*; it is not a release of the *Sicherheitszuschlag* and is not the MindZV's
+    *Risikoergebnis* minimum. The rate and the base are **[std]** (`param_keyed.csv`, `risk_surplus_pct` =
+    0,01; `param_tariff_type.csv`, `risk_surplus_from_year` = 3). No shipped model point carries these
+    generations.
 
 
 ### Termination and values

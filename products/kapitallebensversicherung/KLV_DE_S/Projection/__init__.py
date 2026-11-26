@@ -317,7 +317,7 @@ rate of the policy's own sex, so the premium and the reserve of such a contract 
 (decision of 2026-11-26); :func:`mort_rate_base` is this policy's own
 **sex-specific** table rate, and :func:`mort_rate` is ``mort_rate_base(t) * mort_be_factor`` with
 ``mort_be_factor = 0.75``: it projects. The 33 % wedge is the *Sicherheitszuschlag*, whose systematic release **is** the
-*Risikoüberschuss* — which this model does not compute, and which a model that reserves on
+*Risikoüberschuss* — which this model does not compute from the margin (its one risk surplus is the flat 1,0 % of premium of generations 1942, 1967 and 1987, :func:`surplus_risk_rate`), and which a model that reserves on
 the best estimate has thrown away. ``rating_factor`` is a third thing again: it is the
 *Risikozuschlag*, and it multiplies the first-order rate **in the death leg of the pricing and
 the prospective reserve only** — never the survivorship factors, never the benefit, and never
@@ -1516,12 +1516,80 @@ def surplus_int_base_pp(k):
     return surplus_base_pp(k)
 
 
+def risk_surplus_pct():
+    """The *Risikoüberschuss* of a year as a share of the annual *Bruttobeitrag*, from the item
+    ``risk_surplus_pct``: 0.01 (1,0 %) for generations 1942, 1967 and 1987, 0 elsewhere.
+
+    Override reason: generations 1942, 1967 and 1987 credit a risk surplus of 1,0 % of the annual
+    premium from the third policy year on, products/kapitallebensversicherung/param_keyed.csv
+    """
+    return float(param("risk_surplus_pct"))                          # noqa: F821
+
+
+def risk_surplus_from_year():
+    """The first **contractual, 1-based** policy year in which the risk surplus is credited,
+    from the item ``risk_surplus_from_year``: 3 (the third policy year), common to all generations.
+
+    Override reason: the risk surplus of generations 1942, 1967 and 1987 starts in the third
+    policy year, products/kapitallebensversicherung/param_tariff_type.csv
+    """
+    return int(param("risk_surplus_from_year"))                      # noqa: F821
+
+
+def risk_surplus_active(k):
+    """Whether a risk surplus is credited for policy year k: the rate is above 0, the contract is
+    on a *laufender Beitrag* (``prem_term_m`` is not 12, so an *Einmalbeitrag* never qualifies),
+    the year is the risk surplus's first year or later, and a premium is charged in the year
+    (:func:`prem_pp` is positive, which is false after the *Beitragszahlungsdauer* and in a
+    *beitragsfreie* year).
+
+    The credit is therefore struck on the premium-paying years only, as the decision of 2026-11-26
+    states it: a *Beitragsfreistellung* stops it.
+    """
+    return (risk_surplus_pct() > 0.0                                 # noqa: F821
+            and prem_term_m() != 12                                  # noqa: F821
+            and policy_year_y(k) >= risk_surplus_from_year()         # noqa: F821
+            and prem_pp(k) > 0.0)                                    # noqa: F821
+
+
+def surplus_risk_rate(k):
+    """The rate of the risk surplus of policy year k: :func:`risk_surplus_pct` where
+    :func:`risk_surplus_active` holds, else 0.
+
+    Replaces the core's neutral rate. The rate is applied to the annual *Bruttobeitrag*,
+    :func:`surplus_risk_base_pp`, so the risk surplus of the year is ``risk_surplus_pct`` times
+    that premium, and it enters :func:`surplus_credit_pp` through :func:`surplus_total_pp` and
+    is applied by the year's *Überschussverwendung* like the interest surplus.
+
+    Override reason: generations 1942, 1967 and 1987 credit a risk surplus of 1,0 % of the annual
+    premium, products/kapitallebensversicherung/technical-notes.md, "The risk surplus of generations 1942, 1967 and 1987"
+    """
+    return risk_surplus_pct() if risk_surplus_active(k) else 0.0    # noqa: F821
+
+
+def surplus_risk_base_pp(k):
+    """The base of the risk surplus of policy year k: the annual *Bruttobeitrag* per policy,
+    :func:`prem_gross_level_pp`, where :func:`risk_surplus_active` holds, else 0.
+
+    The *Bruttobeitrag* before the *Ratenzahlungszuschlag* (:func:`prem_freq_load`), so the
+    loading on a sub-annual payment is not part of the base; the per-policy *Stückkosten* are not
+    in it either, since the tariff premium carries only the percentage loadings and the
+    per-policy expenses are a cash flow of their own (:func:`expenses_pp`).
+
+    Override reason: the base of the risk surplus is the annual premium without the sub-annual
+    loading, products/kapitallebensversicherung/technical-notes.md, "The risk surplus of generations 1942, 1967 and 1987"
+    """
+    return prem_gross_level_pp() if risk_surplus_active(k) else 0.0  # noqa: F821
+
+
 def surplus_credit_pp(k):
     """C(k): the surplus allocated to the contract for policy year k, per policy.
 
     The core's :func:`surplus_total_pp`, the interest, the risk and the cost surplus of the
-    year; the interest surplus is ``zins_ueberschuss_rate(k) * surplus_base_pp(k)``, and the
-    risk and the cost surplus are 0.  Zero before the frame opens - a
+    year; the interest surplus is ``zins_ueberschuss_rate(k) * surplus_base_pp(k)``, the risk
+    surplus is :func:`surplus_risk_rate` times :func:`surplus_risk_base_pp` (zero except for
+    generations 1942, 1967 and 1987 from their third policy year, while the premium is paid),
+    and the cost surplus is 0.  Zero before the frame opens - a
     defensive floor only: no cells reads it there, because :func:`prem_rebate_pp` returns zero
     in the first projected year instead of reaching for a predecessor outside the frame.
 

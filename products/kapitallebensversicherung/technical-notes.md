@@ -961,6 +961,29 @@ The `term_rate` row is then not read for these points. The base is the contractu
 *Versicherungssumme*, which stays the base after a *Beitragsfreistellung* [std]; the accrual is
 paid at the *Ablauf* and on death and not on surrender, as before, and it does not compound.
 
+**The risk surplus of generations 1942, 1967 and 1987 [std] (task Risikoüberschuss, 2026-11-26).** These
+generations add a *Risikoüberschuss* to the interest surplus, a flat share of the annual *Bruttobeitrag*
+(`risk_surplus_pct` = 0,01, the item of `param_keyed.csv`; 0 for every other generation in
+`param_tariff_type.csv`), credited from the third policy year (`risk_surplus_from_year` = 3, the contractual
+label):
+
+```
+risk_surplus_pct · prem_gross_level_pp     for policy years k ≥ 2 (third policy year on), while a premium
+                                           is paid and the contract is on a laufender Beitrag
+                                           (prem_term_m ≠ 12; an Einmalbeitrag never qualifies)
+surplus_credit_pp(k) = zins_ueberschuss_rate(k) · surplus_base_pp(k) + the line above (0 otherwise)
+```
+
+The base is the annual *Bruttobeitrag* per policy before the *Ratenzahlungszuschlag*: the sub-annual
+loading is not part of it, and the per-policy *Stückkosten* are not either, since the tariff premium
+carries only the percentage loadings. Nothing is credited in a *beitragsfrei* year nor after the
+*Beitragszahlungsdauer*. The credit is a surplus like any other: it is applied by the contract's
+*Überschussverwendung* (accumulated at `ans_rate` under *Ansammlung*, bought as paid-up sum insured under
+*Bonussystem*, set off under *Beitragsverrechnung*) and it is included in `surplus_credit_pp` and so in the
+ledgers `check_surplus_roll_fwd` reads. It does not enter `term_bonus_pp`. No source gives a
+*Risikoüberschuss* rate for an endowment, so the 1,0 % is a product decision and not a finding; it is not
+a release of the *Sicherheitszuschlag* of the first-order table, which the model still does not compute.
+
 `res_pp_at(t, "AFT_INT")` is the closing guaranteed reserve of policy year `t`, before this year's
 surplus is applied. That is a **[std]** reading of a base the wordings state three ways: Gothaer's
 "maßgebliches Deckungskapital" is undefined in the wording [S7]; VPV takes the reserve "um ein Jahr mit
@@ -1788,7 +1811,7 @@ In rough order of leverage on this product.
    unsourced, and the same table serves a death leg and a survival leg whose directions of prudence
    are opposite [REG-R47] [REG-R48]. The survival leg dominates a twenty-five-year endowment's
    reserve, so a level error matters less than on a term cover — but `mort_be_factor` moves the
-   *Risikoüberschuss* the model does **not** compute, so the sensitivity is understated by
+   *Risikoüberschuss* the model does **not** compute from the margin (the flat 1,0 % of premium of generations 1942, 1967 and 1987 is a product decision, not a release of it), so the sensitivity is understated by
    construction, and the proxy carries **no selection**, which overstates early deaths on newly
    written business.
 4. **The lapse shape.** Cumulative surrender over twenty-five years removes a large part of the

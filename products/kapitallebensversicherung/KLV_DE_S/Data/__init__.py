@@ -96,8 +96,11 @@ a real one — stated rather than corrected by a second unsourced factor.
 The best-estimate basis is this same table scaled: ``mort_rate(t) = mort_rate_base(t) *
 mort_be_factor`` with ``mort_be_factor = 0.75``, so the first-order table carries a 33 %
 safety loading. That wedge is the *Sicherheitszuschlag*, and its systematic release **is**
-the *Risikoüberschuss*. The model does not compute the *Risikoüberschuss*, and the two
-bases must not be crossed: ``mort_rate_tariff_at_age``, the unisex blend of the table (for the
+the *Risikoüberschuss*. The model does not compute that release from the *Sicherheitszuschlag*;
+the one risk surplus it credits is the flat 1,0 % of the annual premium of generations 1942, 1967
+and 1987 (the items ``risk_surplus_pct`` in ``param_keyed.csv`` and ``risk_surplus_from_year`` in
+``param_tariff_type.csv``, decision of 2026-11-26), read by ``Projection.surplus_risk_rate``, a
+product decision and not a release of the margin. The two bases must not be crossed: ``mort_rate_tariff_at_age``, the unisex blend of the table (for the
 generations from 2013 on; the own sex's rate for the generations before 2013, the item
 ``mort_tariff_unisex`` in ``param_keyed.csv``, decision of 2026-11-26), prices and reserves,
 ``mort_rate`` projects. A woman of generation 1942 is taken at 70 % of the men's rate in both

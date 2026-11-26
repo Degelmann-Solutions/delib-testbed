@@ -280,8 +280,10 @@ standing at the anniversary behind it rather than the one ahead of it.
 
 ## The three Überschussverwendung systems
 
-One `surplus_credit_pp(k)` and three destinations, exactly one live per model point. All three
-ledgers are **annual**, and all three take `k`:
+One `surplus_credit_pp(k)` and three destinations, exactly one live per model point. The credit is
+the interest surplus plus, for generations 1942, 1967 and 1987 only, a flat 1,0 % of the annual
+premium from the third policy year while a premium is paid (`surplus_risk_rate`, decision of
+2026-11-26; zero elsewhere). All three ledgers are **annual**, and all three take `k`:
 
 | `surplus_use` | Ledger | Maturity benefit | Death benefit at `t` = 59 |
 |---|---|---:|---:|
@@ -567,6 +569,7 @@ quantitative parameter is either source-tagged or marked here.
 | Female discount `mort_female_discount`, a row of `param_tariff_type.csv` (0) and of `param_keyed.csv` for generation 1942 (0,30) | 0 / 0,30 | Decision of 2026-11-26: a woman of generation 1942 takes 70 % of the men's death rate in the tariff rate and in the best estimate **[std]**; 0 for every other generation, so a woman of generation 1967 takes the men's rate through the table's own women's entries |
 | Female premium reduction `prem_female_reduction`, a row of `param_tariff_type.csv` (0) and of `param_keyed.csv` for generation 1967 (0,015) | 0 / 0,015 | Decision of 2026-11-26: the derived *Bruttobeitrag* of a woman of generation 1967 is reduced by a flat 1,5 %; a price concession on the equivalence premium, which keeps the loadings and the reserve on the net premium **[std]**; read only for `sex` = F; 0 for every other generation |
 | Surrender gate `surr_gate_prem_years`, a row of `param_tariff_type.csv` (0) and of `param_keyed.csv` for generations 1942, 1967 and 1987 (3) | 0 / 3 | Decision of 2026-11-26 **[std]**: no *Rückkaufswert* is paid until three annual premiums have been collected (`surr_gate_open(t)`); zero before, reserves unchanged; a *Einmalbeitrag* never opens a gate above 1 |
+| Risk surplus `risk_surplus_pct`, a row of `param_tariff_type.csv` (0) and of `param_keyed.csv` for generations 1942, 1967 and 1987 (0,01); first policy year `risk_surplus_from_year`, a row of `param_tariff_type.csv` (3) | 0 / 0,01; 3 | Decision of 2026-11-26 **[std]**: a *Risikoüberschuss* of 1,0 % of the annual *Bruttobeitrag* (`prem_gross_level_pp`, before the *Ratenzahlungszuschlag*) is added to the interest surplus of `surplus_credit_pp(k)` from the third policy year, on a *laufender Beitrag* while a premium is paid (`surplus_risk_rate`, `surplus_risk_base_pp`); zero otherwise |
 | `mort_be_factor` | 0.75 | A 33 % first-order safety loading. The *Sicherheitszuschlag* level is not established for any German carrier |
 | Age basis | Age last birthday at issue, stepping at the anniversary | **No located German endowment wording states one** |
 | `load_acq_bsum_once` | 25 ‰ of the *Beitragssumme* from generation 2015; 40 ‰ for a generation before 2015 (`param_keyed.csv`) | The § 4 DeckRV **ceiling** is cited [R7] [REG-R16]; sitting at it is the choice, no carrier's actual acquisition cost being public (gap 7) |

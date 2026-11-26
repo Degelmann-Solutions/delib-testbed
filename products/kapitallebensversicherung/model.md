@@ -292,10 +292,12 @@ Three quantities, deliberately not two indexings of one:
 
 - **`mort_rate_tariff_at_age(x)`** is the first-order **tariff** rate: it prices and it reserves,
   and for the generations from 2013 on it is a fixed unisex blend of the table,
-  `½ q₁(M, x) + ½ q₁(F, x)` **[std]**, because German new business has been unisex since
-  21 December 2012 [REG-R34]. Points 1 and 7 differ only in `sex` and price identically at
-  2 004,0420 €; pricing off the policy's own row moved that premium by 9,15 € when the model was
-  first written that way, and that stays true for the generations from 2013 on. For the
+  `0,6 q₁(M, x) + 0,4 q₁(F, x)` **[std]** (the male share `unisex_mix_male` = 0,6, decision of
+  2026-11-26, in place of ½), because German new business has been unisex since
+  21 December 2012 [REG-R34]. Points 1 and 7 differ only in `sex` and price identically; pricing off
+  the policy's own row moved that premium by 9,15 € when the model was first written that way, and
+  that stays true for the generations from 2013 on. The premium of 2 004,0420 € quoted in these notes
+  was struck at ½ and is not recomputed at 0,6; the figure is stale until the model is run. For the
   generations before 2013 (1942 to 2012) `mort_tariff_unisex` is 0 (`param_keyed.csv`, decision
   of 2026-11-26) and the tariff rate is the table's rate of the policy's own sex, so the premium
   and the reserve of those generations differ by sex. For a woman of generation 1942 the rate of
@@ -534,7 +536,7 @@ quantitative parameter is either source-tagged or marked here.
 | Standardization | Value | Rationale |
 |---|---|---|
 | Mortality proxy and its anchor | the table factory's `dav2008t_proxy`, `0.00022 + b·1.10^x`, `q(M, 37) = 0.0012` | DAV 2008 T is not public and is not redistributed [R14]. The anchor is what makes the worked example reproduce; the table is shared, so a tariff that wants another mortality chooses another table |
-| Unisex blend `unisex_mix_male`, a row of `param_tariff_type.csv` | 0.5 | New business is unisex [REG-R34]; **no insurer publishes the portfolio mix behind its own tariff**; not read by the generations before 2013 (`mort_tariff_unisex` = 0) |
+| Unisex blend `unisex_mix_male`, a row of `param_tariff_type.csv` | 0.6 | New business is unisex [REG-R34]; **no insurer publishes the portfolio mix behind its own tariff**; 0.6 male by the task of 2026-11-26 (upstream and the earlier file 0.5); not read by the generations before 2013 (`mort_tariff_unisex` = 0) |
 | Unisex switch `mort_tariff_unisex`, a row of `param_tariff_type.csv` (1) and of `param_keyed.csv` per generation before 2013 (0) | 1 / 0 | Generation fact, decision of 2026-11-26: 0 for 1942 to 2012, where the tariff rate is the own sex's table rate; 1 from 2013 on |
 | Female discount `mort_female_discount`, a row of `param_tariff_type.csv` (0) and of `param_keyed.csv` for generation 1942 (0,30) | 0 / 0,30 | Decision of 2026-11-26: a woman of generation 1942 takes 70 % of the men's death rate in the tariff rate and in the best estimate **[std]**; 0 for every other generation, so a woman of generation 1967 takes the men's rate through the table's own women's entries |
 | Female premium reduction `prem_female_reduction`, a row of `param_tariff_type.csv` (0) and of `param_keyed.csv` for generation 1967 (0,015) | 0 / 0,015 | Decision of 2026-11-26: the derived *Bruttobeitrag* of a woman of generation 1967 is reduced by a flat 1,5 %; a price concession on the equivalence premium, which keeps the loadings and the reserve on the net premium **[std]**; read only for `sex` = F; 0 for every other generation |

@@ -526,6 +526,20 @@ def bfz_year():
     return (m - 1) // 12 if m > 0 else 0
 
 
+def pup_start_mth():
+    """The first paid-up month of the agreed *Beitragsfreistellung*: ``12 x bfz_year()``.
+
+    The election falls at the end of policy year ``bfz_year()``, so the contract is paid-up
+    from the first month of the next, the completed policy months ``12 x bfz_year()``; -1
+    where ``bfz_year()`` is 0, no election.  The core's state of a month,
+    ``prem_status_mth``, reads it, and :func:`is_paid_up` and :func:`prem_pp` ask it.
+
+    Override reason: the election falls at the end of a policy year, from policy year 1 on,
+    products/kapitallebensversicherung/technical-notes.md:151
+    """
+    return 12 * bfz_year() if bfz_year() > 0 else -1
+
+
 # --- the projection frame --------------------------------------------------
 
 # --- the bases -------------------------------------------------------------
@@ -829,11 +843,14 @@ def is_paid_up(k):
     falls, so the election year is period ``bfz_year() - 1`` and the contract is paid-up from
     period ``bfz_year()`` onwards: hence ``k >= bfz_year()`` here.
 
+    The year is the core's question of the state, ``is_prem_paid_up(12 k)``: paid-up in the
+    first month of policy year k, from :func:`pup_start_mth` on.
+
     The clause order matters and is not cosmetic: testing the year **before** calling
     :func:`bfz_si_pp` is what keeps the election year itself off the paid-up basis, so that
     :func:`res_guar_pp` can price the purchase without depending on its own result.
     """
-    return (bfz_year() > 0 and k >= bfz_year()
+    return (is_prem_paid_up(12 * k)                                  # noqa: F821
             and bfz_si_pp() >= param("bfz_min_sum"))                 # noqa: F821
 
 
@@ -1206,15 +1223,16 @@ def prem_pp(k):
     """The **annual** *Zahlbeitrag* charged per policy in policy year k, before any offset.
 
     ``prem_gross_level_pp() * prem_freq_load()`` in a policy year whose first month
-    :func:`prem_due` makes a premium payable **and** in which the contract is not
-    *beitragsfrei*; zero otherwise.  ``m`` premiums fall in years ``k = 0 ... m - 1``, the
+    :func:`prem_due` makes a premium payable **and** in which the premium flows, the core's
+    ``prem_flows(12 k)``: the contract is not *beitragsfrei* nor in another state that
+    stops the premium; zero otherwise.  ``m`` premiums fall in years ``k = 0 ... m - 1``, the
     0-based reading of "payable over the *Beitragszahlungsdauer*".  An annual amount:
     ``phi`` loads the year's *Bruttobeitrag* once, and what is collected in a month is
     :func:`prem_charged_inst_pp`.
     """
     if not prem_due(12 * k):
         return 0.0
-    if is_paid_up(k):
+    if not prem_flows(12 * k):                                       # noqa: F821
         return 0.0
     return prem_gross_level_pp() * prem_freq_load()
 

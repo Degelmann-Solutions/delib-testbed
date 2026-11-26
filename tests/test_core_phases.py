@@ -17,6 +17,11 @@
   month their own formulas start the annuity in (``t_conv()``, ``12 x aufschub_y()``,
   ``defer_mths()``), and on the points the tables had the classes without a
   *Rentenbeginn* have none, -1.
+- The cells that decide the premium and the paid-up state ask the core. KLV: ``is_paid_up(k)``
+  is the paid-up state in the first month of policy year k and the minimum benefit, the
+  agreed election ``bfz_year()`` as before on every shipped point, and ``prem_pp(k)`` falls
+  where the premium flows; a scratch point in a deferral of a year pays no premium in its
+  first policy year and pays it in the second.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -28,6 +33,7 @@ import pytest
 from helpers import MODELS, OLD_POINTS, PRODUCTS_DIR, edit_point, product_copy, read_points
 
 RLV = "risikolebensversicherung"
+KLV = "kapitallebensversicherung"
 # The questions of a month and the state each asks for.
 QUESTIONS = {"is_prem_paying": "paying", "is_prem_paid_up": "paid_up",
              "is_prem_deferred": "deferred", "is_prem_paused": "paused",
@@ -174,3 +180,36 @@ def test_the_core_counts_rentenbeginn_from_the_age(product_models):
         projection = product_models(product).Projection
         for point_id in range(1, OLD_POINTS[product] + 1):
             assert projection[point_id].payout_start_mth() == -1, (product, point_id)
+
+
+def test_klv_asks_the_core_whether_the_contract_is_paid_up(product_models):
+    projection = product_models(KLV).Projection
+    for point_id in read_points(PRODUCTS_DIR / KLV)[1]:
+        item = projection[point_id]
+        bfz = item.bfz_year()
+        assert item.pup_start_mth() == (12 * bfz if bfz > 0 else -1), point_id
+        for k in range(item.k_start(), item.proj_len_y()):
+            elected = bfz > 0 and k >= bfz
+            assert item.is_prem_paid_up(12 * k) == elected, (point_id, k)
+            assert item.is_paid_up(k) == (elected and item.bfz_si_pp()
+                                          >= item.param("bfz_min_sum")), (point_id, k)
+            assert item.prem_flows(12 * k) == (not elected), (point_id, k)
+    item = projection[11]
+    assert item.bfz_year() == 10 and item.is_paid_up(10) and not item.is_paid_up(9)
+    assert item.prem_pp(9) > 0.0 == item.prem_pp(10)
+
+
+def test_a_deferral_stops_the_premium_of_klv(tmp_path, product_models):
+    shipped = product_models(KLV).Projection[1]
+    assert shipped.prem_pp(0) > 0.0 and shipped.prem_pp(1) > 0.0
+    folder = product_copy(tmp_path, KLV)
+    edit_point(folder, 1, prem_status="deferred", deferral_m_left="12")
+    model = mx.read_model(folder / MODELS[KLV], name="DeferralProbe")
+    try:
+        item = model.Projection[1]
+        assert item.is_prem_deferred(11) and item.is_prem_paying(12)
+        assert item.prem_pp(0) == 0.0 == item.premiums(0)
+        assert item.prem_pp(1) == shipped.prem_pp(1)
+        assert not item.is_paid_up(0)
+    finally:
+        model.close()

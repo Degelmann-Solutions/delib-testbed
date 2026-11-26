@@ -30,6 +30,7 @@ The repository serves two purposes:
 
 - **One change per commit.** The history is the measurement material.
 - **No stored results, and no remark on results.** From the branch `vorbau/schema` on the repository holds no baseline files and no pinned hashes or result values, and a commit message describes what was changed, not whether results change: no `Result-Change` or `Performance` trailer, no "byte-identical". That a commit leaves the results as they are is shown by comparing the working tree with the parent commit, before and after the commit, with `tools/compare_parent.py`; hashes and outcomes are written nowhere in the repository ([docs/core.md](docs/core.md), "Commit trailers"; [docs/vorbau.md](docs/vorbau.md)). The earlier history keeps its trailers and its claims.
+- **Which tests run before a commit** follows from what the commit touches; the full suite does not run before every commit, but at the end of every build stage and session and after twenty commits without it at the latest ([docs/vorbau.md](docs/vorbau.md), "Departures from the rules of the repository", departure 5).
 - A commit that changes results unintended is not reverted: it stays in the history, and the commit that repairs it names it with `Fixes: <full SHA>`.
 - Refactor commits of phase 3 stay in the history, including those that break something unnoticed.
 - The interpreter is pinned to its patch version, Python 3.12.13 (`.python-version`).

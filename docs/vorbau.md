@@ -19,12 +19,23 @@ The schema itself (names, neutral values, ranges, value lists, the renaming tabl
 
 ## Departures from the rules of the repository
 
-The rules of `README.md` and `docs/core.md` hold on this branch, with four departures decided by the owner (2026-11-24):
+The rules of `README.md` and `docs/core.md` hold on this branch, with four departures decided by the owner (2026-11-24) and a fifth for phase B (2026-11-25):
 
 1. **Core.** What may concern several product classes belongs in the core, also when at first no product or only one uses it. For phase A: reading and checking the common columns stands in the core. (`docs/core.md`, "What enters the core", asks for two products that compute a quantity by the same procedure; stage A2, which builds the check, records the departure there.)
 2. **No stored results.** From this branch on the repository holds no pinned result values: no baseline files, no pinned hashes or lists of results in tests. A commit message does not say whether, or for which products, results change (no `Result-Change`, no "byte-identical", no `Performance` trailer); it describes what was changed. The same holds for every file of the repository, this report included.
 3. **Run time.** The night criterion and every run-time measurement do not apply on this branch. Nothing is measured and nothing is optimised.
 4. **Equality without lists.** That a commit leaves the results as they are is shown by comparing the working tree with the parent commit, with the comparison tool of stage A0, before every commit. Hashes and outcomes of comparisons are written nowhere in the repository.
+5. **Not the full suite before every commit** (phase B). Which tests run before a commit follows from what the commit touches. The sets are the comparison with the parent commit (`tools/compare_parent.py`, with the product's name when the commit touches one product folder only); the *slim set*, every test but those of the tools and the tables, in twelve processes, test by test (the command in `README.md`, "Quick start"); the *run set*, the tests that run whole products, file by file (`uv run --with pytest-xdist pytest -q -n 4 --dist loadfile tests/test_baseline.py tests/test_schema_points.py tests/test_schema_second_run.py tests/test_vorbau_report.py tests/test_schema_columns_read.py`); the *full suite* in six processes, one test file each (`uv run --with pytest-xdist pytest -q -n 6 --dist loadfile`); and the *core quota* (`uv run pytest -q tests/test_core_quota.py`). `pytest-xdist` is loaded for the call alone (`--with`); it is in neither `pyproject.toml` nor `uv.lock`, and two test runs never run side by side.
+
+   | The commit touches | Before the commit |
+   |---|---|
+   | only files under `products/<product>/`, no table file | the comparison for this product, the slim set |
+   | a table file of a product (mortality, lapse, tariff or key table) | in addition `tests/test_tables.py`, `tests/test_table_probe.py` and `tests/test_check_tol_probe.py` |
+   | `core/` or several products | the comparison for all ten products, the slim set, the core quota; the table tests too when a table file is among the files; the run set as well |
+   | `tools/`, `tests/` or `pyproject.toml` | the comparison for all ten products, the full suite |
+   | documentation only | the slim set |
+
+   The full suite runs, beyond that, at the end of every build stage and of every session, before the commit of the build report, and at the latest after twenty commits without a full run. When a full run is red: a failure in `tests/test_measure_marginal.py` alone is rerun with that file alone (`uv run pytest -q tests/test_measure_marginal.py`), and if it passes there the run counts as green and this report says that it happened; every other failure is repaired before the build goes on, in a commit of its own that names the commit that caused it with `Fixes: <full SHA>`, no revert and no change to an earlier commit; and this report names every such case, the test, the causing commit and the repair, and no result value. A test of a rule of phase B stands in a file of the slim set; a single test takes at most five seconds, and one that takes longer because it runs a product a second time or starts a subprocess goes into a file of its own, which the same commit adds to the `--ignore` list of the slim set in `README.md`.
 
 With departure 4 goes a rule without exception (owner, 2026-11-24): where a change of unit cannot be undone bit for bit, so that the comparison shows a difference for any point, the change is not built. The column keeps its unit and its name and is named in this report (column, product, what the conversion fails on, no result values); the common column it was meant to become is added in A2 with the neutral value, for this product as for the others.
 

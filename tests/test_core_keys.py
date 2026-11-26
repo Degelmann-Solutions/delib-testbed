@@ -9,6 +9,9 @@
 - In a scratch copy of RLV a row of ``param_keyed.csv`` gives its value to the points of its
   tariff, its generation or both and leaves every other point at the value of the tariff
   type; the row of the pair holds before a row for the tariff or for the generation.
+- Every ``Projection`` of the core and of the ten products reads its parameters through its
+  ``param("<item>")``, none through ``data.param``, so a row acts on a product's own cell
+  too: RLV's claim expense of a point of the row's tariff.
 - The loader refuses a file with other columns, a key outside its list, a row with ``-`` in
   both keys, an item of the core file, an item of no layer of the tariff type, a value that
   is no number, an item twice for one pair, and a row for a tariff beside one for a
@@ -21,7 +24,7 @@ from __future__ import annotations
 import modelx as mx
 import pytest
 
-from helpers import MODELS, PRODUCTS_DIR, product_copy, read_points
+from helpers import CORE_MODEL, MODELS, PRODUCTS_DIR, product_copy, read_points
 
 RLV = "risikolebensversicherung"
 KEYED_HEADER = "tariff_id,tariff_generation,item,value,basis,provenance\n"
@@ -144,3 +147,29 @@ def test_the_loader_refuses_a_broken_file(tmp_path, rows, header, words):
     assert "ValueError" in message or "param_keyed.csv" in message
     assert words in message, message
     assert str(folder / "param_keyed.csv") in message
+
+
+def test_every_projection_reads_its_parameters_through_its_param():
+    paths = [CORE_MODEL / "Projection" / "__init__.py",
+             *(PRODUCTS_DIR / product / model / "Projection" / "__init__.py"
+               for product, model in MODELS.items())]
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        assert 'data.param("' not in text, path
+        assert path.parent.parent.name == "Core" or 'param("' in text, path
+
+
+def test_a_row_acts_on_a_cell_of_the_product(tmp_path, product_models):
+    shipped = product_models(RLV).Projection
+    folder = product_copy(tmp_path, RLV)
+    write_keyed(folder, "risiko_linear,-,expense_claim_pp_once,500.0")
+    copy = mx.read_model(folder / MODELS[RLV], name="KeyedCellProbe")
+    try:
+        for t in range(12):
+            deaths = copy.Projection[OTHER_POINT].pols_death(t)
+            assert deaths == shipped[OTHER_POINT].pols_death(t) > 0.0
+            assert copy.Projection[OTHER_POINT].expenses_claim(t) == 500.0 * deaths
+            assert (copy.Projection[NEUTRAL_POINT].expenses_claim(t)
+                    == shipped[NEUTRAL_POINT].expenses_claim(t))
+    finally:
+        copy.close()

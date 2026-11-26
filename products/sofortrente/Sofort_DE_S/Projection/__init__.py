@@ -509,7 +509,7 @@ def mort_be_factor():
     Override reason: the tariff's best-estimate factor, the item ``mort_be_factor`` of its
     param_tariff_type.csv, docs/core.md, section "The decrement rates"
     """
-    return data.param("mort_be_factor")                              # noqa: F821
+    return param("mort_be_factor")                                   # noqa: F821
 
 
 def mort_be_trend(t, life=1):
@@ -530,7 +530,7 @@ def mort_be_trend(t, life=1):
     table = mort_table_name()
     x = age(t, life)
     tr = tables.trend(table, sex(life), x)                           # noqa: F821
-    k = data.param("mort_be_trend_factor")                           # noqa: F821
+    k = param("mort_be_trend_factor")                                # noqa: F821
     return ((1.0 - k * tr) / (1.0 - tr)) ** (
         birth_year(life) + x - tables.base_year(table))              # noqa: F821
 
@@ -668,7 +668,7 @@ def net_single_prem():
     degenerates, for a single premium, to exactly this one netting step.  ``alpha`` is
     **[std]**: no charge parameter was established at any carrier.
     """
-    return prem_gross_level_pp() * (1.0 - data.param("load_acq_sp_once"))    # noqa: F821
+    return prem_gross_level_pp() * (1.0 - param("load_acq_sp_once"))         # noqa: F821
 
 
 def pay_period_mths():
@@ -770,7 +770,7 @@ def annuity_pp_derived():
     different — and wrong — answer**, and the difference is not a rounding.
     """
     a = annuity_factor()
-    load = 1.0 + data.param("load_admin_annval_once")                # noqa: F821
+    load = 1.0 + param("load_admin_annval_once")                     # noqa: F821
     r_max = net_single_prem() / (a * load)
     if annuity_death_form() == "none":
         return r_max
@@ -1136,9 +1136,9 @@ def expenses_acq(t):
     amount at ``t = 0``, products/sofortrente/technical-notes.md:838
     """
     if t == 0:
-        return pols_if_init() * (data.param("expense_acq_sp_once")   # noqa: F821
+        return pols_if_init() * (param("expense_acq_sp_once")        # noqa: F821
                                  * prem_gross_level_pp()
-                                 + data.param("expense_acq_pp_once"))  # noqa: F821
+                                 + param("expense_acq_pp_once"))       # noqa: F821
     return 0.0
 
 
@@ -1148,7 +1148,7 @@ def expenses_maint(t):
     Override reason: maintenance is a twelfth of the annual amount, inflated, on the
     obligation weight, products/sofortrente/technical-notes.md:839
     """
-    return ((data.param("expense_admin_pp_ann") / 12.0)                # noqa: F821
+    return ((param("expense_admin_pp_ann") / 12.0)                     # noqa: F821
             * inflation_factor(t) * pols_if(t))
 
 
@@ -1164,7 +1164,7 @@ def expenses_claim(t):
     payment factor, products/sofortrente/technical-notes.md:840
     """
     if is_payment_mth(t):
-        return (data.param("expense_pay_pp_inst") * inflation_factor(t)  # noqa: F821
+        return (param("expense_pay_pp_inst") * inflation_factor(t)       # noqa: F821
                 * pols_if_init() * payment_factor(t))
     return 0.0
 
@@ -1427,7 +1427,7 @@ def check_equivalence_resid():
     if annuity_inst_pp_init() > 0.0:
         return 0.0
     return net_single_prem() - (annuity_pp_derived() * annuity_factor()
-                                * (1.0 + data.param("load_admin_annval_once"))  # noqa: F821
+                                * (1.0 + param("load_admin_annval_once"))       # noqa: F821
                                 + refund_pv())
 
 

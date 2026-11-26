@@ -544,7 +544,7 @@ def mort_be_factor():
     loading and a tariff parameter in *param_tariff_type.csv*,
     products/kapitallebensversicherung/model.md:512
     """
-    return data.param("mort_be_factor")                              # noqa: F821
+    return param("mort_be_factor")                                   # noqa: F821
 
 
 def hoechstrechnungszins():
@@ -604,7 +604,7 @@ def alpha_rate():
     public.  It is charged in the premium whether or not the contract is zillmered; only
     :func:`zillmer_amount` carries ``zillmer_on``.
     """
-    return data.param("load_acq_bsum_once")                          # noqa: F821
+    return param("load_acq_bsum_once")                               # noqa: F821
 
 
 def load_admin_prem_inst():
@@ -613,7 +613,7 @@ def load_admin_prem_inst():
     3,0 % **[std]**.  The *form* - a percentage of the gross premium over the premium-paying
     period - is what the corpus establishes; the level is not.
     """
-    return data.param("load_admin_prem_inst")                        # noqa: F821
+    return param("load_admin_prem_inst")                             # noqa: F821
 
 
 def load_admin_sum_ann():
@@ -625,7 +625,7 @@ def load_admin_sum_ann():
     pricing equation funds the running cost and the classical reserve convention assumes the
     ongoing loadings meet it.
     """
-    return data.param("load_admin_sum_ann")                          # noqa: F821
+    return param("load_admin_sum_ann")                               # noqa: F821
 
 
 # --- pricing on the first-order basis --------------------------------------
@@ -810,7 +810,7 @@ def res_min_pp(k):
     reserve as the surrender value understates it at essentially every duration.
     """
     return (res_net_pp(k) - zillmer_amount()
-            * max(0.0, 1.0 - k / data.param("surr_spread_years")))   # noqa: F821
+            * max(0.0, 1.0 - k / param("surr_spread_years")))        # noqa: F821
 
 
 def is_paid_up(k):
@@ -832,7 +832,7 @@ def is_paid_up(k):
     :func:`res_guar_pp` can price the purchase without depending on its own result.
     """
     return (bfz_year() > 0 and k >= bfz_year()
-            and bfz_si_pp() >= data.param("bfz_min_sum"))            # noqa: F821
+            and bfz_si_pp() >= param("bfz_min_sum"))                 # noqa: F821
 
 
 def res_pp(k):
@@ -1494,9 +1494,9 @@ def benefit_death_pp(t):
     Override reason: a death pays the full benefit, with the *Rückkaufswert* on the suicide
     share in the first three years, products/kapitallebensversicherung/technical-notes.md:821
     """
-    if duration(t) < data.param("suicide_years"):                    # noqa: F821
-        return ((1.0 - data.param("suicide_share")) * benefit_full_pp(t)  # noqa: F821
-                + data.param("suicide_share") * surr_value_pp(t))    # noqa: F821
+    if duration(t) < param("suicide_years"):                         # noqa: F821
+        return ((1.0 - param("suicide_share")) * benefit_full_pp(t)       # noqa: F821
+                + param("suicide_share") * surr_value_pp(t))         # noqa: F821
     return benefit_full_pp(t)
 
 
@@ -1525,7 +1525,7 @@ def benefit_maturity_pp(t):
     si = bfz_si_pp() if is_paid_up(duration(t)) else sum_assured()
     return (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
             + term_bonus_close_pp(t)
-            + data.param("bwr_rate") * res_guar_close_pp(t))         # noqa: F821
+            + param("bwr_rate") * res_guar_close_pp(t))              # noqa: F821
 
 
 def surr_value_pp(t):
@@ -1549,7 +1549,7 @@ def surr_value_pp(t):
     """
     return (res_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))
             + av_sur_close_pp(t)
-            + data.param("term_surr_share") * term_bonus_close_pp(t))  # noqa: F821
+            + param("term_surr_share") * term_bonus_close_pp(t))       # noqa: F821
 
 
 def claim_kinds():
@@ -1583,7 +1583,7 @@ def claim_expenses(t):
     the only expense line that scales with **claims** rather than with policies, and it is
     inside :func:`expenses`.
     """
-    ce = data.param("expense_claim_pp_once")                         # noqa: F821
+    ce = param("expense_claim_pp_once")                              # noqa: F821
     return ce * (pols_death(t) + pols_lapse(t) + pols_maturity(t))
 
 
@@ -1603,9 +1603,9 @@ def expenses_pp(t):
     modestly exceeds what the *Zillmerung* recovers, so that the anchor cell carries the
     new-business strain a real German endowment carries.
     """
-    acq = (data.param("expense_acq_pp_once")                         # noqa: F821
+    acq = (param("expense_acq_pp_once")                              # noqa: F821
            if (t == t_start() and duration_init() == 0) else 0.0)
-    return (acq + data.param("expense_admin_pp_ann") / 12.0          # noqa: F821
+    return (acq + param("expense_admin_pp_ann") / 12.0               # noqa: F821
             * inflation_factor(t))
 
 
@@ -1647,7 +1647,7 @@ def comm_init_rate():
     Override reason: the initial commission is the tariff's ``comm_acq_bsum_once`` of the
     *Beitragssumme*, products/kapitallebensversicherung/technical-notes.md:575
     """
-    return data.param("comm_acq_bsum_once")                          # noqa: F821
+    return param("comm_acq_bsum_once")                               # noqa: F821
 
 
 def comm_renew(t):
@@ -1665,7 +1665,7 @@ def comm_renew(t):
     Override reason: the renewal commission is a rate on the charged instalment from the
     second policy year, products/kapitallebensversicherung/technical-notes.md:837
     """
-    return (data.param("comm_renew_prem_inst") * prem_charged_inst_pp(t) * pols_if(t)  # noqa: F821
+    return (param("comm_renew_prem_inst") * prem_charged_inst_pp(t) * pols_if(t)       # noqa: F821
             if duration(t) > 0 else 0.0)
 
 

@@ -471,15 +471,15 @@ def mort_table_grade(g):
     if g == 0:
         return mort_table_name()
     if g == 1:
-        return data.param("mort_pg1_table")                          # noqa: F821
+        return param("mort_pg1_table")                               # noqa: F821
     if g == 2:
-        return data.param("mort_pg2_table")                          # noqa: F821
+        return param("mort_pg2_table")                               # noqa: F821
     if g == 3:
-        return data.param("mort_pg3_table")                          # noqa: F821
+        return param("mort_pg3_table")                               # noqa: F821
     if g == 4:
-        return data.param("mort_pg4_table")                          # noqa: F821
+        return param("mort_pg4_table")                               # noqa: F821
     if g == 5:
-        return data.param("mort_pg5_table")                          # noqa: F821
+        return param("mort_pg5_table")                               # noqa: F821
     raise ValueError("grade %r is neither 0, the active state, nor a care grade 1 to 5" % (g,))
 
 
@@ -511,7 +511,7 @@ def mort_force(t):
     the cohort that entered it — of the order of ``1e-22`` of the original policy on the
     anchor cell — so the closure identity is exact to far beyond the tolerance.
     """
-    return -math.log(1.0 - min(mort_rate(t), 1.0 - data.param("rate_cap_eps")))  # noqa: F821
+    return -math.log(1.0 - min(mort_rate(t), 1.0 - param("rate_cap_eps")))       # noqa: F821
 
 
 def mort_rate_care(t, g):
@@ -547,7 +547,7 @@ def mort_force_care(t, g):
     the basis.
     """
     return -math.log(1.0 - min(mort_rate_care(t, g),                 # noqa: F821
-                               1.0 - data.param("rate_cap_eps")))    # noqa: F821
+                               1.0 - param("rate_cap_eps")))         # noqa: F821
 
 
 def inc_rate(t):
@@ -587,7 +587,7 @@ def inc_force_age(x):
     if x >= omega_age() - 1:
         return 0.0
     return -math.log(1.0 - min(inc_rate(age_month(x)),               # noqa: F821
-                               1.0 - data.param("rate_cap_eps")))    # noqa: F821
+                               1.0 - param("rate_cap_eps")))         # noqa: F821
 
 
 def inc_share(g):
@@ -625,7 +625,7 @@ def det_force(x, g):
     q = det_rate(g)
     if q <= 0.0:
         return 0.0
-    return -math.log(1.0 - min(q, 1.0 - data.param("rate_cap_eps")))  # noqa: F821
+    return -math.log(1.0 - min(q, 1.0 - param("rate_cap_eps")))       # noqa: F821
 
 
 def recov_age_ref():
@@ -633,7 +633,7 @@ def recov_age_ref():
 
     A shape parameter of the recovery basis; :func:`rec_rate` reads it.
     """
-    return float(data.param("recov_age_ref"))                        # noqa: F821
+    return float(param("recov_age_ref"))                             # noqa: F821
 
 
 def recov_age_decay():
@@ -641,7 +641,7 @@ def recov_age_decay():
 
     A shape parameter of the recovery basis; :func:`rec_rate` reads it.
     """
-    return data.param("recov_age_decay")                             # noqa: F821
+    return param("recov_age_decay")                                  # noqa: F821
 
 
 def rec_rate(x, g):
@@ -675,7 +675,7 @@ def rec_force(x, g):
     q = rec_rate(x, g)
     if q <= 0.0:
         return 0.0
-    return -math.log(1.0 - min(q, 1.0 - data.param("rate_cap_eps")))  # noqa: F821
+    return -math.log(1.0 - min(q, 1.0 - param("rate_cap_eps")))       # noqa: F821
 
 
 def lapse_factor(t):
@@ -1296,7 +1296,7 @@ def beitragssumme_years():
     """
     if prem_form() == "single":
         return 1
-    cap = data.param("beitragssumme_cap_age")                        # noqa: F821
+    cap = param("beitragssumme_cap_age")                             # noqa: F821
     return max(0, min(prem_end_age(), cap) - issue_age())
 
 
@@ -1314,7 +1314,7 @@ def alpha_rate():
     date.  That is correct, and it is worth knowing before comparing an in-force point's
     first row with a new-business point's.
     """
-    return data.param("load_acq_bsum_once")                          # noqa: F821
+    return param("load_acq_bsum_once")                               # noqa: F821
 
 
 def inflation_years(t):
@@ -1345,8 +1345,8 @@ def expenses(t):
     products/pflegerentenversicherung/technical-notes.md:817, added after the two
     administration terms, an order the core's sum of its terms would reassociate
     """
-    admin_pp = data.param("load_admin_pp_mth")                       # noqa: F821
-    admin_pct = data.param("load_admin_prem_inst")                   # noqa: F821
+    admin_pp = param("load_admin_pp_mth")                            # noqa: F821
+    admin_pct = param("load_admin_prem_inst")                        # noqa: F821
     total = admin_pp * inflation_factor(t) * pols_if(t)
     total += admin_pct * premiums(t)
     if t == 0:
@@ -1367,7 +1367,7 @@ def claim_expenses(t):
     adversarial re-assessment that drives a *Berufsunfähigkeitsrente*'s claims cost.
     """
     n = data.pflegegrad_count()                                      # noqa: F821
-    per_payment = data.param("load_claim_pp_inst")                   # noqa: F821
+    per_payment = param("load_claim_pp_inst")                        # noqa: F821
     total = 0.0
     for g in range(1, n + 1):
         if waiver_flag(g):
@@ -1400,7 +1400,7 @@ def mort_actv_load_first():
 
     Read by :func:`mort_rate_tariff`.
     """
-    return data.param("mort_actv_load_first")                        # noqa: F821
+    return param("mort_actv_load_first")                             # noqa: F821
 
 
 def mort_care_load_first():
@@ -1408,7 +1408,7 @@ def mort_care_load_first():
 
     Read by :func:`tar_mort_rate_care`.
     """
-    return data.param("mort_care_load_first")                        # noqa: F821
+    return param("mort_care_load_first")                             # noqa: F821
 
 
 def inc_load_first():
@@ -1416,7 +1416,7 @@ def inc_load_first():
 
     Read by :func:`tar_inc_rate`.
     """
-    return data.param("inc_load_first")                              # noqa: F821
+    return param("inc_load_first")                                   # noqa: F821
 
 
 def inc_cap():
@@ -1424,7 +1424,7 @@ def inc_cap():
 
     Read by :func:`tar_inc_rate`.
     """
-    return data.param("inc_cap")                                     # noqa: F821
+    return param("inc_cap")                                          # noqa: F821
 
 
 def det_load_first():
@@ -1432,7 +1432,7 @@ def det_load_first():
 
     Read by :func:`tar_det_rate`.
     """
-    return data.param("det_load_first")                              # noqa: F821
+    return param("det_load_first")                                   # noqa: F821
 
 
 def recov_load_first():
@@ -1440,7 +1440,7 @@ def recov_load_first():
 
     Read by :func:`tar_rec_rate`.
     """
-    return data.param("recov_load_first")                            # noqa: F821
+    return param("recov_load_first")                                 # noqa: F821
 
 
 def tar_mort_rate_blend(x, g):
@@ -1531,7 +1531,7 @@ def tar_det_rate(g):
     prudence on a schedule whose top steps pay most.  Keyed by the grade alone, since
     neither factor depends on the age or the month.
     """
-    return min(1.0 - data.param("rate_cap_eps"), det_load_first() * det_rate(g))  # noqa: F821
+    return min(1.0 - param("rate_cap_eps"), det_load_first() * det_rate(g))       # noqa: F821
 
 
 def tar_rec_rate(x, g):
@@ -1554,12 +1554,12 @@ def tar_p_act(t):
     :func:`check_prem_equiv`, and splitting them would triple the pricing engine's surface
     for no gain.
     """
-    mu_a = -math.log(1.0 - min(mort_rate_tariff(t), 1.0 - data.param("rate_cap_eps")))  # noqa: F821
+    mu_a = -math.log(1.0 - min(mort_rate_tariff(t), 1.0 - param("rate_cap_eps")))       # noqa: F821
     if duration_mth(t) < wartezeit_m() or age(t) >= omega_age() - 1:
         mu_i = 0.0
     else:
         mu_i = -math.log(1.0 - min(tar_inc_rate(age(t)),             # noqa: F821
-                                   1.0 - data.param("rate_cap_eps")))  # noqa: F821
+                                   1.0 - param("rate_cap_eps")))       # noqa: F821
     total = mu_a + mu_i
     stay = math.exp(-total / 12.0)                                   # noqa: F821
     return (stay, mu_a / total * (1.0 - stay), mu_i / total * (1.0 - stay))
@@ -1577,7 +1577,7 @@ def tar_p_pg(x, g):
     by month, read them at ``age(t)``.
     """
     mu_g = -math.log(1.0 - min(tar_mort_rate_care(x, g),             # noqa: F821
-                               1.0 - data.param("rate_cap_eps")))    # noqa: F821
+                               1.0 - param("rate_cap_eps")))         # noqa: F821
     if x >= omega_age() - 1:
         mu_d = 0.0
         mu_r = 0.0
@@ -1825,7 +1825,7 @@ def tariff_annuity():
 
 def epv_admin():
     """G: the expected present value of the per-policy administration cost, first order."""
-    admin_pp = data.param("load_admin_pp_mth")                       # noqa: F821
+    admin_pp = param("load_admin_pp_mth")                            # noqa: F821
     total = 0.0
     for t in range(proj_len()):
         total += disc_factor_mth(t) * admin_pp * inflation_factor(t) * tar_pols_if(t)
@@ -1835,7 +1835,7 @@ def epv_admin():
 def epv_claim_expense():
     """C: the expected present value of the per-annuity-payment claims cost, first order."""
     n = data.pflegegrad_count()                                      # noqa: F821
-    per_payment = data.param("load_claim_pp_inst")                   # noqa: F821
+    per_payment = param("load_claim_pp_inst")                        # noqa: F821
     total = 0.0
     for t in range(proj_len()):
         row = 0.0
@@ -1878,12 +1878,12 @@ def premium_mth_pp():
     """
     if premium_mth() > 0.0:
         return premium_mth()
-    acq_load = data.param("load_acq_bsum_once")                      # noqa: F821
-    admin_pct = data.param("load_admin_prem_inst")                   # noqa: F821
+    acq_load = param("load_acq_bsum_once")                           # noqa: F821
+    admin_pct = param("load_admin_prem_inst")                        # noqa: F821
     if prem_form() == "single":
         a1 = acq_load
     else:
-        cap = data.param("beitragssumme_cap_age")                    # noqa: F821
+        cap = param("beitragssumme_cap_age")                         # noqa: F821
         years = max(0, min(prem_end_age(), cap) - issue_age())
         a1 = acq_load * 12.0 * years
     d1 = 0.0
@@ -2091,10 +2091,10 @@ def check_prem_equiv_resid(t):
     p0 = premium_mth_pp() / rating_factor()
     single = prem_form() == "single"
     mult = 1 if single else prem_cycle()
-    admin_pct = data.param("load_admin_prem_inst")                   # noqa: F821
-    admin_pp = data.param("load_admin_pp_mth")                       # noqa: F821
-    per_payment = data.param("load_claim_pp_inst")                   # noqa: F821
-    acq_load = data.param("load_acq_bsum_once")                      # noqa: F821
+    admin_pct = param("load_admin_prem_inst")                        # noqa: F821
+    admin_pp = param("load_admin_pp_mth")                            # noqa: F821
+    per_payment = param("load_claim_pp_inst")                        # noqa: F821
+    acq_load = param("load_acq_bsum_once")                           # noqa: F821
 
     prem_leg = p0 * mult * tar_pols_prem(t) if prem_due(t) else 0.0
 
@@ -2117,7 +2117,7 @@ def check_prem_equiv_resid(t):
         if single:
             exp_leg += p0 * acq_load
         else:
-            cap = data.param("beitragssumme_cap_age")                # noqa: F821
+            cap = param("beitragssumme_cap_age")                     # noqa: F821
             years = max(0, min(prem_end_age(), cap) - issue_age())
             exp_leg += p0 * acq_load * 12.0 * years
 

@@ -369,7 +369,7 @@ def test_sofort_references_stand_in_their_layer(product_models):
 
 
 def test_pflege_guards_read_the_core_epsilon():
-    """Pflege's guards ``1.0 - 1e-12`` read ``1.0 - data.param("rate_cap_eps")``, and no
+    """Pflege's guards ``1.0 - 1e-12`` read ``1.0 - param("rate_cap_eps")``, and no
     ``1e-12`` literal is left in its formulas (its docstrings still give the value). Eleven
     until its switch to the table factory, nine since: the caps of the two tariff death rates
     went, a table rate of 1 passing through, and the force of a care grade took one."""
@@ -379,7 +379,7 @@ def test_pflege_guards_read_the_core_epsilon():
                 if isinstance(node, ast.Constant) and type(node.value) is float
                 and node.value == 1e-12]
     assert literals == []
-    assert text.count('1.0 - data.param("rate_cap_eps")') == 9
+    assert text.count('1.0 - param("rate_cap_eps")') == 9
 
 
 # The structural numeric literals of the formula cells, by space, as ``repr`` of the value

@@ -490,9 +490,9 @@ def mort_table_smoker(smoker_code):
     raises ``ValueError``; :func:`smoker` and :func:`smoker2` admit none.
     """
     if smoker_code == "N":
-        return data.param("mort_nr_table")                           # noqa: F821
+        return param("mort_nr_table")                                # noqa: F821
     if smoker_code == "R":
-        return data.param("mort_r_table")                            # noqa: F821
+        return param("mort_r_table")                                 # noqa: F821
     raise ValueError(f"smoker status {smoker_code!r} is neither 'N' nor 'R'")
 
 
@@ -554,7 +554,7 @@ def mort_be_factor():
     Override reason: the best estimate is 0.75 of the first-order death tables, a tariff
     parameter in *param_tariff_type.csv*, products/risikolebensversicherung/model.md:481
     """
-    return data.param("mort_be_factor")                              # noqa: F821
+    return param("mort_be_factor")                                   # noqa: F821
 
 
 def mort_rate_base(t):
@@ -619,8 +619,8 @@ def sel_lapse_factor(t):
     :func:`lapse_cum`, which is built from the lapse rates alone and never from
     :func:`pols_if`, so switching it on does not make the projection circular.
     """
-    return 1.0 + data.param("sel_lapse_lambda") * max(               # noqa: F821
-        0.0, lapse_cum(t) - data.param("sel_lapse_ref"))             # noqa: F821
+    return 1.0 + param("sel_lapse_lambda") * max(                    # noqa: F821
+        0.0, lapse_cum(t) - param("sel_lapse_ref"))                  # noqa: F821
 
 
 def mort_rate(t):
@@ -791,8 +791,8 @@ def benefit_paid_pp(t):
         delta = sum_uplift_y(s) - (sum_uplift_y(s - 1) if s > 0 else 0.0)
         if delta == 0.0:
             continue
-        sigma = ((1.0 - data.param("suicide_share"))                 # noqa: F821
-                 if duration(t) < s + data.param("suicide_years") else 1.0)  # noqa: F821
+        sigma = ((1.0 - param("suicide_share"))                      # noqa: F821
+                 if duration(t) < s + param("suicide_years") else 1.0)       # noqa: F821
         total += delta * sigma
     return sum_assured() * benefit_factor(t) * total
 
@@ -837,12 +837,12 @@ def shock_lapse_factor(t):
     *Zahlweise* rather than on the declaration, and on an annual payer it would divide by
     a zero bill in eleven months of twelve.
     """
-    if data.param("shock_lapse_lambda") == 0.0 or duration(t) <= 0:  # noqa: F821
+    if param("shock_lapse_lambda") == 0.0 or duration(t) <= 0:       # noqa: F821
         return 1.0
     prev = prem_paid_pp(t - 12)
     if prev <= 0.0:
         return 1.0
-    return 1.0 + data.param("shock_lapse_lambda") * max(             # noqa: F821
+    return 1.0 + param("shock_lapse_lambda") * max(                  # noqa: F821
         0.0, prem_paid_pp(t) / prev - 1.0)
 
 
@@ -950,12 +950,12 @@ def prem_gross_level_pp():
     stated = float(model_point()["prem_gross_level_pp"])
     if stated > 0.0:
         return stated
-    denom = ((1.0 - data.param("load_admin_prem_inst")) * tariff_annuity()  # noqa: F821
-             - data.param("load_acq_bsum_once") * prem_term())       # noqa: F821
+    denom = ((1.0 - param("load_admin_prem_inst")) * tariff_annuity()       # noqa: F821
+             - param("load_acq_bsum_once") * prem_term())            # noqa: F821
     if denom <= 0.0:
         raise ValueError("degenerate premium equivalence: loadings exceed the annuity")
     return (tariff_benefit_pv()
-            + data.param("load_admin_sum_ann") * tariff_term_annuity()) / denom  # noqa: F821
+            + param("load_admin_sum_ann") * tariff_term_annuity()) / denom       # noqa: F821
 
 
 def beitragsverrechnung_rate():
@@ -984,11 +984,11 @@ def beitragsverrechnung_rate():
     """
     if surplus_use() == "none":
         return 0.0
-    raw = (data.param("decl_scale") * data.param("surplus_share")    # noqa: F821
+    raw = (param("decl_scale") * param("surplus_share")              # noqa: F821
            * (1.0 - mort_be_factor())
            * tariff_benefit_pv()
            / (prem_gross_level_pp() * tariff_annuity()))
-    return min(data.param("v_max"), raw)                             # noqa: F821
+    return min(param("v_max"), raw)                                  # noqa: F821
 
 
 # ==========================================================================
@@ -1179,7 +1179,7 @@ def res_zill_pp_at(y, timing):
     p_y = pols_tariff(y) if y < proj_len_y() else 1.0
     remaining = sum(disc_factor(u - y) * (pols_tariff(u) / p_y)
                     for u in range(max(y, 0), prem_term()))
-    zill = (data.param("load_acq_bsum_once") * prem_term() * prem_gross_level_pp()  # noqa: F821
+    zill = (param("load_acq_bsum_once") * prem_term() * prem_gross_level_pp()       # noqa: F821
             * remaining / tariff_annuity())
     return res_pp_at(y, timing) - zill
 
@@ -1221,7 +1221,7 @@ def acq_cost_pp():
     is the economic reason an early lapse hurts on a product with no surrender value to
     forfeit.  On an **in-force** model point it is sunk and is not incurred at all.
     """
-    return data.param("load_acq_bsum_once") * prem_term() * prem_gross_level_pp()  # noqa: F821
+    return param("load_acq_bsum_once") * prem_term() * prem_gross_level_pp()       # noqa: F821
 
 
 def comm_init_pp():
@@ -1234,7 +1234,7 @@ def comm_init_pp():
     *Bruttobeitrag* available for *Beitragsverrechnung*.  **[std]**: no German scale is
     public.
     """
-    return data.param("comm_acq_bsum_once") * prem_term() * prem_gross_level_pp()  # noqa: F821
+    return param("comm_acq_bsum_once") * prem_term() * prem_gross_level_pp()       # noqa: F821
 
 
 def maint_pp(t):
@@ -1262,9 +1262,9 @@ def maint_pp(t):
     ``prem_rebate_inst_pp`` is invariant to ``expense_collect_prem_inst`` and
     ``comm_renew_prem_inst`` while ``net_cf`` is not — and not an oversight.
     """
-    return (data.param("load_admin_sum_ann")                         # noqa: F821
+    return (param("load_admin_sum_ann")                              # noqa: F821
             * benefit_pp(t) * inflation_factor(t) / 12.0
-            + data.param("expense_collect_prem_inst") * prem_inst_pp(t))  # noqa: F821
+            + param("expense_collect_prem_inst") * prem_inst_pp(t))       # noqa: F821
 
 
 def expenses_acq(t):
@@ -1300,7 +1300,7 @@ def expenses_claim(t):
     Override reason: the claim expense is an amount per death claim,
     products/risikolebensversicherung/technical-notes.md:614
     """
-    return data.param("expense_claim_pp_once") * pols_death(t)       # noqa: F821
+    return param("expense_claim_pp_once") * pols_death(t)            # noqa: F821
 
 
 def comm_init(t):
@@ -1327,7 +1327,7 @@ def comm_renew(t):
     Override reason: the renewal commission is a rate on each *Zahlbeitrag* instalment from
     policy year 2, products/risikolebensversicherung/technical-notes.md:611
     """
-    return (data.param("comm_renew_prem_inst") * prem_inst_pp(t) * pols_if(t)  # noqa: F821
+    return (param("comm_renew_prem_inst") * prem_inst_pp(t) * pols_if(t)       # noqa: F821
             if duration(t) >= 1 else 0.0)
 
 
@@ -1348,7 +1348,7 @@ def check_net_cf_tol(t):
     Override reason: the statement is checked to check_tol relative to the sum insured,
     products/risikolebensversicherung/model.md:502
     """
-    return data.param("check_tol") * max(sum_assured(), 1.0)           # noqa: F821
+    return param("check_tol") * max(sum_assured(), 1.0)                # noqa: F821
 
 
 def check_pols_roll_fwd_resid(t):
@@ -1416,7 +1416,7 @@ def check_prem_split():
     multiplies the annual billed amount once and the division into instalments is applied
     to all three terms alike.
     """
-    tol = data.param("check_tol") * max(sum_assured(), 1.0)            # noqa: F821
+    tol = param("check_tol") * max(sum_assured(), 1.0)                 # noqa: F821
     for t in range(t_start(), proj_len()):
         if abs(check_prem_split_resid(t)) > tol:
             return False
@@ -1463,7 +1463,7 @@ def check_res_roll_fwd():
     modelling error — concluding from the absence of a *Sparanteil* that there is no
     reserve, and building a projection that cannot close.
     """
-    tol = data.param("check_tol") * max(sum_assured(), 1.0)            # noqa: F821
+    tol = param("check_tol") * max(sum_assured(), 1.0)                 # noqa: F821
     if abs(res_pp_at(0, "BEF_PREM")) > tol:
         return False
     if abs(res_pp_at(proj_len_y(), "BEF_PREM")) > tol:
@@ -1489,7 +1489,7 @@ def check_no_cash_value_resid(t):
 
 def check_no_cash_value():
     """True when a lapse and an expiry both pay nothing in every projected month."""
-    return all(abs(check_no_cash_value_resid(t)) <= data.param("check_tol")  # noqa: F821
+    return all(abs(check_no_cash_value_resid(t)) <= param("check_tol")       # noqa: F821
                for t in range(t_start(), proj_len()))
 
 

@@ -417,11 +417,11 @@ def prem_charge_acq_pp(k):
     """
     if not prem_due(12 * k):
         return 0.0
-    charge = min(data.param("charge_acq_bsum_once"),                  # noqa: F821
-                 data.param("zillmer_cap_bsum")) * beitragssumme()    # noqa: F821
+    charge = min(param("charge_acq_bsum_once"),                       # noqa: F821
+                 param("zillmer_cap_bsum")) * beitragssumme()         # noqa: F821
     if prem_form() == "single":
         return charge
-    spread = min(data.param("acq_spread_years"), prem_term_y())      # noqa: F821
+    spread = min(param("acq_spread_years"), prem_term_y())           # noqa: F821
     return charge / spread if k < spread else 0.0
 
 
@@ -440,11 +440,11 @@ def prem_charge_acq_min_pp(k):
     """
     if not prem_due(12 * k):
         return 0.0
-    charge = min(data.param("charge_acq_bsum_once"),                  # noqa: F821
-                 data.param("zillmer_cap_bsum")) * beitragssumme()    # noqa: F821
+    charge = min(param("charge_acq_bsum_once"),                       # noqa: F821
+                 param("zillmer_cap_bsum")) * beitragssumme()         # noqa: F821
     if prem_form() == "single":
         return charge
-    spread = min(data.param("surr_spread_years"), prem_term_y())     # noqa: F821
+    spread = min(param("surr_spread_years"), prem_term_y())          # noqa: F821
     return charge / spread if k < spread else 0.0
 
 
@@ -454,7 +454,7 @@ def prem_charge_adm_pp(k):
     *Verwaltungskosten* taken as the premium is credited.  **[std]**: no German insurer
     publishes a charge level for this product.
     """
-    return data.param("charge_admin_prem_inst") * prem_pp(k)   # noqa: F821
+    return param("charge_admin_prem_inst") * prem_pp(k)        # noqa: F821
 
 
 def prem_to_av_pp(k):
@@ -890,7 +890,7 @@ def av_charge_pp(k):
     from the account rather than from the premium.  A **charge**, not an expense: it
     reduces the policyholder's *Deckungskapital* and does not appear in ``net_cf``.
     """
-    return data.param("charge_admin_av_ann") * av_pp_at(k, "AFT_PREM")  # noqa: F821
+    return param("charge_admin_av_ann") * av_pp_at(k, "AFT_PREM")       # noqa: F821
 
 
 def av_charge(k):
@@ -1000,7 +1000,7 @@ def av_min_pp_at(k, timing):
                 - prem_charge_adm_pp(k))
     if timing == "AFT_CHARGE":
         return (av_min_pp_at(k, "AFT_PREM")
-                * (1.0 - data.param("charge_admin_av_ann")))         # noqa: F821
+                * (1.0 - param("charge_admin_av_ann")))              # noqa: F821
     if timing == "AFT_GUAR":
         return av_min_pp_at(k, "AFT_CHARGE") * (1.0 + rechnungszins())
     if timing == "AFT_CREDIT":
@@ -1078,7 +1078,7 @@ def mort_be_factor():
     parameter in *param_tariff_type.csv*, products/indexpolice/technical-notes.md, section
     "(c) Behavioural / experience assumptions"
     """
-    return data.param("mort_be_factor")                              # noqa: F821
+    return param("mort_be_factor")                                   # noqa: F821
 
 
 def lapse_rate_base(t):
@@ -1197,7 +1197,7 @@ def surr_charge_pp(k):
     research was a 5 % base deduction plus a capital-market-dependent component, and the
     observed band runs from 0 % to 20 %, so 2 % is a deliberately mild **[std]**.
     """
-    return (data.param("stornoabzug_rate") * surr_charge_on()        # noqa: F821
+    return (param("stornoabzug_rate") * surr_charge_on()             # noqa: F821
             * max(av_pp_at(k, "AFT_GUAR"), min_surr_pp(k)))
 
 
@@ -1284,7 +1284,7 @@ def rentenfaktor():
     rule of the German deferred annuity.  The two are set equal in the base run **[std]**
     so that the max-of-two rule is exercised by a test rather than by the base path.
     """
-    return max(data.param("rentenfaktor_guar"), data.param("rentenfaktor_curr"))  # noqa: F821
+    return max(param("rentenfaktor_guar"), param("rentenfaktor_curr"))            # noqa: F821
 
 
 def ann_monthly_pp():
@@ -1303,7 +1303,7 @@ def ann_monthly_pp():
     """
     if ann_option() != "annuity":
         return 0.0
-    return mat_pp(proj_len_y() - 1) / data.param("rf_unit") * rentenfaktor()  # noqa: F821
+    return mat_pp(proj_len_y() - 1) / param("rf_unit") * rentenfaktor()       # noqa: F821
 
 
 # --- expenses and the cash flow statement ------------------------------------
@@ -1319,7 +1319,7 @@ def exp_acq_pp(t):
     """
     if t != t_start() or duration_init() != 0:
         return 0.0
-    return data.param("expense_acq_bsum_once") * beitragssumme()     # noqa: F821
+    return param("expense_acq_bsum_once") * beitragssumme()          # noqa: F821
 
 
 def exp_maint_pp(k):
@@ -1331,7 +1331,7 @@ def exp_maint_pp(k):
     amount; :func:`expenses` charges a twelfth of it each month, and the inflation factor
     steps on the anniversary because it compounds in policy years.
     """
-    return data.param("expense_admin_pp_ann") * inflation_factor(12 * k)  # noqa: F821
+    return param("expense_admin_pp_ann") * inflation_factor(12 * k)       # noqa: F821
 
 
 def expenses_maint(t):

@@ -145,7 +145,7 @@ carries a per-row `provenance` column**, which is delib's second ruling and is m
 
 Six files, no orphans: the conventions suite asserts that every CSV beside the model backs a
 filename Reference in `Data` and that the set read by a full sweep is exactly the set registered in
-`tests/de_registry.py`. Scalar assumptions are **rows of `param_tariff_type.csv`**, read by `data.param`,
+`tests/de_registry.py`. Scalar assumptions are **rows of `param_tariff_type.csv`**, read by `param`,
 not References on `Projection` as in `TradLife_A`; their values and tags are the assumption tables below. The exception is
 `rechnungszins`, a model-point column since phase 3. **No file of the product holds a death rate**: see *Mortality*.
 

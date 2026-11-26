@@ -605,7 +605,7 @@ def acq_spread_years():
     units are bought from the start and the surrender value is positive from the first month.
     The same on every cost group, so a row of ``param_tariff_type.csv``.
     """
-    return data.param("acq_spread_years")                            # noqa: F821
+    return param("acq_spread_years")                                 # noqa: F821
 
 
 def charge_admin_prem_inst():
@@ -896,11 +896,11 @@ def fund_return_gross_ann(t):
     if not ablauf_flag():
         return base
     remaining = (proj_len() - 1) - t
-    if remaining >= data.param("glide_months"):                      # noqa: F821
+    if remaining >= param("glide_months"):                           # noqa: F821
         return base
-    step = ((data.param("glide_months") - remaining)                 # noqa: F821
-            / float(data.param("glide_months")))                     # noqa: F821
-    return base + (data.param("mmkt_return_ann") - base) * step      # noqa: F821
+    step = ((param("glide_months") - remaining)                      # noqa: F821
+            / float(param("glide_months")))                          # noqa: F821
+    return base + (param("mmkt_return_ann") - base) * step           # noqa: F821
 
 
 def fund_ter_ann(t):
@@ -1193,7 +1193,7 @@ def mort_be_factor():
     the policy's own sex, a tariff parameter in *param_tariff_type.csv*,
     products/fondsgebundene_rentenversicherung/model.md:477
     """
-    return data.param("mort_be_factor")                              # noqa: F821
+    return param("mort_be_factor")                                   # noqa: F821
 
 
 def mort_rate_tariff_mth(t):
@@ -1245,9 +1245,9 @@ def lapse_tax_step(t):
     7.5 %.  On model point 12 the step never fires, because the projection ends at
     ``t = 143`` and the step year begins at ``t = 144``.
     """
-    step_year = max(data.param("tax_step_min_year"),                 # noqa: F821
-                    data.param("tax_step_age") - issue_age() + 1)    # noqa: F821
-    return data.param("tax_step_factor") if policy_year(t) == step_year else 1.0  # noqa: F821
+    step_year = max(param("tax_step_min_year"),                      # noqa: F821
+                    param("tax_step_age") - issue_age() + 1)         # noqa: F821
+    return param("tax_step_factor") if policy_year(t) == step_year else 1.0       # noqa: F821
 
 
 def lapse_dyn_add(t):
@@ -1262,11 +1262,11 @@ def lapse_dyn_add(t):
     ``lapse_dyn_beta = 0`` in the base run and 0.15 is the reference value.  No German
     calibration evidence for a coefficient of any size exists in this corpus.
     """
-    if data.param("lapse_dyn_beta") == 0.0:                          # noqa: F821
+    if param("lapse_dyn_beta") == 0.0:                               # noqa: F821
         return 0.0
     if prem_cum_end_pp(t) <= 0.0:
         return 0.0
-    return (data.param("lapse_dyn_beta")                             # noqa: F821
+    return (param("lapse_dyn_beta")                                  # noqa: F821
             * max(0.0, 1.0 - av_pp(t) / prem_cum_end_pp(t)))
 
 
@@ -1280,7 +1280,7 @@ def lapse_rate(t):
     Override reason: the table rate is stepped at the tax threshold, raised by the dynamic
     lapse and capped at 40 %, products/fondsgebundene_rentenversicherung/technical-notes.md:548
     """
-    return min(data.param("lapse_cap"),                              # noqa: F821
+    return min(param("lapse_cap"),                                   # noqa: F821
                lapse_rate_base(t) * lapse_tax_step(t) + lapse_dyn_add(t))
 
 
@@ -1509,7 +1509,7 @@ def expense_acq_pp(t):
     """
     if t != 0:
         return 0.0
-    return data.param("expense_acq_pp_once")                         # noqa: F821
+    return param("expense_acq_pp_once")                              # noqa: F821
 
 
 def comm_acq_pp(t):
@@ -1539,7 +1539,7 @@ def comm_acq_pp(t):
     """
     if t != 0:
         return 0.0
-    return data.param("comm_acq_bsum_once") * beitragssumme()        # noqa: F821
+    return param("comm_acq_bsum_once") * beitragssumme()             # noqa: F821
 
 
 def inflation_years(t):
@@ -1562,7 +1562,7 @@ def expense_maint_pp(t):
     rather than the projection's own start, so an in-force cell picks up the inflation its
     elapsed duration has already accrued.
     """
-    return data.param("expense_admin_pp_mth") * inflation_factor(t)  # noqa: F821
+    return param("expense_admin_pp_mth") * inflation_factor(t)       # noqa: F821
 
 
 def expenses(t):
@@ -1584,9 +1584,9 @@ def expenses(t):
     """
     return (expense_acq_pp(t) * pols_if(t)
             + expense_maint_pp(t) * pols_if(t)
-            + data.param("expense_claim_pp_once") * pols_death(t)    # noqa: F821
-            + data.param("expense_surr_pp_once") * pols_lapse(t)     # noqa: F821
-            + data.param("expense_conv_pp_once") * pols_maturity(t))   # noqa: F821
+            + param("expense_claim_pp_once") * pols_death(t)         # noqa: F821
+            + param("expense_surr_pp_once") * pols_lapse(t)          # noqa: F821
+            + param("expense_conv_pp_once") * pols_maturity(t))        # noqa: F821
 
 
 def comm_init(t):
@@ -1610,7 +1610,7 @@ def comm_renew(t):
     Override reason: the renewal commission is a rate on each gross premium,
     products/fondsgebundene_rentenversicherung/technical-notes.md:753
     """
-    return (data.param("comm_renew_prem_inst")                       # noqa: F821
+    return (param("comm_renew_prem_inst")                            # noqa: F821
             * prem_charged_inst_pp(t) * pols_if(t))
 
 
@@ -1702,7 +1702,7 @@ def annuity_mth_pp():
     ``products/sofortrente/``.  Under the *Kapitalwahlrecht* the same capital is taken as a
     lump sum instead, which is why that flag changes no cash flow here.
     """
-    return av_maturity_pp() / data.param("rf_unit") * rentenfaktor_applied()  # noqa: F821
+    return av_maturity_pp() / param("rf_unit") * rentenfaktor_applied()       # noqa: F821
 
 
 def gross_return_ref():
@@ -1808,7 +1808,7 @@ def check_net_cf_tol(t):
     Override reason: the statement is checked to check_tol relative to the month's net cash
     flow, products/fondsgebundene_rentenversicherung/technical-notes.md:886
     """
-    return data.param("check_tol") * max(1.0, abs(net_cf(t)))        # noqa: F821
+    return param("check_tol") * max(1.0, abs(net_cf(t)))             # noqa: F821
 
 
 def check_prem_split_resid(t):
@@ -1827,7 +1827,7 @@ def check_prem_split_resid(t):
 def check_prem_split():
     """True when the premium splits exactly three ways in every projected month."""
     return all(abs(check_prem_split_resid(t))
-               <= data.param("check_tol") * max(1.0, abs(premiums(t)))  # noqa: F821
+               <= param("check_tol") * max(1.0, abs(premiums(t)))       # noqa: F821
                for t in range(t_start(), proj_len()))
 
 
@@ -1848,7 +1848,7 @@ def check_units_roll_fwd_resid(t):
 def check_units_roll_fwd():
     """True when the unit count rolls forward exactly in every projected month."""
     return all(abs(check_units_roll_fwd_resid(t))
-               <= data.param("check_tol") * max(1.0, abs(units_pp(t)))  # noqa: F821
+               <= param("check_tol") * max(1.0, abs(units_pp(t)))       # noqa: F821
                for t in range(t_start(), proj_len()))
 
 
@@ -1872,7 +1872,7 @@ def check_av_roll_fwd_resid(t):
 def check_av_roll_fwd():
     """True when the *Fondsguthaben* rolls forward exactly in every projected month."""
     return all(abs(check_av_roll_fwd_resid(t))
-               <= data.param("check_tol") * max(1.0, abs(av_pp_at(t, "BEF_DECR")))  # noqa: F821
+               <= param("check_tol") * max(1.0, abs(av_pp_at(t, "BEF_DECR")))       # noqa: F821
                for t in range(t_start(), proj_len()))
 
 
@@ -1897,7 +1897,7 @@ def check_benefit_funding_resid(t):
 def check_benefit_funding():
     """True when every benefit is funded from the fund or the insurer, in every month."""
     return all(abs(check_benefit_funding_resid(t))
-               <= data.param("check_tol") * max(1.0, abs(av_releases(t)))  # noqa: F821
+               <= param("check_tol") * max(1.0, abs(av_releases(t)))       # noqa: F821
                for t in range(t_start(), proj_len()))
 
 
@@ -1956,7 +1956,7 @@ def check_acq_charge_resid(t):
 def check_acq_charge():
     """True when the acquisition-charge ledger matches its counted expectation everywhere."""
     return all(abs(check_acq_charge_resid(t))
-               <= data.param("check_tol") * max(1.0, zillmer_amount())  # noqa: F821
+               <= param("check_tol") * max(1.0, zillmer_amount())       # noqa: F821
                for t in range(t_start(), proj_len()))
 
 

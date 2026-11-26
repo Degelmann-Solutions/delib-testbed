@@ -654,7 +654,7 @@ def mort_be_factor():
     table, a tariff parameter in *param_tariff_type.csv*,
     products/berufsunfaehigkeit/technical-notes.md:531
     """
-    return data.param("mort_be_factor")                              # noqa: F821
+    return param("mort_be_factor")                                   # noqa: F821
 
 
 def mort_rate_dis_at_age(sex_code, x):
@@ -671,7 +671,7 @@ def mort_rate_dis_at_age(sex_code, x):
     covers the ages 18 to 120.  **Using one rate for both states is a numbered pitfall**,
     which is why the two are two tables.  See :func:`recov_rates` for why it is a tuple.
     """
-    return tuple(tables.q(data.param("mort_dis_table"), sex_code, x, duration=year)   # noqa: F821
+    return tuple(tables.q(param("mort_dis_table"), sex_code, x, duration=year)        # noqa: F821
                  for year in range(1, data.claim_duration_last_year() + 1))  # noqa: F821
 
 
@@ -711,7 +711,7 @@ def inc_rate(t):
     composition explicitly is what makes a substituted table that is already net of
     declinature visible rather than silent.
     """
-    return inc_rate_base(t) * occ_factor() * data.param("accept_factor") * au_uplift()  # noqa: F821
+    return inc_rate_base(t) * occ_factor() * param("accept_factor") * au_uplift()       # noqa: F821
 
 
 def inc_rate_mth(t):
@@ -798,8 +798,8 @@ def inc_rate_first(s):
     the load is above one: a claim that starts more often.
     """
     return (inc_rate_at_age(age_first(s)) * occ_factor()
-            * data.param("accept_factor") * au_uplift()              # noqa: F821
-            * data.param("inc_load_first"))                          # noqa: F821
+            * param("accept_factor") * au_uplift()                   # noqa: F821
+            * param("inc_load_first"))                               # noqa: F821
 
 
 def inc_rate_first_mth(s):
@@ -813,7 +813,7 @@ def recov_rate_first(z):
     ``recov_rate(z) x recov_load_first``, and the load is **below** one: prudence means a
     claim that ends less often and therefore lasts longer.
     """
-    return recov_rate(z) * data.param("recov_load_first")            # noqa: F821
+    return recov_rate(z) * param("recov_load_first")                 # noqa: F821
 
 
 def recov_rate_first_mth(z):
@@ -823,7 +823,7 @@ def recov_rate_first_mth(z):
 
 def recov_rate_first_mth_year():
     """The eleven monthly first-order reactivation rates by claim year, as a tuple."""
-    return tuple(1.0 - (1.0 - r * data.param("recov_load_first")) ** (1.0 / 12.0)  # noqa: F821
+    return tuple(1.0 - (1.0 - r * param("recov_load_first")) ** (1.0 / 12.0)       # noqa: F821
                  for r in recov_rates())
 
 
@@ -842,7 +842,7 @@ def mort_rate_first_at_age(x):
     q = mort_rate_tariff_at_age(x)
     if q >= 1.0:
         return 1.0
-    return min(1.0, q * data.param("mort_actv_load_first"))          # noqa: F821
+    return min(1.0, q * param("mort_actv_load_first"))               # noqa: F821
 
 
 def mort_rate_first_mth(s):
@@ -863,7 +863,7 @@ def mort_rate_dis_first_at_age(x):
     claims run longer on the pricing basis than on the best-estimate one.  A blend of 1
     passes through as 1, whatever the load.
     """
-    load = data.param("mort_dis_load_first")                         # noqa: F821
+    load = param("mort_dis_load_first")                              # noqa: F821
     blends = [unisex_blend(q_m, q_f) for q_m, q_f in zip(mort_rate_dis_at_age("M", x),
                                                         mort_rate_dis_at_age("F", x))]
     return tuple(1.0 if q >= 1.0 else min(1.0, q * load) for q in blends)
@@ -1000,8 +1000,8 @@ def prem_gross_level_pp():
         return rating_factor() * prem_std
     numer = (pv_rente_first() + pv_wiedereingl_first()
              + pv_claim_cost_first() + pv_admin_first())
-    denom = (pv_prem_unit_first() * (1.0 - data.param("load_admin_prem_inst"))  # noqa: F821
-             - data.param("load_acq_bsum_once") * beitragssumme_unit())  # noqa: F821
+    denom = (pv_prem_unit_first() * (1.0 - param("load_admin_prem_inst"))       # noqa: F821
+             - param("load_acq_bsum_once") * beitragssumme_unit())       # noqa: F821
     return rating_factor() * numer / denom
 
 
@@ -1180,7 +1180,7 @@ def runoff_cohorts_first(s):
     Three slots, both lists rolled at **active-lives** mortality because these lives have
     recovered.  Slot 1 is last month's claim terminations and the value they carried.
     """
-    n = data.param("runoff_months")                                  # noqa: F821
+    n = param("runoff_months")                                       # noqa: F821
     pols = [0.0] * n
     val = [0.0] * n
     if s <= 0:
@@ -1291,7 +1291,7 @@ def pv_wiedereingl_first():
     if wiedereingliederung_m() == 0:
         return 0.0
     return sum(disc_factor_mth(s) * wiedereingliederung_m()
-               * runoff_val_first(s, data.param("runoff_months"))    # noqa: F821
+               * runoff_val_first(s, param("runoff_months"))         # noqa: F821
                * (1.0 - mort_rate_first_mth(s))
                for s in range(0, first_len()))
 
@@ -1307,7 +1307,7 @@ def pv_claim_cost_first():
     """
     total = 0.0
     for s in range(0, first_len()):
-        total += (disc_factor_mth(s) * data.param("load_claim_assess_pp_once")  # noqa: F821
+        total += (disc_factor_mth(s) * param("load_claim_assess_pp_once")       # noqa: F821
                   * pols_inception_first(s))
         if age_first(s) < benefit_end_age():
             if karenz_m() == 0:
@@ -1315,7 +1315,7 @@ def pv_claim_cost_first():
             else:
                 in_payment = sum(dis_cohorts_first(s)[0][karenz_m():].tolist())
             paying = in_payment + pols_runoff_first(s)
-            total += (disc_factor_mth(s) * data.param("load_claim_admin_pp_mth")  # noqa: F821
+            total += (disc_factor_mth(s) * param("load_claim_admin_pp_mth")       # noqa: F821
                       * paying)
     return total
 
@@ -1328,7 +1328,7 @@ def pv_admin_first():
     administration loading is not here — it is proportional to the premium, so it stays on
     the left-hand side of the equivalence and reduces the denominator instead.
     """
-    return sum(disc_factor_mth(s) * data.param("load_admin_pp_ann") / 12.0  # noqa: F821
+    return sum(disc_factor_mth(s) * param("load_admin_pp_ann") / 12.0       # noqa: F821
                * pols_if_first(s)
                for s in range(0, first_len()))
 
@@ -1471,7 +1471,7 @@ def runoff_cohorts(t):
     Empty at ``t <= 0`` on every model point, including the in-force claim: a claim in
     payment is *leistungspflichtig*, not in run-off.
     """
-    n = data.param("runoff_months")                                  # noqa: F821
+    n = param("runoff_months")                                       # noqa: F821
     pols = [0.0] * n
     val = [0.0] * n
     if t <= 0:
@@ -1586,7 +1586,7 @@ def pols_reactivation(t):
     exposed to inception again.  They are also the population the
     *Wiedereingliederungshilfe* is paid on.
     """
-    return pols_runoff_slot(t, data.param("runoff_months")) * (1.0 - mort_rate_mth(t))  # noqa: F821
+    return pols_runoff_slot(t, param("runoff_months")) * (1.0 - mort_rate_mth(t))       # noqa: F821
 
 
 def pols_death(t):
@@ -1723,7 +1723,7 @@ def claims_other(t, kind):
         if wiedereingliederung_m() == 0:
             return 0.0
         return (wiedereingliederung_m()
-                * runoff_val(t, data.param("runoff_months"))         # noqa: F821
+                * runoff_val(t, param("runoff_months"))              # noqa: F821
                 * (1.0 - mort_rate_mth(t)))
     raise ValueError("invalid kind")
 
@@ -1757,11 +1757,11 @@ def expenses(t):
     """
     acq = 0.0
     if t == 0 and duration_m_init() == 0:
-        acq = (data.param("load_acq_bsum_once")                      # noqa: F821
+        acq = (param("load_acq_bsum_once")                           # noqa: F821
                * prem_gross_level_pp() * beitragssumme_unit())
-    admin_prop = (data.param("load_admin_prem_inst")                 # noqa: F821
+    admin_prop = (param("load_admin_prem_inst")                      # noqa: F821
                   * prem_charged_inst_pp(t) * pols_prem(t))
-    admin_flat = data.param("load_admin_pp_ann") / 12.0 * pols_if(t)  # noqa: F821
+    admin_flat = param("load_admin_pp_ann") / 12.0 * pols_if(t)       # noqa: F821
     return acq + admin_prop + admin_flat
 
 
@@ -1779,7 +1779,7 @@ def claim_expenses(t):
     is what makes a heavier occupational class carry a premium slightly below the ratio of
     its inception rates.
     """
-    assess = data.param("load_claim_assess_pp_once") * pols_inception(t)  # noqa: F821
+    assess = param("load_claim_assess_pp_once") * pols_inception(t)       # noqa: F821
     maint = 0.0
     if age(t) < benefit_end_age():
         if karenz_m() == 0:
@@ -1787,7 +1787,7 @@ def claim_expenses(t):
         else:
             in_payment = sum(dis_cohorts(t)[0][karenz_m():].tolist())
         paying = in_payment + pols_runoff(t)
-        maint = data.param("load_claim_admin_pp_mth") * paying       # noqa: F821
+        maint = param("load_claim_admin_pp_mth") * paying            # noqa: F821
     return assess + maint
 
 

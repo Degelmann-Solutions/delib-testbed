@@ -490,7 +490,7 @@ def mort_be_factor():
     factor of 1.15 and a tariff parameter in *param_tariff_type.csv*,
     products/klassische_rentenversicherung/model.md:516
     """
-    return data.param("mort_be_factor")                              # noqa: F821
+    return param("mort_be_factor")                                   # noqa: F821
 
 
 # ----------------------------------------
@@ -656,7 +656,7 @@ def charge_acq_spread_pp(k):
     :func:`spread_diff_pp`, the difference between the tariff *Deckungskapital* and the
     statutory surrender floor.  255,00 € on the anchor cell.
     """
-    years = data.param("surr_spread_years")                          # noqa: F821
+    years = param("surr_spread_years")                               # noqa: F821
     return zillmer_amount() / years if 0 <= k < years else 0.0
 
 
@@ -666,7 +666,7 @@ def charge_prem_pp(k):
     4,0 % of each gross premium.  An internal deduction, not an expense: it reduces the
     *Sparbeitrag* and produces no cash flow.
     """
-    return data.param("charge_admin_prem_inst") * prem_pp(k)         # noqa: F821
+    return param("charge_admin_prem_inst") * prem_pp(k)              # noqa: F821
 
 
 def charge_admin_pp(k):
@@ -678,8 +678,8 @@ def charge_admin_pp(k):
     what makes *Beitragsfreistellung* cost something instead of being free.  Struck on the
     start-of-year balance so the recursion stays acyclic.
     """
-    rate = (data.param("charge_admin_pup_av_ann") if paid_up(k)      # noqa: F821
-            else data.param("charge_admin_av_ann"))                  # noqa: F821
+    rate = (param("charge_admin_pup_av_ann") if paid_up(k)           # noqa: F821
+            else param("charge_admin_av_ann"))                       # noqa: F821
     return rate * av_pp(k)
 
 
@@ -1233,8 +1233,8 @@ def pup_cashout():
     pup = pup_year()
     if pup <= 0:
         return False
-    threshold = data.param("min_annuity_mth")                        # noqa: F821
-    return bool(pup_value_pp() / data.param("rf_unit") * rf_guar_pp()  # noqa: F821
+    threshold = param("min_annuity_mth")                             # noqa: F821
+    return bool(pup_value_pp() / param("rf_unit") * rf_guar_pp()       # noqa: F821
                 < threshold)
 
 
@@ -1419,7 +1419,7 @@ def val_reserve_pp():
     without dominating.  Policyholders also participate during the payout phase; that
     continuing participation is not modelled.
     """
-    return (data.param("bwr_rate")                                   # noqa: F821
+    return (param("bwr_rate")                                        # noqa: F821
             * capital_gross_pp())
 
 
@@ -1477,7 +1477,7 @@ def annuity_guar_mth_pp():
     Struck once, at the *Rentenbeginn*, and level for life thereafter; only this part is
     guaranteed, the *Überschussrente* beside it is not.
     """
-    return capital_conv_pp() / data.param("rf_unit") * annuity_rate_appl()  # noqa: F821
+    return capital_conv_pp() / param("rf_unit") * annuity_rate_appl()       # noqa: F821
 
 
 def annuity_sur_mth_pp(k):
@@ -1507,9 +1507,9 @@ def annuity_sur_mth_pp(k):
     n = aufschub_y()
     if k < n:
         return 0.0
-    rate = data.param("sur_ann_rate")                                # noqa: F821
-    growth = data.param("sur_ann_growth")                            # noqa: F821
-    theta = data.param("sur_ann_theta")                              # noqa: F821
+    rate = param("sur_ann_rate")                                     # noqa: F821
+    growth = param("sur_ann_growth")                                 # noqa: F821
+    theta = param("sur_ann_theta")                                   # noqa: F821
     j = k - n
     system = mp["surplus_use_payout"]
     guar = annuity_guar_mth_pp()
@@ -1647,22 +1647,22 @@ def claims_other(t, kind):
 
 def expense_acq_pp_once():
     """The acquisition expense at issue, from *param_tariff_type.csv*: 400,00 € **[std]**."""
-    return data.param("expense_acq_pp_once")                         # noqa: F821
+    return param("expense_acq_pp_once")                              # noqa: F821
 
 
 def expense_admin_pp_ann():
     """The maintenance expense per policy per year in the accumulation phase: 45,00 € **[std]**."""
-    return data.param("expense_admin_pp_ann")                        # noqa: F821
+    return param("expense_admin_pp_ann")                             # noqa: F821
 
 
 def expense_annuity_pp_ann():
     """The administration expense per policy per year in the payout phase: 30,00 € **[std]**."""
-    return data.param("expense_annuity_pp_ann")                      # noqa: F821
+    return param("expense_annuity_pp_ann")                           # noqa: F821
 
 
 def expense_claim_pp_once():
     """The settlement expense per death, surrender or commutation event: 120,00 € **[std]**."""
-    return data.param("expense_claim_pp_once")                       # noqa: F821
+    return param("expense_claim_pp_once")                            # noqa: F821
 
 
 def expenses_pp(t):
@@ -1953,7 +1953,7 @@ def check_annuity_conv_resid(t):
     ``max(rf_guar_pp(), annuity_rate_curr())`` rather than read from
     :func:`annuity_rate_appl`, so the check is independent of the cells it is checking.
     """
-    return (annuity_guar_mth_pp() * data.param("rf_unit")             # noqa: F821
+    return (annuity_guar_mth_pp() * param("rf_unit")                  # noqa: F821
             - capital_conv_pp() * max(rf_guar_pp(), annuity_rate_curr()))
 
 
@@ -1966,7 +1966,7 @@ def check_annuity_conv():
     general contract data.
     """
     scale = max(1.0, abs(capital_conv_pp()))
-    tol = roll_fwd_tol() * scale * data.param("rf_unit")             # noqa: F821
+    tol = roll_fwd_tol() * scale * param("rf_unit")                  # noqa: F821
     if abs(check_annuity_conv_resid(result_cf().index[0])) > tol:
         return False
     if annuity_rate_appl() < rf_guar_pp() - roll_fwd_tol():

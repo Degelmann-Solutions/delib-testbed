@@ -612,7 +612,7 @@ def omega_age():
     Override reason: reads the end age off the table of the role it names,
     ``annuity_mort_table``, the table factory's, products/riester_rente/technical-notes.md:60
     """
-    return tables.end_age(data.param("annuity_mort_table"))         # noqa: F821
+    return tables.end_age(param("annuity_mort_table"))              # noqa: F821
 def annuity_mort_rate(sex_code, x):
     """q(x): the **generational** annuitant death rate of ``sex_code`` at attained age x.
 
@@ -625,7 +625,7 @@ def annuity_mort_rate(sex_code, x):
     A hook of the product for its second role, beside the core's hooks of the main role;
     it names its choice item by a literal so that the usage scan sees the read.
     """
-    return tables.q(data.param("annuity_mort_table"), sex_code, x,  # noqa: F821
+    return tables.q(param("annuity_mort_table"), sex_code, x,       # noqa: F821
                     birth_year())
 
 
@@ -640,7 +640,7 @@ def mort_be_factor():
     it because the direction of prudence forks by product, a tariff parameter in
     *param_tariff_type.csv*, products/riester_rente/technical-notes.md:633
     """
-    return data.param("mort_be_factor")                              # noqa: F821
+    return param("mort_be_factor")                                   # noqa: F821
 
 
 def mort_rate(t):
@@ -670,7 +670,7 @@ def mort_rate(t):
         q, factor = mort_rate_base(t), mort_be_factor()
     else:
         q = annuity_mort_rate(sex(), age(t))
-        factor = data.param("annuity_mort_be_factor")                # noqa: F821
+        factor = param("annuity_mort_be_factor")                     # noqa: F821
     if q >= 1.0:
         return 1.0
     return min(1.0, q * factor)
@@ -839,11 +839,11 @@ def zulage_entitlement_pp(k):
         return 0.0
     tab = data.zulage_schedule_dict()                                # noqa: F821
     key = (zulage_id(), k)
-    return (data.param("grundzulage") * float(tab["unmittelbar"][key])  # noqa: F821
-            + data.param("kinderzulage_pre2008") * float(tab["n_kinder_pre2008"][key])  # noqa: F821
-            + data.param("kinderzulage_post2008")                    # noqa: F821
+    return (param("grundzulage") * float(tab["unmittelbar"][key])       # noqa: F821
+            + param("kinderzulage_pre2008") * float(tab["n_kinder_pre2008"][key])       # noqa: F821
+            + param("kinderzulage_post2008")                         # noqa: F821
             * float(tab["n_kinder_post2008"][key])
-            + data.param("berufseinsteiger_bonus") * float(tab["bonus"][key]))  # noqa: F821
+            + param("berufseinsteiger_bonus") * float(tab["bonus"][key]))       # noqa: F821
 
 
 def mindesteigenbeitrag_pp(k):
@@ -859,9 +859,9 @@ def mindesteigenbeitrag_pp(k):
     """
     if not prem_due(12 * k):
         return 0.0
-    return max(data.param("sockelbeitrag"),                          # noqa: F821
-               min(data.param("mindesteigenbeitrag_rate") * income_ref(k),  # noqa: F821
-                   data.param("foerder_ceiling"))                    # noqa: F821
+    return max(param("sockelbeitrag"),                               # noqa: F821
+               min(param("mindesteigenbeitrag_rate") * income_ref(k),       # noqa: F821
+                   param("foerder_ceiling"))                         # noqa: F821
                - zulage_entitlement_pp(k))
 
 
@@ -922,7 +922,7 @@ def zulage_pp(k):
         return 0.0
     if k == 0:
         return zulage_init_pp()
-    return zulage_granted_pp(k - data.param("zulage_lag"))  # noqa: F821
+    return zulage_granted_pp(k - param("zulage_lag"))       # noqa: F821
 
 
 def zulage_cum_pp(k):
@@ -966,7 +966,7 @@ def alpha_rate():
     So the core's :func:`zillmer_amount` is the whole acquisition charge,
     ``charge_acq_bsum_once x beitragssumme()``, which :func:`acq_charge_pp` spreads.
     """
-    return data.param("charge_acq_bsum_once")                        # noqa: F821
+    return param("charge_acq_bsum_once")                             # noqa: F821
 
 
 def acq_charge_pp(k):
@@ -981,9 +981,9 @@ def acq_charge_pp(k):
     contract it drives :func:`prem_to_av_pp` negative; stopping it at *Beitragsfreistellung*
     is a listed pitfall.
     """
-    if k > k_conv() or duration_y(k) >= data.param("acq_spread_years"):  # noqa: F821
+    if k > k_conv() or duration_y(k) >= param("acq_spread_years"):       # noqa: F821
         return 0.0
-    return zillmer_amount() / data.param("acq_spread_years")         # noqa: F821
+    return zillmer_amount() / param("acq_spread_years")              # noqa: F821
 
 
 def admin_charge_pp(k):
@@ -1002,8 +1002,8 @@ def admin_charge_pp(k):
             + (contrib_extra_pp() if (prem_due(12 * k) and not
                                       (bfs_year() >= 0 and k >= bfs_year()))
                else 0.0))
-    return (data.param("charge_admin_prem_inst") * base              # noqa: F821
-            + data.param("charge_admin_pp_ann")                      # noqa: F821
+    return (param("charge_admin_prem_inst") * base                   # noqa: F821
+            + param("charge_admin_pp_ann")                           # noqa: F821
             + eigenbeitrag_pp(k) * (prem_freq_load() - 1.0))
 
 
@@ -1175,7 +1175,7 @@ def guar_carve_out_pp(k):
     extra = (contrib_extra_pp()
              if not (bfs_year() >= 0 and k >= bfs_year()) else 0.0)
     total = eigenbeitrag_pp(k) + zulage_pp(k) + extra + rider_prem_pp()
-    return min(rider_prem_pp(), data.param("guar_carve_out_cap") * total)  # noqa: F821
+    return min(rider_prem_pp(), param("guar_carve_out_cap") * total)       # noqa: F821
 
 
 def guar_pp(k):
@@ -1257,7 +1257,7 @@ def slueb_pp():
     German corpus does not settle; excluding it, and the *Bewertungsreserven* share with
     it, raises the projected guarantee cost by their whole amount.
     """
-    return data.param("slueb_rate") * guar_pp(k_conv() + 1)          # noqa: F821
+    return param("slueb_rate") * guar_pp(k_conv() + 1)               # noqa: F821
 
 
 def bewres_pp():
@@ -1269,7 +1269,7 @@ def bewres_pp():
     here, and the level is a standardization.
     """
     T = k_conv()
-    return data.param("bwr_rate") * (dk_pp(T) + prem_to_av_pp(T)     # noqa: F821
+    return param("bwr_rate") * (dk_pp(T) + prem_to_av_pp(T)          # noqa: F821
                                         + surplus_acct_pp(T))
 
 
@@ -1326,7 +1326,7 @@ def ann_factor():
 
     On the anchor — age 67 in calendar 2044, born 1977 — it is 24,78315099.
     """
-    v = 1.0 / (1.0 + data.param("annuity_rechnungszins"))            # noqa: F821
+    v = 1.0 / (1.0 + param("annuity_rechnungszins"))                 # noqa: F821
     x0 = age_y(k_conv())
     total, kp, k = 0.0, 1.0, 0
     while kp > 0.0 and x0 + k < omega_age():
@@ -1334,7 +1334,7 @@ def ann_factor():
         kp *= 1.0 - unisex_blend(annuity_mort_rate("M", x0 + k),
                                  annuity_mort_rate("F", x0 + k))
         k += 1
-    return total - data.param("woolhouse")                          # noqa: F821
+    return total - param("woolhouse")                               # noqa: F821
 
 
 def rentenfaktor_curr():
@@ -1348,8 +1348,8 @@ def rentenfaktor_curr():
     expense cash flow.  On the anchor it is 23,537497, **below** the guaranteed 29,00, so
     the guarantee binds.
     """
-    return ((1.0 - data.param("rentenfaktor_margin")) * data.param("rf_unit")  # noqa: F821
-            / (data.param("ann_freq") * ann_factor()))               # noqa: F821
+    return ((1.0 - param("rentenfaktor_margin")) * param("rf_unit")            # noqa: F821
+            / (param("ann_freq") * ann_factor()))                    # noqa: F821
 
 
 def rentenfaktor_applied():
@@ -1372,7 +1372,7 @@ def annuity_month_pp():
     is the German market's convention and the reason a factor of 29,00 is a monthly and not
     an annual amount.  Zero on a commuted contract.
     """
-    return annuity_capital_pp() / data.param("rf_unit") * rentenfaktor_applied()  # noqa: F821
+    return annuity_capital_pp() / param("rf_unit") * rentenfaktor_applied()       # noqa: F821
 
 
 def is_kleinbetrag():
@@ -1393,10 +1393,10 @@ def is_kleinbetrag():
     Given how much of the German Riester book runs at the *Sockelbeitrag*, that is the right
     way round.
     """
-    test = ((1.0 - min(teilkapital_share(), data.param("teilkapital_cap")))  # noqa: F821
-            * capital_conv_pp() / data.param("rf_unit")              # noqa: F821
+    test = ((1.0 - min(teilkapital_share(), param("teilkapital_cap")))       # noqa: F821
+            * capital_conv_pp() / param("rf_unit")                   # noqa: F821
             * rentenfaktor_applied())
-    return bool(test <= data.param("kleinbetrag_threshold_mth"))     # noqa: F821
+    return bool(test <= param("kleinbetrag_threshold_mth"))          # noqa: F821
 
 
 def teilkapital_pp():
@@ -1411,7 +1411,7 @@ def teilkapital_pp():
     """
     if is_kleinbetrag():
         return 0.0
-    return min(teilkapital_share(), data.param("teilkapital_cap")) * capital_conv_pp()  # noqa: F821
+    return min(teilkapital_share(), param("teilkapital_cap")) * capital_conv_pp()       # noqa: F821
 
 
 def annuity_capital_pp():
@@ -1451,7 +1451,7 @@ def annuity_pp(k):
     """
     if not is_payout_y(k) or k >= proj_len_y() or is_kleinbetrag():
         return 0.0
-    return data.param("ann_freq") * annuity_month_pp()               # noqa: F821
+    return param("ann_freq") * annuity_month_pp()                    # noqa: F821
 
 
 def db_pp(k):
@@ -1480,7 +1480,7 @@ def cv_pp(k):
     """
     if not is_accum_y(k):
         return 0.0
-    return av_total_pp_at(k, "AFT_INT") * (1.0 - data.param("stornoabzug_rate"))  # noqa: F821
+    return av_total_pp_at(k, "AFT_INT") * (1.0 - param("stornoabzug_rate"))       # noqa: F821
 
 
 def transfer_value_pp(k):
@@ -1496,7 +1496,7 @@ def transfer_value_pp(k):
     if not is_accum_y(k):
         return 0.0
     return max(0.0, av_total_pp_at(k, "AFT_INT")
-               - data.param("charge_transfer_pp_once"))              # noqa: F821
+               - param("charge_transfer_pp_once"))                   # noqa: F821
 
 
 def exit_charge_pp(t):
@@ -1512,8 +1512,8 @@ def exit_charge_pp(t):
     if not is_accum(t):
         return 0.0
     a = av_total_pp_at(proj_year(t), "AFT_INT")
-    return (data.param("stornoabzug_rate") * a * pols_lapse(t)       # noqa: F821
-            + min(data.param("charge_transfer_pp_once"), a) * pols_transfer(t))  # noqa: F821
+    return (param("stornoabzug_rate") * a * pols_lapse(t)            # noqa: F821
+            + min(param("charge_transfer_pp_once"), a) * pols_transfer(t))       # noqa: F821
 
 
 def claim_kinds():
@@ -1664,8 +1664,8 @@ def expenses_acq(t):
     *Beitragssumme* at issue, products/riester_rente/technical-notes.md:640
     """
     if t == 0 and duration_init() == 0:
-        return (data.param("expense_acq_pp_once")                    # noqa: F821
-                + data.param("expense_acq_bsum_once")                # noqa: F821
+        return (param("expense_acq_pp_once")                         # noqa: F821
+                + param("expense_acq_bsum_once")                     # noqa: F821
                 * beitragssumme()) * pols_if(0)
     return 0.0
 
@@ -1686,10 +1686,10 @@ def expenses_maint(t):
     products/riester_rente/technical-notes.md:887, and the annuity expense on the
     annuitants paid, products/riester_rente/technical-notes.md:888
     """
-    maint = (data.param("expense_admin_pp_ann") / 12.0               # noqa: F821
+    maint = (param("expense_admin_pp_ann") / 12.0                    # noqa: F821
              * inflation_factor(t)
              * pols_if(t)) if is_accum(t) else 0.0
-    return maint + data.param("expense_annuity_pp_ann") / 12.0 * pols_annuity_pay(t)  # noqa: F821
+    return maint + param("expense_annuity_pp_ann") / 12.0 * pols_annuity_pay(t)       # noqa: F821
 
 
 def expenses_claim(t):
@@ -1698,7 +1698,7 @@ def expenses_claim(t):
     Override reason: the claim expense is an amount per death, surrender or transfer,
     products/riester_rente/technical-notes.md:889
     """
-    return data.param("expense_claim_pp_once") * (pols_death(t) + pols_lapse(t)  # noqa: F821
+    return param("expense_claim_pp_once") * (pols_death(t) + pols_lapse(t)       # noqa: F821
                                           + pols_transfer(t))
 
 
@@ -1714,7 +1714,7 @@ def comm_init_rate():
     Override reason: the initial commission is ``comm_acq_bsum_once`` of the *Beitragssumme* at
     issue, products/riester_rente/technical-notes.md:890
     """
-    return data.param("comm_acq_bsum_once")                          # noqa: F821
+    return param("comm_acq_bsum_once")                               # noqa: F821
 
 
 def comm_renew(t):
@@ -1733,7 +1733,7 @@ def comm_renew(t):
     if not prem_due(t):
         return 0.0
     k = proj_year(t)
-    return (data.param("comm_renew_prem_inst")                       # noqa: F821
+    return (param("comm_renew_prem_inst")                            # noqa: F821
             * (eigenbeitrag_pp(k) + zulage_pp(k)) * pols_if(t))
 
 
@@ -1871,7 +1871,7 @@ def check_guar_roll_fwd():
     ok = all(abs(check_guar_roll_fwd_resid(k)) <= roll_fwd_tol()     # noqa: F821
              * max(1.0, guar_pp(k_conv() + 1))
              for k in range(proj_len_y()))
-    cap = all(guar_carve_out_pp(k) <= data.param("guar_carve_out_cap")  # noqa: F821
+    cap = all(guar_carve_out_pp(k) <= param("guar_carve_out_cap")       # noqa: F821
               * (eigenbeitrag_pp(k) + zulage_pp(k) + contrib_extra_pp()
                  + rider_prem_pp()) + roll_fwd_tol()                 # noqa: F821
               for k in range(k_conv()))
@@ -1947,9 +1947,9 @@ def check_conversion_resid(k):
     r1 = capital_conv_pp() - max(account_conv_pp(), guar_pp(k_conv() + 1))
     r2 = capital_conv_pp() - (teilkapital_pp() + annuity_capital_pp()
                               + commutation_pp())
-    r3 = (rentenfaktor_curr() * data.param("ann_freq") * ann_factor()  # noqa: F821
-          - (1.0 - data.param("rentenfaktor_margin")) * data.param("rf_unit"))  # noqa: F821
-    r4 = data.param("ann_freq") * annuity_month_pp() - annuity_pp(k)  # noqa: F821
+    r3 = (rentenfaktor_curr() * param("ann_freq") * ann_factor()       # noqa: F821
+          - (1.0 - param("rentenfaktor_margin")) * param("rf_unit"))            # noqa: F821
+    r4 = param("ann_freq") * annuity_month_pp() - annuity_pp(k)       # noqa: F821
     return abs(r1) + abs(r2) + abs(r3) + abs(r4)
 
 

@@ -2762,7 +2762,7 @@ def test_rlv_maps_the_smoker_status_of_a_life_to_its_table(product_models, tmp_p
     assert statuses == {("N", None), ("R", None), ("N", "N")}
     # each role's choice item is read by a literal, so the usage scan sees both
     source = model.Projection.cells["mort_table_smoker"].formula.source
-    assert 'data.param("mort_nr_table")' in source and 'data.param("mort_r_table")' in source
+    assert 'param("mort_nr_table")' in source and 'param("mort_r_table")' in source
     # the second life by ``smoker2()``: a copy whose couple is a non-smoker and a smoker
     folder = product_copy(tmp_path, RLV)
     path = folder / "model_point_table.csv"
@@ -2957,7 +2957,7 @@ def test_rlv_declares_on_the_margin_of_the_tables_over_the_best_estimate(product
     data = model.Data
     assert "mort_load_first" not in data.param_dict()
     source = model.Projection.cells["beitragsverrechnung_rate"].formula.source
-    assert "1.0 - mort_be_factor()" in source and "data.param(\"mort_be" not in source
+    assert "1.0 - mort_be_factor()" in source and "param(\"mort_be" not in source
     declared = 0
     for item in rlv_points(model):
         if item.surplus_use() == "none":
@@ -4042,7 +4042,7 @@ def test_pflege_holds_no_mortality_file_column_item_reference_or_formula(product
     for space in ("Data", "Projection"):
         source = (folder / MODELS[PFLEGE] / space / "__init__.py").read_text(encoding="utf-8")
         for name in ("mort_table.csv", "mort_file", "mort_table_dict", "mort_table()",
-                     "mort_mult", "data.param(\"omega_age\")"):
+                     "mort_mult", "param(\"omega_age\")"):
             assert name not in source, (space, name)
     # its reads of the factory: the rate of a grade and the blend of a state's rates
     cells = dict(formula_cells(folder / MODELS[PFLEGE] / "Projection" / "__init__.py"))

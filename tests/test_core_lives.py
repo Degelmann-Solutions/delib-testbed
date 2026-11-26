@@ -11,6 +11,14 @@
 - The second life reads its own keyed access: in a scratch copy of KLV a row for the sex
   and the smoker status of the second life of a shipped point gives that life the row's
   table, age shift and factor, at its birth year, and leaves the first life as shipped.
+- The probabilities of the lives: on every shipped point of every product with one life,
+  both alive is the first life alive, the first and the second death are its death in the
+  month, no life is alive alone, and, on a model read for the test alone, no cell of the
+  second life is evaluated; with two lives, on every such point of every product whose
+  main role the core reads, the states are the products of the two lives' probabilities,
+  the first death takes both alive from one month to the next and the second death at
+  least one alive, and a second life dead at the valuation date reads no rate.
+- Sofort's annuitant: the first life alive is Sofort's own ``lives_if(t, 1)``, bit for bit.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -118,3 +126,108 @@ def test_the_second_life_reads_its_own_keyed_access(tmp_path, product_models):
             assert item.mort_rate_base(t) == shipped.mort_rate_base(t)
     finally:
         copy.close()
+
+
+# The cells of the second life: none is evaluated where a point has one life.
+SECOND_LIFE_CELLS = (
+    "joint_form", "issue_age2", "birth_year2", "sex2", "smoker_key2", "life2_alive_init", "age2",
+    "mort_table_access2", "mort_rate_table_of2", "mort_rate_table2", "mort_rate_at_age2",
+    "mort_rate_base2", "mort_be_trend2", "mort_rate2", "mort_rate_mth2", "prob_alive2")
+# The rates of the second life: none is evaluated where the second life has died.
+SECOND_LIFE_RATES = SECOND_LIFE_CELLS[7:15]
+
+
+def frame_of(item):
+    """The months of a point's frame and the month one past its end, ``t_start() ..
+    proj_len()``."""
+    return range(item.t_start(), item.proj_len() + 1)
+
+
+def states(item, t):
+    """``(both alive, the first alive alone, the second alive alone, at least one alive)``
+    at the start of month t."""
+    return (item.prob_both_alive(t), item.prob_only1_alive(t), item.prob_only2_alive(t),
+            item.prob_any_alive(t))
+
+
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_one_life_reads_no_cell_of_the_second(product):
+    """A model read for the test alone, so that no other test has evaluated a cell of the
+    second life on its points."""
+    rows = table_text(product)
+    model = mx.read_model(PRODUCTS_DIR / product / MODELS[product], name="LivesProbe")
+    try:
+        one = [point_id for point_id, row in rows.items() if row["lives"] == "1"]
+        dead = [point_id for point_id, row in rows.items()
+                if row["lives"] == "2" and row["life2_alive_init"] == "0"]
+        assert one
+        for point_id in one:
+            item = model.Projection[point_id]
+            assert item.lives() == 1
+            for t in frame_of(item):
+                p = item.prob_alive1(t)
+                assert states(item, t) == (p, 0.0, 0.0, p)
+                death = 0.0 if p == 0.0 else p * item.mort_rate_mth(t)
+                assert item.prob_first_death(t) == item.prob_second_death(t) == death
+            for name in SECOND_LIFE_CELLS:
+                assert len(getattr(item, name)) == 0, f"point {point_id}: {name}"
+        for point_id in dead:
+            item = model.Projection[point_id]
+            for t in frame_of(item):
+                p = item.prob_alive1(t)
+                assert item.prob_alive2(t) == 0.0
+                assert states(item, t) == (0.0, p, 0.0, p)
+                assert item.prob_first_death(t) == 0.0
+                assert item.prob_second_death(t) == (
+                    0.0 if p == 0.0 else p * item.mort_rate_mth(t))
+            for name in SECOND_LIFE_RATES:
+                assert len(getattr(item, name)) == 0, f"point {point_id}: {name}"
+    finally:
+        model.close()
+
+
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_the_first_life_alive_runs_on_its_monthly_death_rate(product, product_models):
+    model = product_models(product)
+    for point_id in read_points(PRODUCTS_DIR / product)[1]:
+        item = model.Projection[point_id]
+        start, end = item.t_start(), item.proj_len()
+        assert item.prob_alive1(start) == 1.0
+        assert item.prob_alive1(start - 1) == item.prob_alive1(end + 1) == 0.0
+        for t in (start + 1, start + 12, end):
+            p = item.prob_alive1(t - 1)
+            assert item.prob_alive1(t) == (0.0 if p == 0.0 else p * (1.0 - item.mort_rate_mth(t - 1)))
+            assert 0.0 <= item.prob_alive1(t) <= p
+
+
+@pytest.mark.parametrize("product", MAIN_ROLE)
+def test_two_lives_join_their_probabilities(product, product_models):
+    model = product_models(product)
+    points = [point_id for point_id, row in table_text(product).items() if row["lives"] == "2"]
+    assert points
+    for point_id in points:
+        item = model.Projection[point_id]
+        start = item.t_start()
+        alive2 = float(item.life2_alive_init())
+        assert (item.prob_alive1(start), item.prob_alive2(start)) == (1.0, alive2)
+        assert item.prob_any_alive(start) == 1.0
+        for t in frame_of(item):
+            p1, p2 = item.prob_alive1(t), item.prob_alive2(t)
+            both, only1, only2, anyone = states(item, t)
+            assert (both, only1, only2) == (p1 * p2, p1 * (1.0 - p2), p2 * (1.0 - p1))
+            assert anyone == both + only1 + only2
+            first, second = item.prob_first_death(t), item.prob_second_death(t)
+            assert 0.0 <= first <= both and 0.0 <= second <= anyone
+            if t < item.proj_len():
+                assert item.prob_both_alive(t + 1) == pytest.approx(both - first, rel=1e-12,
+                                                                    abs=1e-15)
+                assert item.prob_any_alive(t + 1) == pytest.approx(anyone - second, rel=1e-12,
+                                                                   abs=1e-15)
+
+
+def test_soforts_annuitant_alive_is_its_own_survival(product_models):
+    model = product_models("sofortrente")
+    for point_id in read_points(PRODUCTS_DIR / "sofortrente")[1]:
+        item = model.Projection[point_id]
+        for t in frame_of(item):
+            assert item.prob_alive1(t) == item.lives_if(t, 1)

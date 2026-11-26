@@ -1680,6 +1680,124 @@ def mort_rate_mth2(t):
     return 1.0 - (1.0 - q) ** (1.0 / 12.0)
 
 
+def prob_alive1(t):
+    """The probability that the first life is alive at the **start** of month t.
+
+    1 at ``t_start()``, the first life being alive at the valuation date, then
+    ``prob_alive1(t - 1) x (1 - mort_rate_mth(t - 1))`` on the first life's monthly death
+    rate; 0 outside ``t_start() .. proj_len()``, and 0 without reading the rate once it is 0.
+    Mortality alone: a lapse ends the contract, not the life.
+    """
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if t == t_start():                                               # noqa: F821
+        return 1.0
+    p = prob_alive1(t - 1)
+    if p == 0.0:
+        return 0.0
+    return p * (1.0 - mort_rate_mth(t - 1))                          # noqa: F821
+
+
+def prob_alive2(t):
+    """The probability that the second life is alive at the **start** of month t.
+
+    ``life2_alive_init()`` at ``t_start()``, then ``prob_alive2(t - 1) x (1 -
+    mort_rate_mth2(t - 1))`` on the second life's monthly death rate; 0 outside ``t_start()
+    .. proj_len()``, and 0 without reading the rate once it is 0, so that a second life
+    dead at the valuation date reads no rate.  Read where ``lives()`` is 2 alone.
+    """
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if t == t_start():                                               # noqa: F821
+        return float(life2_alive_init())                             # noqa: F821
+    p = prob_alive2(t - 1)
+    if p == 0.0:
+        return 0.0
+    return p * (1.0 - mort_rate_mth2(t - 1))                         # noqa: F821
+
+
+def prob_both_alive(t):
+    """The probability that every insured life is alive at the start of month t.
+
+    For two lives the product of the two, ``prob_alive1(t) x prob_alive2(t)``, the lives
+    dying independently of one another; for one life ``prob_alive1(t)``.  The state before
+    the first death.
+    """
+    if lives() == 1:                                                 # noqa: F821
+        return prob_alive1(t)                                        # noqa: F821
+    return prob_alive1(t) * prob_alive2(t)                           # noqa: F821
+
+
+def prob_only1_alive(t):
+    """The probability that the first life is alive and the second has died, at the start
+    of month t: ``prob_alive1(t) x (1 - prob_alive2(t))``; 0 for one life, which has no
+    second life to survive."""
+    if lives() == 1:                                                 # noqa: F821
+        return 0.0
+    return prob_alive1(t) * (1.0 - prob_alive2(t))                   # noqa: F821
+
+
+def prob_only2_alive(t):
+    """The probability that the second life is alive and the first has died, at the start
+    of month t: ``prob_alive2(t) x (1 - prob_alive1(t))``; 0 for one life."""
+    if lives() == 1:                                                 # noqa: F821
+        return 0.0
+    return prob_alive2(t) * (1.0 - prob_alive1(t))                   # noqa: F821
+
+
+def prob_any_alive(t):
+    """The probability that at least one insured life is alive at the start of month t.
+
+    ``prob_both_alive(t) + prob_only1_alive(t) + prob_only2_alive(t)``, in that order: the
+    state before the second death; ``prob_alive1(t)`` for one life, ``x + 0.0`` being exact.
+    """
+    return prob_both_alive(t) + prob_only1_alive(t) + prob_only2_alive(t)   # noqa: F821
+
+
+def prob_first_death(t):
+    """The probability that the first death of the insured lives falls in month t.
+
+    The lives being both alive at the start of the month, one of them or both die in it:
+    ``prob_both_alive(t) x (q1 + q2 - q1 q2)`` of the monthly rates ``q1 =
+    mort_rate_mth(t)`` and ``q2 = mort_rate_mth2(t)``; for one life its death,
+    ``prob_alive1(t) x mort_rate_mth(t)``.  0 without reading a rate where the state is 0:
+    where the first death lies before the month, also for a second life dead at the
+    valuation date, and outside the frame.
+    """
+    if lives() == 1:                                                 # noqa: F821
+        return prob_second_death(t)                                  # noqa: F821
+    p = prob_both_alive(t)                                           # noqa: F821
+    if p == 0.0:
+        return 0.0
+    q1 = mort_rate_mth(t)                                            # noqa: F821
+    q2 = mort_rate_mth2(t)                                           # noqa: F821
+    return p * (q1 + q2 - q1 * q2)
+
+
+def prob_second_death(t):
+    """The probability that the second death of the insured lives falls in month t, the
+    death after which no insured life is alive.
+
+    Both alive at the start of the month and both dying in it, or one alive and that one
+    dying: ``prob_both_alive(t) x q1 q2 + prob_only1_alive(t) x q1 + prob_only2_alive(t) x
+    q2``, in that order, of the monthly rates ``q1 = mort_rate_mth(t)`` and ``q2 =
+    mort_rate_mth2(t)``; a rate is read only where its state is above 0.  For one life the
+    first death is the second, ``prob_alive1(t) x mort_rate_mth(t)``, and 0 without reading
+    the rate where the life has died.
+    """
+    if lives() == 1:                                                 # noqa: F821
+        p = prob_alive1(t)                                           # noqa: F821
+        if p == 0.0:
+            return 0.0
+        return p * mort_rate_mth(t)                                  # noqa: F821
+    both = prob_both_alive(t)                                        # noqa: F821
+    only1 = prob_only1_alive(t)                                      # noqa: F821
+    only2 = prob_only2_alive(t)                                      # noqa: F821
+    q1 = mort_rate_mth(t) if both > 0.0 or only1 > 0.0 else 0.0      # noqa: F821
+    q2 = mort_rate_mth2(t) if both > 0.0 or only2 > 0.0 else 0.0     # noqa: F821
+    return both * q1 * q2 + only1 * q1 + only2 * q2
+
+
 def lapse_rate_base(t):
     """The table **annual** lapse rate of the policy year containing month t.
 

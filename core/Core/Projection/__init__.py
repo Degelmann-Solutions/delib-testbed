@@ -1191,12 +1191,12 @@ def comm_init(t):
     """The initial commission (*Abschlussprovision*) in month t.
 
     ``comm_init_rate() x beitragssumme() x pols_if(t)`` in the frame's first month on a
-    new-business point (``duration_init() == 0``), and 0 otherwise: on an in-force point it
-    was paid at conclusion, before the frame opens.  0 without reading the *Beitragssumme*
-    where the rate is 0.
+    new-business point (``duration_m_init() == 0``), and 0 otherwise: on an in-force point
+    it was paid at conclusion, before the frame opens, also where less than a policy year
+    has passed.  0 without reading the *Beitragssumme* where the rate is 0.
     """
     rate = comm_init_rate()                                          # noqa: F821
-    if rate == 0.0 or t != t_start() or duration_init() != 0:        # noqa: F821
+    if rate == 0.0 or t != t_start() or duration_m_init() != 0:      # noqa: F821
         return 0.0
     return rate * beitragssumme() * pols_if(t)                       # noqa: F821
 

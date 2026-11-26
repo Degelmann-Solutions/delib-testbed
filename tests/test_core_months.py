@@ -10,6 +10,8 @@
 - ``is_anniv(t)`` is the last month of a policy year, the month after which the policy
   year steps, on every clock: on every shipped point of every product, BU's valuation
   months inside a policy year among them.
+- The initial commission falls on new business alone: a scratch point of KLV a few months
+  in force pays none in the frame's first month, where the shipped point pays it.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -22,8 +24,10 @@ from helpers import MODELS, PRODUCTS_DIR, edit_point, product_copy, read_points
 
 RLV = "risikolebensversicherung"
 BASIS = "basisrente"
+KLV = "kapitallebensversicherung"
 # RLV's in-force point (144 elapsed months) and Basis' in-force point (216 elapsed months).
 RLV_IN_FORCE, BASIS_IN_FORCE = 8, 6
+KLV_NEW = 1   # a new-business point of KLV
 BEGUN = 5   # months of a policy year begun
 
 
@@ -95,3 +99,15 @@ def test_bu_marks_the_anniversary_inside_its_valuation_year(product_models):
     assert item.duration_m_init() % 12 != 0 and item.t_start() == 0
     first = [t for t in range(12) if item.is_anniv(t)]
     assert first == [11 - item.duration_m_init() % 12]
+
+
+def test_the_initial_commission_falls_on_new_business_alone(tmp_path, product_models):
+    shipped = product_models(KLV).Projection[KLV_NEW]
+    assert shipped.duration_m_init() == 0 and shipped.comm_init(shipped.t_start()) > 0.0
+    copy = scratch(tmp_path, KLV, "CommProbe", KLV_NEW, duration_m_init=str(BEGUN))
+    try:
+        item = copy.Projection[KLV_NEW]
+        assert item.t_start() == BEGUN and item.duration_init() == 0
+        assert item.comm_init(item.t_start()) == 0.0
+    finally:
+        copy.close()

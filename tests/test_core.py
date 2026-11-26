@@ -645,6 +645,7 @@ CORE_CELLS = {
         "mort_table_name": {},
         "mort_rate_table": {},
         "mort_rate_table_of": {},
+        "mort_table_access": {},
         "mort_rate_table_basis": {},
         "mort_rate_at_age": {"basisrente": "derived",
                              "berufsunfaehigkeit": "derived",

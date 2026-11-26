@@ -1032,35 +1032,65 @@ def mort_table_name():
     return param("mort_table")                                       # noqa: F821
 
 
-def mort_rate_table_of(table, sex_code, x):
-    """The rate of the factory's table ``table`` for ``sex_code`` at attained age x.
+def mort_table_access(sex_code):
+    """The access of the main mortality role for the insured life of ``sex_code``:
+    ``(table, age_shift, factor)``.
 
-    ``tables.q`` at the table, with ``birth_year()`` where the table is generational and
-    without a birth year where it is a period table, which refuses one: the one read of the
-    table factory in the core.  A product with several roles or a select table reads
-    ``tables.q`` in a cell of its own.
+    The keyed access of the item ``mort_table``, ``table_access("mort_table", sex_code)``,
+    the row of the product's ``param_table_keys.csv`` for the point's generation, the sex
+    and the life's smoker status; where no row holds, the table of the item,
+    :func:`mort_table_name`, at age shift 0 and factor 1, as on every shipped product.
+    """
+    access = table_access("mort_table", sex_code)                    # noqa: F821
+    if not access:
+        return (mort_table_name(), 0, 1.0)                           # noqa: F821
+    return access
+
+
+def mort_rate_table_of(table, sex_code, x, age_shift, factor):
+    """The rate of the factory's table ``table`` for ``sex_code`` at attained age x, read at
+    the age ``x + age_shift`` and times ``factor``.
+
+    ``tables.q`` at the table and the shifted age, with ``birth_year()`` where the table is
+    generational and without a birth year where it is a period table, which refuses one:
+    the one read of the table factory in the core.  The factor acts on a rate below 1 and
+    the product is capped at 1; a table rate of 1 is a certainty and passes through as 1,
+    whatever the factor.  At age shift 0 and factor 1 the rate is the table's.  A product
+    with several roles or a select table reads ``tables.q`` in a cell of its own.
     """
     _law, trend_law, _names = tables.definition(table)               # noqa: F821
-    return tables.q(table, sex_code, x,                              # noqa: F821
-                    birth_year() if trend_law is not None else None)
+    q = tables.q(table, sex_code, x + age_shift,                     # noqa: F821
+                 birth_year() if trend_law is not None else None)
+    if q >= 1.0:
+        return 1.0
+    return min(1.0, factor * q)
 
 
 def mort_rate_table(sex_code, x):
-    """The rate of the main role's table for ``sex_code`` at attained age x.
+    """The rate of the main role's table for the insured life of ``sex_code`` at attained age x.
 
-    ``mort_rate_table_of(mort_table_name(), sex_code, x)``, the table of the item
-    ``mort_table``: the base of the best estimate.
+    ``mort_rate_table_of`` at the access :func:`mort_table_access` gives the life, the
+    table of the item ``mort_table`` at age shift 0 and factor 1 where the product's
+    ``param_table_keys.csv`` gives none: the base of the best estimate.
     """
-    return mort_rate_table_of(mort_table_name(), sex_code, x)        # noqa: F821
+    table, age_shift, factor = mort_table_access(sex_code)           # noqa: F821
+    return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
 
 
 def mort_rate_table_basis(sex_code, x, purpose):
     """The rate of the main role's table in the set of calculation bases of ``purpose``.
 
-    ``mort_rate_table_of(mort_table_basis(purpose), sex_code, x)``: the table the purpose
-    chooses, else the table of the item ``mort_table``.  The base of a first-order rate.
+    Where the set of the purpose chooses a table (``param_basis.csv``), the rate of
+    ``mort_table_basis(purpose)`` at age shift 0 and factor 1; else the rate of the access
+    :func:`mort_table_access` gives the life, the table of the item ``mort_table`` where
+    ``param_table_keys.csv`` gives none.  The loader refuses keyed rows of a choice a set
+    holds.  The base of a first-order rate.
     """
-    return mort_rate_table_of(mort_table_basis(purpose), sex_code, x)   # noqa: F821
+    if "mort_table" in basis_set(purpose):                           # noqa: F821
+        return mort_rate_table_of(mort_table_basis(purpose), sex_code, x,   # noqa: F821
+                                  0, 1.0)
+    table, age_shift, factor = mort_table_access(sex_code)           # noqa: F821
+    return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
 
 
 def mort_rate_at_age(x):

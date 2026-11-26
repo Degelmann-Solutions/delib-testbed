@@ -12,6 +12,12 @@
   purpose, a key outside its list, a row of every key, a table name, an age shift or a
   factor it would refuse, a key twice and two rows that can hold for one life without the
   row of both, each with a ``ValueError`` naming the file.
+- The main mortality role reads its keyed access: without the file ``mort_table_access``
+  gives every shipped point of every product with a role ``mort_table`` the table of the
+  item at age shift 0 and factor 1, and ``mort_rate_table`` the table's rate; in a scratch
+  copy of KLV a row for women gives the best estimate and the first-order rate of a woman
+  the rate of its table at the shifted age times its factor, capped at 1, a rate of 1
+  passing through, and leaves the rates of a man as shipped.
 - The usage scan counts a literal ``table_access("<item>", ...)`` as a keyed read, the
   items of a table a row names as read by it and the table as chosen, and reports an item of
   the file no cell reads so, a table the factory does not hold and a read by a computed
@@ -218,3 +224,77 @@ def test_the_usage_scan_reports_a_keyed_read_by_a_computed_name(tmp_path):
                           'def probe_access(name):\n    return table_access_of(name, "M", "N")\n')
     assert len(usage.problems) == 1, usage.problems
     assert "cell probe_access" in usage.problems[0] and "computed name" in usage.problems[0]
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_without_the_file_the_main_role_reads_its_table_unshifted(product, product_models):
+    model = product_models(product)
+    if "mort_table" not in model.Data.param_dict():
+        assert product == RLV
+        return
+    tables = model.CoreTables
+    table = model.Data.param("mort_table")
+    generational = tables.definition(table)[1] is not None
+    for point_id in model.Data.model_point_table().index.tolist():
+        item = model.Projection[point_id]
+        for sex in ("M", "F"):
+            assert item.mort_table_access(sex) == (table, 0, 1.0)
+            assert item.mort_table_access(sex) == (item.mort_table_name(), 0, 1.0)
+        if product == "sofortrente":
+            continue   # two lives through a hook of its own, no core read of the table
+        x = item.issue_age()
+        cohort = (item.birth_year(),) if generational else ()
+        for sex in ("M", "F"):
+            assert item.mort_rate_table(sex, x) == tables.q(table, sex, x, *cohort)
+
+
+def test_a_keyed_access_acts_on_the_rates_of_the_lives_it_names(tmp_path, product_models):
+    shipped = product_models(KLV)
+    folder = product_copy(tmp_path, KLV)
+    write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,-2,1.1")
+    copy = mx.read_model(folder / "KLV_DE_S", name="TableKeysRates")
+    try:
+        tables = copy.CoreTables
+        man, woman = copy.Projection[POINT], copy.Projection[7]
+        assert (man.sex(), woman.sex()) == ("M", "F")
+        assert woman.mort_table_access("F") == ("dav2004r_proxy", -2, 1.1)
+        assert woman.mort_table_access("M") == ("dav2008t_proxy", 0, 1.0)
+        for item, point in ((man, POINT), (woman, 7)):
+            x = item.issue_age()
+            keyed = min(1.0, 1.1 * tables.q("dav2004r_proxy", "F", x - 2, item.birth_year()))
+            assert item.mort_rate_table("F", x) == keyed
+            assert item.mort_rate_table("M", x) == shipped.Projection[point].mort_rate_table("M", x)
+            for purpose in ("prem", "res"):
+                assert item.mort_rate_tariff_at_age(x, purpose) == item.unisex_blend(
+                    item.mort_rate_table("M", x), keyed)
+        assert woman.mort_rate_at_age(37) == woman.mort_rate_table("F", 37)
+        assert woman.mort_rate_at_age(37) != shipped.Projection[7].mort_rate_at_age(37)
+        assert man.mort_rate_at_age(37) == shipped.Projection[POINT].mort_rate_at_age(37)
+        # a rate of 1 passes through any factor, and the product of a factor is capped at 1
+        assert woman.mort_rate_table_of("dav2008t_proxy", "F", 120, 0, 0.5) == 1.0
+        assert woman.mort_rate_table_of("dav2008t_proxy", "F", 60, 0, 1e6) == 1.0
+        assert woman.mort_rate_table_of("dav2008t_proxy", "F", 60, 3, 1.0) == tables.q(
+            "dav2008t_proxy", "F", 63)
+    finally:
+        copy.close()
+
+
+def test_the_usage_scan_counts_the_rows_of_the_main_role(tmp_path):
+    folder = product_copy(tmp_path, KLV)
+    write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,-2,1.1")
+    usage, items = _scan(folder, "TableKeysMainScan")
+    assert usage.problems == []
+    assert usage.key_reads == {"mort_table": {"mort_table_access"}}
+    assert usage.reads["mort_table"] == {"mort_table_name", "mort_table_basis"}
+    assert all(usage.reads[item] == {"mort_table_access"} for item in items["dav2004r_proxy"])
+    assert "dav2004r_proxy" not in param_usage.unchosen_tables([usage])
+
+
+def test_the_usage_scan_reports_rows_of_a_role_no_cell_reads_keyed(tmp_path):
+    """Sofort reads its main role through a hook of its own for two lives, not through the
+    core's keyed access."""
+    folder = product_copy(tmp_path, "sofortrente")
+    write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,-2,1.1")
+    usage, _items = _scan(folder, "TableKeysSofortScan")
+    assert len(usage.problems) == 1, usage.problems
+    assert "'mort_table'" in usage.problems[0] and "read by no reachable cell" in usage.problems[0]

@@ -157,11 +157,14 @@ def test_the_usage_scan_reaches_every_executed_cell(product, quotas):
 
 # What a product switched to the factory executes for a period table without selection: the
 # cells of the factory behind ``q`` (the law apart) and the core's hooks in ``Projection``, the
-# read of the main role's table and the read of a table it hands the main role's name to.
+# read of the main role's table, the read of a table it hands the main role's name to, and the
+# keyed access of the main role, which gives the table of the item ``mort_table`` where the
+# product has no ``param_table_keys.csv``.
 FACTORY_CELLS = {"tables." + name for name in (
     "definitions", "definition", "parameter", "first_age", "end_age", "select_factors",
     "base_rate", "q")}
-FACTORY_HOOKS = {"mort_table_name", "mort_rate_table", "mort_rate_table_of"}
+FACTORY_HOOKS = {"mort_table_name", "mort_rate_table", "mort_rate_table_of",
+                 "mort_table_access", "table_access"}
 # The read of the model point's birth year, the core's cell: executed where the table of the
 # main role is generational or the product hands it to a table of its own, and nowhere else.
 BIRTH_YEAR = "birth_year"
@@ -195,7 +198,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
             "mort_rate_care", "mort_rate_tariff", "mort_table_grade", "tar_mort_rate_blend",
             "tar_mort_rate_care"]
         assert BIRTH_YEAR not in figures["executed_cells"]
-        assert (figures["executed"], figures["core"]) == (166, 72)
+        assert (figures["executed"], figures["core"]) == (168, 74)
         return
     if product == "sofortrente":
         # two lives on the generational table through a hook of its own, the main role named
@@ -236,7 +239,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == [
             "annuity_mort_rate", "mort_be_factor", "mort_rate"]
-        assert (figures["executed"], figures["core"]) == (198, 93)
+        assert (figures["executed"], figures["core"]) == (200, 95)
         return
     if product == "risikolebensversicherung":
         # its table depends on the life: the hook on the factory and the cell that maps the
@@ -272,7 +275,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert "mort_rate_dis_at_age" in figures["executed_cells"]
         assert "mort_rate_dis_at_age" not in figures["core_cells"]
         assert blend <= set(figures["core_cells"])
-        assert (figures["executed"], figures["core"]) == (192, 69)
+        assert (figures["executed"], figures["core"]) == (193, 70)
     elif product == "basisrente":
         # no tariff rate from the table: the best estimate on the own sex is the core's, the
         # end age the table's; the horizon and the factor are its own cells, and nothing but
@@ -287,7 +290,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if name.startswith("mort")) == ["mort_be_factor"]
         assert not {"calendar_year", "issue_year"} & set(figures["executed_cells"])
-        assert (figures["executed"], figures["core"]) == (150, 81)
+        assert (figures["executed"], figures["core"]) == (152, 83)
     elif generational:
         # the tariff rate is the core's, on the unisex blend, and the end age the table's
         tariff = {"mort_rate_tariff", "mort_rate_tariff_base", "mort_load_tariff"}
@@ -306,7 +309,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == ["mort_be_factor"]
         assert "cost_id" not in figures["executed_cells"]   # went with its cost table
-        assert (figures["executed"], figures["core"]) == (209, 119)
+        assert (figures["executed"], figures["core"]) == (210, 120)
     elif product == "fondsgebundene_rentenversicherung":
         # the tariff rate below the Risikobeitrag is the core's, on the unisex blend, and the
         # base of the best estimate the core's, on the own sex; its own mortality cells are

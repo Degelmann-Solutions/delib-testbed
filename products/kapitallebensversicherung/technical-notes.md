@@ -157,7 +157,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
 | `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
 | `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point | none |
-| `sales_channel` | enum {standard, makler, direkt} | The sales channel. `makler` carries the acquisition-cost split of "The makler acquisition cost" (40 ‰ of the *Beitragssumme*, 25 ‰ zillmered, 15 ‰ surcharged); `standard` and `direkt` keep the tariff's own cost. Neutral value `standard` on every point otherwise | 15, 24 (makler) |
+| `sales_channel` | enum {standard, makler, direkt} | The sales channel. `makler` carries the acquisition-cost split of "The makler acquisition cost" (40 ‰ of the *Beitragssumme*, 25 ‰ zillmered, 15 ‰ surcharged) and its commission (40 ‰ initially, 1,0 % renewal); `standard` and `direkt` keep the tariff's own cost and commission. Neutral value `standard` on every point otherwise | 15, 24 (makler) |
 | `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
 | `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
 | `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. Neutral value `none` on every point | none |
@@ -689,6 +689,8 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 | `acq_total_bsum_makler` | 40 ‰ of the *Beitragssumme*, the total *Abschlusskosten* of a makler contract, every generation | first order (`alpha_rate`) | **[std]** decision of 2026-11-26; "The makler acquisition cost" |
 | `zillmer_bsum_makler` | 25 ‰ of the *Beitragssumme*, the zillmered part of a makler's *Abschlusskosten* | reserve (`zillmer_rate`) | **[std]** decision of 2026-11-26; the rest, 15 ‰, is the surcharge |
 | `acq_surcharge_years` | 5 policy years over which the makler's surcharge is collected, cut to the premium term | first order (`surcharge_years`) | **[std]** decision of 2026-11-26 |
+| `comm_acq_bsum_makler` | 40 ‰ of the *Beitragssumme* at conclusion for a makler contract, every generation (the generation's `comm_acq_bsum_once` is not read) | second order (`comm_init_rate`) | **[std]** decision of 2026-11-26 (task Vertriebsweg makler Provision) |
+| `comm_renew_makler` | 1.0% of the charged *Bruttobeitrag* instalment from year 2 for a makler contract (the 1.5% of `comm_renew_prem_inst` is not read) | second order (`comm_renew`) | **[std]** decision of 2026-11-26 (task Vertriebsweg makler Provision) |
 | `load_admin_prem_inst` | 3.0% of the *Bruttobeitrag*, over the *Beitragszahlungsdauer* | first order | form [R28]; level **[std]** |
 | `load_admin_sum_ann` | 1.5 ‰ of the *Versicherungssumme* p.a., over the *Versicherungsdauer* | first order | form **not established**, gap 17; **[std]** |
 | `expense_acq_pp_once` | 300 EUR per policy at issue | second order | **[std]** |
@@ -838,9 +840,13 @@ on which `θ` and the Zillmer rate are struck.
 - **Reserves.** The surcharge is not in any reserve. The Zillmer amount is `zillmer_on · 0,025 · BS` (`zillmer_rate`,
   `zillmer_base`), so `res_zill_pp`, `res_min_pp`, the § 169 floor and the paid-up sum run on 25 ‰; the net premium
   `prem_net_level_pp` carries no load, as before.
-- **Commission.** `comm_acq_bsum_once` and `comm_renew_prem_inst` are unchanged in rate. The renewal commission is
-  charged on `prem_charged_inst_pp`, which now includes the surcharge instalments (a consequence of the premium the
-  commission reads, not a separate decision).
+- **Commission.** A makler contract pays the initial commission at **40 ‰ of the *Beitragssumme*** for every
+  generation (`comm_acq_bsum_makler` = 0,040, in place of `comm_acq_bsum_once`: 25 ‰ from 2015, 40 ‰ before), and the
+  renewal commission at **1,0 %** (`comm_renew_makler` = 0,010, in place of `comm_renew_prem_inst` = 1,5 %) on the same
+  instalment base as before. `comm_acq_bsum_once` and `comm_renew_prem_inst` are unchanged for `standard` and `direkt`.
+  The renewal commission is charged on `prem_charged_inst_pp`, which now includes the surcharge instalments (a
+  consequence of the premium the commission reads, not a separate decision). Commission is not part of the pricing
+  equivalence, so `check_equivalence()` is unaffected.
 - **Other channels.** `standard` and `direkt` have `θ` = 0 and no surcharge: every formula returns the value it
   returned before this decision, to the cent.
 - **Generations 1942, 1967 and 1987.** A makler contract of these generations is zillmered at 25 ‰ of the
@@ -1153,8 +1159,9 @@ claims(t, "LAPSE")    = pols_lapse(t)    · surr_value_pp(t)
 expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0}
                  + expense_admin_pp_ann/12 · inflation_factor(t) · pols_if(t)
                  + expense_claim_pp_once · ( pols_death(t) + pols_lapse(t) + pols_maturity(t) )
-commissions(t) = comm_acq_bsum_once · beitragssumme · 1{t = t_start and duration_init = 0}
-                 + comm_renew_prem_inst · prem_charged_inst_pp(t) · pols_if(t)   for k ≥ 1
+commissions(t) = comm_init_rate · beitragssumme · 1{t = t_start and duration_init = 0}
+                 + comm_renew · prem_charged_inst_pp(t) · pols_if(t)   for k ≥ 1
+                 (comm_init_rate = comm_acq_bsum_makler, comm_renew = comm_renew_makler for a makler; else comm_acq_bsum_once, comm_renew_prem_inst)
 net_cf(t)      = premiums(t) − claims(t,"DEATH") − claims(t,"MATURITY") − claims(t,"LAPSE")
                  − expenses(t) − commissions(t) liability_cf(t)= − net_cf(t)
 ```

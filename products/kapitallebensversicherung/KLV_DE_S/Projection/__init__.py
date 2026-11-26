@@ -514,11 +514,13 @@ def sales_channel():
     From the model point's ``sales_channel`` column; raises ``ValueError`` for any other value.
     Only ``makler`` changes a formula: its *Abschlusskosten* are 40 ‰ of the *Beitragssumme*,
     of which 25 ‰ are zillmered and the remaining 15 ‰ are recovered by a constant surcharge on
-    the premium of the first five years (:func:`surcharge_pp`).  ``standard`` and ``direkt``
-    keep the tariff's own acquisition cost in every generation (decision of 2026-11-26).
+    the premium of the first five years (:func:`surcharge_pp`), and its commission is 40 ‰
+    initially and 1,0 % renewal (:func:`comm_init_rate`, :func:`comm_renew`).  ``standard`` and
+    ``direkt`` keep the tariff's own acquisition cost and commission in every generation
+    (decision of 2026-11-26).
 
-    Override reason: the Vertriebsweg Makler carries its own acquisition-cost split,
-    products/kapitallebensversicherung/product-spec.md, "Charges"
+    Override reason: the Vertriebsweg Makler carries its own acquisition-cost split and its own
+    commission, products/kapitallebensversicherung/product-spec.md, "Charges"
     """
     v = model_point()["sales_channel"]                               # noqa: F821
     if v not in ("standard", "makler", "direkt"):
@@ -530,7 +532,8 @@ def is_makler():
     """Whether the model point is sold through the *Vertriebsweg* Makler, ``sales_channel`` ``makler``.
 
     The one switch of the acquisition-cost split of :func:`alpha_rate`, :func:`zillmer_rate`,
-    :func:`zillmer_base`, :func:`surcharge_frac` and the premium equivalence.
+    :func:`zillmer_base`, :func:`surcharge_frac` and the premium equivalence, and of the
+    commission of :func:`comm_init_rate` and :func:`comm_renew`.
     """
     return sales_channel() == "makler"
 
@@ -2458,9 +2461,15 @@ def comm_init_rate():
     apply at ``t_start()`` on an in-force point: it was paid at conclusion, long before the
     frame opens.  Commission is excluded from :func:`expenses`.
 
+    A makler contract (:func:`is_makler`) pays 40 ‰ of the *Beitragssumme* in every generation,
+    ``comm_acq_bsum_makler`` of *param_tariff_type.csv* (decision of 2026-11-26), in place of the
+    generation's ``comm_acq_bsum_once``.
+
     Override reason: the initial commission is the tariff's ``comm_acq_bsum_once`` of the
-    *Beitragssumme*, products/kapitallebensversicherung/technical-notes.md:575
+    *Beitragssumme*, and the makler's is its own 40 ‰, products/kapitallebensversicherung/technical-notes.md:575
     """
+    if is_makler():                                                  # noqa: F821
+        return param("comm_acq_bsum_makler")                         # noqa: F821
     return param("comm_acq_bsum_once")                               # noqa: F821
 
 
@@ -2476,10 +2485,14 @@ def comm_renew(t):
     *Beitragsverrechnung* the intermediary is paid on the tariff premium, the surplus offset
     being a policyholder rebate rather than a price reduction.
 
+    A makler contract (:func:`is_makler`) receives 1,0 % instead of 1,5 %, ``comm_renew_makler``
+    of *param_tariff_type.csv* (decision of 2026-11-26), on the same base.
+
     Override reason: the renewal commission is a rate on the charged instalment from the
-    second policy year, products/kapitallebensversicherung/technical-notes.md:837
+    second policy year, and the makler's rate is its own, products/kapitallebensversicherung/technical-notes.md:837
     """
-    return (param("comm_renew_prem_inst") * prem_charged_inst_pp(t) * pols_if(t)       # noqa: F821
+    rate = param("comm_renew_makler") if is_makler() else param("comm_renew_prem_inst")   # noqa: F821
+    return (rate * prem_charged_inst_pp(t) * pols_if(t)                                # noqa: F821
             if duration(t) > 0 else 0.0)
 
 

@@ -518,6 +518,17 @@ def duration_init():
     return duration_m_init() // 12                                   # noqa: F821
 
 
+def is_new_business():
+    """Whether the point is new business: ``duration_m_init() == 0``.
+
+    No policy month has passed at the valuation date, so what falls due at conclusion, an
+    acquisition expense, an initial commission, a single premium, falls in the frame; a
+    point a few months in force, in its first policy year, is no new business.  The test a
+    formula reads where it tested ``duration_init() == 0``.
+    """
+    return duration_m_init() == 0                                    # noqa: F821
+
+
 def clock_offset_mth():
     """The months from issue to ``t = 0``: 0, ``t`` counts policy months from issue.
 
@@ -1281,12 +1292,12 @@ def comm_init(t):
     """The initial commission (*Abschlussprovision*) in month t.
 
     ``comm_init_rate() x beitragssumme() x pols_if(t)`` in the frame's first month on a
-    new-business point (``duration_m_init() == 0``), and 0 otherwise: on an in-force point
-    it was paid at conclusion, before the frame opens, also where less than a policy year
-    has passed.  0 without reading the *Beitragssumme* where the rate is 0.
+    new-business point (:func:`is_new_business`), and 0 otherwise: on an in-force point it
+    was paid at conclusion, before the frame opens, also where less than a policy year has
+    passed.  0 without reading the *Beitragssumme* where the rate is 0.
     """
     rate = comm_init_rate()                                          # noqa: F821
-    if rate == 0.0 or t != t_start() or duration_m_init() != 0:      # noqa: F821
+    if rate == 0.0 or t != t_start() or not is_new_business():       # noqa: F821
         return 0.0
     return rate * beitragssumme() * pols_if(t)                       # noqa: F821
 

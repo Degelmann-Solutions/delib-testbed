@@ -30,8 +30,10 @@
   offset the point states, on every shipped point of every product, the schema points
   whose contract date follows the technical start among them, and on a scratch point of
   RLV whose contract date precedes it.
-- The initial commission falls on new business alone: a scratch point of KLV a few months
-  in force pays none in the frame's first month, where the shipped point pays it.
+- New business is a point without an elapsed month, ``is_new_business()``, on every shipped
+  point of every product; the initial commission falls on new business alone: a scratch
+  point of KLV a few months in force pays none in the frame's first month, where the
+  shipped point pays it.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -131,6 +133,7 @@ def test_the_initial_commission_falls_on_new_business_alone(tmp_path, product_mo
     try:
         item = copy.Projection[KLV_NEW]
         assert item.t_start() == BEGUN and item.duration_init() == 0
+        assert not item.is_new_business()
         assert item.comm_init(item.t_start()) == 0.0
     finally:
         copy.close()
@@ -259,3 +262,12 @@ def test_a_contract_date_before_the_technical_start(tmp_path):
         assert [item.contract_duration_mth(t) for t in range(3)] == [3, 4, 5]
     finally:
         copy.close()
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_new_business_is_a_point_without_an_elapsed_month(product, product_models):
+    columns, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    for point_id, fields in rows.items():
+        elapsed = int(fields[columns.index("duration_m_init")])
+        assert projection[point_id].is_new_business() == (elapsed == 0), (product, point_id)

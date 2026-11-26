@@ -272,6 +272,8 @@ generations 1994 to 2007 and 1942, 1967 and 1987, and the fixed 50 euro of `ster
 arrears, the deferred premiums, the loan and the premium deposit act as before. Points 15 and 24 carry `sonder_a`. See
 `technical-notes.md`, "The special terms (Sondervereinbarung `sonder_a`)", and footnote 55 of `product-spec.md`.
 
+**Sondervereinbarung `sonder_b`** (*Kulanzgutschrift* at the *Ablauf*, decision of 2026-11-27). `special_terms_key()` accepts `sonder_b` as well. `kulanz_pp(t)` is `special_terms_kulanz_rate` (0.0100, a row of `param_tariff_type.csv`) times the sum insured `sum_insured_pp(duration(t))` where `kulanz_active()` holds, and `benefit_maturity_pp(t)` adds it to the gross before the set-off. It is paid with the *Ablauf* only. No shipped point carries `sonder_b`. See `technical-notes.md`, "The special terms (Sondervereinbarung `sonder_b`)", and footnote 56 of `product-spec.md`.
+
 **Premium deferral** (*Stundung*, decision of 2026-11-26). A contract with `prem_status` `deferred` pays no premium for
 `deferral_m_left` months from the valuation date, as the core already reads it; the instalments falling due in those months
 are carried to a deferred stock, `deferred_prem_bal_pp(t)`, which starts at `deferred_prem_pp_init` and accrues monthly at the

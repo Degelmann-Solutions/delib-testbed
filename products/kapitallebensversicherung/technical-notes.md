@@ -160,7 +160,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `sales_channel` | enum {standard, makler, direkt} | The sales channel. On a net tariff (`net_tariff` = 1) the channel's acquisition cost and commission are not read at all (see "The net tariff"). `makler` carries the acquisition-cost split of "The makler acquisition cost" (40 ‰ of the *Beitragssumme*, 25 ‰ zillmered, 15 ‰ surcharged) and its commission (40 ‰ initially, 1,0 % renewal); `direkt` carries no one-off acquisition cost, no Zillmerung and no initial commission, but a running acquisition cost of 2,5 % of each premium over the premium term and the tariff's renewal commission (see "The direkt acquisition cost"); `standard` keeps the tariff's own cost and commission. Neutral value `standard` on every point otherwise | 15, 24 (makler, both overridden by `net_tariff` = 1, see "The net tariff"); none (direkt) |
 | `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
 | `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
-| `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. `sonder_a` waives the Stornoabzug on a surrender (section "The special terms (Sondervereinbarung `sonder_a`)"); `sonder_b` is refused, as no term of it is modelled. Neutral value `none` on every point but 15 and 24 | none |
+| `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. `sonder_a` waives the Stornoabzug on a surrender (section "The special terms (Sondervereinbarung `sonder_a`)"); `sonder_b` grants the *Kulanzgutschrift* at the *Ablauf* (section "The special terms (Sondervereinbarung `sonder_b`)"); any other value is refused. Neutral value `none` on every point but 15 and 24 | none |
 | `benefit_exclusion_id` | enum {none, ausschluss_a, ausschluss_b} | Key of an agreed exclusion of benefits. Neutral value `none` on every point | none |
 | `contract_id` | str | The contract the slice belongs to; the policy reference where the contract has one slice. Here the point's `policy_id` | all, derived |
 | `slice_no` | int ≥ 1 | Number of the slice within the contract, from 1. Neutral value `1` on every point | none |
@@ -1451,8 +1451,8 @@ carries these generations.
 Decision of 2026-11-27 [std], footnote 55 of `product-spec.md`. The model point's `special_terms_id` (`schema_columns.csv`,
 the list in `schema_values.csv`) selects the individually agreed special terms of the contract. Read by
 `Projection.special_terms_key()`, which takes the column of the point as text and refuses any value but `none` and `sonder_a`
-(`sonder_b` is in the schema but no term of it is modelled here, so a point carrying it raises `ValueError` rather than run as
-`none`). `Projection.stornoabzug_waived()` is true for `sonder_a` and nothing else.
+(`sonder_b`, the *Kulanzgutschrift* at the *Ablauf*, is accepted since 2026-11-27, section "The special terms (Sondervereinbarung `sonder_b`)";
+any other value raises `ValueError` rather than run as `none`). `Projection.stornoabzug_waived()` is true for `sonder_a` and nothing else.
 
 The switch sits in `res_guar_leg_pp(t)`, the first line of its branch:
 
@@ -1484,6 +1484,34 @@ are *Nettotarife* with the makler channel, and the waiver is the only thing this
 `none` and is unchanged. Because a formula now reads `special_terms_id`, the column belongs in `CARRIED_COLUMNS` of
 `tests/helpers.py` for this product, and the schema points 15 and 24 differ from their points of descent in it; that file is
 outside this change and is not yet updated.
+
+### The special terms (Sondervereinbarung `sonder_b`): a Kulanzgutschrift at the Ablauf
+
+Decision of 2026-11-27 [std], footnote 56 of `product-spec.md`. The same column `special_terms_id` as for `sonder_a`
+(section above), read by `Projection.special_terms_key()`, which now accepts `none`, `sonder_a` and `sonder_b` and refuses
+any other value. `sonder_b` grants a goodwill credit paid with the *Ablauf*; `stornoabzug_waived()` is true for `sonder_a`
+only, so `sonder_b` leaves the surrender value as it is.
+
+The rate is the item `special_terms_kulanz_rate` of `param_tariff_type.csv`, 0.0100, read by `Projection.kulanz_rate()`
+(negative raises). `Projection.kulanz_active()` is true for `sonder_b`; `kulanz_pp(t)` is `kulanz_rate() × sum_insured_pp(duration(t))`
+where it holds and 0 otherwise. The base is the sum insured of the policy year, `sum_insured_pp(k)`, which for a paid-up
+contract is the reduced sum, so such a contract credits the reduced sum.
+
+```
+benefit_maturity_pp(t), t = proj_len() − 1:
+    gross = sum_insured + av_sur_close + bonus_si_close + term_bonus_close
+            + bwr_rate × res_guar_close + kulanz_pp(t)
+    benefit_maturity_pp = max(0, gross + deposit_bal − setoff_pp − pause_deficit_end)
+```
+
+The credit sits inside `gross`, before the set-off, so the arrears, the deferred stock and the loan are set off against it
+together with the rest; the total is floored at zero. `kulanz_pp` is read by `benefit_maturity_pp` only: it reaches the claims
+(`claims(t, MATURITY)`) and so `net_cf` and `check_net_cf`, which reconcile through the claims, without any change to those
+checks. It is not read by `surr_value_pp`, `benefit_death_pp`, or the reserves and the premium, and `check_equivalence_resid` is
+unchanged: the premium equivalence is struck on the tariff's loadings and guaranteed benefits, not on the credit. The reserve
+roll-forward `check_res_roll_fwd` is struck on the guaranteed reserve and is unchanged.
+
+Shipped points: none carries `sonder_b` (the model-point table is not changed). The rule is **[std]** (footnote 56).
 
 ### The premium arrears (*Beitragsrückstand*)
 

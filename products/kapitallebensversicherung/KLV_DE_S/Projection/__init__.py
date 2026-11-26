@@ -206,6 +206,7 @@ l(t)                pols_if(t)                             In force at the start
 (none)              benefit_full_pp(t)                     Full death benefit before 161
 (none)              benefit_death_pp(t)                    What a death claim pays
 (none)              benefit_maturity_pp(t)                 What the Ablauf pays
+(none)              kulanz_rate(), kulanz_pp(t)            Kulanzgutschrift at the Ablauf under sonder_b: 1 % of the sum insured, in the Ablauf before the set-off
 (none)              arrears_bal_pp(t)                      Premium arrears set off at an exit in month t
 (none)              setoff_pp(t)                           Premium owed and policy loan set off at an exit in month t: arrears, deferred stock, loan
 (none)              loan_pp_init(), loan_rate()            Policy loan per policy at the valuation date; its rate a year
@@ -3485,16 +3486,17 @@ def stornoabzug_fix_pp():
 def special_terms_key():
     """The key of the individually agreed special terms of the model point, ``special_terms_id``:
     ``none`` for a contract without them, ``sonder_a`` for the Sondervereinbarung that waives the
-    *Stornoabzug* on a surrender (product-spec.md, footnote 55).
+    *Stornoabzug* on a surrender (product-spec.md, footnote 55), and ``sonder_b`` for the
+    Sondervereinbarung that grants a *Kulanzgutschrift* at the *Ablauf* (footnote 56).
 
-    ``sonder_b`` is a value of the schema, but no term of it is modelled in this product, so a point
-    that carries it is refused and does not run as ``none``.
+    Any other value is refused and does not run as ``none``.
 
     Override reason: the special terms of the contract decide whether the surrender value is
-    struck with a Stornoabzug, products/kapitallebensversicherung/product-spec.md, footnote 55
+    struck with a Stornoabzug, and whether the Ablauf carries a goodwill credit,
+    products/kapitallebensversicherung/product-spec.md, footnotes 55 and 56
     """
     v = model_point()["special_terms_id"]                            # noqa: F821
-    if v not in ("none", "sonder_a"):
+    if v not in ("none", "sonder_a", "sonder_b"):
         raise ValueError("special_terms_id " + str(v) + " is not modelled in this product")
     return v
 
@@ -3754,12 +3756,54 @@ def benefit_death_pp(t):
     return max(0.0, benefit_full_pp(t) + dep - arr)
 
 
+def kulanz_rate():
+    """The *Kulanzgutschrift* at the *Ablauf* as a share of the sum insured, from the item
+    ``special_terms_kulanz_rate`` of *param_tariff_type.csv*: 1 % (footnote 56).
+
+    A negative value raises a ``ValueError``.
+
+    Override reason: the goodwill credit of the Sondervereinbarung ``sonder_b`` is a share of the
+    sum insured, products/kapitallebensversicherung/product-spec.md, footnote 56
+    """
+    v = float(param("special_terms_kulanz_rate"))                    # noqa: F821
+    if v < 0.0:
+        raise ValueError("invalid special_terms_kulanz_rate")
+    return v
+
+
+def kulanz_active():
+    """Whether the special terms of the contract grant the *Kulanzgutschrift*: the key ``sonder_b``
+    of :func:`special_terms_key`, and no other.
+
+    Override reason: a Sondervereinbarung that grants a goodwill credit at the Ablauf,
+    products/kapitallebensversicherung/product-spec.md, footnote 56
+    """
+    return special_terms_key() == "sonder_b"                         # noqa: F821
+
+
+def kulanz_pp(t):
+    """The *Kulanzgutschrift* paid per surviving policy at the *Ablauf* in month t, in euros:
+    :func:`kulanz_rate` times the sum insured :func:`sum_insured_pp` of the policy year of month t,
+    where :func:`kulanz_active` holds; zero otherwise.
+
+    It is paid only with the *Ablauf*, not on death or surrender, and it is not a term of the
+    premium, so the first-order equivalence :func:`check_equivalence_resid` does not carry it.
+    It is read by :func:`benefit_maturity_pp` and so enters the claims at the *Ablauf* only.
+
+    Override reason: the goodwill credit is a payment at the Ablauf, products/kapitallebensversicherung/product-spec.md, footnote 56
+    """
+    if not kulanz_active():                                          # noqa: F821
+        return 0.0
+    return kulanz_rate() * sum_insured_pp(duration(t))               # noqa: F821
+
+
 def benefit_maturity_pp(t):
     """What the *Ablauf* pays per surviving policy at the end of the last projected month
     ``t = proj_len() - 1``; zero before it.
 
     The guaranteed *Erlebensfallleistung* plus the three surplus balances, plus the
-    *Beteiligung an den Bewertungsreserven* at ``bwr_rate`` on the guaranteed value.  The last
+    *Beteiligung an den Bewertungsreserven* at ``bwr_rate`` on the guaranteed value, plus the
+    *Kulanzgutschrift* :func:`kulanz_pp` of the Sondervereinbarung ``sonder_b`` (footnote 56).  The last
     projected month **is** an anniversary month, so every closing balance here is the year's
     closing one and the *Ablauf* is unchanged by the conversion.
 
@@ -3784,7 +3828,8 @@ def benefit_maturity_pp(t):
     si = sum_insured_pp(duration(t))                                 # noqa: F821
     gross = (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
              + term_bonus_close_pp(t)
-             + param("bwr_rate") * res_guar_close_pp(t))             # noqa: F821
+             + param("bwr_rate") * res_guar_close_pp(t)             # noqa: F821
+             + kulanz_pp(t))                                         # noqa: F821
     return max(0.0, gross + deposit_bal_pp(t) - setoff_pp(t) - pause_deficit_end())  # noqa: F821
 
 

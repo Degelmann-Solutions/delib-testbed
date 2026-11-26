@@ -257,7 +257,7 @@ Footnotes to **[std]** rows:
 
 | Parameter | Representative value | Basis |
 |---|---|---|
-| *Erlebensfallleistung* | The agreed *Versicherungssumme* at the *Ablauftermin* named in the *Versicherungsschein*, **plus** the accumulated *Überschussbeteiligung*; the contract ends with the payment | [S7] § 3 I (3); [S1] § 1 (1); surplus [R1]; reported as a guaranteed part plus a *Schlussüberschuss* and a *Bewertungsreserven* share on the annual *Standmitteilung* [S2] [REG-R25] |
+| *Erlebensfallleistung* | The agreed *Versicherungssumme* at the *Ablauftermin* named in the *Versicherungsschein*, **plus** the accumulated *Überschussbeteiligung*; the contract ends with the payment | [S7] § 3 I (3); [S1] § 1 (1); surplus [R1]; reported as a guaranteed part plus a *Schlussüberschuss* and a *Bewertungsreserven* share on the annual *Standmitteilung* [S2] [REG-R25]; a Sondervereinbarung `sonder_b` adds a *Kulanzgutschrift* of 1 % of the *Versicherungssumme*, paid with it (footnote 56) |
 | *Todesfallleistung* | The agreed death sum on death before the *Ablauf*, **plus** the accumulated *Überschussbeteiligung*; the contract ends with the payment, so no further premium falls due | [S7] § 3 I (5); [S1] § 1 (1); [S11]. **Premium cessation is expressly stipulated only in the *Termfixversicherung*** — "Bei Tod der versicherten Person vor dem Ablauftermin werden keine Beiträge mehr fällig" [S7] § 3 II — where the benefit falls due at the fixed date irrespective of survival and the contract does not end on death |
 | *Schlussüberschussanteil* | Accrued over the term and paid at the *Ablauf*; treated as payable on death and **not** on surrender in the base run. **Generations 1942, 1967 and 1987 [std] (decision of 2026-11-26):** accrued at 3 ‰ of the *Versicherungssumme* per completed *Versicherungsjahr* (footnote 25), not at a rate on the *Deckungskapital* | mechanism [S16] [S3]; **no rate of any kind was established** — level and payability **[std]** (12) |
 | *Risikoüberschuss* (generations 1942, 1967 and 1987 only) | 1,0 % of the annual *Bruttobeitrag* per *Versicherungsjahr* from the third one, credited while a premium is paid on a *laufender Beitrag*, added to the interest surplus and allocated by the *Überschussverwendung* like it; nothing in a *beitragsfreie* year | **[std]** (26) — no rate was established; the margin release is not modelled |
@@ -678,10 +678,22 @@ Footnotes to **[std]** rows:
     The waiver reaches the suicide leg, which is the same surrender value (§ 161 VVG), and the paid-up benefit's surrender leg. It
     does not waive the surrender gate of footnote 24, the premium deposit, the premium arrears, the policy loan, or the open
     acquisition cost of footnote 32, which is not a *Stornoabzug* in this product's terms and stays open for legal review.
-    The key `none` is every other contract, and `sonder_b` is refused, since no term of it is modelled. Points 15 and 24 carry `sonder_a`.
+    The key `none` is every other contract, and `sonder_b` is the goodwill credit of footnote 56. Points 15 and 24 carry `sonder_a`.
     The rule is **[std]**: a special term of this kind is an individual agreement, and no located source states what such an agreement
     usually contains or what the *angemessen* test would say of a waiver. The technical notes give the mechanics ("The special terms
     (Sondervereinbarung `sonder_a`)").
+56. **Sondervereinbarung `sonder_b`: a Kulanzgutschrift at the *Ablauf*. This is a product decision of 2026-11-27, not a finding.**
+    A contract may carry the individually agreed special term `sonder_b` in the model point's column `special_terms_id`. It grants a
+    *Kulanzgutschrift* (goodwill credit) of 1 % of the *Versicherungssumme* per policy, paid with the *Ablauf* on top of the
+    *Erlebensfallleistung*, the surplus balances and the *Bewertungsreserven* share. The sum is the sum insured of the policy year of the
+    maturity (`sum_insured_pp`, so a *Beitragsfreistellung* credits its reduced sum), not the surplus-including payment. The credit is in
+    the maturity benefit before the set-off, so the premium arrears, the deferred premiums and the policy loan are set off against it
+    together with the rest, floored at zero, as footnotes 44, 47, 51 and 52 do for the *Ablauf*. It is paid at the *Ablauf* only, not on
+    death or surrender, does not enter the *Rückkaufswert* or the reserves, and is not a term of the premium: the premium is the same as
+    without it. The rate is the item `special_terms_kulanz_rate` of `param_tariff_type.csv`. The key `sonder_a` waives the *Stornoabzug*
+    (footnote 55) and is not this term; `none` is every other contract. No shipped point carries `sonder_b`. The rule is **[std]**: no
+    located source states what such a goodwill credit usually amounts to, whether it is measured on the sum insured or on the total
+    payment, or whether it is set off. The technical notes give the mechanics ("The special terms (Sondervereinbarung `sonder_b`)").
 
 
 ### Termination and values

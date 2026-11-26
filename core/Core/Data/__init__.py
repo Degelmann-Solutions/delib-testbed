@@ -570,15 +570,99 @@ def param_indirect():
     return {}
 
 
+def table_rows(file, index, generation):
+    """The rows of the table file ``file`` in the product folder that ``generation`` names,
+    read by ``index`` (a column name, or a tuple of names), without the column
+    ``tariff_generation``.
+
+    A table keyed by the year of issue or the policy year may carry the column
+    ``tariff_generation``: ``-`` on a row of every generation, a value of the list
+    ``tariff_generation`` on a row of that generation's own.  ``generation`` ``-`` gives the
+    rows of every generation, and every row of a file without the column; a generation gives
+    its own rows.  The typed read is the loader's, ``pd.read_csv(..., index_col=index)``,
+    with the column read as text.  A loader of such a table reads its rows here,
+    ``table_rows(<file>, <index>, "-")``, and ``table_dict_of`` reads a generation's own.
+    """
+    table = pd.read_csv(input_dir() / file,                          # noqa: F821
+                        index_col=list(index) if isinstance(index, tuple) else index,
+                        dtype={"tariff_generation": str})
+    if "tariff_generation" not in table.columns:
+        return table
+    rows = table[table["tariff_generation"] == generation]
+    return rows.drop(columns="tariff_generation")
+
+
+def table_generations(file, index):
+    """The generations with rows of their own in the table file ``file``: a sorted tuple,
+    ``()`` for a file without the column ``tariff_generation`` or without such rows.
+
+    The file read once more as text, as the schema check reads the model points.  Raises
+    ``ValueError`` naming the file for a ``tariff_generation`` that is neither ``-`` nor a
+    value of the list ``tariff_generation``, for a file with the column but no row of every
+    generation (``-``), and for a generation's row whose key (the columns of ``index``)
+    stands twice among that generation's rows or is no key of the rows of every generation:
+    a generation's row replaces the row of every generation with its key and adds no key, so
+    that every cell built from the rows of every generation, a table's last key among them,
+    holds for every generation.
+    """
+    path = input_dir() / file
+    text = pd.read_csv(path, dtype=str, keep_default_na=False)       # noqa: F821
+    if "tariff_generation" not in text.columns:
+        return ()
+    names = list(index) if isinstance(index, tuple) else [index]
+    allowed = schema_columns()["tariff_generation"]["allowed"]
+    keys = {}
+    for row in text.to_dict("records"):
+        generation = row["tariff_generation"]
+        if generation != "-" and generation not in allowed:
+            raise ValueError(
+                f"table {path} has the tariff_generation {generation!r}, allowed is"
+                f" {schema_allowed('tariff_generation')} or - for every generation")
+        key = tuple(row[name] for name in names)
+        if key in keys.setdefault(generation, set()):
+            raise ValueError(
+                f"table {path} has the key {key} twice for tariff_generation {generation!r}")
+        keys[generation].add(key)
+    if "-" not in keys:
+        raise ValueError(f"table {path} has no rows of every generation, tariff_generation -")
+    for generation, own in keys.items():
+        if own - keys["-"]:
+            raise ValueError(
+                f"table {path} has rows of tariff_generation {generation!r} with the keys"
+                f" {sorted(own - keys['-'])}, which no row of every generation has")
+    return tuple(sorted(set(keys) - {"-"}))
+
+
+def table_dict_of(file, index, generation):
+    """The table file ``file`` of ``generation`` as a dict by column, ``{column: {key: value}}``:
+    the rows of every generation, each replaced by the generation's own row of its key.
+
+    ``generation`` ``-`` gives the rows of every generation, the dict the loader's dict cell
+    builds.  Keyed as ``table_rows`` reads the file, by ``index``.  A table's dict cell
+    ``<table>_dict_of(generation)`` reads it, and a lookup in ``Projection`` reads that at
+    ``table_generation(data.<table>_generations())``.
+    """
+    rows = table_rows(file, index, "-").to_dict()
+    if generation == "-":
+        return rows
+    own = table_rows(file, index, generation).to_dict()
+    return {column: {**values, **own[column]} for column, values in rows.items()}
+
+
 def lapse_table_index():
     """The index column of the lapse table: the **1-based** ``policy_year``."""
     return "policy_year"
 
 
 def lapse_table():
-    """The annual lapse rates, read from ``lapse_file`` by ``lapse_table_index()``."""
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / lapse_file, index_col=lapse_table_index())     # noqa: F821
+    """The annual lapse rates, read from ``lapse_file`` by ``lapse_table_index()``: the rows
+    of every generation (``table_rows``)."""
+    return table_rows(lapse_file, lapse_table_index(), "-")         # noqa: F821
+
+
+def lapse_table_generations():
+    """The generations with rows of their own in ``lapse_file`` (``table_generations``)."""
+    return table_generations(lapse_file, lapse_table_index())       # noqa: F821
 
 
 def rentenfaktor_table_index():
@@ -682,10 +766,14 @@ def hoechstrechnungszins_table():
     """The statutory *Höchstrechnungszins* history by band, from ``hoechstrechnungszins_file``.
 
     Indexed by ``year_from``, with ``year_to`` closing each band and ``max_rate`` the cap
-    in force.
+    in force: the rows of every generation (``table_rows``).
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / hoechstrechnungszins_file, index_col="year_from")   # noqa: F821
+    return table_rows(hoechstrechnungszins_file, "year_from", "-")  # noqa: F821
+
+
+def hoechstrechnungszins_table_generations():
+    """The generations with rows of their own in ``hoechstrechnungszins_file``."""
+    return table_generations(hoechstrechnungszins_file, "year_from")   # noqa: F821
 
 
 def model_point_table_dict():
@@ -713,6 +801,14 @@ def lapse_table_dict():
     **1-based** by default; ``Projection.lapse_rate_base`` reads its ``lapse_rate`` column.
     """
     return lapse_table().to_dict()
+
+
+def lapse_table_dict_of(generation):
+    """The lapse table of ``generation`` as a dict by column (``table_dict_of``): the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else;
+    ``Projection.lapse_rate_base`` reads it at ``table_generation(lapse_table_generations())``.
+    """
+    return table_dict_of(lapse_file, lapse_table_index(), generation)   # noqa: F821
 
 
 def rentenfaktor_table_dict():
@@ -758,3 +854,10 @@ def hoechstrechnungszins_table_dict():
     that order on the ``year_to`` and ``max_rate`` columns.
     """
     return hoechstrechnungszins_table().to_dict()
+
+
+def hoechstrechnungszins_table_dict_of(generation):
+    """The *Höchstrechnungszins* bands of ``generation`` as a dict by column
+    (``table_dict_of``); ``Projection.hoechstrechnungszins`` reads it at
+    ``table_generation(hoechstrechnungszins_table_generations())``."""
+    return table_dict_of(hoechstrechnungszins_file, "year_from", generation)   # noqa: F821

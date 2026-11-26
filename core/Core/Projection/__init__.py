@@ -93,6 +93,23 @@ def param(item):
     return data.param(item)                                          # noqa: F821
 
 
+def table_generation(generations):
+    """The generation whose rows a lookup of a table reads for the model point.
+
+    ``generations`` is the table's ``data.<table>_generations()``, the generations with rows
+    of their own in its file.  The point's ``tariff_generation()`` where it is one of them,
+    else ``-``, the rows of every generation; for a table without rows of a generation of
+    their own the point's generation is not read.  A lookup reads
+    ``data.<table>_dict_of(table_generation(data.<table>_generations()))`` where it read
+    ``data.<table>_dict()``.
+    """
+    if not generations:
+        return "-"
+    if tariff_generation() in generations:
+        return tariff_generation()
+    return "-"
+
+
 def sum_assured():
     """The sum insured at issue, from the model point's ``sum_assured`` column."""
     return float(model_point()["sum_assured"])                       # noqa: F821
@@ -673,9 +690,12 @@ def lapse_rate_base(t):
     """The table **annual** lapse rate of the policy year containing month t.
 
     Read from the product's *lapse_table.csv* at ``policy_year(t)``, holding the table's
-    last row for later policy years, so the twelve months of a year share one rate.
+    last row for later policy years, so the twelve months of a year share one rate; the
+    rows of the point's generation where the table has rows of its own for it
+    (``table_generation``).
     """
-    rates = data.lapse_table_dict()["lapse_rate"]                    # noqa: F821
+    rates = data.lapse_table_dict_of(                                # noqa: F821
+        table_generation(data.lapse_table_generations()))["lapse_rate"]   # noqa: F821
     return float(rates[min(policy_year(t), int(max(rates)))])        # noqa: F821
 
 
@@ -800,11 +820,12 @@ def rechnungszins():
 def hoechstrechnungszins():
     """The statutory *Höchstrechnungszins* in force at ``issue_year()``, the contract's cap.
 
-    Read from ``data.hoechstrechnungszins_table_dict()`` by the band that covers the year of
-    issue: the cap in force at conclusion stays with the contract for its whole term
+    Read from ``data.hoechstrechnungszins_table_dict_of`` of the point's generation
+    (``table_generation``) by the band that covers the year of issue: the cap in force at conclusion stays with the contract for its whole term
     (§ 2 Abs. 2 DeckRV).  Raises ``ValueError`` where no band covers it.
     """
-    tab = data.hoechstrechnungszins_table_dict()                     # noqa: F821
+    tab = data.hoechstrechnungszins_table_dict_of(                   # noqa: F821
+        table_generation(data.hoechstrechnungszins_table_generations()))   # noqa: F821
     y = issue_year()                                                 # noqa: F821
     for year_from, year_to in tab["year_to"].items():
         if int(year_from) <= y <= int(year_to):

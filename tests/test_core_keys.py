@@ -12,6 +12,14 @@
 - Every ``Projection`` of the core and of the ten products reads its parameters through its
   ``param("<item>")``, none through ``data.param``, so a row acts on a product's own cell
   too: RLV's claim expense of a point of the row's tariff.
+- A table keyed by the year of issue or the policy year may carry the column
+  ``tariff_generation``: in a scratch copy, a generation's own rows replace the rows of
+  every generation of their keys for the points of that generation, in RLV's lapse rates
+  and Sofort's *Höchstrechnungszins*; the loader and the dict cell of every generation
+  read the rows of every generation, and a file whose rows are all of every generation
+  reads as the file without the column. ``table_generations`` refuses a generation outside
+  the list, a file without rows of every generation, a key twice in one generation and a
+  key of a generation that no row of every generation has.
 - The loader refuses a file with other columns, a key outside its list, a row with ``-`` in
   both keys, an item of the core file, an item of no layer of the tariff type, a value that
   is no number, an item twice for one pair, and a row for a tariff beside one for a
@@ -20,6 +28,9 @@
 The tests read shipped points only and change scratch copies only.
 """
 from __future__ import annotations
+
+import csv
+import io
 
 import modelx as mx
 import pytest
@@ -173,3 +184,132 @@ def test_a_row_acts_on_a_cell_of_the_product(tmp_path, product_models):
                     == shipped[NEUTRAL_POINT].expenses_claim(t))
     finally:
         copy.close()
+
+
+def add_generation_rows(path, own: list[list[str]]) -> None:
+    """Give the table file ``path`` of a scratch copy the column ``tariff_generation``, first,
+    with ``-`` on every row it had, and append the rows ``own``, each with its generation
+    first."""
+    rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8"))))
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["tariff_generation", *rows[0]])
+    writer.writerows(["-", *row] for row in rows[1:])
+    writer.writerows(own)
+    path.write_text(out.getvalue(), encoding="utf-8")
+
+
+def test_a_generation_has_its_own_lapse_rates(tmp_path, product_models):
+    shipped = product_models(RLV)
+    folder = product_copy(tmp_path, RLV)
+    add_generation_rows(folder / "lapse_table.csv",
+                        [["2017", "1", "0.5", "fixture"], ["2017", "3", "0.25", "fixture"]])
+    copy = mx.read_model(folder / MODELS[RLV], name="GenerationLapseProbe")
+    try:
+        data = copy.Data
+        assert data.lapse_table_generations() == ("2017",)
+        assert data.lapse_table().equals(shipped.Data.lapse_table())
+        assert data.lapse_table_dict() == shipped.Data.lapse_table_dict()
+        assert data.lapse_table_dict_of("-") == shipped.Data.lapse_table_dict()
+        own = data.lapse_table_dict_of("2017")["lapse_rate"]
+        assert own == {**shipped.Data.lapse_table_dict()["lapse_rate"], 1: 0.5, 3: 0.25}
+        other, neutral = copy.Projection[OTHER_POINT], copy.Projection[NEUTRAL_POINT]
+        start = other.t_start()
+        for t in range(start, start + 48):
+            year = other.policy_year(t)
+            rate = {1: 0.5, 3: 0.25}.get(year, shipped.Projection[OTHER_POINT].lapse_rate_base(t))
+            assert other.lapse_rate_base(t) == rate, t
+            assert neutral.lapse_rate_base(t) == shipped.Projection[NEUTRAL_POINT].lapse_rate_base(t)
+    finally:
+        copy.close()
+
+
+def test_a_table_of_rows_of_every_generation_reads_as_without_the_column(tmp_path,
+                                                                         product_models):
+    shipped = product_models(RLV)
+    folder = product_copy(tmp_path, RLV)
+    add_generation_rows(folder / "lapse_table.csv", [])
+    copy = mx.read_model(folder / MODELS[RLV], name="GenerationNoneProbe")
+    try:
+        assert copy.Data.lapse_table_generations() == ()
+        assert copy.Data.lapse_table().equals(shipped.Data.lapse_table())
+        assert copy.Data.lapse_table_dict_of("-") == shipped.Data.lapse_table_dict()
+        assert [copy.Projection[OTHER_POINT].lapse_rate_base(t) for t in range(24)] == [
+            shipped.Projection[OTHER_POINT].lapse_rate_base(t) for t in range(24)]
+    finally:
+        copy.close()
+
+
+# The tables keyed by the year of issue or the policy year that may carry rows per
+# generation, by product: each has the cells ``<table>_generations()`` and
+# ``<table>_dict_of(generation)`` in its ``Data`` (docs/core.md, "Values per tariff and
+# generation").
+GENERATION_TABLES = {
+    "basisrente": (),
+    "berufsunfaehigkeit": ("lapse_table",),
+    "fondsgebundene_rentenversicherung": ("lapse_table",),
+    "indexpolice": ("lapse_table",),
+    "kapitallebensversicherung": ("lapse_table",),
+    "klassische_rentenversicherung": ("lapse_table",),
+    "pflegerentenversicherung": ("lapse_table",),
+    "riester_rente": ("lapse_table",),
+    "risikolebensversicherung": ("lapse_table",),
+    "sofortrente": ("hoechstrechnungszins_table",),
+}
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_no_shipped_table_has_rows_of_a_generation(product, product_models):
+    data = product_models(product).Data
+    for table in GENERATION_TABLES[product]:
+        assert getattr(data, f"{table}_generations")() == (), (product, table)
+        assert getattr(data, f"{table}_dict_of")("-") == getattr(data, f"{table}_dict")()
+
+
+def test_a_generation_has_its_own_hoechstrechnungszins(tmp_path, product_models):
+    sofort = "sofortrente"
+    shipped = product_models(sofort)
+    folder = product_copy(tmp_path, sofort)
+    add_generation_rows(folder / "hoechstrechnungszins_table.csv",
+                        [["2017", "2025", "9999", "0.005", "fixture"]])
+    copy = mx.read_model(folder / MODELS[sofort], name="GenerationBandProbe")
+    try:
+        assert copy.Data.hoechstrechnungszins_table_generations() == ("2017",)
+        assert copy.Projection[OTHER_POINT].issue_year() == 2027
+        assert copy.Projection[OTHER_POINT].hoechstrechnungszins() == 0.005
+        assert (copy.Projection[NEUTRAL_POINT].hoechstrechnungszins()
+                == shipped.Projection[NEUTRAL_POINT].hoechstrechnungszins())
+    finally:
+        copy.close()
+
+
+@pytest.mark.parametrize("own, words", [
+    ([["2026", "1", "0.5", "fixture"]], "has the tariff_generation '2026'"),
+    ([["2017", "1", "0.5", "fixture"], ["2017", "1", "0.4", "fixture"]], "twice"),
+    ([["2017", "99", "0.5", "fixture"]], "which no row of every generation has"),
+], ids=["generation", "twice", "new_key"])
+def test_table_generations_refuses_a_broken_table(tmp_path, own, words):
+    folder = product_copy(tmp_path, RLV)
+    add_generation_rows(folder / "lapse_table.csv", own)
+    copy = mx.read_model(folder / MODELS[RLV], name="GenerationBrokenProbe")
+    try:
+        with pytest.raises(Exception) as raised:
+            copy.Data.lapse_table_generations()
+    finally:
+        copy.close()
+    assert words in str(raised.value) and "lapse_table.csv" in str(raised.value)
+
+
+def test_table_generations_refuses_a_table_without_rows_of_every_generation(tmp_path):
+    folder = product_copy(tmp_path, RLV)
+    path = folder / "lapse_table.csv"
+    add_generation_rows(path, [])
+    path.write_text(path.read_text(encoding="utf-8").replace("\n-,", "\n2017,"),
+                    encoding="utf-8")
+    copy = mx.read_model(folder / MODELS[RLV], name="GenerationNoCommonProbe")
+    try:
+        with pytest.raises(Exception) as raised:
+            copy.Data.lapse_table_generations()
+    finally:
+        copy.close()
+    assert "no rows of every generation" in str(raised.value)

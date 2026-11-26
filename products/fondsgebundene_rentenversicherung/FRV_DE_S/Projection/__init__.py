@@ -213,7 +213,7 @@ an effective annual rate, while a German tariff's charge rates are nominal.
 
 .. rubric:: The acquisition charge, its window, and the in-force cell
 
-``zillmer_amount() = charge_acq_bsum_once x beitragssumme()`` — 2.50 % of the sum of premiums
+``zillmer_amount("res") = charge_acq_bsum_once x beitragssumme()`` — 2.50 % of the sum of premiums
 **payable**, which is the *Höchstzillmersatz* — spread in equal instalments over
 ``acq_window_months() = 12 x min(acq_spread_years, prem_term_y)`` months at the
 policy's own premium frequency. On the anchor cell that is 1 800,00 € over 60 monthly
@@ -268,7 +268,7 @@ is why the surrender value is positive from the first month. A *Stornoabzug* is
 permissible only if agreed, quantified and appropriate, and **never for unamortised
 acquisition costs**: ``stornoabzug_pp(t)`` is therefore a flat rate on the
 *Fondsguthaben* and is deliberately **not** a function of
-``zillmer_amount() - cum_charge_acq_pp(t)``. Only ``std_high`` carries a non-zero rate,
+``zillmer_amount("res") - cum_charge_acq_pp(t)``. Only ``std_high`` carries a non-zero rate,
 and only model point 5 uses it.
 
 .. rubric:: The last month, and the age at Rentenbeginn
@@ -584,7 +584,7 @@ def charge_row():
         data.charge_table_rows()[cost_group()])                      # noqa: F821
 
 
-def alpha_rate():
+def alpha_rate(purpose):
     """*Abschluss- und Vertriebskosten* rate on the *Beitragssumme*.
 
     2.50 % on ``std_gross`` — **the *Höchstzillmersatz* itself**, and the only number in
@@ -594,10 +594,14 @@ def alpha_rate():
 
     On a single-premium contract it is :func:`charge_acq_sp_once`: there is no
     *Beitragssumme* to zillmer against and no five-year spread to obey, so the core's
-    ``zillmer_amount() = alpha_rate() x beitragssumme()`` is ``charge_acq_sp_once() x
+    ``zillmer_amount("res") = alpha_rate() x beitragssumme()`` is ``charge_acq_sp_once() x
     prem_charged_inst_level_pp()`` there (``beitragssumme()`` is the *Einmalbeitrag* counted
     once), and ``alpha_rate() x beitragssumme()``, 2.50 % of 72 000,00 = **1 800,00 EUR** on
     the anchor cell, on a recurring-premium one.
+
+    The charge is a term of the account, the same for every purpose: ``purpose`` names the
+    set the core's :func:`zillmer_amount` reads, and no set of a purpose replaces a charge
+    (``docs/core.md``, "The calculation bases per purpose").
     """
     if prem_form() == "single":
         return charge_acq_sp_once()
@@ -796,7 +800,7 @@ def acq_instalments():
 
     60 on the anchor cell, 20 quarterly, 10 half-yearly, 5 annual, 24 on the two-year
     premium term, and 1 on a single premium.  The count matters because the instalment is
-    ``zillmer_amount() / acq_instalments()``, so spreading a shortened window over sixty
+    ``zillmer_amount("res") / acq_instalments()``, so spreading a shortened window over sixty
     months would understate every instalment and leave the ledger short at the end.
     """
     if prem_form() == "single":
@@ -807,7 +811,7 @@ def acq_instalments():
 def charge_acq_pp(t):
     """The acquisition charge withheld from month t's premium, per policy.
 
-    One instalment of ``zillmer_amount() / acq_instalments()`` on each premium date
+    One instalment of ``zillmer_amount("res") / acq_instalments()`` on each premium date
     inside the window, nothing after it, plus the *Zuzahlungskosten* on any *Zuzahlung*
     falling in the month.  On the anchor cell that is **30,00 EUR for t = 0 ... 59 and
     0,00 from t = 60** — 15 % of each of the first sixty premiums, then a cliff.  That
@@ -820,9 +824,9 @@ def charge_acq_pp(t):
     reg = 0.0
     if prem_form() == "single":
         if t == t_start():
-            reg = zillmer_amount()
+            reg = zillmer_amount("res")
     elif t < acq_window_months() and prem_charged_inst_pp(t) > 0.0:
-        reg = zillmer_amount() / acq_instalments()
+        reg = zillmer_amount("res") / acq_instalments()
     return reg + charge_acq_sp_once() * topup_pp(t)
 
 
@@ -1955,7 +1959,7 @@ def check_acq_charge_resid(t):
             hi = min(hi, pup_month() - 1)
         elapsed = 0 if hi < t_start() else (
             (hi - t_start()) // prem_cycle() + 1)
-    instalment = (zillmer_amount() / acq_instalments()
+    instalment = (zillmer_amount("res") / acq_instalments()
                   if acq_instalments() else 0.0)
     topups = (topup_amount()
               if 0 < topup_month() <= t and topup_month() >= t_start()
@@ -1967,7 +1971,7 @@ def check_acq_charge_resid(t):
 def check_acq_charge():
     """True when the acquisition-charge ledger matches its counted expectation everywhere."""
     return all(abs(check_acq_charge_resid(t))
-               <= param("check_tol") * max(1.0, zillmer_amount())       # noqa: F821
+               <= param("check_tol") * max(1.0, zillmer_amount("res"))       # noqa: F821
                for t in range(t_start(), proj_len()))
 
 

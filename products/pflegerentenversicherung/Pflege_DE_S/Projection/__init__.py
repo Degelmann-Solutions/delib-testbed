@@ -132,7 +132,7 @@ premiums(t)                 premiums(t)                     Beitrag income
 (none)                      brg_pp(t)                       Beitragsrueckgewaehr per policy
 claims_annuity, _lapse,     claims(t, kind)                 Benefit outgo by kind
 _death
-alpha x Beitragssumme       zillmer_amount()                Acquisition charge at t = 0
+alpha x Beitragssumme       zillmer_amount(purpose)         Acquisition charge at t = 0
 (none)                      beitragssumme()                 The Zillmerung base
 t / 12                      inflation_years(t)              Years of expense inflation
 (1 + f)^(t/12)              inflation_factor(t)             Expense inflation factor
@@ -1323,8 +1323,9 @@ def beitragssumme_years():
     return max(0, min(prem_end_age(), cap) - issue_age())
 
 
-def alpha_rate():
-    """The acquisition rate on the *Beitragssumme*, ``load_acq_bsum_once``.
+def alpha_rate(purpose):
+    """The acquisition rate on the *Beitragssumme*, ``load_acq_bsum_once`` of the costs of
+    ``purpose``.
 
     :func:`zillmer_amount`, the acquisition and distribution charge per policy, incurred
     once at ``t = 0``, is ``load_acq_bsum_once x beitragssumme()``, with the rate set
@@ -1337,7 +1338,7 @@ def alpha_rate():
     date.  That is correct, and it is worth knowing before comparing an in-force point's
     first row with a new-business point's.
     """
-    return param("load_acq_bsum_once")                               # noqa: F821
+    return param_basis(purpose, "load_acq_bsum_once")                # noqa: F821
 
 
 def inflation_years(t):
@@ -1373,7 +1374,7 @@ def expenses(t):
     total = admin_pp * inflation_factor(t) * pols_if(t)
     total += admin_pct * premiums(t)
     if t == 0:
-        total += zillmer_amount()
+        total += zillmer_amount("prem")
     return total
 
 

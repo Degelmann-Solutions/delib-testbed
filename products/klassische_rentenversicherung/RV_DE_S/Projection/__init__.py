@@ -173,7 +173,7 @@ P_sched(k)                  prem_pp_sched(k)                The premium as writt
 (none)                      prem_due(t)                     Whether P falls due in month t
 phi                         prem_freq_load()                Ratenzahlungszuschlag
 (sum of P_sched)            beitragssumme()                 Zillmer base
-alpha_total                 zillmer_amount()                Total acquisition charge
+alpha_total                 zillmer_amount(purpose)         Total acquisition charge
 alpha(k)                    charge_acq_pp(k)                Zillmered acquisition charge
 alpha~(k)                   charge_acq_spread_pp(k)         Evenly spread acquisition charge
 beta(k)                     charge_prem_pp(k)               Premium charge
@@ -577,7 +577,7 @@ def beitragssumme():
     return sum(prem_pp_sched(u) for u in range(last))
 
 
-def alpha_rate():
+def alpha_rate(purpose):
     """The *Zillmersatz* of the model point's cost group, from *charge_table.csv*.
 
     :func:`zillmer_amount`, the total acquisition charge, is ``charge_acq_bsum_once x
@@ -586,6 +586,10 @@ def alpha_rate():
     applying for the whole term; the model uses the cap itself **[std]**, which is what
     makes the year-one *Sparbeitrag* small and the § 169 Abs. 3 floor bite.  1 275,00 € on
     the anchor cell.
+
+    The charge is a term of the account, the same for every purpose: ``purpose`` names the
+    set the core's :func:`zillmer_amount` reads, and no set of a purpose replaces a charge
+    (``docs/core.md``, "The calculation bases per purpose").
     """
     return float(data.charge_table_dict()["charge_acq_bsum_once"][   # noqa: F821
         model_point()["cost_group"]])
@@ -668,7 +672,7 @@ def charge_acq_pp(k):
     whole 1 275,00 € comes out of the first year's premium (``k = 0``) and nothing
     thereafter, which is what *Zillmerung* means and why that year's *Sparbeitrag* is thin.
     """
-    return min(prem_pp(k), max(0.0, zillmer_amount() - alpha_cum_pp(k)))
+    return min(prem_pp(k), max(0.0, zillmer_amount("res") - alpha_cum_pp(k)))
 
 
 def charge_acq_spread_pp(k):
@@ -680,7 +684,7 @@ def charge_acq_spread_pp(k):
     statutory surrender floor.  255,00 € on the anchor cell.
     """
     years = param("surr_spread_years")                               # noqa: F821
-    return zillmer_amount() / years if 0 <= k < years else 0.0
+    return zillmer_amount("res") / years if 0 <= k < years else 0.0
 
 
 def charge_prem_pp(k):

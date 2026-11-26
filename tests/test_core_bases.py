@@ -168,3 +168,20 @@ def test_the_table_of_a_purpose_acts_on_the_core_s_first_order_rate(tmp_path, pr
         assert item.mort_rate(0) == shipped.mort_rate(0)
     finally:
         copy.close()
+
+
+def test_the_costs_of_a_purpose_act_on_the_zillmer_charge(tmp_path, product_models):
+    klv = "kapitallebensversicherung"
+    shipped = product_models(klv).Projection[POINT]
+    folder = product_copy(tmp_path, klv)
+    write_basis(folder, "res,load_acq_bsum_once,0.04")
+    copy = mx.read_model(folder / MODELS[klv], name="BasisCostProbe")
+    try:
+        item = copy.Projection[POINT]
+        assert item.alpha_rate("res") == 0.04
+        assert item.alpha_rate("prem") == shipped.alpha_rate("prem") == 0.025
+        assert item.zillmer_amount("res") == item.zillmer_on() * 0.04 * item.beitragssumme()
+        assert item.zillmer_amount("prem") == shipped.zillmer_amount("prem")
+        assert item.prem_gross_level_pp() == shipped.prem_gross_level_pp()
+    finally:
+        copy.close()

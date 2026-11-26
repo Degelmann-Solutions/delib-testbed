@@ -127,7 +127,7 @@ P(k)                       prem_pp(k)                      Beitrag charged per p
 Z(k)                       zuz_pp(k)                       Zuzahlung per paying policy
 (take-up)                  zuz_take_up(k)                  Zuzahlung utilisation rate
 (none)                     prem_total_pp(k)                Total contribution incl. BUZ
-charge_acq_bsum_once x S   zillmer_amount()                Zillmerised acquisition charge
+charge_acq_bsum_once x S   zillmer_amount(purpose)         Zillmerised acquisition charge
 alpha(k)                   alpha_amort_pp(k)               Its annual instalment
 alpha_z(k)                 alpha_zuz_pp(k)                 Acquisition charge on a Zuzahlung
 (none)                     expense_infl()                  Expense inflation, core, 2 %
@@ -655,7 +655,7 @@ def prem_total_pp(k):
     return (prem_pp(k) + zuz_pp(k)) / (1.0 - float(model_point()["buz_prem_share"]))
 
 
-def alpha_rate():
+def alpha_rate(purpose):
     """The *Zillmersatz* ``charge_acq_bsum_once`` of the cost group, from *charge_table.csv*.
 
     :func:`zillmer_amount`, the zillmerised acquisition charge written into the account, is
@@ -668,6 +668,10 @@ def alpha_rate():
     income — not an expense.  The insurer's own acquisition outgo is ``expense_acq_pp_once``
     plus the initial commission, and the German design is precisely that what the insurer
     pays out is sized to what it may write into the reserve.
+
+    The charge is a term of the account, the same for every purpose: ``purpose`` names the
+    set the core's :func:`zillmer_amount` reads, and no set of a purpose replaces a charge
+    (``docs/core.md``, "The calculation bases per purpose").
     """
     return float(data.charge_table_dict()["charge_acq_bsum_once"][   # noqa: F821
         model_point()["cost_group"]])
@@ -698,7 +702,7 @@ def alpha_amort_pp(k):
         return 0.0
     if duration_y(k) >= param("acq_spread_years"):                     # noqa: F821
         return 0.0
-    return zillmer_amount() / param("acq_spread_years")              # noqa: F821
+    return zillmer_amount("res") / param("acq_spread_years")              # noqa: F821
 
 
 def alpha_zuz_pp(k):

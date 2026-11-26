@@ -151,7 +151,7 @@ def test_the_model_points_read_the_key_cost_group(tmp_path, product, product_mod
     copy = mx.read_model(folder / MODELS[product], name="CostGroupProbe")
     try:
         with pytest.raises(Exception, match=r"KeyError: 'no_such_group'"):
-            copy.Projection[int(changed.loc[0, "point_id"])].alpha_rate()
+            copy.Projection[int(changed.loc[0, "point_id"])].alpha_rate("res")
     finally:
         copy.close()
 

@@ -983,11 +983,15 @@ def contrib_total_pp(k):
                else 0.0))
 
 
-def alpha_rate():
+def alpha_rate(purpose):
     """The acquisition charge rate on the *Beitragssumme*, ``charge_acq_bsum_once``.
 
     So the core's :func:`zillmer_amount` is the whole acquisition charge,
     ``charge_acq_bsum_once x beitragssumme()``, which :func:`acq_charge_pp` spreads.
+
+    The charge is a term of the account, the same for every purpose: ``purpose`` names the
+    set the core's :func:`zillmer_amount` reads, and no set of a purpose replaces a charge
+    (``docs/core.md``, "The calculation bases per purpose").
     """
     return param("charge_acq_bsum_once")                             # noqa: F821
 
@@ -1006,7 +1010,7 @@ def acq_charge_pp(k):
     """
     if k > k_conv() or duration_y(k) >= param("acq_spread_years"):       # noqa: F821
         return 0.0
-    return zillmer_amount() / param("acq_spread_years")              # noqa: F821
+    return zillmer_amount("res") / param("acq_spread_years")              # noqa: F821
 
 
 def admin_charge_pp(k):

@@ -125,7 +125,7 @@ q1(x)               mort_rate_tariff_at_age(x, purpose)    First-order tariff ra
 q(t)                mort_rate(t)                           Best-estimate annual mortality
 qm(t)               mort_rate_mth(t)                       The same, applied in month t
 f                   rating_factor()                        Risikozuschlag on the death leg
-alpha, beta, gamma  alpha_rate(), load_admin_prem_inst(),  Zillmersatz; premium loading;
+alpha, beta, gamma  alpha_rate(p), load_admin_prem_inst(), Zillmersatz; premium loading;
                     load_admin_sum_ann()                   sum-insured loading
 phi                 prem_freq_load()                       Ratenzahlungszuschlag
 (none)              instalments()                          Payments a year
@@ -136,7 +136,7 @@ phi                 prem_freq_load()                       Ratenzahlungszuschlag
                     tariff_term_annuity(purpose)
 B                   prem_gross_level_pp()                  Annual Bruttobeitrag before phi
 BS                  beitragssumme()                        Beitragssumme = B x m
-A                   zillmer_amount()                       Zillmered acquisition cost
+A                   zillmer_amount(purpose)                Zillmered acquisition cost
 P^n                 prem_net_level_pp(purpose)             Net level premium
 P^Z                 prem_zill_pp()                         Zillmer premium
 (prospective)       pv_benefit_fut(k),                     The reserve's parts
@@ -613,15 +613,15 @@ def prem_freq_load():
         prem_freq()])
 
 
-def alpha_rate():
-    """alpha: the *Zillmersatz*, a fraction of the *Beitragssumme*.
+def alpha_rate(purpose):
+    """alpha: the *Zillmersatz* of the costs of ``purpose``, a fraction of the *Beitragssumme*.
 
     25 ‰, sitting **at** the § 4 DeckRV ceiling for a contract written from 2015 - the ceiling
     is cited, the level is **[std]**, and no German carrier's actual acquisition cost is
     public.  It is charged in the premium whether or not the contract is zillmered; only
     :func:`zillmer_amount` carries ``zillmer_on``.
     """
-    return param("load_acq_bsum_once")                               # noqa: F821
+    return param_basis(purpose, "load_acq_bsum_once")                # noqa: F821
 
 
 def load_admin_prem_inst():
@@ -717,7 +717,7 @@ def prem_gross_level_pp():
     return ((tariff_benefit_pv("prem")
              + load_admin_sum_ann() * sum_assured() * tariff_term_annuity("prem"))
             / ((1.0 - load_admin_prem_inst()) * tariff_annuity("prem")
-               - alpha_rate() * prem_term()))
+               - alpha_rate("prem") * prem_term()))
 
 
 def prem_zill_pp():
@@ -728,7 +728,7 @@ def prem_zill_pp():
     which is why :func:`check_res_roll_fwd` reads it and not :func:`prem_pp`: one is a
     first-order reserving quantity and the other is a cash flow.
     """
-    return prem_net_level_pp("res") + zillmer_amount() / tariff_annuity("res")
+    return prem_net_level_pp("res") + zillmer_amount("res") / tariff_annuity("res")
 
 
 # --- the Deckungskapital ---------------------------------------------------
@@ -811,7 +811,7 @@ def res_zill_pp(k):
     ``zillmer_on = 0`` it coincides with :func:`res_net_pp`.
     """
     return (res_net_pp(k)
-            - zillmer_amount() * ann_due_prem_fut(k) / tariff_annuity("res"))
+            - zillmer_amount("res") * ann_due_prem_fut(k) / tariff_annuity("res"))
 
 
 def res_min_pp(k):
@@ -827,7 +827,7 @@ def res_min_pp(k):
     :func:`res_zill_pp` only at durations 0 and ``m``.  A model publishing only the Zillmer
     reserve as the surrender value understates it at essentially every duration.
     """
-    return (res_net_pp(k) - zillmer_amount()
+    return (res_net_pp(k) - zillmer_amount("res")
             * max(0.0, 1.0 - k / param("surr_spread_years")))        # noqa: F821
 
 
@@ -1932,7 +1932,7 @@ def check_equivalence_resid(t):
     if float(model_point()["prem_gross_level_pp"]) > 0.0:
         return 0.0
     return (prem_gross_level_pp() * (1.0 - load_admin_prem_inst()) * tariff_annuity("prem")
-            - alpha_rate() * beitragssumme()
+            - alpha_rate("prem") * beitragssumme()
             - tariff_benefit_pv("prem")
             - load_admin_sum_ann() * sum_assured() * tariff_term_annuity("prem"))
 
@@ -1983,8 +1983,8 @@ def check_zillmer_cap_resid(t):
     *value*.  Conflating the two is a documented failure mode, and one search summary in the
     research corpus does exactly that.
     """
-    return (min(0.0, zillmer_max() - alpha_rate())
-            + min(0.0, zillmer_max() * beitragssumme() - zillmer_amount()))
+    return (min(0.0, zillmer_max() - alpha_rate("res"))
+            + min(0.0, zillmer_max() * beitragssumme() - zillmer_amount("res")))
 
 
 def check_zillmer_cap():

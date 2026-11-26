@@ -1235,13 +1235,14 @@ def zillmer_on():
     return 1
 
 
-def zillmer_amount():
-    """The zillmered acquisition charge, ``zillmer_on() x alpha_rate() x beitragssumme()``.
+def zillmer_amount(purpose):
+    """The zillmered acquisition charge on the costs of ``purpose``,
+    ``zillmer_on() x alpha_rate(purpose) x beitragssumme()``.
 
-    Reads the product's ``alpha_rate``, its *Zillmersatz* on the *Beitragssumme*; a product
-    without one inherits this cell unused.
+    Reads the product's ``alpha_rate(purpose)``, its *Zillmersatz* on the *Beitragssumme* in
+    the set of the purpose; a product without one inherits this cell unused.
     """
-    return zillmer_on() * alpha_rate() * beitragssumme()             # noqa: F821
+    return zillmer_on() * alpha_rate(purpose) * beitragssumme()      # noqa: F821
 
 
 def disc_factor_mth(t, purpose):

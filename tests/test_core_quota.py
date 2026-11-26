@@ -195,7 +195,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
             "mort_rate_care", "mort_rate_tariff", "mort_table_grade", "tar_mort_rate_blend",
             "tar_mort_rate_care"]
         assert BIRTH_YEAR not in figures["executed_cells"]
-        assert (figures["executed"], figures["core"]) == (165, 71)
+        assert (figures["executed"], figures["core"]) == (166, 72)
         return
     if product == "sofortrente":
         # two lives on the generational table through a hook of its own, the main role named

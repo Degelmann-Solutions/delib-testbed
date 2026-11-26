@@ -183,7 +183,7 @@ def table_access_of(item, sex_code, smoker_code):
     if rows is None:
         return ()
     generation = "-"
-    if any(key[0] != "-" for key in rows):
+    if any(year != "-" for year, _sex, _smoker in rows):
         generation = tariff_generation()                             # noqa: F821
     life = (generation, sex_code, smoker_code)
     found, named = (), -1
@@ -210,7 +210,7 @@ def table_access(item, sex_code):
     if rows is None:
         return ()
     smoker_code = "-"
-    if any(key[2] != "-" for key in rows):
+    if any(status != "-" for _year, _sex, status in rows):
         smoker_code = smoker_key()                                   # noqa: F821
     return table_access_of(item, sex_code, smoker_code)              # noqa: F821
 

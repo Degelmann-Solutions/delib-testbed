@@ -202,8 +202,11 @@ claims_*            claims(t, kind)                        DEATH / MATURITY / LA
 (none)              inflation_factor(t)                    Expense inflation factor
 (none)              claim_expenses(t)                      Claim handling expense
 (none)              expenses_pp(t)                         Per-policy expense in month t
-(none)              expenses_maint(t)                      (expenses_pp(t) + expenses_paid_up_pp(t) + expenses_bonus_pp(t) + expenses_av_pp(t)) x pols_if(t)
+(none)              expenses_maint(t)                      (expenses_pp(t) + expenses_paid_up_pp(t) - expenses_paid_up_draw_pp(t) + expenses_bonus_pp(t) + expenses_av_pp(t)) x pols_if(t)
 (none)              expenses_paid_up_pp(t)                 Verwaltungskosten of a paid-up contract, per policy
+(none)              admin_res_pp_init()                    Reserve for administration expenses at t_start(), per policy
+(none)              admin_res_left_pp(t)                   The same reserve unspent at the start of month t, per policy
+(none)              expenses_paid_up_draw_pp(t)            The part of expenses_paid_up_pp(t) met from that reserve
 (none)              expenses_bonus_pp(t)                   Verwaltungskosten on the bonus sum insured, per policy
 (none)              expenses_av_pp(t)                      Verwaltungskosten on the Ueberschussguthaben, per policy
 (none)              expenses_claim(t)                      claim_expenses(t)
@@ -2647,6 +2650,43 @@ def expenses_paid_up_pp(t):
     return admin_paid_up_rate() * max(res_pp(duration(t), "res"), 0.0) / 12.0   # noqa: F821
 
 
+def admin_res_pp_init():
+    """The reserve for administration expenses per policy standing at ``t_start()``, in euros.
+
+    The column ``admin_res_pp_init`` of the model point, 0 on every shipped point. A positive
+    reserve is the first source of the *Verwaltungskosten* of a *beitragsfreier* Vertrag: those
+    costs are drawn from it, in the month they fall, until it is used up, and only the balance
+    beyond it is booked as expense (:func:`expenses_paid_up_draw_pp`; decision of 2026-11-26).
+    The reserve is not priced into the premium and it is not a surrender deduction.
+    """
+    return float(model_point()["admin_res_pp_init"])                 # noqa: F821
+
+
+def admin_res_left_pp(t):
+    """The administration reserve per policy **unspent at the start** of month t, in euros.
+
+    :func:`admin_res_pp_init` at ``t_start()``, and thereafter the balance of the month before less
+    the paid-up cost of that month, :func:`expenses_paid_up_pp`, floored at zero. A recursion over
+    the paid-up cost only, in the manner of :func:`pols_exits_cum`, so the reserve is drawn once and
+    never twice. Per policy, like the cost it funds; :func:`expenses_maint` multiplies by :func:`pols_if`.
+    """
+    if t <= t_start():                                               # noqa: F821
+        return max(0.0, admin_res_pp_init())                         # noqa: F821
+    return max(0.0, admin_res_left_pp(t - 1) - expenses_paid_up_pp(t - 1))   # noqa: F821
+
+
+def expenses_paid_up_draw_pp(t):
+    """The part of the paid-up *Verwaltungskosten* of month t met from the administration reserve,
+    per policy, in euros: ``min(expenses_paid_up_pp(t), admin_res_left_pp(t))``.
+
+    It is zero wherever the reserve is empty, and zero for every contract that is not paid-up, since
+    the draw is taken only from :func:`expenses_paid_up_pp`. The booked expense of the paid-up contract is
+    the cost less this draw, see :func:`expenses_maint`. The draw moves no premium and no reserve of
+    the contract, only the expense line (decision of 2026-11-26).
+    """
+    return min(expenses_paid_up_pp(t), admin_res_left_pp(t))         # noqa: F821
+
+
 def admin_bonus_rate():
     """The *Verwaltungskosten* on the *Bonussumme*, 1,0 ‰ of the bonus sum insured p.a.,
     ``load_admin_bonus_si`` of *param_tariff_type.csv* (decision of 2026-11-26).
@@ -2713,12 +2753,14 @@ def expenses_av_pp(t):
 
 def expenses_maint(t):
     """The per-policy expense on the in-force,
-    ``(expenses_pp(t) + expenses_paid_up_pp(t) + expenses_bonus_pp(t) + expenses_av_pp(t)) x pols_if(t)`` **[std]**.
+    ``(expenses_pp(t) + expenses_paid_up_pp(t) - expenses_paid_up_draw_pp(t) + expenses_bonus_pp(t) + expenses_av_pp(t)) x pols_if(t)`` **[std]**.
 
     :func:`expenses_pp` folds the acquisition expense of month ``t_start()`` into the
     month's per-policy rate beside the maintenance, so the core's acquisition term keeps its
     neutral 0.  :func:`expenses_paid_up_pp` adds the paid-up contract's *Verwaltungskosten* on the
-    reserve, zero where the contract is not paid-up; :func:`expenses_bonus_pp` adds the
+    reserve, zero where the contract is not paid-up, less the part :func:`expenses_paid_up_draw_pp`
+    meets from the administration reserve :func:`admin_res_pp_init`, which is drawn first (decision of
+    2026-11-26); :func:`expenses_bonus_pp` adds the
     *Verwaltungskosten* on the bonus sum insured, zero where none is held; :func:`expenses_av_pp`
     adds the *Verwaltungskosten* on the *Ansammlungsguthaben*, zero where none is held.  Commission is not in the expenses:
     :func:`commissions` is a separate line, so the six flow columns of :func:`result_cf` sum to
@@ -2731,7 +2773,8 @@ def expenses_maint(t):
     products/kapitallebensversicherung/technical-notes.md:834, in one per-policy rate, and a
     paid-up contract the administration on its reserve
     """
-    return (expenses_pp(t) + expenses_paid_up_pp(t) + expenses_bonus_pp(t) + expenses_av_pp(t)) * pols_if(t)    # noqa: F821
+    return (expenses_pp(t) + expenses_paid_up_pp(t) - expenses_paid_up_draw_pp(t)                              # noqa: F821
+            + expenses_bonus_pp(t) + expenses_av_pp(t)) * pols_if(t)                                             # noqa: F821
 
 
 def expenses_claim(t):

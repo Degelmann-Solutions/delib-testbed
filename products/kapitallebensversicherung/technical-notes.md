@@ -236,7 +236,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `loan_pp_init` | number ≥ 0 | The policy loan per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `loan_rate` | number ≥ 0 | The interest rate of the policy loan. Neutral value `0.0` on every point | none |
 | `prem_deposit_pp_init` | number ≥ 0 | The premium deposit per policy at the valuation date. Neutral value `0.0` on every point | none |
-| `admin_res_pp_init` | number ≥ 0 | The reserve for administration expenses per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `admin_res_pp_init` | number ≥ 0 | The reserve for administration expenses per policy at the valuation date, drawn first for the paid-up administration cost until used up (see "The paid-up administration cost"). Neutral value `0.0` on every point | none |
 | `res_topup_pp_init` | number ≥ 0 | The strengthening of the reserve per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `acq_open_pp_init` | number ≥ 0 | The acquisition cost per policy not yet amortised; 0 for the amount derived from the duration. Neutral value `0.0` on every point but 20 and 24 (400 EUR) | 20, 24 (the open balance of "The open acquisition cost") |
 | `acq_m_left_init` | int ≥ 0 | Months over which the open acquisition cost is still amortised. Neutral value `0` on every point but 20 and 24 (36 months) | 20, 24 |
@@ -998,9 +998,24 @@ see "Rückkaufswert, Beitragsfreistellung and the paid-up sum") carries its *Ver
 its sum insured:
 
 ```
-expenses_paid_up_pp(t) = load_admin_paid_up_res / 12 · max(res_pp(k, "res"), 0) · 1{is_paid_up(k)},   k = duration(t)
-expenses_maint(t)      = (expenses_pp(t) + expenses_paid_up_pp(t)) · pols_if(t)
+expenses_paid_up_pp(t)        = load_admin_paid_up_res / 12 · max(res_pp(k, "res"), 0) · 1{is_paid_up(k)},   k = duration(t)
+admin_res_left_pp(t_start)    = max(admin_res_pp_init, 0)
+admin_res_left_pp(t)          = max(admin_res_left_pp(t-1) - expenses_paid_up_pp(t-1), 0)                        for t > t_start
+expenses_paid_up_draw_pp(t)   = min(expenses_paid_up_pp(t), admin_res_left_pp(t))
+expenses_maint(t)             = (expenses_pp(t) + expenses_paid_up_pp(t) - expenses_paid_up_draw_pp(t)) · pols_if(t)
+                                + (expenses_bonus_pp(t) + expenses_av_pp(t)) · pols_if(t)
 ```
+
+- **The administration reserve comes first** (decision of 2026-11-26). Where `admin_res_pp_init` (the model point column,
+  per policy at `t_start()`) is above zero, the paid-up cost of each month is met from it, in the month it falls, until
+  the reserve is used up; only the part beyond it is booked as expense. The reserve is drawn per policy and multiplied by
+  `pols_if(t)` like the cost it funds. It is drawn only from the paid-up cost: the bonus and the surplus-balance charges
+  are not met from it, and it is never drawn before the contract is paid-up, since `expenses_paid_up_pp` is zero until then.
+  The recursion runs over the paid-up cost alone, so the reserve is drawn once and never twice.
+- The draw changes **only the expense line**: the expense booked against the paid-up contract is lower by the part met
+  from the reserve, so `net_cf` is less negative by that amount. It moves **no** premium, **no** reserve (`res_pp`, the
+  § 169 value, the paid-up sum) and no surrender value. `admin_res_pp_init` is not priced into the premium and is not a
+  surrender deduction.
 
 - The rate `load_admin_paid_up_res` = **0,0020** (2 ‰) of the *Deckungskapital* per policy year, a twelfth of it a month
   on `pols_if(t)`. The *Deckungskapital* is the paid-up reserve at the start of the policy year,
@@ -1357,6 +1372,7 @@ expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and 
                  + acq_single_prem_rate · beitragssumme · 1{t = t_start and duration_init = 0 and prem_term_m = 12 and net_tariff = 0}
                  + expense_admin_pp_ann/12 · inflation_factor(t) · pols_if(t)
                  + load_admin_paid_up_res/12 · max(res_pp(k, "res"), 0) · 1{is_paid_up(k)} · pols_if(t)   (k = duration(t); beitragsfreier Vertrag, "The paid-up administration cost")
+                 - min(load_admin_paid_up_res/12 · max(res_pp(k, "res"), 0) · 1{is_paid_up(k)}, admin_res_left_pp(t)) · pols_if(t)   (the part met from admin_res_pp_init, decision of 2026-11-26)
                  + load_admin_bonus_si/12 · max(bonus_si_pp(k), 0) · pols_if(t)   (k = duration(t); the Bonussumme, "The bonus administration cost")
                  + load_admin_av_sur/12 · max(av_sur_pp(k), 0) · pols_if(t)   (k = duration(t); the Überschussguthaben, "The accumulated-surplus administration cost")
                  + expense_claim_pp_once · ( pols_death(t) + pols_lapse(t) + pols_maturity(t) )

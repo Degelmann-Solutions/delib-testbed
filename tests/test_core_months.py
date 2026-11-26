@@ -1,0 +1,75 @@
+"""The time axis in months (``docs/core.md``, "The time axis", "The policy year begun").
+
+- The frame opens at the valuation month, ``t_start() = duration_m_init() - clock_offset_mth()``,
+  on every shipped point of every product, and on a point whose elapsed months are a
+  multiple of 12 on the anniversary, ``12 k_start()``.
+- In a scratch copy of RLV, a point whose elapsed months are no multiple of 12 opens its
+  frame in the month of its policy year begun: its first row, its opening count and its
+  policy year; in one of Basis, on the clock of the anniversary before the valuation date,
+  the frame opens the months of the year begun after ``t = 0``.
+
+The tests read shipped points only and change scratch copies only.
+"""
+from __future__ import annotations
+
+import modelx as mx
+import pytest
+
+from helpers import MODELS, PRODUCTS_DIR, edit_point, product_copy, read_points
+
+RLV = "risikolebensversicherung"
+BASIS = "basisrente"
+# RLV's in-force point (144 elapsed months) and Basis' in-force point (216 elapsed months).
+RLV_IN_FORCE, BASIS_IN_FORCE = 8, 6
+BEGUN = 5   # months of a policy year begun
+
+
+def scratch(tmp_path, product: str, name: str, point_id: int, **changes: str):
+    """A scratch copy of a product with one point changed, read as a modelx model."""
+    folder = product_copy(tmp_path, product)
+    edit_point(folder, point_id, **changes)
+    return mx.read_model(folder / MODELS[product], name=name)
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_the_frame_opens_at_the_valuation_month(product, product_models):
+    columns, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    for point_id, fields in rows.items():
+        item = projection[point_id]
+        elapsed = int(fields[columns.index("duration_m_init")])
+        assert item.t_start() == elapsed - item.clock_offset_mth(), (product, point_id)
+        if elapsed % 12 == 0 and item.clock_offset_mth() % 12 == 0:
+            assert item.t_start() == 12 * item.k_start(), (product, point_id)
+
+
+def test_a_point_in_a_policy_year_begun_opens_in_its_month(tmp_path, product_models):
+    shipped = product_models(RLV).Projection[RLV_IN_FORCE]
+    elapsed = shipped.duration_m_init() + BEGUN
+    copy = scratch(tmp_path, RLV, "BegunProbe", RLV_IN_FORCE, duration_m_init=str(elapsed))
+    try:
+        item = copy.Projection[RLV_IN_FORCE]
+        assert item.t_start() == elapsed
+        assert item.k_start() == shipped.k_start() == elapsed // 12
+        assert item.result_cf().index[0] == elapsed
+        assert item.pols_if(elapsed) == item.pols_if_init()
+        assert item.pols_if(elapsed - 1) == 0.0
+        assert item.policy_year(elapsed) == shipped.policy_year(shipped.t_start())
+        assert item.proj_len() == shipped.proj_len()
+    finally:
+        copy.close()
+
+
+def test_on_the_anniversary_clock_the_frame_opens_after_t_zero(tmp_path, product_models):
+    shipped = product_models(BASIS).Projection[BASIS_IN_FORCE]
+    assert shipped.t_start() == 0
+    elapsed = shipped.duration_m_init() + BEGUN
+    copy = scratch(tmp_path, BASIS, "BegunBasisProbe", BASIS_IN_FORCE,
+                   duration_m_init=str(elapsed))
+    try:
+        item = copy.Projection[BASIS_IN_FORCE]
+        assert item.clock_offset_mth() == 12 * (elapsed // 12)
+        assert item.t_start() == BEGUN
+        assert item.duration_mth(item.t_start()) == elapsed
+    finally:
+        copy.close()

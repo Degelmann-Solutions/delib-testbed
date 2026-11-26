@@ -458,7 +458,8 @@ def duration_init():
     """The completed policy years at the valuation date, ``duration_m_init() // 12``.
 
     The formulas that count the elapsed duration in whole years read this cell; the months
-    of a policy year begun at the valuation date are dropped by the integer division.
+    of a policy year begun at the valuation date are dropped by the integer division.  The
+    frame itself opens in the month of the year begun (:func:`t_start`).
     """
     return duration_m_init() // 12                                   # noqa: F821
 
@@ -475,14 +476,24 @@ def clock_offset_mth():
 def k_start():
     """The first projected policy year, ``duration_init() - clock_offset_mth() // 12``.
 
-    ``duration_init()`` on the inception clock, 0 where ``t = 0`` is the valuation date.
+    ``duration_init()`` on the inception clock, 0 where ``t = 0`` is the valuation date: the
+    year the frame opens in, ``t_start() // 12``, also where the valuation date lies inside
+    a policy year begun.
     """
     return duration_init() - clock_offset_mth() // 12                # noqa: F821
 
 
 def t_start():
-    """The first projected month, ``12 x k_start()``; ``t`` counts months from issue."""
-    return 12 * k_start()                                            # noqa: F821
+    """The first projected month, the valuation month, ``duration_m_init() - clock_offset_mth()``.
+
+    The completed policy months at the valuation date less those completed at ``t = 0``:
+    ``duration_m_init()`` on the inception clock, where ``t`` counts months from issue, and
+    0 where ``t = 0`` is the valuation month.  A point whose ``duration_m_init`` is no
+    multiple of 12 opens in the month of its policy year begun, ``duration_m_init() % 12``
+    months after the anniversary; on a multiple of 12 the frame opens on the anniversary,
+    ``12 x k_start()``.
+    """
+    return duration_m_init() - clock_offset_mth()                    # noqa: F821
 
 
 def proj_year(t):

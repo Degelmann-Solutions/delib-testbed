@@ -367,7 +367,7 @@ CARRIED_COLUMNS = {
         "cost_group", "rf_guar_pp", "rf_scenario_id", "scenario_id", "guar_capital_pp",
         "death_benefit_form", "db_incl_surplus", "guarantee_period_m", "kapitalwahl_rate", "pup_m",
         "dyn_rate", "surplus_use_payout", "av_pp_init", "av_sur_pp_init", "prem_cum_pp_init",
-        "alpha_amort_pp_init", "birth_year"),
+        "alpha_amort_pp_init", "birth_year", "prem_status"),
     "pflegerentenversicherung": (
         "sex", "issue_age", "duration_m_init", "claim_status", "rente_mth", "benefit_scale_id",
         "prem_end_age", "prem_form", "prem_freq", "premium_mth", "rating_factor", "wartezeit_m",

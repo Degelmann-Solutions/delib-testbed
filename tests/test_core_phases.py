@@ -22,6 +22,9 @@
   agreed election ``bfz_year()`` as before on every shipped point, and ``prem_pp(k)`` falls
   where the premium flows; a scratch point in a deferral of a year pays no premium in its
   first policy year and pays it in the second.
+  RV: ``paid_up(k)`` is the paid-up state in the first month of policy year k, from the
+  start of the policy year of the election ``pup_year()`` as before, and ``prem_pp(k)`` is
+  the schedule where the premium flows, the single premium of a ``complete`` point too.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -34,6 +37,7 @@ from helpers import MODELS, OLD_POINTS, PRODUCTS_DIR, edit_point, product_copy, 
 
 RLV = "risikolebensversicherung"
 KLV = "kapitallebensversicherung"
+RV = "klassische_rentenversicherung"
 # The questions of a month and the state each asks for.
 QUESTIONS = {"is_prem_paying": "paying", "is_prem_paid_up": "paid_up",
              "is_prem_deferred": "deferred", "is_prem_paused": "paused",
@@ -213,3 +217,18 @@ def test_a_deferral_stops_the_premium_of_klv(tmp_path, product_models):
         assert not item.is_paid_up(0)
     finally:
         model.close()
+
+
+def test_rv_asks_the_core_whether_the_contract_is_paid_up(product_models):
+    projection = product_models(RV).Projection
+    for point_id in read_points(PRODUCTS_DIR / RV)[1]:
+        item = projection[point_id]
+        pup = item.pup_year()
+        assert item.pup_start_mth() == (12 * (pup - 1) if pup > 0 else -1), point_id
+        for k in range(item.k_start(), item.proj_len_y()):
+            elected = pup > 0 and k >= pup - 1
+            assert item.paid_up(k) == elected, (point_id, k)
+            assert item.prem_pp(k) == (0.0 if elected else item.prem_pp_sched(k)), (point_id, k)
+    single = projection[2]
+    assert single.prem_status() == "complete" and single.prem_form() == "single"
+    assert single.prem_pp(0) == single.prem_pp_sched(0) > 0.0

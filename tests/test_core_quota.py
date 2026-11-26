@@ -295,7 +295,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert "horizon_age" in figures["executed_cells"]
         assert "horizon_age" not in figures["core_cells"]
         assert "improve_rate" not in figures["executed_cells"]
-        assert (figures["executed"], figures["core"]) == (195, 93)
+        assert (figures["executed"], figures["core"]) == (201, 98)
     elif product == "kapitallebensversicherung":
         # the tariff rate that prices and reserves is the core's, on the unisex blend; of
         # its own mortality cells only the factor is left

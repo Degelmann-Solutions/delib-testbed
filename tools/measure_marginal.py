@@ -150,7 +150,7 @@ M_PRODUCT = {
     "fondsgebundene_rentenversicherung": 429,
     "indexpolice": 336,
     "kapitallebensversicherung": 434,
-    "klassische_rentenversicherung": 596,
+    "klassische_rentenversicherung": 601,
     "pflegerentenversicherung": 821,
     "riester_rente": 606,
     "risikolebensversicherung": 297,

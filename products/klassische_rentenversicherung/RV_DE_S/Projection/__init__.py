@@ -531,11 +531,12 @@ def prem_pp_sched(k):
 def prem_pp(k):
     """P(k): the gross premium actually charged per policy in year k, at the **start** of it.
 
-    The schedule, switched off from the paid-up row where the contract has been made
-    premium free.  Not further multiplied by a survival factor: deaths and surrenders fall at the end
+    The schedule, switched off where the premium does not flow, the core's
+    ``prem_flows(12 k)``: from the paid-up row where the contract has been made premium
+    free, and in another state that stops the premium.  Not further multiplied by a survival factor: deaths and surrenders fall at the end
     of the year, so a claimant has already paid the year's premium.
     """
-    return 0.0 if paid_up(k) else prem_pp_sched(k)
+    return prem_pp_sched(k) if prem_flows(12 * k) else 0.0           # noqa: F821
 
 
 def aufschub_y():
@@ -1211,20 +1212,34 @@ def pup_year():
     return (m - 1) // 12 + 1 if m > 0 else 0
 
 
+def pup_start_mth():
+    """The first paid-up month of the agreed *Beitragsfreistellung*: ``12 x (pup_year() - 1)``.
+
+    The contract is premium-free from the start of policy year ``pup_year``, the completed
+    policy months ``12 x (pup_year() - 1)``; -1 where ``pup_year()`` is 0, no election.  The
+    core's state of a month, ``prem_status_mth``, reads it, and :func:`paid_up` and
+    :func:`prem_pp` ask it.
+
+    Override reason: the contract is premium-free from the start of the policy year of the
+    election, products/klassische_rentenversicherung/technical-notes.md:155
+    """
+    return 12 * (pup_year() - 1) if pup_year() > 0 else -1
+
+
 def paid_up(k):
     """True where the contract has been made premium-free by ``pup_year``.
 
     ``pup_year`` is the **contractual policy year** of the *Beitragsfreistellung*, 1-based,
     with 0 meaning "never", so the paid-up row is ``k = pup_year - 1`` and the contract is
-    premium-free from there on.
+    premium-free from there on: the core's question of the state, ``is_prem_paid_up(12 k)``,
+    paid-up in the first month of policy year k, from :func:`pup_start_mth` on.
 
     A **deterministic election** on the model point, not a decrement rate: a scalar
     per-policy account cannot carry two sub-populations with different *Deckungskapital*, and
     no source establishes a rate.  A portfolio model needs the sub-population split this one
     does not have.
     """
-    pup = pup_year()
-    return bool(pup > 0 and k >= pup - 1)
+    return is_prem_paid_up(12 * k)                                   # noqa: F821
 
 
 def pup_value_pp():

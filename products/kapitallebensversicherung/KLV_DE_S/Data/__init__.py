@@ -161,7 +161,8 @@ def deckrv_table():
 
     ``hoechstrechnungszins`` is § 2's maximum technical interest rate for new business and
     ``hoechstzillmersatz`` is § 4's maximum *Zillmersatz* as a fraction of the
-    *Beitragssumme*.  Both are fixed at conclusion and **stay with the contract for its
+    *Beitragssumme*, or of the *Versicherungssumme* where ``zillmer_base_sum`` is 1 (the
+    generations 1942, 1967 and 1987, decision of 2026-11-26).  Both are fixed at conclusion and **stay with the contract for its
     whole term**, which is why they are keyed by the generation of the contract
     (``tariff_generation``), one row per generation of the list, and not by the year of
     issue or by projection year.  The file has no column ``tariff_generation`` (a column of

@@ -137,7 +137,8 @@ phi                 prem_freq_load()                       Ratenzahlungszuschlag
                     tariff_term_annuity(purpose)
 B                   prem_gross_level_pp()                  Annual Bruttobeitrag before phi
 BS                  beitragssumme()                        Beitragssumme = B x m
-A                   zillmer_amount(purpose)                Zillmered acquisition cost
+A                   zillmer_amount(purpose)                Zillmered acquisition cost; its base
+                                                           is BS, or SA for 1942, 1967, 1987
 P^n                 prem_net_level_pp(purpose)             Net level premium
 P^Z                 prem_zill_pp()                         Zillmer premium
 (prospective)       pv_benefit_fut(k, purpose),            The reserve's parts, on the
@@ -586,11 +587,70 @@ def zillmer_max():
     """The § 4 DeckRV *Höchstzillmersatz* for this contract's tariff generation.
 
     40 ‰ of the *Beitragssumme* to generation 2013 and **25 ‰ from generation 2015**, the LVRG
-    cut.  A cap on the **charge**, and not to be confused with § 169 Abs. 3 VVG's five-year
-    spreading, which is a floor on the **value**: :func:`check_zillmer_cap` and
-    :func:`check_surr_floor` assert the two separately for that reason.
+    cut; generations 1942, 1967 and 1987 carry **35 ‰ of the Versicherungssumme** instead
+    (decision of 2026-11-26), on the base :func:`zillmer_base` reads.  A cap on the **charge**,
+    and not to be confused with § 169 Abs. 3 VVG's five-year spreading, which is a floor on
+    the **value**: :func:`check_zillmer_cap` and :func:`check_surr_floor` assert the two
+    separately for that reason.
     """
     return float(data.deckrv_table_dict()["hoechstzillmersatz"][int(tariff_generation())])   # noqa: F821
+
+
+def zillmer_base_sum():
+    """1 where the § 4 *Zillmersatz* of this contract's generation is a fraction of the
+    *Versicherungssumme*, 0 where it is a fraction of the *Beitragssumme*.
+
+    Read from the ``zillmer_base_sum`` column of *deckrv_table.csv* at ``tariff_generation()``:
+    1 for generations 1942, 1967 and 1987 (decision of 2026-11-26), 0 for every other.
+
+    Override reason: the base of the Zillmer ceiling is a generation fact in the product's
+    generation-keyed *deckrv_table.csv*, products/kapitallebensversicherung/product-spec.md,
+    "Charges"
+    """
+    return int(data.deckrv_table_dict()["zillmer_base_sum"][int(tariff_generation())])   # noqa: F821
+
+
+def zillmer_base():
+    """The base the *Zillmersatz* is struck on, ``Z``: the *Versicherungssumme* where
+    :func:`zillmer_base_sum` is 1, else the *Beitragssumme* :func:`beitragssumme`.
+
+    Override reason: the Zillmer base of generations 1942, 1967 and 1987 is the
+    *Versicherungssumme*, products/kapitallebensversicherung/product-spec.md, "Charges"
+    """
+    if zillmer_base_sum():
+        return sum_assured()                                         # noqa: F821
+    return beitragssumme()                                           # noqa: F821
+
+
+def zillmer_rate(purpose):
+    """The *Zillmersatz* of the costs of ``purpose`` on the base :func:`zillmer_base`.
+
+    Where :func:`zillmer_base_sum` is 1, the ``load_acq_ssum_zill`` of ``param_keyed.csv``
+    (35 ‰, decision of 2026-11-26); elsewhere :func:`alpha_rate`, the *Beitragssumme* rate.
+    The *Zillmersatz* is the ceiling's level, so it stands at the ceiling of the generation.
+
+    Override reason: the Zillmersatz of a generation with the Versicherungssumme base is
+    its own rate in products/kapitallebensversicherung/param_keyed.csv
+    """
+    if zillmer_base_sum():
+        return param_basis(purpose, "load_acq_ssum_zill")            # noqa: F821
+    return alpha_rate(purpose)
+
+
+def zillmer_amount(purpose):
+    """The zillmered acquisition charge on the costs of ``purpose``,
+    ``zillmer_on() x zillmer_rate(purpose) x zillmer_base()``.
+
+    The core's ``zillmer_on() x alpha_rate(purpose) x beitragssumme()`` on the *Beitragssumme*,
+    for every generation but 1942, 1967 and 1987, whose *Zillmersatz* is 35 ‰ of the
+    *Versicherungssumme* (decision of 2026-11-26).  The premium's acquisition load stays
+    :func:`alpha_rate` on the *Beitragssumme* in :func:`prem_net_level_pp` and
+    :func:`check_equivalence_resid`, whatever the Zillmer base.
+
+    Override reason: the Zillmer base is the *Versicherungssumme* for generations 1942, 1967
+    and 1987, products/kapitallebensversicherung/product-spec.md, "Charges"
+    """
+    return zillmer_on() * zillmer_rate(purpose) * zillmer_base()     # noqa: F821
 
 
 def prem_freq_load():
@@ -2086,9 +2146,10 @@ def check_rechnungszins_cap():
 def check_zillmer_cap_resid(t):
     """The § 4 DeckRV ceiling residual; zero unless the *Zillmersatz* exceeds the generation's cap.
 
-    ``min(0, zillmer_max() - alpha_rate()) + min(0, zillmer_max() * beitragssumme()
+    ``min(0, zillmer_max() - zillmer_rate()) + min(0, zillmer_max() * zillmer_base()
     - zillmer_amount())``, the same value at every ``t``: the rate against the ceiling and the
-    zillmered amount against the ceiling applied to the *Beitragssumme*.
+    zillmered amount against the ceiling applied to the base of the generation, the
+    *Beitragssumme* or, for generations 1942, 1967 and 1987, the *Versicherungssumme*.
 
     It is asserted **separately** from :func:`check_surr_floor` on purpose.  § 4 DeckRV caps
     **how much** may be zillmered at all - a cap on the *charge* - while § 169 Abs. 3 VVG
@@ -2096,8 +2157,8 @@ def check_zillmer_cap_resid(t):
     *value*.  Conflating the two is a documented failure mode, and one search summary in the
     research corpus does exactly that.
     """
-    return (min(0.0, zillmer_max() - alpha_rate("res"))
-            + min(0.0, zillmer_max() * beitragssumme() - zillmer_amount("res")))
+    return (min(0.0, zillmer_max() - zillmer_rate("res"))
+            + min(0.0, zillmer_max() * zillmer_base() - zillmer_amount("res")))
 
 
 def check_zillmer_cap():

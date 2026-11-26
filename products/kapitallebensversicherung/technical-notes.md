@@ -232,7 +232,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `deferral_instalments_left` | int ≥ 0 | Months of repayment of deferred premiums still to come, on top of the premium; 0 for repayment in one amount (see "The premium deferral (*Stundung*)"). Neutral value `0` on every point | `deferral_instalments_left()`, `deferral_repay_end_mth()`, `deferral_repay_pp(t)` |
 | `pause_m_left` | int ≥ 0 | Months the premium pause still runs. Neutral value `0` on every point | `pause_benefit_active()`, `pause_lost_by_year()` (see "The premium pause (*Beitragspause*)") |
 | `pause_m_used_init` | int ≥ 0 | Months of premium pause already used. Neutral value `0` on every point | none |
-| `pause_effect` | enum {benefit, term, reserve, fund, premium, guarantee_new_basis, guarantee_unchanged} | What a premium pause reduces or changes. Neutral value `benefit` on every point; only `benefit` is built | `pause_effect()`, `pause_benefit_active()` |
+| `pause_effect` | enum {benefit, term, reserve, fund, premium, guarantee_new_basis, guarantee_unchanged} | What a premium pause reduces or changes. Neutral value `benefit` on every point; `benefit` and `reserve` are built | `pause_effect()`, `pause_benefit_active()`, `pause_reserve_active()` |
 | `loan_pp_init` | number ≥ 0 | The policy loan per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `loan_rate` | number ≥ 0 | The interest rate of the policy loan. Neutral value `0.0` on every point | none |
 | `prem_deposit_pp_init` | number ≥ 0 | The premium deposit per policy at the valuation date. Neutral value `0.0` on every point | none |
@@ -1639,9 +1639,33 @@ and from the end of the pause the premium is the one it was. What changes is the
 - **Not changed.** The premium `prem_gross_level_pp()`, the pricing equivalence (`prem_equiv_gross_pp`,
   `check_equivalence`), `pu_single_prem`, `bfz_si_pp()` and the § 169 floor `res_min_pp` (its Zillmer amount is a constant
   of the contract, not a function of the in-force premium). No check cell is changed.
-- **Other effects.** `pause_effect` values other than `benefit` (`term`, `reserve`, `fund`, `premium`,
+- **Other effects.** `pause_effect` values other than `benefit` and `reserve` (`term`, `fund`, `premium`,
   `guarantee_new_basis`, `guarantee_unchanged`) are not built: `pause_benefit_active()` raises `ValueError` where such a
   pause runs. The `pause_m_used_init` column is read by no formula, as the core states.
+
+### The premium pause carried by the *Deckungskapital* (`pause_effect` `reserve`)
+
+Decision of 2026-11-26 [std], footnote 49 of `product-spec.md`. The pause runs as under `benefit` (`pause_running()`,
+`pause_m_left` months from `duration_m_init()`, `prem_status_mth(t)` paused, no premium flow), but the sum insured and the
+term are unchanged: `pause_si_factor()` is 1 and `pause_lost_by_year()` is empty, so `prem_credit_pp(k)` keeps the full
+Zillmer credit and `ann_due_prem_pause` is `ann_due_prem_fut`. The net premium stays credited to the reserve.
+
+- **Draw.** `pause_loading_inst_pp(t)` is, per policy, `max(0, prem_annual_charge_pp(duration(t)) - prem_net_level_pp("prem")) / instalments()`
+  in a month where `prem_due(t)` and the state is `paused`, 0 otherwise. It is the *Risiko- und Kostenanteil* of the instalment,
+  the part of the charge above the net premium, drawn from the *Deckungskapital*.
+- **Deficit.** `pause_deficit_end()` runs the monthly recursion `bal = bal x (1 + int_rate("res"))^(1/12) + pause_loading_inst_pp(t)`
+  from `t_start()` to the last month, and is the *Fehlbetrag* at the end of the projection. `pause_deficit_pv(k, p)` is its present
+  value at the start of year k: `pause_deficit_end() x disc_factor_fwd(k, n - k, p) x` the survival to the maturity, the maturity
+  leg of `pv_benefit_fut`.
+- **Reserves.** `res_net_pp(k, p)` subtracts `pause_deficit_pv(k, p)`, so `res_zill_pp`, `res_min_pp`, `res_pp` and the
+  surrender leg carry the reduced maturity. The closing reserve is `sum_assured() - pause_deficit_end()` and the Fackler
+  identity of `check_res_roll_fwd` closes unchanged, as the deficit enters only the maturity leg.
+- **Maturity.** `benefit_maturity_pp(t)` is `max(0, gross - setoff_pp(t) - pause_deficit_end())` at the last month.
+- **Not changed.** The death benefit (`benefit_full_pp`, the death floor), `sum_insured_pp`, the premium, the pricing
+  equivalence and `pu_single_prem`. The draws are not a cash flow: `net_cf` and the `premiums` column read no draw, so
+  `check_net_cf` is unchanged. No check cell is changed.
+- **Limits.** The deficit is computed on the monthly grid and entered on the annual reserve through its present value; the
+  Rechnungszins is the reserve's `int_rate("res")`, not a stepped one. Nothing was executed, because there is no shell.
 - **Limits.** The factor is set on the first-order premium basis at the valuation year and is applied to the reserve
   bases alike; the monthly lost instalments are placed at the start of their policy year's survival (the annual-grid
   convention of the reserves). Nothing was executed, because there is no shell.

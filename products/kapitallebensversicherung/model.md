@@ -268,6 +268,13 @@ premium and benefit are equivalent again afterwards. The reserves read the reduc
 (`prem_credit_pp(k)`). Other `pause_effect` values raise an error where a pause runs. No shipped point is paused. See
 `technical-notes.md`, "The premium pause (*Beitragspause*)", and footnote 48 of `product-spec.md`.
 
+**Premium pause carried by the reserve** (`pause_effect` `reserve`, decision of 2026-11-26). The same pause of `pause_m_left` months
+without premium, but the sum insured and the term stay and the net premium stays credited to the reserve. The loadings of the instalments
+not collected (`pause_loading_inst_pp(t)`, the annual charge above the net premium) are drawn from the *Deckungskapital* and accrued at the
+monthly reserve rate to the end (`pause_deficit_end()`). That deficit is set off against the *Ablauf* (`benefit_maturity_pp`) and carried by
+the reserves as its present value (`pause_deficit_pv(k)` in `res_net_pp`). Death benefits are not reduced by it. See `technical-notes.md`,
+"The premium pause carried by the *Deckungskapital*", and footnote 49 of `product-spec.md`.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as

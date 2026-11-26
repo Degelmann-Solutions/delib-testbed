@@ -1982,9 +1982,11 @@ def prem_level_pp(k):
 
 def pause_effect():
     """What a premium pause reduces, from the model point's column ``pause_effect``, a value of the
-    list of the schema. Only ``benefit`` is built: the sum insured falls so that premium and benefit are
-    equivalent again after the pause (:func:`pause_si_factor`). The other values are the core's list and
-    raise ``ValueError`` where a pause runs (decision of 2026-11-26, product-spec.md footnote 48).
+    list of the schema. ``benefit`` and ``reserve`` are built: ``benefit`` lowers the sum insured so that
+    premium and benefit are equivalent again after the pause (:func:`pause_si_factor`); ``reserve`` keeps
+    sum and term and carries the pause on the *Deckungskapital* (:func:`pause_reserve_active`). The other
+    values are the core's list and raise ``ValueError`` where a pause runs (decision of 2026-11-26,
+    product-spec.md footnotes 48 and 49).
     """
     v = model_point()["pause_effect"]                                # noqa: F821
     if v not in ("benefit", "term", "reserve", "fund", "premium",
@@ -1993,16 +1995,81 @@ def pause_effect():
     return v
 
 
-def pause_benefit_active():
-    """Whether a running premium pause reduces the sum insured: ``prem_status`` is ``paused`` at the
-    valuation date, ``pause_m_left`` is above 0 and ``pause_effect`` is ``benefit``. A pause with any
-    other effect raises ``ValueError``, since that effect is not built (decision of 2026-11-26).
+def pause_running():
+    """Whether a premium pause runs at the valuation date: ``prem_status`` is ``paused`` and ``pause_m_left``
+    is above 0, whatever its ``pause_effect`` (decision of 2026-11-26).
     """
-    if prem_status() != "paused" or pause_m_left() <= 0:             # noqa: F821
+    return prem_status() == "paused" and pause_m_left() > 0          # noqa: F821
+
+
+def pause_benefit_active():
+    """Whether a running premium pause reduces the sum insured, that is a running pause whose
+    ``pause_effect`` is ``benefit``. A ``reserve`` pause does not (:func:`pause_reserve_active`). A pause
+    with any other effect raises ``ValueError``, since that effect is not built (decision of 2026-11-26).
+    """
+    if not pause_running():                                          # noqa: F821
         return False
-    if pause_effect() != "benefit":                                  # noqa: F821
-        raise ValueError("pause_effect other than benefit is not built")
+    e = pause_effect()                                               # noqa: F821
+    if e == "reserve":
+        return False
+    if e != "benefit":
+        raise ValueError("pause_effect other than benefit and reserve is not built")
     return True
+
+
+def pause_reserve_active():
+    """Whether a running premium pause is carried by the *Deckungskapital* (``pause_effect`` ``reserve``).
+    The sum insured and the term stay; the loadings of the instalments not collected are drawn from the
+    reserve (:func:`pause_loading_inst_pp`), and the *Erlebensfallleistung* falls by what is missing at
+    the end (:func:`pause_deficit_end`). The net premium stays credited, as in a premium-paying year.
+    """
+    return pause_running() and pause_effect() == "reserve"           # noqa: F821
+
+
+def pause_loading_inst_pp(t):
+    """The loading of the instalment a reserve-carried pause does not collect in month t, per policy, in euros;
+    zero otherwise. Where :func:`prem_due` makes an instalment due in a month the contract is ``paused``, the
+    part of ``prem_annual_charge_pp(duration(t))`` above the net premium ``prem_net_level_pp("prem")`` is the
+    *Risiko- und Kostenanteil* the premium would have carried. It is taken from the *Deckungskapital* instead,
+    as ``max(0, charge - net) / instalments()`` (decision of 2026-11-26, **[std]**).
+    """
+    if not pause_reserve_active() or not prem_due(t) or prem_status_mth(t) != "paused":  # noqa: F821
+        return 0.0
+    loading = prem_annual_charge_pp(duration(t)) - prem_net_level_pp("prem")  # noqa: F821
+    return max(0.0, loading) / instalments()                         # noqa: F821
+
+
+def pause_deficit_end():
+    """The *Fehlbetrag* of a reserve-carried pause at the end of the projection, per policy, in euros: the
+    loadings drawn in the pause months, each accrued at the monthly rate ``(1 + i) ** (1/12)`` of the reserve's
+    *Rechnungszins* to the last month. The *Erlebensfallleistung* is reduced by it (:func:`benefit_maturity_pp`),
+    and the reserve carries its present value (:func:`pause_deficit_pv`). Zero where no reserve-carried pause runs
+    (decision of 2026-11-26, **[std]**; product-spec.md footnote 49).
+    """
+    if not pause_reserve_active():                                   # noqa: F821
+        return 0.0
+    g = (1.0 + int_rate("res")) ** (1.0 / 12.0)                      # noqa: F821
+    bal = 0.0
+    for t in range(t_start(), proj_len()):                           # noqa: F821
+        bal = bal * g + pause_loading_inst_pp(t)                     # noqa: F821
+    return bal
+
+
+def pause_deficit_pv(k, purpose):
+    """The present value at the start of policy year k of the maturity reduction :func:`pause_deficit_end`,
+    per policy, on the bases of ``purpose``: the deficit discounted over the remaining term ``policy_term() - k``
+    and weighted with the survival to the maturity, as the maturity leg of :func:`pv_benefit_fut`. Zero where no
+    reserve-carried pause runs or the term is over.
+    """
+    d = pause_deficit_end()                                          # noqa: F821
+    rem = policy_term() - k                                          # noqa: F821
+    if d == 0.0 or rem < 0:
+        return 0.0
+    x = age_y(k)                                                     # noqa: F821
+    p = 1.0
+    for j in range(rem):
+        p *= (1.0 - mort_rate_tariff_at_age(x + j, purpose))         # noqa: F821
+    return d * disc_factor_fwd(k, rem, purpose) * p                  # noqa: F821
 
 
 def pause_lost_by_year():
@@ -2149,7 +2216,8 @@ def res_net_pp(k, purpose):
         return (pv_benefit_fut(k, purpose)                           # noqa: F821
                 - reinst_prem_net_pp(purpose) * ann_due_prem_fut(k, purpose))  # noqa: F821
     return (pause_si_factor() * pv_benefit_fut(k, purpose)           # noqa: F821
-            - prem_net_level_pp(purpose) * ann_due_prem_pause(k, purpose))  # noqa: F821
+            - prem_net_level_pp(purpose) * ann_due_prem_pause(k, purpose)  # noqa: F821
+            - pause_deficit_pv(k, purpose))                          # noqa: F821
 
 
 def res_zill_pp(k, purpose):
@@ -3405,7 +3473,8 @@ def benefit_maturity_pp(t):
 
     A *beitragsfrei* contract matures on ``bfz_si_pp()`` in place of :func:`sum_assured`.
     The premium owed (:func:`setoff_pp` at the last month, the whole of the arrears and of the deferred
-    premiums still unpaid) is set off against the *Ablauf*, floored at zero.
+    premiums still unpaid) is set off against the *Ablauf*, floored at zero. Under a reserve-carried premium
+    pause the *Ablauf* falls by the pause deficit :func:`pause_deficit_end` (product-spec.md footnote 49).
 
     Override reason: the *Ablauf* pays the sum assured plus the surplus balances, less the premium arrears
     and the unpaid deferred premiums, products/kapitallebensversicherung/technical-notes.md:824
@@ -3416,7 +3485,7 @@ def benefit_maturity_pp(t):
     gross = (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
              + term_bonus_close_pp(t)
              + param("bwr_rate") * res_guar_close_pp(t))             # noqa: F821
-    return max(0.0, gross - setoff_pp(t))                            # noqa: F821
+    return max(0.0, gross - setoff_pp(t) - pause_deficit_end())      # noqa: F821
 
 
 def surr_gate_prem_years():

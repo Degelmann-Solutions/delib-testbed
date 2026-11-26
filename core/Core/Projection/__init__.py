@@ -290,7 +290,8 @@ def claim_status():
     ``claim_status``: ``none`` before any benefit, a phase of the deferment (``call_phase``,
     ``extension_phase``, ``glide``), a benefit in payment (``annuity``, ``guarantee_runoff``,
     ``survivor_annuity``, ``payout_suspended``) or a claim (``claim``, ``di_claim``, a
-    *Pflegegrad* …).  The read cell of the column: a rule reads the state here, never
+    *Pflegegrad* …).  The read cell of the column, which :func:`claim_status_mth` carries
+    over the month grid: a rule asks for the phase of a month there, never
     ``model_point()["claim_status"]`` itself.  A product that computes some of the states
     alone overrides it with a check against them.
     """
@@ -404,6 +405,38 @@ def prem_flows(t):
     collects in month t is due and flows.
     """
     return prem_form() == "single" or is_prem_paying(t)              # noqa: F821
+
+
+def payout_start_mth():
+    """The completed policy months at *Rentenbeginn*, where the payout phase starts; -1, none.
+
+    ``12 x (ret_age() - issue_age())``, the months from issue to the attained age the model
+    point states as *Rentenbeginn*, on the scale of :func:`duration_mth`; -1 where
+    ``ret_age()`` is 0, the value of a class without one.  The hook of the way into
+    the payout phase that :func:`claim_status_mth` reads.  A product whose *Rentenbeginn*
+    stands elsewhere overrides it.
+    """
+    if ret_age() <= 0:                                               # noqa: F821
+        return -1
+    return 12 * (ret_age() - issue_age())                            # noqa: F821
+
+
+def claim_status_mth(t):
+    """The benefit side of the contract's state in month t, its phase, one of the values of
+    :func:`claim_status`.
+
+    The state of the valuation date carried over the month grid: ``none`` turns
+    ``annuity`` from :func:`payout_start_mth` on, where that is 0 or more, and every other
+    state holds over the frame, a phase of the deferment, a benefit in payment and a claim
+    alike.  On the neutral value ``none`` the phase is ``none`` before *Rentenbeginn* and
+    ``annuity`` from it, as the formulas of the deferred annuities count it.
+    """
+    s = claim_status()                                               # noqa: F821
+    if s == "none":
+        start = payout_start_mth()                                   # noqa: F821
+        if start >= 0 and duration_mth(t) >= start:                  # noqa: F821
+            return "annuity"
+    return s
 
 
 def guarantee_period_m():

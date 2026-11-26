@@ -324,6 +324,19 @@ def defer_mths():
     return 12 * (deferment_period_m() // 12)
 
 
+def payout_start_mth():
+    """The completed policy months at *Rentenbeginn*, ``defer_mths()``.
+
+    The core's phase of a month, ``claim_status_mth``, turns ``annuity`` here on a point in
+    its deferment period: the first month after the *Aufschubzeit* of whole years, 0 on a
+    pure *Sofortrente*.
+
+    Override reason: the *Rentenbeginn* is the end of the *Aufschubzeit* in whole years, not
+    the age ``ret_age``, products/sofortrente/technical-notes.md:102
+    """
+    return defer_mths()
+
+
 def guar_years():
     """G: the *Rentengarantiezeit* in years, 0 for none.
 

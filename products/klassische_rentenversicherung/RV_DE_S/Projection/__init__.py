@@ -548,6 +548,19 @@ def aufschub_y():
     return deferment_period_m() // 12
 
 
+def payout_start_mth():
+    """The completed policy months at *Rentenbeginn*, ``12 x aufschub_y()``.
+
+    The core's phase of a month, ``claim_status_mth``, turns ``annuity`` here: the first
+    month after the deferment of ``aufschub_y`` whole years, ``t = 12 x aufschub_y()`` on
+    the inception clock.
+
+    Override reason: the *Rentenbeginn* is the end of the deferment period in whole years,
+    not the age ``ret_age``, products/klassische_rentenversicherung/technical-notes.md:85
+    """
+    return 12 * aufschub_y()
+
+
 def beitragssumme():
     """The *Beitragssumme*: the sum of the premiums payable under the contract as written.
 

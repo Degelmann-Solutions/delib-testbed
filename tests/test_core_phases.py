@@ -10,6 +10,13 @@
   contract pays again, arrears, a waiver and a paid-up state hold over the frame, and an
   agreed paid-up month, set in the hook ``pup_start_mth()``, turns a paying contract
   paid-up from that month on, after a deferral too; the neutral hook is -1, none.
+- The phase of a month, ``claim_status_mth(t)``: on every shipped point of every product
+  it is the state of the valuation date, but ``none``, which turns ``annuity`` at
+  *Rentenbeginn*, ``payout_start_mth()``, the attained age ``ret_age`` in the core and
+  the deferment period in RV and Sofort; in Basis, Riester, RV and Sofort that is the
+  month their own formulas start the annuity in (``t_conv()``, ``12 x aufschub_y()``,
+  ``defer_mths()``), and on the points the tables had the classes without a
+  *Rentenbeginn* have none, -1.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -18,7 +25,7 @@ from __future__ import annotations
 import modelx as mx
 import pytest
 
-from helpers import MODELS, PRODUCTS_DIR, edit_point, product_copy, read_points
+from helpers import MODELS, OLD_POINTS, PRODUCTS_DIR, edit_point, product_copy, read_points
 
 RLV = "risikolebensversicherung"
 # The questions of a month and the state each asks for.
@@ -116,3 +123,54 @@ def test_an_agreed_paid_up_month_turns_the_contract_paid_up(states_copy):
         assert arrears.prem_status_mth(24) == "arrears"
     finally:
         projection.cells["pup_start_mth"].formula = lambda: -1
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_the_phase_of_a_month_is_the_state_but_none_turns_annuity(product, product_models):
+    _, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    for point_id in rows:
+        item = projection[point_id]
+        start = item.payout_start_mth()
+        for t in frame_months(item):
+            phase = item.claim_status_mth(t)
+            if item.claim_status() == "none" and 0 <= start <= item.duration_mth(t):
+                assert phase == "annuity", (product, point_id, t)
+            else:
+                assert phase == item.claim_status(), (product, point_id, t)
+
+
+# The month a product's own formulas start the annuity in, on its clock.
+ANNUITY_START = {"basisrente": lambda item: item.t_conv(),
+                 "riester_rente": lambda item: item.t_conv(),
+                 "klassische_rentenversicherung": lambda item: 12 * item.aufschub_y(),
+                 "sofortrente": lambda item: item.defer_mths()}
+
+
+@pytest.mark.parametrize("product", sorted(ANNUITY_START))
+def test_the_payout_phase_starts_where_the_formulas_start_the_annuity(product, product_models):
+    _, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    for point_id in rows:
+        item = projection[point_id]
+        if item.claim_status() != "none":
+            continue
+        start = ANNUITY_START[product](item)
+        assert item.duration_mth(start) == item.payout_start_mth(), (product, point_id)
+        if start > 0:
+            assert item.claim_status_mth(start - 1) == "none"
+        assert item.claim_status_mth(start) == "annuity"
+
+
+def test_the_core_counts_rentenbeginn_from_the_age(product_models):
+    for product in sorted(set(MODELS) - {"klassische_rentenversicherung", "sofortrente"}):
+        projection = product_models(product).Projection
+        for point_id in range(1, OLD_POINTS[product] + 1):
+            item = projection[point_id]
+            assert item.payout_start_mth() == (
+                12 * (item.ret_age() - item.issue_age()) if item.ret_age() > 0 else -1)
+    for product in ("kapitallebensversicherung", "risikolebensversicherung",
+                    "berufsunfaehigkeit", "pflegerentenversicherung"):
+        projection = product_models(product).Projection
+        for point_id in range(1, OLD_POINTS[product] + 1):
+            assert projection[point_id].payout_start_mth() == -1, (product, point_id)

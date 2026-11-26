@@ -319,7 +319,9 @@ points differing only in it, which is what model points 1 and 7 exist to make vi
 unisex blend behind the tariff is **[std]** - no German insurer publishes the portfolio mix
 behind its own. Both rates are the core's cells on the core's table factory: the tariff
 chooses the table ``dav2008t_proxy`` in the row ``mort_table`` of *param_tariff_type.csv*, a
-**[std]** Makeham-form proxy of DAV 2008 T anchored at ``q(M, 37) = 0.0012``, and this space
+**[std]** Makeham-form proxy of DAV 2008 T anchored at ``q(M, 37) = 0.0012``, and generation 1942
+chooses ``adst1924_proxy`` in the row ``mort_table`` of *param_keyed.csv* (decision of 2026-11-26), the
+proxy of the Allgemeine Deutsche Sterbetafel 1924/26 for men; and this space
 holds no mortality formula but the factor :func:`mort_be_factor`; see the ``Data`` docstring.
 
 .. rubric:: The three Überschussverwendung systems

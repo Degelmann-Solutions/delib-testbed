@@ -404,7 +404,7 @@ per row: delib's second ruling, machine-checked.
 | File | Index columns | Value columns |
 |---|---|---|
 | `model_point_table.csv` | `point_id` | the 204 further columns of the table above, the tariff's 22 attributes and the common columns of the schema (exempt from `provenance`) |
-| (no file) the table `dav2008t_proxy` of the core's table factory, chosen by `mort_table` in `param_tariff_type.csv` | `sex`, attained age | the first-order death rate, `tables.q`; its parameters and their `provenance` are rows of `core/Core/Data/param_tables.csv` |
+| (no file) the table `dav2008t_proxy` of the core's table factory, chosen by `mort_table` in `param_tariff_type.csv`; the table `adst1924_proxy` for generation 1942, chosen by `mort_table` in `param_keyed.csv` | `sex`, attained age | the first-order death rate, `tables.q`; the parameters and their `provenance` are rows of `core/Core/Data/param_tables.csv` |
 | `lapse_table.csv` | `policy_year` (**1-based label**, read as `policy_year(t) = t + 1`) | `lapse_rate`, `stornoabzug_rate`, `provenance` |
 | `surplus_rate_table.csv` | `scenario_id`, `policy_year` (**1-based label**, read as `t + 1`) | `decl_rate`, `term_rate`, `ans_rate`, `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments`, `prem_freq_load`, `provenance` |
@@ -499,6 +499,20 @@ switch to the table factory the rates were a file of this folder, the same law w
 decimals; the table's rates differ from the file's by at most 6.1e-12, and the results moved within
 rounding. The rate is capped at 1 from age 110 for a man and 113 for a woman and is 1 at the closing
 age 120; where the table rate is 1 the best estimate is 1 too, not 0,75. No shipped point reaches 110.
+
+**Generation 1942 has its own table.** Its contracts take `adst1924_proxy`, the **[std] Makeham-form
+proxy** of the Allgemeine Deutsche Sterbetafel 1924/26 for men, from `param_keyed.csv` (decision of
+2026-11-26), in place of `dav2008t_proxy`:
+
+```
+q(M, x) = 0.00066 + b_M · 1.1^x           b_M = 8.646054715e-05
+q(F, x) = 0.00066 + b_F · 1.1^x           b_F = 8.646054715e-05
+```
+
+Its values are Setzungen; the women's entries are set equal to the men's, so both sexes stand on the
+same law, ages 0 to 120, closed at 121. Every generation but 1942 keeps `dav2008t_proxy`, and no
+shipped point carries generation 1942. The rest of this section, the blend, the decrement and the
+factor 0,75, applies to the table of the contract unchanged.
 
 **The table is read twice, for two different purposes, and they must not be confused.** The
 *tariff* rate `mort_rate_tariff_at_age(x)` — what prices and what reserves — is a **fixed unisex blend**

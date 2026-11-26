@@ -310,7 +310,12 @@ Three quantities, deliberately not two indexings of one:
 
 The table itself is `dav2008t_proxy` of the core's table factory, the tariff's choice in the
 row `mort_table` of `param_tariff_type.csv`: a **[std]** Makeham-form proxy anchored at
-`q(M, 37) = 0.0012`, read through the core's cells, and **one table serves both legs**. The
+`q(M, 37) = 0.0012`, read through the core's cells, and **one table serves both legs**. For
+generation 1942 the row `mort_table` of `param_keyed.csv` gives `adst1924_proxy` instead, the
+proxy of the Allgemeine Deutsche Sterbetafel 1924/26 for men, a **[std]** Makeham law with the
+Setzungen `m_a` = 0.00066, `m_b` = 8.646054715e-05, `m_c` = 1.1, the women's entries set equal
+to the men's, ages 0 to 120 and end age 121 (decision of 2026-11-26); no shipped point carries
+generation 1942. The
 direction of prudence forks — a death benefit wants mortality assumed higher than
 expected, a survival benefit lower [REG-R47] [REG-R48] — so no single first-order table is
 prudent for both. German practice resolves that in the tariff rather than in the table and

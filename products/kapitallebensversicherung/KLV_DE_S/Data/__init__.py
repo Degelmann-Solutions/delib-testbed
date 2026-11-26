@@ -118,8 +118,8 @@ the sourced statement that the surplus may be zero euros.
 second-order expense assumptions on the same level**, one row per item, because the
 difference between them *is* the *Kostenüberschuss*; the tariff has one cost row, so there
 is no cost table to choose a row from. ``deckrv_table.csv`` carries both DeckRV ceilings —
-§ 2's *Höchstrechnungszins* and § 4's *Höchstzillmersatz* — keyed by ``issue_year``, both being
-cohort facts that travel with the contract for its whole term. ``prem_freq_table.csv``
+§ 2's *Höchstrechnungszins* and § 4's *Höchstzillmersatz* — keyed by ``generation``, the tariff
+generation of the contract, both being fixed at conclusion for the whole term. ``prem_freq_table.csv``
 carries the *Ratenzahlungszuschlag*, which applies only where the sub-annual premium is an
 instalment of an annual *Versicherungsperiode* (``unecht``) and not where the period is
 genuinely sub-annual (``echt``).
@@ -157,18 +157,17 @@ def surplus_rate_table():
 
 
 def deckrv_table():
-    """The two DeckRV cohort ceilings by issue year, from *deckrv_table.csv*.
+    """The two DeckRV ceilings by tariff generation, from *deckrv_table.csv*.
 
     ``hoechstrechnungszins`` is § 2's maximum technical interest rate for new business and
     ``hoechstzillmersatz`` is § 4's maximum *Zillmersatz* as a fraction of the
     *Beitragssumme*.  Both are fixed at conclusion and **stay with the contract for its
-    whole term**, which is why the German in-force book is a stack of cohorts and why they
-    are keyed by ``issue_year`` rather than by projection year.
-
-    The rows of every generation (``table_rows``; docs/core.md, "Values per
-    tariff and generation").
+    whole term**, which is why they are keyed by the generation of the contract
+    (``tariff_generation``), one row per generation of the list, and not by the year of
+    issue or by projection year.  The file has no column ``tariff_generation`` (a column of
+    that name would select rows), so ``table_rows`` returns every row.
     """
-    return table_rows(deckrv_file, "issue_year", "-")               # noqa: F821
+    return table_rows(deckrv_file, "generation", "-")               # noqa: F821
 
 
 def surplus_rate_table_dict():
@@ -205,24 +204,13 @@ def surplus_rate_years():
 
 
 def deckrv_table_dict():
-    """The DeckRV ceilings as a dict by column: ``{column: {issue_year: value}}``.
+    """The DeckRV ceilings as a dict by column: ``{column: {generation: value}}``.
 
     Built once per model from ``deckrv_table()``, the keys in the file's order;
-    ``Projection.hoechstrechnungszins`` and ``zillmer_max`` clamp the issue year to the
-    first and last key and read the columns they use.
+    ``Projection.hoechstrechnungszins`` and ``zillmer_max`` read the column they use at the
+    point's tariff generation.
     """
     return deckrv_table().to_dict()
-
-
-def deckrv_table_generations():
-    """The generations with rows of their own in ``deckrv_file``, ``table_generations``."""
-    return table_generations(deckrv_file, "issue_year")             # noqa: F821
-
-
-def deckrv_table_dict_of(generation):
-    """``deckrv_table_dict()`` of ``generation``, ``table_dict_of``: the rows of
-    every generation for ``-``, each replaced by the generation's own row of its key else."""
-    return table_dict_of(deckrv_file, "issue_year", generation)     # noqa: F821
 
 
 # ---------------------------------------------------------------------------

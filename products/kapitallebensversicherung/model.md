@@ -19,7 +19,7 @@ the product it implements is specified in
 > sum bought with the § 169 value [R3] [S1] [S7]; the § 161 VVG substitution of the
 > *Rückkaufswert* for the sum insured on a suicide inside three years [R4] [S1]; the ending
 > of the contract, and so of the premium, with the death payment [S7]; and both DeckRV
-> cohort ceilings, each fixed at conclusion for the whole term [R7] [REG-R15] [REG-R16].
+> ceilings, read by the tariff generation of the contract and fixed at conclusion for the whole term [R7] [REG-R15] [REG-R16].
 > **Every behavioural and experience assumption is a [std] standardization.** No German
 > insurer publishes a mortality basis, an expense loading, a commission scale, a
 > terminal-bonus rate or a lapse rate for this product — the six carrier documents read for
@@ -106,7 +106,7 @@ move to a 0-based frame. Every time-like key column keeps its own scale:
 | `model_point_table.csv` | `duration_m_init` | **in months** since the schema build, twelve times the former `duration_init` | An **elapsed count** of completed policy **months**; the model reads its completed years, `duration_init() = duration_m_init // 12`, which *is* `k_start()`, and `t_start()` is twelve times that |
 | `model_point_table.csv` | `pup_m` | the **first paid-up policy month**, 1-based, since the schema build; was `bfz_year`, the 1-based policy year at whose end the election falls | 0 means "never" and has to stay free. The model maps it to that policy year, `bfz_year() = (pup_m - 1) // 12`: the election falls at the end of the 0-based policy year `bfz_year - 1` — month `12(bfz_year - 1) + 11` — and `is_paid_up(k)` is `k >= bfz_year()` |
 | `model_point_table.csv` | `issue_year` | **unchanged** | A calendar year and a cohort key, not a point on the frame |
-| `deckrv_table.csv` | `issue_year` | **unchanged** | The same cohort key |
+| `deckrv_table.csv` | `generation` (was `issue_year`) | **changed**, decision of 2026-11-26 | The ceilings are read by the tariff generation `tariff_generation()`, not by the year of issue; `tariff_generation` is the key of the point, and the file's rows are its generations |
 | (no file) the death rates of the table factory | attained age | **unchanged** | An attained age, reached through `age(t)`, and the rates stay **annual** |
 
 `prem_freq_table.csv` carries no time-like column at all — but its `instalments` column,
@@ -387,7 +387,7 @@ model shows logic changes only, and an input can be swapped in place with no for
 | `lapse_file` | `lapse_table()` | `lapse_table.csv` | Two different things by policy year: `lapse_rate`, the surrender **decrement**, and `stornoabzug_rate`, the **deduction**. Both **[std]** — the only German data are market aggregates that count conversions to *beitragsfrei* alongside surrenders [R20] |
 | `surplus_rate_file` | `surplus_rate_table()` | `surplus_rate_table.csv` | `decl_rate`, `term_rate`, `ans_rate` by scenario and policy year; `base`, `low`, `nil`. The 2,70 % declared rate is [S11]; held level, and the other two paths, **[std]** |
 | `prem_freq_file` | `prem_freq_table()` | `prem_freq_table.csv` | `instalments` and the *Ratenzahlungszuschlag* by frequency. The 2 / 3 / 5 % market convention [R28]; the single values **[std]** |
-| `deckrv_file` | `deckrv_table()` | `deckrv_table.csv` | Both DeckRV ceilings by `issue_year` — § 2's *Höchstrechnungszins* and § 4's *Höchstzillmersatz* — because both are **cohort facts** that travel with the contract [REG-R14] [REG-R15] [REG-R16] |
+| `deckrv_file` | `deckrv_table()` | `deckrv_table.csv` | Both DeckRV ceilings by `generation` (the tariff generation) — § 2's *Höchstrechnungszins* and § 4's *Höchstzillmersatz* — because both are fixed at conclusion for the **generation** of the contract and travel with it [REG-R14] [REG-R15] [REG-R16] |
 | `param_file` | `param()` | `param_tariff_type.csv` | The tariff-type parameters by `item`, each with its `value`, `basis` and `provenance`: `mort_table`, the tariff's choice of its death table, `dav2008t_proxy`; `mort_be_factor` 0.75, the step from the first-order table to the best estimate, and `unisex_mix_male` 0.5, the male share of the unisex tariff blend, are **[std]**; the first-order tariff loadings and the second-order expense basis, `load_*`, `expense_*` and `comm_*`, stand **on the same level** as rows of this file, because the difference between them *is* the *Kostenüberschuss*: the tariff has one cost row, so it has no cost table (ceilings cited [R7] [REG-R16] [R29]; every level **[std]**); the house-wide, technical and statutory items, the check tolerance `check_tol` (a float comparison tolerance, not an actuarial assumption), the § 169 Abs. 3 spread `surr_spread_years` and the § 161 window `suicide_years` among them, are in the core file `core/Core/Data/param_core.csv`, read by the same `param()`; `uv run python tools/params.py kapitallebensversicherung` lists every item the tariff reads with its value, layer, basis and provenance |
 
 Every file but the model point table carries a per-row `provenance` column, which is this
@@ -417,9 +417,9 @@ the model, since it holds only if the premium, the first-order mortality, the
 `check_surplus_roll_fwd()`, whichever of the three surplus ledgers is live;
 `check_surr_floor()`, § 169 Abs. 3; `check_equivalence()`, the first-order pricing
 equivalence; and `check_rechnungszins_cap()` and `check_zillmer_cap()`, the two DeckRV
-cohort ceilings. The last two are **parameter invariants** rather than roll-forward
+generation ceilings. The last two are **parameter invariants** rather than roll-forward
 identities, and they live in the model rather than in a build script because a German model
-point's cohort *is* an assumption: a 4,00 % guarantee on a 2026 issue year is not a stress,
+point's generation *is* an assumption: a 4,00 % guarantee on a 2025 generation is not a stress,
 it is a data error.
 
 `check_zillmer_cap()` and `check_surr_floor()` are separate on purpose. § 4 DeckRV caps
@@ -527,7 +527,7 @@ quantitative parameter is either source-tagged or marked here.
 | *Bilanztermin* → policy-year end | — | Die Bayerische allocates at 31 December [S9]; on a policy-year grid that falls inside a policy year for every contract not written on 1 January. Gothaer instead allocates at the policy's own *Stammtag* [S7] and VPV at the start of the policy year [S18], so the policy-year convention is one of the observed ones. The effect against a calendar-year allocation is a timing shift of up to one year |
 | `zillmer_on = 0` (model point 13) | switch | § 4 DeckRV sets a **ceiling**, not a mandate [R7], but every carrier wording read applies the *Verrechnungsverfahren* at 2,5 % or, pre-2015, 4 % [S7] [S9] [S18]. The un-zillmered point exercises the invariance, not an observed market option |
 | Surplus *Wartezeit* = none | — | The wordings give three answers: none [S9], one year [S18], three years [S7] tariff group A and [S3]. The model takes the shortest |
-| DeckRV split years | 1994 and 2000 take the **higher** rate; 2027+ hold 1,00 % | The published history splits both years mid-year and a year-keyed table cannot [REG-R15], so `check_rechnungszins_cap()` is permissive in exactly those two years |
+| DeckRV ceilings by generation | Each generation of the list has its own rate (`1994` 4,00 %, `2000` 3,25 %, `2025` 1,00 %); a generation without a rate of its own takes the next older one's, and the Zillmer ceiling is 40 ‰ up to generation 2013, 25 ‰ from 2015 | The decision of 2026-11-26 sets the rates by generation; the ones the history gives by year are not read any more. A year-keyed history would split 1994 and 2000 mid-year, which a generation does not |
 | `prem_freq_load` values | 1,000 / 1,020 / 1,030 / 1,050 | The 2 / 3 / 5 % market range is cited [R28]; **no carrier publishes its own scale** |
 | Behaviour modules not built | `beta_shock = 0`, `lapse_gap_a = 0`, their specified off values; the unread References removed | No German calibration of either exists |
 | The fourteen model points of the tariff | — | No entry age, premium level or sum-insured band was established (gap 21); the anchor is a construction from the term band plus the twelve-year tax minimum |

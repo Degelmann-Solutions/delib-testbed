@@ -23,9 +23,10 @@ print("model point {}: {} - {}{} {} - SE {:,.0f} EUR, ratio {:.2f}, term {}, "
           point_id, proj.policy_id(), proj.sex(), proj.issue_age(), proj.smoker(),
           proj.sum_assured(), proj.death_ratio(), proj.policy_term(),
           proj.prem_term()))
-print("issue {} at i1 = {:.2%} (cap {:.2%}), zillmer_on = {}, alpha = {:.4f} "
+print("issue {} generation {} at i1 = {:.2%} (cap {:.2%}), zillmer_on = {}, alpha = {:.4f} "
       "(cap {:.3f})".format(
-          proj.issue_year(), proj.rechnungszins(), proj.hoechstrechnungszins(),
+          proj.issue_year(), proj.tariff_generation(), proj.rechnungszins(),
+          proj.hoechstrechnungszins(),
           proj.zillmer_on(), proj.alpha_rate("prem"), proj.zillmer_max()))
 print("frequency {} {} x {}, phi = {:.3f}   surplus_use = {}   scenario = {}   "
       "bfz_year = {}".format(

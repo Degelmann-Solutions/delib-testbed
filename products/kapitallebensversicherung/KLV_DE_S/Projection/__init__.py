@@ -568,36 +568,29 @@ def mort_be_factor():
 
 
 def hoechstrechnungszins():
-    """The § 2 DeckRV *Höchstrechnungszins* for this contract's ``issue_year``.
+    """The § 2 DeckRV *Höchstrechnungszins* for this contract's tariff generation.
 
-    A **cohort fact**: the ceiling in force at conclusion applies for the whole term.  The
-    published history splits 1994 and 2000 mid-year and a year-keyed table cannot, so both
-    split years carry the **higher** of the two rates - which makes
-    :func:`check_rechnungszins_cap` permissive rather than strict in exactly the two years
-    where the model cannot know which half of the year a contract was written in **[std]**.
+    A **generation fact**: the ceiling of the generation the contract is sold in applies for
+    the whole term, whatever the year of issue.  Every generation of the list has its row of
+    *deckrv_table.csv*; the generations without a rate of their own take the rate of the next
+    older one **[std]**.
 
-    Override reason: the ceiling is read from the product's year-keyed *deckrv_table.csv*,
-    clamped to its range, with the split years 1994 and 2000 at the higher rate,
-    products/kapitallebensversicherung/technical-notes.md:447
+    Override reason: the ceiling is read from the product's generation-keyed
+    *deckrv_table.csv* at ``tariff_generation()``, products/kapitallebensversicherung/technical-notes.md,
+    section "(a) Contractual / guaranteed elements"
     """
-    rates = data.deckrv_table_dict_of(                               # noqa: F821
-        table_generation(data.deckrv_table_generations()))["hoechstrechnungszins"]   # noqa: F821
-    y = min(max(issue_year(), int(min(rates))), int(max(rates)))
-    return float(rates[y])
+    return float(data.deckrv_table_dict()["hoechstrechnungszins"][int(tariff_generation())])   # noqa: F821
 
 
 def zillmer_max():
-    """The § 4 DeckRV *Höchstzillmersatz* for this contract's ``issue_year``.
+    """The § 4 DeckRV *Höchstzillmersatz* for this contract's tariff generation.
 
-    40 ‰ of the *Beitragssumme* to 2014 and **25 ‰ from 1 January 2015**, the LVRG cut.  A cap
-    on the **charge**, and not to be confused with § 169 Abs. 3 VVG's five-year spreading,
-    which is a floor on the **value**: :func:`check_zillmer_cap` and :func:`check_surr_floor`
-    assert the two separately for that reason.
+    40 ‰ of the *Beitragssumme* to generation 2013 and **25 ‰ from generation 2015**, the LVRG
+    cut.  A cap on the **charge**, and not to be confused with § 169 Abs. 3 VVG's five-year
+    spreading, which is a floor on the **value**: :func:`check_zillmer_cap` and
+    :func:`check_surr_floor` assert the two separately for that reason.
     """
-    rates = data.deckrv_table_dict_of(                               # noqa: F821
-        table_generation(data.deckrv_table_generations()))["hoechstzillmersatz"]   # noqa: F821
-    y = min(max(issue_year(), int(min(rates))), int(max(rates)))
-    return float(rates[y])
+    return float(data.deckrv_table_dict()["hoechstzillmersatz"][int(tariff_generation())])   # noqa: F821
 
 
 def prem_freq_load():
@@ -621,7 +614,7 @@ def prem_freq_load():
 def alpha_rate(purpose):
     """alpha: the *Zillmersatz* of the costs of ``purpose``, a fraction of the *Beitragssumme*.
 
-    25 ‰, sitting **at** the § 4 DeckRV ceiling for a contract written from 2015 - the ceiling
+    25 ‰, sitting **at** the § 4 DeckRV ceiling for a contract of a generation from 2015 - the ceiling
     is cited, the level is **[std]**, and no German carrier's actual acquisition cost is
     public.  It is charged in the premium whether or not the contract is zillmered; only
     :func:`zillmer_amount` carries ``zillmer_on``.
@@ -2064,18 +2057,18 @@ def check_equivalence():
 
 
 def check_rechnungszins_cap_resid(t):
-    """The § 2 DeckRV ceiling residual; zero unless the guarantee exceeds the cohort's cap.
+    """The § 2 DeckRV ceiling residual; zero unless the guarantee exceeds the generation's cap.
 
     ``min(0, hoechstrechnungszins() - rechnungszins())``, the same value at every ``t``.
     A **parameter invariant rather than a roll-forward identity**, and it lives in the model rather than in
-    a build script because a German model point's cohort *is* an assumption: a 4,00 %
-    guarantee on a 2026 issue year is not a stress, it is a data error.
+    a build script because a German model point's generation *is* an assumption: a 4,00 %
+    guarantee on a 2025 generation is not a stress, it is a data error.
     """
     return min(0.0, hoechstrechnungszins() - int_rate("res"))
 
 
 def check_rechnungszins_cap():
-    """True when the contract's *Rechnungszins* is within its cohort's *Höchstrechnungszins*.
+    """True when the contract's *Rechnungszins* is within its generation's *Höchstrechnungszins*.
 
     No argument, one bool; :func:`check_rechnungszins_cap_resid` gives the signed shortfall.
     """
@@ -2084,7 +2077,7 @@ def check_rechnungszins_cap():
 
 
 def check_zillmer_cap_resid(t):
-    """The § 4 DeckRV ceiling residual; zero unless the *Zillmersatz* exceeds the cohort's cap.
+    """The § 4 DeckRV ceiling residual; zero unless the *Zillmersatz* exceeds the generation's cap.
 
     ``min(0, zillmer_max() - alpha_rate()) + min(0, zillmer_max() * beitragssumme()
     - zillmer_amount())``, the same value at every ``t``: the rate against the ceiling and the
@@ -2101,7 +2094,7 @@ def check_zillmer_cap_resid(t):
 
 
 def check_zillmer_cap():
-    """True when the *Zillmersatz* is within its cohort's *Höchstzillmersatz*.
+    """True when the *Zillmersatz* is within its generation's *Höchstzillmersatz*.
 
     No argument, one bool; :func:`check_zillmer_cap_resid` gives the signed shortfall.
     """

@@ -105,7 +105,7 @@ the *Bilanzstichtag*; the *Rückkaufswert* as the *Deckungskapital* on the
 *Versicherungsperiode* and floored by the five-year spreading; the *Stornoabzug* biting on
 the guaranteed value alone; the *Beitragsfreistellung* test of § 165 VVG; the § 161 VVG
 substitution of the *Rückkaufswert* for the sum insured on a suicide inside three years;
-the cessation of premiums on death; and both DeckRV cohort ceilings. **Every behavioural
+the cessation of premiums on death; and both DeckRV ceilings, read by tariff generation. **Every behavioural
 and experience assumption is a standardization**: no German insurer publishes a mortality
 basis, an expense loading, a commission scale, a terminal-bonus rate or a lapse rate for
 this product, and the DAV tables — DAV 2008 T here — are the property of the Deutsche

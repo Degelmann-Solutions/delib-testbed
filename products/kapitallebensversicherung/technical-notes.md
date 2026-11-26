@@ -130,7 +130,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `policy_id` | str | Human-readable identifier | all |
 | `sex` | enum {M, F} | Decrement lookup only; **never** a pricing input [REG-R34] | 7 (F) |
 | `smoker` | enum {N, R} | *Nichtraucher* / *Raucher*. Feeds `rating_factor`; no published scale [R14] | 14 (R) |
-| `issue_year` | int | Cohort identity: fixes the DeckRV ceilings [REG-R15] and the tax cohort [R10] | 10 (2012) |
+| `issue_year` | int | Cohort identity: the tax cohort [R10]; the DeckRV ceilings are fixed by the generation, not by this year (decision of 2026-11-26) | 10 (2012) |
 | `issue_age` | int | Age last birthday at issue | all |
 | `duration_m_init` | int | Completed policy **months** at the valuation date 1 January 2027; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, with `issue_year + duration_init = 2027`: an **elapsed count**, so already 0-based, it *is* `k_start()`, and `t_start() = 12 ×` it. A value that is no multiple of 12 is accepted and computed as its completed years | 10 (180) |
 | `pols_if_init` | float | Policies represented at `t_start()` | all; 10 (0.971217) |
@@ -342,7 +342,7 @@ whole term [REG-R14], which is why the in-force point carries 1,75 % and new bus
 
 **The fourteen model points of the tariff.** Point 1 is the worked example's anchor; points 2 to 14 each exercise
 something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [REG-R45] and carries a
-`rechnungszins` at or below its cohort's ceiling [REG-R15].
+`rechnungszins` at or below the ceiling of its generation [REG-R15] (decision of 2026-11-26).
 
 | # | What it adds | Key columns |
 |---|---|---|
@@ -355,7 +355,7 @@ something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [R
 | 7 | Quarterly (3 % loading), female — the unisex-pricing pair with 1 | `prem_freq` quarterly, `sex` **F** |
 | 8 | ***Bonussystem*** — pairs with 1 for the [R28] maturity/death asymmetry | `surplus_use` **bonus** |
 | 9 | ***Beitragsverrechnung*** — the surplus reduces the *Zahlbeitrag* instead of a benefit | `surplus_use` **beitragsverrechnung** |
-| 10 | **In force**, a 2012 cohort on a 1,75 % guarantee, opening at `k_start()` = 15 (`t_start()` = 180) with an *Überschussguthaben* and an accrued *Schlussüberschussanteil* | issue 2012, M 40, term 30, `duration_m_init` 180, `pols_if_init` 0.971217, `rechnungszins` **1.75%**, `av_sur_pp_init` 6,363.97, `term_bonus_pp_init` 85.04 |
+| 10 | **In force**, a 2012 cohort on a 1,75 % guarantee, opening at `k_start()` = 15 (`t_start()` = 180) with an *Überschussguthaben* and an accrued *Schlussüberschussanteil* | issue 2012, M 40, term 30, `duration_m_init` 180, `pols_if_init` 0.971217, `rechnungszins` **1.75%**, `av_sur_pp_init` 6,363.97, `term_bonus_pp_init` 85.04; `tariff_generation` is the neutral **2025**, whose ceiling is 1,00 %, so the point **exceeds** its ceiling and `check_rechnungszins_cap()` reports it (open: the point's generation is a data question, the table is not changed here) |
 | 11 | ***Beitragsfreistellung*** succeeding: premiums cease at the end of policy year 10 (`k` = 9, month 119), the contract stays in force | as 1 with `pup_m` = **121** |
 | 12 | **Boundary.** *Beitragsfreistellung* **failing** the *Mindestversicherungsleistung*, so the election becomes a surrender at the end of policy year 3 — `k` = 2, and the whole cohort leaves in **month 35** [R3] | M 45, term 20, SI **6,000**, `pup_m` = **37** |
 | 13 | **Non-*gezillmert*** — the § 169 floor is then slack and the three reserves coincide. **[std]**: all four retrieved wordings that state a method apply § 4 DeckRV *Zillmerung* [S7] [S9] [S18], so this point exercises the ceiling being a maximum rather than a market option anyone was observed taking | as 1 with `zillmer_on` = **0** |
@@ -408,14 +408,15 @@ per row: delib's second ruling, machine-checked.
 | `lapse_table.csv` | `policy_year` (**1-based label**, read as `policy_year(t) = t + 1`) | `lapse_rate`, `stornoabzug_rate`, `provenance` |
 | `surplus_rate_table.csv` | `scenario_id`, `policy_year` (**1-based label**, read as `t + 1`) | `decl_rate`, `term_rate`, `ans_rate`, `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments`, `prem_freq_load`, `provenance` |
-| `deckrv_table.csv` | `issue_year` | `hoechstrechnungszins`, `hoechstzillmersatz`, `provenance` |
+| `deckrv_table.csv` | `generation` (the tariff generation) | `hoechstrechnungszins`, `hoechstzillmersatz`, `provenance` |
 | `param_tariff_type.csv` | `item` | `value`, `basis`, `provenance` of the tariff-type parameters, the tariff loadings and the expense basis among them; the statutory items `surr_spread_years` and `suicide_years` are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py kapitallebensversicherung` lists every item the tariff reads with its value, layer, basis and provenance |
 
 `param_tariff_type.csv` deliberately carries the **first-order tariff loadings and the second-order expense
 assumptions on the same level**, because the difference between them *is* the *Kostenüberschuss*, and
 `deckrv_table.csv` carries both DeckRV ceilings — § 2's *Höchstrechnungszins* and § 4's
-*Höchstzillmersatz* — keyed by `issue_year`, both being cohort facts that travel with the contract
-[REG-R14] [REG-R15] [REG-R16]. The scalars that are not tables are rows of `param_tariff_type.csv`, and the
+*Höchstzillmersatz* — keyed by the tariff generation, both being fixed at conclusion for the generation
+of the contract and travelling with it for its whole term [REG-R14] [REG-R15] [REG-R16]. The file has one row
+per generation of the list; the generations without a rate of their own take the rate of the next older one. The scalars that are not tables are rows of `param_tariff_type.csv`, and the
 statutory terms (`surr_spread_years`, `suicide_years`) items of the core file `core/Core/Data/param_core.csv`,
 all read by the common core's loader; their values and tags are in this section (the two behaviour modules are not built, their unread switches removed);
 `uv run python tools/params.py kapitallebensversicherung` lists every item the tariff reads with its value, layer, basis and provenance.
@@ -432,9 +433,9 @@ distributing the wedge between them.
 
 | Input | Value | Basis |
 |---|---|---|
-| *Rechnungszins* `rechnungszins` | Model-point column; 1.00% for new business from 1 January 2025, the cohort's rate otherwise | [R7] [R15] [REG-R14] [REG-R15] |
-| *Höchstrechnungszins* ceiling by cohort | 3.50% to 06/1994; 4.00% to 06/2000; 3.25% to 2003; 2.75% to 2006; 2.25% to 2011; 1.75% to 2014; 1.25% to 2016; 0.90% to 2021; 0.25% to 2024; **1.00% from 2025** | [REG-R15]; the split-year convention **[std]** (1) |
-| *Höchstzillmersatz* ceiling by cohort | **40 ‰** of the *Beitragssumme* to 2014, **25 ‰** from 1 January 2015; the rate used at conclusion applies for the whole term | [R7] [S15] [REG-R16] [REG-R20] |
+| *Rechnungszins* `rechnungszins` | Model-point column; 1.00% for new business from 1 January 2025, the rate at conclusion otherwise; at most the ceiling of the point's generation | [R7] [R15] [REG-R14] [REG-R15] |
+| *Höchstrechnungszins* ceiling by generation | `1942` and `1967` 3.00%; `1987` 3.50%; `1994` 4.00%; `2000` 3.25%; `2004` 2.75%; `2007` and `2008` 2.25%; `2012` and `2013` 1.75%; `2015` 1.25%; `2017` 0.90%; `2022` 0.25%; **`2025` 1.00%**; the generations between take the rate of the next older one | [REG-R15] as the basis of the rates; the generation basis and the rates **[std]**, decision of 2026-11-26 (1) |
+| *Höchstzillmersatz* ceiling by generation | **40 ‰** of the *Beitragssumme* up to generation 2013, **25 ‰** from generation 2015 (generation 2014 takes 40 ‰ from 2013); the rate of the generation applies for the whole term | [R7] [S15] [REG-R16] [REG-R20] |
 | *Zillmersatz* `load_acq_bsum_once` | 25 ‰ of the *Beitragssumme*, at the ceiling | ceiling [R7] [REG-R16]; the level **[std]**, `product-spec.md` (15) |
 | Premium form and frequency | Level *Bruttobeitrag* over the *Beitragszahlungsdauer*, in advance, ceasing on death [S7], on *Beitragsfreistellung* [R3] and at the end of the *Beitragszahlungsdauer*; *Ratenzahlungszuschlag* 2% half-yearly, 3% quarterly, 5% monthly, applied **only** to `unterjaehrig_form = unecht` | [S3] [S7] [R3] [R28] [R28-family]; single loading values **[std]** |
 | The two benefits | *Erlebensfallleistung* `sum_assured` at the *Ablauf* if the insured is then alive; *Todesfallleistung* `sum_assured × death_ratio` on death before it — each plus the accumulated surplus and the accrued *Schlussüberschussanteil* | [S7] [S11] [R1] [R18-family] |
@@ -444,10 +445,10 @@ distributing the wedge between them.
 | Surplus allocation base and timing | A percentage of the *Deckungskapital* — "in Prozent des maßgeblichen Deckungskapitals" [S7], the reserve "um ein Jahr mit dem Rechnungszins abgezinst" [S18], booked into the *Deckungskapital* at each *Bilanztermin*, 31 December [S9]. **Entitlement timing varies across carriers**: none at [S9], a one-year *Wartezeit* at [S18], three years at [S7] tariff group A and [S3]; the model takes the shortest, which is **[std]** | [S7] [S18] [S9] [S3] [R1] |
 | *Beteiligung an den Bewertungsreserven* | Half of the amount determined on termination, but only to the extent it exceeds the *Sicherungsbedarf*. **Zero in the base run** | [R1] [R8] [REG-R9] [REG-R24]; zero **[std]** |
 
-1. The published history splits 1994 and 2000 mid-year [REG-R15] and a year-keyed table cannot, so both
-   split years take the **higher** of the two rates — 4,00 % — making `check_rechnungszins_cap()`
-   permissive rather than strict in exactly the two years where the model cannot know which half of the
-   year a contract was written in. Years after 2026 carry 1,00 %, held flat **[std]** [R15].
+1. The ceilings are keyed by the generation of the contract, not by its year of issue, so a contract
+   of the generation `1994` carries 4,00 % whatever its year of issue and the mid-year split of 1994 and
+   2000 in the published history [REG-R15] does not arise in the model. The rates by generation are the
+   decision of 2026-11-26 **[std]**; the history of the years they were taken from is cited, not read.
 2. § 169 Abs. 3 VVG's "gleichmäßige Verteilung … auf die ersten fünf Vertragsjahre" [R2] is implemented
    as a **straight-line** amortisation of `zillmer_amount` in five equal instalments; the alternative
    reading — a five-year *Zillmerung* — gives a slightly lower floor at durations 1 to 4 and the same
@@ -909,11 +910,12 @@ on every model point.
 | `check_surr_floor()` | § 169 Abs. 3, per **policy year**: `res_guar_pp(k) ≥ res_zill_pp(k+1)`, `≥ res_min_pp(k+1)` and `≥ 0`, and the *Rückkaufswert* at that year's anniversary `surr_value_pp(12k + 11) ≥ 0` |
 | `check_surr_nonneg()` | The *Rückkaufswert* is non-negative in **every month**. Added with the monthly grid, which quotes one in the eleven months of each policy year the annual grid never priced — months paid on the **last** anniversary's § 169 value, which is a different and smaller number |
 | `check_equivalence()` | The first-order pricing equivalence closes: `B·(1 − β)·tariff_annuity − α·BS == tariff_benefit_pv + γ·SE·tariff_term_annuity`; true without asserting anything where the point states its premium in `prem_gross_level_pp` |
-| `check_rechnungszins_cap()`, `check_zillmer_cap()` | The two DeckRV cohort ceilings: `rechnungszins ≤ hoechstrechnungszins(issue_year)` under § 2 [REG-R14] [REG-R15], and `load_acq_bsum_once ≤ hoechstzillmersatz(issue_year)` with `zillmer_amount ≤ hoechstzillmersatz · beitragssumme` under § 4 [R7] [REG-R16] |
+| `check_rechnungszins_cap()`, `check_zillmer_cap()` | The two DeckRV ceilings of the point's generation: `rechnungszins ≤ hoechstrechnungszins()` under § 2 [REG-R14] [REG-R15], and `load_acq_bsum_once ≤ zillmer_max()` with `zillmer_amount ≤ zillmer_max · beitragssumme` under § 4 [R7] [REG-R16] |
 
 The last two are parameter invariants rather than roll-forward identities, and they live here rather
-than in a build script because a German model point's cohort **is** an assumption: a 4,00 % guarantee
-on a 2026 issue year is not a stress, it is a data error.
+than in a build script because a German model point's generation **is** an assumption: a 4,00 % guarantee
+on a 2025 generation is not a stress, it is a data error. On the shipped points `check_rechnungszins_cap()`
+is false: points 10 and 15 carry a rate above the ceiling of their generation (open, see the model-point table).
 
 ### Processing order
 
@@ -1007,7 +1009,7 @@ a test in `tests/test_kapitallebensversicherung_de.py`.
 5. **Conflating the § 169 five-year spreading with the § 4 DeckRV 25 ‰ cap.** § 169 Abs. 3 VVG fixes
    **how** the acquisition cost is spread for the surrender floor — a floor on the **value** — while
    § 4 DeckRV fixes **how much** may be zillmered at all — a cap on the **charge** [R2] [R7] [REG-R16]
-   [REG-R28] (gap 5). Assert `check_zillmer_cap()` against the cohort ceiling **and**
+   [REG-R28] (gap 5). Assert `check_zillmer_cap()` against the generation's ceiling **and**
    `check_surr_floor()` against the five-year schedule, separately.
 6. **Deducting the *Stornoabzug* from the *Überschussguthaben*.** Debeka's published deduction is a
    percentage of the *Deckungskapital* [S3] [R30]. Assert

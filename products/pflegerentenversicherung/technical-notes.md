@@ -114,7 +114,7 @@ German terms of art keep their German form in prose.
 | `pols_if_init` | float | Policy count at the frame's first `t`; `1.0` everywhere here | all |
 | `rechnungszins` | float | *Rechnungszins* of the contract: DeckRV § 2 Hoechstrechnungszins of 1,00 % for new business from 1 January 2025, which stays with the contract for its whole term [unverified as to the date] [REG-R14] [REG-R15] | all at 0.01 |
 | `tariff_id` | enum {staffel, schwelle, adl, adl_oder_sgb, pflegestufen_alt, pflegeort_alt, konto_einmalbeitrag, zusatz} | The tariff within the product class. Neutral value `staffel` on every point | none |
-| `tariff_generation` | enum {1942, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2025` on every point | none |
+| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2025` on every point | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |

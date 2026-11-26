@@ -183,7 +183,7 @@ from its base value, so that no column is carried without being tested.
 | `ann_option` | enum {annuity, cash} | whether the terminal capital is reported as an annuity or as a *Kapitalabfindung* | 7 |
 | `surr_charge_on` | int {0, 1} | whether the contractual *Stornoabzug* applies | 13 |
 | `tariff_id` | enum {index_select, index_tranche, index_turbo, index_garantiewerte} | The tariff within the product class. Neutral value `index_select` on every point | none |
-| `tariff_generation` | enum {1942, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2025` on every point | none |
+| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2025` on every point | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |

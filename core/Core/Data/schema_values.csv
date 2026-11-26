@@ -1,5 +1,6 @@
 list,value,provenance
 tariff_generation,1942,"a correction of the schema in phase B, one list of generations for every class"
+tariff_generation,1967,"a correction of the schema in phase B, one list of generations for every class"
 tariff_generation,1987,"the schema of the model points, one list of generations for every class"
 tariff_generation,1994,"the schema of the model points, one list of generations for every class"
 tariff_generation,2000,"the schema of the model points, one list of generations for every class"

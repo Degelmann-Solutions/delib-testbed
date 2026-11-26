@@ -107,6 +107,8 @@ def test_schema_accepts_judges_the_text_of_a_field(column, text, accepted, produ
     ("berufsunfaehigkeit", "tariff_id", "verbunden", False),
     (RLV, "tariff_generation", "2025", True), (RLV, "tariff_generation", "2026", False),
     (RLV, "tariff_generation", "1942", True), (RLV, "tariff_generation", "1941", False),
+    (RLV, "tariff_generation", "1967", True), (RLV, "tariff_generation", "1966", False),
+    (RLV, "tariff_generation", "1968", False),
     (RLV, "net_tariff", "1", True), (RLV, "net_tariff", "2", False),
     (RLV, "policy_id", "RLV-000001", True), (RLV, "policy_id", "17", True),
     (RLV, "collective_id", "none", True), (RLV, "collective_id", "None", False),

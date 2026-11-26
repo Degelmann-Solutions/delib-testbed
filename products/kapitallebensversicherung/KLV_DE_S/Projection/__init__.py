@@ -205,6 +205,9 @@ l(t)                pols_if(t)                             In force at the start
 (none)              benefit_death_pp(t)                    What a death claim pays
 (none)              benefit_maturity_pp(t)                 What the Ablauf pays
 (none)              arrears_bal_pp(t)                      Premium arrears set off at an exit in month t
+(none)              deferred_prem_bal_pp(t)                Deferred premiums (Stundung) standing at end of t, a stock
+(none)              deferral_inst_pp(t)                    Instalment deferred in month t, per policy
+(none)              deferral_rate_mth()                    Monthly accrual factor of the deferred stock
 RK(t)               benefit_lapse_pp(t)                    surr_value_pp(t), per lapse
 (none)              claim_kinds()                          DEATH / MATURITY / LAPSE
 claims_*            claims(t, kind)                        DEATH / MATURITY / LAPSE
@@ -835,6 +838,71 @@ def arrears_bal_pp(t):
     month pays only what had accrued by then, and the *Ablauf* pays the whole.
     """
     return arrears_pp_init() + arrears_accrued_pp(t)                 # noqa: F821
+
+
+def deferred_prem_pp_init():
+    """The deferred premiums per policy still owed at the valuation date, in euros, from the column
+    ``deferred_prem_pp_init`` of the model point (*gestundete Beiträge*).
+
+    Zero on the neutral points. It is the stock the deferral carried into the frame; it bears
+    interest in every month of the frame where :func:`deferral_interest` is 1, whether or not the
+    contract is still in its deferral (decision of 2026-11-26).
+    """
+    return float(model_point()["deferred_prem_pp_init"])             # noqa: F821
+
+
+def deferral_interest():
+    """Whether the deferred premiums bear interest (1) or not (0), from the model point's column
+    ``deferral_interest``; any other value raises a ``ValueError`` (decision of 2026-11-26).
+    """
+    v = int(model_point()["deferral_interest"])                      # noqa: F821
+    if v not in (0, 1):
+        raise ValueError("invalid deferral_interest")
+    return v
+
+
+def deferral_rate_mth():
+    """The monthly accrual factor of the deferred premiums: ``(1 + i) ** (1/12)``, where ``i`` is the
+    *Rechnungszins* of the reserve basis, ``int_rate("res")``, and :func:`deferral_interest` is 1;
+    1.0 otherwise.
+
+    The monthly factor compounds to exactly the annual *Rechnungszins* over twelve months, the same
+    convention as the monthly decrement rates (decision of 2026-11-26).
+    """
+    if deferral_interest() == 0:                                     # noqa: F821
+        return 1.0
+    return (1.0 + int_rate("res")) ** (1.0 / 12.0)                   # noqa: F821
+
+
+def deferral_inst_pp(t):
+    """The premium instalment **deferred** in month t, per policy, in euros; zero otherwise.
+
+    Where :func:`prem_due` makes an instalment due in month t and the contract is in the state
+    ``deferred`` in that month (:func:`is_prem_deferred`), the instalment
+    ``prem_annual_charge_pp(duration(t)) / instalments()`` is not collected and is carried to the
+    deferred stock :func:`deferred_prem_bal_pp`. It is the same amount an instalment would be charged
+    in the frame, before the *Beitragsverrechnung* offset (decision of 2026-11-26).
+    """
+    if not prem_due(t) or not is_prem_deferred(t):                   # noqa: F821
+        return 0.0
+    return prem_annual_charge_pp(duration(t)) / instalments()        # noqa: F821
+
+
+def deferred_prem_bal_pp(t):
+    """The deferred premiums per policy **standing at the end of month t**, in euros: the stock at the
+    valuation date, :func:`deferred_prem_pp_init`, accrued at :func:`deferral_rate_mth` each month, plus
+    the instalments deferred in the frame, :func:`deferral_inst_pp`.
+
+    ``deferred_prem_bal_pp(t) = deferred_prem_bal_pp(t - 1) x deferral_rate_mth() + deferral_inst_pp(t)``
+    from ``t_start()``, and :func:`deferred_prem_pp_init` before it. It is a **stock**, not a cash flow:
+    no premium is collected for it in the frame, no benefit is set off against it, and it moves no
+    :func:`net_cf` cell. Its repayment, which the column ``deferral_instalments_left`` would describe,
+    is not built (decision of 2026-11-26; **[std]**).
+    """
+    if t < t_start():                                                # noqa: F821
+        return deferred_prem_pp_init()
+    return (deferred_prem_bal_pp(t - 1) * deferral_rate_mth()        # noqa: F821
+            + deferral_inst_pp(t))                                   # noqa: F821
 
 
 def acq_open_bal_pp(t):

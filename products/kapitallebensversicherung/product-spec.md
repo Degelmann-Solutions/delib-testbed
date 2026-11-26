@@ -617,6 +617,17 @@ Footnotes to **[std]** rows:
     reinstatement right or its premium, and the timing rounding is a convention of the annual grid. No shipped model point
     reinstates: point 21 carries `reinstate_m` = 133 on a contract with no election, which is paying in the frame and inert. The
     technical notes give the mechanics ("The reinstatement").
+47. **Premium deferral (*Stundung*) within the projection. This is a product decision of 2026-11-26, not a finding.** A
+    contract whose `prem_status` is `deferred` pays no premium for `deferral_m_left` months from the valuation date (the
+    model point's column, counted in months); from then on it is premium-paying again. The instalments that fall due in
+    those months are not collected. They are carried to a deferred stock that starts at the valuation-date `deferred_prem_pp_init`
+    and is kept on the books. If `deferral_interest` is 1 the stock bears interest at the *Rechnungszins* of the reserve basis,
+    compounded monthly, in every month of the frame, also on the opening stock; if 0 it bears none. The deferred stock is not a
+    cash flow: no benefit is set off against it, and the repayment of the deferred premiums, which the column
+    `deferral_instalments_left` would describe, is not built, so that column is read by no formula. The reserves still credit
+    the Zillmer premium of a deferred year, since the premium is owed and only its collection is postponed. Neutral points
+    carry `deferred_prem_pp_init` 0.0, `deferral_m_left` 0 and `deferral_interest` 0, and no shipped point is deferred. The rule is
+    **[std]**: no source states the deferral's length, its interest or its repayment. The technical notes give the mechanics ("The premium deferral (*Stundung*)").
 
 
 ### Termination and values

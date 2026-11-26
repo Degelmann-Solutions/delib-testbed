@@ -212,8 +212,9 @@ The derivation hooks of the core's ``Projection``:
   switch. Its folder holds no mortality file or column, its tariff-type file no
   ``mort_base_year`` and no ``omega_age``, its ``Data`` no mortality Reference or cell of its
   own, its ``Projection`` no mortality cell of its own but the factor, the trend term, the
-  hook and the per-life rates, and no read of the factory but ``q`` in the hook and the
-  trend and base year in the trend term.
+  hook, the per-life rates and its overrides of the core's rates of the second life, which
+  read them, and no read of the factory but ``q`` in the hook and the trend and base year in
+  the trend term.
 - Pflege reads its death rates through the factory alone, the tenth and last switched
   product, the reader of the six tables on ``gompertz_force``, whose care grades select their
   tables: ``mort_table_grade`` maps the active state 0 to the table of ``mort_table`` and a
@@ -3707,8 +3708,8 @@ def test_sofort_holds_no_mortality_file_item_reference_or_formula(product_models
     assert not [name for name in model.Data.refs if "mort" in name or "improve" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if ("mort" in name or "improve" in name) and cell._is_defined())
-    assert own == ["mort_be_factor", "mort_be_trend", "mort_rate", "mort_rate_gen",
-                   "mort_rate_mth", "mort_rate_tariff", "mort_rate_tariff_mth"]
+    assert own == ["mort_be_factor", "mort_be_trend", "mort_rate", "mort_rate2", "mort_rate_gen",
+                   "mort_rate_mth", "mort_rate_mth2", "mort_rate_tariff", "mort_rate_tariff_mth"]
     assert not [name for name, cell in model.Data.cells.items()
                 if ("mort" in name or "improve" in name) and cell._is_defined()]
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & set(model.Data.cells)

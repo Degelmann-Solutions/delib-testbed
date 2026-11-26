@@ -460,16 +460,14 @@ def lives():
     One chassis parameterised by the number of lives, not two products.  Both lives are
     underwritten and both give the § 150 VVG *schriftliche Einwilligung*; one payment is
     ever made and the contract then ends.
+
+    Override reason: the product computes a single life or two lives on the first death and
+    refuses another number, products/risikolebensversicherung/model.md:264
     """
     n = int(model_point()["lives"])
     if n not in (1, 2):
         raise ValueError("lives must be 1 or 2")
     return n
-
-
-def issue_age2():
-    """The *Eintrittsalter* of the second life; 0 where ``lives = 1``."""
-    return int(model_point()["issue_age2"])
 
 
 def smoker2():
@@ -513,15 +511,6 @@ def term_end_age():
     the frame, the premium and the benefits all run on the term.
     """
     return issue_age() + policy_term()
-
-
-def age2(t):
-    """x2(t): the attained age of the second life, ``issue_age2 + duration(t)``.
-
-    Meaningless and unused where ``lives = 1``; :func:`mort_rate_base` never reads it
-    there.  Steps on the anniversary, like :func:`age`.
-    """
-    return issue_age2() + duration(t)
 
 
 # ==========================================================================

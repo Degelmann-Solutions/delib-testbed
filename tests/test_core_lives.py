@@ -1,0 +1,120 @@
+"""The second life (``docs/core.md``, "The second life").
+
+- The read cells: on every shipped point of every product ``lives()``, ``joint_form()``,
+  ``issue_age2()``, ``birth_year2()``, ``sex2()``, ``smoker_key2()`` and
+  ``life2_alive_init()`` give the point's columns as the file writes them.
+- The second life's decrement order reads the columns ending in 2: on every shipped point
+  with two lives of every product whose main mortality role the core reads, its attained
+  age is ``issue_age2`` plus the completed policy years, its table rate the rate of the
+  main role's table at its sex, its age and, for a generational table, its birth year, its
+  best estimate the tariff's step on that rate, and its monthly rate the geometric twelfth.
+- The second life reads its own keyed access: in a scratch copy of KLV a row for the sex
+  and the smoker status of the second life of a shipped point gives that life the row's
+  table, age shift and factor, at its birth year, and leaves the first life as shipped.
+
+The tests read shipped points only and change scratch copies only.
+"""
+from __future__ import annotations
+
+import modelx as mx
+import pytest
+
+from helpers import MODELS, PRODUCTS_DIR, product_copy, read_points
+
+PRODUCTS = sorted(MODELS)
+KLV = "kapitallebensversicherung"
+RLV = "risikolebensversicherung"
+# RLV has no main mortality role ``mort_table``: its lives read the tables of their smoker
+# status in cells of its own (docs/core.md, "The second life", "What stays open").
+MAIN_ROLE = [p for p in PRODUCTS if p != RLV]
+KEYS_HEADER = "item,tariff_generation,sex,smoker,value,age_shift,factor,basis,provenance\n"
+
+
+def table_text(product):
+    """The shipped model point table of a product as text: ``{point_id: {column: field}}``."""
+    columns, rows = read_points(PRODUCTS_DIR / product)
+    return {point_id: dict(zip(columns, fields)) for point_id, fields in rows.items()}
+
+
+def second_lives(product):
+    """The shipped points of a product that state two lives and a second life of an age."""
+    return [point_id for point_id, row in table_text(product).items()
+            if row["lives"] == "2" and int(row["issue_age2"]) > 0]
+
+
+def months_of(item):
+    """The months a test reads on a point: the first two of its frame, the last month of
+    its first policy year and the month after it."""
+    t = item.t_start()
+    return [t, t + 1, t + 11 - item.duration_mth(t) % 12, t + 12 - item.duration_mth(t) % 12]
+
+
+def table_rate(item, table, sex, x):
+    """The rate of the factory's table for the second life, at its birth year where the
+    table is generational."""
+    tables = item.tables
+    cohort = (item.birth_year2(),) if tables.definition(table)[1] is not None else ()
+    return tables.q(table, sex, x, *cohort)
+
+
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_the_read_cells_give_the_columns_of_the_point(product, product_models):
+    model = product_models(product)
+    for point_id, row in table_text(product).items():
+        item = model.Projection[point_id]
+        assert item.lives() == int(row["lives"]) and item.lives() in (1, 2)
+        assert item.joint_form() == row["joint_form"]
+        assert item.issue_age2() == int(row["issue_age2"])
+        assert item.birth_year2() == int(row["birth_year2"])
+        assert item.sex2() == row["sex2"]
+        assert item.smoker_key2() == row["smoker2"]
+        assert item.life2_alive_init() == int(row["life2_alive_init"])
+        assert all(type(v) is str for v in (item.joint_form(), item.sex2(), item.smoker_key2()))
+
+
+def test_every_product_ships_a_point_with_a_second_life():
+    assert all(second_lives(product) for product in MAIN_ROLE)
+
+
+@pytest.mark.parametrize("product", MAIN_ROLE)
+def test_the_second_life_reads_the_main_role_at_its_columns(product, product_models):
+    model = product_models(product)
+    for point_id in second_lives(product):
+        item = model.Projection[point_id]
+        table = item.mort_table_name()
+        assert item.mort_table_access2("M") == item.mort_table_access2("F") == (table, 0, 1.0)
+        for t in months_of(item):
+            x = item.age2(t)
+            assert x == item.issue_age2() + item.duration(t)
+            q = table_rate(item, table, item.sex2(), x)
+            assert item.mort_rate_table2(item.sex2(), x) == q
+            assert item.mort_rate_at_age2(x) == q
+            assert item.mort_rate_base2(t) == q
+            assert item.mort_be_trend2(t) == 1.0
+            annual = 1.0 if q >= 1.0 else min(1.0, q * item.mort_be_factor())
+            assert item.mort_rate2(t) == annual
+            assert item.mort_rate_mth2(t) == 1.0 - (1.0 - annual) ** (1.0 / 12.0)
+            assert 0.0 < item.mort_rate_mth2(t) < item.mort_rate2(t) < 1.0
+
+
+def test_the_second_life_reads_its_own_keyed_access(tmp_path, product_models):
+    shipped = product_models(KLV).Projection[17]
+    assert (shipped.lives(), shipped.sex(), shipped.sex2(), shipped.smoker_key2()) == (
+        2, "M", "F", "N")
+    folder = product_copy(tmp_path, KLV)
+    (folder / "param_table_keys.csv").write_text(
+        KEYS_HEADER + "mort_table,-,F,N,dav2004r_proxy,-2,1.1,Setzung,[std] test fixture\n",
+        encoding="utf-8")
+    copy = mx.read_model(folder / "KLV_DE_S", name="LivesKeys")
+    try:
+        item = copy.Projection[17]
+        assert item.mort_table_access2("F") == ("dav2004r_proxy", -2, 1.1)
+        assert item.mort_table_access2("M") == ("dav2008t_proxy", 0, 1.0)
+        assert item.mort_table_access(item.sex()) == ("dav2008t_proxy", 0, 1.0)
+        for t in months_of(item):
+            x = item.age2(t)
+            keyed = min(1.0, 1.1 * item.tables.q("dav2004r_proxy", "F", x - 2, 1985))
+            assert item.mort_rate_base2(t) == keyed
+            assert item.mort_rate_base(t) == shipped.mort_rate_base(t)
+    finally:
+        copy.close()

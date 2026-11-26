@@ -1520,6 +1520,166 @@ def mort_rate_mth(t):
     return 1.0 - (1.0 - q) ** (1.0 / 12.0)
 
 
+def lives():
+    """The number of insured lives, 1 or 2, from the model point's ``lives`` column.
+
+    2 for a contract on two lives (*verbundene Leben*), whose second life the columns ending
+    in 2 describe and ``joint_form()`` joins with the first.  Where it is 1 the cells of the
+    two lives (``prob_both_alive`` and the others) give the first life's values and read no
+    cell of the second life.
+    """
+    return int(model_point()["lives"])                               # noqa: F821
+
+
+def joint_form():
+    """How two lives are joined, from the model point's ``joint_form`` column, as text.
+
+    ``first``, the benefit falls on the first death; ``last``, on the second death;
+    ``survivor``, it passes to the survivor.  Of meaning only where ``lives()`` is 2; no
+    cell of the core reads it.
+    """
+    return str(model_point()["joint_form"])                          # noqa: F821
+
+
+def issue_age2():
+    """The age of the second life at issue, from the model point's ``issue_age2`` column.
+
+    Of meaning only where ``lives()`` is 2; read by the second life's cells alone.
+    """
+    return int(model_point()["issue_age2"])                          # noqa: F821
+
+
+def birth_year2():
+    """The year of birth of the second life, from the model point's ``birth_year2`` column.
+
+    The cohort a generational table is read at for the second life, as ``birth_year()`` is
+    for the first; not evaluated where the table is a period table.
+    """
+    return int(model_point()["birth_year2"])                         # noqa: F821
+
+
+def sex2():
+    """The sex of the second life, ``M`` or ``F``, from the model point's ``sex2`` column."""
+    v = model_point()["sex2"]                                        # noqa: F821
+    if v not in ("M", "F"):
+        raise ValueError("invalid sex2")
+    return v
+
+
+def smoker_key2():
+    """The smoker status of the second life as a key of a table access, as text.
+
+    The model point's ``smoker2``, any value of the list ``smoker`` of the schema, ``-``
+    where the tariff does not ask, as :func:`smoker_key` is the first life's.
+    """
+    return str(model_point()["smoker2"])                             # noqa: F821
+
+
+def life2_alive_init():
+    """1 where the second life is alive at the valuation date, 0 where it has died.
+
+    From the model point's ``life2_alive_init`` column.  The first life, the insured whose
+    point it is, is alive at the valuation date.
+    """
+    return int(model_point()["life2_alive_init"])                    # noqa: F821
+
+
+def age2(t):
+    """The attained age of the second life in month t, ``issue_age2() + duration(t)``.
+
+    Steps on the policy anniversary, like :func:`age`.
+    """
+    return issue_age2() + duration(t)                                # noqa: F821
+
+
+def mort_table_access2(sex_code):
+    """The access of the main mortality role for the second life of ``sex_code``:
+    ``(table, age_shift, factor)``.
+
+    The keyed access of the item ``mort_table`` at the second life's smoker status,
+    ``table_access_of("mort_table", sex_code, smoker_key2())``, the row of the product's
+    ``param_table_keys.csv`` for the point's generation, the sex and that status; where no
+    row holds, the table of the item, :func:`mort_table_name`, at age shift 0 and factor 1.
+    """
+    access = table_access_of("mort_table", sex_code, smoker_key2())  # noqa: F821
+    if not access:
+        return (mort_table_name(), 0, 1.0)                           # noqa: F821
+    return access
+
+
+def mort_rate_table_of2(table, sex_code, x, age_shift, factor):
+    """The rate of the factory's table ``table`` for the second life of ``sex_code`` at
+    attained age x, read at the age ``x + age_shift`` and times ``factor``.
+
+    :func:`mort_rate_table_of` on the second life's cohort: ``tables.q`` at the table and
+    the shifted age, with ``birth_year2()`` where the table is generational and without a
+    birth year where it is a period table; the factor acts on a rate below 1 and the
+    product is capped at 1, a table rate of 1 passing through as 1.
+    """
+    _law, trend_law, _names = tables.definition(table)               # noqa: F821
+    q = tables.q(table, sex_code, x + age_shift,                     # noqa: F821
+                 birth_year2() if trend_law is not None else None)
+    if q >= 1.0:
+        return 1.0
+    return min(1.0, factor * q)
+
+
+def mort_rate_table2(sex_code, x):
+    """The rate of the main role's table for the second life of ``sex_code`` at attained age x.
+
+    ``mort_rate_table_of2`` at the access :func:`mort_table_access2` gives the second life.
+    """
+    table, age_shift, factor = mort_table_access2(sex_code)          # noqa: F821
+    return mort_rate_table_of2(table, sex_code, x, age_shift, factor)  # noqa: F821
+
+
+def mort_rate_at_age2(x):
+    """The table death rate of the second life at attained age x on its own sex,
+    ``mort_rate_table2(sex2(), x)``."""
+    return mort_rate_table2(sex2(), x)                               # noqa: F821
+
+
+def mort_rate_base2(t):
+    """The annual table death rate of the second life in month t before the best-estimate
+    factor, ``mort_rate_at_age2(age2(t))``."""
+    return mort_rate_at_age2(age2(t))                                # noqa: F821
+
+
+def mort_be_trend2(t):
+    """The best-estimate trend term on the second life's table rate in month t; 1, neutral.
+
+    The second life's :func:`mort_be_trend`: a product whose best estimate improves
+    otherwise than its table's own trend overrides it.
+    """
+    return 1.0
+
+
+def mort_rate2(t):
+    """The best-estimate **annual** death rate of the second life in month t.
+
+    ``min(1, mort_rate_base2(t) x mort_be_factor() x mort_be_trend2(t))``, as
+    :func:`mort_rate` is the first life's: the tariff's step to the best estimate on the
+    second life's table rate, capped at 1, and 1 where the table rate is 1.
+    """
+    q = mort_rate_base2(t)                                           # noqa: F821
+    if q >= 1.0:
+        return 1.0
+    return min(1.0, q * mort_be_factor() * mort_be_trend2(t))        # noqa: F821
+
+
+def mort_rate_mth2(t):
+    """The **monthly** death rate of the second life in month t, the geometric twelfth of
+    ``mort_rate2(t)``.
+
+    ``1 - (1 - q)^(1/12)``, as :func:`mort_rate_mth`; an annual rate of 1 falls whole in the
+    last month of the policy year, 1 where ``is_anniv(t)`` and 0 before it.
+    """
+    q = mort_rate2(t)                                                # noqa: F821
+    if q >= 1.0:
+        return 1.0 if is_anniv(t) else 0.0                           # noqa: F821
+    return 1.0 - (1.0 - q) ** (1.0 / 12.0)
+
+
 def lapse_rate_base(t):
     """The table **annual** lapse rate of the policy year containing month t.
 

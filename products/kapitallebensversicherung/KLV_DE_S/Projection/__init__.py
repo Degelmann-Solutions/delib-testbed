@@ -205,7 +205,11 @@ l(t)                pols_if(t)                             In force at the start
 (none)              benefit_death_pp(t)                    What a death claim pays
 (none)              benefit_maturity_pp(t)                 What the Ablauf pays
 (none)              arrears_bal_pp(t)                      Premium arrears set off at an exit in month t
-(none)              setoff_pp(t)                           Premium owed set off at an exit in month t: arrears plus deferred stock
+(none)              setoff_pp(t)                           Premium owed and policy loan set off at an exit in month t: arrears, deferred stock, loan
+(none)              loan_pp_init(), loan_rate()            Policy loan per policy at the valuation date; its rate a year
+(none)              loan_int_pp(t)                         Loan interest due in month t, per policy, paid in advance at each policy year
+(none)              loan_bal_pp(t)                         Policy loan standing at end of t, a stock: the loan itself, not repaid in the frame
+(none)              loan_cf(t)                             Interest collected in month t, income positive; enters net_cf through income_other
 (none)              deferred_prem_bal_pp(t)                Deferred premiums (Stundung) standing at end of t, a stock
 (none)              deferral_inst_pp(t)                    Instalment deferred in month t, per policy
 (none)              deferral_repay_pp(t)                   Repayment of the deferred premiums collected in month t, per policy
@@ -428,9 +432,11 @@ which is the notes' own orientation and the library-wide sign. :func:`liability_
 the same stream outgo-positive, ``liability_cf(t) = -net_cf(t)`` exactly. Both are columns of
 :func:`result_cf`, so the identity is verifiable in the frame rather than only in prose.
 :func:`expenses` **excludes** commission — the deliberate difference from the frlib chassis,
-where commission sits inside the expense column — so the six flow columns of
-:func:`result_cf` sum to :func:`net_cf` without a double count. That sum is what
-:func:`check_net_cf` asserts, and it is this library's first ruling.
+where commission sits inside the expense column — so the flow columns of
+:func:`result_cf` sum to :func:`net_cf` without a double count. The policy loan's interest is an income
+column too (``loan_cf``, through :func:`income_other`), beside ``premiums``; the three claims, the expenses
+and the commission are the outgo. That sum is what :func:`check_net_cf` asserts, and it is this library's
+first ruling.
 
 The shape to expect on the anchor cell, read on :func:`result_cf_annual`, is a first year that
 very nearly washes - the *Beitrag* of 2 004,04 € almost exactly meeting the initial commission
@@ -993,13 +999,78 @@ def deferred_prem_bal_pp(t):
     return pre - deferral_repay_from_pp(t, pre)                      # noqa: F821
 
 
-def setoff_pp(t):
-    """The premium owed per policy **standing at the end of month t** that an exit in month t sets off
-    against its benefit, in euros: the premium arrears, :func:`arrears_bal_pp`, and the deferred premiums
-    still unpaid, :func:`deferred_prem_bal_pp`. An exit pays the benefit less this, floored at zero, which
-    the three benefit cells apply (decision of 2026-11-26, **[std]**).
+def loan_pp_init():
+    """The policy loan per policy outstanding at the valuation date, in euros, from the column
+    ``loan_pp_init`` of the model point (*Policendarlehen*).
+
+    Zero on the neutral points. The loan is not repaid in the frame: it stands at this amount until an
+    exit, which sets it off against the benefit (:func:`loan_bal_pp`, :func:`setoff_pp`). A negative
+    value raises a ``ValueError`` (decision of 2026-11-26, product-spec.md footnote 51).
     """
-    return arrears_bal_pp(t) + deferred_prem_bal_pp(t)               # noqa: F821
+    v = float(model_point()["loan_pp_init"])                         # noqa: F821
+    if v < 0.0:
+        raise ValueError("invalid loan_pp_init")
+    return v
+
+
+def loan_rate():
+    """The interest rate of the policy loan, per year, from the column ``loan_rate`` of the model point.
+
+    Zero on the neutral points, and of meaning only where :func:`loan_pp_init` is above 0. A negative
+    value raises a ``ValueError`` (decision of 2026-11-26, product-spec.md footnote 51).
+    """
+    v = float(model_point()["loan_rate"])                            # noqa: F821
+    if v < 0.0:
+        raise ValueError("invalid loan_rate")
+    return v
+
+
+def loan_int_pp(t):
+    """The interest on the policy loan due in month t, per policy, in euros; zero otherwise.
+
+    Paid **in advance**, at the start of each policy year: where month ``t`` opens a policy year
+    (``t % 12 == 0``) and lies in the frame from the valuation date (``t >= duration_m_init()``), the
+    amount is ``loan_pp_init() * loan_rate()``. The interest falls due on the loan, not on the premium,
+    so it is charged in every premium state of the contract (decision of 2026-11-26, **[std]**: no
+    source states the due date of a *Policendarlehen*'s interest).
+    """
+    if t < duration_m_init() or t % 12 != 0:                         # noqa: F821
+        return 0.0
+    return loan_pp_init() * loan_rate()                              # noqa: F821
+
+
+def loan_cf(t):
+    """The cash flow of the policy loan (*Policendarlehen*) in month t, income positive: the interest
+    collected, :func:`loan_int_pp` times the contracts in force at the start of the month, :func:`pols_if`.
+
+    The repayment is no cash flow of this column: the loan standing at an exit is set off against the
+    benefit (:func:`setoff_pp`), so the benefit the claims read is the smaller amount, and this column
+    holds the interest only. The interest is income of the insurer and enters :func:`net_cf` through
+    :func:`income_other`, so :func:`check_net_cf` reconciles it (decision of 2026-11-26).
+
+    Override reason: the policy loan earns interest that the premium does not carry,
+    products/kapitallebensversicherung/technical-notes.md, "The policy loan"
+    """
+    return loan_int_pp(t) * pols_if(t)                               # noqa: F821
+
+
+def loan_bal_pp(t):
+    """The policy loan per policy **standing at the end of month t**, in euros: :func:`loan_pp_init`.
+
+    The loan is not repaid in the frame, and its interest is paid as it falls due, so the balance does
+    not move until an exit sets it off (:func:`setoff_pp`). Decision of 2026-11-26, **[std]**.
+    """
+    return loan_pp_init()                                            # noqa: F821
+
+
+def setoff_pp(t):
+    """The amount **standing at the end of month t** that an exit in month t sets off against its benefit,
+    in euros: the premium arrears, :func:`arrears_bal_pp`, the deferred premiums still unpaid,
+    :func:`deferred_prem_bal_pp`, and the policy loan, :func:`loan_bal_pp`. An exit pays the benefit less
+    this, floored at zero, which the three benefit cells apply (decision of 2026-11-26, **[std]**; the loan
+    is product-spec.md footnote 51).
+    """
+    return arrears_bal_pp(t) + deferred_prem_bal_pp(t) + loan_bal_pp(t)  # noqa: F821
 
 
 def acq_open_bal_pp(t):
@@ -3499,9 +3570,10 @@ def benefit_death_pp(t):
     Override reason: a death pays the full benefit, with the *Rückkaufswert* on the suicide
     share in the first three years, products/kapitallebensversicherung/technical-notes.md:821
 
-    The premium owed (:func:`setoff_pp`: the premium arrears, :func:`arrears_bal_pp`, and the deferred
-    premiums still unpaid, :func:`deferred_prem_bal_pp`) is set off against the death benefit, floored at
-    zero; the *Rückkaufswert* on the suicide share is already net of it (:func:`surr_value_pp`).
+    The premium owed and the policy loan (:func:`setoff_pp`: the premium arrears, :func:`arrears_bal_pp`, the
+    deferred premiums still unpaid, :func:`deferred_prem_bal_pp`, and the loan, :func:`loan_bal_pp`) is set off
+    against the death benefit, floored at zero; the *Rückkaufswert* on the suicide share is already net of it
+    (:func:`surr_value_pp`).
 
     Override reason: the death benefit is struck net of the premium arrears and of the unpaid deferred
     premiums, products/kapitallebensversicherung/product-spec.md, footnotes 44 and 47
@@ -3529,8 +3601,8 @@ def benefit_maturity_pp(t):
     reasoning is visible and reversible.
 
     A *beitragsfrei* contract matures on ``bfz_si_pp()`` in place of :func:`sum_assured`.
-    The premium owed (:func:`setoff_pp` at the last month, the whole of the arrears and of the deferred
-    premiums still unpaid) is set off against the *Ablauf*, floored at zero. Under a reserve-carried premium
+    The premium owed and the policy loan (:func:`setoff_pp` at the last month, the whole of the arrears, of the
+    deferred premiums still unpaid and of the loan) is set off against the *Ablauf*, floored at zero. Under a reserve-carried premium
     pause the *Ablauf* falls by the pause deficit :func:`pause_deficit_end` (product-spec.md footnote 49).
 
     Override reason: the *Ablauf* pays the sum assured plus the surplus balances, less the premium arrears
@@ -3589,8 +3661,9 @@ def surr_value_pp(t):
     the end of the month of exit, which is the rule :func:`av_sur_close_pp` states — less the open
     acquisition cost :func:`acq_open_bal_pp` still standing at the end of that month, floored at
     zero (decision of 2026-11-26). Only the deduction and the floor are new; the gate and the legs
-    are as before. The premium owed, :func:`setoff_pp` at month t (the premium arrears and the unpaid
-    deferred premiums), is set off in the same deduction, so the *Rückkaufswert* is net of them, floored
+    are as before. The premium owed and the policy loan, :func:`setoff_pp` at month t (the premium arrears,
+    the unpaid deferred premiums and the loan, :func:`loan_bal_pp`), is set off in the same deduction, so the
+    *Rückkaufswert* is net of them, floored
     with the rest.
 
     The ***Stornoabzug* bites on the guaranteed value alone**: the published deduction is a
@@ -3832,7 +3905,7 @@ def expenses_maint(t):
     2026-11-26); :func:`expenses_bonus_pp` adds the
     *Verwaltungskosten* on the bonus sum insured, zero where none is held; :func:`expenses_av_pp`
     adds the *Verwaltungskosten* on the *Ansammlungsguthaben*, zero where none is held.  Commission is not in the expenses:
-    :func:`commissions` is a separate line, so the six flow columns of :func:`result_cf` sum to
+    :func:`commissions` is a separate line, so the flow columns of :func:`result_cf` sum to
     :func:`net_cf` rather than double-counting the commission.  This is the rule on **every delib model that has a
     commission to publish** — ``Basis_DE_S``, ``Riester_DE_S``, ``RLV_DE_S`` and
     ``FRV_DE_S`` — so ``expenses`` means the same quantity across the library.
@@ -4288,12 +4361,38 @@ def result_surplus():
     )
 
 
-def result_cf_added_columns():
-    """The result columns of the schema build behind the core's statement, all zero.
+def income_other(t):
+    """Income in month t beside the premium: the interest of the policy loan, :func:`loan_cf`.
 
-    ``res_tariff``, ``zzr``, ``claims_partial``, ``claims_rider`` and ``loan_cf``, each the
-    core's cell of its name.  No formula computes them yet: every column is zero in every month,
-    and none enters ``net_cf`` or a check.
+    The core's :func:`net_cf` adds it once, so :func:`net_cf` is the premium plus the loan interest less the
+    claims, the expenses and the commission (decision of 2026-11-26). Zero on the neutral points.
+
+    Override reason: the policy loan's interest is income of the insurer,
+    products/kapitallebensversicherung/technical-notes.md, "The policy loan"
+    """
+    return loan_cf(t)                                                # noqa: F821
+
+
+def net_cf_income_columns():
+    """The income columns :func:`check_net_cf_resid` adds from the frame: ``premiums`` and ``loan_cf``.
+
+    The core's default is ``premiums`` alone; the policy loan's interest enters :func:`net_cf` through
+    :func:`income_other`, so the frame's own ``loan_cf`` column is added beside the premium (decision of
+    2026-11-26, the term of :func:`check_net_cf` that reconciles the statement).
+
+    Override reason: the policy loan's interest is an income column of the statement,
+    products/kapitallebensversicherung/technical-notes.md, "Published identities"
+    """
+    return ("premiums", "loan_cf")
+
+
+def result_cf_added_columns():
+    """The result columns of the schema build behind the core's statement.
+
+    ``res_tariff``, ``zzr``, ``claims_partial``, ``claims_rider`` and ``loan_cf``, each the core's cell of its
+    name. ``loan_cf`` is the policy loan's interest (:func:`loan_cf`) and enters :func:`net_cf` as an income
+    column (:func:`net_cf_income_columns`); the other four are zero in every month, as no formula computes them
+    yet, and none of them enters ``net_cf`` or a check.
 
     Override reason: the tariff publishes five result columns of the schema behind the core's
     statement, products/kapitallebensversicherung/technical-notes.md:884-892

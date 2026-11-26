@@ -35,7 +35,7 @@ keep their German form in prose.
   exists and is zero [R1] [R8]. No tax: delib publishes gross benefits and the tax rules enter only as
   design constraints. No premium-default path, §§ 37 and 38 VVG never having been researched (gap 20);
   no § 222 or § 314 VAG write-down [REG-R12]; no *Zusatzversicherungen*, *Kapitalwahlrecht*, *Dynamik*
-  or *Beleihung*.
+  The *Beleihung* is in the model since footnote 51 of `product-spec.md`: the policy loan, section "The policy loan".
 - **Projection frequency.** **Monthly grid, over an annual product.** Every contractual mechanic on
   this contract is annual and stays annual: the surplus is declared once a year and allocated at the
   *Bilanzstichtag* [S9], the *Rückkaufswert* is struck at the end of the current *Versicherungsperiode*
@@ -233,8 +233,8 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `pause_m_left` | int ≥ 0 | Months the premium pause still runs. Neutral value `0` on every point | `pause_benefit_active()`, `pause_lost_by_year()` (see "The premium pause (*Beitragspause*)") |
 | `pause_m_used_init` | int ≥ 0 | Months of premium pause already used. Neutral value `0` on every point | `pause_m_run()`, `pause_m_excess()` (see "The cap on the premium pause") |
 | `pause_effect` | enum {benefit, term, reserve, fund, premium, guarantee_new_basis, guarantee_unchanged} | What a premium pause reduces or changes. Neutral value `benefit` on every point; `benefit` and `reserve` are built | `pause_effect()`, `pause_benefit_active()`, `pause_reserve_active()` |
-| `loan_pp_init` | number ≥ 0 | The policy loan per policy at the valuation date. Neutral value `0.0` on every point | none |
-| `loan_rate` | number ≥ 0 | The interest rate of the policy loan. Neutral value `0.0` on every point | none |
+| `loan_pp_init` | number ≥ 0 | The policy loan per policy at the valuation date. Neutral value `0.0` on every point | section "The policy loan" |
+| `loan_rate` | number ≥ 0 | The interest rate of the policy loan. Neutral value `0.0` on every point | section "The policy loan" |
 | `prem_deposit_pp_init` | number ≥ 0 | The premium deposit per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `admin_res_pp_init` | number ≥ 0 | The reserve for administration expenses per policy at the valuation date, drawn first for the paid-up administration cost until used up (see "The paid-up administration cost"). Neutral value `0.0` on every point | none |
 | `res_topup_pp_init` | number ≥ 0 | The strengthening of the reserve per policy at the valuation date. Neutral value `0.0` on every point | none |
@@ -1478,6 +1478,50 @@ the others carry 0.0, and no shipped point is in arrears, so `arrears_accrued_pp
 `check_res_roll_fwd` reads the reserves, which are unchanged. `check_net_cf` was not re-derived for this change:
 its statement is built from the benefit lines above, and it has not been run.
 
+### The policy loan (*Policendarlehen*)
+
+Decision of 2026-11-26 [std], footnote 51 of `product-spec.md`. The model point carries the loan per policy at the
+valuation date, `loan_pp_init` (euros), and its interest rate a year, `loan_rate`; both are columns of the model point
+and neutral (0.0) on every shipped point. The loan is not repaid in the frame. Its cells are `loan_pp_init()`,
+`loan_rate()`, `loan_int_pp(t)`, `loan_cf(t)`, `loan_bal_pp(t)` and `setoff_pp(t)`.
+
+**Interest, paid in advance.** The interest falls due at the start of each policy year, in the month `t` with
+`t % 12 == 0` and `t >= duration_m_init()`, and is charged whatever the premium state of the contract:
+
+```
+loan_int_pp(t) = loan_pp_init × loan_rate        at t % 12 == 0, t >= duration_m_init(); 0 otherwise
+loan_cf(t)     = loan_int_pp(t) × pols_if(t)     income, per in-force contract at the start of the month
+```
+
+The interest is income of the insurer. The core's `net_cf` adds `income_other(t)` once, and the product sets
+`income_other` to `loan_cf`; so `net_cf(t) = premiums(t) + loan_cf(t) − claims − expenses − commissions`, and
+`check_net_cf` reconciles it through `net_cf_income_columns()` = `("premiums", "loan_cf")`, its only change. A
+valuation in the middle of a policy year has no interest in its first months: the interest of that year fell
+due before the valuation date, in advance, and is not refunded or collected again (**[std]**).
+
+**Set-off at an exit.** The loan standing at the exit is set off against the benefit, like the premium arrears
+and the unpaid deferred premiums (section "The premium arrears"). `loan_bal_pp(t) = loan_pp_init()` in every month,
+since the loan is not repaid in the frame; `setoff_pp(t) = arrears_bal_pp(t) + deferred_prem_bal_pp(t) + loan_bal_pp(t)`,
+and the three benefit lines read it:
+
+```
+surr_value_pp(t)       = max( 0, gross(t) − acq_open_bal_pp(t) − setoff_pp(t) )        Rückkaufswert, surrender
+benefit_death_pp(t)    = max( 0, benefit_full_pp(t) − setoff_pp(t) )                   death, from policy year 4
+benefit_maturity_pp(t) = max( 0, gross_maturity(t) − setoff_pp(t) − pause_deficit_end() )   Ablauf
+```
+
+The suicide share of the first three years takes `surr_value_pp(t)`, so it is net of the loan too. The loan is
+therefore paid out of the benefit, and no cash flow of its own is booked for the repayment: the claims column
+is smaller by the loan, and `loan_cf` holds the interest only.
+
+**A loan above the benefit.** The deduction is floored at zero, as the arrears are. A loan larger than the benefit
+at the exit is not paid out by the insurer, and the remainder is not recovered (**[std]**: no source states the rule,
+and no maximum loan is set). The reserves, `res_guar_pp` and the § 169 value are not net of the loan: they are the
+legs of the payable value, not the payable value itself (as for the arrears). The checks: `check_surr_nonneg` and
+`check_surr_floor` read `surr_value_pp`, which stays floored at zero; `check_res_roll_fwd` reads the reserves, which
+are unchanged; `check_net_cf` reconciles the statement with `loan_cf`. Neutral points carry 0, so the baseline is
+unchanged. Untested: there is no shell.
+
 ### Zahlungsverzug (premium default within the frame)
 
 Decision of 2026-11-26 [std], footnote 45 of `product-spec.md`. A contract whose `prem_status` is `arrears`
@@ -1897,7 +1941,7 @@ pols_if, premiums, claims_death, claims_maturity, claims_lapse, expenses, commis
 
 A ninth column, `liability_cf`, is appended after `net_cf` (and behind it the five result columns of the schema build, below): the library's conventions suite reads it
 from the frame to assert `net_cf(t) == −liability_cf(t)`, so a published `liability_cf` cells with no
-column would fail there. Every column but `pols_if` is a euro flow and the **six flow columns named
+column would fail there. Every column but `pols_if` is a euro flow and the **flow columns named
 above** sum to `net_cf` exactly, which is what `check_net_cf()` asserts. Note the deliberate difference from frlib, where commission sits **inside**
 `expenses` and is published beside it too: here `expenses` **excludes** commission, so summing the
 columns gives `net_cf` rather than a double count. `result_cf_annual()` sums that frame into policy
@@ -1919,7 +1963,7 @@ month of exit and are paid the balances standing at the **last** anniversary, ma
 twelfth a month on that month's in-force, and a fractionated *Beitrag* is collected on a block that
 has already lost lives.
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries five further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider` and `loan_cf`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider` and `loan_cf` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"). `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries five further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider` and `loan_cf`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). Four of them are **zero in every month**: no formula computes them yet. The fifth, `loan_cf`, is the interest of the policy loan (section "The policy loan"); it is income and enters `net_cf` and `check_net_cf()` beside `premiums`, through `income_other`. None of the four zero columns enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider` and `loan_cf` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"). `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
@@ -1927,7 +1971,7 @@ has already lost lives.
 | `zzr` | The *Zinszusatzreserve* at month t |
 | `claims_partial` | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
 | `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
-| `loan_cf` | The cash flow of the policy loan (*Policendarlehen*) in month t |
+| `loan_cf` | The interest of the policy loan (*Policendarlehen*) collected in month t, income; computed (section "The policy loan") |
 
 ### Published identities
 
@@ -1939,7 +1983,7 @@ on every model point.
 
 | Identity | What it asserts |
 |---|---|
-| `check_net_cf()` | **delib's first ruling.** `net_cf(t)` equals `premiums − claims_death − claims_maturity − claims_lapse − expenses − commissions`, rebuilt from `result_cf()`'s own published columns, to `roll_fwd_tol()` times `max(sum_assured(), 1)` |
+| `check_net_cf()` | **delib's first ruling.** `net_cf(t)` equals `premiums + loan_cf − claims_death − claims_maturity − claims_lapse − expenses − commissions`, rebuilt from `result_cf()`'s own published columns, to `roll_fwd_tol()` times `max(sum_assured(), 1)` |
 | `check_pols_roll_fwd()` | `pols_if(t+1) == pols_if(t) − pols_death(t) − pols_lapse(t)` in every **month**, and at `t = 12n − 1` the survivors of that month's mortality are exactly `pols_maturity(12n − 1)` |
 | `check_decrement_closure()` | `Σ_t ( pols_death + pols_lapse + pols_maturity ) == pols_if_init()` |
 | `check_res_roll_fwd()` | The Fackler recursion on the guaranteed *Deckungskapital*, per **policy year**: `( res_pp(k) + prem_zill_charged(k) ) · (1 + i₁) + bfz_uplift_pp(k) == f · q₁(x(k)) · sum_death + (1 − q₁(x(k))) · res_pp(k+1)`, where `q₁` is the unisex tariff rate and the *Risikozuschlag* `f` loads the death term only. This is the strongest single check in the model: it proves the premium, the first-order mortality, the interest and the prospective formula are mutually consistent |

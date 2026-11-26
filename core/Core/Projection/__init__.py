@@ -2824,13 +2824,96 @@ def res_tariff(t):
     return pp * res_pols(t)
 
 
-def zzr(t):
-    """The *Zinszusatzreserve* at month t; 0.
+def zzr_ref_rate():
+    """The *Referenzzins* of § 5 Abs. 3 DeckRV, a rate a year: the item ``zzr_ref_rate`` of
+    the core file, a parameter of the run, the same for every tariff."""
+    return param("zzr_ref_rate")                                     # noqa: F821
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+
+def zzr_years():
+    """The years ahead in which the *Zinszusatzreserve* reads the *Referenzzins*, § 5 Abs. 4
+    DeckRV: the item ``zzr_years`` of the core file."""
+    return param("zzr_years")                                        # noqa: F821
+
+
+def zzr_window_mth():
+    """The months ahead in which the *Zinszusatzreserve* reads the *Referenzzins*,
+    ``12 * zzr_years()``."""
+    return 12 * zzr_years()
+
+
+def zzr_int_rate():
+    """The interest of the *Zinszusatzreserve* in the months of its window: the minimum of
+    the interest of the reserve, ``int_rate("res")``, and the *Referenzzins*."""
+    return min(int_rate("res"), zzr_ref_rate())                      # noqa: F821
+
+
+def zzr_values():
+    """The reserve of the *Zinszusatzreserve* per policy over the frame, one value per month
+    ``t_start() .. proj_len() - 1``.
+
+    The value at the start of month t, before its payments, of the reserve's flows with
+    ``options`` (:func:`res_flow_terms`, lapse and capital election where the product
+    carries them), discounted for the :func:`zzr_window_mth` months from month t on at
+    :func:`zzr_int_rate` and after them at the interest of the reserve: the flows of the
+    window month by month, and at its end, where the frame runs beyond it, the value there at
+    the interest of the reserve, ``res_values(int_rate("res"), True)``.  Each month's window
+    starts at that month, as the reserve of every valuation date reads the next fifteen
+    years from that date.
     """
-    return 0.0
+    v = (1.0 + zzr_int_rate()) ** (-1.0 / 12)
+    terms = res_flow_terms(True)
+    after = res_values(int_rate("res"), True)                        # noqa: F821
+    window = zzr_window_mth()
+    values = []
+    for i in range(len(terms)):
+        last = min(i + window, len(terms))
+        value = 0.0
+        disc = 1.0
+        for start, end, stay in terms[i:last]:
+            value = value + disc * (start + v * end)
+            disc = disc * v * stay
+        if last < len(terms):
+            value = value + disc * after[last]
+        values.append(value)
+    return tuple(values)
+
+
+def zzr_pp(t):
+    """The *Zinszusatzreserve* per policy in force at the start of month t (§ 5 Abs. 4
+    DeckRV).
+
+    Where the *Referenzzins* lies below the interest of the reserve, the reserve with the
+    *Referenzzins* in the next fifteen years and the interest of the reserve after them,
+    :func:`zzr_values`, less the reserve at the interest of the reserve on the same flows and
+    probabilities, ``res_values(int_rate("res"), True)``: both with lapse and capital
+    election where the product carries them, the same reserve premium and the same
+    surrender value.  0.0 outside the frame, where the reserve has no flow, without reading
+    the interest, and where the *Referenzzins* is not below the interest of the reserve,
+    without reading the window.
+    """
+    if t < t_start() or t >= proj_len():                             # noqa: F821
+        return 0.0
+    if not res_has_flows(True):
+        return 0.0
+    if not zzr_int_rate() < int_rate("res"):                         # noqa: F821
+        return 0.0
+    i = t - t_start()                                                # noqa: F821
+    return zzr_values()[i] - res_values(int_rate("res"), True)[i]    # noqa: F821
+
+
+def zzr(t):
+    """The *Zinszusatzreserve* at month t.
+
+    A result column of the schema of the result tables: ``zzr_pp(t) x res_pols(t)``, the
+    *Zinszusatzreserve* per policy at the start of the month times the policies in force
+    then; 0.0 without reading the count where it is 0.0 per policy.  It enters no other
+    cell: not the reserve, not the surrender value, not the reserve premium.
+    """
+    pp = zzr_pp(t)
+    if pp == 0.0:
+        return 0.0
+    return pp * res_pols(t)
 
 
 def claims_partial(t):

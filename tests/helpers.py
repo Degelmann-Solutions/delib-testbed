@@ -94,6 +94,8 @@ CORE_ITEMS = {
     "guar_carve_out_cap": 0.2,
     "teilkapital_cap": 0.3,
     "kleinbetrag_threshold_mth": 59.33,
+    "zzr_ref_rate": 0.0157,
+    "zzr_years": 15,
 }
 
 # The items that moved from a cost table to the tariff-type file (docs/core.md, "Contract data

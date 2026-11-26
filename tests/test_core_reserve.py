@@ -18,6 +18,15 @@
   of being in force then, both computed here from the hooks; the reserve per policy is the
   value at the interest of the purpose ``res`` without the options, and ``res_tariff`` that
   value times the policies in force.
+- The *Zinszusatzreserve* (§ 5 DeckRV): on every product the *Referenzzins* is the core's
+  item, 1.57 %, and its window fifteen years, 180 months; on every shipped point of a
+  product whose reserve has no flow it is 0.0 and reads neither the rate nor the window. On
+  the model of RLV above, with a *Referenzzins* below its interest, the *Zinszusatzreserve*
+  per policy in every fifth month and the last of every shipped point is the sum of the
+  flows with lapse and election, discounted at the *Referenzzins* for the 180 months from
+  that month and at the interest of the reserve after them, less the same sum at the
+  interest of the reserve, both computed here; with the *Referenzzins* of the run, not
+  below the interest of RLV's points, it is 0.0 in every month without reading the window.
 
 The tests read shipped points only; a hook is set on a model read for the test alone and
 closed after it, and no file is written.
@@ -62,8 +71,9 @@ def test_a_reserve_without_flows_is_zero(product, product_models):
         assert item.res_has_flows(True) is False
         for t in frame_of(item):
             assert item.res_tariff_pp(t) == 0.0, (point_id, t)
-            value = item.res_tariff(t)
-            assert value == 0.0 and type(value) is float, (point_id, t)
+            assert item.zzr_pp(t) == 0.0, (point_id, t)
+            for value in (item.res_tariff(t), item.zzr(t)):
+                assert value == 0.0 and type(value) is float, (point_id, t)
 
 
 def _raise_t(t):
@@ -78,9 +88,14 @@ def _raise_values(rate, options):
     raise AssertionError("read")
 
 
+def _raise_none():
+    raise AssertionError("read")
+
+
 # The cells a reserve without flows must not read, with a formula that raises.
 UNREAD = {"res_mort_mth": _raise_t, "res_mort_tariff_mth": _raise_t, "res_lapse_mth": _raise_t, "res_capital_mth": _raise_t,
-          "res_pols": _raise_t, "int_rate": _raise_purpose, "res_values": _raise_values}
+          "res_pols": _raise_t, "int_rate": _raise_purpose, "res_values": _raise_values,
+          "zzr_ref_rate": _raise_none, "zzr_values": _raise_none}
 
 
 @pytest.mark.parametrize("product", NEUTRAL)
@@ -94,6 +109,7 @@ def test_a_reserve_without_flows_reads_no_probability_interest_or_count(product)
             item = space[point_id]
             for t in frame_of(item):
                 assert item.res_tariff(t) == 0.0, (point_id, t)
+                assert item.zzr(t) == 0.0, (point_id, t)
     finally:
         model.close()
 
@@ -150,17 +166,28 @@ def _res_capital_pp(t):
     return 800.0
 
 
-HOOKS = {"res_mort_mth": _res_mort_mth, "res_prem_pp": _res_prem_pp, "res_payment_pp": _res_payment_pp,
-         "res_death_pp": _res_death_pp, "res_survival_pp": _res_survival_pp,
+HOOKS = {"res_mort_mth": _res_mort_mth, "res_prem_pp": _res_prem_pp,
+         "res_payment_pp": _res_payment_pp, "res_death_pp": _res_death_pp, "res_survival_pp": _res_survival_pp,
          "res_lapse_mth": _res_lapse_mth, "res_surr_pp": _res_surr_pp,
          "res_capital_mth": _res_capital_mth, "res_capital_pp": _res_capital_pp}
 
 
-def direct_values(item, rate, options, months_read):
+def flat(rate):
+    """The discount of a payment ``m`` months ahead at one annual rate."""
+    return lambda m: (1 + rate) ** (-m / 12)
+
+
+def window(ref, rate, months):
+    """The discount of a payment ``m`` months ahead at ``ref`` for the first ``months``
+    months and at ``rate`` after them."""
+    return lambda m: (1 + ref) ** (-min(m, months) / 12) * (1 + rate) ** (-max(0, m - months) / 12)
+
+
+def direct_values(item, discount, options, months_read):
     """The values per policy of the reserve's flows in the months ``months_read`` of the
     frame, ``{t: value}``, summed month by month to its end: each month's payments discounted
-    by ``(1 + rate) ** (-m / 12)`` and weighted by the probability of being in force at its
-    start."""
+    by ``discount(m)`` from the month they stand in, ``m`` months ahead, and weighted by the
+    probability of being in force at its start."""
     months = list(frame_of(item))
     flows = []
     for t in months:
@@ -176,7 +203,7 @@ def direct_values(item, rate, options, months_read):
     for t in months_read:
         value, alive = 0.0, 1.0
         for m, (start, end, stay) in enumerate(flows[t - item.t_start():]):
-            value += alive * ((1 + rate) ** (-m / 12) * start + (1 + rate) ** (-(m + 1) / 12) * end)
+            value += alive * (discount(m) * start + discount(m + 1) * end)
             alive *= stay
         values[t] = value
     return values
@@ -202,7 +229,7 @@ def test_the_reserve_is_the_prospective_value_of_its_flows():
                 for i in (rate, 0.03):
                     computed = item.res_values(i, options)
                     assert len(computed) == len(frame_of(item))
-                    for t, b in direct_values(item, i, options, months_read(item)).items():
+                    for t, b in direct_values(item, flat(i), options, months_read(item)).items():
                         a = computed[t - item.t_start()]
                         assert a == pytest.approx(b, rel=1e-10, abs=1e-8), (point_id, options, i, t)
             for t in frame_of(item):
@@ -215,3 +242,63 @@ def test_the_reserve_is_the_prospective_value_of_its_flows():
         assert elections > 0
     finally:
         model.close()
+
+
+def _zzr_ref_rate_low():
+    return 0.004
+
+
+def test_the_zzr_reads_the_reference_rate_for_fifteen_years():
+    model = mx.read_model(PRODUCTS_DIR / RLV / MODELS[RLV], name="ZzrWindowProbe")
+    try:
+        space = model.Projection
+        for cell, formula in HOOKS.items():
+            space.cells[cell].formula = formula
+        space.zzr_ref_rate.formula = _zzr_ref_rate_low
+        beyond = 0
+        for point_id in points_of(model):
+            item = space[point_id]
+            rate = item.int_rate("res")
+            assert item.zzr_int_rate() == 0.004 < rate
+            assert item.zzr_window_mth() == 180
+            months = months_read(item)
+            with_window = direct_values(item, window(0.004, rate, 180), True, months)
+            comparison = direct_values(item, flat(rate), True, months)
+            for t in months:
+                expected = with_window[t] - comparison[t]
+                assert item.zzr_pp(t) == pytest.approx(expected, rel=1e-9, abs=1e-8), (point_id, t)
+                assert item.zzr(t) == item.zzr_pp(t) * item.pols_if(t) or item.zzr_pp(t) == 0.0
+                assert item.zzr_values()[t - item.t_start()] == pytest.approx(
+                    with_window[t], rel=1e-10, abs=1e-8), (point_id, t)
+                beyond += item.proj_len() - t > 180
+            assert item.zzr_pp(item.proj_len()) == 0.0
+        assert beyond > 0
+    finally:
+        model.close()
+
+
+def test_no_zzr_where_the_reference_rate_is_not_below_the_interest():
+    model = mx.read_model(PRODUCTS_DIR / RLV / MODELS[RLV], name="ZzrAboveProbe")
+    try:
+        space = model.Projection
+        for cell, formula in HOOKS.items():
+            space.cells[cell].formula = formula
+        space.zzr_values.formula = _raise_none
+        for point_id in points_of(model):
+            item = space[point_id]
+            assert item.zzr_ref_rate() == 0.0157
+            assert item.zzr_int_rate() == item.int_rate("res") <= 0.0157
+            assert item.res_has_flows(True)
+            for t in frame_of(item):
+                assert item.zzr_pp(t) == 0.0 and item.zzr(t) == 0.0, (point_id, t)
+    finally:
+        model.close()
+
+
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_the_reference_rate_and_the_years_are_items_of_the_core(product, product_models):
+    model = product_models(product)
+    item = model.Projection[points_of(model)[0]]
+    assert item.zzr_ref_rate() == 0.0157 and type(item.zzr_ref_rate()) is float
+    assert item.zzr_years() == 15 and type(item.zzr_years()) is int
+    assert item.zzr_window_mth() == 180

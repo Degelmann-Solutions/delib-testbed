@@ -248,7 +248,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `transfer_in_guar_pp_init` | number ≥ 0 | The guaranteed part of the capital transferred in per policy. Neutral value `0.0` on every point | none |
 | `other_annuity_pp` | number ≥ 0 | The annual annuity from other contracts that counts towards a threshold. Neutral value `0.0` on every point | none |
 | `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy. Neutral value `0.0` on every point | none |
-| `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
+| `bfz_share` | number, 0 to 1 | The share of the contract made paid-up by the election `pup_m`; below 1 a partial *Beitragsfreistellung*, see "The partial Beitragsfreistellung". Neutral value `1.0` on every point. Point 21 carries `0.5` with no election (`pup_m` 0), so it is inert there | `bfz_share()`, `pu_share(k)` |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |
 | `dyn_rate` | number ≥ 0 | The annual rate of the agreed indexation of the premium. Neutral value `0.0` on every point | none |
 | `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
@@ -1308,6 +1308,55 @@ the frame can fail. Without this, a paid-up sum below `bfz_min_sum` would be pai
 paying in the product's, and would be charged a premium the core does not collect. `bfz_fails()` is then false,
 and `bfz_uplift_pp` is zero, as there is no election in the frame. Because no shipped model point is paid-up at
 the valuation date (`prem_status` is `paying` on every point), the rule is exercised by no shipped point.
+
+### The partial Beitragsfreistellung
+
+Decision of 2026-11-26 [std] (product-spec footnote 43). With `s = bfz_share()` and `pu_share(k)` the paid-up share at the
+start of policy year `k`:
+
+```
+pu_share(k) = 1     if is_paid_up(k)                                          (the whole election, as before)
+            = s     if bfz_year() > 0, k >= bfz_year(), 0 < s < 1,
+                       and s · bfz_si_pp() >= bfz_min_sum
+            = 0     otherwise (the election fails as a whole, see bfz_fails())
+```
+
+Under a partial election the core's state stays `paying`: `pup_start_mth()` is -1 where `bfz_share()` is below 1, so
+`prem_flows` holds for the premium-paying part and `is_paid_up(k)` is false. The paid-up sum of the whole contract is
+`bfz_si_pp()` as before, and the paid-up part buys `s · bfz_si_pp()`. Every share-dependent cell is then a blend:
+
+```
+sum_insured_pp(k)       = (1 - pu_share) · sum_assured() + pu_share · bfz_si_pp()
+res_pp(k, p)            = (1 - pu_share) · res_zill_pp(k, p) + pu_share · bfz_si_pp() · pu_single_prem(k, p)
+res_pp_at(k, AFT_PREM)  = res_pp(k) + (1 - pu_share(k)) · prem_zill_pp() [k < m] + bfz_uplift_pp(k)
+res_pp_at(k, AFT_INT)   = the Fackler roll-forward of AFT_PREM at int_rate_yr(k), on sum_insured_pp(k)
+res_guar_pp(k)          = (1 - pu_share) · max(res_zill_pp(k+1), res_min_pp(k+1), 0)
+                          + pu_share · max(bfz_si_pp() · pu_single_prem(k+1, "surr"), 0)      (0 < s < 1)
+bfz_uplift_pp(k)        = pu_share(k+1) · (res_guar_pp(k) - res_zill_pp(k+1)) · (1 - q1(k)) / (1 + i1),  k = bfz_year() - 1
+prem_pp(k)              = (the premium of the year, as before) · (1 - pu_share(k))
+res_paid_up_pp(k)       = pu_share(k) · bfz_si_pp() · pu_single_prem(k, "res")
+expenses_paid_up_pp(t)  = admin_paid_up_rate · max(res_paid_up_pp(k), 0) / 12,  zero where pu_share(k) = 0
+base_surplus_pp(k)      = ... · (1 - pu_share(k)) · sum_assured()
+surplus_risk_base_pp(k) = prem_gross_level_pp() · (1 - pu_share(k))
+death floor             = death_floor_ratio() · sum_assured() · (1 - pu_share(t))
+stornoabzug_risk_pp(t)  reads sum_insured_pp in place of the sum insured
+bfz_fails()             = bfz_year() > 0 and bfz_share() > 0 and pu_share(bfz_year()) <= 0
+```
+
+Both parts are linear in the share. The premium-paying part is the contract with its premium and its sum in proportion
+`1 - s`, so each of its reserves, premiums and claims is `1 - s` times the whole-contract figure. The paid-up part is a
+whole-contract paid-up at the sum `s · bfz_si_pp()`. At the election the reserve jumps from `V(e)` to
+`(1 - s) · Z(e+1) + s · G(e)`, and `bfz_uplift_pp` carries the factor `s` on the § 169 uplift, so `check_res_roll_fwd`
+still closes in the election year on the blend. `check_surr_floor` makes its two reserve comparisons only where
+`pu_share` is 0: the blended guaranteed value is not the floor of either part alone, and the floors hold part by part
+by construction.
+
+What a partial election does not split: the *Überschussguthaben*, the bonus sum, the accrued *Schlussüberschussanteil*
+and the 45 € maintenance expense are balances and per-policy costs of the whole in-force, and stay whole-contract; the
+terminal bonus of generations 1942, 1967 and 1987 keeps the contractual sum as its base, as after a whole election.
+Surplus is credited on the blended reserve, so the paid-up part earns its share of the declared rate through
+`surplus_base_pp`. A partial election at or before the valuation date is not supported, since its paid-up sum would have
+to be read as `paid_up_si_init` of a part. No shipped model point carries a share below 1 with an election.
 
 Note that the core's `docs/core.md` (the KLV paragraph) still describes the earlier behaviour, in which a contract
 paid-up at the valuation date without an election was valued as paying; that paragraph belongs to the core and is

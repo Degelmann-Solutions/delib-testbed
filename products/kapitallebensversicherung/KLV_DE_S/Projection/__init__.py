@@ -164,6 +164,10 @@ RK(t)               surr_value_pp(t)                       Rueckkaufswert payabl
 (none)              bfz_uplift_pp(k)                       Section 169 uplift on election
 (none)              is_paid_up(k)                          Whether the contract is beitragsfrei
 (none)              bfz_fails()                            Whether the election became a surrender
+(none)              bfz_share()                            Share made paid-up by the election, 1 whole, below 1 partial
+(none)              pu_share(k)                            Paid-up share of the contract at the start of year k, 0 to 1
+(none)              sum_insured_pp(k)                      Guaranteed sum insured, the two parts blended
+(none)              res_paid_up_pp(k)                      Paid-up part of the reserve, for the administration cost
 d(k)                decl_rate(k)                           Declared laufende Verzinsung
 z(k)                zins_ueberschuss_rate(k)               Interest surplus rate
 s(k)                term_rate(k)                           Schlussueberschussanteilsatz
@@ -760,13 +764,97 @@ def pup_start_mth():
 
     The election falls at the end of policy year ``bfz_year()``, so the contract is paid-up
     from the first month of the next, the completed policy months ``12 x bfz_year()``; -1
-    where ``bfz_year()`` is 0, no election.  The core's state of a month,
+    where ``bfz_year()`` is 0, no election, and -1 for a partial election (``bfz_share()`` below 1):
+    a partial election does not make the contract paid-up as a whole, its paid-up share is
+    :func:`pu_share`, and the contract stays ``paying`` for the rest.  The core's state of a month,
     ``prem_status_mth``, reads it, and :func:`is_paid_up` and :func:`prem_pp` ask it.
 
     Override reason: the election falls at the end of a policy year, from policy year 1 on,
     products/kapitallebensversicherung/technical-notes.md:151
     """
-    return 12 * bfz_year() if bfz_year() > 0 else -1
+    if bfz_year() > 0 and bfz_share() >= 1.0:
+        return 12 * bfz_year()
+    return -1
+
+
+def bfz_share():
+    """The share of the contract made *beitragsfrei* by the election, from the model point's
+    column ``bfz_share``, 0 to 1.
+
+    1 is the whole contract, the election of the base case (:func:`is_paid_up`). Below 1 the
+    election is a *teilweise Beitragsfreistellung*: from the election on the share
+    ``bfz_share()`` of the contract is paid up, and the rest runs on with its premium and its
+    sum insured in proportion (:func:`pu_share`, :func:`sum_insured_pp`; decision of
+    2026-11-26). The column is neutral at 1 on every point, and a point that carries a share
+    below 1 without an election (``pup_m`` 0) is not affected by it.
+
+    Override reason: the share of a partial Beitragsfreistellung is a column of the model point,
+    products/kapitallebensversicherung/product-spec.md, "Benefit provisions" (footnote 42)
+    """
+    v = float(model_point()["bfz_share"])                            # noqa: F821
+    if not 0.0 <= v <= 1.0:
+        raise ValueError("invalid bfz_share")
+    return v
+
+
+def pu_share(k):
+    """s(k): the share of the contract that is *beitragsfrei* at the start of policy year k, from
+    0 to 1.
+
+    1 where :func:`is_paid_up` holds, the whole contract. Under a partial election
+    (:func:`bfz_share` below 1) it is ``bfz_share()`` from policy year ``bfz_year()`` on, the
+    election year itself still at 0, since the election falls at its end. 0 otherwise, and 0
+    where a partial election fails: the paid-up sum actually bought, ``bfz_share() x bfz_si_pp()``,
+    must reach ``bfz_min_sum``, and where it does not the whole election fails and
+    :func:`bfz_fails` turns it into a surrender (decision of 2026-11-26).
+
+    The shares are read by the cells that carry a share of the contract: the premium
+    :func:`prem_pp` takes ``1 - pu_share``; the sum insured :func:`sum_insured_pp` and the reserve
+    :func:`res_pp` mix the two parts; the *beitragsfreie* administration :func:`expenses_paid_up_pp`
+    is struck on the paid-up part alone. The paid-up part is the paid-up sum of the whole contract,
+    :func:`bfz_si_pp`, times the share, and the premium-paying part is the same contract with its
+    premium and its sum in proportion, so its reserve is ``1 - pu_share`` times the premium-paying
+    reserve of the whole. Both are linear in the share, so :func:`check_res_roll_fwd` closes on the
+    blend.
+    """
+    if is_paid_up(k):                                                # noqa: F821
+        return 1.0
+    if bfz_year() <= 0 or k < bfz_year() or bfz_share() <= 0.0:     # noqa: F821
+        return 0.0
+    if bfz_share() * bfz_si_pp() < param("bfz_min_sum"):            # noqa: F821
+        return 0.0
+    return bfz_share()
+
+
+def sum_insured_pp(k):
+    """SI(k): the guaranteed sum insured per policy at the start of policy year k, in euros:
+    ``(1 - pu_share(k)) x sum_assured() + pu_share(k) x bfz_si_pp()``.
+
+    The sum the death, maturity and surrender-leg cells read in place of :func:`sum_assured`.
+    Where the contract is not paid-up at all it is :func:`sum_assured`; where it is paid-up as a
+    whole, :func:`bfz_si_pp`; under a partial election the premium-paying part keeps its share of
+    the contractual sum and the paid-up part its share of the paid-up sum (decision of 2026-11-26).
+    """
+    s = pu_share(k)
+    if s <= 0.0:
+        return sum_assured()                                         # noqa: F821
+    if s >= 1.0:
+        return bfz_si_pp()                                           # noqa: F821
+    return (1.0 - s) * sum_assured() + s * bfz_si_pp()               # noqa: F821
+
+
+def res_paid_up_pp(k):
+    """The paid-up part of the reserve per policy at the start of policy year k, in euros:
+    ``pu_share(k) x bfz_si_pp() x pu_single_prem(k, "res")``, zero where nothing is paid up.
+
+    The *Deckungskapital* the paid-up administration of :func:`expenses_paid_up_pp` is charged on:
+    the reserve of the paid-up part only, so under a partial election the premium-paying part,
+    which pays its premium, does not carry that charge (decision of 2026-11-26).
+    """
+    s = pu_share(k)
+    if s <= 0.0:
+        return 0.0
+    return s * bfz_si_pp() * pu_single_prem(k, "res")                # noqa: F821
 
 
 # --- the projection frame --------------------------------------------------
@@ -1619,6 +1707,10 @@ def is_paid_up(k):
     :func:`bfz_si_pp` is what keeps the election year itself off the paid-up basis, so that
     :func:`res_guar_pp` can price the purchase without depending on its own result.
 
+    A **partial** election (``bfz_share`` below 1) never makes the contract paid-up as a whole:
+    the paid-up part is :func:`pu_share`, and this cell stays false where the rest still pays
+    (decision of 2026-11-26).
+
     A contract paid-up at the valuation date with its own paid-up sum (:func:`paid_up_at_valuation`)
     is not tested again: the minimum was met when that sum was bought, and no election in the
     frame exists to fail (decision of 2026-11-26).
@@ -1647,9 +1739,13 @@ def res_pp(k, purpose):
     **not** floored at zero as the balance sheet would floor it, so the negative early
     *gezillmert* values stay visible.  ``av_sur_pp(k)`` is explicitly not part of it.
     """
-    if is_paid_up(k):
-        return bfz_si_pp() * pu_single_prem(k, purpose)
-    return res_zill_pp(k, purpose)
+    s = pu_share(k)
+    if s <= 0.0:
+        return res_zill_pp(k, purpose)
+    paid = s * bfz_si_pp() * pu_single_prem(k, purpose)              # noqa: F821
+    if s >= 1.0:
+        return paid
+    return (1.0 - s) * res_zill_pp(k, purpose) + paid                # noqa: F821
 
 
 def res_pp_at(k, timing):
@@ -1680,12 +1776,12 @@ def res_pp_at(k, timing):
     if timing == "BEF_PREM":
         return res_pp(k, "res")
     if timing == "AFT_PREM":
-        prem = (prem_zill_pp()
-                if (k < prem_term() and not is_paid_up(k)) else 0.0)
+        prem = ((1.0 - pu_share(k)) * prem_zill_pp()                 # noqa: F821
+                if k < prem_term() else 0.0)
         return res_pp(k, "res") + prem + bfz_uplift_pp(k)
     if timing == "AFT_INT":
         q = mort_rate_tariff_at_age(age_y(k), "res")
-        si = bfz_si_pp() if is_paid_up(k) else sum_assured()
+        si = sum_insured_pp(k)
         return ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate_yr(k, "res"))
                  - rating_factor() * q * si * death_ratio()) / (1.0 - q))
     raise ValueError("invalid timing")
@@ -1702,9 +1798,9 @@ def res_prem_pp(t):
     start of each premium-paying policy year, products/kapitallebensversicherung/technical-notes.md:642
     """
     k = duration(t)
-    if duration_mth(t) % 12 != 0 or k >= prem_term() or is_paid_up(k):
+    if duration_mth(t) % 12 != 0 or k >= prem_term():
         return 0.0
-    return prem_zill_pp()
+    return (1.0 - pu_share(k)) * prem_zill_pp()                      # noqa: F821
 
 
 def res_death_pp(t):
@@ -1717,7 +1813,7 @@ def res_death_pp(t):
     Override reason: the reserve pays the guaranteed Todesfallleistung with the Risikozuschlag
     on the death leg, products/kapitallebensversicherung/technical-notes.md:662
     """
-    si = bfz_si_pp() if is_paid_up(duration(t)) else sum_assured()
+    si = sum_insured_pp(duration(t))                                 # noqa: F821
     return rating_factor() * si * death_ratio()
 
 
@@ -1731,7 +1827,7 @@ def res_survival_pp(t):
     """
     if t != proj_len() - 1:
         return 0.0
-    return bfz_si_pp() if is_paid_up(duration(t)) else sum_assured()
+    return sum_insured_pp(duration(t))                               # noqa: F821
 
 
 def res_mort_mth(t):
@@ -1826,9 +1922,12 @@ def bfz_uplift_pp(k):
     ``bfz_si_pp() * pu_single_prem(bfz_year())`` really is ``res_guar_pp(bfz_year() - 1)``,
     i.e. that the paid-up purchase was made at the right price.
     """
-    if bfz_year() <= 0 or k != bfz_year() - 1 or not is_paid_up(k + 1):
+    if bfz_year() <= 0 or k != bfz_year() - 1:
         return 0.0
-    return ((res_guar_pp(k) - res_zill_pp(k + 1, "res"))
+    s = pu_share(k + 1)                                              # noqa: F821
+    if s <= 0.0:
+        return 0.0
+    return (s * (res_guar_pp(k) - res_zill_pp(k + 1, "res"))         # noqa: F821
             * (1.0 - mort_rate_tariff_at_age(age_y(k), "res")) / (1.0 + int_rate_yr(k, "res")))
 
 
@@ -1845,9 +1944,14 @@ def res_guar_pp(k):
     customer gets whichever construction is higher.  It is the base of the *Stornoabzug*, the
     base of the paid-up purchase and the base of the *Bewertungsreserven* share.
     """
-    if is_paid_up(k):
+    s = pu_share(k)                                                  # noqa: F821
+    if s >= 1.0:
         return max(res_pp(k + 1, "surr"), 0.0)
-    return max(res_zill_pp(k + 1, "surr"), res_min_pp(k + 1, "surr"), 0.0)
+    g_prem = max(res_zill_pp(k + 1, "surr"), res_min_pp(k + 1, "surr"), 0.0)   # noqa: F821
+    if s <= 0.0:
+        return g_prem
+    paid = max(bfz_si_pp() * pu_single_prem(k + 1, "surr"), 0.0)   # noqa: F821
+    return (1.0 - s) * g_prem + s * paid
 
 
 # --- the Ueberschussbeteiligung --------------------------------------------
@@ -2027,7 +2131,7 @@ def surplus_risk_base_pp(k):
     Override reason: the base of the risk surplus is the annual premium without the sub-annual
     loading, products/kapitallebensversicherung/technical-notes.md, "The risk surplus of generations 1942, 1967 and 1987"
     """
-    return prem_gross_level_pp() if risk_surplus_active(k) else 0.0  # noqa: F821
+    return prem_gross_level_pp() * (1.0 - pu_share(k)) if risk_surplus_active(k) else 0.0  # noqa: F821
 
 
 def base_surplus_ssum_rate():
@@ -2078,7 +2182,7 @@ def base_surplus_pp(k):
     Override reason: generations 1942, 1967 and 1987 credit a basic surplus of 1 ‰ of the
     Versicherungssumme per year, products/kapitallebensversicherung/technical-notes.md, "The basic surplus of generations 1942, 1967 and 1987"
     """
-    return base_surplus_ssum_rate() * sum_assured() if base_surplus_active(k) else 0.0  # noqa: F821
+    return base_surplus_ssum_rate() * (1.0 - pu_share(k)) * sum_assured() if base_surplus_active(k) else 0.0  # noqa: F821
 
 
 def surplus_credit_pp(k):
@@ -2270,7 +2374,7 @@ def prem_pp(k):
     if k < surcharge_years():                                        # noqa: F821
         premium += surcharge_pp()                                    # noqa: F821
     premium += rating_prem_pp(k)
-    return premium
+    return premium * (1.0 - pu_share(k))                             # noqa: F821
 
 
 def prem_paid_pp(k):
@@ -2383,14 +2487,14 @@ def lapse_rate(t):
 def bfz_fails():
     """Whether a *Beitragsfreistellung* was elected and **failed** the minimum-sum test.
 
-    ``bfz_year() > 0 and not is_paid_up(bfz_year())``: the election was made and the
+    ``bfz_year() > 0 and pu_share(bfz_year()) <= 0``, for an election with a share: the election was made and the
     *beitragsfreie Versicherungssumme* it bought fell short of ``bfz_min_sum``, so § 165 VVG
     obliges the insurer to pay the § 169 value instead and the election **becomes a
     surrender**.  Named because two cells need the same test and a monthly grid makes them
     read it at different arguments — :func:`lapse_rate` at a month, :func:`is_paid_up` at a
     policy year.  Model point 12 is the failing cell.
     """
-    return bfz_year() > 0 and not is_paid_up(bfz_year())
+    return bfz_year() > 0 and bfz_share() > 0.0 and pu_share(bfz_year()) <= 0.0
 
 
 def stornoabzug_rate(k):
@@ -2451,7 +2555,7 @@ def stornoabzug_risk_pp(t):
     Kapital, products/kapitallebensversicherung/technical-notes.md
     """
     k = duration(t) + 1 if is_anniv(t) else duration(t)              # noqa: F821
-    si = bfz_si_pp() if is_paid_up(k) else sum_assured()             # noqa: F821
+    si = sum_insured_pp(k)                                           # noqa: F821
     return stornoabzug_risk_rate() * max(0.0, si - res_pp(k, "res"))  # noqa: F821
 
 
@@ -2687,11 +2791,11 @@ def benefit_full_pp(t):
     Override reason: the death benefit of generations 1942, 1967 and 1987 is at least 120 % of the
     Versicherungssumme while a laufender Beitrag is paid, products/kapitallebensversicherung/technical-notes.md, "The death floor of generations 1942, 1967 and 1987"
     """
-    si = bfz_si_pp() if is_paid_up(duration(t)) else sum_assured()
+    si = sum_insured_pp(duration(t))                                 # noqa: F821
     benefit = (si * death_ratio() + av_sur_close_pp(t)
                + bonus_si_close_pp(t) + term_bonus_close_pp(t))
     if death_floor_active(duration(t)):                              # noqa: F821
-        benefit = max(benefit, death_floor_ratio() * sum_assured())  # noqa: F821
+        benefit = max(benefit, death_floor_ratio() * sum_assured() * (1.0 - pu_share(duration(t))))  # noqa: F821
     return benefit
 
 
@@ -2745,7 +2849,7 @@ def benefit_maturity_pp(t):
     """
     if t != proj_len() - 1:
         return 0.0
-    si = bfz_si_pp() if is_paid_up(duration(t)) else sum_assured()
+    si = sum_insured_pp(duration(t))                                 # noqa: F821
     return (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
             + term_bonus_close_pp(t)
             + param("bwr_rate") * res_guar_close_pp(t))              # noqa: F821
@@ -2918,9 +3022,9 @@ def expenses_paid_up_pp(t):
     Override reason: the paid-up contract's administration is 2 ‰ of its Deckungskapital p.a.,
     products/kapitallebensversicherung/product-spec.md, "Charges"
     """
-    if not is_paid_up(duration(t)):                                  # noqa: F821
+    if pu_share(duration(t)) <= 0.0:                                 # noqa: F821
         return 0.0
-    return admin_paid_up_rate() * max(res_pp(duration(t), "res"), 0.0) / 12.0   # noqa: F821
+    return admin_paid_up_rate() * max(res_paid_up_pp(duration(t)), 0.0) / 12.0   # noqa: F821
 
 
 def admin_res_pp_init():
@@ -3298,7 +3402,7 @@ def check_surr_floor_resid(k):
     essentially every duration on a *gezillmert* contract.
     """
     r = min(0.0, res_guar_pp(k)) + min(0.0, surr_value_pp(12 * k + 11))
-    if not is_paid_up(k):
+    if pu_share(k) <= 0.0:                                           # noqa: F821
         r += min(0.0, res_guar_pp(k) - res_zill_pp(k + 1, "surr"))
         r += min(0.0, res_guar_pp(k) - res_min_pp(k + 1, "surr"))
     return r

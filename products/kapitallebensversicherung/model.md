@@ -217,6 +217,16 @@ Otherwise the election rule above applies. No shipped model point is paid-up at 
 `technical-notes.md`, "The paid-up sum of a contract paid-up at the valuation date", and footnote 42 of
 `product-spec.md`.
 
+**A partial Beitragsfreistellung** (decision of 2026-11-26) takes the model point's `bfz_share` below 1. The
+election at `pup_m` then makes the share `bfz_share()` of the contract paid-up, `pu_share(k) = bfz_share()` for
+`k >= bfz_year()` where the paid-up sum `bfz_share() · bfz_si_pp()` reaches `bfz_min_sum`, and the core's state stays
+`paying` (`pup_start_mth()` is -1). The rest of the contract pays on, with its premium and its sum insured in
+proportion. Every share-dependent cell blends the two parts through `pu_share(k)`: `sum_insured_pp(k)` for the sum,
+`res_pp` and `res_guar_pp` for the reserve and the guaranteed value, `prem_pp` for the premium, `res_paid_up_pp` for the
+paid-up administration. `bfz_fails()` is true only where the partial sum falls short. See `technical-notes.md`,
+"The partial Beitragsfreistellung", and footnote 43 of `product-spec.md`. No shipped point carries a share below 1 with
+an election.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as

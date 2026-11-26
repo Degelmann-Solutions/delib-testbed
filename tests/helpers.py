@@ -1,7 +1,8 @@
 """What two or more test files share: paths, the products, loaders of the tools and of the
 usage scan, pinned data, scratch copies, the parameter layer files as text, helpers on
-modelx errors and formula sources, the schema points of the model point tables, and what the
-files of the runner's tests ``tests/test_runner_*.py`` share.
+modelx errors and formula sources, the schema points of the model point tables, what the
+files of the runner's tests ``tests/test_runner_*.py`` share, and a fixture's computation once
+per test session under ``pytest-xdist``.
 
 No test file imports from another test file what stands here; a helper used by one test
 file alone stays in that file.
@@ -10,9 +11,12 @@ from __future__ import annotations
 
 import ast
 import csv
+import fcntl
 import hashlib
 import importlib.util
 import io
+import os
+import pickle
 import shutil
 from pathlib import Path
 
@@ -145,6 +149,44 @@ def edit_point(folder: Path, point_id: int, **changes: str) -> None:
 def parse_output(stdout: str) -> dict[str, str]:
     """The ``key: value`` lines a tool prints, as a dict."""
     return dict(line.split(": ", 1) for line in stdout.splitlines() if ": " in line)
+
+
+# --------------------------------------------------------------------------- once per session
+
+def once_per_session(tmp_path_factory, name: str, compute):
+    """``compute(folder)`` once per test session, its result shared by every process.
+
+    Without ``pytest-xdist`` (no ``PYTEST_XDIST_WORKER`` in the environment) this is
+    ``compute(tmp_path_factory.mktemp(name))``, the fixture's computation in its process as
+    before. Under ``pytest-xdist`` the workers share the folder that holds their own base
+    folders, the session's: the first worker to take the lock ``<name>.lock`` there computes
+    in the folder ``<name>`` beside it and pickles the result to ``<name>.pickle``; every other
+    worker waits on the lock and reads the pickle, also a worker that sets the fixture up a
+    second time. A computation that raises leaves no pickle, so the next worker computes anew.
+    The lock is ``fcntl.flock`` of the standard library, which the system releases when the
+    process holding it ends. The result must pickle; paths in it point into the shared folder,
+    which stays until pytest removes the session's folder.
+    """
+    if not os.environ.get("PYTEST_XDIST_WORKER"):
+        return compute(tmp_path_factory.mktemp(name))
+    shared = tmp_path_factory.getbasetemp().parent
+    done = shared / f"{name}.pickle"
+    with open(shared / f"{name}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            if not done.exists():
+                folder = shared / name
+                if folder.exists():
+                    shutil.rmtree(folder)
+                folder.mkdir()
+                result = compute(folder)
+                partial = shared / f"{name}.pickle.partial"
+                partial.write_bytes(pickle.dumps(result))
+                os.replace(partial, done)
+                return result
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+    return pickle.loads(done.read_bytes())
 
 
 # --------------------------------------------------------------------------- layer files

@@ -27,7 +27,8 @@ import sys
 import pytest
 
 from helpers import (MODELS, OLD_POINTS, PRODUCTS_DIR, ROOT, RUNNER, SCHEMA_POINTS, neutral_value,
-                     new_columns, parse_output, product_copy, read_points, values_set, write_points)
+                     new_columns, once_per_session, parse_output, product_copy, read_points,
+                     values_set, write_points)
 
 PRODUCTS = sorted(MODELS)
 
@@ -69,23 +70,27 @@ COPIES = {"neutral": neutral_copy, "set": set_copy}
 @pytest.fixture(scope="module")
 def second_runs(tmp_path_factory):
     """``{(product, copy): (exit status, output, stderr, written file, fields changed)}``:
-    the twenty scratch copies, run in parallel processes."""
-    base = tmp_path_factory.mktemp("second")
-    processes = {}
-    for product in PRODUCTS:
-        for name, change in COPIES.items():
-            folder = product_copy(base, product, f"{product}-{name}")
-            changed = change(folder, product)
-            out = base / f"{product}-{name}-out"
-            processes[product, name] = (subprocess.Popen(
-                [sys.executable, str(RUNNER), str(folder), "--write", "--out", str(out)],
-                cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True),
-                out / "result_cf.csv", changed)
-    results = {}
-    for key, (process, path, changed) in processes.items():
-        stdout, stderr = process.communicate(timeout=900)
-        results[key] = (process.returncode, parse_output(stdout), stderr, path, changed)
-    return results
+    the twenty scratch copies, run in parallel processes. Under ``pytest-xdist`` they are run
+    once per session, not once per worker: one worker runs them, the others read its results
+    (``helpers.once_per_session``)."""
+    def run(base):
+        processes = {}
+        for product in PRODUCTS:
+            for name, change in COPIES.items():
+                folder = product_copy(base, product, f"{product}-{name}")
+                changed = change(folder, product)
+                out = base / f"{product}-{name}-out"
+                processes[product, name] = (subprocess.Popen(
+                    [sys.executable, str(RUNNER), str(folder), "--write", "--out", str(out)],
+                    cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True),
+                    out / "result_cf.csv", changed)
+        results = {}
+        for key, (process, path, changed) in processes.items():
+            stdout, stderr = process.communicate(timeout=900)
+            results[key] = (process.returncode, parse_output(stdout), stderr, path, changed)
+        return results
+
+    return once_per_session(tmp_path_factory, "second", run)
 
 
 def frames(data: bytes) -> dict[int, list[str]]:

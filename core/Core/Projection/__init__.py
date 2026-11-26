@@ -560,6 +560,29 @@ def duration_mth(t):
     return clock_offset_mth() + t                                    # noqa: F821
 
 
+def contract_date_offset_m():
+    """The months from the technical start to the contract date, from the model point's
+    ``contract_date_offset_m`` column; 0 = the two coincide.
+
+    Above 0 the contract date lies after the technical start, which the policy months, the
+    ages and the anniversaries count from (a technical start set back); below 0 before it.
+    """
+    return int(model_point()["contract_date_offset_m"])              # noqa: F821
+
+
+def contract_duration_mth(t):
+    """The months completed since the contract date at the start of month t,
+    ``duration_mth(t) - contract_date_offset_m()``.
+
+    The completed policy months less the months by which the contract date follows the
+    technical start; negative in a month before the contract date.  The clock of a period
+    that counts from the conclusion of the contract rather than from the technical start, a
+    waiting period among them; on the neutral offset 0 it is ``duration_mth(t)``.  No
+    formula reads it yet.
+    """
+    return duration_mth(t) - contract_date_offset_m()                # noqa: F821
+
+
 def duration(t):
     """The completed policy years at the start of month t, ``duration_mth(t) // 12``."""
     return duration_mth(t) // 12                                     # noqa: F821

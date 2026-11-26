@@ -357,6 +357,8 @@ CORE_CELLS = {
         "main_due_month": dict.fromkeys(MODELS, "derived"),
         "is_main_due": dict.fromkeys(MODELS, "derived"),
         "duration_m_init": dict.fromkeys(MODELS, "derived"),
+        "contract_date_offset_m": dict.fromkeys(MODELS, "derived"),
+        "contract_duration_mth": dict.fromkeys(MODELS, "derived"),
         "duration_init": {"basisrente": "derived",
                           "indexpolice": "derived",
                           "kapitallebensversicherung": "derived",

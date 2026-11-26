@@ -26,6 +26,10 @@
   anniversary and ``calendar_month(t)`` the month of issue moved on by the elapsed months;
   on a scratch point of RLV it falls in the calendar month the point states, also where
   the month of issue is another.
+- The contract date: ``contract_duration_mth(t)`` is the completed policy months less the
+  offset the point states, on every shipped point of every product, the schema points
+  whose contract date follows the technical start among them, and on a scratch point of
+  RLV whose contract date precedes it.
 - The initial commission falls on new business alone: a scratch point of KLV a few months
   in force pays none in the frame's first month, where the shipped point pays it.
 
@@ -229,5 +233,29 @@ def test_the_main_due_date_falls_in_the_month_the_point_states(tmp_path, column,
         due_months = [t for t in range(36) if item.is_main_due(t)]
         assert due_months == [months_after, months_after + 12, months_after + 24]
         assert all(item.calendar_month(t) == due for t in due_months)
+    finally:
+        copy.close()
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_the_contract_clock_counts_from_the_contract_date(product, product_models):
+    columns, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    offsets = set()
+    for point_id, fields in rows.items():
+        item = projection[point_id]
+        offset = int(fields[columns.index("contract_date_offset_m")])
+        offsets.add(offset)
+        assert item.contract_date_offset_m() == offset
+        for t in (item.t_start(), item.t_start() + 7):
+            assert item.contract_duration_mth(t) == item.duration_mth(t) - offset
+    assert len(offsets) > 1
+
+
+def test_a_contract_date_before_the_technical_start(tmp_path):
+    copy = scratch(tmp_path, RLV, "ContractDateProbe", RLV_NEW, contract_date_offset_m="-3")
+    try:
+        item = copy.Projection[RLV_NEW]
+        assert [item.contract_duration_mth(t) for t in range(3)] == [3, 4, 5]
     finally:
         copy.close()

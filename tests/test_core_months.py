@@ -17,6 +17,10 @@
 - ``prem_term()`` holds the premium term to the policy term in months: a scratch point of
   RLV whose premium term runs months past its policy term is refused, one whose two terms
   end in the same month of a year begun is not.
+- ``in_prem_term(t)``, the premium term on the month grid, is the whole years' test
+  ``duration(t) < prem_term()`` on every shipped point of KLV and RLV, and on a scratch
+  point of RLV whose premium term ends five months after an anniversary it ends in that
+  month.
 - The initial commission falls on new business alone: a scratch point of KLV a few months
   in force pays none in the frame's first month, where the shipped point pays it.
 
@@ -37,6 +41,7 @@ RLV_IN_FORCE, BASIS_IN_FORCE = 8, 6
 KLV_NEW = 1   # a new-business point of KLV
 RLV_NEW = 1   # a new-business point of RLV, 300 months of term
 BASIS_TERM = 18   # Basis' schema point that states a policy term
+RLV_SHORT_PREM = 6   # RLV's point with a premium term shorter than its policy term
 BEGUN = 5   # months of a policy year begun
 
 
@@ -165,5 +170,28 @@ def test_the_premium_term_is_held_to_the_policy_term_in_months(tmp_path, product
                    policy_term_m=longer)
     try:
         assert copy.Projection[RLV_NEW].prem_term() == shipped.prem_term()
+    finally:
+        copy.close()
+
+
+@pytest.mark.parametrize("product", [KLV, RLV])
+def test_the_premium_term_in_months_is_the_years_on_a_whole_term(product, product_models):
+    _, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    for point_id in rows:
+        item = projection[point_id]
+        for t in range(item.t_start(), item.proj_len()):
+            assert item.in_prem_term(t) == (item.duration(t) < item.prem_term()), (
+                product, point_id, t)
+
+
+def test_a_premium_term_begun_ends_in_its_month(tmp_path, product_models):
+    shipped = product_models(RLV).Projection[RLV_SHORT_PREM]
+    assert shipped.t_start() == 0 < shipped.prem_term_m() < shipped.policy_term_m()
+    term = shipped.prem_term_m() + BEGUN
+    copy = scratch(tmp_path, RLV, "PremMonthsProbe", RLV_SHORT_PREM, prem_term_m=str(term))
+    try:
+        item = copy.Projection[RLV_SHORT_PREM]
+        assert [t for t in range(item.proj_len()) if item.in_prem_term(t)] == list(range(term))
     finally:
         copy.close()

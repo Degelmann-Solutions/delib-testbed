@@ -436,6 +436,18 @@ def prem_term_y():
     return prem_term_m() // 12
 
 
+def in_prem_term(t):
+    """Whether month t lies in the premium payment term: ``duration_mth(t) < prem_term_m()``.
+
+    The completed policy months at the start of month t below the term in months, so a
+    term that is no whole number of years ends in its month, ``prem_term_m() % 12`` months
+    after an anniversary; on a term of whole years it is ``duration(t) < prem_term_m() //
+    12``.  A term of 0 holds no month.  The premium term on the month grid, for a rule
+    that ends a payment with the term; no formula reads it yet.
+    """
+    return duration_mth(t) < prem_term_m()                           # noqa: F821
+
+
 def issue_year():
     """The calendar year of issue, from the model point's ``issue_year`` column.
 

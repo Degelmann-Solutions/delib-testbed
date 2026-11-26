@@ -349,7 +349,8 @@ CARRIED_COLUMNS = {
         "prem_charged_inst_level_pp", "prem_freq", "prem_term_m", "dyn_rate", "pup_m",
         "death_benefit_form", "db_pct", "sum_assured", "cost_group", "scenario_id",
         "rentenfaktor_id", "unit_price_init", "fund_units_init", "prem_cum_pp_init", "topup_m",
-        "topup_amount", "wd_m", "wd_amount", "glide_rule_id", "kapitalwahl", "issue_year"),
+        "topup_amount", "wd_m", "wd_amount", "glide_rule_id", "kapitalwahl", "issue_year",
+        "prem_status"),
     "indexpolice": (
         "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
         "prem_gross_level_pp", "prem_freq", "prem_term_m", "av_pp_init", "lockin_pp_init",

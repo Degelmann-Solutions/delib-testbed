@@ -316,7 +316,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == ["mort_be_factor", "mort_rate_mth",
                                              "mort_rate_tariff_mth"]
-        assert (figures["executed"], figures["core"]) == (179, 71)
+        assert (figures["executed"], figures["core"]) == (184, 75)
     else:
         assert not blend & set(figures["executed_cells"])
 

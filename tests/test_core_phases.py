@@ -25,6 +25,8 @@
   RV: ``paid_up(k)`` is the paid-up state in the first month of policy year k, from the
   start of the policy year of the election ``pup_year()`` as before, and ``prem_pp(k)`` is
   the schedule where the premium flows, the single premium of a ``complete`` point too.
+  FRV: ``prem_charged_inst_pp(t)`` falls where the premium flows, from the agreed month
+  ``pup_month()`` on no more, and the single premium of a ``complete`` point falls.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -38,6 +40,7 @@ from helpers import MODELS, OLD_POINTS, PRODUCTS_DIR, edit_point, product_copy, 
 RLV = "risikolebensversicherung"
 KLV = "kapitallebensversicherung"
 RV = "klassische_rentenversicherung"
+FRV = "fondsgebundene_rentenversicherung"
 # The questions of a month and the state each asks for.
 QUESTIONS = {"is_prem_paying": "paying", "is_prem_paid_up": "paid_up",
              "is_prem_deferred": "deferred", "is_prem_paused": "paused",
@@ -232,3 +235,19 @@ def test_rv_asks_the_core_whether_the_contract_is_paid_up(product_models):
     single = projection[2]
     assert single.prem_status() == "complete" and single.prem_form() == "single"
     assert single.prem_pp(0) == single.prem_pp_sched(0) > 0.0
+
+
+def test_frv_asks_the_core_whether_the_premium_flows(product_models):
+    projection = product_models(FRV).Projection
+    for point_id in read_points(PRODUCTS_DIR / FRV)[1]:
+        item = projection[point_id]
+        pup = item.pup_month()
+        assert item.pup_start_mth() == (pup if pup > 0 else -1), point_id
+        if item.prem_form() == "single":
+            assert item.prem_flows(item.t_start())
+            continue
+        for t in frame_months(item):
+            assert item.prem_flows(t) == (not (pup > 0 and t >= pup)), (point_id, t)
+    item = projection[7]
+    assert item.pup_month() == 120 and item.prem_due(120)
+    assert item.prem_charged_inst_pp(120) == 0.0 < item.prem_charged_inst_pp(119)

@@ -401,6 +401,20 @@ def pup_month():
     return m - 1 if m > 0 else 0
 
 
+def pup_start_mth():
+    """The first paid-up month of the agreed *Beitragsfreistellung*, ``pup_month()``.
+
+    The contract is *beitragsfrei* from the month ``pup_month()`` of the frame, on the
+    inception clock the completed policy months; -1 where ``pup_month()`` is 0, never, also
+    for policy month 1.  The core's state of a month, ``prem_status_mth``, reads it, and
+    :func:`prem_charged_inst_pp` asks it.
+
+    Override reason: the election takes effect in its policy month, and policy month 1
+    reads as never, products/fondsgebundene_rentenversicherung/technical-notes.md:127
+    """
+    return pup_month() if pup_month() > 0 else -1
+
+
 def death_benefit_form():
     """The *Todesfallleistung* shape: ``account``, ``premium_refund``, ``pct_account`` or ``sum``.
 
@@ -708,7 +722,8 @@ def prem_charged_inst_pp(t):
     """The gross *Beitrag* per policy due in month t; zero in a month with no instalment.
 
     A premium falls where :func:`prem_due` makes one payable — the frequency says so and
-    the premium term has not expired — and the contract is not yet *beitragsfrei*.  On a
+    the premium term has not expired — and where it flows, the core's ``prem_flows(t)``:
+    the contract is not yet *beitragsfrei* nor in another state that stops the premium.  On a
     single-premium contract the whole *Einmalbeitrag* falls at ``t_start()`` and nothing
     after it.
 
@@ -720,7 +735,7 @@ def prem_charged_inst_pp(t):
         return 0.0
     if prem_form() == "single":
         return prem_charged_inst_level_pp()
-    if pup_month() > 0 and t >= pup_month():
+    if not prem_flows(t):                                            # noqa: F821
         return 0.0
     return prem_charged_inst_level_pp() * dynamik_factor(t)
 

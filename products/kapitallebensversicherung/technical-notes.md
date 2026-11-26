@@ -513,6 +513,22 @@ q(F, x) = 0.00066 + b_F · 1.1^x           b_F = 8.646054715e-05
 Its values are Setzungen; the women's entries are set equal to the men's, so both sexes stand on the
 same law, ages 0 to 120, closed at 121.
 
+**Women of generation 1942 are priced, reserved and projected at 70 % of the men's rate.** The item
+`mort_female_discount` of `param_keyed.csv` is **0,30** for generation 1942 (decision of 2026-11-26): a woman's
+death rate is taken as `(1 − 0,30) · q(M, x)`, the **men's** rate of the same table at the same age, not her
+own table entry. It applies in both bases, so the discount reaches premium, reserve and projection alike:
+
+```
+q₁(F, x) = 0,70 · q₁(M, x)                     tariff rate, prices and reserves (generation 1942)
+mort_rate_base(F, t) = 0,70 · mort_rate_table(M, age(t))    decrement base, projection
+mort_rate(t) = mort_rate_base(t) × mort_be_factor            best estimate, factor 0,75 as for every table
+```
+
+Every other generation carries `mort_female_discount` = 0 (the default in `param_tariff_type.csv`), and the
+women of those generations keep their own table entry. The discount is a Setzung **[std]**: no source fixes a
+gender differential for the generation, and 30 % is the level the decision chose. Because the women's entries of
+`adst1924_proxy` equal the men's, the discount is the only difference between the sexes of this generation.
+
 **Generation 1967 has its own table too.** Its contracts take `adst1960_proxy`, the **[std] Makeham-form
 proxy** of the Allgemeine Deutsche Sterbetafel 1960/62 for men, from `param_keyed.csv` (decision of
 2026-11-26), in place of `dav2008t_proxy`:
@@ -558,7 +574,8 @@ because German new business has been unisex since 21 December 2012 [REG-R34] and
 on `sex` would be unlawful; the blend itself is a portfolio mix no insurer publishes. For the
 generations **before 2013** (1942 to 2012) the item `mort_tariff_unisex` of `param_keyed.csv` is 0 and the
 tariff rate is the table's rate on the policy's own sex, `q₁(sex, x)`, so premium and reserve depend on
-`sex` for those generations (decision of 2026-11-26; a generation-2012 contract concluded from
+`sex` for those generations (decision of 2026-11-26; for a woman of generation 1942 that rate is the men's
+discounted by `mort_female_discount`, as set out above; a generation-2012 contract concluded from
 21 December 2012 would be unisex by law, which the model does not check). The *decrement* is the table's rate on the
 policy's own sex, `mort_rate_base(t)`, and the best-estimate basis is that scaled:
 `mort_rate(t) = mort_rate_base(t) × mort_be_factor` with **`mort_be_factor = 0.75` [std]**, so the

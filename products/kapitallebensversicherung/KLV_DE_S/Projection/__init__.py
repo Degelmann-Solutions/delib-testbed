@@ -321,7 +321,9 @@ a best-estimate rate. ``sex`` reaches :func:`mort_rate_base`, and therefore the
 **decrement**, and on a generation from 2013 on it reaches nothing else: ``prem_gross_level_pp()``
 is identical for two model points differing only in it, which is what model points 1 and 7 exist
 to make visible. On a generation before 2013 ``sex`` also enters the tariff rate, through
-:func:`mort_tariff_unisex`, so the premium differs by sex there (decision of 2026-11-26). The
+:func:`mort_tariff_unisex`, so the premium differs by sex there (decision of 2026-11-26). For
+generation 1942 a woman's rate is further taken at ``1 - mort_female_discount()`` of the men's
+(0.30 discount, :func:`mort_female_rate`), in the tariff rate and in the best estimate alike. The
 unisex blend behind the tariff is **[std]** - no German insurer publishes the portfolio mix
 behind its own. Both rates are the core's cells on the core's table factory: the tariff
 chooses the table ``dav2008t_proxy`` in the row ``mort_table`` of *param_tariff_type.csv*, a
@@ -597,6 +599,76 @@ def mort_tariff_unisex():
     of the insured's own sex, products/kapitallebensversicherung/param_keyed.csv
     """
     return int(param("mort_tariff_unisex"))                          # noqa: F821
+
+
+def mort_female_discount():
+    """The *Abschlag* on the men's death rate at which a woman is priced, reserved and
+    projected, from the item ``mort_female_discount``: 0.30 for generation 1942, 0 elsewhere.
+
+    Where it is 0 a woman takes the table rate of her own sex, as before. Where it is positive
+    a woman's rate is ``1 - mort_female_discount()`` times the **men's** rate of the same table
+    at the same age (:func:`mort_female_rate`), in the tariff rate :func:`mort_rate_tariff_at_age`
+    and in the best estimate :func:`mort_rate_at_age`, so the discount reaches the premium, the
+    reserve and the projection alike (decision of 2026-11-26).
+
+    Override reason: the women of generation 1942 take 70 % of the men's death rate,
+    products/kapitallebensversicherung/param_keyed.csv
+    """
+    return float(param("mort_female_discount"))                      # noqa: F821
+
+
+def mort_female_rate(q_m):
+    """The woman's rate that a generation with a discount takes from the men's rate ``q_m``:
+    ``(1 - mort_female_discount()) q_m``, a rate of 1 staying 1 as the core's table caps it.
+
+    Override reason: the discount is taken on the men's probability, not on the women's own
+    table entry, products/kapitallebensversicherung/technical-notes.md
+    """
+    if q_m >= 1.0:
+        return 1.0
+    return (1.0 - mort_female_discount()) * q_m
+
+
+def mort_rate_sex_tariff(sex_code, x, purpose):
+    """The first-order rate of ``purpose`` of ``sex_code`` at attained age x, before the unisex
+    blend: the table rate of the sex, or, for a woman of a generation with a discount, the men's
+    rate less it (:func:`mort_female_rate`).
+
+    Override reason: the tariff rate of a woman of generation 1942 is the men's table rate less
+    30 %, products/kapitallebensversicherung/technical-notes.md
+    """
+    if sex_code == "F" and mort_female_discount() > 0.0:
+        return mort_female_rate(mort_rate_table_basis("M", x, purpose))  # noqa: F821
+    return mort_rate_table_basis(sex_code, x, purpose)               # noqa: F821
+
+
+def mort_rate_tariff_at_age(x, purpose):
+    """The first-order base rate of ``purpose`` at attained age x: the rate of the insured's own
+    sex where :func:`mort_tariff_unisex` is 0 (generations before 2013), else the unisex blend of
+    the two sexes; each sex's rate is :func:`mort_rate_sex_tariff`, so the female discount of a
+    generation enters the premium and the reserve.
+
+    Override reason: the tariff of generations before 2013 reads the own sex, and the women of
+    generation 1942 take the men's rate less 30 %,
+    products/kapitallebensversicherung/technical-notes.md
+    """
+    if not mort_tariff_unisex():                                     # noqa: F821
+        return mort_rate_sex_tariff(sex(), x, purpose)               # noqa: F821
+    return unisex_blend(mort_rate_sex_tariff("M", x, purpose),       # noqa: F821
+                        mort_rate_sex_tariff("F", x, purpose))       # noqa: F821
+
+
+def mort_rate_at_age(x):
+    """The table death rate at attained age x on the model point's own sex, the base of the best
+    estimate :func:`mort_rate_base`: the core's table rate of the sex, or, for a woman of a
+    generation with a discount, the men's table rate less it (:func:`mort_female_rate`).
+
+    Override reason: the best estimate of a woman of generation 1942 stands on 70 % of the men's
+    table rate, products/kapitallebensversicherung/technical-notes.md
+    """
+    if sex() == "F" and mort_female_discount() > 0.0:                # noqa: F821
+        return mort_female_rate(mort_rate_table("M", x))             # noqa: F821
+    return mort_rate_table(sex(), x)                                 # noqa: F821
 
 
 def hoechstrechnungszins():

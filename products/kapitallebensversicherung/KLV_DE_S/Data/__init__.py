@@ -98,7 +98,8 @@ the *Risikoüberschuss*. The model does not compute the *Risikoüberschuss*, and
 bases must not be crossed: ``mort_rate_tariff_at_age``, the unisex blend of the table (for the
 generations from 2013 on; the own sex's rate for the generations before 2013, the item
 ``mort_tariff_unisex`` in ``param_keyed.csv``, decision of 2026-11-26), prices and reserves,
-``mort_rate`` projects.
+``mort_rate`` projects. A woman of generation 1942 is taken at 70 % of the men's rate in both
+(the item ``mort_female_discount`` in ``param_keyed.csv``, decision of 2026-11-26).
 
 .. rubric:: The other five tables
 

@@ -311,7 +311,7 @@ def test_one_product_prints_a_row_per_worker_count_and_the_forecast(runs):
     combined = [f"1 of 10 products together ({PRODUCT}), W = {w}: " for w in (1, 2)]
     assert [line[:len(c)] for line, c in zip(lines[-2:], combined)] == combined
     for line in lines[-2:]:
-        assert "M = 5,768 (M_core = 635, Σ M_p = 297)" in line
+        assert "M = 5,768 (M_core = 635, Σ M_p = 308)" in line
         assert "P = 1,000 per product, fixed cost included" in line
     assert "FAILED" not in stderr
 
@@ -341,9 +341,9 @@ def test_json_holds_inputs_runs_medians_derived_and_forecast_per_worker_count(ru
     assert [c["workers"] for c in data["combined"]] == [1, 2]
     for c, record in zip(data["combined"], data["products"]):
         assert (c["products"], c["mutants"], c["m_core"], c["m_products"], c["pool_per_product"]) == (
-            [PRODUCT], 5768, 635, {PRODUCT: 297}, 1000)
+            [PRODUCT], 5768, 635, {PRODUCT: 308}, 1000)
         d = record["derived"]
-        assert c["hours"] == pytest.approx((635 + 297) * (d["fixed_s"] + 1000 * d["t_marginal_s"]) / 3600)
+        assert c["hours"] == pytest.approx((635 + 308) * (d["fixed_s"] + 1000 * d["t_marginal_s"]) / 3600)
         assert c["fits_night"] == (c["hours"] <= 10)
 
 

@@ -552,7 +552,7 @@ def prem_pp(k):
     """
     if not prem_due(12 * k):
         return 0.0
-    if int(model_point()["paidup_at_init"]) == 1:
+    if not prem_flows(12 * k):                                       # noqa: F821
         return 0.0
     return prem_gross_pp(k) * prem_freq_load()
 
@@ -573,6 +573,23 @@ def zuz_take_up(k):
     table = data.behaviour_table_dict_of(                            # noqa: F821
         table_generation(data.behaviour_table_generations()))        # noqa: F821
     return float(table["zuz_take_up"][(key, max(d, 1))])
+
+
+def prem_status():
+    """The premium side of the contract's state at the valuation date: ``paid_up`` where the
+    model point opens *beitragsfrei*, ``paidup_at_init = 1``, else its ``prem_status``.
+
+    The class column ``paidup_at_init`` says what ``prem_status = paid_up`` says, and both
+    stand on the points that open paid-up; the core's state of a month, ``prem_status_mth``,
+    carries it over the frame, and :func:`pols_paying`, :func:`pols_paidup`, :func:`prem_pp`,
+    :func:`zuz_pp`, :func:`alpha_amort_pp`, :func:`av_pp` and :func:`av_pu_at` ask it.
+
+    Override reason: the class column ``paidup_at_init`` states the paid-up state at the
+    valuation date beside the common column, products/basisrente/technical-notes.md:181
+    """
+    if int(model_point()["paidup_at_init"]) == 1:
+        return "paid_up"
+    return str(model_point()["prem_status"])
 
 
 def zuzahlung_end_m():
@@ -614,7 +631,7 @@ def zuz_pp(k):
     """
     if k < 0 or k >= k_conv() or k >= proj_len_y():
         return 0.0
-    if int(model_point()["paidup_at_init"]) == 1:
+    if not prem_flows(12 * k):                                       # noqa: F821
         return 0.0
     if duration_y(k) >= zuzahlung_end_dur():
         return 0.0
@@ -677,7 +694,7 @@ def alpha_amort_pp(k):
     """
     if k < 0 or k >= k_conv() or k >= proj_len_y():
         return 0.0
-    if int(model_point()["paidup_at_init"]) == 1:
+    if is_prem_paid_up(12 * k):                                      # noqa: F821
         return 0.0
     if duration_y(k) >= param("acq_spread_years"):                     # noqa: F821
         return 0.0
@@ -869,7 +886,7 @@ def pols_paying(t):
     if t < 0 or t > proj_len():
         return 0.0
     if t == 0:
-        return 0.0 if int(model_point()["paidup_at_init"]) == 1 else pols_if_init()
+        return 0.0 if is_prem_paid_up(0) else pols_if_init()          # noqa: F821
     return pols_paying(t - 1) * (1.0 - mort_rate_mth(t - 1)) - pols_freeze(t - 1)
 
 
@@ -889,7 +906,7 @@ def pols_paidup(t):
     if t < 0 or t > proj_len():
         return 0.0
     if t == 0:
-        return pols_if_init() if int(model_point()["paidup_at_init"]) == 1 else 0.0
+        return pols_if_init() if is_prem_paid_up(0) else 0.0          # noqa: F821
     return pols_paidup(t - 1) * (1.0 - mort_rate_mth(t - 1)) + pols_freeze(t - 1)
 
 
@@ -1088,7 +1105,7 @@ def av_pp(k):
     if k < 0 or k > k_conv() or k > proj_len_y():
         return 0.0
     if k == 0:
-        if int(model_point()["paidup_at_init"]) == 1:
+        if is_prem_paid_up(0):                                       # noqa: F821
             return 0.0
         return float(model_point()["av_pp_init"])
     return av_pp_at(k - 1, "AFT_INT")
@@ -1158,7 +1175,7 @@ def av_pu_at(k, timing):
         if k > k_conv():
             return 0.0
         if k == 0:
-            if int(model_point()["paidup_at_init"]) == 1:
+            if is_prem_paid_up(0):                                   # noqa: F821
                 return float(model_point()["av_pp_init"]) * pols_if_init()
             return 0.0
         return (av_pu_at(k - 1, "AFT_INT") * (1.0 - mort_rate(12 * (k - 1)))

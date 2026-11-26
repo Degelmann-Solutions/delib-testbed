@@ -145,7 +145,7 @@ DEFAULT_WORKERS = (1, 4, 8, 12, 16, 24)
 # command, not this tool's, and tests/test_measure_marginal.py runs it against these constants.
 M_CORE = 339
 M_PRODUCT = {
-    "basisrente": 620,
+    "basisrente": 617,
     "berufsunfaehigkeit": 503,
     "fondsgebundene_rentenversicherung": 425,
     "indexpolice": 336,

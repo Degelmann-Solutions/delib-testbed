@@ -29,6 +29,9 @@
   ``pup_month()`` on no more, and the single premium of a ``complete`` point falls.
   Riester: the contributions of a projection year flow where ``prem_flows(12 k)`` says
   so, before the start of the projection year of the election ``bfs_year()`` as before.
+  Basis: ``prem_status()`` is ``paid_up`` where the class column ``paidup_at_init`` says
+  so, the column elsewhere; the paying and the paid-up cohort open by the paid-up state of
+  ``t = 0``, and the year's premium and *Zuzahlung* fall where the premium flows.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -44,6 +47,7 @@ KLV = "kapitallebensversicherung"
 RV = "klassische_rentenversicherung"
 FRV = "fondsgebundene_rentenversicherung"
 RIESTER = "riester_rente"
+BASIS = "basisrente"
 # The questions of a month and the state each asks for.
 QUESTIONS = {"is_prem_paying": "paying", "is_prem_paid_up": "paid_up",
              "is_prem_deferred": "deferred", "is_prem_paused": "paused",
@@ -268,3 +272,20 @@ def test_riester_asks_the_core_whether_the_contribution_flows(product_models):
     item = projection[10]
     assert item.bfs_year() == 3
     assert item.eigenbeitrag_pp(2) > 0.0 == item.eigenbeitrag_pp(3)
+
+
+def test_basis_opens_its_cohorts_by_the_paid_up_state(product_models):
+    columns, rows = read_points(PRODUCTS_DIR / BASIS)
+    projection = product_models(BASIS).Projection
+    for point_id, fields in rows.items():
+        item = projection[point_id]
+        paid_up = fields[columns.index("paidup_at_init")] == "1"
+        assert item.prem_status() == ("paid_up" if paid_up else
+                                      fields[columns.index("prem_status")]), point_id
+        assert item.is_prem_paid_up(0) == paid_up, point_id
+        assert item.pols_paying(0) == (0.0 if paid_up else item.pols_if_init()), point_id
+        assert item.pols_paidup(0) == (item.pols_if_init() if paid_up else 0.0), point_id
+        for k in range(0, min(3, item.proj_len_y())):
+            assert item.prem_flows(12 * k) == (not paid_up), (point_id, k)
+            if paid_up:
+                assert item.prem_pp(k) == 0.0 == item.zuz_pp(k), (point_id, k)

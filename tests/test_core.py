@@ -316,7 +316,7 @@ CORE_CELLS = {
                   "kapitallebensversicherung": "derived",
                   "klassische_rentenversicherung": "derived",
                   "riester_rente": "derived"},
-        "prem_status": dict.fromkeys(MODELS, "derived"),
+        "prem_status": {**dict.fromkeys(MODELS, "derived"), "basisrente": "override"},
         "claim_status": {**dict.fromkeys(MODELS, "derived"),
                          "berufsunfaehigkeit": "override",
                          "pflegerentenversicherung": "override"},

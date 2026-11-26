@@ -337,7 +337,7 @@ CARRIED_COLUMNS = {
         "prem_gross_level_pp", "prem_freq", "dyn_rate", "zuzahlung_pp", "zuzahlung_end_m",
         "paidup_at_init", "av_pp_init", "annuity_pp_init", "rechnungszins", "rf_guar_pp",
         "guarantee_period_m", "survivor_share", "buz_prem_share", "cost_group", "beh_table_id",
-        "scenario_id", "rf_scenario_id", "birth_year"),
+        "scenario_id", "rf_scenario_id", "birth_year", "prem_status"),
     "berufsunfaehigkeit": (
         "claim_status", "issue_age", "sex", "occupation_class", "bu_rente_mth", "cover_end_age",
         "benefit_end_age", "karenz_m", "annuity_esc_rate", "premium_form", "dyn_rate", "prem_freq",

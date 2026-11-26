@@ -792,7 +792,8 @@ def prem_status_raw(t):
     months from the valuation date up to :func:`arrears_m_to_paid_up` months after it, and
     ``paid_up`` from then on (decision of 2026-11-26). Before the valuation month the contract is
     as concluded, ``paying``, as in the core. The other states, the deferral, the pause and the
-    agreed election of :func:`pup_start_mth` are as the core reads them.
+    agreed election of :func:`pup_start_mth` are as the core reads them, except that a pause ends at :func:`pause_m_run`,
+    the cap of :func:`pause_m_cap` applied, and goes to ``paid_up`` where a :func:`pause_m_excess` runs (decision of 2026-11-26).
 
     Override reason: the arrears of a contract run out after two months and make it
     *beitragsfrei*, which the core's state does not, products/kapitallebensversicherung/product-spec.md,
@@ -806,7 +807,9 @@ def prem_status_raw(t):
         if m >= duration_m_init() + deferral_m_left():               # noqa: F821
             s = "paying"
     elif s == "paused":
-        if m >= duration_m_init() + pause_m_left():                  # noqa: F821
+        if m >= duration_m_init() + pause_m_run():                   # noqa: F821
+            if pause_m_excess() > 0:                                 # noqa: F821
+                return "paid_up"
             s = "paying"
     elif s == "arrears":
         if m >= duration_m_init() + arrears_m_to_paid_up():          # noqa: F821
@@ -1058,7 +1061,7 @@ def bfz_year():
     m = pup_m()
     if m > 0:
         return (m - 1) // 12
-    return arrears_paid_up_year()
+    return arrears_paid_up_year() or pause_paid_up_year()            # noqa: F821
 
 
 def pup_start_mth():
@@ -1995,11 +1998,65 @@ def pause_effect():
     return v
 
 
-def pause_running():
-    """Whether a premium pause runs at the valuation date: ``prem_status`` is ``paused`` and ``pause_m_left``
-    is above 0, whatever its ``pause_effect`` (decision of 2026-11-26).
+def pause_m_used_init():
+    """The months of premium pause already used before the valuation date, from the model point's column
+    ``pause_m_used_init``, whole months. Read by :func:`pause_m_run`, where it counts against
+    :func:`pause_m_cap` (decision of 2026-11-26).
     """
-    return prem_status() == "paused" and pause_m_left() > 0          # noqa: F821
+    v = int(model_point()["pause_m_used_init"])                      # noqa: F821
+    if v < 0:
+        raise ValueError("invalid pause_m_used_init")
+    return v
+
+
+def pause_m_cap():
+    """The most months of premium pause a contract may use in all, from the item ``pause_max_m`` of
+    *param_tariff_type.csv*: 24 (decision of 2026-11-26, product-spec.md footnote 50).
+
+    Any value below 0 raises a ``ValueError``.
+    """
+    v = int(param("pause_max_m"))                                    # noqa: F821
+    if v < 0:
+        raise ValueError("pause_max_m must not be negative")
+    return v
+
+
+def pause_m_run():
+    """The months of premium pause the frame still runs, counted from the valuation date: ``pause_m_left``
+    where ``pause_m_used_init`` plus it stays within :func:`pause_m_cap`, otherwise what the cap leaves,
+    never below 0 (decision of 2026-11-26, **[std]**; product-spec.md footnote 50).
+    """
+    return max(0, min(pause_m_left(), pause_m_cap() - pause_m_used_init()))  # noqa: F821
+
+
+def pause_m_excess():
+    """The months of the requested premium pause that lie beyond the cap, in the frame: ``pause_m_left``
+    less :func:`pause_m_run`, that is ``pause_m_used_init`` plus ``pause_m_left`` above
+    :func:`pause_m_cap`, limited to ``pause_m_left``. These months are not a pause: from the cap on the
+    contract is *beitragsfrei*, a *Beitragsfreistellung* that holds for the rest of the term unless the
+    contract is reinstated (decision of 2026-11-26, **[std]**; product-spec.md footnote 50).
+    """
+    return pause_m_left() - pause_m_run()                            # noqa: F821
+
+
+def pause_paid_up_year():
+    """The policy year label of the *Beitragsfreistellung* that the pause excess of :func:`pause_m_excess`
+    stands for, read where the contract has no election of its own: ``ceil((duration_m_init() +
+    pause_m_run()) / 12)``, at least 1, or 0 where no pause excess runs. It is the same convention as
+    :func:`arrears_paid_up_year`: the state of the month is ``paid_up`` from the cap, and the annual cells
+    read the election at the end of the policy year the cap falls in (decision of 2026-11-26, **[std]**).
+    """
+    if prem_status() != "paused" or pause_m_excess() <= 0:           # noqa: F821
+        return 0
+    p = duration_m_init() + pause_m_run()                            # noqa: F821
+    return max(1, (p + 11) // 12)
+
+
+def pause_running():
+    """Whether a premium pause runs at the valuation date: ``prem_status`` is ``paused`` and the pause the
+    frame runs, :func:`pause_m_run`, is above 0, whatever its ``pause_effect`` (decision of 2026-11-26).
+    """
+    return prem_status() == "paused" and pause_m_run() > 0          # noqa: F821
 
 
 def pause_benefit_active():
@@ -4177,6 +4234,20 @@ def check_zillmer_cap():
     tol = roll_fwd_tol() * max(sum_assured(), 1.0)                   # noqa: F821
     return all(abs(check_zillmer_cap_resid(t)) <= tol
                for t in range(t_start(), proj_len()))
+
+
+def check_pause_cap():
+    """True when the premium pause is split at the cap: the months the frame runs as a pause and the months
+    carried as a *Beitragsfreistellung* add up to ``pause_m_left``, neither is negative, and where a pause
+    runs the months used before it and the months it runs stay within :func:`pause_m_cap`.
+
+    No argument, one bool. Zero excess and a used count within the cap, as on every shipped point, is the
+    neutral case (decision of 2026-11-26, product-spec.md footnote 50).
+    """
+    run = pause_m_run()                                              # noqa: F821
+    exc = pause_m_excess()                                           # noqa: F821
+    return (run >= 0 and exc >= 0 and run + exc == pause_m_left()    # noqa: F821
+            and (run == 0 or pause_m_used_init() + run <= pause_m_cap()))  # noqa: F821
 
 
 def result_surplus():

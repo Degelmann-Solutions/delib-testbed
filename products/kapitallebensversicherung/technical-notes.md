@@ -231,7 +231,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest at the *Rechnungszins*, 0 otherwise (`deferral_interest()`). Neutral value `0` on every point | `deferral_rate_mth()` |
 | `deferral_instalments_left` | int ≥ 0 | Months of repayment of deferred premiums still to come, on top of the premium; 0 for repayment in one amount (see "The premium deferral (*Stundung*)"). Neutral value `0` on every point | `deferral_instalments_left()`, `deferral_repay_end_mth()`, `deferral_repay_pp(t)` |
 | `pause_m_left` | int ≥ 0 | Months the premium pause still runs. Neutral value `0` on every point | `pause_benefit_active()`, `pause_lost_by_year()` (see "The premium pause (*Beitragspause*)") |
-| `pause_m_used_init` | int ≥ 0 | Months of premium pause already used. Neutral value `0` on every point | none |
+| `pause_m_used_init` | int ≥ 0 | Months of premium pause already used. Neutral value `0` on every point | `pause_m_run()`, `pause_m_excess()` (see "The cap on the premium pause") |
 | `pause_effect` | enum {benefit, term, reserve, fund, premium, guarantee_new_basis, guarantee_unchanged} | What a premium pause reduces or changes. Neutral value `benefit` on every point; `benefit` and `reserve` are built | `pause_effect()`, `pause_benefit_active()`, `pause_reserve_active()` |
 | `loan_pp_init` | number ≥ 0 | The policy loan per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `loan_rate` | number ≥ 0 | The interest rate of the policy loan. Neutral value `0.0` on every point | none |
@@ -1641,7 +1641,33 @@ and from the end of the pause the premium is the one it was. What changes is the
   of the contract, not a function of the in-force premium). No check cell is changed.
 - **Other effects.** `pause_effect` values other than `benefit` and `reserve` (`term`, `fund`, `premium`,
   `guarantee_new_basis`, `guarantee_unchanged`) are not built: `pause_benefit_active()` raises `ValueError` where such a
-  pause runs. The `pause_m_used_init` column is read by no formula, as the core states.
+  pause runs. The months used before the valuation date are read by the cap of the next section, `pause_m_used_init`.
+
+### The cap on the premium pause (`pause_max_m`)
+
+Decision of 2026-11-26 [std], footnote 50 of `product-spec.md`. A contract may use at most `pause_max_m` = 24 months of premium
+pause in all (`param_tariff_type.csv`), counting the months used before the valuation date, `pause_m_used_init`, and the months
+requested, `pause_m_left`. The months the cap takes out are not a pause; they are carried as a *Beitragsfreistellung*.
+
+- **Run.** `pause_m_run() = max(0, min(pause_m_left(), pause_m_cap() - pause_m_used_init()))` is the pause the frame runs, from
+  `duration_m_init()`. `prem_status_raw(t)` ends the pause at `duration_m_init() + pause_m_run()`, and `pause_running()`,
+  `pause_benefit_active()` and `pause_reserve_active()` read the run, so every pause cell above sees the capped length.
+- **Excess.** `pause_m_excess() = pause_m_left() - pause_m_run()`: the requested months beyond the cap, which equals
+  `pause_m_used_init() + pause_m_left() - pause_m_cap()` where that is positive and below `pause_m_left()`. Where the months used
+  already reach the cap the whole request is excess.
+- **Paid-up from the cap.** Where the excess is positive, `prem_status_raw(t)` returns `paid_up` from the month
+  `duration_m_init() + pause_m_run()` on, instead of `paying`, as the arrears of footnote 45 do. The state holds for the rest of the
+  term, since a *Beitragsfreistellung* does, unless `reinstate_m` reinstates the contract (`prem_status_mth`, footnote 46).
+- **Annual label.** The annual cells read the election of the year the cap falls in: `pause_paid_up_year()` is
+  `max(1, ceil((duration_m_init() + pause_m_run()) / 12))`, 0 where no excess runs. `bfz_year()` takes it where `pup_m` is 0
+  and the contract is not in arrears, the same convention as `arrears_paid_up_year()`. Where the model point carries its own
+  `pup_m` that election is read, and the monthly state still goes paid-up at the cap.
+- **Sum.** The paid-up sum is the one the § 165 election buys, `bfz_si_pp()`, from the § 169 value at the election year, so the
+  sum and the premium of the excess follow the existing election machinery, including `bfz_min_sum`.
+- **Check.** `check_pause_cap()` asserts that run and excess add up to `pause_m_left()`, that neither is negative, and that where a
+  pause runs the months used and the run stay within the cap.
+- **Neutral.** `pause_m_used_init` 0 and `pause_m_left` at most 24 leave the run equal to the request and the excess 0; no shipped point is
+  paused, so the base run is unchanged.
 
 ### The premium pause carried by the *Deckungskapital* (`pause_effect` `reserve`)
 

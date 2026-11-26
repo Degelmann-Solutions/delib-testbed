@@ -275,6 +275,13 @@ monthly reserve rate to the end (`pause_deficit_end()`). That deficit is set off
 the reserves as its present value (`pause_deficit_pv(k)` in `res_net_pp`). Death benefits are not reduced by it. See `technical-notes.md`,
 "The premium pause carried by the *Deckungskapital*", and footnote 49 of `product-spec.md`.
 
+**Cap on the premium pause** (*Grenze der Pause*, decision of 2026-11-26). A contract uses at most `pause_max_m` (24, `param_tariff_type.csv`)
+months of premium pause in all, counting `pause_m_used_init`. The pause the frame runs is `pause_m_run()`, the requested `pause_m_left`
+up to what the cap leaves. The months beyond the cap, `pause_m_excess()`, are a *Beitragsfreistellung* from the cap on: the state is
+`paid_up`, the annual election is `pause_paid_up_year()` (read by `bfz_year()` where `pup_m` is 0), and the paid-up sum is the one of
+the § 165 election, subject to `bfz_min_sum`. `check_pause_cap()` asserts the split. No shipped point is paused. See `technical-notes.md`,
+"The cap on the premium pause (`pause_max_m`)", and footnote 50 of `product-spec.md`.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as
@@ -711,6 +718,7 @@ quantitative parameter is either source-tagged or marked here.
 | `lapse_rate` schedule | 5 / 3,5 / 2 / 6 / 2,5 %, and **0** in the final year | The **shape** follows the twelve-year tax threshold [R10] [REG-R45]; the **levels** are not sourced (gap 10). The final-year zero is what makes the survivors leave as a maturity |
 | `suicide_share` (a row of `param_tariff_type.csv`) | 0.02 | § 161 VVG's rule is sourced [R4]; **no source gives a suicide share of deaths at any age** |
 | `bfz_min_sum` (a row of `param_tariff_type.csv`) | 2 500 € | § 165 VVG's test is sourced [R3]; no carrier's *Mindestversicherungsleistung* was located |
+| `pause_max_m` (a row of `param_tariff_type.csv`) | 24 months | Decision of 2026-11-26 **[std]**: the most months of premium pause a contract uses in all, `pause_m_used_init` counted in; the months beyond are a *Beitragsfreistellung* (`pause_m_excess()`, footnote 50) |
 | *Zinstreppe* `int_step_drop` 0,005, `int_step_a_years` 3, `int_step_max_term` 8 (rows of `param_tariff_type.csv`); `int_step_id` `treppe_a` / `treppe_b` | 0,5 pp lower for a single premium of up to 8 years | **[std]**, decision of 2026-11-26; the corpus holds no stepped rate for any carrier |
 | Five-year spreading read as straight-line | `max(0, 1 − k/5)` | § 169 Abs. 3's *gleichmäßige Verteilung* [R2] admits a five-year *Zillmerung* reading too, which gives a slightly lower floor at durations 1–4 and the same value from 5 |
 | *Bilanztermin* → policy-year end | — | Die Bayerische allocates at 31 December [S9]; on a policy-year grid that falls inside a policy year for every contract not written on 1 January. Gothaer instead allocates at the policy's own *Stammtag* [S7] and VPV at the start of the policy year [S18], so the policy-year convention is one of the observed ones. The effect against a calendar-year allocation is a timing shift of up to one year |

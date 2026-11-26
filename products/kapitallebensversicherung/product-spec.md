@@ -653,6 +653,14 @@ Footnotes to **[std]** rows:
     by the deficit as such; the surrender value follows the reserve. The rule is **[std]**: no source states the draw's basis, the rate it
     accrues at, or the treatment of the deficit on death and surrender. The technical notes give the mechanics ("The premium pause
     carried by the *Deckungskapital*"). Footnote 48 (`benefit`) is unchanged; other `pause_effect` values raise an error where a pause runs.
+50. **Grenze der Pause: a premium pause uses at most 24 months in all, the months beyond are a Beitragsfreistellung. This is a product decision of 2026-11-26, not a finding.**
+    A contract may use at most 24 months of premium pause (footnotes 48 and 49) in all, the item `pause_max_m` of `param_tariff_type.csv`.
+    The months used before the valuation date (`pause_m_used_init`) count against it, and the pause the frame runs is the requested
+    `pause_m_left` up to what the cap leaves. The months beyond the cap, `pause_m_used_init` plus `pause_m_left` above 24, are not a pause:
+    from the cap on the contract is *beitragsfrei* (a *Beitragsfreistellung*, the same state as an election under § 165 VVG, with the
+    paid-up sum bought from the § 169 value and subject to the Mindestversicherungsleistung), and it stays so for the rest of the term
+    unless it is reinstated (footnote 46). Where the months used already reach 24 the whole request is such an excess. The rule is
+    **[std]**: no source states a maximum length of a premium pause. The technical notes give the mechanics ("The cap on the premium pause").
 
 
 ### Termination and values

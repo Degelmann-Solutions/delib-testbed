@@ -290,7 +290,7 @@ import modelx as mx
 import pytest
 
 from helpers import (CORE_MODEL, MODELS, PRODUCTS_DIR, ROOT, add_layer_rows,
-                     drop_layer_rows, edit_point, formula_cells,
+                     drop_layer_rows, edit_point, formula_cells, keyed_table_choices,
                      load_runner, loader_error, param_usage, product_copy)
 
 RLV = "risikolebensversicherung"
@@ -4301,7 +4301,10 @@ def test_the_scan_of_a_shipped_product_holds_the_tables_and_no_problem(product, 
     read = set(usage.reads) & set(usage.layers["tables"])
     choices = SWITCHED.get(product, {})
     assert usage.choices == choices
-    assert read == {item for table in choices.values() for item in SHIPPED_ITEMS[table]}
+    # a table a file names that keys the choice is read too, none in a shipped product
+    keyed = keyed_table_choices(PRODUCTS_DIR / product)
+    assert read == {item for table in {*choices.values(), *keyed}
+                    for item in SHIPPED_ITEMS[table]}
     for choice, table in choices.items():
         readers = usage.reads[choice]
         expected = CHOICE_READERS[choice] | BASIS_CHOICE_READERS.get(product, {}).get(choice, set())
@@ -4317,8 +4320,11 @@ def test_no_table_is_unchosen_in_the_ten_products(product_models):
     assert len(usages) == 10
     assert param_usage.unchosen_tables(usages) == []
     chosen = {table for usage in usages for table in usage.choices.values()}
-    assert chosen == set(SHIPPED_TABLES) == {table for choices in SWITCHED.values()
-                                             for table in choices.values()}
+    # a table chosen only in a file that keys the choice is chosen too, none in a shipped
+    # product
+    keyed = set().union(*(keyed_table_choices(PRODUCTS_DIR / product) for product in MODELS))
+    assert chosen | keyed == set(SHIPPED_TABLES) == {
+        table for choices in SWITCHED.values() for table in choices.values()} | keyed
     # every product has switched; without the products that chose them, the tables would be
     # reported
     assert sorted(SWITCHED) == sorted(MODELS)

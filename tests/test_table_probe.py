@@ -5,7 +5,10 @@ a scratch copy of ``core/`` and ``products/``, runs all ten products on the copy
 runner, concurrently as ``tests/test_baseline.py`` does, and compares each run's recipe hash
 with the hash of a run of the same product as shipped, taken once per session: exactly the
 products whose tariffs choose the table, read off the ``*_table`` items of their layer files,
-leave the hash of the shipped run; every other product keeps it, with all checks true.
+leave the hash of the shipped run; every other product keeps it, with all checks true. A
+product that chooses the table only in a file that keys the choice (``param_keyed.csv``,
+``param_basis.csv``, ``param_table_keys.csv``) reads it on the points of its keys alone and
+may keep the hash or leave it; a table needs a chooser of either kind.
 
 The value scaled is the table's ``m_b``, the scale of the age term of the male rates in both
 laws, ``makeham`` (``a + b c^x``) and ``gompertz_force`` (``1 - exp(-b c^x)``): every table
@@ -27,7 +30,8 @@ from pathlib import Path
 import modelx as mx
 import pytest
 
-from helpers import CORE_DIR, MODELS, PRODUCTS_DIR, ROOT, RUNNER, parse_output, table_choices
+from helpers import (CORE_DIR, MODELS, PRODUCTS_DIR, ROOT, RUNNER, keyed_table_choices,
+                     parse_output, table_choices)
 
 TABLES_FILE = CORE_DIR / "Core" / "Data" / "param_tables.csv"
 SCALED = "m_b"
@@ -50,6 +54,13 @@ def choosers(table: str) -> set[str]:
             if table in table_choices(PRODUCTS_DIR / product).values()}
 
 
+def keyed_choosers(table: str) -> set[str]:
+    """The products that choose the table in a file that keys the choice and not in their
+    layer files."""
+    return {product for product in MODELS
+            if table in keyed_table_choices(PRODUCTS_DIR / product)} - choosers(table)
+
+
 def probe_copy(tmp_path: Path, table: str) -> Path:
     """``core/`` and ``products/`` copied side by side, the table's ``m_b`` scaled in the copy."""
     ignore = shutil.ignore_patterns("__pycache__")
@@ -68,7 +79,7 @@ def probe_copy(tmp_path: Path, table: str) -> Path:
 
 
 def test_every_table_has_a_chooser_and_the_copy_resolves_into_itself(tmp_path):
-    assert TABLES and all(choosers(table) for table in TABLES)
+    assert TABLES and all(choosers(table) | keyed_choosers(table) for table in TABLES)
     products = probe_copy(tmp_path, TABLES[0])
     for product in MODELS:
         for link in (products / product).glob("*/Core*"):
@@ -115,8 +126,9 @@ def test_a_table_value_moves_exactly_the_results_of_its_choosers(tmp_path, table
     assert TABLES_FILE.read_bytes() == before
     assert not failed, failed
     chosen = choosers(table)
-    assert chosen
+    keyed = keyed_choosers(table)
+    assert chosen | keyed
     unmoved = sorted(product for product in chosen if hashes[product][0] == shipped[product])
-    moved = sorted(product for product in set(MODELS) - chosen
+    moved = sorted(product for product in set(MODELS) - chosen - keyed
                    if hashes[product] != (shipped[product], "all true"))
     assert (unmoved, moved) == ([], []), table

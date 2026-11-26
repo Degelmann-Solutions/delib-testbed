@@ -253,6 +253,25 @@ def table_choices(folder: Path) -> dict[str, str]:
     return found
 
 
+# The files that choose a table for some points only, each in its columns ``item`` and
+# ``value``: the values per tariff and generation, the sets of calculation bases per purpose
+# and the keyed table accesses (docs/core.md, "The table factory", "The keyed table access").
+KEYED_CHOICE_FILES = ("param_keyed.csv", "param_basis.csv", "param_table_keys.csv")
+
+
+def keyed_table_choices(folder: Path) -> set[str]:
+    """The tables a product folder chooses in a file that keys the choice, for a tariff, a
+    generation, a purpose, a sex or a smoker status, read as text; empty in every shipped
+    product, which has none of the files."""
+    found = set()
+    for name in KEYED_CHOICE_FILES:
+        if (folder / name).is_file():
+            with (folder / name).open(encoding="utf-8", newline="") as handle:
+                found |= {row["value"] for row in csv.DictReader(handle)
+                          if row["item"].endswith("_table") and row["value"]}
+    return found
+
+
 # --------------------------------------------------------------------------- modelx errors
 
 def raised_value_error(raised, message: str) -> bool:

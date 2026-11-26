@@ -208,6 +208,10 @@ CORE_CELLS = {
                       "pflegerentenversicherung": "derived",
                       "risikolebensversicherung": "derived",
                       "sofortrente": "derived"},
+        # The read cells of the two keys a value or a row is given by (docs/core.md, "The
+        # parameter files", "Values per tariff and generation").
+        "tariff_id": dict.fromkeys(MODELS, "derived"),
+        "tariff_generation": dict.fromkeys(MODELS, "derived"),
         "sum_assured": {"fondsgebundene_rentenversicherung": "derived",
                         "kapitallebensversicherung": "derived",
                         "risikolebensversicherung": "derived"},

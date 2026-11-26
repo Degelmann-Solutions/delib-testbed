@@ -48,6 +48,28 @@ def policy_id():
     return model_point()["policy_id"]                                # noqa: F821
 
 
+def tariff_id():
+    """The tariff of the model point within its class, its ``tariff_id`` column, as text.
+
+    A key of the class's value list ``tariff_id`` (the product's ``schema_values.csv``), as
+    a file keyed by the tariff names it.  The read cell of the column: a rule that gives a
+    value per tariff reads the tariff here, never ``model_point()["tariff_id"]`` itself.
+    """
+    return str(model_point()["tariff_id"])                           # noqa: F821
+
+
+def tariff_generation():
+    """The tariff generation of the model point, its ``tariff_generation`` column, as text.
+
+    A value of the shared list ``tariff_generation`` (``1942``, ``1967``, ``1987`` …), as a
+    file keyed by the generation names it; the typed read of the table gives the year as a
+    number, which is turned into its text here.  The read cell of the column: a rule that
+    gives a value per generation reads the generation here, never
+    ``model_point()["tariff_generation"]`` itself.
+    """
+    return str(model_point()["tariff_generation"])                   # noqa: F821
+
+
 def sum_assured():
     """The sum insured at issue, from the model point's ``sum_assured`` column."""
     return float(model_point()["sum_assured"])                       # noqa: F821

@@ -112,7 +112,7 @@ y(t) = k + 1        policy_year(t)                         Contractual 1-based p
 SE                  sum_assured()                          Guaranteed Erlebensfallleistung
 SD                  sum_death()                            Guaranteed Todesfallleistung
 i1                  rechnungszins()                        First-order interest rate
-v1^k                disc_factor(k)                         First-order discount factor
+v1^k                disc_factor(k, purpose)                First-order discount factor
 kpx                 pols_tariff(k)                         First-order survival from issue
 q1(x)               mort_rate_tariff_at_age(x)             First-order tariff rate at age
                                                            x - the unisex blend of the
@@ -129,14 +129,15 @@ alpha, beta, gamma  alpha_rate(), load_admin_prem_inst(),  Zillmersatz; premium 
                     load_admin_sum_ann()                   sum-insured loading
 phi                 prem_freq_load()                       Ratenzahlungszuschlag
 (none)              instalments()                          Payments a year
-(pricing)           tariff_death_pv(),                     The equivalence's parts
-                    tariff_maturity_pv(),
-                    tariff_benefit_pv(), tariff_annuity(),
-                    tariff_term_annuity()
+(pricing)           tariff_death_pv(purpose),              The equivalence's parts, on
+                    tariff_maturity_pv(purpose),           the bases of a purpose
+                    tariff_benefit_pv(purpose),
+                    tariff_annuity(purpose),
+                    tariff_term_annuity(purpose)
 B                   prem_gross_level_pp()                  Annual Bruttobeitrag before phi
 BS                  beitragssumme()                        Beitragssumme = B x m
 A                   zillmer_amount()                       Zillmered acquisition cost
-P^n                 prem_net_level_pp()                    Net level premium
+P^n                 prem_net_level_pp(purpose)             Net level premium
 P^Z                 prem_zill_pp()                         Zillmer premium
 (prospective)       pv_benefit_fut(k),                     The reserve's parts
                     ann_due_prem_fut(k)
@@ -713,8 +714,9 @@ def prem_gross_level_pp():
     stated = float(model_point()["prem_gross_level_pp"])
     if stated > 0.0:
         return stated
-    return ((tariff_benefit_pv() + load_admin_sum_ann() * sum_assured() * tariff_term_annuity())
-            / ((1.0 - load_admin_prem_inst()) * tariff_annuity()
+    return ((tariff_benefit_pv("prem")
+             + load_admin_sum_ann() * sum_assured() * tariff_term_annuity("prem"))
+            / ((1.0 - load_admin_prem_inst()) * tariff_annuity("prem")
                - alpha_rate() * prem_term()))
 
 
@@ -726,7 +728,7 @@ def prem_zill_pp():
     which is why :func:`check_res_roll_fwd` reads it and not :func:`prem_pp`: one is a
     first-order reserving quantity and the other is a cash flow.
     """
-    return prem_net_level_pp() + zillmer_amount() / tariff_annuity()
+    return prem_net_level_pp("res") + zillmer_amount() / tariff_annuity("res")
 
 
 # --- the Deckungskapital ---------------------------------------------------
@@ -753,9 +755,9 @@ def pv_benefit_fut(k):
     p = 1.0
     for j in range(rem):
         q = mort_rate_tariff_at_age(x + j)
-        death += disc_factor(j + 1) * p * rating_factor() * q
+        death += disc_factor(j + 1, "res") * p * rating_factor() * q
         p *= (1.0 - q)
-    return sum_death() * death + sum_assured() * disc_factor(rem) * p
+    return sum_death() * death + sum_assured() * disc_factor(rem, "res") * p
 
 
 def ann_due_prem_fut(k):
@@ -773,7 +775,7 @@ def ann_due_prem_fut(k):
     s = 0.0
     p = 1.0
     for j in range(rem):
-        s += disc_factor(j) * p
+        s += disc_factor(j, "res") * p
         p *= (1.0 - mort_rate_tariff_at_age(x + j))
     return s
 
@@ -790,7 +792,7 @@ def res_net_pp(k):
     :func:`sum_assured` for the whole remaining term, whether or not the contract has been
     made paid-up.  What the contract actually holds is :func:`res_pp`.
     """
-    return pv_benefit_fut(k) - prem_net_level_pp() * ann_due_prem_fut(k)
+    return pv_benefit_fut(k) - prem_net_level_pp("res") * ann_due_prem_fut(k)
 
 
 def res_zill_pp(k):
@@ -809,7 +811,7 @@ def res_zill_pp(k):
     ``zillmer_on = 0`` it coincides with :func:`res_net_pp`.
     """
     return (res_net_pp(k)
-            - zillmer_amount() * ann_due_prem_fut(k) / tariff_annuity())
+            - zillmer_amount() * ann_due_prem_fut(k) / tariff_annuity("res"))
 
 
 def res_min_pp(k):
@@ -1929,10 +1931,10 @@ def check_equivalence_resid(t):
     """
     if float(model_point()["prem_gross_level_pp"]) > 0.0:
         return 0.0
-    return (prem_gross_level_pp() * (1.0 - load_admin_prem_inst()) * tariff_annuity()
+    return (prem_gross_level_pp() * (1.0 - load_admin_prem_inst()) * tariff_annuity("prem")
             - alpha_rate() * beitragssumme()
-            - tariff_benefit_pv()
-            - load_admin_sum_ann() * sum_assured() * tariff_term_annuity())
+            - tariff_benefit_pv("prem")
+            - load_admin_sum_ann() * sum_assured() * tariff_term_annuity("prem"))
 
 
 def check_equivalence():

@@ -141,7 +141,7 @@ c x annuity payments        claim_expenses(t)               Per-annuity-payment 
 net_cf(t)                   net_cf(t)                       Net cash flow, income positive
 -net_cf(t)                  liability_cf(t)                 The same stream, outgo positive
 i                           rechnungszins()                 Technical rate, pricing only
-v**t                        disc_factor_mth(t)              (1 + i)^(-t/12)
+v**t                        disc_factor_mth(t, purpose)     (1 + i)^(-t/12)
 (first order)               tar_mort_rate_blend(x, g)       Blended table q of a state
 (first order)               mort_rate_tariff(t)             Blended, margined active q
 (first order)               tar_mort_rate_care(x, g)        Blended, margined in-care q
@@ -158,8 +158,8 @@ v**t                        disc_factor_mth(t)              (1 + i)^(-t/12)
 (first order)               tar_pols_if(t)                  Tariff in force
 (first order)               tar_pols_prem(t)                Tariff premium-paying units
 (first order)               tar_pols_death(t)               Tariff deaths
-A                           tariff_benefit_pv()             EPV of the Pflegerente
-U                           tariff_annuity()                EPV of premium, in units of P
+A                           tariff_benefit_pv(purpose)      EPV of the Pflegerente
+U                           tariff_annuity(purpose)         EPV of premium, in units of P
 G                           epv_admin()                     EPV of per-policy admin
 C                           epv_claim_expense()             EPV of claims cost
 ==========================  ==============================  ==========================
@@ -1803,10 +1803,11 @@ def tar_pols_death(t):
     return total
 
 
-def tariff_benefit_pv():
+def tariff_benefit_pv(purpose):
     """A: the expected present value of the *Pflegerente* on the first-order basis.
 
-    ``sum_t v**t R sum_g pi_g tar_esc_pg(t, g)``, discounted at the *Rechnungszins*.  On
+    ``sum_t v**t R sum_g pi_g tar_esc_pg(t, g)``, discounted at the interest of ``purpose``,
+    the *Rechnungszins* where the purpose has no rate of its own.  On
     the anchor cell it is the whole of the benefit side: with no *Beitragsrückgewähr* and no
     survival benefit, this annuity is the only thing the contract ever pays.
 
@@ -1823,14 +1824,15 @@ def tariff_benefit_pv():
             if pct > 0.0:
                 row += pct * tar_ledger(t)[2][g - 1]
         if row:
-            total += disc_factor_mth(t) * rente_mth() * row
+            total += disc_factor_mth(t, purpose) * rente_mth() * row
     return total
 
 
-def tariff_annuity():
+def tariff_annuity(purpose):
     """U: the expected present value of the premium stream **in units of P**.
 
-    ``sum_{t : prem_due(t)} v**t m tar_pols_prem(t)``.  Dividing the benefit and expense
+    ``sum_{t : prem_due(t)} v**t m tar_pols_prem(t)``, discounted at the interest of
+    ``purpose``.  Dividing the benefit and expense
     values by this is what strikes the level premium, so it is the annuity factor of the
     equivalence and the quantity a reader recomputes to check the premium by hand.
 
@@ -1842,7 +1844,7 @@ def tariff_annuity():
     total = 0.0
     for t in range(proj_len()):
         if prem_due(t):
-            total += disc_factor_mth(t) * mult * tar_pols_prem(t)
+            total += disc_factor_mth(t, purpose) * mult * tar_pols_prem(t)
     return total
 
 
@@ -1851,7 +1853,7 @@ def epv_admin():
     admin_pp = param("load_admin_pp_mth")                            # noqa: F821
     total = 0.0
     for t in range(proj_len()):
-        total += disc_factor_mth(t) * admin_pp * inflation_factor(t) * tar_pols_if(t)
+        total += disc_factor_mth(t, "prem") * admin_pp * inflation_factor(t) * tar_pols_if(t)
     return total
 
 
@@ -1866,7 +1868,7 @@ def epv_claim_expense():
             if waiver_flag(g):
                 row += tar_ledger(t)[1][g - 1]
         if row:
-            total += disc_factor_mth(t) * per_payment * inflation_factor(t) * row
+            total += disc_factor_mth(t, "prem") * per_payment * inflation_factor(t) * row
     return total
 
 
@@ -1912,9 +1914,9 @@ def premium_mth_pp():
     d1 = 0.0
     if beitragsrueckgewaehr():
         for t in range(proj_len()):
-            d1 += disc_factor_mth(t) * prem_units_at(t) * tar_pols_death(t)
-    numerator = tariff_benefit_pv() + epv_admin() + epv_claim_expense()
-    denominator = tariff_annuity() * (1.0 - admin_pct) - d1 - a1
+            d1 += disc_factor_mth(t, "prem") * prem_units_at(t) * tar_pols_death(t)
+    numerator = tariff_benefit_pv("prem") + epv_admin() + epv_claim_expense()
+    denominator = tariff_annuity("prem") * (1.0 - admin_pct) - d1 - a1
     return rating_factor() * numerator / denominator
 
 
@@ -2144,7 +2146,7 @@ def check_prem_equiv_resid(t):
             years = max(0, min(prem_end_age(), cap) - issue_age())
             exp_leg += p0 * acq_load * 12.0 * years
 
-    return disc_factor_mth(t) * (prem_leg - ben_leg - exp_leg)
+    return disc_factor_mth(t, "prem") * (prem_leg - ben_leg - exp_leg)
 
 
 def check_prem_equiv():
@@ -2158,7 +2160,7 @@ def check_prem_equiv():
     tol = roll_fwd_tol()
     if premium_mth() > 0.0:
         return True
-    scale = max(premium_mth_pp() / rating_factor() * tariff_annuity(), 1.0)
+    scale = max(premium_mth_pp() / rating_factor() * tariff_annuity("prem"), 1.0)
     total = sum(check_prem_equiv_resid(t) for t in range(proj_len()))
     return abs(total) <= tol * scale
 

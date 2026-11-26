@@ -952,12 +952,12 @@ def prem_gross_level_pp():
     stated = float(model_point()["prem_gross_level_pp"])
     if stated > 0.0:
         return stated
-    denom = ((1.0 - param("load_admin_prem_inst")) * tariff_annuity()       # noqa: F821
+    denom = ((1.0 - param("load_admin_prem_inst")) * tariff_annuity("prem")   # noqa: F821
              - param("load_acq_bsum_once") * prem_term())            # noqa: F821
     if denom <= 0.0:
         raise ValueError("degenerate premium equivalence: loadings exceed the annuity")
-    return (tariff_benefit_pv()
-            + param("load_admin_sum_ann") * tariff_term_annuity()) / denom       # noqa: F821
+    return (tariff_benefit_pv("prem")
+            + param("load_admin_sum_ann") * tariff_term_annuity("prem")) / denom   # noqa: F821
 
 
 def beitragsverrechnung_rate():
@@ -988,8 +988,8 @@ def beitragsverrechnung_rate():
         return 0.0
     raw = (param("decl_scale") * param("surplus_share")              # noqa: F821
            * (1.0 - mort_be_factor())
-           * tariff_benefit_pv()
-           / (prem_gross_level_pp() * tariff_annuity()))
+           * tariff_benefit_pv("bonus")
+           / (prem_gross_level_pp() * tariff_annuity("bonus")))
     return min(param("v_max"), raw)                                  # noqa: F821
 
 
@@ -1148,18 +1148,19 @@ def res_pp_at(y, timing):
     technical notes and computed nowhere.
     """
     if timing == "AFT_PREM":
-        return res_pp_at(y, "BEF_PREM") + (prem_net_level_pp() if y < prem_term() else 0.0)
+        return res_pp_at(y, "BEF_PREM") + (prem_net_level_pp("res") if y < prem_term()
+                                           else 0.0)
     if timing != "BEF_PREM":
         raise ValueError("invalid timing")
     if y >= proj_len_y():
         return 0.0
     p_y = pols_tariff(y)
     claims_pv = sum(
-        disc_factor(u - y + 1) * (pols_tariff(u) / p_y)
+        disc_factor(u - y + 1, "res") * (pols_tariff(u) / p_y)
         * mort_rate_tariff(12 * u) * benefit_pp(12 * u)
         for u in range(y, proj_len_y()))
-    prem_pv = prem_net_level_pp() * sum(
-        disc_factor(u - y) * (pols_tariff(u) / p_y)
+    prem_pv = prem_net_level_pp("res") * sum(
+        disc_factor(u - y, "res") * (pols_tariff(u) / p_y)
         for u in range(y, prem_term()))
     return claims_pv - prem_pv
 
@@ -1180,10 +1181,10 @@ def res_zill_pp_at(y, timing):
     model publishes no balance-sheet reserve the question does not reach its cash flows.
     """
     p_y = pols_tariff(y) if y < proj_len_y() else 1.0
-    remaining = sum(disc_factor(u - y) * (pols_tariff(u) / p_y)
+    remaining = sum(disc_factor(u - y, "res") * (pols_tariff(u) / p_y)
                     for u in range(max(y, 0), prem_term()))
     zill = (param("load_acq_bsum_once") * prem_term() * prem_gross_level_pp()       # noqa: F821
-            * remaining / tariff_annuity())
+            * remaining / tariff_annuity("res"))
     return res_pp_at(y, timing) - zill
 
 

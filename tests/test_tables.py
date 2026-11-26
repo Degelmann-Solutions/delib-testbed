@@ -2966,7 +2966,8 @@ def test_rlv_declares_on_the_margin_of_the_tables_over_the_best_estimate(product
         share = 1.0 - item.mort_be_factor()
         assert share == 0.25
         raw = (data.param("decl_scale") * data.param("surplus_share") * share
-               * item.tariff_benefit_pv() / (item.prem_gross_level_pp() * item.tariff_annuity()))
+               * item.tariff_benefit_pv("bonus")
+               / (item.prem_gross_level_pp() * item.tariff_annuity("bonus")))
         assert item.beitragsverrechnung_rate() == min(data.param("v_max"), raw) == raw
         # the Zahlbeitrag stands at about four fifths of the Bruttobeitrag, 0.57 before
         assert 0.79 < 1.0 - item.beitragsverrechnung_rate() < 0.84

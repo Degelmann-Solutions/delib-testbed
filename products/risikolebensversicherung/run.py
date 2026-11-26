@@ -37,7 +37,7 @@ print("rating factor = {:.2f}   NVG schedule = {}   duration = {} y   "
           proj.t_start(), proj.proj_len() - 1, proj.proj_len_y()))
 print()
 print("Bruttobeitrag  G  = {:,.4f} EUR   Nettopraemie Gn = {:,.4f} EUR".format(
-    proj.prem_gross_level_pp(), proj.prem_net_level_pp()))
+    proj.prem_gross_level_pp(), proj.prem_net_level_pp("prem")))
 print("Beitragsverrechnungssatz v_d = {:.8f}   Zahlbeitrag = {:,.4f} EUR/y   "
       "Zahl/Brutto = {:.6f}   instalment = {:,.4f} EUR".format(
           proj.beitragsverrechnung_rate(), proj.prem_paid_pp(proj.t_start()),

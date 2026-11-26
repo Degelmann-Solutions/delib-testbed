@@ -111,7 +111,7 @@ q^i_m(t, z)                mort_rate_dis_mth(t, z)         The same, monthly
 w(y)                       lapse_rate(t)                   Annual Stornoquote
 w_m(t)                     lapse_rate_mth(t)               The same, monthly
 lambda_i .. lambda_a       inc_load_first ..               The four first-order loads
-v^t                        disc_factor_mth(t)              Rechnungszins discount factor
+v^t                        disc_factor_mth(t, purpose)     Rechnungszins discount factor
 l_a(t)                     pols_actv(t)                    Aktiv, start of month t
 l_d(t, z)                  pols_dis_dur(t, z)              Leistungspflichtig at duration z
 (sum over z)               pols_dis(t)                     The whole disabled ledger
@@ -180,7 +180,7 @@ fifteen years on, and the two must price the same.
 .. rubric:: The premium is derived, not read
 
 No German BU rate card exists in this library's source corpus, so the *Bruttobeitrag* is
-an **output of a stated first-order basis**. With ``d(s) = disc_factor_mth(s)``, the
+an **output of a stated first-order basis**. With ``d(s) = disc_factor_mth(s, "prem")``, the
 equivalence is
 
     P x PV_prem = PV_rente + PV_wgh + PV_cost + PV_admin
@@ -1288,7 +1288,7 @@ def pv_prem_unit_first():
     which is what makes ``prem_freq_load`` a genuine loading on the tariff premium rather than
     a re-expression of it.
     """
-    return sum(disc_factor_mth(s) * dyn_factor_first(s) * pols_prem_first(s) / 12.0
+    return sum(disc_factor_mth(s, "prem") * dyn_factor_first(s) * pols_prem_first(s) / 12.0
                for s in range(0, first_len()))
 
 
@@ -1305,8 +1305,8 @@ def pv_rente_first():
         if age_first(s) >= benefit_end_age():
             continue
         val = dis_cohorts_first(s)[1]
-        total += disc_factor_mth(s) * (sum(val[karenz_m():].tolist())
-                                  + sum(runoff_cohorts_first(s)[1]))
+        total += disc_factor_mth(s, "prem") * (sum(val[karenz_m():].tolist())
+                                          + sum(runoff_cohorts_first(s)[1]))
     return total
 
 
@@ -1319,7 +1319,7 @@ def pv_wiedereingl_first():
     """
     if wiedereingliederung_m() == 0:
         return 0.0
-    return sum(disc_factor_mth(s) * wiedereingliederung_m()
+    return sum(disc_factor_mth(s, "prem") * wiedereingliederung_m()
                * runoff_val_first(s, param("runoff_months"))         # noqa: F821
                * (1.0 - mort_rate_first_mth(s))
                for s in range(0, first_len()))
@@ -1336,7 +1336,7 @@ def pv_claim_cost_first():
     """
     total = 0.0
     for s in range(0, first_len()):
-        total += (disc_factor_mth(s) * param("load_claim_assess_pp_once")       # noqa: F821
+        total += (disc_factor_mth(s, "prem") * param("load_claim_assess_pp_once")       # noqa: F821
                   * pols_inception_first(s))
         if age_first(s) < benefit_end_age():
             if karenz_m() == 0:
@@ -1344,7 +1344,7 @@ def pv_claim_cost_first():
             else:
                 in_payment = sum(dis_cohorts_first(s)[0][karenz_m():].tolist())
             paying = in_payment + pols_runoff_first(s)
-            total += (disc_factor_mth(s) * param("load_claim_admin_pp_mth")       # noqa: F821
+            total += (disc_factor_mth(s, "prem") * param("load_claim_admin_pp_mth")       # noqa: F821
                       * paying)
     return total
 
@@ -1357,7 +1357,7 @@ def pv_admin_first():
     administration loading is not here — it is proportional to the premium, so it stays on
     the left-hand side of the equivalence and reduces the denominator instead.
     """
-    return sum(disc_factor_mth(s) * param("load_admin_pp_ann") / 12.0       # noqa: F821
+    return sum(disc_factor_mth(s, "prem") * param("load_admin_pp_ann") / 12.0       # noqa: F821
                * pols_if_first(s)
                for s in range(0, first_len()))
 

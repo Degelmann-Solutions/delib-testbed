@@ -205,7 +205,8 @@ def test_pflege_monthly_discount_equals_the_annual_one_on_a_year_start(product_m
     assert projection.disc_factor._is_derived()
     item = projection[1]
     for y in range(4):
-        assert item.disc_factor_mth(12 * y) == item.disc_factor(y), y
+        for purpose in ("prem", "res", "surr", "bonus"):
+            assert item.disc_factor_mth(12 * y, purpose) == item.disc_factor(y, purpose), y
 
 
 def test_rlv_tariff_survivorship_is_one_at_issue_on_an_in_force_point(product_models):
@@ -225,8 +226,9 @@ def test_net_level_premium_divides_benefit_pv_by_tariff_annuity(product, product
     assert projection.prem_net_level_pp._is_derived()
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
-        assert (item.prem_net_level_pp()
-                == item.tariff_benefit_pv() / item.tariff_annuity()), point_id
+        for purpose in ("prem", "res", "surr", "bonus"):
+            assert (item.prem_net_level_pp(purpose)
+                    == item.tariff_benefit_pv(purpose) / item.tariff_annuity(purpose)), point_id
 
 
 @pytest.mark.parametrize("product", ["kapitallebensversicherung", "risikolebensversicherung"])
@@ -234,7 +236,8 @@ def test_annual_discount_factor_is_the_rechnungszins_power(product, product_mode
     projection = product_models(product).Projection
     assert projection.disc_factor._is_derived()
     item = projection[1]
-    assert item.disc_factor(3) == (1.0 + item.rechnungszins()) ** -3
+    for purpose in ("prem", "res", "surr", "bonus"):
+        assert item.disc_factor(3, purpose) == (1.0 + item.rechnungszins()) ** -3
 
 
 def test_bu_mort_rate_steps_its_table_by_the_factor_from_its_tariff_type_file(product_models):

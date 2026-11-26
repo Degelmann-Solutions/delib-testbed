@@ -1227,18 +1227,20 @@ def zillmer_amount():
     return zillmer_on() * alpha_rate() * beitragssumme()             # noqa: F821
 
 
-def disc_factor_mth(t):
-    """v^(t/12): the *Rechnungszins* discount factor to month t, ``(1 + i)^(-t/12)``.
+def disc_factor_mth(t, purpose):
+    """v^(t/12): the discount factor to month t on the interest of ``purpose``, ``(1 + i)^(-t/12)``.
 
-    On a year start ``t = 12y`` the exponent is exactly ``-y``, so it equals
-    ``disc_factor(y)`` there bit for bit.
+    ``i = int_rate(purpose)``, the contract's *Rechnungszins* where the purpose has no rate
+    of its own.  On a year start ``t = 12y`` the exponent is exactly ``-y``, so it equals
+    ``disc_factor(y, purpose)`` there bit for bit.
     """
-    return (1.0 + rechnungszins()) ** (-t / 12.0)                    # noqa: F821
+    return (1.0 + int_rate(purpose)) ** (-t / 12.0)                  # noqa: F821
 
 
-def disc_factor(y):
-    """v^y: the *Rechnungszins* discount factor to the start of policy year y, ``(1 + i)^(-y)``."""
-    return (1.0 + rechnungszins()) ** -y                             # noqa: F821
+def disc_factor(y, purpose):
+    """v^y: the discount factor to the start of policy year y on the interest of ``purpose``,
+    ``(1 + i)^(-y)``, ``i = int_rate(purpose)``."""
+    return (1.0 + int_rate(purpose)) ** -y                           # noqa: F821
 
 
 def unisex_mix_male():
@@ -1299,13 +1301,14 @@ def pols_tariff(y):
     return pols_tariff(y - 1) * (1.0 - mort_rate_tariff(12 * (y - 1)))  # noqa: F821
 
 
-def tariff_annuity():
+def tariff_annuity(purpose):
     """ae: the premium annuity-due over the paying term, ``sum v^y p1(y)``, ``y < prem_term()``.
 
-    Equal to 1 where ``prem_term() = 1``, so a single premium falls out of the same
-    equivalence.
+    On the bases of ``purpose``: ``prem`` for the premium the tariff strikes, another
+    purpose where a formula of that purpose values the premiums.  Equal to 1 where
+    ``prem_term() = 1``, so a single premium falls out of the same equivalence.
     """
-    return sum(disc_factor(y) * pols_tariff(y)                       # noqa: F821
+    return sum(disc_factor(y, purpose) * pols_tariff(y)              # noqa: F821
                for y in range(prem_term()))                          # noqa: F821
 
 
@@ -1329,47 +1332,55 @@ def tariff_maturity_sum():
     return 0.0
 
 
-def tariff_death_pv():
-    """The first-order present value at issue of the death benefit, per policy.
+def tariff_death_pv(purpose):
+    """The first-order present value at issue of the death benefit, per policy, on the bases
+    of ``purpose``.
 
     ``tariff_death_sum() x sum v^(y+1) p1(y) load(y) q1(12 y) schedule(y)`` over
     ``y < proj_len_y()``: claims fall at the end of the policy year of death, and the
     annual rate and sum are read at that year's opening month.
     """
     return tariff_death_sum() * sum(                                 # noqa: F821
-        disc_factor(y + 1) * pols_tariff(y) * tariff_death_load(y)   # noqa: F821
+        disc_factor(y + 1, purpose) * pols_tariff(y)                 # noqa: F821
+        * tariff_death_load(y)                                       # noqa: F821
         * mort_rate_tariff(12 * y) * tariff_schedule(y)              # noqa: F821
         for y in range(proj_len_y()))                                # noqa: F821
 
 
-def tariff_maturity_pv():
-    """The first-order present value at issue of the survival benefit, ``SE v^n p1(n)``."""
-    return (tariff_maturity_sum() * disc_factor(policy_term())       # noqa: F821
+def tariff_maturity_pv(purpose):
+    """The first-order present value at issue of the survival benefit, ``SE v^n p1(n)``, on
+    the bases of ``purpose``."""
+    return (tariff_maturity_sum() * disc_factor(policy_term(), purpose)   # noqa: F821
             * pols_tariff(policy_term()))                            # noqa: F821
 
 
-def tariff_benefit_pv():
-    """A: the first-order present value at issue of the benefits, death plus survival."""
-    return tariff_death_pv() + tariff_maturity_pv()
+def tariff_benefit_pv(purpose):
+    """A: the first-order present value at issue of the benefits, death plus survival, on the
+    bases of ``purpose``."""
+    return tariff_death_pv(purpose) + tariff_maturity_pv(purpose)
 
 
-def tariff_term_annuity():
-    """The annuity-due over the cover term, ``sum v^y p1(y) schedule(y)``, ``y < proj_len_y()``.
+def tariff_term_annuity(purpose):
+    """The annuity-due over the cover term, ``sum v^y p1(y) schedule(y)``, ``y < proj_len_y()``,
+    on the bases of ``purpose``.
 
     The base of a loading on the sum insured that runs for as long as there is a sum at
     risk, not only over the paying term.
     """
-    return sum(disc_factor(y) * pols_tariff(y) * tariff_schedule(y)  # noqa: F821
+    return sum(disc_factor(y, purpose) * pols_tariff(y)              # noqa: F821
+               * tariff_schedule(y)                                  # noqa: F821
                for y in range(proj_len_y()))                         # noqa: F821
 
 
-def prem_net_level_pp():
-    """The net level premium, ``tariff_benefit_pv() / tariff_annuity()``, before loadings.
+def prem_net_level_pp(purpose):
+    """The net level premium on the bases of ``purpose``, ``tariff_benefit_pv(purpose) /
+    tariff_annuity(purpose)``, before loadings.
 
-    ``tariff_benefit_pv`` is the present value of the benefits on the tariff basis.  A
-    pricing quantity, never a cash flow.
+    ``prem`` for the net premium the tariff strikes; a formula of another purpose that
+    values the premium on its own bases, a net premium of the reserve, reads it at its
+    purpose.  A pricing quantity, never a cash flow.
     """
-    return tariff_benefit_pv() / tariff_annuity()                    # noqa: F821
+    return tariff_benefit_pv(purpose) / tariff_annuity(purpose)      # noqa: F821
 
 
 def prem_inst_pp(t):

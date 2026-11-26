@@ -251,7 +251,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
                       if "mort" in name) == [
             "mort_be_factor", "mort_load_tariff", "mort_rate", "mort_rate_at_age",
             "mort_rate_base", "mort_rate_blend", "mort_rate_tariff_base", "mort_table_smoker"]
-        assert (figures["executed"], figures["core"]) == (156, 97)
+        assert (figures["executed"], figures["core"]) == (157, 98)
         return
     # the shipped tables are on the law ``makeham``, the select and the generational one too;
     # the generational one brings its base year and its trend

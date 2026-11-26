@@ -959,12 +959,14 @@ def prem_gross_level_pp():
     stated = float(model_point()["prem_gross_level_pp"])
     if stated > 0.0:
         return stated
-    denom = ((1.0 - param("load_admin_prem_inst")) * tariff_annuity("prem")   # noqa: F821
-             - param("load_acq_bsum_once") * prem_term())            # noqa: F821
+    denom = ((1.0 - param_basis("prem", "load_admin_prem_inst"))  # noqa: F821
+             * tariff_annuity("prem")
+             - param_basis("prem", "load_acq_bsum_once") * prem_term())   # noqa: F821
     if denom <= 0.0:
         raise ValueError("degenerate premium equivalence: loadings exceed the annuity")
     return (tariff_benefit_pv("prem")
-            + param("load_admin_sum_ann") * tariff_term_annuity("prem")) / denom   # noqa: F821
+            + param_basis("prem", "load_admin_sum_ann")              # noqa: F821
+            * tariff_term_annuity("prem")) / denom
 
 
 def beitragsverrechnung_rate():
@@ -1190,7 +1192,8 @@ def res_zill_pp_at(y, timing):
     p_y = pols_tariff(y, "res") if y < proj_len_y() else 1.0
     remaining = sum(disc_factor(u - y, "res") * (pols_tariff(u, "res") / p_y)
                     for u in range(max(y, 0), prem_term()))
-    zill = (param("load_acq_bsum_once") * prem_term() * prem_gross_level_pp()       # noqa: F821
+    zill = (param_basis("res", "load_acq_bsum_once") * prem_term()    # noqa: F821
+            * prem_gross_level_pp()
             * remaining / tariff_annuity("res"))
     return res_pp_at(y, timing) - zill
 
@@ -1230,9 +1233,11 @@ def acq_cost_pp():
     acquisition cost.  **A year-one outgo, not an annualised loading**: the tariff
     amortises it through the equivalence, the cash flow incurs it at issue, and that gap
     is the economic reason an early lapse hurts on a product with no surrender value to
-    forfeit.  On an **in-force** model point it is sunk and is not incurred at all.
+    forfeit.  On an **in-force** model point it is sunk and is not incurred at all.  The
+    loading of the premium paid out, so it reads the costs of the premium, ``prem``.
     """
-    return param("load_acq_bsum_once") * prem_term() * prem_gross_level_pp()       # noqa: F821
+    return (param_basis("prem", "load_acq_bsum_once")                # noqa: F821
+            * prem_term() * prem_gross_level_pp())
 
 
 def comm_init_pp():
@@ -1271,9 +1276,10 @@ def maint_pp(t):
     is different, has no basis in the research corpus, so the cost result emerges in
     :func:`net_cf` and stays there.  That is a stated simplification —
     ``prem_rebate_inst_pp`` is invariant to ``expense_collect_prem_inst`` and
-    ``comm_renew_prem_inst`` while ``net_cf`` is not — and not an oversight.
+    ``comm_renew_prem_inst`` while ``net_cf`` is not — and not an oversight.  The gamma
+    loading paid out is the premium's, so it reads the costs of the premium, ``prem``.
     """
-    return (param("load_admin_sum_ann")                              # noqa: F821
+    return (param_basis("prem", "load_admin_sum_ann")                # noqa: F821
             * benefit_pp(t) * inflation_factor(t) / 12.0
             + param("expense_collect_prem_inst") * prem_inst_pp(t))       # noqa: F821
 
@@ -1457,7 +1463,7 @@ def check_res_roll_fwd_resid(y):
     in-force one whose cash flows start later: the reserve is a tariff quantity and the
     tariff was struck at issue.
     """
-    lhs = (res_pp_at(y, "AFT_PREM")) * (1.0 + rechnungszins())       # noqa: F821
+    lhs = (res_pp_at(y, "AFT_PREM")) * (1.0 + int_rate("res"))       # noqa: F821
     q1 = mort_rate_tariff(12 * y, "res")
     rhs = (q1 * benefit_pp(12 * y)
            + (1.0 - q1) * res_pp_at(y + 1, "BEF_PREM"))

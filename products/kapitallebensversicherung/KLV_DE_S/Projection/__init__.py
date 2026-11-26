@@ -677,6 +677,29 @@ def acq_m_left_init():
     return int(model_point()["acq_m_left_init"])
 
 
+def paid_up_si_init():
+    """The paid-up sum insured per policy at the valuation date, in euros, from the column
+    ``paid_up_si_init`` of the model point.
+
+    Zero on every shipped point. Where the contract is *beitragsfrei* at the valuation date
+    and this sum is above zero, it is the *beitragsfreie Versicherungssumme* the contract holds
+    (:func:`bfz_si_pp`), and it is not re-derived from the election (decision of 2026-11-26).
+    """
+    return float(model_point()["paid_up_si_init"])
+
+
+def paid_up_at_valuation():
+    """Whether the contract is *beitragsfrei* at the valuation date with a paid-up sum on its
+    books: the state of month ``duration_m_init()`` is ``paid_up`` and :func:`paid_up_si_init`
+    is above zero (decision of 2026-11-26).
+
+    The state is read through the core's :func:`is_prem_paid_up`, so it holds both where the
+    contract was made paid-up before the valuation date and where the model point opens
+    *beitragsfrei* without an election in the frame.
+    """
+    return is_prem_paid_up(duration_m_init()) and paid_up_si_init() > 0.0  # noqa: F821
+
+
 def acq_open_bal_pp(t):
     """The open acquisition cost per policy **standing at the end of month t**, in euros.
 
@@ -1595,9 +1618,16 @@ def is_paid_up(k):
     The clause order matters and is not cosmetic: testing the year **before** calling
     :func:`bfz_si_pp` is what keeps the election year itself off the paid-up basis, so that
     :func:`res_guar_pp` can price the purchase without depending on its own result.
+
+    A contract paid-up at the valuation date with its own paid-up sum (:func:`paid_up_at_valuation`)
+    is not tested again: the minimum was met when that sum was bought, and no election in the
+    frame exists to fail (decision of 2026-11-26).
     """
-    return (is_prem_paid_up(12 * k)                                  # noqa: F821
-            and bfz_si_pp() >= param("bfz_min_sum"))                 # noqa: F821
+    if not is_prem_paid_up(12 * k):                                  # noqa: F821
+        return False
+    if paid_up_at_valuation():                                       # noqa: F821
+        return True
+    return bfz_si_pp() >= param("bfz_min_sum")                       # noqa: F821
 
 
 def res_pp(k, purpose):
@@ -1767,7 +1797,14 @@ def bfz_si_pp():
 
     Where the result falls below ``bfz_min_sum`` (2 500 € **[std]**) the election is **not** a
     *Beitragsfreistellung* at all; see :func:`is_paid_up` and :func:`lapse_rate`.
+
+    A contract that is *beitragsfrei* at the valuation date and holds a paid-up sum there
+    (:func:`paid_up_at_valuation`) carries that sum as its *beitragsfreie Versicherungssumme*
+    (:func:`paid_up_si_init`), whatever the election date says: it is the Bestandswert, not
+    a figure re-derived from the *Freistellungstermin* (decision of 2026-11-26).
     """
+    if paid_up_at_valuation():
+        return paid_up_si_init()
     if bfz_year() <= 0:
         return 0.0
     e = bfz_year() - 1

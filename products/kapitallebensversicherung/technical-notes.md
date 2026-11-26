@@ -221,7 +221,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `topup_cum_pp_init` | number ≥ 0 | The top-ups paid per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `prem_rider_cum_pp_init` | number ≥ 0 | The rider premiums paid per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `wd_cum_pp_init` | number ≥ 0 | The withdrawals taken per policy up to the valuation date. Neutral value `0.0` on every point | none |
-| `paid_up_si_init` | number ≥ 0 | The paid-up sum insured at the valuation date. Neutral value `0.0` on every point | none |
+| `paid_up_si_init` | number ≥ 0 | The paid-up sum insured per policy at the valuation date. Where the contract is *beitragsfrei* at the valuation date and this is above 0, it is the *beitragsfreie Versicherungssumme* the contract holds (see "The paid-up sum of a contract paid-up at the valuation date"). Neutral value `0.0` on every point | none |
 | `paid_up_annuity_pp_init` | number ≥ 0 | The paid-up annual annuity at the valuation date. Neutral value `0.0` on every point | none |
 | `paid_up_m_init` | int ≥ 0 | Months since the contract was made paid-up. Neutral value `0` on every point | none |
 | `reinstate_count_init` | int ≥ 0 | Number of reinstatements up to the valuation date. Neutral value `0` on every point | none |
@@ -333,7 +333,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet, except `int_step_id`, read by the stepped *Rechnungszins* of a single premium, and `acq_open_pp_init` and `acq_m_left_init`, read by the surrender value of an in-force point with an open acquisition cost ("The open acquisition cost of an in-force contract"), and `rating_age_shift`, read by the death tables of the life ("The age shift of a substandard risk"). A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet, except `int_step_id`, read by the stepped *Rechnungszins* of a single premium, and `acq_open_pp_init` and `acq_m_left_init`, read by the surrender value of an in-force point with an open acquisition cost ("The open acquisition cost of an in-force contract"), and `rating_age_shift`, read by the death tables of the life ("The age shift of a substandard risk"), and `paid_up_si_init`, read by the paid-up sum of a contract paid-up at the valuation date ("The paid-up sum of a contract paid-up at the valuation date"). A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
 
 `sum_assured` and `death_ratio` are the two halves of the *gemischte Versicherung*, and the
 *Mindesttodesfallschutz* [R12] [REG-R45] requires the death sum to be at least 50 % of the
@@ -1279,6 +1279,40 @@ Zillmer reserve, the paid-up sum bought is worth more than the Zillmer reserve r
 difference is `bfz_uplift_pp`, which enters the roll-forward identity so `check_res_roll_fwd()` still
 closes in the election year.
 
+### The paid-up sum of a contract paid-up at the valuation date
+
+Decision of 2026-11-26 [std]: a contract that is *beitragsfrei* at the valuation date and holds a paid-up sum
+there carries that sum as its *beitragsfreie Versicherungssumme*. The test is
+
+```
+paid_up_at_valuation() = is_prem_paid_up(duration_m_init()) and paid_up_si_init() > 0
+```
+
+where `is_prem_paid_up` is the core's state of the valuation month (`prem_status_mth`), so the test holds whether
+the contract was made paid-up before the valuation date by an election (`pup_m`) or opens paid-up on
+`prem_status` = `paid_up`. The sum is the Bestandswert of the contract:
+
+```
+bfz_si_pp() = paid_up_si_init()   if paid_up_at_valuation()
+            = res_guar_pp(e) / pu_single_prem(e + 1, "prem")   otherwise, e = bfz_year() - 1
+```
+
+The election branch is not consulted for such a contract: the sum is not re-derived from the *Freistellungstermin*,
+which for a contract paid-up before the valuation date lies before the frame and carries no § 169 value of the
+frame. The paid-up sum is then read everywhere `bfz_si_pp()` is, so the death sum, the maturity sum, the reserve
+`res_pp = bfz_si_pp() · pu_single_prem(k, purpose)` and the Stornoabzug base of footnote 39 all use it.
+
+The minimum test of `is_paid_up` is not re-run for such a contract: `is_paid_up(k)` is `is_prem_paid_up(12 k)`
+alone where `paid_up_at_valuation()` holds, since the minimum was met when the sum was bought and no election in
+the frame can fail. Without this, a paid-up sum below `bfz_min_sum` would be paid-up in the core's state and
+paying in the product's, and would be charged a premium the core does not collect. `bfz_fails()` is then false,
+and `bfz_uplift_pp` is zero, as there is no election in the frame. Because no shipped model point is paid-up at
+the valuation date (`prem_status` is `paying` on every point), the rule is exercised by no shipped point.
+
+Note that the core's `docs/core.md` (the KLV paragraph) still describes the earlier behaviour, in which a contract
+paid-up at the valuation date without an election was valued as paying; that paragraph belongs to the core and is
+not changed here.
+
 ### The Stornoabzug on the risk capital (generations 1994 to 2007)
 
 Decision of 2026-11-26 [std]: for the generations 1994, 2000, 2002, 2004, 2005, 2006 and 2007 the
@@ -1295,6 +1329,9 @@ stornoabzug_risk_pp(t) = stornoabzug_risk_rate · max( 0, SI(k) − res_pp(k, "r
 res_guar_leg_pp(t)     = max( 0, res_guar_close_pp(t) − stornoabzug_risk_pp(t) )
 SI(k)                  = bfz_si_pp  if paid-up at k, else sum_assured
 ```
+
+`bfz_si_pp` is the *beitragsfreie Versicherungssumme* of the contract, which for a contract paid-up at the
+valuation date is `paid_up_si_init` (see "The paid-up sum of a contract paid-up at the valuation date").
 
 `res_pp(k, "res")` is the *Deckungskapital* of the tariff's own basis at that date, the same
 reserve the premium equivalence and the reserve use; `SI` is the *Versicherungssumme*, or the

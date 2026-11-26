@@ -209,6 +209,14 @@ reduced sum in place of `sum_assured()`, no further premium and a reserve
 while the paid-up sum falls to 21 403,08 € and the maturity benefit from 65 227,99 € to
 31 621,11 €.
 
+**A contract already paid-up at the valuation date** (decision of 2026-11-26) does not re-derive its sum
+from an election. Where `prem_status` is `paid_up`, or the paid-up state is reached through a `pup_m` before the
+valuation date, and the model point's `paid_up_si_init` is above 0, `bfz_si_pp()` is `paid_up_si_init()`,
+the Bestandswert, and `is_paid_up(k)` holds without the minimum test, which the sum met when it was bought.
+Otherwise the election rule above applies. No shipped model point is paid-up at the valuation date. See
+`technical-notes.md`, "The paid-up sum of a contract paid-up at the valuation date", and footnote 42 of
+`product-spec.md`.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as

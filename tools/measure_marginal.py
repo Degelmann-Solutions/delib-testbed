@@ -146,12 +146,12 @@ DEFAULT_WORKERS = (1, 4, 8, 12, 16, 24)
 M_CORE = 342
 M_PRODUCT = {
     "basisrente": 614,
-    "berufsunfaehigkeit": 503,
+    "berufsunfaehigkeit": 507,
     "fondsgebundene_rentenversicherung": 425,
     "indexpolice": 337,
     "kapitallebensversicherung": 434,
     "klassische_rentenversicherung": 601,
-    "pflegerentenversicherung": 821,
+    "pflegerentenversicherung": 825,
     "riester_rente": 581,
     "risikolebensversicherung": 298,
     "sofortrente": 484,

@@ -38,6 +38,11 @@
   month of every shipped point, the single premium of a ``complete`` point too; a scratch
   point of RLV in a deferral of a year pays its first annual premium no more and its
   second as shipped.
+  BU and Pflege: ``prem_due(t)`` asks ``prem_flows(t)``, which they override so that the
+  state ``waiver`` of a point in claim lets the premium of the lives that are not waived
+  flow, the count ``pols_prem`` taking out the waived as before; it holds in every month
+  of every shipped point, and a scratch point of BU paid-up at the valuation date pays
+  no premium.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -56,10 +61,17 @@ RIESTER = "riester_rente"
 BASIS = "basisrente"
 INDEX = "indexpolice"
 SOFORT = "sofortrente"
+BU = "berufsunfaehigkeit"
+PFLEGE = "pflegerentenversicherung"
 # The questions of a month and the state each asks for.
 QUESTIONS = {"is_prem_paying": "paying", "is_prem_paid_up": "paid_up",
              "is_prem_deferred": "deferred", "is_prem_paused": "paused",
              "is_prem_arrears": "arrears", "is_prem_waived": "waiver"}
+
+
+# The states in which a premium flows where a product overrides ``prem_flows``.
+FLOWING = {"berufsunfaehigkeit": ("paying", "waiver"),
+           "pflegerentenversicherung": ("paying", "waiver")}
 
 
 def frame_months(item) -> list[int]:
@@ -92,7 +104,8 @@ def test_the_questions_of_a_month_answer_by_its_state(product, product_models):
             state = item.prem_status_mth(t)
             assert answers(item, t) == {q: state == s for q, s in QUESTIONS.items()}, (
                 product, point_id, t)
-            assert item.prem_flows(t) == (item.prem_form() == "single" or state == "paying")
+            assert item.prem_flows(t) == (item.prem_form() == "single"
+                                          or state in FLOWING.get(product, ("paying",)))
 
 
 def test_the_neutral_hook_holds_no_election(product_models):
@@ -322,7 +335,7 @@ def test_basis_opens_its_cohorts_by_the_paid_up_state(product_models):
                 assert item.prem_pp(k) == 0.0 == item.zuz_pp(k), (point_id, k)
 
 
-@pytest.mark.parametrize("product", [INDEX, RLV, SOFORT])
+@pytest.mark.parametrize("product", [INDEX, RLV, SOFORT, BU, PFLEGE])
 def test_the_premium_flows_on_every_shipped_point(product, product_models):
     projection = product_models(product).Projection
     for point_id in read_points(PRODUCTS_DIR / product)[1]:
@@ -342,5 +355,27 @@ def test_a_deferral_stops_the_premium_of_rlv(tmp_path, product_models):
         item = model.Projection[1]
         assert not item.prem_due(0) and item.premiums(0) == 0.0
         assert item.prem_due(12) and item.prem_inst_pp(12) == shipped.prem_inst_pp(12)
+    finally:
+        model.close()
+
+
+@pytest.mark.parametrize("product, point_id", [(BU, 7), (PFLEGE, 12)])
+def test_a_waiver_lets_the_premium_of_the_lives_not_waived_flow(product, point_id,
+                                                                product_models):
+    item = product_models(product).Projection[point_id]
+    assert item.prem_status() == "waiver" and item.claim_status() != "none"
+    assert all(item.is_prem_waived(t) and item.prem_flows(t) for t in frame_months(item))
+
+
+def test_a_paid_up_state_stops_the_premium_of_bu(tmp_path, product_models):
+    shipped = product_models(BU).Projection[1]
+    assert shipped.prem_due(0) and shipped.premiums(0) > 0.0
+    folder = product_copy(tmp_path, BU)
+    edit_point(folder, 1, prem_status="paid_up")
+    model = mx.read_model(folder / MODELS[BU], name="BuPaidUpProbe")
+    try:
+        item = model.Projection[1]
+        assert not item.prem_flows(0) and not item.prem_due(0)
+        assert item.premiums(0) == 0.0
     finally:
         model.close()

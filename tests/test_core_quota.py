@@ -194,7 +194,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
             "mort_rate_care", "mort_rate_tariff", "mort_table_grade", "tar_mort_rate_blend",
             "tar_mort_rate_care"]
         assert BIRTH_YEAR not in figures["executed_cells"]
-        assert (figures["executed"], figures["core"]) == (158, 65)
+        assert (figures["executed"], figures["core"]) == (162, 68)
         return
     if product == "sofortrente":
         # two lives on the generational table through a hook of its own, the main role named
@@ -271,7 +271,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert "mort_rate_dis_at_age" in figures["executed_cells"]
         assert "mort_rate_dis_at_age" not in figures["core_cells"]
         assert blend <= set(figures["core_cells"])
-        assert (figures["executed"], figures["core"]) == (182, 60)
+        assert (figures["executed"], figures["core"]) == (186, 63)
     elif product == "basisrente":
         # no tariff rate from the table: the best estimate on the own sex is the core's, the
         # end age the table's; the horizon and the factor are its own cells, and nothing but

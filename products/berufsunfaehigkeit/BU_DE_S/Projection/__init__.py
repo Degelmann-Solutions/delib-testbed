@@ -1037,9 +1037,26 @@ def prem_due(t):
     The premium is payable to the *Endalter*, where the frame ends, so the predicate
     carries no end of a premium term; were there one, it would stand here and in no
     premium cell.  The *Beitragsbefreiung* is not a term: it is the count
-    :func:`pols_prem`, not the amount.
+    :func:`pols_prem`, not the amount.  A state that stops the premium is the core's
+    question :func:`prem_flows`, asked here.
     """
-    return duration_mth(t) % prem_cycle() == 0
+    return duration_mth(t) % prem_cycle() == 0 and prem_flows(t)     # noqa: F821
+
+
+def prem_flows(t):
+    """Whether the premium that falls due in month t flows: in the state ``paying`` and in
+    the state ``waiver``.
+
+    The *Beitragsbefreiung* acts on the lives in claim past the *Karenzzeit*, which
+    :func:`pols_prem` takes out of the premium-paying count, and ends with the claim: a
+    contract in the state ``waiver``, a point in claim, lets the premium of its lives that
+    are active or reactivated flow.  Every other state is the core's.
+
+    Override reason: the waiver of premium acts on the lives in claim, in the count
+    ``pols_prem``, and not on the contract, products/berufsunfaehigkeit/technical-notes.md:403
+    """
+    return (prem_form() == "single"                                  # noqa: F821
+            or prem_status_mth(t) in ("paying", "waiver"))           # noqa: F821
 
 
 def prem_charged_inst_pp(t):

@@ -1141,7 +1141,24 @@ def prem_due(t):
         return False
     if prem_form() == "single":
         return t == 0
-    return t % prem_cycle() == 0
+    return t % prem_cycle() == 0 and prem_flows(t)                   # noqa: F821
+
+
+def prem_flows(t):
+    """Whether the premium that falls due in month t flows: in the state ``paying`` and in
+    the state ``waiver``.
+
+    The *Beitragsbefreiung* acts on the units in a paying *Pflegegrad*, which
+    :func:`pols_prem` takes out of the paying units, and ends with a *Herabstufung* out of
+    the insured grades: a contract in the state ``waiver``, a point in claim, lets the
+    premium of its units that are active or revived flow.  Every other state is the core's.
+
+    Override reason: the waiver of premium acts on the units in a paying grade, in the count
+    ``pols_prem``, and not on the contract,
+    products/pflegerentenversicherung/technical-notes.md:764
+    """
+    return (prem_form() == "single"                                  # noqa: F821
+            or prem_status_mth(t) in ("paying", "waiver"))           # noqa: F821
 
 
 def prem_charged_inst_pp(t):

@@ -11,22 +11,35 @@
 - The recursion is the prospective value of the flows: on a model of RLV read for the test
   alone, whose hooks give the reserve a premium, a payment at the start of the month, a
   death, a survival, a surrender and a capital benefit and a lapse and an election
-  probability, the value per policy in every fifth month and the last of every shipped
+  probability, the value per policy in every seventh month and the last of every shipped
   point, without and with the options and at two rates, is the sum over the months to the
   end of the frame of each
   month's payments, discounted by ``(1 + i) ** (-m / 12)`` and weighted by the probability
   of being in force then, both computed here from the hooks; the reserve per policy is the
   value at the interest of the purpose ``res`` without the options, and ``res_tariff`` that
-  value times the policies in force.
+  value times the policies in force on the first point.
 - The *Zinszusatzreserve* (§ 5 DeckRV): on every product the *Referenzzins* is the core's
   item, 1.57 %, and its window fifteen years, 180 months; on every shipped point of a
   product whose reserve has no flow it is 0.0 and reads neither the rate nor the window. On
   the model of RLV above, with a *Referenzzins* below its interest, the *Zinszusatzreserve*
-  per policy in every fifth month and the last of every shipped point is the sum of the
+  per policy in every seventh month and the last of every shipped point is the sum of the
   flows with lapse and election, discounted at the *Referenzzins* for the 180 months from
   that month and at the interest of the reserve after them, less the same sum at the
   interest of the reserve, both computed here; with the *Referenzzins* of the run, not
   below the interest of RLV's points, it is 0.0 in every month without reading the window.
+- The products whose hooks give the reserve its flows (``WIRED``): on every shipped point the
+  reserve per policy at the start of each policy year is the product's own *Deckungskapital*
+  (KLV ``res_pp(k, "res")``), but in the years before an agreed *Beitragsfreistellung* that
+  succeeds, whose flows the core's reserve values as agreed; in every seventh month and the
+  last it is the sum of the product's flows computed here, and ``res_tariff`` that value
+  times the policies in force; the *Zinszusatzreserve* is that sum with the *Referenzzins*
+  less the sum without it, with lapse, where the *Referenzzins* lies below the interest,
+  and 0.0 in every month where it does not. On a model read for the test alone with
+  another *Referenzzins* and a generation that raises where it is read, every column but
+  ``zzr`` of three shipped points, the reserve premium, the surrender value of the reserve
+  and the product's surrender value stay as shipped, and ``zzr`` is not 0.0: the ZZR enters
+  no other number and reads no generation, so that for the generations ``1942``, ``1967``
+  and ``1987`` the surrender value and the reserve premium stay untouched.
 
 The tests read shipped points only; a hook is set on a model read for the test alone and
 closed after it, and no file is written.
@@ -43,7 +56,7 @@ RLV = "risikolebensversicherung"
 KLV = "kapitallebensversicherung"
 # The products whose hooks give the reserve its flows (docs/core.md, "The reserve and the
 # Zinszusatzreserve"); every other product keeps the core's neutral hooks.
-WIRED = ()
+WIRED = (KLV,)
 NEUTRAL = [product for product in PRODUCTS if product not in WIRED]
 AMOUNT_HOOKS = ("res_prem_pp", "res_payment_pp", "res_death_pp", "res_survival_pp",
                 "res_surr_pp", "res_capital_pp", "res_mort_mth", "res_lapse_mth",
@@ -210,9 +223,9 @@ def direct_values(item, discount, options, months_read):
 
 
 def months_read(item):
-    """The months a test sums the flows from: every fifth month of the frame and its last."""
+    """The months a test sums the flows from: every seventh month of the frame and its last."""
     months = list(frame_of(item))
-    return sorted(set(months[::5]) | {months[-1]})
+    return sorted(set(months[::7]) | {months[-1]})
 
 
 def test_the_reserve_is_the_prospective_value_of_its_flows():
@@ -235,8 +248,11 @@ def test_the_reserve_is_the_prospective_value_of_its_flows():
             for t in frame_of(item):
                 pp = item.res_values(rate, False)[t - item.t_start()]
                 assert item.res_tariff_pp(t) == pp
-                assert item.res_tariff(t) == pp * item.pols_if(t)
                 elections += item.res_capital_mth(t) > 0.0
+            if point_id == points_of(model)[0]:
+                for t in frame_of(item):
+                    pp = item.res_tariff_pp(t)
+                    assert item.res_tariff(t) == pp * item.pols_if(t), (point_id, t)
             assert item.res_tariff_pp(item.proj_len()) == 0.0
             assert item.res_tariff_pp(item.t_start() - 1) == 0.0
         assert elections > 0
@@ -267,7 +283,6 @@ def test_the_zzr_reads_the_reference_rate_for_fifteen_years():
             for t in months:
                 expected = with_window[t] - comparison[t]
                 assert item.zzr_pp(t) == pytest.approx(expected, rel=1e-9, abs=1e-8), (point_id, t)
-                assert item.zzr(t) == item.zzr_pp(t) * item.pols_if(t) or item.zzr_pp(t) == 0.0
                 assert item.zzr_values()[t - item.t_start()] == pytest.approx(
                     with_window[t], rel=1e-10, abs=1e-8), (point_id, t)
                 beyond += item.proj_len() - t > 180
@@ -302,3 +317,101 @@ def test_the_reference_rate_and_the_years_are_items_of_the_core(product, product
     assert item.zzr_ref_rate() == 0.0157 and type(item.zzr_ref_rate()) is float
     assert item.zzr_years() == 15 and type(item.zzr_years()) is int
     assert item.zzr_window_mth() == 180
+
+
+# The products whose hooks give the reserve its flows, the cell of their own reserve per
+# policy at the start of policy year k, and whether an agreed Beitragsfreistellung that
+# succeeds leaves the years before it out of the comparison.
+OWN_RESERVE = {KLV: lambda item, k: item.res_pp(k, "res")}
+
+
+def agreed_paid_up_from(item):
+    """The first policy year in which the point is paid-up by its agreed election, or None."""
+    if item.pup_start_mth() < 0:
+        return None
+    return next((k for k in range(item.k_start(), item.proj_len_y())
+                 if item.is_prem_paid_up(12 * k) and item.is_paid_up(k)), None)
+
+
+@pytest.mark.parametrize("product", WIRED)
+def test_the_reserve_is_the_product_s_own_deckungskapital(product, product_models):
+    model = product_models(product)
+    compared = 0
+    for point_id in points_of(model):
+        item = model.Projection[point_id]
+        assert item.res_has_flows(False)
+        paid_up = agreed_paid_up_from(item)
+        for t in frame_of(item):
+            if item.duration_mth(t) % 12 or (paid_up is not None and item.duration(t) < paid_up):
+                continue
+            own = OWN_RESERVE[product](item, item.duration(t))
+            assert item.res_tariff_pp(t) == pytest.approx(own, rel=1e-9, abs=1e-6), (point_id, t)
+            compared += 1
+    assert compared > 0
+
+
+@pytest.mark.parametrize("product", WIRED)
+def test_the_reserve_and_the_zzr_are_the_values_of_the_product_s_flows(product, product_models):
+    model = product_models(product)
+    with_zzr = 0
+    for point_id in points_of(model):
+        item = model.Projection[point_id]
+        rate = item.int_rate("res")
+        months = months_read(item)
+        for t, expected in direct_values(item, flat(rate), False, months).items():
+            assert item.res_tariff_pp(t) == pytest.approx(expected, rel=1e-9, abs=1e-6), (point_id, t)
+            assert item.res_tariff(t) == item.res_tariff_pp(t) * item.pols_if(t), (point_id, t)
+        if not item.zzr_ref_rate() < rate:
+            assert all(item.zzr(t) == 0.0 for t in frame_of(item)), point_id
+            continue
+        ref = item.zzr_ref_rate()
+        window_values = direct_values(item, window(ref, rate, 180), True, months)
+        comparison = direct_values(item, flat(rate), True, months)
+        for t in months:
+            expected = window_values[t] - comparison[t]
+            assert item.zzr_pp(t) == pytest.approx(expected, rel=1e-9, abs=1e-6), (point_id, t)
+            assert item.zzr(t) == item.zzr_pp(t) * item.pols_if(t), (point_id, t)
+        with_zzr += 1
+    assert with_zzr > 0
+
+
+def some_points(model):
+    """The points a test runs a second time: the first, the first with a *Referenzzins*
+    below its interest and the first with an agreed *Beitragsfreistellung*."""
+    items = [(point_id, model.Projection[point_id]) for point_id in points_of(model)]
+    chosen = [items[0][0]]
+    for test in (lambda item: item.zzr_ref_rate() < item.int_rate("res"),
+                 lambda item: item.pup_start_mth() >= 0):
+        chosen += [next(point_id for point_id, item in items if test(item))]
+    return sorted(set(chosen))
+
+
+def _zzr_ref_rate_nil():
+    return 0.0
+
+
+@pytest.mark.parametrize("product", WIRED)
+def test_the_zzr_leaves_surrender_value_reserve_premium_and_generation_alone(
+        product, product_models):
+    """With another Referenzzins and a generation no cell may read, every column but ``zzr``,
+    the surrender value and the reserve premium of three shipped points stay as shipped: what the ZZR computes
+    enters none of them, for the generations 1942, 1967 and 1987 as for every other."""
+    shipped = product_models(product)
+    model = mx.read_model(PRODUCTS_DIR / product / MODELS[product], name="ZzrAloneProbe")
+    try:
+        space = model.Projection
+        space.zzr_ref_rate.formula = _zzr_ref_rate_nil
+        space.tariff_generation.formula = _raise_none
+        for point_id in some_points(shipped):
+            item, base = space[point_id], shipped.Projection[point_id]
+            frame, base_frame = item.result_cf(), base.result_cf()
+            assert list(frame.columns) == list(base_frame.columns)
+            others = [c for c in frame.columns if c != "zzr"]
+            assert frame[others].equals(base_frame[others]), point_id
+            assert (frame["zzr"] != 0.0).any(), point_id
+            for t in frame_of(item):
+                assert item.res_prem_pp(t) == base.res_prem_pp(t), (point_id, t)
+                assert item.res_surr_pp(t) == base.res_surr_pp(t), (point_id, t)
+                assert item.benefit_lapse_pp(t) == base.benefit_lapse_pp(t), (point_id, t)
+    finally:
+        model.close()

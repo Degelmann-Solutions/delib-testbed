@@ -302,14 +302,15 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert (figures["executed"], figures["core"]) == (231, 126)
     elif product == "kapitallebensversicherung":
         # the tariff rate that prices and reserves is the core's, on the unisex blend; of
-        # its own mortality cells only the factor is left
+        # its own mortality cells only the factor is left, beside the hook of the core's
+        # reserve that reads the core's annual tariff
         tariff = {"mort_rate_tariff", "mort_rate_tariff_base", "mort_load_tariff"}
-        assert blend | tariff | {"mort_rate_base", "mort_rate", "pols_tariff"} <= set(
-            figures["core_cells"])
+        assert blend | tariff | {"mort_rate_base", "mort_rate", "pols_tariff",
+                                 "res_mort_tariff_mth"} <= set(figures["core_cells"])
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
-                      if "mort" in name) == ["mort_be_factor"]
+                      if "mort" in name) == ["mort_be_factor", "res_mort_mth"]
         assert "cost_id" not in figures["executed_cells"]   # went with its cost table
-        assert (figures["executed"], figures["core"]) == (234, 142)
+        assert (figures["executed"], figures["core"]) == (245, 147)
     elif product == "fondsgebundene_rentenversicherung":
         # the tariff rate below the Risikobeitrag is the core's, on the unisex blend, and the
         # base of the best estimate the core's, on the own sex; its own mortality cells are

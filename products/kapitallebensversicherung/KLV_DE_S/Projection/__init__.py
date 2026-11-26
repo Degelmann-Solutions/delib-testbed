@@ -931,6 +931,81 @@ def res_pp_at(k, timing):
     raise ValueError("invalid timing")
 
 
+def res_prem_pp(t):
+    """The reserve premium in month t: the Zillmer premium :func:`prem_zill_pp` in the first
+    month of each premium-paying policy year, 0.0 in every other month.
+
+    The core's reserve on the month grid (:func:`res_tariff_pp`) rolls back on it; it is the
+    premium :func:`res_pp_at` credits, and none once the contract is *beitragsfrei*.
+
+    Override reason: the gezillmerte Deckungskapital stands on the Zillmer premium, due at the
+    start of each premium-paying policy year, products/kapitallebensversicherung/technical-notes.md:642
+    """
+    k = duration(t)
+    if duration_mth(t) % 12 != 0 or k >= prem_term() or is_paid_up(k):
+        return 0.0
+    return prem_zill_pp()
+
+
+def res_death_pp(t):
+    """The guaranteed death benefit of the reserve in month t: the *Risikozuschlag* times the
+    *Todesfallleistung*, on the *beitragsfreie Versicherungssumme* once paid-up.
+
+    The death leg of :func:`pv_benefit_fut`, paid at the end of the policy year, where the
+    core's :func:`res_mort_mth` places the year's death rate.
+
+    Override reason: the reserve pays the guaranteed Todesfallleistung with the Risikozuschlag
+    on the death leg, products/kapitallebensversicherung/technical-notes.md:662
+    """
+    si = bfz_si_pp() if is_paid_up(duration(t)) else sum_assured()
+    return rating_factor() * si * death_ratio()
+
+
+def res_survival_pp(t):
+    """The guaranteed *Erlebensfallleistung* of the reserve, at the end of the last month of
+    the term ``t = proj_len() - 1``, on the *beitragsfreie Versicherungssumme* once paid-up;
+    0.0 before it.
+
+    Override reason: the reserve pays the Erlebensfallleistung SE at maturity,
+    products/kapitallebensversicherung/technical-notes.md:643
+    """
+    if t != proj_len() - 1:
+        return 0.0
+    return bfz_si_pp() if is_paid_up(duration(t)) else sum_assured()
+
+
+def res_mort_mth(t):
+    """The first-order death probability of the reserve, the core's annual tariff
+    :func:`res_mort_tariff_mth`: the year's rate on the bases of ``res`` in its last month.
+
+    Override reason: the reserve is struck on the tariff's annual first-order table, the death
+    benefit at the end of the policy year, products/kapitallebensversicherung/technical-notes.md:662
+    """
+    return res_mort_tariff_mth(t)                                    # noqa: F821
+
+
+def res_lapse_mth(t):
+    """The lapse probability the *Zinszusatzreserve* reads, the product's monthly lapse rate
+    :func:`lapse_rate_mth`.
+
+    Override reason: the endowment carries a lapse rate, which § 5 DeckRV lets the
+    Zinszusatzreserve read, products/kapitallebensversicherung/technical-notes.md:831
+    """
+    return lapse_rate_mth(t)                                         # noqa: F821
+
+
+def res_surr_pp(t):
+    """The guaranteed *Rückkaufswert* a lapse in month t is paid at its end, the guaranteed
+    leg of :func:`surr_value_pp`: the § 169 value less the *Stornoabzug*.
+
+    The surplus balances are not the reserve's and stay out of it.
+
+    Override reason: a lapse pays the Rueckkaufswert, of which the reserve covers the
+    guaranteed leg, products/kapitallebensversicherung/technical-notes.md:831
+    """
+    return res_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))
+
+
 def pu_single_prem(k, purpose):
     """The first-order single premium at the start of year k for **one unit** of paid-up cover,
     on the bases of ``purpose``: ``prem`` for the paid-up sum, ``bonus`` for the bonus sum,

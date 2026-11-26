@@ -211,7 +211,7 @@ liability_cf(t)     liability_cf(t)                        The same stream, outg
 The single most common way to get this product wrong. The *laufende Verzinsung* **is** the
 *Garantieverzinsung* plus the *laufende Zinsüberschussbeteiligung*, so
 
-    zins_ueberschuss_rate(k) = max(0, decl_rate(k) - int_rate("bonus"))
+    zins_ueberschuss_rate(k) = max(0, decl_rate(k) - int_rate_yr(k, "bonus"))
 
 is 1,70 pp on the anchor cell's 2,70 % declaration against a 1,00 % guarantee, and never
 2,70 pp on top of 1,00 pp. The interest-surplus rate is **derived and never an input**. The
@@ -844,6 +844,87 @@ def load_admin_sum_ann(purpose):
     return param_basis(purpose, "load_admin_sum_ann")                # noqa: F821
 
 
+# --- the stepped Rechnungszins (Zinstreppe) --------------------------------
+
+def int_step_id():
+    """The *Zinstreppe* of the model point: ``none``, ``treppe_a`` or ``treppe_b``.
+
+    From the model point's ``int_step_id`` column; raises ``ValueError`` for any other value.
+    """
+    v = model_point()["int_step_id"]                                 # noqa: F821
+    if v not in ("none", "treppe_a", "treppe_b"):
+        raise ValueError("invalid int_step_id")
+    return v
+
+
+def int_step_active():
+    """Whether the *Zinstreppe* of the point applies: a stepped rate on an *Einmalbeitrag*
+    (``prem_term_m() == 12``) over a term of at most ``int_step_max_term`` whole years.
+
+    Every other point keeps the contract's *Rechnungszins* in every year, and its formulas are
+    then the level-rate formulas term for term.
+    """
+    return (int_step_id() != "none"                                  # noqa: F821
+            and prem_term_m() == 12                                  # noqa: F821
+            and policy_term() <= param("int_step_max_term"))         # noqa: F821
+
+
+def int_step_drop(k):
+    """The reduction of the *Rechnungszins* in policy year k, a rate: ``int_step_drop`` where the
+    *Zinstreppe* applies in that year, else 0.0.
+
+    ``treppe_a`` applies in the first ``int_step_a_years`` policy years, ``treppe_b`` in every
+    year of the term.  The reduction is the same for both steps; the two differ only in how
+    long it runs.
+    """
+    if not int_step_active():                                        # noqa: F821
+        return 0.0
+    if int_step_id() == "treppe_a" and k >= param("int_step_a_years"):  # noqa: F821
+        return 0.0
+    return param("int_step_drop")                                    # noqa: F821
+
+
+def int_rate_yr(k, purpose):
+    """The *Rechnungszins* of ``purpose`` in policy year k: :func:`int_rate` less
+    :func:`int_step_drop`.
+
+    The rate the year's Fackler roll-forward, its surplus and its discount read.  Where no
+    *Zinstreppe* applies the drop is 0.0 and the value is :func:`int_rate` exactly.
+    """
+    return int_rate(purpose) - int_step_drop(k)                      # noqa: F821
+
+
+def disc_factor_fwd(k, s, purpose):
+    """The discount factor from the start of policy year k to the start of year ``k + s`` on the
+    interest of ``purpose``: ``prod over j = k .. k + s - 1 of 1 / (1 + int_rate_yr(j))``.
+
+    Without a *Zinstreppe* it is ``(1 + int_rate(purpose)) ** -s``, the core's expression, bit for
+    bit.  With one it multiplies the year's own factors, so that a reserve struck at the start of
+    year k is discounted on the rates of the years it runs through.
+    """
+    if not int_step_active():                                        # noqa: F821
+        return (1.0 + int_rate(purpose)) ** -s                       # noqa: F821
+    v = 1.0
+    for j in range(k, k + s):
+        v /= 1.0 + int_rate_yr(j, purpose)                           # noqa: F821
+    return v
+
+
+def disc_factor(y, purpose):
+    """v^y: the discount factor to the start of policy year y on the interest of ``purpose``,
+    :func:`disc_factor_fwd` from issue.
+
+    The core reads one rate for every year, ``(1 + int_rate(purpose)) ** -y``.  Every
+    first-order annuity and benefit of the core (:func:`tariff_annuity`, :func:`tariff_death_pv`,
+    :func:`tariff_maturity_pv`, :func:`tariff_term_annuity`) is built on this factor, so the
+    *Zinstreppe* reaches the premium equivalence through it.
+
+    Override reason: the first-order discount of a single premium with a stepped rate runs on
+    the year's own rate, products/kapitallebensversicherung/technical-notes.md, "The stepped Rechnungszins"
+    """
+    return disc_factor_fwd(0, y, purpose)                            # noqa: F821
+
+
 # --- pricing on the first-order basis --------------------------------------
 
 def sum_death():
@@ -997,9 +1078,9 @@ def pv_benefit_fut(k, purpose):
     p = 1.0
     for j in range(rem):
         q = mort_rate_tariff_at_age(x + j, purpose)
-        death += disc_factor(j + 1, purpose) * p * rating_factor() * q
+        death += disc_factor_fwd(k, j + 1, purpose) * p * rating_factor() * q
         p *= (1.0 - q)
-    return sum_death() * death + sum_assured() * disc_factor(rem, purpose) * p
+    return sum_death() * death + sum_assured() * disc_factor_fwd(k, rem, purpose) * p
 
 
 def ann_due_prem_fut(k, purpose):
@@ -1018,7 +1099,7 @@ def ann_due_prem_fut(k, purpose):
     s = 0.0
     p = 1.0
     for j in range(rem):
-        s += disc_factor(j, purpose) * p
+        s += disc_factor_fwd(k, j, purpose) * p
         p *= (1.0 - mort_rate_tariff_at_age(x + j, purpose))
     return s
 
@@ -1160,7 +1241,7 @@ def res_pp_at(k, timing):
     if timing == "AFT_INT":
         q = mort_rate_tariff_at_age(age_y(k), "res")
         si = bfz_si_pp() if is_paid_up(k) else sum_assured()
-        return ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate("res"))
+        return ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate_yr(k, "res"))
                  - rating_factor() * q * si * death_ratio()) / (1.0 - q))
     raise ValueError("invalid timing")
 
@@ -1296,7 +1377,7 @@ def bfz_uplift_pp(k):
     if bfz_year() <= 0 or k != bfz_year() - 1 or not is_paid_up(k + 1):
         return 0.0
     return ((res_guar_pp(k) - res_zill_pp(k + 1, "res"))
-            * (1.0 - mort_rate_tariff_at_age(age_y(k), "res")) / (1.0 + int_rate("res")))
+            * (1.0 - mort_rate_tariff_at_age(age_y(k), "res")) / (1.0 + int_rate_yr(k, "res")))
 
 
 def res_guar_pp(k):
@@ -1345,10 +1426,12 @@ def zins_ueberschuss_rate(k):
     **Derived and never an input.**  A declared 2,70 % on a 1,00 % guarantee is a 1,70 pp
     credit, not 2,70 pp on top of 1,00 pp - the single most common way to get this product
     wrong.  The ``max`` matters on the ``nil`` scenario, where the declared rate falls below
-    the guarantee: the reserve still rolls forward at the full :func:`rechnungszins`, so the
-    surplus is zero and never negative.
+    the guarantee: the reserve still rolls forward at the guarantee of the year, so the
+    surplus is zero and never negative.  Under a *Zinstreppe* the guarantee of the stepped years
+    is the lower rate, :func:`int_rate_yr`, and the declared rate is the same total, so the
+    surplus of those years is the difference of the two.
     """
-    return max(0.0, decl_rate(k) - int_rate("bonus"))
+    return max(0.0, decl_rate(k) - int_rate_yr(k, "bonus"))
 
 
 def term_rate(k):

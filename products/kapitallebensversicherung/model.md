@@ -142,6 +142,25 @@ ceiling [R7] [REG-R16], where that closing reserve is −190,22 € and the cred
 suite exercises both, the second on a 2014-cohort copy of the anchor cell rather than by
 asserting a behaviour the base run does not show.
 
+## A stepped Rechnungszins for the single premium
+
+A single premium (`prem_term_m` = 12) over a term of at most `int_step_max_term` = 8 years, with
+`int_step_id` = `treppe_a` or `treppe_b`, is priced and reserved on a stepped *Rechnungszins*: the
+contract's `rechnungszins` less `int_step_drop` = 0,005, in the first `int_step_a_years` = 3 policy years for
+`treppe_a` and in every year of the term for `treppe_b`. Every other point keeps its rate in every year.
+
+The discount is a product of the years' own factors. `disc_factor(y)` is `v(0, y)`, the core's first-order
+annuities and benefits read it, and `pv_benefit_fut(k)` and `ann_due_prem_fut(k)` discount from `k` with
+`v(k, ·)`; the Fackler roll-forward `res_pp_at(k, "AFT_INT")` runs at the year's rate `int_rate_yr(k, "res")`.
+So the equivalence, the three reserves and `check_res_roll_fwd` close on the stepped basis as on the flat one.
+
+The interest surplus stays the declared total less the year's guarantee, `max(0, decl_rate(k) −
+int_rate_yr(k, "bonus"))`: in a stepped year the guarantee is 0,5 pp lower, so the surplus is 0,5 pp higher
+and the declared total is unchanged. The step is a **[std]** decision of 2026-11-26, the corpus holds no
+stepped rate. It is inert on every shipped point, since `treppe_a` appears on points 18 and 24 only, on level
+premiums of 25 and 30 years. The monthly tariff reserve and *Zinszusatzreserve* columns, `res_tariff` and
+`zzr`, still read the flat rate through the core's `res_values` and are outside every check.
+
 ## Three reserves, and the one the customer gets
 
 The product has three constructions and needs all three. They are the **premium-paying**
@@ -557,6 +576,7 @@ quantitative parameter is either source-tagged or marked here.
 | `lapse_rate` schedule | 5 / 3,5 / 2 / 6 / 2,5 %, and **0** in the final year | The **shape** follows the twelve-year tax threshold [R10] [REG-R45]; the **levels** are not sourced (gap 10). The final-year zero is what makes the survivors leave as a maturity |
 | `suicide_share` (a row of `param_tariff_type.csv`) | 0.02 | § 161 VVG's rule is sourced [R4]; **no source gives a suicide share of deaths at any age** |
 | `bfz_min_sum` (a row of `param_tariff_type.csv`) | 2 500 € | § 165 VVG's test is sourced [R3]; no carrier's *Mindestversicherungsleistung* was located |
+| *Zinstreppe* `int_step_drop` 0,005, `int_step_a_years` 3, `int_step_max_term` 8 (rows of `param_tariff_type.csv`); `int_step_id` `treppe_a` / `treppe_b` | 0,5 pp lower for a single premium of up to 8 years | **[std]**, decision of 2026-11-26; the corpus holds no stepped rate for any carrier |
 | Five-year spreading read as straight-line | `max(0, 1 − k/5)` | § 169 Abs. 3's *gleichmäßige Verteilung* [R2] admits a five-year *Zillmerung* reading too, which gives a slightly lower floor at durations 1–4 and the same value from 5 |
 | *Bilanztermin* → policy-year end | — | Die Bayerische allocates at 31 December [S9]; on a policy-year grid that falls inside a policy year for every contract not written on 1 January. Gothaer instead allocates at the policy's own *Stammtag* [S7] and VPV at the start of the policy year [S18], so the policy-year convention is one of the observed ones. The effect against a calendar-year allocation is a timing shift of up to one year |
 | `zillmer_on = 0` (model point 13) | switch | § 4 DeckRV sets a **ceiling**, not a mandate [R7], but every carrier wording read applies the *Verrechnungsverfahren* at 2,5 % or, pre-2015, 4 % [S7] [S9] [S18]. The un-zillmered point exercises the invariance, not an observed market option |

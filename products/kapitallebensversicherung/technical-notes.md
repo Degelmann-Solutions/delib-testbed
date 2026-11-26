@@ -188,7 +188,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `prem_current_pp` | number ≥ 0 | The premium of a year as currently paid; 0 for the premium the model derives. Neutral value `0.0` on every point | none |
 | `prem_employer_share` | number, 0 to 1 | The share of the premiums the employer has financed. Neutral value `0.0` on every point | none |
 | `premium_pattern_id` | enum {level, steigend_a, fallend_a} | Key of the premium pattern over the term. Neutral value `level` on every point | none |
-| `int_step_id` | enum {none, treppe_a, treppe_b} | Key of a stepped technical interest rate. Neutral value `none` on every point | none |
+| `int_step_id` | enum {none, treppe_a, treppe_b} | Key of a stepped technical interest rate: `treppe_a` 0,5 pp lower in the first three policy years, `treppe_b` over the whole term, on a single premium of up to eight years only, see "The stepped Rechnungszins". Neutral value `none` on every point | `int_step_active()` (points 18 and 24 carry `treppe_a` on a level premium, inert) |
 | `payout_plan_id` | enum {none, plan_a, plan_b} | Key of a plan of part payments by date and share. Neutral value `none` on every point | none |
 | `benefit_schedule_id` | enum {konstant, linear_fallend, annuitaet_fallend_3pct} | Key of the schedule of the sum insured over the term. Neutral value `konstant` on every point | none |
 | `benefit_scale_id` | enum {none, all_or_nothing, delib_std, bahr} | Key of the scale that gives the share of the benefit by degree. Neutral value `none` on every point | none |
@@ -333,7 +333,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet, except `int_step_id`, read by the stepped *Rechnungszins* of a single premium. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
 
 `sum_assured` and `death_ratio` are the two halves of the *gemischte Versicherung*, and the
 *Mindesttodesfallschutz* [R12] [REG-R45] requires the death sum to be at least 50 % of the
@@ -435,6 +435,7 @@ distributing the wedge between them.
 | Input | Value | Basis |
 |---|---|---|
 | *Rechnungszins* `rechnungszins` | Model-point column; 1.00% for new business from 1 January 2025, the rate at conclusion otherwise; at most the ceiling of the point's generation | [R7] [R15] [REG-R14] [REG-R15] |
+| *Zinstreppe* `int_step_id` | A single premium of up to 8 years (`int_step_max_term`) on `treppe_a`: the *Rechnungszins* 0,5 pp lower (`int_step_drop`) in the first 3 policy years (`int_step_a_years`); on `treppe_b`: 0,5 pp lower over the whole term; every other point at the contract's rate | **[std]**, decision of 2026-11-26 (task Zinstreppe); see "The stepped Rechnungszins" |
 | *Höchstrechnungszins* ceiling by generation | `1942` and `1967` 3.00%; `1987` 3.50%; `1994` 4.00%; `2000` 3.25%; `2004` 2.75%; `2007` and `2008` 2.25%; `2012` and `2013` 1.75%; `2015` 1.25%; `2017` 0.90%; `2022` 0.25%; **`2025` 1.00%**; the generations between take the rate of the next older one | [REG-R15] as the basis of the rates; the generation basis and the rates **[std]**, decision of 2026-11-26 (1) |
 | *Höchstzillmersatz* ceiling by generation | **40 ‰** of the *Beitragssumme* up to generation 2013, **25 ‰** from generation 2015 (generation 2014 takes 40 ‰ from 2013); **35 ‰ of the *Versicherungssumme*** for generations 1942, 1967 and 1987 (`zillmer_base_sum` = 1 in `deckrv_table.csv`, decision of 2026-11-26); the rate of the generation applies for the whole term | [R7] [S15] [REG-R16] [REG-R20] |
 | *Zillmersatz* `load_acq_bsum_once` and `load_acq_ssum_zill` | 25 ‰ of the *Beitragssumme*, at the ceiling, for a generation from 2015; **40 ‰** for a generation before 2015 (1942 to 2014), at its ceiling, the value of `param_keyed.csv` (decision of 2026-11-26). For 1942, 1967 and 1987 the Zillmer amount is `load_acq_ssum_zill` = 35 ‰ of the *Versicherungssumme* instead; their premium acquisition load (`load_acq_bsum_once`, 40 ‰ of the *Beitragssumme*) and the initial commission are unchanged | ceiling [R7] [REG-R16]; the level **[std]**, `product-spec.md` (15) |
@@ -800,6 +801,51 @@ prem_zill_pp      = prem_net_level_pp + zillmer_amount / tariff_annuity
 **Single premium.** `prem_term = 1` gives `tariff_annuity = 1` and `BS = B`, so the 25 ‰
 *Zillmersatz* buys almost nothing and the § 169 floor is slack from the first anniversary. That is
 the correct answer, not a degenerate case.
+
+### The stepped Rechnungszins (*Zinstreppe*)
+
+A **single premium** (`prem_term_m = 12`) over a term of at most `int_step_max_term` = 8 whole years, with
+`int_step_id` = `treppe_a` or `treppe_b`, is priced, reserved and surrendered on a stepped *Rechnungszins*:
+the contract's `rechnungszins` less `int_step_drop` = 0,005, in the first `int_step_a_years` = 3 policy years
+for `treppe_a`, and in every year of the term for `treppe_b`. Every other point keeps the flat rate in every
+year; `int_step_active()` is then false and the formulas below reduce term for term to the level-rate ones.
+
+```
+i_k          = rechnungszins − int_step_drop · [k < 3]     treppe_a      (i_k = rechnungszins for k ≥ 3)
+i_k          = rechnungszins − int_step_drop               treppe_b      (every k of the term)
+v_k          = 1 / (1 + i_k)
+v(k, s)      = Π_{j=k}^{k+s−1} v_j       the discount from the start of year k to the start of year k + s
+disc_factor(y, purpose) = v(0, y)         the first-order discount from issue, which the core's tariff cells read
+```
+
+Every formula that discounts from a year reads its own years. `pv_benefit_fut(k)` and `ann_due_prem_fut(k)`
+discount from `k` with `v(k, ·)`; `disc_factor` is `v(0, ·)`, so `tariff_annuity`, `tariff_benefit_pv` and
+`tariff_term_annuity` and with them the equivalence `prem_equiv_gross_pp` see the step. The Fackler
+roll-forward of `res_pp_at(k, "AFT_INT")` and the discount of `bfz_uplift_pp` run at `i_k`. The rate of every
+purpose (`prem`, `res`, `surr`, `bonus`) is the same stepped rate: the step is a lower *Garantie*, and the purpose
+names only which bases read it. The Zillmer amortisation `ann_due_prem_fut(k) / tariff_annuity` stays the
+prospective ratio it was, and the recursion `ä_k = 1 + v_k (1 − q_k) ä_{k+1}` that it needs holds with the
+year's own `v_k`, so `check_res_roll_fwd` and `check_equivalence` close on the stepped basis as they do on the
+flat one.
+
+**The interest surplus is the declared total less the year's guarantee.** `zins_ueberschuss_rate(k) =
+max(0, d(k) − i_k^bonus)`. The declared rate `d(k)` is a total, and in a stepped year the guarantee is 0,5 pp
+lower, so the surplus of that year is 0,5 pp higher and the total does not move. This is the reading of the
+declared rate as a total, applied to the step; no source states a *Zinstreppe* for this product.
+
+**Effect.** For a single premium the lower discount raises the present value of the benefits, so the
+*Einmalbeitrag* rises, and the reserve of the stepped years is higher than on the flat rate. The step is a
+**[std]** product decision of 2026-11-26 (`int_step_drop`, `int_step_a_years`, `int_step_max_term` are rows of
+`param_tariff_type.csv`); no German carrier's stepped rate was located.
+
+**Not carried by the step.** The core's monthly tariff-reserve and *Zinszusatzreserve* cells, `res_tariff` and
+`zzr`, read the flat `int_rate("res")` through the core's `res_values`; the step is not carried into them, and
+they stand outside `net_cf` and every check. `check_rechnungszins_cap` reads the contract's `rechnungszins`,
+which the step does not change; a stepped rate is below it, so the § 2 DeckRV ceiling holds on every year.
+
+**Exercised by.** No shipped point. Points 18 and 24 carry `treppe_a`, but on a level premium over 25 and 30
+years, so `int_step_active()` is false there, and every point of the table computes as before; the table has no
+single premium of up to eight years, and it is not changed to add one.
 
 ### The Deckungskapital
 

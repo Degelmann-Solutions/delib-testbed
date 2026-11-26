@@ -159,6 +159,7 @@ source carries a **[std]** tag with the observed range beside it.
 | *Versicherungsdauer* | 12 to 40 years; the composite runs 25 years | tax minimum 12 [R10] [REG-R45]; 20–40 as sold and a 25–35 maximum, both from one fused consumer summary [S11] [S12] [S13] [S15] group; term choice **[std]** (3) |
 | *Versicherungssumme* | 50,000 EUR | **not established**; observed minima 2,500 / 5,000 EUR from the same fused summary and probably belonging to a different product; level **[std]** (4) |
 | *Rechnungszins* | 1.00% for new business written from 1 January 2025; the model point carries its own rate, which may not exceed the *Höchstrechnungszins* of its tariff generation | [R7] [R15] [REG-R14] [REG-R15] |
+| *Zinstreppe* (stepped *Rechnungszins*) | A single premium over up to 8 years may carry a stepped rate: `treppe_a` 0,5 pp lower in the first 3 policy years, `treppe_b` 0,5 pp lower over the whole term; every other contract keeps its rate in every year | **[std]** (23) |
 | *Zillmerung* | On, at the 25 ‰ ceiling; the ceiling is a maximum, not a mandate, so a lower or nil *Zillmersatz* is open to a carrier | [R7] [S15] [REG-R16]; **no carrier pair evidences it** — the two [S9] editions are the same tariff two years apart and both are zillmered, so `zillmer_on` = 0 is **[std]** |
 | *Überschussverwendung* | *Verzinsliche Ansammlung*; *Bonussystem* and *Beitragsverrechnung* carried as variants | system choice **[std]** (5); the four named systems [R28] [S15] |
 | Age basis, sex, *Wartezeit* | Age last birthday at issue, stepping at the policy anniversary **[std]** (6); sex carried for decrements, and for the tariff rate of the generations before 2013 (1942 to 2012, the own sex's table rate, `mort_tariff_unisex` = 0, decision of 2026-11-26), since **sex may not enter the premium of the generations from 2013 on** — unisex since 21 December 2012; no *Wartezeit* **[std]** (7) | age basis and *Wartezeit* **[std]**; unisex [REG-R34] |
@@ -370,6 +371,12 @@ Footnotes to **[std]** rows:
     PRIIPs it must appear in the *Basisinformationsblatt* [R9] [R19] [REG-R31] [REG-R32].
     **Reproducing one exactly needs the PRIIPs Annex VI algorithm and a specified holding period,
     neither of which delib implements**, so it is a validation target and not an input.
+23. The *Zinstreppe* is a **product decision of 2026-11-26**, not a finding: the corpus holds no stepped
+    *Rechnungszins* for any carrier, so the step, its size of 0,5 percentage points, its two forms and its
+    limit of eight years are **[std]**. It applies to a single premium only, since a stepped guarantee on a
+    level premium would need a premium basis the corpus does not give either. The step lowers the guarantee
+    of the stepped years and leaves the declared total of the year where it is, so the interest surplus of
+    those years is larger by the same 0,5 pp (`technical-notes.md`, "The stepped Rechnungszins").
 
 
 ### Termination and values

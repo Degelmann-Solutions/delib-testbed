@@ -194,9 +194,9 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `benefit_scale_id` | enum {none, all_or_nothing, delib_std, bahr} | Key of the scale that gives the share of the benefit by degree. Neutral value `none` on every point | none |
 | `death_benefit_form` | enum {sum, premium_refund} | The form of the death benefit before the annuity starts. Neutral value `sum` on every point | none |
 | `risk_rider_sum` | number ≥ 0 | The sum insured of a term rider. Neutral value `0.0` on every point | none |
-| `rating_add_permille` | number ≥ 0 | Additive extra mortality in per mille of the sum. Neutral value `0.0` on every point | none |
+| `rating_add_permille` | number ≥ 0 | Additive extra mortality in per mille of the sum a year: added to the second-order death rate and charged as a premium surcharge, see "The additive Risikozuschlag". Neutral value `0.0` on every point | `rating_add_rate()`, `rating_add_active(t)`, `rating_prem_pp(k)`, `mort_rate(t)`, `prem_pp(k)` |
 | `rating_age_shift` | int | Age shift in years for a substandard risk. Neutral value `0` on every point | none |
-| `rating_end_m` | int ≥ 0 | Last policy month with the rating; 0 for never ending. Neutral value `0` on every point | none |
+| `rating_end_m` | int ≥ 0 | Last policy month with the rating; 0 for never ending. Neutral value `0` on every point | `rating_add_active(t)` |
 | `rating_kind` | enum {none, medical, occupation, both, unknown} | The reason for the rating. Neutral value `none` on every point | none |
 | `accident_rider_sum` | number ≥ 0 | The sum insured of an accidental death rider. Neutral value `0.0` on every point | none |
 | `di_waiver` | int, 0 to 1 | 1 where a waiver of premium on disability is insured, 0 otherwise. Neutral value `0` on every point | none |
@@ -1040,6 +1040,43 @@ none of that channel's acquisition cost, surcharge or commission.
 - **Model points.** Points 15 and 24 carry `net_tariff` = 1 (with `sales_channel` `makler`); their values change
   with this decision, since their makler costs and commission are no longer read. Every other point has
   `net_tariff` = 0 and keeps its values to the cent.
+
+### The additive Risikozuschlag (`rating_add_permille`)
+
+**[std], decision of 2026-11-26 (task additiver Risikozuschlag).** A substandard risk may carry an additive extra mortality,
+in per mille of the *Versicherungssumme* a year, on top of the multiplicative `rating_factor`. It loads two things and no others:
+
+```
+rating_add_rate()     = rating_add_permille / 1000
+rating_add_active(t)  = rating_add_rate() > 0  and  (rating_end_m = 0  or  t < rating_end_m)
+q2(t)                 = min(1, q2_core(t) + rating_add_rate())     if rating_add_active(t)
+rating_prem_pp(k)     = rating_add_rate() · sum_assured()          if rating_add_active(12 k), else 0
+prem_pp(k)            = prem_gross_level_pp() · phi  [+ surcharge_pp()]  [+ rating_prem_pp(k)]     while the premium flows
+```
+
+- **Second order.** `mort_rate(t)` (`q2`) is the best-estimate annual death rate that drives every decrement and claim. While the
+  rating holds it is raised by the additive rate, capped at 1; a table rate of 1 stays 1. The core's factor and trend are read
+  as before, so with the rating at 0 the rate is bit-identical to the core's.
+- **Premium.** `rating_prem_pp(k)` is charged once a year in the first month of each premium-paying policy year, in
+  `prem_pp(k)` alongside the makler surcharge and **unloaded by `phi`**, so it is not a *Ratenzahlungszuschlag* base. It is
+  split over the instalments like the rest of the year's premium. It is therefore collected premium, renewal commission is
+  charged on it as on the other parts of `prem_pp` (under `beitragsverrechnung` it is also a candidate for the offset), and the
+  surplus base `prem_gross_level_pp()` does not carry it.
+- **Not in the pricing.** The first-order premium equivalence of `check_equivalence_resid` does not carry it: `prem_gross_level_pp()`
+  is the same with or without a rating, so the premium of a new contract is not raised by the model's equivalence. The
+  surcharge is a premium line beside the equivalence. Unlike the makler surcharge, which the equivalence does carry, it is
+  not struck on the premium's present value; it is the flat annual amount the rating's definition gives.
+- **Not in the reserves.** The first-order tariff rate `mort_rate_tariff_at_age` of the premium and the reserves is not raised,
+  so `res_pp`, `res_pp_at`, the § 169 value and `check_res_roll_fwd` are unchanged; the Fackler identity still holds with the
+  rating at any value. The expected extra claims are a second-order effect that the reserve does not anticipate, which is what
+  the best estimate is for.
+- **Rating end.** `rating_end_m` is the last policy month with the rating, counted from 1 from issue, and 0 for never ending
+  (`docs/core.md`, "The agreed events"). Month `t` is policy month `t + 1`, so the rating holds while `t < rating_end_m`; the
+  same test gates the surcharge through `rating_prem_pp(k)` at the first month of the year. `rating_factor` is not ended by
+  `rating_end_m`: it is read by the death leg of the pricing and the reserve, which this rule does not touch.
+- **Zero on every point.** `rating_add_permille` is `0.0` on every point, so the rule is inert in the base run. The columns
+  `rating_add_permille` and `rating_end_m` are read here but are not listed in `CARRIED_COLUMNS` of `tests/helpers.py` for this
+  product; `tests/` is not changed by this rule, so that entry is still open.
 
 ### The open acquisition cost of an in-force contract
 

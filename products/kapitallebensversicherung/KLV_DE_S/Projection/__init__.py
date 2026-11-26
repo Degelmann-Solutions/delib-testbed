@@ -842,6 +842,68 @@ def mort_rate_at_age(x):
     return mort_rate_table(sex(), x)                                 # noqa: F821
 
 
+def rating_add_rate():
+    """The additive *Risikozuschlag* as an annual rate: ``rating_add_permille`` of the model point
+    divided by 1000, per policy year, of the sum.
+
+    It is the extra annual death rate that :func:`mort_rate` adds to the second-order rate while
+    the rating holds (:func:`rating_add_active`), and its premium is this rate times
+    :func:`sum_assured` (:func:`rating_prem_pp`).  Zero on every shipped point.
+    """
+    return float(model_point()["rating_add_permille"]) / 1000.0      # noqa: F821
+
+
+def rating_add_active(t):
+    """Whether the additive *Risikozuschlag* holds in month t: a rate above 0 and the rating not yet ended.
+
+    ``rating_end_m`` is the last policy month with the rating, counted from 1, and 0 for never
+    ending (docs/core.md, "The agreed events").  Month ``t`` is policy month ``t + 1`` counted from
+    issue, so the rating holds while ``t < rating_end_m``.
+
+    Override reason: the additive rating of the model point ends with its column ``rating_end_m``,
+    products/kapitallebensversicherung/technical-notes.md, "The additive Risikozuschlag"
+    """
+    if rating_add_rate() <= 0.0:                                     # noqa: F821
+        return False
+    end = int(model_point()["rating_end_m"])                         # noqa: F821
+    return end == 0 or t < end
+
+
+def rating_prem_pp(k):
+    """The additive *Risikozuschlag* on the premium in policy year k, in euros per policy:
+    :func:`rating_add_rate` times :func:`sum_assured`, charged in the first month of the year
+    while the rating holds there.  Zero otherwise.
+
+    It is added to :func:`prem_pp`, unloaded by ``phi``, and it is not part of the premium
+    equivalence or of the reserves: see the technical notes, "The additive Risikozuschlag".
+    """
+    if not rating_add_active(12 * k):                                # noqa: F821
+        return 0.0
+    return rating_add_rate() * sum_assured()                         # noqa: F821
+
+
+def mort_rate(t):
+    """q2(t): the second-order **annual** death rate of the policy year containing month t, the
+    best estimate that drives every decrement and claim.
+
+    The core's :func:`mort_rate` on the best-estimate factor and trend, capped at 1, with the
+    additive *Risikozuschlag* :func:`rating_add_rate` added while :func:`rating_add_active` holds,
+    and the sum capped at 1 again.  A table rate of 1 is a certainty and stays 1 whatever the
+    rating.  The first-order rates :func:`mort_rate_tariff_at_age` of the premium and the reserves
+    do not read it.
+
+    Override reason: the additive rating loads the second-order death rate by the per mille of the
+    sum of the model point, products/kapitallebensversicherung/technical-notes.md, "The additive Risikozuschlag"
+    """
+    q_base = mort_rate_base(t)                                       # noqa: F821
+    if q_base >= 1.0:
+        return 1.0
+    q = min(1.0, q_base * mort_be_factor() * mort_be_trend(t))       # noqa: F821
+    if rating_add_active(t):                                         # noqa: F821
+        q = min(1.0, q + rating_add_rate())                          # noqa: F821
+    return q
+
+
 def mort_table_access(sex_code):
     """The access of the main mortality role for the insured life of ``sex_code``:
     ``(table, age_shift, factor)``, the table of the life's smoker status from generation 2008 on.
@@ -2115,7 +2177,8 @@ def prem_pp(k):
     0-based reading of "payable over the *Beitragszahlungsdauer*".  An annual amount:
     ``phi`` loads the year's *Bruttobeitrag* once, and what is collected in a month is
     :func:`prem_charged_inst_pp`.  In the first :func:`surcharge_years` policy years a makler
-    contract adds the constant :func:`surcharge_pp` to it, unloaded by ``phi``.
+    contract adds the constant :func:`surcharge_pp` to it, unloaded by ``phi``.  The additive
+    *Risikozuschlag* :func:`rating_prem_pp` is added the same way, in the years the rating holds.
     """
     if not prem_due(12 * k):
         return 0.0
@@ -2124,6 +2187,7 @@ def prem_pp(k):
     premium = prem_gross_level_pp() * prem_freq_load()
     if k < surcharge_years():                                        # noqa: F821
         premium += surcharge_pp()                                    # noqa: F821
+    premium += rating_prem_pp(k)
     return premium
 
 

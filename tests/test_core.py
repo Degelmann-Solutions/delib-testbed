@@ -417,6 +417,13 @@ CORE_CELLS = {
         "is_new_business": dict.fromkeys(MODELS, "derived"),
         "contract_date_offset_m": dict.fromkeys(MODELS, "derived"),
         "contract_duration_mth": dict.fromkeys(MODELS, "derived"),
+        # The agreed events on the month grid (docs/core.md, "The agreed events").
+        "event_is_set": dict.fromkeys(MODELS, "derived"),
+        "event_t": dict.fromkeys(MODELS, "derived"),
+        "event_is_past": dict.fromkeys(MODELS, "derived"),
+        "event_acts": dict.fromkeys(MODELS, "derived"),
+        "event_in_effect": dict.fromkeys(MODELS, "derived"),
+        "event_falls": dict.fromkeys(MODELS, "derived"),
         "duration_init": {"basisrente": "derived",
                           "indexpolice": "derived",
                           "kapitallebensversicherung": "derived",

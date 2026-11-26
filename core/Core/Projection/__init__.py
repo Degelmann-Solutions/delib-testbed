@@ -1008,6 +1008,78 @@ def contract_duration_mth(t):
     return duration_mth(t) - contract_date_offset_m()                # noqa: F821
 
 
+def event_is_set(m):
+    """Whether the event month ``m`` names an event: ``m >= 1``; 0 is *never*.
+
+    ``m`` is the value of an event column of the group of the agreed future events
+    (``pup_m``, ``topup_m``, ``change_m``, ...): the first policy month in which the new
+    state holds, or the policy month in which the payment falls, counted from 1, 0 for no
+    event.  Raises ``ValueError`` for a month below 0, which the schema refuses in every
+    event column, so that a month a rule computes cannot pass as *never*.
+    """
+    if m < 0:
+        raise ValueError(f"invalid event month {m}: counted from 1, 0 for never")
+    return m > 0
+
+
+def event_t(m):
+    """The month of the frame of the event month ``m``: ``m - 1 - clock_offset_mth()``.
+
+    The one place that translates an event month into the month ``t`` of the frame: policy
+    month ``m`` starts when ``m - 1`` policy months are completed, so it is the month t
+    with ``duration_mth(t) == m - 1``, on every clock (``t = m - 1`` on the inception
+    clock, ``m - 1 - duration_m_init()`` where ``t = 0`` is the valuation month).  Below
+    :func:`t_start` where the event lies in the past (:func:`event_is_past`), at or past
+    :func:`proj_len` where it lies behind the frame.  Raises ``ValueError`` for 0, *never*,
+    which has no month: a rule asks :func:`event_acts` first.
+    """
+    if not event_is_set(m):                                          # noqa: F821
+        raise ValueError("event month 0 is never and has no month of the frame")
+    return m - 1 - clock_offset_mth()                                # noqa: F821
+
+
+def event_is_past(m):
+    """Whether the event month ``m`` lies before the valuation date:
+    ``1 <= m <= duration_m_init()``.
+
+    The valuation date lies at the start of policy month ``duration_m_init() + 1``, so an
+    event of a month up to ``duration_m_init()`` has taken place before it: it is past and
+    without effect in the projection, the state it agreed being the state the model point
+    states.  0, *never*, is not past.
+    """
+    return event_is_set(m) and m <= duration_m_init()                # noqa: F821
+
+
+def event_acts(m):
+    """Whether the event month ``m`` names an event that acts in the projection:
+    ``m > duration_m_init()``, set and not past.
+
+    Its month of the frame, :func:`event_t`, is then :func:`t_start` or later; it acts
+    where it lies in the frame, before :func:`proj_len`.
+    """
+    return event_is_set(m) and not event_is_past(m)                  # noqa: F821
+
+
+def event_in_effect(m, t):
+    """Whether the state the event month ``m`` agrees holds in month t:
+    ``event_acts(m)`` and ``t >= event_t(m)``.
+
+    From the first month of the event on, to the end of the frame; never for 0 and never
+    for a past event, whose state the model point states already.
+    """
+    return event_acts(m) and t >= event_t(m)                         # noqa: F821
+
+
+def event_falls(m, t):
+    """Whether the event month ``m`` falls in month t: ``event_acts(m)`` and
+    ``t == event_t(m)``.
+
+    The one month of a payment the event agrees (a *Zuzahlung*, a withdrawal, a transfer);
+    never for 0 and never for a past event, which was paid before the valuation date.
+    """
+    return event_acts(m) and t == event_t(m)                         # noqa: F821
+
+
 def duration(t):
     """The completed policy years at the start of month t, ``duration_mth(t) // 12``."""
     return duration_mth(t) // 12                                     # noqa: F821

@@ -140,7 +140,7 @@ expenses(t)                 expenses(t)                     Acquisition + admini
 c x annuity payments        claim_expenses(t)               Per-annuity-payment cost
 net_cf(t)                   net_cf(t)                       Net cash flow, income positive
 -net_cf(t)                  liability_cf(t)                 The same stream, outgo positive
-i                           rechnungszins()                 Technical rate, pricing only
+i                           int_rate("prem")                Technical rate, pricing only
 v**t                        disc_factor_mth(t, purpose)     (1 + i)^(-t/12)
 (first order)               tar_mort_rate_blend(x, g)       Blended table q of a state
 (first order)               mort_rate_tariff(t, purpose)    Blended, margined active q
@@ -1365,12 +1365,15 @@ def expenses(t):
     lives.  Claims-handling cost is **not** here — it is a per-event cost and is published
     as its own column, :func:`claim_expenses`.
 
+    The loadings it pays out are the premium's, read on the costs of the premium,
+    ``param_basis("prem", ...)``, and so is the zillmered amount.
+
     Override reason: the acquisition expense is the *Zillmerung* allowance at ``t = 0``,
     products/pflegerentenversicherung/technical-notes.md:817, added after the two
     administration terms, an order the core's sum of its terms would reassociate
     """
-    admin_pp = param("load_admin_pp_mth")                            # noqa: F821
-    admin_pct = param("load_admin_prem_inst")                        # noqa: F821
+    admin_pp = param_basis("prem", "load_admin_pp_mth")              # noqa: F821
+    admin_pct = param_basis("prem", "load_admin_prem_inst")          # noqa: F821
     total = admin_pp * inflation_factor(t) * pols_if(t)
     total += admin_pct * premiums(t)
     if t == 0:
@@ -1389,9 +1392,12 @@ def claim_expenses(t):
     the *Pflegegrad* is determined by the *Medizinischer Dienst* or by MEDICPROOF and not
     by the insurer, so the *Nachprüfung* is a documentation exercise rather than the
     adversarial re-assessment that drives a *Berufsunfähigkeitsrente*'s claims cost.
+
+    The loading it pays out is the premium's, read on the costs of the premium,
+    ``param_basis("prem", ...)``.
     """
     n = data.pflegegrad_count()                                      # noqa: F821
-    per_payment = param("load_claim_pp_inst")                        # noqa: F821
+    per_payment = param_basis("prem", "load_claim_pp_inst")          # noqa: F821
     total = 0.0
     for g in range(1, n + 1):
         if waiver_flag(g):
@@ -1423,16 +1429,22 @@ def mort_actv_load_first():
     """The first-order prudence margin on active mortality, from *param_tariff_type.csv*.
 
     Read by :func:`mort_rate_tariff`.
+
+    The load of the premium's set, ``param_basis("prem", ...)``: the tariff ledger it
+    margins prices the premium alone.
     """
-    return param("mort_actv_load_first")                             # noqa: F821
+    return param_basis("prem", "mort_actv_load_first")               # noqa: F821
 
 
 def mort_care_load_first():
     """The first-order prudence margin on in-care mortality, from *param_tariff_type.csv*.
 
     Read by :func:`tar_mort_rate_care`.
+
+    The load of the premium's set, ``param_basis("prem", ...)``: the tariff ledger it
+    margins prices the premium alone.
     """
-    return param("mort_care_load_first")                             # noqa: F821
+    return param_basis("prem", "mort_care_load_first")               # noqa: F821
 
 
 def inc_load_first():
@@ -1855,7 +1867,7 @@ def tariff_annuity(purpose):
 
 def epv_admin():
     """G: the expected present value of the per-policy administration cost, first order."""
-    admin_pp = param("load_admin_pp_mth")                            # noqa: F821
+    admin_pp = param_basis("prem", "load_admin_pp_mth")              # noqa: F821
     total = 0.0
     for t in range(proj_len()):
         total += disc_factor_mth(t, "prem") * admin_pp * inflation_factor(t) * tar_pols_if(t)
@@ -1865,7 +1877,7 @@ def epv_admin():
 def epv_claim_expense():
     """C: the expected present value of the per-annuity-payment claims cost, first order."""
     n = data.pflegegrad_count()                                      # noqa: F821
-    per_payment = param("load_claim_pp_inst")                        # noqa: F821
+    per_payment = param_basis("prem", "load_claim_pp_inst")          # noqa: F821
     total = 0.0
     for t in range(proj_len()):
         row = 0.0
@@ -1905,11 +1917,14 @@ def premium_mth_pp():
     There is **no published German rate card for this product to reproduce**, so this is a
     computed quantity rather than a reproduced one, and the technical notes sanity-check its
     level against an argued band rather than against a citation.
+
+    The equivalence reads the costs of the premium's set, ``param_basis("prem", ...)``,
+    and discounts at its interest.
     """
     if premium_mth() > 0.0:
         return premium_mth()
-    acq_load = param("load_acq_bsum_once")                           # noqa: F821
-    admin_pct = param("load_admin_prem_inst")                        # noqa: F821
+    acq_load = param_basis("prem", "load_acq_bsum_once")             # noqa: F821
+    admin_pct = param_basis("prem", "load_admin_prem_inst")          # noqa: F821
     if prem_form() == "single":
         a1 = acq_load
     else:
@@ -2121,10 +2136,10 @@ def check_prem_equiv_resid(t):
     p0 = premium_mth_pp() / rating_factor()
     single = prem_form() == "single"
     mult = 1 if single else prem_cycle()
-    admin_pct = param("load_admin_prem_inst")                        # noqa: F821
-    admin_pp = param("load_admin_pp_mth")                            # noqa: F821
-    per_payment = param("load_claim_pp_inst")                        # noqa: F821
-    acq_load = param("load_acq_bsum_once")                           # noqa: F821
+    admin_pct = param_basis("prem", "load_admin_prem_inst")          # noqa: F821
+    admin_pp = param_basis("prem", "load_admin_pp_mth")              # noqa: F821
+    per_payment = param_basis("prem", "load_claim_pp_inst")          # noqa: F821
+    acq_load = param_basis("prem", "load_acq_bsum_once")             # noqa: F821
 
     prem_leg = p0 * mult * tar_pols_prem(t) if prem_due(t) else 0.0
 

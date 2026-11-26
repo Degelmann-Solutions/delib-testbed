@@ -1445,7 +1445,10 @@ def term_rate(k):
     corpus fixes a terminal-bonus level, for any insurer, in any year**.  It accrues on the
     same base as the interest surplus and is paid at the *Ablauf* and on death, and not on
     surrender unless ``term_surr_share`` is raised.  Keyed by the contractual, 1-based
-    ``policy_year``, so the lookup goes through :func:`policy_year`.
+    ``policy_year``, so the lookup goes through :func:`policy_year`.  Generations 1942, 1967 and
+    1987 do not accrue on it: their accrual is :func:`term_bonus_ssum_rate`, read by
+    :func:`term_bonus_pp`, and the cell here is published for them unchanged but no formula
+    reads it for their terminal bonus.
     """
     hi = data.surplus_rate_years()[scenario_id()][1]                 # noqa: F821
     y = min(policy_year_y(k), hi)
@@ -1530,17 +1533,39 @@ def surplus_credit_pp(k):
     return surplus_total_pp(k)
 
 
+def term_bonus_ssum_rate():
+    """The accrual of the *Schlussüberschussanteil* per completed policy year, as a share of the
+    *Versicherungssumme*, from the item ``term_bonus_ssum_rate``: 0.003 (3 ‰) for generations
+    1942, 1967 and 1987, 0 elsewhere.
+
+    0 means the rate on the *Deckungskapital*, :func:`term_rate`, which every other generation
+    keeps; any value above 0 replaces that rule for the point (see :func:`term_bonus_pp`).
+
+    Override reason: generations 1942, 1967 and 1987 accrue the Schlussüberschussanteil at 3 ‰ of
+    the Versicherungssumme per completed policy year instead of the rate on the Deckungskapital,
+    products/kapitallebensversicherung/param_keyed.csv
+    """
+    return float(param("term_bonus_ssum_rate"))                      # noqa: F821
+
+
 def term_bonus_pp(k):
     """S(k): the accrued *Schlussüberschussanteil* at the start of policy year k, per policy.
 
     ``S(k+1) = S(k) + term_rate(k) * surplus_base_pp(k)``, opening at :func:`term_bonus_pp_init`
-    at ``k_start()``, zero on new business.  It is paid at the *Ablauf* and on death and
-    **not** on surrender in the base run, ``term_surr_share`` being zero - the choice that
+    at ``k_start()``, zero on new business.  For a point whose :func:`term_bonus_ssum_rate` is
+    above zero (generations 1942, 1967 and 1987, decision of 2026-11-26) the accrual of each
+    completed policy year is that rate times the *Versicherungssumme* instead:
+    ``S(k+1) = S(k) + term_bonus_ssum_rate() * sum_assured()``, 3 ‰ a year, and the
+    *Deckungskapital* plays no part in it.  The Versicherungssumme is the contractual sum, which
+    stays the base after a *Beitragsfreistellung* [std].  It is paid at the *Ablauf* and on death
+    and **not** on surrender in the base run, ``term_surr_share`` being zero - the choice that
     does not invent an entitlement the sources do not describe.  It accrues but never
     compounds: no source describes interest on an accrued terminal share.
     """
     if k <= k_start():
         return term_bonus_pp_init()
+    if term_bonus_ssum_rate() > 0.0:
+        return term_bonus_pp(k - 1) + term_bonus_ssum_rate() * sum_assured()
     return term_bonus_pp(k - 1) + term_rate(k - 1) * surplus_base_pp(k - 1)
 
 

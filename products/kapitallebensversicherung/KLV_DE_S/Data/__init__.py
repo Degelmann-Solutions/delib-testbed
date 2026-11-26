@@ -166,7 +166,10 @@ def surplus_rate_table():
     ``decl_rate`` is the *laufende Verzinsung* — the **total** declared rate, from which
     the interest surplus is *derived* by subtracting the guarantee, never added on top of
     it.  ``term_rate`` is the *Schlussüberschussanteilsatz* and ``ans_rate`` the
-    *Ansammlungszinssatz*.  Three scenarios ship: ``base``, ``low`` and ``nil``.  The
+    *Ansammlungszinssatz*.  For generations 1942, 1967 and 1987 the *Schlussüberschussanteil*
+    does not accrue at ``term_rate`` but at 3 ‰ of the *Versicherungssumme* per completed policy
+    year, the item ``term_bonus_ssum_rate`` in ``param_keyed.csv`` (decision of 2026-11-26), read by
+    ``Projection.term_bonus_pp``.  Three scenarios ship: ``base``, ``low`` and ``nil``.  The
     ``policy_year`` key is the **contractual, 1-based** label, read through
     ``Projection.policy_year(t) = t + 1``.
 

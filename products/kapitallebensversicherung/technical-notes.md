@@ -383,7 +383,7 @@ something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [R
 | `pols_if(t)` | Policies in force at the **start** of **month** `t`; `pols_if(t_start()) = pols_if_init()`. `pols_if_at(t, timing)` gives `"BEF_DECR"` / `"AFT_DEATH"` / `"AFT_DECR"` | monthly decrements |
 | `res_pp(k)` | Guaranteed *Deckungskapital* per policy at the **start** of **policy year** `k`, on the first-order basis. `res_pp_at(k, timing)` gives `"BEF_PREM"` / `"AFT_PREM"` / `"AFT_INT"` | annual, prospective, with a roll-forward check |
 | `av_sur_pp(k)`, `bonus_si_pp(k)` | *Überschussguthaben* per policy at the start of **policy year** `k`, nil unless `surplus_use = ansammlung`, with `av_sur_pp_at(k, timing)` and `av_sur_at(k, timing)` per the house convention for a *verzinsliche Ansammlung* side account — library-wide `av_pp` is the **principal** balance, which in this product is the reserve `res_pp` and not an account; and the bonus sum insured bought out of surplus, nil unless `surplus_use = bonus` | annual recursion |
-| `term_bonus_pp(k)` | Accrued *Schlussüberschussanteil* at the start of **policy year** `k`, payable at the *Ablauf* and on death, not on surrender in the base run; `term_bonus_pp(k_start()) = term_bonus_pp_init()` | annual accrual |
+| `term_bonus_pp(k)` | Accrued *Schlussüberschussanteil* at the start of **policy year** `k`, payable at the *Ablauf* and on death, not on surrender in the base run; `term_bonus_pp(k_start()) = term_bonus_pp_init()`; for generations 1942, 1967 and 1987 the accrual of each completed year is 3 ‰ of the *Versicherungssumme* (`term_bonus_ssum_rate`), not `term_rate` on the reserve | annual accrual |
 | `*_close_pp(t)` | The four balances above — and the § 169 value — **standing at the end of month `t`**: the year's own closing figure in an anniversary month, and the one struck at the last anniversary otherwise. What a mid-year exit is actually paid | derived, monthly |
 | `is_paid_up(k)` | Whether the contract is *beitragsfrei* at the start of **policy year** `k`; true from `k = bfz_year` onwards, the election falling at the end of policy year `bfz_year − 1` | set once, at the `bfz_year` election |
 | `bfz_si_pp` | *Beitragsfreie Versicherungssumme* bought at the *Beitragsfreistellung*, or 0 where the *Mindestversicherungsleistung* test fails and the election became a surrender | once per model point |
@@ -461,7 +461,7 @@ distributing the wedge between them.
 | Input | Base value | Basis |
 |---|---|---|
 | Declared *laufende Verzinsung* `decl_rate` | **2.70% p.a., level**, whence the derived `zins_ueberschuss_rate = max(0, decl_rate − rechnungszins)` = 1.70% on the anchor cell — **never an input and never added on top of the guarantee** (pitfall 1) | Allianz's **2025** declaration for "die klassischen Lebens- und Rentenversicherungen", i.e. a combined book, reported by the trade press [R26] — **the three Allianz pages state no declared rate at all** [S11], and no carrier in this corpus publishes one for an endowment book; the retrieved named-carrier band is 2.25%–2.80% [R26]; level-forever **[std]** (3); derivation [REG-R53] |
-| *Schlussüberschussanteilsatz* `term_rate` | **0.40% p.a.** of the *Deckungskapital*, accrued and paid at the *Ablauf* and on death | **[std]** (4) — **no rate of any kind was established** (gap 1) |
+| *Schlussüberschussanteilsatz* `term_rate` | **0.40% p.a.** of the *Deckungskapital*, accrued and paid at the *Ablauf* and on death; **not** read for generations 1942, 1967 and 1987, which accrue 3 ‰ of the *Versicherungssumme* per completed policy year (`term_bonus_ssum_rate`, decision of 2026-11-26) | **[std]** (4) — **no rate of any kind was established** (gap 1) |
 | *Ansammlungszinssatz* `ans_rate` | **2.70% p.a.**, equal to the declared rate | mechanism [R28]; the § 28 RechVersV disclosure names the rate as a published quantity [REG-R54]; the level **[std]** (5) |
 | Scenarios `low` / `nil` | `low`: `decl_rate` 1.20%, `term_rate` 0.10%, `ans_rate` 1.20%. `nil`: all three **0.00%** | `nil` rests on the sourced statement that the surplus "may also be zero euros" [S9]; both scenarios **[std]** |
 | *Stornoabzug* `stornoabzug_rate` | 10% of the guaranteed value in years 1–5, 7.5% in 6–10, 5% in 11–15, 2.5% from 16 | **three carrier schedules on three bases**: 0–20% of the *Deckungskapital*, decaying to nil over the last ten years, sub judice [S3] [R22] [R30]; 50 € + 0,15% of premiums × years remaining [S9]; 100 € + 0,2% of (sum insured − reserve) [S18]; schedule **[std]** |
@@ -948,6 +948,19 @@ surplus_credit_pp(t)     = zins_ueberschuss_rate(t) · surplus_base_pp(t)
 term_bonus_pp(t+1)       = term_bonus_pp(t) + term_rate(t) · surplus_base_pp(t)
 ```
 
+**Generations 1942, 1967 and 1987 [std] (task of 2026-11-26).** The *Schlussüberschussanteil* of
+these generations is not accrued on the reserve but per completed policy year on the
+*Versicherungssumme*, at `term_bonus_ssum_rate` = 0,003 (3 ‰), the item of `param_keyed.csv`; the
+other generations keep the rule above, the item being 0 for them in `param_tariff_type.csv`:
+
+```
+term_bonus_pp(t+1)       = term_bonus_pp(t) + 0,003 · sum_assured      (generations 1942, 1967, 1987)
+```
+
+The `term_rate` row is then not read for these points. The base is the contractual
+*Versicherungssumme*, which stays the base after a *Beitragsfreistellung* [std]; the accrual is
+paid at the *Ablauf* and on death and not on surrender, as before, and it does not compound.
+
 `res_pp_at(t, "AFT_INT")` is the closing guaranteed reserve of policy year `t`, before this year's
 surplus is applied. That is a **[std]** reading of a base the wordings state three ways: Gothaer's
 "maßgebliches Deckungskapital" is undefined in the wording [S7]; VPV takes the reserve "um ein Jahr mit
@@ -1128,7 +1141,8 @@ year and is what the frame publishes.
    `res_pp_at(k, "AFT_INT")`, the closing guaranteed reserve. This is the **allocation-date**
    *Deckungskapital*.
 5. **Declare and credit the surplus at the anniversary**: `z(k) = max(0, d(k) − i₁)`, base
-   `max(res_pp_at(k, "AFT_INT"), 0)`, credit `C(k)`, and accrue `term_rate(k)` on the same base.
+   `max(res_pp_at(k, "AFT_INT"), 0)`, credit `C(k)`, and accrue `term_rate(k)` on the same base
+   (generations 1942, 1967 and 1987: accrue 3 ‰ of the `sum_assured` instead, see the surplus block).
 6. **Apply the surplus** per `surplus_use` — accumulate it, buy bonus sum insured, or carry it forward
    as next year's premium offset.
 7. **The *Beitragsfreistellung* election**, where `k = bfz_year − 1`: strike `res_guar_pp(k)`, buy
@@ -1783,7 +1797,8 @@ In rough order of leverage on this product.
    feature the evidence supports [R10] [REG-R45]; **the levels are unsourced**, the market
    aggregates are not surrender rates [R20], and a user with experience data should replace the table.
 5. **The terminal bonus, and the *Überschussverwendung* choice.** `term_rate = 0.40%` has **no
-   source at all** (gap 1), accrues on the reserve for the whole term, and its payability on
+   source at all** (gap 1), accrues on the reserve for the whole term (for generations 1942, 1967 and
+   1987 the accrual is 3 ‰ of the *Versicherungssumme* a year instead, equally unsourced), and its payability on
    surrender — zero here — is a second unsourced choice that would move surrender values most. And
    switching `ansammlung` → `bonus` moves benefit **between** death and maturity without changing
    the surplus credited, while `→ beitragsverrechnung` moves it out of the benefit stream into the

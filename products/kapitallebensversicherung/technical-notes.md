@@ -247,7 +247,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `transfer_in_pp_init` | number ≥ 0 | The capital transferred in from another provider per policy. Neutral value `0.0` on every point | none |
 | `transfer_in_guar_pp_init` | number ≥ 0 | The guaranteed part of the capital transferred in per policy. Neutral value `0.0` on every point | none |
 | `other_annuity_pp` | number ≥ 0 | The annual annuity from other contracts that counts towards a threshold. Neutral value `0.0` on every point | none |
-| `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy. Neutral value `0.0` on every point | none |
+| `manual_adj_pp_init` | number | A manual correction of the opening value per policy, added to the *Deckungskapital* at the valuation date and carried in it on the *Rechnungszins* (section "The manual correction of the opening reserve"). May be negative. Neutral value `0.0`; the shipped table carries `-50.0` on points 20 and 24, which this change makes live (both valued on an anniversary, `duration_m_init` 0 and 180). A non-zero value needs the valuation on an anniversary, `t_start() % 12 == 0` | `manual_adj_pp_init()`, `manual_adj_res_pp(k)`, `res_prem_pp(t)` at `t_start()` |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up by the election `pup_m`; below 1 a partial *Beitragsfreistellung*, see "The partial Beitragsfreistellung". Neutral value `1.0` on every point. Point 21 carries `0.5` with no election (`pup_m` 0), so it is inert there | `bfz_share()`, `pu_share(k)` |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement, counted from 1; 0 for never. The contract is premium-paying again and insured for the original sum from the first anniversary at or after that month, where it is *beitragsfrei* by its raw state (see "The reinstatement") | 21 (133, inert: no election) |
 | `dyn_rate` | number ≥ 0 | The annual rate of the agreed indexation of the premium. Neutral value `0.0` on every point | none |
@@ -1219,6 +1219,59 @@ contract, with equality only at durations 0 and `m`. **A model publishing only t
 the surrender value understates it at essentially every duration; one publishing only the floor loses
 the quantity the *Deckungsrückstellung* and the paid-up sum are built on** (pitfall 4). With
 `zillmer_on = 0` all three coincide and the floor is slack — a useful invariance test.
+
+### The manual correction of the opening reserve
+
+Decision of 2026-11-27 [std], footnote 57 of `product-spec.md`. The model point's column `manual_adj_pp_init` is a correction
+per policy in euros, read by `Projection.manual_adj_pp_init()`, which may be negative. It is added to the *Deckungskapital*
+at the valuation date `t_start()`, and it is carried in the reserve from there on the reserve's own roll-forward. It is the
+amount the reserve is raised by at the valuation; the column does not say which opening value it corrects beyond that, and
+it is not tied to `special_terms_id`.
+
+```
+A(k_start)      = manual_adj_pp_init
+A(k + 1)        = A(k) · (1 + i(k)) / (1 − q(k)),   k ≥ k_start
+                  i(k) = int_rate_yr(k, "res"),  q(k) = mort_rate_tariff_at_age(age_y(k), "res")
+res_pp(k, res)  = res_zill_pp(k, res) (or the paid-up value, as before) + A(k)        A(k) = 0 for k < k_start
+```
+
+`Projection.manual_adj_res_pp(k)` is the recursion, the amount per policy at the start of year `k`. It is added in
+`res_pp(k, purpose)` **for the purpose `res` only**: the purpose `surr`, and with it the § 169 value `res_guar_pp`, the
+`res_min_pp` floor and the paid-up sum `bfz_si_pp`, stay the tariff's. The recursion is the one `res_pp_at(k, "AFT_INT")`
+reads, so `check_res_roll_fwd_resid(k)` closes with the amount in the reserve: the identity is linear and `A` satisfies
+its own part of it. No check was changed.
+
+On the month grid the core's reserve `res_tariff_pp(t)` is built from `res_flow_terms`, where the start flow of month `t` is
+`res_payment_pp(t) − res_prem_pp(t)`. `res_prem_pp(t_start)` therefore carries `− manual_adj_pp_init`, so that
+`res_tariff_pp(t_start) = res_pp(k_start, "res")`, as `test_core_reserve` requires of KLV. `res_payment_pp` is not overridden:
+`tests/test_core.py` lists it as derived.
+
+**Where the amount has an effect.** Through the reserve, and nowhere else in the cash flows:
+
+- the surplus base, `surplus_base_pp(k)`, reads `res_pp_at(k, "AFT_INT")` and so earns the declared rate and the surplus. The
+  correction is therefore paid out, in the surplus, to the extent the surplus rules pay out the *Deckungskapital*; this is the
+  mechanism the spec gives for the reserve being the base of the declaration;
+- the risk capital of the *Stornoabzug* on generations 1994 to 2007, `stornoabzug_risk_pp(t)`, reads `res_pp(k, "res")`, so
+  a positive correction lowers that deduction;
+- `zzr` reads `res_tariff`, which carries it; `zzr` enters no cash flow.
+
+The paid-up administration cost is not affected: it reads `res_paid_up_pp(k)`, the paid-up part of the reserve, which is
+the paid-up sum's own reserve and not `res_pp`.
+
+**Where it does not.** The amount is not a cash flow. It is paid at no exit (the death, the maturity and the surrender benefits
+are the tariff's and the surrender value is `res_guar_leg_pp`, which reads `res_guar_close_pp` and not the purpose `res`). The
+amount carried at the end of the frame, `A(proj_len_y())`, is not paid either: the core's reserve is 0 at `proj_len()`, and
+`res_pp(proj_len_y(), "res")` is the maturity sum plus that residue, so the residue is the one part of the reserve that no cash
+flow settles. A correction is therefore a reserve item that works through the surplus, not a payment; leaving the residue
+unpaid is a **[std]** choice and a known gap.
+
+**Restriction.** The reserve is struck at the start of policy years. The annual recursion starts at `k_start()`, which is the
+valuation year only where the valuation falls on an anniversary. For that reason `manual_adj_pp_init()` raises a `ValueError`
+when the column is non-zero and `t_start() % 12 != 0`. A zero value is accepted on every point.
+
+Shipped points: points 20 and 24 carry `manual_adj_pp_init` = `-50.0` in `model_point_table.csv`, with `duration_m_init` 0 and 180, so
+both are valued on an anniversary and the guard passes. The earlier statement that the column is neutral on every point was wrong, and
+this change makes the value live; the table was not changed here. The rule is **[std]** (footnote 57).
 
 ### Rückkaufswert, Beitragsfreistellung and the paid-up sum
 

@@ -695,6 +695,19 @@ Footnotes to **[std]** rows:
     located source states what such a goodwill credit usually amounts to, whether it is measured on the sum insured or on the total
     payment, or whether it is set off. The technical notes give the mechanics ("The special terms (Sondervereinbarung `sonder_b`)").
 
+57. **The manual correction of the opening *Deckungskapital* is a product decision of 2026-11-27, not a finding.** A contract may
+    carry a correction of its *Deckungskapital* at the valuation date in the model point's column `manual_adj_pp_init`, in euros per
+    policy; it may be negative, a downward correction. The amount is added to the *Deckungskapital* at the valuation and carried in
+    it from there on the *Rechnungszins* and the first-order mortality, released to the survivors as the reserve itself is, so the
+    reserve at every later date includes it. It is not a benefit of its own: it is not in the *Rückkaufswert*, the § 169 value, the
+    surrender floor or the paid-up sum, and it is not paid at an exit. It reaches the policyholder through the surplus only, because the
+    *Deckungskapital* is the base of the declared surplus ("Überschussbeteiligung — the entitlement, the base and the timing"). The
+    residue the amount leaves at the end of the term is not paid either. No source establishes which opening value a manual correction
+    corrects, or whether it is tied to a special term; this decision reads it as the reserve, and the column carries no special term.
+    A non-zero correction needs the valuation on an anniversary. Points 20 and 24 carry `-50.0` in the shipped table, both valued on
+    an anniversary, so the correction is live on them; the table is not changed here. The rule is **[std]**. The technical notes give
+    the mechanics ("The manual correction of the opening reserve").
+
 
 ### Termination and values
 
@@ -857,6 +870,10 @@ the *Deckungsrückstellung* is formed at the *versicherungsmathematisch berechne
 profit shares already allocated but **excluding *verzinslich angesammelte Überschussanteile***, and
 after deducting the present value of future premiums [REG-R54] — which is exactly why the
 *Überschussguthaben* is a separate balance in this model and not part of the reserve.
+
+A **manual correction** of the opening reserve, the column `manual_adj_pp_init`, is added to the *Deckungskapital* at the
+valuation date and carried in it from there on, as footnote 57 sets out. It is a reserve item that works through the surplus, not
+a payment, and it does not enter the § 169 value.
 
 ***Zillmerung*** offsets a contract's one-off acquisition costs against its first premiums. The
 ***gezillmerte Nettoprämie*** is the annual premium whose present value equals that of the benefits

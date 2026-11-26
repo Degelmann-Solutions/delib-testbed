@@ -155,6 +155,8 @@ V^n, V^Z, V^min     res_net_pp(k, purpose),                The three constructio
                     res_min_pp(k, purpose)
 V(k)                res_pp(k, purpose)                     Deckungskapital at start of year k
 (within year)       res_pp_at(k, timing)                   BEF_PREM / AFT_PREM / AFT_INT
+(none)              manual_adj_pp_init()                   Manual correction of the opening value, added to the reserve at t_start()
+(none)              manual_adj_res_pp(k)                   The same carried in the reserve (purpose res) at the start of year k
 G(k)                res_guar_pp(k)                         Section 169 value at end of year k
 (closing)           res_guar_close_pp(t)                   The same, standing at end of month t
 RK(t)               surr_value_pp(t)                       Rueckkaufswert payable in month t
@@ -2527,6 +2529,47 @@ def is_paid_up(k):
     return bfz_si_pp() >= param("bfz_min_sum")                       # noqa: F821
 
 
+def manual_adj_pp_init():
+    """The manual correction of the opening value per policy, in euros, from the column
+    ``manual_adj_pp_init`` of the model point.
+
+    It is added to the *Deckungskapital* at the valuation date, ``t_start()``, through
+    :func:`manual_adj_res_pp` (product-spec.md footnote 57). Zero on the neutral points; it may
+    be negative, a downward correction. The reserve is struck at the start of policy years, so a
+    non-zero correction needs the valuation on an anniversary, ``t_start() % 12 == 0``, and raises
+    a ``ValueError`` otherwise (**[std]**).
+    """
+    v = float(model_point()["manual_adj_pp_init"])                   # noqa: F821
+    if v != 0.0 and t_start() % 12 != 0:                             # noqa: F821
+        raise ValueError("manual_adj_pp_init needs the valuation on an anniversary")
+    return v
+
+
+def manual_adj_res_pp(k):
+    """The manual correction carried in the *Deckungskapital* per policy at the start of policy
+    year k, in euros; 0 before ``k_start()``.
+
+    At ``k_start()`` it is :func:`manual_adj_pp_init`, the amount the valuation date adds to the
+    reserve. From there it rolls forward like the reserve itself, on the Fackler recursion that
+    :func:`res_pp_at` reads (``AFT_INT``):
+
+        A(k + 1) = A(k) (1 + i(k)) / (1 - q(k)),   i(k) = int_rate_yr(k, "res"),
+        q(k) = mort_rate_tariff_at_age(age_y(k), "res").
+
+    So the amount accrues at the *Rechnungszins* and is released to the survivors, exactly as the
+    guaranteed reserve is, and :func:`check_res_roll_fwd` closes with it in the reserve. It is
+    added to the reserve of the purpose ``res`` only (see :func:`res_pp`); the § 169 value does
+    not carry it.
+    """
+    if k < k_start():                                                # noqa: F821
+        return 0.0
+    if k == k_start():                                               # noqa: F821
+        return manual_adj_pp_init()                                  # noqa: F821
+    j = k - 1
+    q = mort_rate_tariff_at_age(age_y(j), "res")                     # noqa: F821
+    return manual_adj_res_pp(j) * (1.0 + int_rate_yr(j, "res")) / (1.0 - q)  # noqa: F821
+
+
 def res_pp(k, purpose):
     """V(k): the guaranteed *Deckungskapital* per policy at the **start** of policy year k, on
     the bases of ``purpose``: ``res`` for the reserve, ``surr`` where the surrender value
@@ -2535,6 +2578,10 @@ def res_pp(k, purpose):
     The *gezillmerte* construction :func:`res_zill_pp` while the contract is premium-paying,
     and ``bfz_si_pp() * pu_single_prem(k)`` once it is *beitragsfrei* - the reserve of the
     reduced paid-up endowment the § 169 value bought.
+
+    On the purpose ``res`` the manual correction of the opening value, :func:`manual_adj_res_pp`,
+    is added (product-spec.md footnote 57); the purpose ``surr`` does not carry it, so the § 169
+    value and the surrender floor stay the tariff's.
 
     Defined at ``k = proj_len_y()``, where it is :func:`sum_assured` (or the paid-up sum):
     the closing reserve of the last policy year is the maturity payment itself.  That value
@@ -2546,11 +2593,16 @@ def res_pp(k, purpose):
     """
     s = pu_share(k)
     if s <= 0.0:
-        return res_zill_pp(k, purpose)
-    paid = s * bfz_si_pp() * pu_single_prem(k, purpose)              # noqa: F821
-    if s >= 1.0:
-        return paid
-    return (1.0 - s) * res_zill_pp(k, purpose) + paid                # noqa: F821
+        base = res_zill_pp(k, purpose)
+    else:
+        paid = s * bfz_si_pp() * pu_single_prem(k, purpose)          # noqa: F821
+        if s >= 1.0:
+            base = paid
+        else:
+            base = (1.0 - s) * res_zill_pp(k, purpose) + paid        # noqa: F821
+    if purpose == "res":
+        return base + manual_adj_res_pp(k)                           # noqa: F821
+    return base
 
 
 def res_pp_at(k, timing):
@@ -2599,13 +2651,22 @@ def res_prem_pp(t):
     The core's reserve on the month grid (:func:`res_tariff_pp`) rolls back on it; it is the
     premium :func:`res_pp_at` credits, and none once the contract is *beitragsfrei*.
 
+    The manual correction :func:`manual_adj_pp_init` enters in the valuation month ``t_start()``
+    as a negative reserve premium, so the reserve on the month grid is raised by it there, as
+    :func:`manual_adj_res_pp` raises the annual reserve; 0.0 in every other month without it
+    (product-spec.md footnote 57).
+
     Override reason: the gezillmerte Deckungskapital stands on the Zillmer premium, due at the
-    start of each premium-paying policy year, products/kapitallebensversicherung/technical-notes.md:642
+    start of each premium-paying policy year, products/kapitallebensversicherung/technical-notes.md:642;
+    the manual correction is a reserve item of the valuation month, products/kapitallebensversicherung/technical-notes.md
+    (section "The manual correction of the opening reserve")
     """
+    adj = manual_adj_pp_init() if t == t_start() else 0.0            # noqa: F821
     k = duration(t)
     if duration_mth(t) % 12 != 0 or k >= prem_term():
-        return 0.0
-    return (1.0 - pu_share(k)) * prem_credit_pp(k)                   # noqa: F821
+        return -adj if adj != 0.0 else 0.0                           # noqa: F821
+    prem = (1.0 - pu_share(k)) * prem_credit_pp(k)                   # noqa: F821
+    return prem - adj if adj != 0.0 else prem                        # noqa: F821
 
 
 def res_death_pp(t):

@@ -190,6 +190,7 @@ w(t)                lapse_rate(t)                          Annual surrender rate
 wm(t)               lapse_rate_mth(t)                      The same, applied in month t
 sigma(k)            stornoabzug_rate(k)                    Stornoabzug rate
 (none)              stornoabzug_prem_pp(t)                 Stornoabzug on outstanding premiums, per policy (1942, 1967, 1987)
+(none)              stornoabzug_fix_pp()                   Fixed Stornoabzug, per policy, euros (tariff sterbegeld)
 l(t)                pols_if(t)                             In force at the start of month t
 (within month)      pols_if_at(t, timing)                  BEF_DECR / AFT_DEATH / AFT_DECR
 (exits)             pols_death(t), pols_lapse(t),          Expected exits in month t
@@ -305,7 +306,8 @@ where ``res_guar_leg_pp(t)`` is the guaranteed value less the *Stornoabzug*: for
 ``res_guar_close_pp(t) x (1 - stornoabzug_rate(k))``, for generations 1994 to 2007 the same
 value less 10 per mille of the riskierte Kapital, :func:`stornoabzug_risk_pp`, and for generations
 1942, 1967 and 1987 the same value less 2 % of the sum of the premiums still outstanding,
-:func:`stornoabzug_prem_pp` (decisions of 2026-11-26).
+:func:`stornoabzug_prem_pp`, and for the tariff ``sterbegeld`` the same value less a fixed 50 euro per
+policy, :func:`stornoabzug_fix_pp` (decisions of 2026-11-26).
 
 The last leg is the open acquisition cost of an in-force point (:func:`acq_open_bal_pp`), which
 is repaid out of the premium in equal monthly parts over :func:`acq_m_left_init` months and is
@@ -326,9 +328,10 @@ until three annual premiums have been paid the value is zero, whatever the balan
 
 Four rules ride on that line. The ***Stornoabzug* bites on the guaranteed value only** — the
 published deduction is a percentage of the *Deckungskapital*, for generations 1994 to 2007 a
-euro amount of 10 per mille of the *riskierte Kapital* (sum insured less *Deckungskapital*), or for
+euro amount of 10 per mille of the *riskierte Kapital* (sum insured less *Deckungskapital*), for
 generations 1942, 1967 and 1987 a euro amount of 2 % of the *noch ausstehende Beiträge*
-(:func:`stornoabzug_prem_pp`), taken from the same leg — so the accumulated *Überschussguthaben* passes through undeducted. ``term_surr_share = 0`` in the base run: the
+(:func:`stornoabzug_prem_pp`), and for the tariff ``sterbegeld`` a flat euro amount of 50 per policy
+(:func:`stornoabzug_fix_pp`), taken from the same leg — so the accumulated *Überschussguthaben* passes through undeducted. ``term_surr_share = 0`` in the base run: the
 accrued *Schlussüberschussanteil* is paid at the *Ablauf* and on death and **not** on
 surrender, which is the choice that does not invent an entitlement the sources do not
 describe; the parameter is exposed rather than hard-coded. And the surrender value is what a
@@ -2370,8 +2373,9 @@ def stornoabzug_rate(k):
     This is the deduction of every generation but those with a :func:`stornoabzug_risk_rate`
     above 0 (1994 to 2007, decision of 2026-11-26), whose deduction is :func:`stornoabzug_risk_pp`,
     and those with a :func:`stornoabzug_prem_rate` above 0 (1942, 1967 and 1987, decision of
-    2026-11-26), whose deduction is :func:`stornoabzug_prem_pp`; for those two groups the
-    percentage of this cell is not read by :func:`res_guar_leg_pp`.
+    2026-11-26), whose deduction is :func:`stornoabzug_prem_pp`, and the tariff ``sterbegeld``
+    (:func:`stornoabzug_fix_pp`, decision of 2026-11-26), whose deduction is a fixed euro amount;
+    for those groups the percentage of this cell is not read by :func:`res_guar_leg_pp`.
     """
     rates = data.lapse_table_dict_of(                                # noqa: F821
         table_generation(data.lapse_table_generations()))["stornoabzug_rate"]   # noqa: F821
@@ -2443,6 +2447,23 @@ def stornoabzug_prem_pp(t):
     return stornoabzug_prem_rate() * premiums_outstanding_pp(t)      # noqa: F821
 
 
+def stornoabzug_fix_pp():
+    """The fixed *Stornoabzug* per policy on a surrender, in euros, from the item ``stornoabzug_fix_pp``:
+    50 for the tariff ``sterbegeld`` (a row of ``param_keyed.csv``), 0 for every other tariff.
+
+    0 is the default and means no fixed deduction. Where the amount is above 0 it is the deduction of
+    the point in every generation: :func:`res_guar_leg_pp` takes it in place of the rules of
+    generations 1994 to 2007 and 1942, 1967 and 1987, and of the percentage of :func:`stornoabzug_rate`.
+    It is read through ``param``, so it is keyed by the point's tariff. The amount is flat: it is
+    neither inflated nor a band of the policy year, and it is struck on the guaranteed value at the
+    end of the month of exit (:func:`res_guar_close_pp`), like the other deductions.
+
+    Override reason: the tariff sterbegeld deducts a fixed 50 euro per policy on a surrender,
+    products/kapitallebensversicherung/product-spec.md, footnote 41
+    """
+    return float(param("stornoabzug_fix_pp"))                        # noqa: F821
+
+
 def premiums_outstanding_pp(t):
     """The sum of the premium instalments per policy still to fall due after the end of month t,
     in euros: the *noch ausstehende Beiträge* of the contract at that date.
@@ -2458,15 +2479,19 @@ def res_guar_leg_pp(t):
     """The guaranteed leg of :func:`surr_value_pp` at the end of month t: the § 169 value
     :func:`res_guar_close_pp` less the *Stornoabzug*.
 
-    Where :func:`stornoabzug_risk_rate` is above 0 the deduction is the euro amount
-    :func:`stornoabzug_risk_pp`; where :func:`stornoabzug_prem_rate` is above 0 it is the euro
-    amount :func:`stornoabzug_prem_pp` on the premiums still outstanding. In both the leg is floored
-    at zero, since the deduction can exceed the guaranteed value. Elsewhere the leg is the percentage
-    of :func:`stornoabzug_rate` taken on the guaranteed value, as before.
+    Where :func:`stornoabzug_fix_pp` is above 0 (the tariff sterbegeld) the deduction is that fixed
+    euro amount, and it is taken first, whatever the generation. Else where :func:`stornoabzug_risk_rate`
+    is above 0 the deduction is the euro amount :func:`stornoabzug_risk_pp`; where
+    :func:`stornoabzug_prem_rate` is above 0 it is the euro amount :func:`stornoabzug_prem_pp` on the
+    premiums still outstanding. In all three the leg is floored at zero, since the deduction can exceed
+    the guaranteed value. Elsewhere the leg is the percentage of :func:`stornoabzug_rate` taken on the
+    guaranteed value, as before.
 
     Override reason: a lapse pays the Rueckkaufswert, of which the reserve covers the guaranteed
     leg, products/kapitallebensversicherung/technical-notes.md
     """
+    if stornoabzug_fix_pp() > 0.0:                                   # noqa: F821
+        return max(0.0, res_guar_close_pp(t) - stornoabzug_fix_pp())  # noqa: F821
     if stornoabzug_risk_rate() > 0.0:                                # noqa: F821
         return max(0.0, res_guar_close_pp(t) - stornoabzug_risk_pp(t))  # noqa: F821
     if stornoabzug_prem_rate() > 0.0:                                # noqa: F821
@@ -2737,8 +2762,9 @@ def surr_value_pp(t):
 
     The ***Stornoabzug* bites on the guaranteed value alone**: the published deduction is a
     percentage of the *Deckungskapital*, for generations 1994 to 2007 10 per mille of the
-    *riskierte Kapital* (:func:`stornoabzug_risk_pp`), or for generations 1942, 1967 and 1987 2 % of
-    the premiums still outstanding (:func:`stornoabzug_prem_pp`), so the accumulated *Überschussguthaben*
+    *riskierte Kapital* (:func:`stornoabzug_risk_pp`), for generations 1942, 1967 and 1987 2 % of
+    the premiums still outstanding (:func:`stornoabzug_prem_pp`), or for the tariff sterbegeld a fixed
+    50 euro per policy (:func:`stornoabzug_fix_pp`), so the accumulated *Überschussguthaben*
     passes through undeducted.  Its band is a **policy-year** band and steps on the anniversary.
     ``term_surr_share = 0`` in the base run, the accrued
     *Schlussüberschussanteil* being payable at the *Ablauf* and on death and not on surrender;

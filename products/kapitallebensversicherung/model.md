@@ -238,12 +238,20 @@ surr_value_pp(t) = 1{surr_gate_open(t)} * max(0, [ res_guar_leg_pp(t)
                    + term_surr_share * term_bonus_close_pp(t) ]
                    - acq_open_bal_pp(t))
 
-res_guar_leg_pp(t) = res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t)))     for most generations
+res_guar_leg_pp(t) = max(0, res_guar_close_pp(t) - stornoabzug_fix_pp)              tariff sterbegeld, every generation
                    = max(0, res_guar_close_pp(t) - stornoabzug_risk_pp(t))          generations 1994 to 2007
                    = max(0, res_guar_close_pp(t) - stornoabzug_prem_pp(t))          generations 1942, 1967, 1987
+                   = res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t)))     for most generations
+stornoabzug_fix_pp = 50 per policy, euros, flat                                     (decision of 2026-11-26)
 stornoabzug_risk_pp(t) = stornoabzug_risk_rate * max(0, SI - res_pp(k, "res"))      (decision of 2026-11-26)
 stornoabzug_prem_pp(t) = stornoabzug_prem_rate * sum over s > t of prem_charged_inst_pp(s)   (decision of 2026-11-26)
 ```
+
+For the tariff `sterbegeld` the deduction is a fixed 50 euro per policy, in every generation of that tariff and
+taken first, before the two generation rules below: the item `stornoabzug_fix_pp` is 50.0 in `param_keyed.csv` on the
+row of the tariff, and 0.0 in `param_tariff_type.csv` for every other tariff. It is flat, not inflated and not a band
+of the policy year. Product spec footnote 41 and technical notes section "The fixed Stornoabzug of the tariff
+sterbegeld" give the rule.
 
 For generations 1994 to 2007 the deduction is 10 ‰ of the *riskierte Kapital* (the sum insured less the
 *Deckungskapital* at the date of the surrender), not a percentage of the *Deckungskapital*; the item

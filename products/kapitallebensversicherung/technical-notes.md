@@ -741,7 +741,7 @@ optional modules are under *Policyholder behaviour modelling*.
 | `q(t)` | `mort_rate(t)` | best-estimate **annual** mortality of month `t`'s policy year, `= mort_rate_base(t) × mort_be_factor` |
 | `qᵐ(t)` | `mort_rate_mth(t)` | the monthly rate applied, `= 1 − (1 − q(t))^(1/12)` **[std]** |
 | (table) | `mort_rate_base(t)` | this policy's own **sex-specific** first-order annual rate |
-| `w(t)`, `σ(k)` | `lapse_rate(t)`, `stornoabzug_rate(k)` | **annual** surrender rate of the policy year; *Stornoabzug* rate at duration `k` (not read by generations 1994 to 2007, whose deduction is `stornoabzug_risk_rate` on the risk capital, section "The Stornoabzug on the risk capital", nor by generations 1942, 1967 and 1987, whose deduction is `stornoabzug_prem_rate` on the outstanding premiums, section "The Stornoabzug on the outstanding premiums") |
+| `w(t)`, `σ(k)` | `lapse_rate(t)`, `stornoabzug_rate(k)` | **annual** surrender rate of the policy year; *Stornoabzug* rate at duration `k` (not read by generations 1994 to 2007, whose deduction is `stornoabzug_risk_rate` on the risk capital, section "The Stornoabzug on the risk capital", nor by generations 1942, 1967 and 1987, whose deduction is `stornoabzug_prem_rate` on the outstanding premiums, section "The Stornoabzug on the outstanding premiums"; nor by the tariff `sterbegeld`, whose deduction is the fixed euro amount `stornoabzug_fix_pp`, section "The fixed Stornoabzug of the tariff sterbegeld") |
 | `wᵐ(t)` | `lapse_rate_mth(t)` | the monthly rate applied, `= 1 − (1 − w(t))^(1/12)` **[std]** |
 | `l(t)` | `pols_if(t)` | policies in force at the **start** of month `t` |
 | `α`, `β`, `γ`, `φ` | `load_acq_bsum_once`, `load_admin_prem_inst`, `load_admin_sum_ann`, `prem_freq_load` | *Zillmersatz*; premium loading; sum-insured loading; *Ratenzahlungszuschlag*, 1.000 where `unterjaehrig_form = echt` |
@@ -1263,8 +1263,9 @@ Three rules ride on those four lines:
 - **The *Stornoabzug* bites on the guaranteed value only**, not on the *Überschussguthaben*: Debeka's
   published deduction is a percentage of the *Deckungskapital* [S3] [R30] (pitfall 6); for generations
   1994 to 2007 it is 10 ‰ of the *riskierte Kapital* taken from the same leg (section "The Stornoabzug on
-  the risk capital"), and for generations 1942, 1967 and 1987 2 % of the *noch ausstehende Beiträge*
-  (section "The Stornoabzug on the outstanding premiums").
+  the risk capital"), for generations 1942, 1967 and 1987 2 % of the *noch ausstehende Beiträge*
+  (section "The Stornoabzug on the outstanding premiums"), and for the tariff `sterbegeld` a fixed 50 euro
+  per policy (section "The fixed Stornoabzug of the tariff sterbegeld").
 - **`term_surr_share = 0` in the base run [std]**, a row of `param_tariff_type.csv` — the accrued *Schlussüberschussanteil* is paid at the
   *Ablauf* and on death, not on surrender (`product-spec.md`, footnote 12); the parameter is exposed.
 - **The *Mindestversicherungsleistung* test**: if `bfz_si_pp < bfz_min_sum` (**2,500 EUR [std]**, a row of `param_tariff_type.csv`) the
@@ -1330,6 +1331,28 @@ res_guar_leg_pp(t)         = max( 0, res_guar_close_pp(t) − stornoabzug_prem_p
 contract has nothing outstanding and no deduction, and a single premium's one instalment is at issue and
 never outstanding after a surrender. The base is per policy and in euros, and it is **not** a band of
 the policy year, so `stornoabzug_rate` and `stornoabzug_risk_rate` are not read for these generations.
+
+### The fixed Stornoabzug of the tariff sterbegeld
+
+Decision of 2026-11-26 [std]: for the tariff `sterbegeld` the *Stornoabzug* is a **fixed 50 euro per policy**,
+in every generation of that tariff. The item `stornoabzug_fix_pp` is 50,0 in `param_keyed.csv` on the row of the
+tariff (`tariff_generation` `-`) and 0,0 in `param_tariff_type.csv` for every other tariff, read by
+`Projection.stornoabzug_fix_pp()`. With `stornoabzug_fix_pp() = 0` the rules below apply as before; otherwise,
+with `t` the month of exit:
+
+```
+res_guar_leg_pp(t) = max( 0, res_guar_close_pp(t) − stornoabzug_fix_pp )
+```
+
+The branch is tested first in `res_guar_leg_pp`, so it replaces the generation rules of the two sections above
+where a point of the tariff falls in one of those generations. The amount is per policy and in euros, it is not
+inflated, and it is not a band of the policy year, so `stornoabzug_rate`, `stornoabzug_risk_rate` and
+`stornoabzug_prem_rate` are not read for the tariff. The leg is floored at zero, `surr_value_pp(t)` takes it in
+place of the percentage leg, and `res_surr_pp(t)` reads it too. The *Überschussguthaben* is still not deducted
+(pitfall 6). The rule is that of footnote 41 in `product-spec.md`. No shipped model point carries the tariff
+`sterbegeld` (every point states `gemischt`), so the rule is exercised by no shipped point. The schema lists
+`sterbegeld` among the values of `tariff_id` (`schema_values.csv`); the introduction of `product-spec.md` excludes
+the separate *Sterbegeldversicherung* from the library, and this decision does not change that exclusion.
 The leg is floored at zero, and `surr_value_pp(t)` takes `res_guar_leg_pp(t)` in place of the percentage
 leg, the rest of the line unchanged; `res_surr_pp(t)` reads it too. The *Überschussguthaben* is still
 not deducted (pitfall 6). The rule is that of footnote 40 in `product-spec.md`. No shipped model point
@@ -1697,6 +1720,8 @@ a test in `tests/test_kapitallebensversicherung_de.py`.
    Stornoabzug on the risk capital", floored at zero) in place of the percentage on the right; the surplus
    passes through undeducted in both. For generations 1942, 1967 and 1987 it is `res_guar_leg_pp(t)` of section
    "The Stornoabzug on the outstanding premiums" (2 % of the instalments still outstanding, floored at zero).
+   For the tariff `sterbegeld` the left side equals `res_guar_leg_pp(t)` of section "The fixed Stornoabzug of the
+   tariff sterbegeld" (the guaranteed value less 50 euro, floored at zero) in place of the percentage on the right.
    On points 20 and 24,
    which carry an open acquisition cost, the identity holds only before the open-cost leg `− acq_open_bal_pp(t)`
    (floored at zero) is applied; that leg is not a *Stornoabzug* and must be asserted on its own, not folded

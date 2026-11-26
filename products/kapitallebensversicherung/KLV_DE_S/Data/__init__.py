@@ -130,7 +130,10 @@ on a surrender. For generations 1994 to 2007 that deduction is 10 ‰ of the *ri
 of 2026-11-26), and the column is not read for them. For generations 1942, 1967 and 1987 the deduction
 is 2 % of the *noch ausstehende Beiträge*, the premium instalments still to fall due (the item
 ``stornoabzug_prem_rate`` of ``param_keyed.csv``, read by ``Projection.stornoabzug_prem_pp``, decision
-of 2026-11-26), and the column is not read for them either. Both are **[std]**: the only German lapse data are market aggregates that
+of 2026-11-26), and the column is not read for them either. For the tariff ``sterbegeld`` the deduction is a fixed 50 euro per
+policy (the item ``stornoabzug_fix_pp`` of ``param_keyed.csv``, read by ``Projection.stornoabzug_fix_pp``, decision
+of 2026-11-26), which is taken in every generation of that tariff and before the two euro rules above, so the
+column is not read for it. Both are **[std]**: the only German lapse data are market aggregates that
 are neither endowment-specific nor by duration, and the headline one counts conversions to
 *beitragsfrei* alongside surrenders, so calibrating a surrender decrement to it
 double-counts. The shape — suppressed approaching policy year 12 and spiking at it — is

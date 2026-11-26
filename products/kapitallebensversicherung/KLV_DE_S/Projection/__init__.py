@@ -202,7 +202,8 @@ claims_*            claims(t, kind)                        DEATH / MATURITY / LA
 (none)              inflation_factor(t)                    Expense inflation factor
 (none)              claim_expenses(t)                      Claim handling expense
 (none)              expenses_pp(t)                         Per-policy expense in month t
-(none)              expenses_maint(t)                      expenses_pp(t) x pols_if(t)
+(none)              expenses_maint(t)                      (expenses_pp(t) + expenses_paid_up_pp(t)) x pols_if(t)
+(none)              expenses_paid_up_pp(t)                 Verwaltungskosten of a paid-up contract, per policy
 (none)              expenses_claim(t)                      claim_expenses(t)
 E(t)                expenses(t)                            Expense outgo, no commission
 (none)              comm_init_rate()                       Initial rate on the Beitragssumme
@@ -2607,22 +2608,62 @@ def expenses_pp(t):
             * inflation_factor(t))
 
 
+def admin_paid_up_rate():
+    """The *Verwaltungskosten* of a *beitragsfreier* Vertrag, 2 ‰ of the *Deckungskapital* per
+    policy year, ``load_admin_paid_up_res`` of *param_tariff_type.csv* (decision of 2026-11-26).
+
+    It replaces the 1,5 ‰ of the *Versicherungssumme* of :func:`load_admin_sum_ann` for a paid-up
+    contract. That loading is a pricing item of a premium-paying contract and is booked nowhere
+    in the cash flows; a paid-up contract pays no premium, so nothing funds a running cost after
+    the premium term, and this rate is the cost line of the paid-up contract. No premium-based
+    cost reaches a paid-up contract: :func:`load_admin_prem_inst`, the makler surcharge, the
+    running acquisition cost and the renewal commission all stand on a premium, and
+    :func:`prem_pp` is zero once the contract is ``paid_up``.
+
+    Override reason: the paid-up contract's administration is 2 ‰ of its Deckungskapital p.a.,
+    products/kapitallebensversicherung/product-spec.md, "Charges"
+    """
+    return param("load_admin_paid_up_res")                           # noqa: F821
+
+
+def expenses_paid_up_pp(t):
+    """The *Verwaltungskosten* of a *beitragsfreier* Vertrag per policy in month t, in euros.
+
+    :func:`admin_paid_up_rate` times the *Deckungskapital* per policy at the start of the policy
+    year the month falls in, ``res_pp(duration(t), "res")`` floored at zero, a twelfth of it in
+    each month of that year; zero where the contract is not paid-up (:func:`is_paid_up`) in that
+    year. The *Deckungskapital* of a paid-up contract is the reserve of the paid-up sum, so the
+    charge follows the reserve and not the sum insured. It is not inflated: the rate is a share
+    of a balance, not a price. :func:`expenses_maint` books it on :func:`pols_if`, beside the
+    maintenance expense, which it does not replace.
+
+    Override reason: the paid-up contract's administration is 2 ‰ of its Deckungskapital p.a.,
+    products/kapitallebensversicherung/product-spec.md, "Charges"
+    """
+    if not is_paid_up(duration(t)):                                  # noqa: F821
+        return 0.0
+    return admin_paid_up_rate() * max(res_pp(duration(t), "res"), 0.0) / 12.0   # noqa: F821
+
+
 def expenses_maint(t):
-    """The per-policy expense on the in-force, ``expenses_pp(t) x pols_if(t)`` **[std]**.
+    """The per-policy expense on the in-force, ``(expenses_pp(t) + expenses_paid_up_pp(t)) x pols_if(t)``
+    **[std]**.
 
     :func:`expenses_pp` folds the acquisition expense of month ``t_start()`` into the
     month's per-policy rate beside the maintenance, so the core's acquisition term keeps its
-    neutral 0.  Commission is not in the expenses: :func:`commissions` is a separate line,
-    so the six flow columns of :func:`result_cf` sum to :func:`net_cf` rather than
-    double-counting the commission.  This is the rule on **every delib model that has a
+    neutral 0.  :func:`expenses_paid_up_pp` adds the paid-up contract's *Verwaltungskosten* on the
+    reserve, zero where the contract is not paid-up.  Commission is not in the expenses:
+    :func:`commissions` is a separate line, so the six flow columns of :func:`result_cf` sum to
+    :func:`net_cf` rather than double-counting the commission.  This is the rule on **every delib model that has a
     commission to publish** — ``Basis_DE_S``, ``Riester_DE_S``, ``RLV_DE_S`` and
     ``FRV_DE_S`` — so ``expenses`` means the same quantity across the library.
 
     Override reason: the in-force carries the acquisition expense at issue,
     products/kapitallebensversicherung/technical-notes.md:833, and the monthly maintenance,
-    products/kapitallebensversicherung/technical-notes.md:834, in one per-policy rate
+    products/kapitallebensversicherung/technical-notes.md:834, in one per-policy rate, and a
+    paid-up contract the administration on its reserve
     """
-    return expenses_pp(t) * pols_if(t)
+    return (expenses_pp(t) + expenses_paid_up_pp(t)) * pols_if(t)    # noqa: F821
 
 
 def expenses_claim(t):

@@ -696,6 +696,7 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 | `load_admin_prem_inst` | 3.0% of the *Bruttobeitrag*, over the *Beitragszahlungsdauer*; 0 on an *Einmalbeitrag* (`is_single`, decision of 2026-11-26) | first order | form [R28]; level **[std]** |
 | `acq_single_prem_rate` | 3.0% of the *Einmalbeitrag*, the one-off *Abschlusskosten* of a single premium (`prem_term_m` = 12), for every channel but a net tariff; loaded as `alpha_rate`, booked at issue as `acq_single_pp` | first and second order | **[std]** decision of 2026-11-26 (task Einmalbeitrag); "The single premium" |
 | `load_admin_sum_ann` | 1.5 ‰ of the *Versicherungssumme* p.a., over the *Versicherungsdauer* | first order | form **not established**, gap 17; **[std]** |
+| `load_admin_paid_up_res` | 2.0 ‰ of the *Deckungskapital* p.a. for a *beitragsfreier* Vertrag, a twelfth a month on the in-force, in place of the 1.5 ‰ of the *Versicherungssumme* for such a contract; no premium-based cost on it | second order (`expenses_paid_up_pp`) | **[std]** decision of 2026-11-26 (task Beitragsfreie Verträge); "The paid-up administration cost" |
 | `expense_acq_pp_once` | 300 EUR per policy at issue, not on a direkt or a net contract, nor on an *Einmalbeitrag* (which carries `acq_single_pp` instead) | second order | **[std]** |
 | `comm_acq_bsum_once` | 2.5% of the *Beitragssumme* at conclusion; 4.0% for a generation before 2015 (`param_keyed.csv`) | second order | set at the 25 ‰ *zillmering* ceiling [R7] (40 ‰ before 2015), which is **not** a commission cap — "Eine Deckelung der Provisionen ist gesetzlich nicht vorgesehen" [R29]; **no carrier commission rate is established**, so **[std]** with no observation behind it |
 | `comm_renew_prem_inst` | 1.5% of the *Bruttobeitrag* from year 2 (*Bestandsprovision*) | second order | mechanism [R29]; level **[std]** |
@@ -937,6 +938,34 @@ B = (tariff_benefit_pv + γ·SE·a_n) / ((1 − β)·a_m)         the equivalenc
 
 The reserve is therefore the net reserve, `res_zill_pp` = `res_min_pp` = `res_net_pp`, and `check_equivalence()` closes
 with α, δ and θ at zero. `check_zillmer_cap()` holds trivially, the zillmered amount being 0.
+
+### The paid-up administration cost (*beitragsfreie Verträge*)
+
+**[std], decision of 2026-11-26 (task Beitragsfreie Verträge).** A contract that is *beitragsfrei* (`is_paid_up(k)`,
+see "Rückkaufswert, Beitragsfreistellung and the paid-up sum") carries its *Verwaltungskosten* on its reserve, not on
+its sum insured:
+
+```
+expenses_paid_up_pp(t) = load_admin_paid_up_res / 12 · max(res_pp(k, "res"), 0) · 1{is_paid_up(k)},   k = duration(t)
+expenses_maint(t)      = (expenses_pp(t) + expenses_paid_up_pp(t)) · pols_if(t)
+```
+
+- The rate `load_admin_paid_up_res` = **0,0020** (2 ‰) of the *Deckungskapital* per policy year, a twelfth of it a month
+  on `pols_if(t)`. The *Deckungskapital* is the paid-up reserve at the start of the policy year,
+  `res_pp(k, "res")` = `bfz_si_pp · pu_single_prem(k)`, so the charge follows the reserve of the paid-up sum.
+- It replaces the 1,5 ‰ of the *Versicherungssumme* of `load_admin_sum_ann` **for a paid-up contract**. That item stays in
+  the pricing equivalence of a premium-paying contract, where the premium funds it; it is not booked as an expense line,
+  so for a paid-up contract the running cost is the 2 ‰ alone.
+- Not inflated: the rate is a share of a balance, not a price. `expense_admin_pp_ann` (45 EUR) and
+  `expense_claim_pp_once` (120 EUR) are unchanged for a paid-up contract.
+- **No cost on the premium.** A paid-up contract pays no premium: `prem_pp(k)` is zero where `prem_flows(12k)` is false,
+  and `prem_flows` is false in the state `paid_up`. So the collection loading `load_admin_prem_inst` (3,0 %), the makler
+  surcharge, the running acquisition cost `acq_run_prem_rate` and the renewal commission (charged on
+  `prem_charged_inst_pp`) fall away on their own; none of those cells needed a change.
+- The reserves, the § 169 value, the paid-up sum and `check_equivalence()` are unchanged: the charge is a cash-flow line
+  only and does not enter `res_pp`. `expenses(t)` carries it, so `check_net_cf` reconciles it without a change.
+- The charge follows `is_paid_up(k)`, which needs an election that passes `bfz_min_sum`. A failed election is a surrender
+  and leaves no in-force contract to charge.
 
 The switch takes **precedence over `sales_channel`**: a net contract with `sales_channel` `makler` or `direkt` carries
 none of that channel's acquisition cost, surcharge or commission.
@@ -1275,6 +1304,7 @@ claims(t, "LAPSE")    = pols_lapse(t)    · surr_value_pp(t)
 expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and sales_channel ≠ direkt and net_tariff = 0 and prem_term_m ≠ 12}
                  + acq_single_prem_rate · beitragssumme · 1{t = t_start and duration_init = 0 and prem_term_m = 12 and net_tariff = 0}
                  + expense_admin_pp_ann/12 · inflation_factor(t) · pols_if(t)
+                 + load_admin_paid_up_res/12 · max(res_pp(k, "res"), 0) · 1{is_paid_up(k)} · pols_if(t)   (k = duration(t); beitragsfreier Vertrag, "The paid-up administration cost")
                  + expense_claim_pp_once · ( pols_death(t) + pols_lapse(t) + pols_maturity(t) )
 commissions(t) = comm_init_rate · beitragssumme · 1{t = t_start and duration_init = 0}
                  + comm_renew · prem_charged_inst_pp(t) · pols_if(t)   for k ≥ 1

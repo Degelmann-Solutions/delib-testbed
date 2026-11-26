@@ -227,6 +227,15 @@ paid-up administration. `bfz_fails()` is true only where the partial sum falls s
 "The partial Beitragsfreistellung", and footnote 43 of `product-spec.md`. No shipped point carries a share below 1 with
 an election.
 
+**Premium arrears** (decision of 2026-11-26). The model point's `arrears_pp_init` is the premium owed per policy at the
+valuation date. It is set off against the benefit of each exit, floored at zero: the *Rückkaufswert* in `surr_value_pp`
+(after the open acquisition cost), the death benefit in `benefit_death_pp` (on the suicide share through the net
+surrender value) and the *Ablauf* in `benefit_maturity_pp`. A *Beitragsfreistellung* is settled at the exit of the
+paid-up contract, not at the election: `bfz_si_pp()` is unchanged, because the § 169 purchase closes on it in
+`check_res_roll_fwd`. The reserves and `res_surr_pp` are not net of the arrears. Point 20 carries 100,0 (and point 24,
+which descends from it); the others 0,0. See `technical-notes.md`, "The premium arrears (*Beitragsrückstand*)", and
+footnote 44 of `product-spec.md`.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as

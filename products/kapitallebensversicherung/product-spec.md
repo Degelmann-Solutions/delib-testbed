@@ -581,6 +581,17 @@ Footnotes to **[std]** rows:
     sum as its base, as after a whole election. A partial election at or before the valuation date is not supported. No
     shipped model point carries a share below 1 with an election: point 21 carries 0.5 with `pup_m` 0. The technical notes
     give the mechanics ("The partial Beitragsfreistellung").
+44. **The premium arrears (*Beitragsrückstand*) are set off against the benefit of every exit and of the paid-up
+    contract. This is a product decision of 2026-11-26, not a finding.** The model point's `arrears_pp_init` is the
+    premium owed per policy at the valuation date. It is deducted, in euros and floored at zero, from the *Rückkaufswert*
+    on a surrender (the deduction is in the payable value, after the *Stornoabzug* and the open acquisition cost), from the
+    death benefit (the *Todesfallleistung* including the surplus balances; on the suicide share the *Rückkaufswert* is taken net of it
+    as well, since it is the same surrender value), and from the *Ablauf*. On a *Beitragsfreistellung* the arrears are set
+    off against the *beitragsfreie Leistung*: the paid-up contract's benefits are paid net of them at their own exit, so the
+    election itself carries no payment and the paid-up sum is not reduced, which keeps the § 169 purchase of the paid-up
+    sum and the reserve unchanged. Each contract pays the arrears once, since every exit ends the contract. The rule is **[std]**:
+    no source states how arrears are set off against each benefit, and § 38 VVG, which would govern the premium default,
+    has not been researched (gap 20). Neutral points carry 0. The technical notes give the mechanics ("The premium arrears").
 
 
 ### Termination and values
@@ -589,7 +600,7 @@ Footnotes to **[std]** rows:
 |---|---|---|
 | *Rückkaufswert* and its floor | The *Deckungskapital* computed **by recognised actuarial rules**, on the ***Rechnungsgrundlagen der Prämienkalkulation*** — the pricing basis, not a current or reserving basis — **as at the end of the current *Versicherungsperiode***; and on *Kündigung* **at least** the *Mindestrückkaufswert*, the *Deckungskapital* obtained when the *angesetzte Abschluss- und Vertriebskosten* are spread **evenly over the first five contract years** | [R2] [REG-R28]; the even-spread reading **[std]** (21). **Generations 1942, 1967 and 1987 [std] (decision of 2026-11-26):** no *Rückkaufswert* is paid before three annual premiums have been paid; it is zero until then, with the reserves, the § 169 floor and the paid-up sum unchanged (footnote 24) |
 | *Stornoabzug* | Permissible **only if *vereinbart*, *beziffert* and *angemessen***; for generations 1994 to 2007 the deduction is 10 ‰ of the *riskierte Kapital* (footnote 39), for generations 1942, 1967 and 1987 2 % of the *noch ausstehende Beiträge* (footnote 40), and for the tariff `sterbegeld` a fixed 50 € per policy (footnote 41), the same conditions applying; a deduction for *noch nicht getilgte Abschluss- und Vertriebskosten* is **unwirksam**, with the burden of proof on the insurer (the open-cost deduction of footnote 32 conflicts with this and is open for legal review). *Beziffert* does **not** require a concrete euro amount at conclusion: an unambiguous calculation procedure free of *Ermessensspielraum* suffices, so a **capital-market-dependent** deduction is lawful in principle | [R2] [R22] [R24] [REG-R28] |
-| *Überschussanteile* on surrender | The accumulated *Überschussguthaben* is paid with the *Rückkaufswert*; the investment return earned and the *Überschussbeteiligung* are **included in** the calculation, and the value **can be below the premiums paid, especially in the early contract years** | [S11] [R4] |
+| *Überschussanteile* on surrender | The accumulated *Überschussguthaben* is paid with the *Rückkaufswert*; the investment return earned and the *Überschussbeteiligung* are **included in** the calculation, and the value **can be below the premiums paid, especially in the early contract years**. Premium arrears are set off against the *Rückkaufswert*, the death benefit and the *Ablauf* (footnote 44) | [S11] [R4]; footnote 44 [std] |
 | *Beitragsfreistellung* | Conversion into a *prämienfreie Versicherung* **at any time, with effect for the end of the current *Versicherungsperiode***, **provided the agreed *Mindestversicherungsleistung* is reached**, the reduction being available **in whole or in part** (partial: footnote 43). Below the minimum the insurer must instead **pay the *Rückkaufswert* including *Überschussanteile* under § 169** — the election **becomes a surrender** | [R3] [REG-R28]; partial [S7] |
 | *Beitragsfreie Versicherungssumme* | Computed by recognised actuarial rules, on the *Rechnungsgrundlagen der Prämienkalkulation*, **on the basis of the *Rückkaufswert* under § 169 Abs. 3 bis 5** — so it **inherits the five-year spreading floor** — and **stated in the contract for each *Versicherungsjahr***; *Prämienrückstände* are netted at the same date. For a contract already *beitragsfrei* at the valuation date, the sum in force is the Bestandswert `paid_up_si_init` (footnote 42), not one derived from the election | [R3] [REG-R28]; footnote 42 [std] |
 | *Mindestversicherungsleistung* level | 2,500 EUR | **not established**; **[std]** (22) |

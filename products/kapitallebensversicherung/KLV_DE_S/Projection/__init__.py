@@ -704,6 +704,21 @@ def paid_up_at_valuation():
     return is_prem_paid_up(duration_m_init()) and paid_up_si_init() > 0.0  # noqa: F821
 
 
+def arrears_pp_init():
+    """The premium arrears per policy at the valuation date, in euros, from the column
+    ``arrears_pp_init`` of the model point (*Beitragsrückstand*).
+
+    Zero on the neutral points. It is set off once against each benefit the contract pays
+    afterwards: the *Rückkaufswert* in :func:`surr_value_pp`, the death benefit in
+    :func:`benefit_death_pp` and the *Ablauf* in :func:`benefit_maturity_pp`. A *Freistellung*
+    sets it off against the *beitragsfreie Leistung*, which is paid out of the same benefits, so
+    the paid-up contract carries it into those payments; no cash flow falls at the election
+    itself, and the paid-up sum :func:`bfz_si_pp` is left unchanged (the § 169 identity of
+    :func:`check_res_roll_fwd` is struck on it).
+    """
+    return float(model_point()["arrears_pp_init"])
+
+
 def acq_open_bal_pp(t):
     """The open acquisition cost per policy **standing at the end of month t**, in euros.
 
@@ -2820,11 +2835,18 @@ def benefit_death_pp(t):
 
     Override reason: a death pays the full benefit, with the *Rückkaufswert* on the suicide
     share in the first three years, products/kapitallebensversicherung/technical-notes.md:821
+
+    The premium arrears (:func:`arrears_pp_init`) are set off against the death benefit, floored at
+    zero; the *Rückkaufswert* on the suicide share is already net of them (:func:`surr_value_pp`).
+
+    Override reason: the death benefit is struck net of the premium arrears,
+    products/kapitallebensversicherung/product-spec.md, footnote 44
     """
+    arr = arrears_pp_init()                                          # noqa: F821
     if duration(t) < param("suicide_years"):                         # noqa: F821
-        return ((1.0 - param("suicide_share")) * benefit_full_pp(t)       # noqa: F821
+        return ((1.0 - param("suicide_share")) * max(0.0, benefit_full_pp(t) - arr)  # noqa: F821
                 + param("suicide_share") * surr_value_pp(t))         # noqa: F821
-    return benefit_full_pp(t)
+    return max(0.0, benefit_full_pp(t) - arr)
 
 
 def benefit_maturity_pp(t):
@@ -2843,16 +2865,18 @@ def benefit_maturity_pp(t):
     reasoning is visible and reversible.
 
     A *beitragsfrei* contract matures on ``bfz_si_pp()`` in place of :func:`sum_assured`.
+    The premium arrears (:func:`arrears_pp_init`) are set off against the *Ablauf*, floored at zero.
 
-    Override reason: the *Ablauf* pays the sum assured plus the surplus balances,
+    Override reason: the *Ablauf* pays the sum assured plus the surplus balances, less the premium arrears,
     products/kapitallebensversicherung/technical-notes.md:824
     """
     if t != proj_len() - 1:
         return 0.0
     si = sum_insured_pp(duration(t))                                 # noqa: F821
-    return (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
-            + term_bonus_close_pp(t)
-            + param("bwr_rate") * res_guar_close_pp(t))              # noqa: F821
+    gross = (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
+             + term_bonus_close_pp(t)
+             + param("bwr_rate") * res_guar_close_pp(t))             # noqa: F821
+    return max(0.0, gross - arrears_pp_init())                       # noqa: F821
 
 
 def surr_gate_prem_years():
@@ -2899,7 +2923,8 @@ def surr_value_pp(t):
     the end of the month of exit, which is the rule :func:`av_sur_close_pp` states — less the open
     acquisition cost :func:`acq_open_bal_pp` still standing at the end of that month, floored at
     zero (decision of 2026-11-26). Only the deduction and the floor are new; the gate and the legs
-    are as before.
+    are as before. The premium arrears :func:`arrears_pp_init` are set off in the same deduction,
+    so the *Rückkaufswert* is net of them, floored with the rest.
 
     The ***Stornoabzug* bites on the guaranteed value alone**: the published deduction is a
     percentage of the *Deckungskapital*, for generations 1994 to 2007 10 per mille of the
@@ -2921,7 +2946,7 @@ def surr_value_pp(t):
     gross = (res_guar_leg_pp(t)
              + av_sur_close_pp(t)
              + param("term_surr_share") * term_bonus_close_pp(t))      # noqa: F821
-    return max(0.0, gross - acq_open_bal_pp(t))
+    return max(0.0, gross - acq_open_bal_pp(t) - arrears_pp_init())  # noqa: F821
 
 
 def claim_kinds():

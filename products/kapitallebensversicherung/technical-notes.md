@@ -225,7 +225,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `paid_up_annuity_pp_init` | number ≥ 0 | The paid-up annual annuity at the valuation date. Neutral value `0.0` on every point | none |
 | `paid_up_m_init` | int ≥ 0 | Months since the contract was made paid-up. Neutral value `0` on every point | none |
 | `reinstate_count_init` | int ≥ 0 | Number of reinstatements up to the valuation date. Neutral value `0` on every point | none |
-| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date, set off against the benefit of every exit (see "The premium arrears (*Beitragsrückstand*)"). Neutral value `0.0` on every point | 20 (100.0), 24 |
 | `deferred_prem_pp_init` | number ≥ 0 | The deferred premiums per policy still owed at the valuation date. Neutral value `0.0` on every point | none |
 | `deferral_m_left` | int ≥ 0 | Months the premium deferral still runs. Neutral value `0` on every point | none |
 | `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest, 0 otherwise. Neutral value `0` on every point | none |
@@ -333,7 +333,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet, except `int_step_id`, read by the stepped *Rechnungszins* of a single premium, and `acq_open_pp_init` and `acq_m_left_init`, read by the surrender value of an in-force point with an open acquisition cost ("The open acquisition cost of an in-force contract"), and `rating_age_shift`, read by the death tables of the life ("The age shift of a substandard risk"), and `paid_up_si_init`, read by the paid-up sum of a contract paid-up at the valuation date ("The paid-up sum of a contract paid-up at the valuation date"). A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet, except `int_step_id`, read by the stepped *Rechnungszins* of a single premium, and `acq_open_pp_init` and `acq_m_left_init`, read by the surrender value of an in-force point with an open acquisition cost ("The open acquisition cost of an in-force contract"), and `rating_age_shift`, read by the death tables of the life ("The age shift of a substandard risk"), and `paid_up_si_init`, read by the paid-up sum of a contract paid-up at the valuation date ("The paid-up sum of a contract paid-up at the valuation date"), and `arrears_pp_init`, set off against the benefits of an exit ("The premium arrears (*Beitragsrückstand*)"). A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
 
 `sum_assured` and `death_ratio` are the two halves of the *gemischte Versicherung*, and the
 *Mindesttodesfallschutz* [R12] [REG-R45] requires the death sum to be at least 50 % of the
@@ -1443,6 +1443,37 @@ The leg is floored at zero, and `surr_value_pp(t)` takes `res_guar_leg_pp(t)` in
 leg, the rest of the line unchanged; `res_surr_pp(t)` reads it too. The *Überschussguthaben* is still
 not deducted (pitfall 6). The rule is that of footnote 40 in `product-spec.md`. No shipped model point
 carries these generations.
+
+### The premium arrears (*Beitragsrückstand*)
+
+Decision of 2026-11-26 [std], footnote 44 of `product-spec.md`: the premium owed per policy at the valuation
+date, `arrears_pp_init` (`arrears_pp_init()` in `Projection`), is set off against the benefit of each exit,
+in euros, floored at zero. With `A` the arrears and `t` the month of exit:
+
+```
+surr_value_pp(t)   = max( 0, gross(t) − acq_open_bal_pp(t) − A )          Rückkaufswert, surrender
+benefit_death_pp(t) = max( 0, benefit_full_pp(t) − A )                   death, from policy year 4
+benefit_death_pp(t) = (1 − suicide_share) · max( 0, benefit_full_pp(t) − A ) + suicide_share · surr_value_pp(t)
+                                                                          death, first three years
+benefit_maturity_pp(t) = max( 0, gross_maturity(t) − A )                 Ablauf, last month only
+```
+
+`gross(t)` is the sum of the legs of `surr_value_pp` (section "The fixed Stornoabzug of the tariff sterbegeld"
+and the sections above). The surrender value is net of the arrears, so the suicide leg, which is a surrender
+value by § 161 and § 169 VVG, is net of them too, and the arrears are not deducted twice inside a death claim.
+
+The *Freistellung* carries no payment of its own: the election does not reduce `bfz_si_pp()`. That sum is the
+§ 169 purchase, and `bfz_uplift_pp` and `check_res_roll_fwd` close on it (section "Rückkaufswert,
+Beitragsfreistellung and the paid-up sum"); a deduction there would break that identity. The set-off against
+the *beitragsfreie Leistung* is therefore made where the paid-up benefit is paid, at its exit, by the
+death and maturity lines above and by `surr_value_pp`. Each policy has one exit, so it pays the arrears
+once. `res_surr_pp(t)` and the reserves are not net of the arrears; they are the § 169 legs, not the payable value.
+
+The arrears are a valuation-date item: they are not accrued, not collected and not renewed in the frame.
+Of the shipped points, 20 carries `arrears_pp_init` 100.0 (and 24, which descends from it, the same value);
+the others carry 0.0. The checks: `check_surr_nonneg` and `check_surr_floor` read `surr_value_pp` and stay
+valid because it is floored at zero; `check_res_roll_fwd` reads the reserves, which are unchanged. `check_net_cf`
+was not re-derived for this change: its statement is built from the benefit lines above, and it has not been run.
 
 ### The Überschussbeteiligung
 

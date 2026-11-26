@@ -1667,13 +1667,13 @@ def expenses_acq(t):
     """The acquisition expense ``expense_acq_pp_once + expense_acq_bsum_once x beitragssumme()``
     at issue.
 
-    Only on a point with ``duration_init() == 0``.  All expense components are **[std]**
+    Only on new business, ``is_new_business()``.  All expense components are **[std]**
     because no German insurer publishes a unit cost; the commission is excluded.
 
     Override reason: the acquisition expense is a fixed amount plus a rate on the
     *Beitragssumme* at issue, products/riester_rente/technical-notes.md:640
     """
-    if t == 0 and duration_init() == 0:
+    if t == 0 and is_new_business():
         return (param("expense_acq_pp_once")                         # noqa: F821
                 + param("expense_acq_bsum_once")                     # noqa: F821
                 * beitragssumme()) * pols_if(0)
@@ -1738,7 +1738,7 @@ def comm_renew(t):
     Override reason: the renewal commission is a rate on the *Eigenbeitrag* and the Zulagen
     in the month they fall, products/riester_rente/technical-notes.md:891
     """
-    if t == 0 and duration_init() == 0:
+    if t == 0 and is_new_business():
         return 0.0
     if not prem_due(t):
         return 0.0

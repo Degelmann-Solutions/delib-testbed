@@ -145,15 +145,15 @@ DEFAULT_WORKERS = (1, 4, 8, 12, 16, 24)
 # command, not this tool's, and tests/test_measure_marginal.py runs it against these constants.
 M_CORE = 287
 M_PRODUCT = {
-    "basisrente": 624,
+    "basisrente": 620,
     "berufsunfaehigkeit": 503,
     "fondsgebundene_rentenversicherung": 429,
-    "indexpolice": 338,
-    "kapitallebensversicherung": 431,
+    "indexpolice": 336,
+    "kapitallebensversicherung": 429,
     "klassische_rentenversicherung": 593,
     "pflegerentenversicherung": 821,
-    "riester_rente": 610,
-    "risikolebensversicherung": 301,
+    "riester_rente": 606,
+    "risikolebensversicherung": 297,
     "sofortrente": 483,
 }
 M_NEW = M_CORE + sum(M_PRODUCT.values())

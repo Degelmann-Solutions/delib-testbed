@@ -1272,7 +1272,7 @@ def maint_pp(t):
 def expenses_acq(t):
     """The acquisition cost net of the initial commission, at issue, or zero.
 
-    A single amount in month ``t = 0`` and only where ``duration_init = 0`` — not an
+    A single amount in month ``t = 0`` and only on new business — not an
     annualised loading and not a twelfth of one.  Commission is **not** in the expenses.  It
     is :func:`commissions`, its own column, and :func:`net_cf` subtracts the two separately
     — the opposite convention from ``frlib.TD_FR_S``, whose notes fold commission into the
@@ -1283,7 +1283,7 @@ def expenses_acq(t):
     Override reason: the acquisition cost less the initial commission falls at issue on new
     business only, products/risikolebensversicherung/technical-notes.md:820
     """
-    return (acq_cost_pp() - comm_init_pp()) if (t == 0 and duration_init() == 0) else 0.0
+    return (acq_cost_pp() - comm_init_pp()) if (t == 0 and is_new_business()) else 0.0
 
 
 def expenses_maint(t):
@@ -1308,13 +1308,13 @@ def expenses_claim(t):
 def comm_init(t):
     """The initial *Abschlussprovision* at issue, :func:`comm_init_pp`, or zero **[std]**.
 
-    In month ``t = 0`` and only where ``duration_init = 0``, because on an in-force point it
-    is sunk.
+    In month ``t = 0`` and only on new business, ``is_new_business()``, because on an
+    in-force point it is sunk.
 
     Override reason: the initial commission is the per-policy ``comm_pp`` at issue on new
     business, products/risikolebensversicherung/technical-notes.md:822
     """
-    return comm_init_pp() if (t == 0 and duration_init() == 0) else 0.0
+    return comm_init_pp() if (t == 0 and is_new_business()) else 0.0
 
 
 def comm_renew(t):

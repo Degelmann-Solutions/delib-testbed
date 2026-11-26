@@ -33,7 +33,8 @@
 - New business is a point without an elapsed month, ``is_new_business()``, on every shipped
   point of every product; the initial commission falls on new business alone: a scratch
   point of KLV a few months in force pays none in the frame's first month, where the
-  shipped point pays it.
+  shipped point pays it, and the acquisition expenses of KLV and Index, which read the
+  cell, fall on the shipped point and not on the scratch one.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -47,6 +48,7 @@ from helpers import MODELS, PRODUCTS_DIR, edit_point, product_copy, read_points
 RLV = "risikolebensversicherung"
 BASIS = "basisrente"
 KLV = "kapitallebensversicherung"
+INDEX = "indexpolice"
 # RLV's in-force point (144 elapsed months) and Basis' in-force point (216 elapsed months).
 RLV_IN_FORCE, BASIS_IN_FORCE = 8, 6
 KLV_NEW = 1   # a new-business point of KLV
@@ -271,3 +273,17 @@ def test_new_business_is_a_point_without_an_elapsed_month(product, product_model
     for point_id, fields in rows.items():
         elapsed = int(fields[columns.index("duration_m_init")])
         assert projection[point_id].is_new_business() == (elapsed == 0), (product, point_id)
+
+
+@pytest.mark.parametrize("product, cell", [(KLV, "expenses_pp"), (INDEX, "exp_acq_pp")])
+def test_the_acquisition_expense_falls_on_new_business_alone(tmp_path, product_models,
+                                                            product, cell):
+    shipped = product_models(product).Projection[1]
+    assert shipped.is_new_business() and shipped.t_start() == 0
+    copy = scratch(tmp_path, product, "AcqProbe", 1, duration_m_init=str(BEGUN))
+    try:
+        item = copy.Projection[1]
+        assert getattr(item, cell)(BEGUN) < getattr(shipped, cell)(0)
+        assert getattr(item, cell)(BEGUN) == getattr(shipped, cell)(BEGUN)
+    finally:
+        copy.close()

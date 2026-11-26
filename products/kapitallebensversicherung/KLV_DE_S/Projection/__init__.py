@@ -1613,7 +1613,7 @@ def expenses_pp(t):
     new-business strain a real German endowment carries.
     """
     acq = (param("expense_acq_pp_once")                              # noqa: F821
-           if (t == t_start() and duration_init() == 0) else 0.0)
+           if (t == t_start() and is_new_business()) else 0.0)
     return (acq + param("expense_admin_pp_ann") / 12.0               # noqa: F821
             * inflation_factor(t))
 

@@ -1334,7 +1334,7 @@ def exp_acq_pp(t):
     :func:`prem_charge_acq_pp` over five years, and setting the expense equal to the charge
     is what makes the strain visible in ``net_cf`` rather than assumed away.
     """
-    if t != t_start() or duration_init() != 0:
+    if t != t_start() or not is_new_business():
         return 0.0
     return param("expense_acq_bsum_once") * beitragssumme()          # noqa: F821
 

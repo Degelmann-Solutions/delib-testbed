@@ -747,8 +747,8 @@ def prem_due(t):
 
     ``t % 12 == 0``, the first month of a projection year, in a projected year before
     *Rentenbeginn*, ``0 <= proj_year(t) < k_conv()``; on the ``single`` form in the first
-    year alone, and only where ``duration_init = 0``: the *Einmalbeitrag* is paid once, at
-    inception.  This cell is the only source of a zero for the end of the premium term:
+    year alone, and only on new business, ``is_new_business()``: the *Einmalbeitrag* is paid
+    once, at inception.  This cell is the only source of a zero for the end of the premium term:
     :func:`prem_pp` reads it at ``12 k``, the first month of its year, and tests neither
     *Rentenbeginn* nor the single payment itself.  The *Zuzahlung* is not bounded by the
     premium term and does not read this cell: :func:`zuz_pp` ends with
@@ -769,7 +769,7 @@ def prem_due(t):
     if k < 0 or k >= k_conv() or k >= proj_len_y():
         return False
     if prem_form() == "single":
-        return k == 0 and duration_init() == 0
+        return k == 0 and is_new_business()
     return True
 
 
@@ -1469,7 +1469,7 @@ def claims(t, kind=None):
 
 
 def expenses_acq(t):
-    """The acquisition expense, at inception (``t = 0`` and ``duration_init = 0``) only.
+    """The acquisition expense, at inception (``t = 0`` on new business) only.
 
     ``expense_acq_pp_once x pols_if_init()``, zero outside the frame.  **The commission is not
     in the expenses.**  It is a separate line of the notes' cash flow statement and a
@@ -1486,7 +1486,7 @@ def expenses_acq(t):
     """
     if t < 0 or t >= proj_len():
         return 0.0
-    if t == 0 and duration_init() == 0:
+    if t == 0 and is_new_business():
         return param("expense_acq_pp_once") * pols_if_init()         # noqa: F821
     return 0.0
 
@@ -1525,7 +1525,7 @@ def comm_init_rate():
     Sized to the *Zillmerung* cap, which is the German design in which what the insurer pays
     out is what it may write into the reserve; the corpus's only datum is a 1 575 €
     *Abschlussprovision* on one specimen quotation, and it is [unverified].  Paid **only**
-    where the model point is new business (``duration_init = 0``): an in-force point's
+    where the model point is new business (``is_new_business()``): an in-force point's
     acquisition commission was paid before the valuation date and is not a projected cash
     flow.
 

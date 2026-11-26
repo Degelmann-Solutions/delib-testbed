@@ -1778,3 +1778,41 @@ Built after the owner's answer to question 6 (2026-11-25): a column and a cell o
 The decisions are numbers 100 to 117 in "Decisions of the build".
 
 **What the session leaves.** Two of the four columns act; two are still read by no formula of the product whose cell was renamed, and each waits for a computation that is not built: `cover_end_age` in RLV for a cover that ends at a stated age (decision 113), `annuity_guar_pp` for an annuity a contract states in euros in place of the *Rentenfaktor* (decision 117). In Basis and Riester `issue_year` is read by no formula (decision 103). In the six products on a period table `birth_year`, and in Riester, FRV and Pflege `prem_gross_level_pp`, are read by no formula either, and the inherited core cell of the name gives what the point states.
+
+## Phase B
+
+Phase B builds the rules on the schema of phase A, block by block, each block in one or more commits. Each block writes its section here: what is built, where it decided by itself, what stays open. The rules of the repository hold with the five departures above; departure 5, which tests run before a commit, is the one phase B adds.
+
+### B0: the checks of phase B
+
+Built once at the start of phase B, one commit per item:
+
+- **`README.md`, "Quick start",** gives the time of the full suite in one process, measured on the first run of this phase, and the lines of the full suite in six processes and of the slim set.
+- **Departure 5** stands above; `README.md`, "Rules for the history", and `docs/core.md`, "Commit trailers", point to it. Neither of them asked for `pytest` after every commit in so many words; each gets one sentence beside its rule on the comparison with the parent commit.
+- **A full run at the starting point** was green, in six processes, one test file each, and in one process. In a run in twelve processes, test by test, two tests of `tests/test_measure_marginal.py` failed (the tool called a measurement unreliable); the file alone passed, so the run counts as green (departure 5).
+
+### Block 1: faster tests
+
+Asked for (owner, 2026-11-25): split `tests/test_runner.py` so that no file decides the run when files are handed out one per process, and have the fixtures that run whole products, `runs` and `second_runs`, compute once per test session under `pytest-xdist` instead of once per worker. No test was changed, dropped or renamed; the ids that `pytest --collect-only -q` lists are the ones before, but for the file name. No model, no cell and no table was touched; the comparison with the parent commit was run before and after every commit, for all ten products.
+
+**What is built**
+
+- **The runner's tests in eight files** `tests/test_runner_<theme>.py`: `cli` (the command line: modes, output lines, exit statuses, usage errors, failures, the session fixture of the runner's runs on scratch copies of RLV), `cleanup` and `cleanup_products` (the per-contract cleanup on RLV and on every product), `export` and `export_products` (the parallel export on RLV and on every product), `cache` and `cache_products` (the transform cache on RLV and on every product), `engines` (the modelx engine against the export engine on every product). What several of them use stands in `tests/helpers.py`: the product they run on and its number of points (`RUNNER_PRODUCT`, `RUNNER_FOLDER`, `RUNNER_POINTS`, imported under their old names `PRODUCT`, `FOLDER`, `N_POINTS`), the run with the collector off (`run_without_garbage_collection`) and the two export helpers (`exported_sources`, `counting_export`). The runner's docstrings name the files that hold the checks they cite.
+- **`helpers.once_per_session(tmp_path_factory, name, compute)`.** Without `pytest-xdist` it calls `compute` on a fresh folder `tmp_path_factory.mktemp(name)`, as the fixtures did. Under `pytest-xdist` (the environment names a worker in `PYTEST_XDIST_WORKER`) the workers share the folder that holds their own base folders: the first worker to take the lock `<name>.lock` there (`fcntl.flock`) computes in the folder `<name>` beside it and pickles the result to `<name>.pickle`; the others wait on the lock and read the pickle. A computation that raises leaves no pickle, and the next worker computes anew. `runs` (`tests/conftest.py`, name `written`) and `second_runs` (`tests/test_schema_second_run.py`, name `second`) compute through it; `tests/test_once_per_session.py` holds it to both modes, to a computation that raises and to four processes at the same time.
+- **The slim set** is unchanged: its `--ignore-glob='tests/test_runner*.py'` covers the eight files, and `tests/test_once_per_session.py`, which runs no product, is part of it.
+
+**How a later test uses it.** This block builds no form of the core, so `docs/core.md` gets no section. A test of a rule that needs the results of the products as shipped takes the session fixture `runs`, `{product: (exit status, output, stderr, written file)}`, and compares with it, never with a stored number. A new fixture that runs whole products computes through `once_per_session` under a name no other fixture uses, returns a result that pickles, with its paths inside the folder it is given, and stands in a file of its own that the same commit adds to the `--ignore` list of the slim set in `README.md`.
+
+**Decisions**
+
+1. *The files follow the fixtures.* The tests of the runner's session fixture of runs stay in one file, `cli`, and those of the fixture of the two engines in another, `engines`, so that the files handed out one per process compute each fixture once; the tests parametrized over the ten products have files of their own, so that no file holds two of the long loops.
+2. *The constants keep their names in the tests.* Since no test may change, the constants moved to `tests/helpers.py` under names that say what they are for and are imported under the names the tests read.
+3. *The two named fixtures alone.* The block names `runs` and `second_runs`; the other session or module fixtures that run products or tools (the runner's runs and the runs of the two engines in the runner's files, `changed_runs` of `tests/test_schema_columns_read.py`, `shipped` of `tests/test_table_probe.py`, the fixtures of `tests/test_measure_marginal.py` and `tests/test_compare_parent.py`) compute as before, once per worker that runs one of their tests.
+4. *The shared folder and the lock.* The folder is the parent of a worker's base folder, the one `pytest-xdist` creates for the session; the lock is `fcntl.flock`, of the standard library and released by the system when its process ends, and the result is pickled. `fcntl` exists on POSIX systems only; the repository runs on Linux. No dependency was added; `pyproject.toml` and `uv.lock` are unchanged.
+5. *`second_runs` keeps its module scope.* Without `pytest-xdist` it behaves as before; under it a worker that sets the fixture up again reads the pickle.
+6. *The full suite ran at the end of the block,* in one process, in six processes one file each and in twelve processes test by test, before this report; before the commits of the split and of the shared computation the comparison with the parent commit and the test files they touch ran (the owner's decision, run the full suite once at the end).
+
+**What stays open**
+
+- The fixtures of decision 3 can compute through `once_per_session` as well; under `--dist load` a worker running one of their tests computes them again.
+- In the run in twelve processes at the starting point, `tests/test_measure_marginal.py` failed twice and passed alone (B0); after the block it did not fail.

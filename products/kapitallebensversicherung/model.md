@@ -289,7 +289,8 @@ standing at the anniversary behind it rather than the one ahead of it.
 One `surplus_credit_pp(k)` and three destinations, exactly one live per model point. The credit is
 the interest surplus plus, for generations 1942, 1967 and 1987 only, a flat 1,0 % of the annual
 premium from the third policy year while a premium is paid (`surplus_risk_rate`, decision of
-2026-11-26; zero elsewhere). All three ledgers are **annual**, and all three take `k`:
+2026-11-26; zero elsewhere), and a flat *Grundüberschuss* of 1 ‰ of the *Versicherungssumme* from the third
+policy year while a premium is paid (`base_surplus_pp`, the same decision and gate; zero elsewhere). All three ledgers are **annual**, and all three take `k`:
 
 | `surplus_use` | Ledger | Maturity benefit | Death benefit at `t` = 59 |
 |---|---|---:|---:|

@@ -36,7 +36,7 @@ So the argument of a cells says which clock it is on:
   pricing block, :func:`res_net_pp`, :func:`res_zill_pp`, :func:`res_min_pp`, :func:`res_pp`,
   :func:`res_pp_at`, :func:`res_guar_pp`, :func:`pu_single_prem`, :func:`is_paid_up`,
   :func:`bfz_uplift_pp`, :func:`decl_rate`, :func:`term_rate`, :func:`ans_rate`,
-  :func:`surplus_base_pp`, :func:`surplus_credit_pp`, :func:`av_sur_pp`, :func:`term_bonus_pp`,
+  :func:`surplus_base_pp`, :func:`surplus_credit_pp`, :func:`base_surplus_pp`, :func:`av_sur_pp`, :func:`term_bonus_pp`,
   :func:`bonus_si_pp`, :func:`prem_rebate_pp`, :func:`prem_pp`, :func:`prem_paid_pp`
   and :func:`stornoabzug_rate`;
 * cells that state a **month** take ``t`` — the in force, the claims, the instalments, every
@@ -163,6 +163,7 @@ s(k)                term_rate(k)                           Schlussueberschussant
 a(k)                ans_rate(k)                            Ansammlungszinssatz
 (base)              surplus_base_pp(k)                     Deckungskapital at allocation
 C(k)                surplus_credit_pp(k)                   Surplus allocated for year k
+(none)              base_surplus_pp(k)                     Grundüberschuss in C(k), 1 ‰ of SA
 S(k)                term_bonus_pp(k)                       Accrued Schlussueberschussanteil
 (closing)           term_bonus_close_pp(t)                 The same, standing at end of month t
 U(k)                av_sur_pp(k)                           Ueberschussguthaben per policy
@@ -1582,14 +1583,67 @@ def surplus_risk_base_pp(k):
     return prem_gross_level_pp() if risk_surplus_active(k) else 0.0  # noqa: F821
 
 
+def base_surplus_ssum_rate():
+    """The *Grundüberschuss* of a year as a share of the *Versicherungssumme*, from the item
+    ``base_surplus_ssum_rate``: 0.001 (1 ‰) for generations 1942, 1967 and 1987, 0 elsewhere.
+
+    Override reason: generations 1942, 1967 and 1987 credit a basic surplus of 1 ‰ of the
+    Versicherungssumme per year from the third policy year on, products/kapitallebensversicherung/param_keyed.csv
+    """
+    return float(param("base_surplus_ssum_rate"))                    # noqa: F821
+
+
+def base_surplus_from_year():
+    """The first **contractual, 1-based** policy year in which the *Grundüberschuss* is credited,
+    from the item ``base_surplus_from_year``: 3 (the third policy year), common to all generations.
+
+    Override reason: the basic surplus of generations 1942, 1967 and 1987 starts in the third
+    policy year, products/kapitallebensversicherung/param_tariff_type.csv
+    """
+    return int(param("base_surplus_from_year"))                      # noqa: F821
+
+
+def base_surplus_active(k):
+    """Whether a *Grundüberschuss* is credited for policy year k: the rate is above 0, the contract
+    is on a *laufender Beitrag* (``prem_term_m`` is not 12, so an *Einmalbeitrag* never qualifies),
+    the year is the item's first year or later, and a premium is charged in the year
+    (:func:`prem_pp` is positive, which is false after the *Beitragszahlungsdauer* and in a
+    *beitragsfreie* year).
+
+    The same gate as :func:`risk_surplus_active`: a *Beitragsfreistellung* stops the credit.
+    """
+    return (base_surplus_ssum_rate() > 0.0                           # noqa: F821
+            and prem_term_m() != 12                                  # noqa: F821
+            and policy_year_y(k) >= base_surplus_from_year()         # noqa: F821
+            and prem_pp(k) > 0.0)                                    # noqa: F821
+
+
+def base_surplus_pp(k):
+    """The *Grundüberschuss* of policy year k per policy, in euros: ``base_surplus_ssum_rate()``
+    times the *Versicherungssumme* :func:`sum_assured` where :func:`base_surplus_active` holds, else 0.
+
+    A flat amount on the sum insured, not a rate on the reserve, so it does not move with the
+    *Deckungskapital* and needs no ``max`` guard. It is added to the year's surplus in
+    :func:`surplus_credit_pp`, and so is applied by the contract's *Überschussverwendung* like the
+    interest and the risk surplus, and it appears in the ledgers :func:`check_surplus_roll_fwd` reads.
+    It does not enter :func:`term_bonus_pp`, and the guaranteed reserve is not touched.
+
+    Override reason: generations 1942, 1967 and 1987 credit a basic surplus of 1 ‰ of the
+    Versicherungssumme per year, products/kapitallebensversicherung/technical-notes.md, "The basic surplus of generations 1942, 1967 and 1987"
+    """
+    return base_surplus_ssum_rate() * sum_assured() if base_surplus_active(k) else 0.0  # noqa: F821
+
+
 def surplus_credit_pp(k):
     """C(k): the surplus allocated to the contract for policy year k, per policy.
 
     The core's :func:`surplus_total_pp`, the interest, the risk and the cost surplus of the
-    year; the interest surplus is ``zins_ueberschuss_rate(k) * surplus_base_pp(k)``, the risk
+    year, plus the *Grundüberschuss* :func:`base_surplus_pp` of generations 1942, 1967 and 1987;
+    the interest surplus is ``zins_ueberschuss_rate(k) * surplus_base_pp(k)``, the risk
     surplus is :func:`surplus_risk_rate` times :func:`surplus_risk_base_pp` (zero except for
     generations 1942, 1967 and 1987 from their third policy year, while the premium is paid),
-    and the cost surplus is 0.  Zero before the frame opens - a
+    the basic surplus is 1 ‰ of the Versicherungssumme on the same gate, and the cost surplus is 0.
+    Zero before the frame opens - a
     defensive floor only: no cells reads it there, because :func:`prem_rebate_pp` returns zero
     in the first projected year instead of reaching for a predecessor outside the frame.
 
@@ -1598,7 +1652,7 @@ def surplus_credit_pp(k):
     """
     if k < k_start():
         return 0.0
-    return surplus_total_pp(k)
+    return surplus_total_pp(k) + base_surplus_pp(k)                  # noqa: F821
 
 
 def term_bonus_ssum_rate():

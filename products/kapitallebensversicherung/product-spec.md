@@ -260,6 +260,7 @@ Footnotes to **[std]** rows:
 | *Todesfallleistung* | The agreed death sum on death before the *Ablauf*, **plus** the accumulated *Überschussbeteiligung*; the contract ends with the payment, so no further premium falls due | [S7] § 3 I (5); [S1] § 1 (1); [S11]. **Premium cessation is expressly stipulated only in the *Termfixversicherung*** — "Bei Tod der versicherten Person vor dem Ablauftermin werden keine Beiträge mehr fällig" [S7] § 3 II — where the benefit falls due at the fixed date irrespective of survival and the contract does not end on death |
 | *Schlussüberschussanteil* | Accrued over the term and paid at the *Ablauf*; treated as payable on death and **not** on surrender in the base run. **Generations 1942, 1967 and 1987 [std] (decision of 2026-11-26):** accrued at 3 ‰ of the *Versicherungssumme* per completed *Versicherungsjahr* (footnote 25), not at a rate on the *Deckungskapital* | mechanism [S16] [S3]; **no rate of any kind was established** — level and payability **[std]** (12) |
 | *Risikoüberschuss* (generations 1942, 1967 and 1987 only) | 1,0 % of the annual *Bruttobeitrag* per *Versicherungsjahr* from the third one, credited while a premium is paid on a *laufender Beitrag*, added to the interest surplus and allocated by the *Überschussverwendung* like it; nothing in a *beitragsfreie* year | **[std]** (26) — no rate was established; the margin release is not modelled |
+| *Grundüberschuss* (generations 1942, 1967 and 1987 only) | 1 ‰ of the *Versicherungssumme* per *Versicherungsjahr* from the third one, credited while a premium is paid on a *laufender Beitrag*, added to the year's surplus and allocated by the *Überschussverwendung* like it; nothing in a *beitragsfreie* year | **[std]** (28) — no level was established |
 | *Beteiligung an den Bewertungsreserven* | On termination, half of the amount then determined, allocated by a causation-oriented procedure — **but only to the extent the *Bewertungsreserven* exceed the *Sicherungsbedarf*** from contracts with an interest guarantee | [R1] [R8] [REG-R24] [REG-R9]; **set to zero in the base run** **[std]** (13) |
 | *Selbsttötung* | The insurer is *leistungsfrei* where the *versicherte Person* intentionally takes her own life **within three years of conclusion**, unless the act was done in a state excluding free determination of the will caused by a *krankhafte Störung der Geistestätigkeit*; the period may be **extended** by agreement. **The insurer must nevertheless pay the *Rückkaufswert* including *Überschussanteile* under § 169** | [R4] [REG-R26] |
 | Acceleration benefit | **None in the base product.** Nothing in the corpus describes a terminal-illness or disability acceleration as a standard feature; the German market attaches a *Berufsunfähigkeits-Zusatzversicherung* as a separate rider, and § 165 VVG's practical note records that such riders are **regularly lost on *Beitragsfreistellung*** [R3] | scope **[std]** |
@@ -409,6 +410,16 @@ Footnotes to **[std]** rows:
     **120 %** of the *Versicherungssumme*. The *Überschussbeteiligung* is credited against that 120 %: the
     guaranteed sum plus the surplus balances is compared with the floor, and the larger is paid, so the
     surplus does not add to the floor. No retrieved source gives the level of such a floor for an endowment.
+28. **The basic surplus of generations 1942, 1967 and 1987 is a product decision of 2026-11-26, not a
+    finding.** No retrieved source gives a *Grundüberschuss* level for an endowment, so these generations
+    credit a flat **1 ‰** of the *Versicherungssumme* per *Versicherungsjahr* as a *Grundüberschuss*, from the
+    third one, while a premium is paid on a *laufender Beitrag* (not an *Einmalbeitrag*, and not after a
+    *Beitragsfreistellung* or the end of the *Beitragszahlungsdauer*). The base is the contractual
+    *Versicherungssumme*. It is an addition to the year's surplus, allocated by the contract's
+    *Überschussverwendung* like the interest and the risk surplus; it is not a release of the
+    *Sicherheitszuschlag*, and the guaranteed reserve does not move with it. The rate is **[std]**
+    (`param_keyed.csv`, `base_surplus_ssum_rate` = 0,001; `param_tariff_type.csv`, `base_surplus_from_year` = 3).
+    No shipped model point carries these generations.
     The floor is a rule of the claim only; the premium and the reserve are still struck on the guaranteed
     sum, which the model does not raise (see technical-notes, "The death floor"). `death_floor_ratio` = 1,2
     (`param_keyed.csv`); 0 for every other generation (`param_tariff_type.csv`). No shipped model point

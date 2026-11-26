@@ -100,7 +100,10 @@ the *Risikoüberschuss*. The model does not compute that release from the *Siche
 the one risk surplus it credits is the flat 1,0 % of the annual premium of generations 1942, 1967
 and 1987 (the items ``risk_surplus_pct`` in ``param_keyed.csv`` and ``risk_surplus_from_year`` in
 ``param_tariff_type.csv``, decision of 2026-11-26), read by ``Projection.surplus_risk_rate``, a
-product decision and not a release of the margin. The two bases must not be crossed: ``mort_rate_tariff_at_age``, the unisex blend of the table (for the
+product decision and not a release of the margin. Generations 1942, 1967 and 1987 also credit a
+*Grundüberschuss* of 1 ‰ of the *Versicherungssumme* per year from the third policy year while a premium is
+paid (the items ``base_surplus_ssum_rate`` in ``param_keyed.csv`` and ``base_surplus_from_year`` in
+``param_tariff_type.csv``, read by ``Projection.base_surplus_pp``), a product decision as well. The two bases must not be crossed: ``mort_rate_tariff_at_age``, the unisex blend of the table (for the
 generations from 2013 on; the own sex's rate for the generations before 2013, the item
 ``mort_tariff_unisex`` in ``param_keyed.csv``, decision of 2026-11-26), prices and reserves,
 ``mort_rate`` projects. A woman of generation 1942 is taken at 70 % of the men's rate in both

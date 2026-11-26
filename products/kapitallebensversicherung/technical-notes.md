@@ -992,6 +992,7 @@ risk_surplus_pct · prem_gross_level_pp     for policy years k ≥ 2 (third poli
                                            is paid and the contract is on a laufender Beitrag
                                            (prem_term_m ≠ 12; an Einmalbeitrag never qualifies)
 surplus_credit_pp(k) = zins_ueberschuss_rate(k) · surplus_base_pp(k) + the line above (0 otherwise)
+                       + the Grundüberschuss of the next subsection (0 otherwise)
 ```
 
 The base is the annual *Bruttobeitrag* per policy before the *Ratenzahlungszuschlag*: the sub-annual
@@ -1003,6 +1004,26 @@ carries only the percentage loadings. Nothing is credited in a *beitragsfrei* ye
 ledgers `check_surplus_roll_fwd` reads. It does not enter `term_bonus_pp`. No source gives a
 *Risikoüberschuss* rate for an endowment, so the 1,0 % is a product decision and not a finding; it is not
 a release of the *Sicherheitszuschlag* of the first-order table, which the model still does not compute.
+
+**The basic surplus (Grundüberschuss) of generations 1942, 1967 and 1987 [std] (task Grundueberschuss, 2026-11-26).**
+These generations add a flat *Grundüberschuss* of 1 ‰ of the *Versicherungssumme* per completed policy year
+(`base_surplus_ssum_rate` = 0,001, the item of `param_keyed.csv`; 0 for every other generation in
+`param_tariff_type.csv`), credited from the third policy year (`base_surplus_from_year` = 3, the contractual label):
+
+```
+base_surplus_pp(k) = base_surplus_ssum_rate · sum_assured      for policy years k ≥ 2 (third policy year on), while a premium
+                                                               is paid and the contract is on a laufender Beitrag
+                                                               (prem_term_m ≠ 12; an Einmalbeitrag never qualifies)
+surplus_credit_pp(k) = surplus_total_pp(k) + base_surplus_pp(k)
+```
+
+The gate is the one of the risk surplus: nothing is credited in a *beitragsfreie* year nor after the
+*Beitragszahlungsdauer*. The base is the *Versicherungssumme*, the contractual sum, which stays the base after a
+*Beitragsfreistellung* [std] - the same reading the *Schlussüberschussanteil* of these generations takes. The credit is
+a surplus like the others: it is applied by the contract's *Überschussverwendung* and it is included in `surplus_credit_pp`
+and so in the ledgers `check_surplus_roll_fwd` reads. It does not enter `term_bonus_pp`, and it does not move the
+guaranteed reserve, which is not touched by any surplus. The rate is a product decision, not a finding: no
+source gives a *Grundüberschuss* level for an endowment.
 
 `res_pp_at(t, "AFT_INT")` is the closing guaranteed reserve of policy year `t`, before this year's
 surplus is applied. That is a **[std]** reading of a base the wordings state three ways: Gothaer's
@@ -1244,7 +1265,8 @@ a test in `tests/test_kapitallebensversicherung_de.py`.
    way to catch a `× sum_assured` where a `× res_pp` belongs.
 3. **Crediting surplus on an un-floored negative reserve.** The *gezillmerte Deckungskapital* is
    negative at issue [R28]. Assert `surplus_base_pp(k) ≥ 0` in every policy year and that
-   `surplus_credit_pp(k) == 0` wherever `res_pp_at(k, "AFT_INT") < 0`. **On the shipped 25 ‰ basis
+   `surplus_credit_pp(k) - base_surplus_pp(k) == 0` wherever `res_pp_at(k, "AFT_INT") < 0` (the *Grundüberschuss*
+   of generations 1942, 1967 and 1987 is on the sum insured, not on the reserve, and is exempt from the guard). **On the shipped 25 ‰ basis
    that set is empty**, because the base is the *closing* reserve and it is positive from policy year
    1 — so the assertion holds vacuously on every shipped model point, and it is stated here as what
    it is: a guard against a parameter this run does not use (the pre-2015 40 ‰ ceiling, or a long

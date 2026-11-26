@@ -783,6 +783,102 @@ def av_sur_pp_init():
     return float(model_point()["av_sur_pp_init"])                    # noqa: F821
 
 
+def surplus_use():
+    """The *Überschussverwendung* of the premium-paying phase, the ``surplus_use`` column,
+    as text: a value of the class's list ``surplus_use``.
+
+    The use receives the surplus of a year, :func:`surplus_total_pp`; how it applies it (an
+    account at interest, a bonus sum, a premium offset, none) is the product's.  The read
+    cell of the column: a rule reads the use here, never ``model_point()["surplus_use"]``.
+    """
+    return str(model_point()["surplus_use"])                         # noqa: F821
+
+
+def surplus_group():
+    """The surplus group (*Gewinnverband*) of the contract, the ``surplus_group`` column, as
+    text: a value of the shared list ``surplus_group``.
+
+    The key under which a declaration gives the rates of the surplus streams; no rate of
+    the core reads it.
+    """
+    return str(model_point()["surplus_group"])                       # noqa: F821
+
+
+def surplus_int_base_pp(k):
+    """The base of the interest surplus (*Zinsüberschuss*) of period k, per policy; 0.
+
+    Period k of the product's allocation grid: the period its own surplus cells count in
+    (a policy year, a projection year).  The product that allocates an interest surplus
+    overrides the base with the capital its rate applies to.
+    """
+    return 0.0
+
+
+def surplus_int_rate(k):
+    """The rate of the interest surplus of period k; 0.
+
+    The product that allocates an interest surplus overrides the rate, the declared
+    interest less the guarantee it applies to.
+    """
+    return 0.0
+
+
+def surplus_int_pp(k):
+    """The interest surplus of period k per policy: ``surplus_int_rate(k)`` times
+    ``surplus_int_base_pp(k)``."""
+    return surplus_int_rate(k) * surplus_int_base_pp(k)              # noqa: F821
+
+
+def surplus_risk_base_pp(k):
+    """The base of the risk surplus (*Risikoüberschuss*) of period k, per policy; 0.
+
+    Neutral: no product allocates a risk surplus.  A rule overrides the base with the
+    quantity its rate applies to, the risk premium of the period, say.
+    """
+    return 0.0
+
+
+def surplus_risk_rate(k):
+    """The rate of the risk surplus of period k; 0, the neutral rate."""
+    return 0.0
+
+
+def surplus_risk_pp(k):
+    """The risk surplus of period k per policy: ``surplus_risk_rate(k)`` times
+    ``surplus_risk_base_pp(k)``; 0 on the neutral rate and base."""
+    return surplus_risk_rate(k) * surplus_risk_base_pp(k)            # noqa: F821
+
+
+def surplus_cost_base_pp(k):
+    """The base of the cost surplus (*Kostenüberschuss*) of period k, per policy; 0.
+
+    Neutral: no product allocates a cost surplus.  A rule overrides the base with the
+    quantity its rate applies to, the premium or the reserve of the period, say.
+    """
+    return 0.0
+
+
+def surplus_cost_rate(k):
+    """The rate of the cost surplus of period k; 0, the neutral rate."""
+    return 0.0
+
+
+def surplus_cost_pp(k):
+    """The cost surplus of period k per policy: ``surplus_cost_rate(k)`` times
+    ``surplus_cost_base_pp(k)``; 0 on the neutral rate and base."""
+    return surplus_cost_rate(k) * surplus_cost_base_pp(k)            # noqa: F821
+
+
+def surplus_total_pp(k):
+    """The surplus of period k per policy, the three streams together: the interest, the
+    risk and the cost surplus, in that order.
+
+    The amount the use of :func:`surplus_use` receives; a product's use reads it, never a
+    stream.  On the neutral risk and cost streams it is the interest surplus.
+    """
+    return surplus_int_pp(k) + surplus_risk_pp(k) + surplus_cost_pp(k)  # noqa: F821
+
+
 def rf_guar_pp():
     """The guaranteed *Rentenfaktor*, euros of monthly annuity per 10 000 € of capital.
 

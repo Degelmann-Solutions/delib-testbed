@@ -471,6 +471,9 @@ def surplus_use():
     *Beitragsverrechnung* carries the credit forward as next year's premium offset.  Because
     ``ans_rate > rechnungszins``, the first pays more at maturity and the second more on an
     early death - the asymmetry the corpus records and pitfall 15 asserts.
+
+    Override reason: the product computes three uses of the class's list and refuses
+    another, products/kapitallebensversicherung/technical-notes.md:145
     """
     v = model_point()["surplus_use"]
     if v not in ("ansammlung", "bonus", "beitragsverrechnung"):

@@ -444,6 +444,9 @@ def surplus_use():
     :func:`beitragsverrechnung_rate` to zero, so the billed premium *is* the guaranteed
     one, which is model point 12 and the cleanest available control on the whole surplus
     mechanic.
+
+    Override reason: the product computes two uses of the class's list and refuses
+    another, products/risikolebensversicherung/technical-notes.md:170
     """
     v = model_point()["surplus_use"]
     if v not in ("beitragsverrechnung", "none"):

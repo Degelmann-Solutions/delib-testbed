@@ -355,7 +355,7 @@ CARRIED_COLUMNS = {
         "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
         "prem_gross_level_pp", "prem_freq", "prem_term_m", "av_pp_init", "lockin_pp_init",
         "prem_cum_pp_init", "guar_level", "rechnungszins", "payoff_form", "index_id", "elect_id",
-        "death_min_rate", "ann_option", "surr_charge_on", "issue_year"),
+        "death_min_rate", "ann_option", "surr_charge_on", "issue_year", "prem_status"),
     "kapitallebensversicherung": (
         "sex", "smoker", "issue_year", "issue_age", "duration_m_init", "pols_if_init",
         "policy_term_m", "prem_term_m", "sum_assured", "death_ratio", "prem_freq",
@@ -385,7 +385,7 @@ CARRIED_COLUMNS = {
         "issue_age", "sex", "smoker", "sum_assured", "policy_term_m", "prem_term_m", "prem_form",
         "prem_freq", "benefit_schedule_id", "nvg_schedule_id", "surplus_use", "lives", "issue_age2",
         "smoker2", "rating_factor", "duration_m_init", "issue_date", "rechnungszins",
-        "pols_if_init", "issue_year", "prem_gross_level_pp"),
+        "pols_if_init", "issue_year", "prem_gross_level_pp", "prem_status"),
     "sofortrente": (
         "prem_form", "prem_gross_level_pp", "issue_age", "issue_year", "birth_year", "sex",
         "deferment_period_m", "guarantee_period_m", "annuity_death_form", "survivor_share",

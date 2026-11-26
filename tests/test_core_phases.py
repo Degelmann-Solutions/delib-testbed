@@ -34,6 +34,10 @@
   Basis: ``prem_status()`` is ``paid_up`` where the class column ``paidup_at_init`` says
   so, the column elsewhere; the paying and the paid-up cohort open by the paid-up state of
   the valuation month, and the year's premium and *Zuzahlung* fall where the premium flows.
+  Index, RLV and Sofort: ``prem_due(t)`` asks ``prem_flows(t)``, which holds in every
+  month of every shipped point, the single premium of a ``complete`` point too; a scratch
+  point of RLV in a deferral of a year pays its first annual premium no more and its
+  second as shipped.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -50,6 +54,8 @@ RV = "klassische_rentenversicherung"
 FRV = "fondsgebundene_rentenversicherung"
 RIESTER = "riester_rente"
 BASIS = "basisrente"
+INDEX = "indexpolice"
+SOFORT = "sofortrente"
 # The questions of a month and the state each asks for.
 QUESTIONS = {"is_prem_paying": "paying", "is_prem_paid_up": "paid_up",
              "is_prem_deferred": "deferred", "is_prem_paused": "paused",
@@ -314,3 +320,27 @@ def test_basis_opens_its_cohorts_by_the_paid_up_state(product_models):
             assert item.prem_flows(12 * k) == (not paid_up), (point_id, k)
             if paid_up:
                 assert item.prem_pp(k) == 0.0 == item.zuz_pp(k), (point_id, k)
+
+
+@pytest.mark.parametrize("product", [INDEX, RLV, SOFORT])
+def test_the_premium_flows_on_every_shipped_point(product, product_models):
+    projection = product_models(product).Projection
+    for point_id in read_points(PRODUCTS_DIR / product)[1]:
+        item = projection[point_id]
+        assert all(item.prem_flows(t) for t in frame_months(item)), point_id
+        assert item.premiums(item.t_start()) == item.prem_inst_pp(item.t_start()) * item.pols_prem(
+            item.t_start())
+
+
+def test_a_deferral_stops_the_premium_of_rlv(tmp_path, product_models):
+    shipped = product_models(RLV).Projection[1]
+    assert shipped.prem_due(0) and shipped.prem_due(12) and shipped.premiums(0) > 0.0
+    folder = product_copy(tmp_path, RLV)
+    edit_point(folder, 1, prem_status="deferred", deferral_m_left="12")
+    model = mx.read_model(folder / MODELS[RLV], name="RlvDeferralProbe")
+    try:
+        item = model.Projection[1]
+        assert not item.prem_due(0) and item.premiums(0) == 0.0
+        assert item.prem_due(12) and item.prem_inst_pp(12) == shipped.prem_inst_pp(12)
+    finally:
+        model.close()

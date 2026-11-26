@@ -1001,7 +1001,8 @@ def prem_due(t):
     """Whether a premium instalment falls due at the **beginning** of month t.
 
     ``duration_mth(t) % prem_cycle() == 0`` inside the *Beitragszahlungsdauer*, ``t >= 0``
-    and ``duration(t) < prem_term()``.  An annual payer is due in the first month of
+    and ``duration(t) < prem_term()``, where the premium flows, the core's
+    ``prem_flows(t)``, not in a state that stops it.  An annual payer is due in the first month of
     every paying policy year and nowhere else; a monthly payer is due in every month of
     one.  § 168 VVG makes the *Versicherungsperiode* follow the *Zahlweise*, so this cycle
     is a contractual fact and not a modelling convenience — it is the period the contract
@@ -1015,7 +1016,7 @@ def prem_due(t):
     """
     if t < 0 or duration(t) >= prem_term():
         return False
-    return duration_mth(t) % prem_cycle() == 0
+    return duration_mth(t) % prem_cycle() == 0 and prem_flows(t)     # noqa: F821
 
 
 def prem_pp(t):

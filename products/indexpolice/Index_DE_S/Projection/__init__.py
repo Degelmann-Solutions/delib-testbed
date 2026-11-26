@@ -510,10 +510,11 @@ def prem_due(t):
     projected policy year of the premium term: ``duration(t) < prem_term_y()`` on the level
     form, which may be shorter than the projection (model point 13 stops paying after
     policy year 12, ``k = 11``, and runs to policy year 22), and the first projected
-    period ``k_start()`` alone on the single form, which pays the whole premium there.
-    This cell is the only source of a zero for the end of the premium term: the premium
-    cells of the year grid read it at ``12 k``, the first month of their year, and none
-    tests the term itself.
+    period ``k_start()`` alone on the single form, which pays the whole premium there; and
+    on the level form where the premium flows, the core's ``prem_flows(t)``, not in a state
+    that stops it.  This cell is the only source of a zero for the end of the premium term:
+    the premium cells of the year grid read it at ``12 k``, the first month of their year,
+    and none tests the term itself.
 
     The *Beitrag* of this tariff is payable in advance for the *Versicherungsperiode*,
     which is the year (§ 12 Abs. 1 VVG), and the *Indexjahr* the whole product turns on is
@@ -529,7 +530,7 @@ def prem_due(t):
         return False
     if prem_form() == "single":
         return k == k_start()
-    return k < prem_term_y()
+    return k < prem_term_y() and prem_flows(t)                       # noqa: F821
 
 
 def prem_inst_pp(t):

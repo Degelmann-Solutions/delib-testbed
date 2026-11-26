@@ -148,13 +148,13 @@ M_PRODUCT = {
     "basisrente": 614,
     "berufsunfaehigkeit": 503,
     "fondsgebundene_rentenversicherung": 425,
-    "indexpolice": 336,
+    "indexpolice": 337,
     "kapitallebensversicherung": 434,
     "klassische_rentenversicherung": 601,
     "pflegerentenversicherung": 821,
     "riester_rente": 581,
-    "risikolebensversicherung": 297,
-    "sofortrente": 483,
+    "risikolebensversicherung": 298,
+    "sofortrente": 484,
 }
 M_NEW = M_CORE + sum(M_PRODUCT.values())
 

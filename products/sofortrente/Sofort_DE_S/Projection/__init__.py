@@ -1010,11 +1010,12 @@ def pols_if(t):
 def prem_due(t):
     """Whether the premium falls due in month t: ``t == 0``, the *Einmalbeitrag*'s month.
 
-    The single premium is paid once, at inception.  This cell is the only source of a zero
-    for the end of the premium term, here the one payment: :func:`prem_inst_pp` reads it
-    and does not test the month itself.
+    The single premium is paid once, at inception, where it flows, the core's
+    ``prem_flows(t)``, which no state stops for a single premium.  This cell is the only
+    source of a zero for the end of the premium term, here the one payment:
+    :func:`prem_inst_pp` reads it and does not test the month itself.
     """
-    return t == 0
+    return t == 0 and prem_flows(t)                                  # noqa: F821
 
 
 def prem_inst_pp(t):

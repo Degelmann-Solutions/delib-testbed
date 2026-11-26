@@ -249,7 +249,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `other_annuity_pp` | number ≥ 0 | The annual annuity from other contracts that counts towards a threshold. Neutral value `0.0` on every point | none |
 | `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy. Neutral value `0.0` on every point | none |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up by the election `pup_m`; below 1 a partial *Beitragsfreistellung*, see "The partial Beitragsfreistellung". Neutral value `1.0` on every point. Point 21 carries `0.5` with no election (`pup_m` 0), so it is inert there | `bfz_share()`, `pu_share(k)` |
-| `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |
+| `reinstate_m` | int ≥ 0 | Policy month of the reinstatement, counted from 1; 0 for never. The contract is premium-paying again and insured for the original sum from the first anniversary at or after that month, where it is *beitragsfrei* by its raw state (see "The reinstatement") | 21 (133, inert: no election) |
 | `dyn_rate` | number ≥ 0 | The annual rate of the agreed indexation of the premium. Neutral value `0.0` on every point | none |
 | `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point | none |
@@ -1516,6 +1516,50 @@ for this one state; every other state reads as the core does).
 No check cell is changed. `check_surr_floor` and `check_surr_nonneg` read `surr_value_pp`, which the floor keeps
 non-negative; `check_res_roll_fwd`, `check_pols_roll_fwd` and `check_decrement_closure` do not read the premium
 flows. Nothing was executed, because there is no shell.
+
+### The reinstatement (*Wiederinkraftsetzung*)
+
+Decision of 2026-11-26 [std], footnote 46 of `product-spec.md`. A *beitragsfreie* contract pays premium again from
+the policy month `reinstate_m` (`param_tariff_type.csv` is not involved; the column is the model point's, counted
+from 1 like `pup_m`) and is insured again for the original sum insured. Point 21 carries 133 on a contract with no
+election, which is paying in the frame and is inert here; no shipped point reinstates.
+
+- **Timing.** `reinstate_year()` is the 0-based policy year `kr = ceil((reinstate_m - 1) / 12)`, the first anniversary
+  at or after the month, so the contract is premium-paying from `12 kr` and never before `reinstate_m - 1`.
+  `prem_status_mth(t)` is `paying` from month `12 kr` on, and `reinstated(k)` is true for `k >= kr`.
+- **Where it applies.** Only where it does something: `kr` lies in the frame (`kr >= duration_init()`), before the
+  end of the *Beitragszahlungsdauer* (`kr < prem_term()`), after the paid-up start of an election (`kr > bfz_year()`
+  where `bfz_year() > 0`), and the contract is paid up in year `kr` by its **raw** state (`prem_status_raw`, the state
+  without any reinstatement). The test reads the state and the election year only, never a reserve or a paid-up
+  sum, so it cannot recurse through `bfz_si_pp`. A reinstatement in the election year itself is no reinstatement.
+- **Sum insured.** `pu_share(k)` is 0 for `reinstated(k)`, so `sum_insured_pp(k)` is `sum_assured()` again, and
+  every death, maturity and surrender cell that reads `sum_insured_pp` or `pu_share` follows. `is_paid_up(k)` is false
+  there, so the *beitragsfreie* administration (`expenses_paid_up_pp`) stops and the premium-based costs resume.
+- **The new premium, from the reserve.** The reserve the contract holds at `kr` is the paid-up reserve
+  `R0(p) = bfz_si_pp() x pu_single_prem(kr, p)`. The reinstated net premium on purpose `p`
+  is `reinst_prem_net_pp(p) = (pv_benefit_fut(kr, p) - R0(p)) / ann_due_prem_fut(kr, p)`, so the reinstated reserve
+  `res_net_pp(k, p) = pv_benefit_fut(k, p) - reinst_prem_net_pp(p) * ann_due_prem_fut(k, p)` equals `R0(p)` exactly at
+  `kr`, for every purpose. The reserve is continuous by construction, and the paid-up reserve before it is unchanged.
+- **Reserves without acquisition cost.** On a reinstated year `res_zill_pp` and `res_min_pp` return `res_net_pp`:
+  no *Zillmerung* and no § 169 spreading of a new acquisition cost, since none is charged. The reserve credit of the
+  roll-forward, `prem_credit_pp(k)`, is `reinst_prem_net_pp("res")` (in `res_pp_at` `AFT_PREM` and in `res_prem_pp(t)`),
+  the Zillmer premium `prem_zill_pp()` otherwise. `res_guar_pp(k)` reads the reinstated constructions from `kr` on, so the
+  surrender value of a reinstated contract is the net reserve floored at zero; the value of the year before `kr` stays the
+  paid-up one, because `res_pp(kr, "surr")` is then the reinstated net reserve at `R0`.
+- **Cash premium.** `prem_level_pp(k)` is `reinst_prem_gross_pp()` in a reinstated year: the reinstated net premium on the
+  premium basis, `reinst_prem_net_pp("prem")`, times the loading factor of the original premium,
+  `prem_gross_level_pp() / prem_net_level_pp("prem")`, floored at zero (1 where the net premium is not positive). It
+  replaces `prem_gross_level_pp()` in `prem_annual_charge_pp` and in the risk surplus base (`surplus_risk_base_pp`). The
+  makler surcharge is not charged in a reinstated year, since the reinstated premium is struck on the reserve alone; the
+  *Risikozuschlag* premium `rating_prem_pp` is unchanged. The collection loading, the commission and the renewal
+  commission follow `prem_pp` and so apply to the reinstated premium. The premium is not re-equivalenced against the
+  acquisition cost, which is not charged again: this is the loading-factor reading of the original premium, **[std]**.
+- **Checks.** `check_res_roll_fwd` closes in every year: the reserve at `kr` is `R0`, which the paid-up roll-forward
+  of year `kr - 1` gives, and the reinstated years roll on the reinstated premium credit by the same Fackler identity
+  as the premium-paying years. `check_surr_floor` is unaffected, since its premium-paying comparisons are made only where
+  `pu_share` is 0 and `res_guar_pp` is the maximum of the constructions it compares. `check_equivalence` reads
+  `prem_equiv_gross_pp` only, the original premium, and is unchanged. No check cell is changed. Nothing was executed,
+  because there is no shell.
 
 ### The Überschussbeteiligung
 

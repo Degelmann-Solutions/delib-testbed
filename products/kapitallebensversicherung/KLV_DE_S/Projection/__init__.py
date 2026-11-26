@@ -700,11 +700,12 @@ def paid_up_at_valuation():
     books: the state of month ``duration_m_init()`` is ``paid_up`` and :func:`paid_up_si_init`
     is above zero (decision of 2026-11-26).
 
-    The state is read through the core's :func:`is_prem_paid_up`, so it holds both where the
+    The state is read before any reinstatement (:func:`prem_status_raw`), so it holds both where the
     contract was made paid-up before the valuation date and where the model point opens
-    *beitragsfrei* without an election in the frame.
+    *beitragsfrei* without an election in the frame, and a reinstatement does not remove the sum
+    the contract bought when it was paid up.
     """
-    return is_prem_paid_up(duration_m_init()) and paid_up_si_init() > 0.0  # noqa: F821
+    return prem_status_raw(duration_m_init()) == "paid_up" and paid_up_si_init() > 0.0  # noqa: F821
 
 
 def arrears_pp_init():
@@ -766,7 +767,21 @@ def arrears_paid_up_year():
 
 def prem_status_mth(t):
     """The premium side of the contract's state in month t, one of the values of
-    :func:`prem_status`.
+    :func:`prem_status`: the state without a reinstatement (:func:`prem_status_raw`), except that
+    a contract reinstated by :func:`reinstate_year` is ``paying`` from that anniversary on, not
+    from the month itself, which is the clock the annual cells read the state on (decision of
+    2026-11-26, product-spec.md footnote 46).
+
+    Override reason: a reinstatement makes a paid-up contract premium-paying again from its
+    anniversary, products/kapitallebensversicherung/product-spec.md, footnote 46
+    """
+    if reinstated(duration(t)):                                      # noqa: F821
+        return "paying"
+    return prem_status_raw(t)
+
+
+def prem_status_raw(t):
+    """The premium side of the contract's state in month t, before any reinstatement.
 
     The core's :func:`prem_status_mth` with one change: a contract in arrears is ``arrears`` in the
     months from the valuation date up to :func:`arrears_m_to_paid_up` months after it, and
@@ -942,6 +957,8 @@ def pu_share(k):
     reserve of the whole. Both are linear in the share, so :func:`check_res_roll_fwd` closes on the
     blend.
     """
+    if reinstated(k):                                                # noqa: F821
+        return 0.0
     if is_paid_up(k):                                                # noqa: F821
         return 1.0
     if bfz_year() <= 0 or k < bfz_year() or bfz_share() <= 0.0:     # noqa: F821
@@ -1704,6 +1721,101 @@ def prem_zill_pp():
     return prem_net_level_pp("res") + zillmer_amount("res") / tariff_annuity("res")
 
 
+# --- the reinstatement (Wiederinkraftsetzung) -------------------------------
+
+def reinstate_m():
+    """The policy month of the reinstatement, counted from 1, from the model point's column
+    ``reinstate_m``; 0 for never. The read cell of the column, as :func:`pup_m` is of its own
+    (decision of 2026-11-26, product-spec.md footnote 46)."""
+    return int(model_point()["reinstate_m"])                         # noqa: F821
+
+
+def reinstate_year():
+    """The 0-based policy year from which a *beitragsfreier* contract is premium-paying again, by
+    its reinstatement (*Wiederinkraftsetzung*); -1 where there is none.
+
+    The model point's ``reinstate_m`` is a policy month counted from 1, as ``pup_m`` is: the
+    reinstatement falls in month ``reinstate_m - 1`` from issue, and the annual layer takes it at
+    the first anniversary at or after that month, ``ceil((reinstate_m - 1) / 12)``, so the contract
+    pays again from an anniversary and never before the month (**[std]**, decision of 2026-11-26,
+    product-spec.md footnote 46). 0 is never.
+
+    It is a reinstatement only where it does something: the year must lie in the frame
+    (:func:`duration_init` or later) and before the end of the *Beitragszahlungsdauer*, it must be
+    after the election year :func:`bfz_year` of a *Beitragsfreistellung*, and the contract must be
+    *beitragsfrei* in that year by its raw state (:func:`prem_status_raw`). A contract that pays in
+    the frame, such as a point with a reinstatement month and no election (point 21), is therefore
+    unaffected. The test reads the state and the election year only, never a reserve or a paid-up
+    sum, so the reserves of the reinstated contract do not depend on it.
+    """
+    m = reinstate_m()                                                # noqa: F821
+    if m <= 0:
+        return -1
+    kr = (m - 1 + 11) // 12
+    if kr < duration_init() or kr >= prem_term():                    # noqa: F821
+        return -1
+    if bfz_year() > 0 and kr <= bfz_year():                          # noqa: F821
+        return -1
+    if prem_status_raw(12 * kr) != "paid_up":                        # noqa: F821
+        return -1
+    return kr
+
+
+def reinstated(k):
+    """Whether the contract is premium-paying again at the start of policy year k, after a
+    reinstatement: ``reinstate_year() >= 0`` and ``k >= reinstate_year()``."""
+    kr = reinstate_year()
+    return kr >= 0 and k >= kr
+
+
+def reinst_prem_net_pp(purpose):
+    """P_R(p): the net premium of the reinstated contract per policy and year, on the bases of
+    ``purpose``; zero where there is no reinstatement.
+
+    ``(pv_benefit_fut(kr, p) - R0(p)) / ann_due_prem_fut(kr, p)`` at the reinstatement year ``kr``,
+    with ``R0(p) = bfz_si_pp() x pu_single_prem(kr, p)``, the paid-up reserve the contract holds
+    at that anniversary. The premium is struck so that the reserve of the reinstated contract
+    starts at exactly the reserve it held, on every purpose: continuity holds by construction.
+    It carries no acquisition cost, since none is charged on a reinstatement (**[std]**).
+    """
+    kr = reinstate_year()
+    if kr < 0:
+        return 0.0
+    r0 = bfz_si_pp() * pu_single_prem(kr, purpose)                   # noqa: F821
+    return ((pv_benefit_fut(kr, purpose) - r0)                       # noqa: F821
+            / ann_due_prem_fut(kr, purpose))                         # noqa: F821
+
+
+def prem_credit_pp(k):
+    """The reserve premium credited in policy year k, per policy: the reinstated net premium
+    :func:`reinst_prem_net_pp` ``("res")`` in a reinstated year, the Zillmer premium
+    :func:`prem_zill_pp` otherwise."""
+    if reinstated(k):                                                # noqa: F821
+        return reinst_prem_net_pp("res")                             # noqa: F821
+    return prem_zill_pp()
+
+
+def reinst_prem_gross_pp():
+    """The annual *Bruttobeitrag* of a reinstated contract per policy, before the
+    *Ratenzahlungszuschlag* and the state gate: the reinstated net premium on the premium basis,
+    loaded by the loading factor of the original premium, ``prem_gross_level_pp() /
+    prem_net_level_pp("prem")`` (1 where that net premium is not positive). Floored at zero, so
+    no reinstatement pays a negative premium (**[std]**, decision of 2026-11-26).
+    """
+    net0 = prem_net_level_pp("prem")                                 # noqa: F821
+    factor = prem_gross_level_pp() / net0 if net0 > 0.0 else 1.0    # noqa: F821
+    return max(0.0, reinst_prem_net_pp("prem") * factor)             # noqa: F821
+
+
+def prem_level_pp(k):
+    """The annual *Bruttobeitrag* per policy in policy year k: :func:`reinst_prem_gross_pp` in a
+    reinstated year, :func:`prem_gross_level_pp` otherwise. The premium every cash-flow cell reads
+    in place of ``prem_gross_level_pp()``."""
+    if reinstated(k):                                                # noqa: F821
+        return reinst_prem_gross_pp()                                # noqa: F821
+    return prem_gross_level_pp()                                     # noqa: F821
+
+
 # --- the Deckungskapital ---------------------------------------------------
 
 def pv_benefit_fut(k, purpose):
@@ -1768,6 +1880,9 @@ def res_net_pp(k, purpose):
     :func:`sum_assured` for the whole remaining term, whether or not the contract has been
     made paid-up.  What the contract actually holds is :func:`res_pp`.
     """
+    if reinstated(k):                                                # noqa: F821
+        return (pv_benefit_fut(k, purpose)                           # noqa: F821
+                - reinst_prem_net_pp(purpose) * ann_due_prem_fut(k, purpose))  # noqa: F821
     return (pv_benefit_fut(k, purpose)
             - prem_net_level_pp(purpose) * ann_due_prem_fut(k, purpose))
 
@@ -1788,6 +1903,8 @@ def res_zill_pp(k, purpose):
     ceiling, or over a long term with a short premium period, it is negative for longer.  With
     ``zillmer_on = 0`` it coincides with :func:`res_net_pp`.
     """
+    if reinstated(k):                                                # noqa: F821
+        return res_net_pp(k, purpose)                                # no new acquisition cost
     return (res_net_pp(k, purpose)
             - zillmer_amount(purpose) * ann_due_prem_fut(k, purpose)
             / tariff_annuity(purpose))
@@ -1807,6 +1924,8 @@ def res_min_pp(k, purpose):
     :func:`res_zill_pp` only at durations 0 and ``m``.  A model publishing only the Zillmer
     reserve as the surrender value understates it at essentially every duration.
     """
+    if reinstated(k):                                                # noqa: F821
+        return res_net_pp(k, purpose)                                # no new acquisition cost
     return (res_net_pp(k, purpose) - zillmer_amount(purpose)
             * max(0.0, 1.0 - k / param("surr_spread_years")))        # noqa: F821
 
@@ -1840,6 +1959,8 @@ def is_paid_up(k):
     is not tested again: the minimum was met when that sum was bought, and no election in the
     frame exists to fail (decision of 2026-11-26).
     """
+    if reinstated(k):                                                # noqa: F821
+        return False
     if not is_prem_paid_up(12 * k):                                  # noqa: F821
         return False
     if paid_up_at_valuation():                                       # noqa: F821
@@ -1901,7 +2022,7 @@ def res_pp_at(k, timing):
     if timing == "BEF_PREM":
         return res_pp(k, "res")
     if timing == "AFT_PREM":
-        prem = ((1.0 - pu_share(k)) * prem_zill_pp()                 # noqa: F821
+        prem = ((1.0 - pu_share(k)) * prem_credit_pp(k)              # noqa: F821
                 if k < prem_term() else 0.0)
         return res_pp(k, "res") + prem + bfz_uplift_pp(k)
     if timing == "AFT_INT":
@@ -1925,7 +2046,7 @@ def res_prem_pp(t):
     k = duration(t)
     if duration_mth(t) % 12 != 0 or k >= prem_term():
         return 0.0
-    return (1.0 - pu_share(k)) * prem_zill_pp()                      # noqa: F821
+    return (1.0 - pu_share(k)) * prem_credit_pp(k)                   # noqa: F821
 
 
 def res_death_pp(t):
@@ -2256,7 +2377,7 @@ def surplus_risk_base_pp(k):
     Override reason: the base of the risk surplus is the annual premium without the sub-annual
     loading, products/kapitallebensversicherung/technical-notes.md, "The risk surplus of generations 1942, 1967 and 1987"
     """
-    return prem_gross_level_pp() * (1.0 - pu_share(k)) if risk_surplus_active(k) else 0.0  # noqa: F821
+    return prem_level_pp(k) * (1.0 - pu_share(k)) if risk_surplus_active(k) else 0.0  # noqa: F821
 
 
 def base_surplus_ssum_rate():
@@ -2507,8 +2628,8 @@ def prem_annual_charge_pp(k):
     ``1 - pu_share(k)``. :func:`prem_owed_inst_pp` reads it for the instalments an arrears
     contract owes and does not pay.
     """
-    premium = prem_gross_level_pp() * prem_freq_load()
-    if k < surcharge_years():                                        # noqa: F821
+    premium = prem_level_pp(k) * prem_freq_load()                    # noqa: F821
+    if k < surcharge_years() and not reinstated(k):                  # noqa: F821
         premium += surcharge_pp()                                    # noqa: F821
     premium += rating_prem_pp(k)
     return premium * (1.0 - pu_share(k))                             # noqa: F821

@@ -229,7 +229,7 @@ Footnotes to **[std]** rows:
 | *Beitragssumme* | Total of all premiums payable over the agreed term = annual *Bruttobeitrag* × *Beitragszahlungsdauer*, before any *Ratenzahlungszuschlag* and without the makler's surcharge of footnote 29. Whether the base is measured before or after that loading **was not established**; before gives the smaller cap and is adopted | reference base for the acquisition-cost cap [R7] [S15] and the tax test [R12]; measurement **[std]** |
 | Payment frequency | Annual, half-yearly, quarterly, monthly | [S11] [S12] [S13] [S15] group |
 | *Ratenzahlungszuschlag* | 2% half-yearly, 3% quarterly, 5% monthly, applied **only** to *unechte unterjährige Beiträge* | market levels [R28]; the *echt*/*unecht* gate [R28]; the single value chosen **[std]** (10) |
-| Premium cessation | On death, on *Beitragsfreistellung*, and at the end of the *Beitragszahlungsdauer* | death [S7]; paid-up [R3] [REG-R28] |
+| Premium cessation | On death, on *Beitragsfreistellung*, and at the end of the *Beitragszahlungsdauer*; a *Wiederinkraftsetzung* (footnote 46) makes the contract premium-paying again from its anniversary | death [S7]; paid-up [R3] [REG-R28]; reinstatement [std] (46) |
 | Repricing | The *Bruttobeitrag* of a *kapitalbildende* contract is **not** treated as adjustable in this model. § 163 VVG's adjustment power exists, and whether it reaches *kapitalbildende* premiums in practice or is effectively confined to biometric covers **was not settled** | [REG-R27]; treatment **[std]** (11) |
 | *Zahlbeitrag* under *Beitragsverrechnung* | The declared surplus is set off against the premium, so the policyholder pays only part of it. **The *Zahlbeitrag* is not guaranteed** | mechanics [R28]; the guarantee point [REG-R53] [REG-R27] |
 
@@ -604,6 +604,19 @@ Footnotes to **[std]** rows:
     and the *Mindestversicherungsleistung*). No shipped model point is in arrears. The rule is **[std]**: the product
     spec states no rule for the default, § 38 VVG has not been researched (gap 20), and the two months are a Setzung. The
     technical notes give the mechanics ("Zahlungsverzug").
+46. **Reinstatement (*Wiederinkraftsetzung*) of a *beitragsfreie* contract. This is a product decision of 2026-11-26, not a
+    finding.** From the policy month `reinstate_m` (counted from 1, as `pup_m` is) a contract that is *beitragsfrei* by its raw
+    state pays premium again, and is insured again for the original *Versicherungssumme*: the *beitragsfreie Versicherungssumme*
+    of the paid-up contract is given up. The reinstatement takes effect at the first anniversary at or after that month, so the
+    annual layer never switches a contract mid-year. The new premium is struck from the *Deckungskapital* the contract already
+    holds: its reserve at the anniversary is the paid-up reserve, and the net premium is the one that carries that reserve over the
+    remaining *Beitragszahlungsdauer* to the original *Versicherungssumme* and the *Ablauf*. The gross premium is that net premium
+    loaded by the loading factor of the original premium. No acquisition cost, no *Zillmerung* and no makler surcharge is charged
+    on the reinstatement, so the reinstated *Deckungskapital* and the *Rückkaufswert* are not zillmered. The *Beitragszahlungsdauer*
+    is not extended by it, so a reinstatement at or after its end is no reinstatement. The rule is **[std]**: no source states a
+    reinstatement right or its premium, and the timing rounding is a convention of the annual grid. No shipped model point
+    reinstates: point 21 carries `reinstate_m` = 133 on a contract with no election, which is paying in the frame and inert. The
+    technical notes give the mechanics ("The reinstatement").
 
 
 ### Termination and values

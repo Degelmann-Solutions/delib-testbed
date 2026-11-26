@@ -243,6 +243,14 @@ what each exit sets off. From then the contract is `paid_up`, and its paid-up su
 the policy year those months fall in (`arrears_paid_up_year`, through `bfz_year`). No shipped point is in arrears. See
 `technical-notes.md`, "Zahlungsverzug", and footnote 45 of `product-spec.md`.
 
+**Reinstatement** (decision of 2026-11-26). The model point's `reinstate_m` (counted from 1, as `pup_m`) makes a
+*beitragsfreie* contract premium-paying again from the first anniversary at or after that month, insured again for the
+original sum insured. The reserve it holds at that anniversary is kept, and the new net premium is struck to carry it over
+the remaining *Beitragszahlungsdauer* (`reinst_prem_net_pp`); the cash premium is that net premium loaded by the original
+loading factor (`prem_level_pp`). No acquisition cost is charged again, so the reinstated reserve is not zillmered. Point 21
+carries 133 with no election, so the rule is inert in the base run. See `technical-notes.md`, "The reinstatement", and
+footnote 46 of `product-spec.md`.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as

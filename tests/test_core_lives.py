@@ -18,7 +18,10 @@
   main role the core reads, the states are the products of the two lives' probabilities,
   the first death takes both alive from one month to the next and the second death at
   least one alive, and a second life dead at the valuation date reads no rate.
-- Sofort's annuitant: the first life alive is Sofort's own ``lives_if(t, 1)``, bit for bit.
+- Sofort's two lives: its second life's best estimate and monthly rate are Sofort's own
+  rates of the second life, ``mort_rate(t, 2)`` and ``mort_rate_mth(t, 2)``, and the first
+  and the second life alive are Sofort's own ``lives_if(t, 1)`` and ``lives_if(t, 2)``, bit
+  for bit.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -32,6 +35,7 @@ from helpers import MODELS, PRODUCTS_DIR, product_copy, read_points
 PRODUCTS = sorted(MODELS)
 KLV = "kapitallebensversicherung"
 RLV = "risikolebensversicherung"
+SOFORT = "sofortrente"
 # RLV has no main mortality role ``mort_table``: its lives read the tables of their smoker
 # status in cells of its own (docs/core.md, "The second life", "What stays open").
 MAIN_ROLE = [p for p in PRODUCTS if p != RLV]
@@ -99,6 +103,8 @@ def test_the_second_life_reads_the_main_role_at_its_columns(product, product_mod
             assert item.mort_rate_at_age2(x) == q
             assert item.mort_rate_base2(t) == q
             assert item.mort_be_trend2(t) == 1.0
+            if product == SOFORT:
+                continue
             annual = 1.0 if q >= 1.0 else min(1.0, q * item.mort_be_factor())
             assert item.mort_rate2(t) == annual
             assert item.mort_rate_mth2(t) == 1.0 - (1.0 - annual) ** (1.0 / 12.0)
@@ -225,9 +231,22 @@ def test_two_lives_join_their_probabilities(product, product_models):
                                                                    abs=1e-15)
 
 
-def test_soforts_annuitant_alive_is_its_own_survival(product_models):
-    model = product_models("sofortrente")
-    for point_id in read_points(PRODUCTS_DIR / "sofortrente")[1]:
+def test_soforts_lives_alive_are_its_own_survivals(product_models):
+    model = product_models(SOFORT)
+    rows = table_text(SOFORT)
+    two = [point_id for point_id, row in rows.items()
+           if row["lives"] == "2" and row["life2_alive_init"] == "1"]
+    assert two
+    for point_id in rows:
         item = model.Projection[point_id]
         for t in frame_of(item):
             assert item.prob_alive1(t) == item.lives_if(t, 1)
+    for point_id in two:
+        item = model.Projection[point_id]
+        assert item.survivor_share() > 0.0
+        for t in frame_of(item):
+            assert item.prob_alive2(t) == item.lives_if(t, 2)
+            if item.prob_alive2(t) > 0.0:
+                assert item.mort_rate2(t) == item.mort_rate(t, 2)
+                assert item.mort_rate_mth2(t) == item.mort_rate_mth(t, 2)
+        assert item.prob_alive2(item.proj_len()) == 0.0

@@ -595,6 +595,32 @@ def mort_rate_mth(t, life=1):
     return 1.0 - (1.0 - mort_rate(t, life)) ** (1.0 / 12.0)
 
 
+def mort_rate2(t):
+    """The **annual** best-estimate death rate of the second life in month ``t``,
+    ``mort_rate(t, 2)``.
+
+    The core's rate of the second life, which its probabilities of the lives read
+    (``prob_alive2``, ``prob_first_death``, ``prob_second_death``), is the rate this model
+    projects the survivor's *Hinterbliebenenrente* on: the generational surface at the
+    second life's birth cohort, the best-estimate factor and the trend term of that life,
+    and 0 where no *Hinterbliebenenrente* is in force.
+
+    Override reason: the rate is read for each life, the argument ``life``, on the
+    generational surface at its birth cohort, products/sofortrente/technical-notes.md:665
+    """
+    return mort_rate(t, 2)
+
+
+def mort_rate_mth2(t):
+    """The monthly death rate of the second life in month ``t``, ``mort_rate_mth(t, 2)``.
+
+    Override reason: the rate is read for each life, the argument ``life``, and at the
+    closing age the survival path steps to zero in that month,
+    products/sofortrente/technical-notes.md:667
+    """
+    return mort_rate_mth(t, 2)
+
+
 def mort_rate_tariff(t, purpose, life=1):
     """The **annual** first-order rate on the **unisex** blend, used only for pricing.
 

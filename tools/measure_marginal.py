@@ -154,7 +154,7 @@ M_PRODUCT = {
     "pflegerentenversicherung": 825,
     "riester_rente": 580,
     "risikolebensversicherung": 297,
-    "sofortrente": 484,
+    "sofortrente": 488,
 }
 M_NEW = M_CORE + sum(M_PRODUCT.values())
 

@@ -54,7 +54,18 @@ The repository serves two purposes:
 
 ```sh
 uv sync
-uv run pytest -q                                          # about 10 min
+uv run pytest -q                                          # the full suite in one process, about 11 min
+uv run --with pytest-xdist pytest -q -n 6 --dist loadfile  # the full suite in six processes, one test file each
+# the slim set: every test but those of the tools and the tables, in twelve processes, test by test
+uv run --with pytest-xdist pytest -q -n 12 --dist load \
+  --ignore-glob='tests/test_runner*.py' --ignore=tests/test_tables.py \
+  --ignore=tests/test_table_probe.py --ignore=tests/test_check_tol_probe.py \
+  --ignore=tests/test_measure_marginal.py --ignore=tests/test_compare_parent.py \
+  --ignore=tests/test_core_quota.py --ignore=tests/test_params.py \
+  --ignore=tests/test_schema_second_run.py --ignore=tests/test_baseline.py \
+  --ignore=tests/test_schema_columns_read.py \
+  --deselect "tests/test_schema_points.py::test_every_shipped_point_runs_with_neutral_values_and_with_others" \
+  --deselect "tests/test_vorbau_report.py::test_the_rows_of_the_result_columns_are_the_columns_a_product_writes"
 uv run python tools/run_baseline.py basisrente            # one product: hash and checks
 uv run python tools/run_baseline.py basisrente --write --out /tmp/basisrente  # write /tmp/basisrente/result_cf.csv
 uv run python tools/run_baseline.py basisrente --no-cleanup  # without per-contract cleanup

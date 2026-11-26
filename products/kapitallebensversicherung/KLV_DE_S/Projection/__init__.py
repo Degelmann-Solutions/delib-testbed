@@ -1099,10 +1099,30 @@ def surplus_base_pp(k):
     return max(res_pp_at(k, "AFT_INT"), 0.0)
 
 
+def surplus_int_rate(k):
+    """The rate of the interest surplus of policy year k, :func:`zins_ueberschuss_rate`.
+
+    Override reason: the interest surplus is the declared rate above the guarantee,
+    products/kapitallebensversicherung/technical-notes.md:754
+    """
+    return zins_ueberschuss_rate(k)
+
+
+def surplus_int_base_pp(k):
+    """The base of the interest surplus of policy year k, :func:`surplus_base_pp`.
+
+    Override reason: the interest surplus applies to the closing guaranteed reserve,
+    products/kapitallebensversicherung/technical-notes.md:755
+    """
+    return surplus_base_pp(k)
+
+
 def surplus_credit_pp(k):
     """C(k): the surplus allocated to the contract for policy year k, per policy.
 
-    ``zins_ueberschuss_rate(k) * surplus_base_pp(k)``.  Zero before the frame opens - a
+    The core's :func:`surplus_total_pp`, the interest, the risk and the cost surplus of the
+    year; the interest surplus is ``zins_ueberschuss_rate(k) * surplus_base_pp(k)``, and the
+    risk and the cost surplus are 0.  Zero before the frame opens - a
     defensive floor only: no cells reads it there, because :func:`prem_rebate_pp` returns zero
     in the first projected year instead of reaching for a predecessor outside the frame.
 
@@ -1111,7 +1131,7 @@ def surplus_credit_pp(k):
     """
     if k < k_start():
         return 0.0
-    return zins_ueberschuss_rate(k) * surplus_base_pp(k)
+    return surplus_total_pp(k)
 
 
 def term_bonus_pp(k):

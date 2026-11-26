@@ -1086,12 +1086,34 @@ def int_surplus_pp(k):
     *Deckungskapital* bears only the excess here, having already been credited ``i`` in
     :func:`int_guar_pp`.  Setting ``j = i`` makes the first term vanish, which is the
     check that the two rates are not being added.
+
+    The first term is the core's :func:`surplus_total_pp`, the interest, the risk and the
+    cost surplus of the period, the risk and the cost surplus 0; the second is the interest
+    the *Überschussguthaben* earns, which the use pays on the balance.
     """
     if not is_accum_y(k):
         return 0.0
-    return ((decl_rate(k) - int_rate("bonus"))
-            * (dk_pp(k) + prem_to_av_pp(k))
-            + decl_rate(k) * surplus_acct_pp(k))
+    return surplus_total_pp(k) + decl_rate(k) * surplus_acct_pp(k)
+
+
+def surplus_int_rate(k):
+    """The rate of the interest surplus of period k, the declared rate above the
+    guarantee, ``decl_rate(k) - int_rate("bonus")``.
+
+    Override reason: the Deckungskapital bears the declared rate above the Rechnungszins,
+    products/riester_rente/technical-notes.md:751
+    """
+    return decl_rate(k) - int_rate("bonus")
+
+
+def surplus_int_base_pp(k):
+    """The base of the interest surplus of period k, ``dk_pp(k) + prem_to_av_pp(k)``, the
+    *Deckungskapital* and the period's savings premium.
+
+    Override reason: the interest surplus applies to the Deckungskapital and the savings
+    premium, products/riester_rente/technical-notes.md:751
+    """
+    return dk_pp(k) + prem_to_av_pp(k)
 
 
 def int_credited_pp(k):

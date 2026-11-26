@@ -947,10 +947,33 @@ def bonus_credited_pp(k):
     to, so the guarantee and the surplus together deliver the declared *laufende Verzinsung*
     and never more.  On a 2,75 % vintage against a 2,55 % declaration the term is zero at
     every k, and that is the correct answer rather than a missing credit.
+
+    The first term is the core's :func:`surplus_total_pp`, the interest, the risk and the
+    cost surplus of the year, the risk and the cost surplus 0; the second is the interest
+    the side account earns, which the use pays on the balance.
     """
     if k >= aufschub_y():
         return 0.0
-    return bonus_rate(k) * av_pp_at(k, "AFT_PREM") + decl_rate(k) * av_sur_pp(k)
+    return surplus_total_pp(k) + decl_rate(k) * av_sur_pp(k)
+
+
+def surplus_int_rate(k):
+    """The rate of the interest surplus of period k, :func:`bonus_rate`.
+
+    Override reason: the interest surplus is the declared rate above the guarantee,
+    products/klassische_rentenversicherung/technical-notes.md:469
+    """
+    return bonus_rate(k)
+
+
+def surplus_int_base_pp(k):
+    """The base of the interest surplus of period k, the *Deckungskapital* after the year's
+    premium, ``av_pp_at(k, "AFT_PREM")``.
+
+    Override reason: the interest surplus applies to the post-premium Deckungskapital,
+    products/klassische_rentenversicherung/technical-notes.md:702
+    """
+    return av_pp_at(k, "AFT_PREM")
 
 
 def bonus_credited(k):

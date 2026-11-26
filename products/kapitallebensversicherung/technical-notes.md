@@ -238,8 +238,8 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `prem_deposit_pp_init` | number ≥ 0 | The premium deposit per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `admin_res_pp_init` | number ≥ 0 | The reserve for administration expenses per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `res_topup_pp_init` | number ≥ 0 | The strengthening of the reserve per policy at the valuation date. Neutral value `0.0` on every point | none |
-| `acq_open_pp_init` | number ≥ 0 | The acquisition cost per policy not yet amortised; 0 for the amount derived from the duration. Neutral value `0.0` on every point | none |
-| `acq_m_left_init` | int ≥ 0 | Months over which the open acquisition cost is still amortised. Neutral value `0` on every point | none |
+| `acq_open_pp_init` | number ≥ 0 | The acquisition cost per policy not yet amortised; 0 for the amount derived from the duration. Neutral value `0.0` on every point but 20 and 24 (400 EUR) | 20, 24 (the open balance of "The open acquisition cost") |
+| `acq_m_left_init` | int ≥ 0 | Months over which the open acquisition cost is still amortised. Neutral value `0` on every point but 20 and 24 (36 months) | 20, 24 |
 | `dyn_objections_init` | int ≥ 0 | Number of indexation steps declined up to the valuation date. Neutral value `0` on every point | none |
 | `nv_count_init` | int ≥ 0 | Number of guaranteed insurability increases already taken. Neutral value `0` on every point | none |
 | `nv_sum_used_init` | number ≥ 0 | The sum of guaranteed insurability increases already taken. Neutral value `0.0` on every point | none |
@@ -333,7 +333,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet, except `int_step_id`, read by the stepped *Rechnungszins* of a single premium. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet, except `int_step_id`, read by the stepped *Rechnungszins* of a single premium, and `acq_open_pp_init` and `acq_m_left_init`, read by the surrender value of an in-force point with an open acquisition cost ("The open acquisition cost of an in-force contract"). A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
 
 `sum_assured` and `death_ratio` are the two halves of the *gemischte Versicherung*, and the
 *Mindesttodesfallschutz* [R12] [REG-R45] requires the death sum to be at least 50 % of the
@@ -370,7 +370,7 @@ something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [R
 | 21 | **Schema point: agreed future events.** Descends from point 7 and is still computed as point 7: no formula reads the columns it sets | as 7 with `policy_id` = `DE-KLV-0021`, `bfz_share` = `0.5`, `reinstate_m` = `133`, `dyn_rate` = `0.03`, `dyn_end_m` = `240`, `dyn_form` = `benefit`, `dyn_step_form` = `triennial`, `topup_m` = `61`, `topup_amount` = `5000.0`, `topup_effect` = `fund`, `nv_m` = `73`, `nv_sum` = `10000.0`, `nv_end_age` = `50`, `wd_m` = `85`, `wd_amount` = `2000.0`, `call_from_m` = `241`, `extend_term_m` = `60`, `extend_m` = `229`, `annuitize_share` = `0.5`, `change_m` = `49`, `prem_freq_next` = `quarterly`, `prem_adj_m` = `37`, `prem_adj_factor` = `0.9`, `transfer_in_m` = `25`, `transfer_in_amount` = `8000.0`, `transfer_out_m` = `145`, `transfer_allowed` = `0`, `va_m` = `97`, `va_share` = `0.5`, `va_origin` = `1`, `collective_exit_m` = `109` |
 | 22 | **Schema point: annuity and benefit phase.** Descends from point 8 and is still computed as point 8: no formula reads the columns it sets | as 8 with `policy_id` = `DE-KLV-0022`, `ret_age` = `67`, `deferment_period_m` = `120`, `ret_month` = `7`, `ret_age_earliest` = `62`, `ret_age_latest` = `72`, `ret_shift_m` = `-12`, `rf_guar_pp` = `27.5`, `rf_guar_share` = `0.5`, `rf_form` = `guar_only`, `rf_int` = `0.0125`, `rf_clause` = `trustee`, `rf_reduced` = `1`, `annuity_guar_pp` = `1800.0`, `guarantee_period_m` = `60`, `guarantee_period_m_next` = `180`, `annuity_death_form` = `capital_less_annuity`, `annuity_term_m` = `240`, `annuity_freq` = `quarterly`, `annuity_freq_next` = `annual`, `annuity_timing` = `arrears`, `annuity_esc_rate` = `0.01`, `survivor_share` = `0.6`, `annuity_pp_init` = `2400.0`, `annuity_sur_pp_init` = `120.0`, `annuity_sur_guar_pp_init` = `60.0`, `annuity_duration_m_init` = `24`, `guarantee_m_left_init` = `36`, `annuity_paid_cum_pp_init` = `4800.0`, `capital_conv_pp_init` = `60000.0`, `payout_arrears_pp_init` = `200.0`, `overpaid_pp_init` = `100.0`, `cover_end_age` = `65`, `prem_end_age` = `60`, `karenz_m` = `6`, `karenz_m_left_init` = `3`, `claim_duration_m_init` = `18`, `claim_pending_m_init` = `4` |
 | 23 | **Schema point: funds and guarantee.** Descends from point 9 and is still computed as point 9: no formula reads the columns it sets | as 9 with `policy_id` = `DE-KLV-0023`, `fund_units_init` = `50.0`, `unit_price_init` = `105.0`, `surplus_units_init` = `5.0`, `fund_id` = `fonds_a`, `fund_alloc_id` = `mix_a`, `fund_alloc_next_id` = `mix_b`, `fund_switch_m` = `61`, `rebalancing` = `1`, `glide_rule_id` = `standard`, `units_guard_init` = `20.0`, `unit_price_guard_init` = `102.0`, `guar_level` = `0.8`, `guarantee_base` = `savings`, `guarantee_scope` = `surrender`, `guar_capital_pp` = `30000.0`, `lockin_pp_init` = `1000.0`, `lockin_rule` = `annual` |
-| 24 | **Schema point: all nine groups together.** Descends from point 10; its `sales_channel` `makler` is computed (see "The makler acquisition cost"), so it differs from point 10 by the makler's acquisition cost, while the other columns it sets are still read by no formula | as 10 with `policy_id` = `DE-KLV-0024` and every column that points 15 to 23 set, each with the value it has there, but `contract_id` = `DE-KLV-0010`, `host_policy_id` = `DE-KLV-0010`, `birth_year` = `1971`, `tax_start_year` = `2011` |
+| 24 | **Schema point: all nine groups together.** Descends from point 10; its `sales_channel` `makler` is computed (see "The makler acquisition cost"), so it differs from point 10 by the makler's acquisition cost; of the columns it sets, only the open acquisition cost (`acq_open_pp_init` 400, `acq_m_left_init` 36, as on point 20) is read, and the others are still read by no formula | as 10 with `policy_id` = `DE-KLV-0024` and every column that points 15 to 23 set, each with the value it has there, but `contract_id` = `DE-KLV-0010`, `host_policy_id` = `DE-KLV-0010`, `birth_year` = `1971`, `tax_start_year` = `2011` |
 
 **The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from, with one exception: `sales_channel` is now read by a formula (`makler`, "The makler acquisition cost"), so points 15 and 24 carry the makler's acquisition cost and differ from their parents by it. The computation behind the other columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right.
 
@@ -945,6 +945,33 @@ none of that channel's acquisition cost, surcharge or commission.
   with this decision, since their makler costs and commission are no longer read. Every other point has
   `net_tariff` = 0 and keeps its values to the cent.
 
+### The open acquisition cost of an in-force contract
+
+Decision of 2026-11-26. An in-force point may carry acquisition cost not yet amortised at the valuation
+date: `acq_open_pp_init` = `A₀` per policy, repaid over `acq_m_left_init` = `n` months from `t_start()`.
+Points 20 and 24 carry `A₀` = 400 EUR and `n` = 36; every other point carries 0.
+
+- **Balance.** `acq_open_bal_pp(t)` is the open cost standing at the **end** of month `t` (`t ≥ t_start()`),
+  after that month's repayment: `B(t) = max(0, A₀ · (1 − (t − t_start() + 1) / n))`. It is zero before the
+  frame and wherever `A₀` is 0; `A₀ > 0` with `n = 0` raises a `ValueError`.
+- **Repayment out of the premium.** The balance runs off in equal monthly parts `A₀ / n`, the first in month
+  `t_start()`, on the months and not on the premium instalments. The cost was paid before the frame, so the
+  repayment is an allocation of premium already collected: it moves **no** cash flow. `premiums`,
+  `expenses`, `commissions` and `net_cf` are unchanged by the repayment itself, and the premium is struck
+  without it (no change to the equivalence). A contract that becomes *beitragsfrei* keeps the same schedule
+  (**[std]**: the product spec states no rule for the open cost of a paid-up contract).
+- **Surrender.** `surr_value_pp(t)` deducts `B(t)` from the *Rückkaufswert* of month `t` and floors the result
+  at zero (the formula in "Premium, decrements, benefits and cash flows"). The lapse claim `claims(t, "LAPSE")` and the § 161 suicide substitution in
+  `benefit_death_pp(t)` both read `surr_value_pp`, so both bear the deduction. Death and maturity pay no
+  deduction. The floor is what keeps the value non-negative in the early months of a *gezillmert* contract,
+  where the guaranteed leg is still zero.
+- **Open point, not resolved here.** The product spec states that a deduction for *noch nicht getilgte
+  Abschluss- und Vertriebskosten* is **void** (*unwirksam*) as a *Stornoabzug*, with the burden of proof on the
+  insurer, citing a BGH judgment of 18 March 2026 (`product-spec.md`, "Termination and values", the
+  *Stornoabzug* row, and the paragraph on the five-year spreading). The deduction above is the one the
+  assignment asks for and is implemented as asked. It conflicts with that stated reading and needs the legal
+  review the spec calls for before any shipped point relies on it. The spec's sentence is not changed here.
+
 ### The stepped Rechnungszins (*Zinstreppe*)
 
 A **single premium** (`prem_term_m = 12`) over a term of at most `int_step_max_term` = 8 whole years, with
@@ -1235,9 +1262,10 @@ benefit_death_pp(t)    = (1 − suicide_share) · benefit_full_pp(t) + suicide_s
                                                             else benefit_full_pp(t)
 benefit_maturity_pp(N) = sum_assured + av_sur_close_pp(N) + bonus_si_close_pp(N)
                          + term_bonus_close_pp(N) + bwr_rate · res_guar_close_pp(N),   N = 12n − 1
-surr_value_pp(t)       = 1{surr_gate_open(t)} · [ res_guar_close_pp(t) · (1 − stornoabzug_rate(k))
+surr_value_pp(t)       = 1{surr_gate_open(t)} · max(0, [ res_guar_close_pp(t) · (1 − stornoabzug_rate(k))
                          + av_sur_close_pp(t) + term_surr_share · term_bonus_close_pp(t) ]
-                         (the gate is closed, and the value zero, for generations 1942, 1967 and 1987
+                         − acq_open_bal_pp(t))
+                         (the open-cost deduction is zero on every point but 20 and 24; the gate is closed, and the value zero, for generations 1942, 1967 and 1987
                          until three annual premiums are paid; see "The surrender gate")
 
 claims(t, "DEATH")    = pols_death(t)    · benefit_death_pp(t)
@@ -1431,7 +1459,10 @@ a test in `tests/test_kapitallebensversicherung_de.py`.
 6. **Deducting the *Stornoabzug* from the *Überschussguthaben*.** Debeka's published deduction is a
    percentage of the *Deckungskapital* [S3] [R30]. Assert
    `surr_value_pp(t) − av_sur_close_pp(t) == res_guar_close_pp(t) · (1 − stornoabzug_rate(duration(t)))` in
-   **every month** of the base run, so the accumulated surplus passes through undeducted — and note
+   **every month** of the base run, so the accumulated surplus passes through undeducted. On points 20 and 24,
+   which carry an open acquisition cost, the identity holds only before the open-cost leg `− acq_open_bal_pp(t)`
+   (floored at zero) is applied; that leg is not a *Stornoabzug* and must be asserted on its own, not folded
+   into the Stornoabzug band. Note
    that the deduction band is a **policy-year** band and steps on the anniversary while the value it
    bites on is the one standing at the end of the month.
 7. **Paying nil on a suicide inside the three-year window.** § 161 VVG makes the insurer

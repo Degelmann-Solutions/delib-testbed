@@ -157,6 +157,7 @@ V(k)                res_pp(k, purpose)                     Deckungskapital at st
 G(k)                res_guar_pp(k)                         Section 169 value at end of year k
 (closing)           res_guar_close_pp(t)                   The same, standing at end of month t
 RK(t)               surr_value_pp(t)                       Rueckkaufswert payable in month t
+(open cost)         acq_open_bal_pp(t)                     Open acquisition cost standing at end of t, deducted from RK(t)
 (unit paid-up)      pu_single_prem(k, p)                   Single premium for one unit
 (none)              bfz_si_pp()                            Beitragsfreie Versicherungssumme
 (none)              bfz_uplift_pp(k)                       Section 169 uplift on election
@@ -287,9 +288,16 @@ there.
 
 A surrender at the end of month ``t``, in the policy year ``k = duration(t)``, pays::
 
-    surr_value_pp(t) = res_guar_close_pp(t) x (1 - stornoabzug_rate(k))
-                       + av_sur_close_pp(t)
-                       + term_surr_share x term_bonus_close_pp(t)
+    surr_value_pp(t) = max(0, res_guar_close_pp(t) x (1 - stornoabzug_rate(k))
+                              + av_sur_close_pp(t)
+                              + term_surr_share x term_bonus_close_pp(t)
+                              - acq_open_bal_pp(t))
+
+The last leg is the open acquisition cost of an in-force point (:func:`acq_open_bal_pp`), which
+is repaid out of the premium in equal monthly parts over :func:`acq_m_left_init` months and is
+deducted from the *Rückkaufswert* while it is still open (decision of 2026-11-26). The floor at
+zero keeps the payable value non-negative where the deduction exceeds the balances standing, as
+it does in the first months of a *gezillmert* contract whose guaranteed leg is still zero.
 
 where the ``*_close_pp`` cells return the balance **standing at the end of that month**: the
 year's own closing figure in an anniversary month, and the one struck at the **last**
@@ -626,6 +634,52 @@ def term_bonus_pp_init():
     the death and maturity benefits keep the terminal bonus of the years before the frame.
     """
     return float(model_point()["term_bonus_pp_init"])
+
+
+def acq_open_pp_init():
+    """The acquisition cost per policy not yet amortised at ``t_start()``, in euros.
+
+    The column ``acq_open_pp_init`` of the model point. Zero on every point but those that carry
+    an open balance (points 20 and 24, 400 EUR). A positive balance is repaid out of the premium
+    in equal monthly parts over :func:`acq_m_left_init` months, and a surrender in a month where
+    it is still open is paid less by the balance standing then (:func:`acq_open_bal_pp`; decision
+    of 2026-11-26).
+    """
+    return float(model_point()["acq_open_pp_init"])
+
+
+def acq_m_left_init():
+    """Months over which the open acquisition cost of :func:`acq_open_pp_init` is still amortised,
+    counted from ``t_start()``, whole months from the column ``acq_m_left_init``.
+
+    A positive :func:`acq_open_pp_init` needs a positive number of months; the cell raises a
+    ``ValueError`` for a balance that could not be repaid. Zero where there is no open balance.
+    """
+    return int(model_point()["acq_m_left_init"])
+
+
+def acq_open_bal_pp(t):
+    """The open acquisition cost per policy **standing at the end of month t**, in euros.
+
+    The balance runs off in equal monthly parts ``acq_open_pp_init() / acq_m_left_init()``, the
+    first of them in month ``t_start()``, so at the end of month ``t`` it is
+    ``acq_open_pp_init() * (1 - (t - t_start() + 1) / acq_m_left_init())``, floored at zero, and it
+    is zero from the month the months are run off. The cost was paid before the frame opens, so
+    the repayment out of the premium is an allocation of premium already collected and moves **no**
+    cash flow: :func:`net_cf` is unchanged by it, and only the surrender leg of :func:`surr_value_pp`
+    reads the balance. Death and maturity pay no deduction.
+
+    The schedule runs on the months and not on the premium instalments, so a contract that becomes
+    *beitragsfrei* keeps repaying on the same months (**[std]**: the product spec states no rule for
+    the open cost of a paid-up contract).
+    """
+    if t < t_start() or acq_open_pp_init() <= 0.0:                   # noqa: F821
+        return 0.0
+    n = acq_m_left_init()                                            # noqa: F821
+    if n <= 0:
+        raise ValueError("acq_open_pp_init above 0 needs acq_m_left_init above 0")
+    run_off = (t - t_start() + 1) / n                                # noqa: F821
+    return acq_open_pp_init() * max(0.0, 1.0 - run_off)              # noqa: F821
 
 
 def bfz_year():
@@ -2462,7 +2516,10 @@ def surr_value_pp(t):
     before three annual premiums are paid.  Otherwise
     ``res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t))) + av_sur_close_pp(t)
     + term_surr_share * term_bonus_close_pp(t)`` — every leg struck on the balance standing at
-    the end of the month of exit, which is the rule :func:`av_sur_close_pp` states.
+    the end of the month of exit, which is the rule :func:`av_sur_close_pp` states — less the open
+    acquisition cost :func:`acq_open_bal_pp` still standing at the end of that month, floored at
+    zero (decision of 2026-11-26). Only the deduction and the floor are new; the gate and the legs
+    are as before.
 
     The ***Stornoabzug* bites on the guaranteed value alone**: the published deduction is a
     percentage of the *Deckungskapital*, so the accumulated *Überschussguthaben* passes
@@ -2478,9 +2535,10 @@ def surr_value_pp(t):
     """
     if not surr_gate_open(t):
         return 0.0
-    return (res_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))
-            + av_sur_close_pp(t)
-            + param("term_surr_share") * term_bonus_close_pp(t))       # noqa: F821
+    gross = (res_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))
+             + av_sur_close_pp(t)
+             + param("term_surr_share") * term_bonus_close_pp(t))      # noqa: F821
+    return max(0.0, gross - acq_open_bal_pp(t))
 
 
 def claim_kinds():
@@ -2845,6 +2903,12 @@ def check_surr_nonneg_resid(t):
     anniversary's value instead would pay a forward-looking amount; a model that subtracted a
     *Stornoabzug* from a zero guaranteed value and forgot the *Überschussguthaben* could go
     negative.  This says it does not.
+
+    The open acquisition cost of an in-force point (:func:`acq_open_bal_pp`) is deducted inside
+    :func:`surr_value_pp`, and that deduction can exceed the balances standing in the early months
+    of a *gezillmert* contract.  :func:`surr_value_pp` floors the result at zero, so this residual
+    is zero by construction for that deduction; it stays as the guard that the floor is not
+    removed.
     """
     return min(0.0, surr_value_pp(t))
 

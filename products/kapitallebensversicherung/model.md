@@ -233,14 +233,20 @@ made at exactly the § 169 value.
 ## What a surrender pays, and what § 161 substitutes
 
 ```
-surr_value_pp(t) = 1{surr_gate_open(t)} * [ res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t)))
+surr_value_pp(t) = 1{surr_gate_open(t)} * max(0, [ res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t)))
                    + av_sur_close_pp(t)
                    + term_surr_share * term_bonus_close_pp(t) ]
+                   - acq_open_bal_pp(t))
 ```
 
 The indicator is the **surrender gate** of generations 1942, 1967 and 1987 (decision of 2026-11-26,
 `surr_gate_prem_years` = 3): zero until three annual premiums have been collected, counted from month 0
 over the instalments that fall due while premiums flow. It is 1 for every other generation.
+
+The open-cost term `acq_open_bal_pp(t)` is the acquisition cost of an in-force point not yet amortised at the
+end of month `t` (decision of 2026-11-26). It is zero on every point but 20 and 24, repaid out of the premium over
+`acq_m_left_init` months with no cash-flow effect, and deducted here only. The product spec records a
+conflicting reading of the *Stornoabzug* rule on this deduction; see `product-spec.md`, footnote 32.
 
 The three `*_close_pp` cells are the bridge between the monthly frame and the annual ledger: each
 returns the balance standing at the **last anniversary passed**, stepping up in the month

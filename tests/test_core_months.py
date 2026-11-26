@@ -21,6 +21,11 @@
   ``duration(t) < prem_term()`` on every shipped point of KLV and RLV, and on a scratch
   point of RLV whose premium term ends five months after an anniversary it ends in that
   month.
+- The main premium due date: on every shipped point of every product, each of which
+  states its main due month as the month of issue, ``is_main_due(t)`` is the policy
+  anniversary and ``calendar_month(t)`` the month of issue moved on by the elapsed months;
+  on a scratch point of RLV it falls in the calendar month the point states, also where
+  the month of issue is another.
 - The initial commission falls on new business alone: a scratch point of KLV a few months
   in force pays none in the frame's first month, where the shipped point pays it.
 
@@ -193,5 +198,36 @@ def test_a_premium_term_begun_ends_in_its_month(tmp_path, product_models):
     try:
         item = copy.Projection[RLV_SHORT_PREM]
         assert [t for t in range(item.proj_len()) if item.in_prem_term(t)] == list(range(term))
+    finally:
+        copy.close()
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_the_main_due_date_is_the_anniversary_where_the_point_states_so(product,
+                                                                       product_models):
+    _, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    for point_id in rows:
+        item = projection[point_id]
+        assert item.main_due_month() == item.issue_month(), (product, point_id)
+        start = item.t_start()
+        for t in range(start, min(item.proj_len(), start + 24)):
+            assert item.is_main_due(t) == (item.duration_mth(t) % 12 == 0), (product, point_id, t)
+            assert item.calendar_month(t) == (
+                (item.issue_month() - 1 + item.duration_mth(t)) % 12 + 1), (product, point_id, t)
+
+
+@pytest.mark.parametrize("column, value, due, months_after",
+                         [("main_due_month", "4", 4, 3), ("issue_month", "7", 1, 6)],
+                         ids=["april_on_january", "january_on_july"])
+def test_the_main_due_date_falls_in_the_month_the_point_states(tmp_path, column, value, due,
+                                                               months_after):
+    copy = scratch(tmp_path, RLV, "MainDueProbe", RLV_NEW, **{column: value})
+    try:
+        item = copy.Projection[RLV_NEW]
+        assert item.main_due_month() == due
+        due_months = [t for t in range(36) if item.is_main_due(t)]
+        assert due_months == [months_after, months_after + 12, months_after + 24]
+        assert all(item.calendar_month(t) == due for t in due_months)
     finally:
         copy.close()

@@ -459,6 +459,46 @@ def issue_year():
     return int(model_point()["issue_year"])                          # noqa: F821
 
 
+def issue_month():
+    """The calendar month of issue, 1 to 12, from the model point's ``issue_month`` column.
+
+    The month of the technical start, so the calendar month of every policy anniversary.
+    """
+    return int(model_point()["issue_month"])                         # noqa: F821
+
+
+def calendar_month(t):
+    """The calendar month, 1 to 12, of month t: ``(issue_month() - 1 + duration_mth(t)) % 12 + 1``.
+
+    The month of issue moved on by the completed policy months, so month t of a policy
+    year begun in ``issue_month()`` stands ``duration_mth(t) % 12`` calendar months after it.
+    """
+    return (issue_month() - 1 + duration_mth(t)) % 12 + 1            # noqa: F821
+
+
+def main_due_month():
+    """The calendar month of the main premium due date, 1 to 12, from the model point's
+    ``main_due_month`` column.
+
+    The *Hauptfälligkeit*: the month in which the year's premium falls due, the month of
+    issue where it is the policy anniversary, as on the neutral value 1 with ``issue_month``
+    1.
+    """
+    return int(model_point()["main_due_month"])                      # noqa: F821
+
+
+def is_main_due(t):
+    """Whether the main premium due date falls at the start of month t:
+    ``calendar_month(t) == main_due_month()``.
+
+    Once a year, in the calendar month the point states; on the policy anniversary,
+    ``duration_mth(t) % 12 == 0``, where ``main_due_month()`` is ``issue_month()``.  The
+    *Hauptfälligkeit* on the month grid, for a rule that places the year's premium or the
+    year of a premium-related quantity on it; no formula reads it yet.
+    """
+    return calendar_month(t) == main_due_month()                     # noqa: F821
+
+
 def duration_m_init():
     """The completed policy months at the valuation date; 0 = new business.
 

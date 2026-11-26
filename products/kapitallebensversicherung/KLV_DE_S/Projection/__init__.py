@@ -1991,26 +1991,49 @@ def prem_equiv_gross_pp():
                - alpha_rate("prem") * prem_term()))                      # noqa: F821
 
 
+def prem_stated_pp():
+    """The premium the model point states, per policy, in euros; 0 where it states none.
+
+    Two columns of the model point can state it. ``prem_gross_level_pp`` is the agreed level
+    *Bruttobeitrag* and goes first. Where that is 0 and ``prem_current_pp`` is above zero, the
+    premium of a year as currently paid is taken as the *Bruttobeitrag* as it stands, in place of
+    the premium the equivalence derives (decision of 2026-11-27). Otherwise 0, and the premium is
+    derived. A negative ``prem_current_pp`` is read as not stated.
+
+    Override reason: the premium the point states is taken in place of the equivalence, and where
+    the point states it in ``prem_current_pp`` as the premium of the year as currently paid,
+    products/kapitallebensversicherung/technical-notes.md "The stated premium"
+    """
+    stated = float(model_point()["prem_gross_level_pp"])            # noqa: F821
+    if stated > 0.0:
+        return stated
+    current = float(model_point()["prem_current_pp"])               # noqa: F821
+    if current > 0.0:
+        return current
+    return 0.0
+
+
 def prem_gross_level_pp():
     """B: the annual *Bruttobeitrag* per policy before the *Ratenzahlungszuschlag*.
 
-    The derived premium :func:`prem_equiv_gross_pp` times :func:`prem_reduction_factor`, which
-    is 1 except for a woman of generation 1967, who pays 1,5 % less (decision of 2026-11-26).
+    A premium the point states (:func:`prem_stated_pp`, the column ``prem_gross_level_pp`` or,
+    where that is 0, ``prem_current_pp``) is the *Bruttobeitrag* as it stands: the cell returns it,
+    the flat reduction does not apply to it again, and the equivalence has nothing to assert there.
+    Otherwise the derived premium :func:`prem_equiv_gross_pp` times :func:`prem_reduction_factor`,
+    which is 1 except for a woman of generation 1967, who pays 1,5 % less (decision of 2026-11-26).
 
     No shipped point states the *Bruttobeitrag*: no German endowment premium rate table is
-    public for any carrier, so a shipped rate would be an invention.  The column
-    ``prem_gross_level_pp`` is 0 on every one of them, and the premium is derived, reported,
-    and it rises with :func:`rating_factor`.  It is identical for two points differing only
-    in :func:`sex` on a generation from 2013 on; on the generations before 2013 the sex enters
-    the tariff rate and so the premium, and on generation 1967 the reduction enters too.  A point
-    that states a premium in the column is computed on it: the cell returns the stated
-    premium, the reduction does not apply again, and the equivalence has nothing to assert there.
+    public for any carrier, so a shipped rate would be an invention.  Both columns are 0 on every
+    one of them, and the premium is derived, reported, and it rises with :func:`rating_factor`.
+    It is identical for two points differing only in :func:`sex` on a generation from 2013 on;
+    on the generations before 2013 the sex enters the tariff rate and so the premium, and on
+    generation 1967 the reduction enters too.
 
     Override reason: the premium follows from the benefit by the equivalence where the model
     point states none, and a woman of generation 1967 pays the flat reduction on it,
     products/kapitallebensversicherung/technical-notes.md:186
     """
-    stated = float(model_point()["prem_gross_level_pp"])
+    stated = prem_stated_pp()                                       # noqa: F821
     if stated > 0.0:
         return stated
     return prem_equiv_gross_pp() * prem_reduction_factor()
@@ -4309,13 +4332,14 @@ def check_equivalence_resid(t):
     value of the makler's surcharge, zero for every other sales channel (:func:`surcharge_frac`).
     It does not depend on ``t`` - the equivalence is struck once, at issue - and it carries the argument only so
     that every ``check_*`` in this library has the same shape.  Zero where the model point
-    states the premium in ``prem_gross_level_pp``: there is no equivalence to assert.
+    states the premium, in ``prem_gross_level_pp`` or in ``prem_current_pp`` (:func:`prem_stated_pp`):
+    there is no equivalence to assert.
 
     Note that it charges ``alpha_rate() * B * m`` on the tariff's own *Beitragssumme* and **not**
     :func:`zillmer_amount`: the acquisition cost is in the premium whether or not the contract is
     zillmered, which is why a *gezillmerte* and a non-*gezillmerte* edition of one tariff cost the same.
     """
-    if float(model_point()["prem_gross_level_pp"]) > 0.0:
+    if prem_stated_pp() > 0.0:                                       # noqa: F821
         return 0.0
     surcharge_pv = (surcharge_frac() * prem_equiv_gross_pp() * prem_term()
                     * ann_surcharge("prem") / surcharge_years())

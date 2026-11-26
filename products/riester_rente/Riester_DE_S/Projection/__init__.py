@@ -697,8 +697,9 @@ def transfer_rate(t):
     """
     if not is_accum(t):
         return 0.0
-    return float(data.lapse_table_dict()["transfer_rate"][           # noqa: F821
-        policy_year(t)])
+    table = data.lapse_table_dict_of(                                # noqa: F821
+        table_generation(data.lapse_table_generations()))            # noqa: F821
+    return float(table["transfer_rate"][policy_year(t)])
 
 
 def transfer_rate_mth(t):

@@ -125,7 +125,9 @@ three), all of them **[std]** Setzungen of the proxies, not the table's values.
 ``lapse_table.csv`` carries two duration-keyed rates that are easily confused.
 ``lapse_rate`` is the **surrender decrement** — the only voluntary exit modelled — and
 ``stornoabzug_rate`` is the **Stornoabzug**, the percentage deduction from the guaranteed value
-on a surrender. Both are **[std]**: the only German lapse data are market aggregates that
+on a surrender. For generations 1994 to 2007 that deduction is 10 ‰ of the *riskierte Kapital* instead
+(the item ``stornoabzug_risk_rate`` of ``param_keyed.csv``, read by ``Projection.stornoabzug_risk_pp``, decision
+of 2026-11-26), and the column is not read for them. Both are **[std]**: the only German lapse data are market aggregates that
 are neither endowment-specific nor by duration, and the headline one counts conversions to
 *beitragsfrei* alongside surrenders, so calibrating a surrender decrement to it
 double-counts. The shape — suppressed approaching policy year 12 and spiking at it — is

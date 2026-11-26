@@ -295,10 +295,14 @@ there.
 
 A surrender at the end of month ``t``, in the policy year ``k = duration(t)``, pays::
 
-    surr_value_pp(t) = max(0, res_guar_close_pp(t) x (1 - stornoabzug_rate(k))
+    surr_value_pp(t) = max(0, res_guar_leg_pp(t)
                               + av_sur_close_pp(t)
                               + term_surr_share x term_bonus_close_pp(t)
                               - acq_open_bal_pp(t))
+
+where ``res_guar_leg_pp(t)`` is the guaranteed value less the *Stornoabzug*: for most generations
+``res_guar_close_pp(t) x (1 - stornoabzug_rate(k))``, and for generations 1994 to 2007 the same
+value less 10 per mille of the riskierte Kapital, :func:`stornoabzug_risk_pp` (decision of 2026-11-26).
 
 The last leg is the open acquisition cost of an in-force point (:func:`acq_open_bal_pp`), which
 is repaid out of the premium in equal monthly parts over :func:`acq_m_left_init` months and is
@@ -318,8 +322,9 @@ until three annual premiums have been paid the value is zero, whatever the balan
 2026-11-26; ``surr_gate_prem_years = 3`` in *param_keyed.csv*).
 
 Four rules ride on that line. The ***Stornoabzug* bites on the guaranteed value only** — the
-published deduction is a percentage of the *Deckungskapital* — so the accumulated
-*Überschussguthaben* passes through undeducted. ``term_surr_share = 0`` in the base run: the
+published deduction is a percentage of the *Deckungskapital*, or for generations 1994 to 2007 a
+euro amount of 10 per mille of the *riskierte Kapital* (sum insured less *Deckungskapital*), taken
+from the same leg — so the accumulated *Überschussguthaben* passes through undeducted. ``term_surr_share = 0`` in the base run: the
 accrued *Schlussüberschussanteil* is paid at the *Ablauf* and on death and **not** on
 surrender, which is the choice that does not invent an entitlement the sources do not
 describe; the parameter is exposed rather than hard-coded. And the surrender value is what a
@@ -1721,7 +1726,7 @@ def res_surr_pp(t):
     Override reason: a lapse pays the Rueckkaufswert, of which the reserve covers the
     guaranteed leg, products/kapitallebensversicherung/technical-notes.md:831
     """
-    return res_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))
+    return res_guar_leg_pp(t)
 
 
 def pu_single_prem(k, purpose):
@@ -2357,10 +2362,66 @@ def stornoabzug_rate(k):
     unwirksam - which is what stops an insurer recovering through the deduction what the
     five-year spreading denies it.  It bites on the **guaranteed value only**; see
     :func:`surr_value_pp`.
+
+    This is the deduction of every generation but those with a :func:`stornoabzug_risk_rate`
+    above 0 (1994 to 2007, decision of 2026-11-26), whose deduction is :func:`stornoabzug_risk_pp`.
     """
     rates = data.lapse_table_dict_of(                                # noqa: F821
         table_generation(data.lapse_table_generations()))["stornoabzug_rate"]   # noqa: F821
     return float(rates[min(policy_year_y(k), int(max(rates)))])
+
+
+def stornoabzug_risk_rate():
+    """The *Stornoabzug* rate on the *riskierte Kapital*, from the item ``stornoabzug_risk_rate``:
+    0.010 (10 ‰) for generations 1994 to 2007, 0 elsewhere.
+
+    0 is the default and means the percentage of the *Deckungskapital* of :func:`stornoabzug_rate`
+    applies. Where the rate is above 0 the deduction is this rate times :func:`stornoabzug_risk_pp`,
+    and :func:`stornoabzug_rate` is not read by the surrender value.
+
+    Override reason: generations 1994 to 2007 deduct 10 per mille of the riskierte Kapital,
+    products/kapitallebensversicherung/param_keyed.csv
+    """
+    return float(param("stornoabzug_risk_rate"))                     # noqa: F821
+
+
+def stornoabzug_risk_pp(t):
+    """The *Stornoabzug* in euros per policy on a surrender at the end of month t, on the
+    *riskierte Kapital*: :func:`stornoabzug_risk_rate` times the sum insured less the
+    *Deckungskapital*, floored at zero.
+
+    The *Deckungskapital* is the reserve ``res`` at the date :func:`res_guar_close_pp` reads the
+    guaranteed value: the year's own closing reserve in an anniversary month, and in the other
+    eleven the reserve at the last anniversary, that is ``res_pp(k, "res")`` with ``k`` one above
+    the policy year that closes there. The sum is :func:`sum_assured`, or the *beitragsfreie
+    Versicherungssumme* once the contract is paid-up, as in :func:`res_death_pp`.
+
+    A negative reserve, the Zillmer reserve of the first years, makes the risk capital larger
+    than the sum insured, as the formula gives it; the floor at zero is the only limit.
+
+    Override reason: the Stornoabzug of generations 1994 to 2007 is 10 per mille of the riskierte
+    Kapital, products/kapitallebensversicherung/technical-notes.md
+    """
+    k = duration(t) + 1 if is_anniv(t) else duration(t)              # noqa: F821
+    si = bfz_si_pp() if is_paid_up(k) else sum_assured()             # noqa: F821
+    return stornoabzug_risk_rate() * max(0.0, si - res_pp(k, "res"))  # noqa: F821
+
+
+def res_guar_leg_pp(t):
+    """The guaranteed leg of :func:`surr_value_pp` at the end of month t: the § 169 value
+    :func:`res_guar_close_pp` less the *Stornoabzug*.
+
+    Where :func:`stornoabzug_risk_rate` is above 0 the deduction is the euro amount
+    :func:`stornoabzug_risk_pp`, and the leg is floored at zero, since the deduction on the risk
+    capital can exceed the guaranteed value. Elsewhere the leg is the percentage of
+    :func:`stornoabzug_rate` taken on the guaranteed value, as before.
+
+    Override reason: a lapse pays the Rueckkaufswert, of which the reserve covers the guaranteed
+    leg, products/kapitallebensversicherung/technical-notes.md
+    """
+    if stornoabzug_risk_rate() > 0.0:                                # noqa: F821
+        return max(0.0, res_guar_close_pp(t) - stornoabzug_risk_pp(t))  # noqa: F821
+    return res_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))  # noqa: F821
 
 
 def pols_if(t):
@@ -2617,16 +2678,17 @@ def surr_value_pp(t):
 
     Zero while :func:`surr_gate_open` is closed, which is the generations 1942, 1967 and 1987
     before three annual premiums are paid.  Otherwise
-    ``res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t))) + av_sur_close_pp(t)
-    + term_surr_share * term_bonus_close_pp(t)`` — every leg struck on the balance standing at
+    ``res_guar_leg_pp(t) + av_sur_close_pp(t) + term_surr_share * term_bonus_close_pp(t)``,
+    the guaranteed leg being the § 169 value less the *Stornoabzug* (:func:`res_guar_leg_pp`) — every leg struck on the balance standing at
     the end of the month of exit, which is the rule :func:`av_sur_close_pp` states — less the open
     acquisition cost :func:`acq_open_bal_pp` still standing at the end of that month, floored at
     zero (decision of 2026-11-26). Only the deduction and the floor are new; the gate and the legs
     are as before.
 
     The ***Stornoabzug* bites on the guaranteed value alone**: the published deduction is a
-    percentage of the *Deckungskapital*, so the accumulated *Überschussguthaben* passes
-    through undeducted.  Its band is a **policy-year** band and steps on the anniversary.
+    percentage of the *Deckungskapital*, or for generations 1994 to 2007 10 per mille of the
+    *riskierte Kapital* (:func:`stornoabzug_risk_pp`), so the accumulated *Überschussguthaben*
+    passes through undeducted.  Its band is a **policy-year** band and steps on the anniversary.
     ``term_surr_share = 0`` in the base run, the accrued
     *Schlussüberschussanteil* being payable at the *Ablauf* and on death and not on surrender;
     the parameter is exposed rather than hard-coded because that choice would move surrender
@@ -2638,7 +2700,7 @@ def surr_value_pp(t):
     """
     if not surr_gate_open(t):
         return 0.0
-    gross = (res_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))
+    gross = (res_guar_leg_pp(t)
              + av_sur_close_pp(t)
              + param("term_surr_share") * term_bonus_close_pp(t))      # noqa: F821
     return max(0.0, gross - acq_open_bal_pp(t))

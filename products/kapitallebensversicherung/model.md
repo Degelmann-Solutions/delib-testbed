@@ -233,11 +233,20 @@ made at exactly the § 169 value.
 ## What a surrender pays, and what § 161 substitutes
 
 ```
-surr_value_pp(t) = 1{surr_gate_open(t)} * max(0, [ res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t)))
+surr_value_pp(t) = 1{surr_gate_open(t)} * max(0, [ res_guar_leg_pp(t)
                    + av_sur_close_pp(t)
                    + term_surr_share * term_bonus_close_pp(t) ]
                    - acq_open_bal_pp(t))
+
+res_guar_leg_pp(t) = res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t)))     for most generations
+                   = max(0, res_guar_close_pp(t) - stornoabzug_risk_pp(t))          generations 1994 to 2007
+stornoabzug_risk_pp(t) = stornoabzug_risk_rate * max(0, SI - res_pp(k, "res"))      (decision of 2026-11-26)
 ```
+
+For generations 1994 to 2007 the deduction is 10 ‰ of the *riskierte Kapital* (the sum insured less the
+*Deckungskapital* at the date of the surrender), not a percentage of the *Deckungskapital*; the item
+`stornoabzug_risk_rate` is 0.0100 in `param_keyed.csv` for them. Product spec footnote 39 and technical notes section
+"The Stornoabzug on the risk capital" give the rule.
 
 The indicator is the **surrender gate** of generations 1942, 1967 and 1987 (decision of 2026-11-26,
 `surr_gate_prem_years` = 3): zero until three annual premiums have been collected, counted from month 0

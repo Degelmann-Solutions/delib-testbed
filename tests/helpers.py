@@ -380,7 +380,7 @@ CARRIED_COLUMNS = {
         "contrib_extra_pp", "rider_prem_pp", "income_id", "income_init", "zulage_id",
         "zulage_init_pp", "prem_freq", "pup_m", "av_pp_init", "av_sur_pp_init", "guar_pp_init",
         "teilkapital_share", "rf_guar_pp", "guarantee_period_m", "scenario_id", "prem_form",
-        "birth_year"),
+        "birth_year", "prem_status"),
     "risikolebensversicherung": (
         "issue_age", "sex", "smoker", "sum_assured", "policy_term_m", "prem_term_m", "prem_form",
         "prem_freq", "benefit_schedule_id", "nvg_schedule_id", "surplus_use", "lives", "issue_age2",

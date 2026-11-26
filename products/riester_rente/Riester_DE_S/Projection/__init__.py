@@ -474,6 +474,20 @@ def bfs_year():
     return max(0, (m - 1 - duration_m_init()) // 12)
 
 
+def pup_start_mth():
+    """The first paid-up month of the *Beitragsfreistellung*, at ``t = 12 x bfs_year()``.
+
+    The contributions stop from the start of projection year ``bfs_year()``, the completed
+    contract months ``clock_offset_mth() + 12 x bfs_year()``; -1 where ``bfs_year()`` is -1,
+    never.  The core's state of a month, ``prem_status_mth``, reads it, and the
+    contribution cells ask it through the core's ``prem_flows``.
+
+    Override reason: the contributions stop from the start of the projection year of the
+    election, products/riester_rente/technical-notes.md:199
+    """
+    return clock_offset_mth() + 12 * bfs_year() if bfs_year() >= 0 else -1
+
+
 def guar_pp_init():
     """G(0): the *Beitragsgarantie* accumulator per policy at the valuation date.
 
@@ -886,7 +900,7 @@ def eigenbeitrag_pp(k):
     """
     if not prem_due(12 * k):
         return 0.0
-    if bfs_year() >= 0 and k >= bfs_year():
+    if not prem_flows(12 * k):                                       # noqa: F821
         return 0.0
     if contrib_form() == "fixed":
         return contrib_fixed_pp()
@@ -965,8 +979,7 @@ def contrib_total_pp(k):
     ``bfs_year()`` or at ``k_conv()``.
     """
     return (eigenbeitrag_paid_pp(k) + zulage_pp(k)
-            + (contrib_extra_pp() if (prem_due(12 * k) and not
-                                      (bfs_year() >= 0 and k >= bfs_year()))
+            + (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k))
                else 0.0))
 
 
@@ -1009,8 +1022,7 @@ def admin_charge_pp(k):
     if k > k_conv():
         return 0.0
     base = (eigenbeitrag_pp(k) + zulage_pp(k)
-            + (contrib_extra_pp() if (prem_due(12 * k) and not
-                                      (bfs_year() >= 0 and k >= bfs_year()))
+            + (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k))
                else 0.0))
     return (param("charge_admin_prem_inst") * base                   # noqa: F821
             + param("charge_admin_pp_ann")                           # noqa: F821
@@ -1183,7 +1195,7 @@ def guar_carve_out_pp(k):
     if not is_accum_y(k):
         return 0.0
     extra = (contrib_extra_pp()
-             if not (bfs_year() >= 0 and k >= bfs_year()) else 0.0)
+             if prem_flows(12 * k) else 0.0)
     total = eigenbeitrag_pp(k) + zulage_pp(k) + extra + rider_prem_pp()
     return min(rider_prem_pp(), param("guar_carve_out_cap") * total)       # noqa: F821
 
@@ -1204,8 +1216,7 @@ def guar_pp(k):
         return guar_pp_init()
     if k - 1 > k_conv():
         return guar_pp(k - 1)
-    extra = (contrib_extra_pp() if (prem_due(12 * (k - 1)) and not
-                                    (bfs_year() >= 0 and k - 1 >= bfs_year()))
+    extra = (contrib_extra_pp() if (prem_due(12 * (k - 1)) and prem_flows(12 * (k - 1)))
              else 0.0)
     return (guar_pp(k - 1) + eigenbeitrag_pp(k - 1) + zulage_pp(k - 1)
             + extra - guar_carve_out_pp(k - 1))
@@ -1249,8 +1260,7 @@ def pool_ungefoerdert_pp(k):
     """
     if k < 0:
         return 0.0
-    add = (contrib_extra_pp() if (prem_due(12 * k) and not
-                                  (bfs_year() >= 0 and k >= bfs_year())) else 0.0)
+    add = (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k)) else 0.0)
     return add if k == 0 else pool_ungefoerdert_pp(k - 1) + add
 
 
@@ -1624,8 +1634,7 @@ def prem_inst_pp(t):
     if not prem_due(t):
         return 0.0
     k = proj_year(t)
-    extra = (contrib_extra_pp() if (prem_due(12 * k) and not
-                                    (bfs_year() >= 0 and k >= bfs_year())) else 0.0)
+    extra = (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k)) else 0.0)
     return eigenbeitrag_paid_pp(k) + extra
 
 
@@ -1863,8 +1872,7 @@ def check_guar_roll_fwd_resid(k):
     """
     if k > k_conv():
         return guar_pp(k + 1) - guar_pp(k)
-    extra = (contrib_extra_pp() if (prem_due(12 * k) and not
-                                    (bfs_year() >= 0 and k >= bfs_year())) else 0.0)
+    extra = (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k)) else 0.0)
     return (guar_pp(k + 1) - guar_pp(k) - eigenbeitrag_pp(k)
             - zulage_pp(k) - extra + guar_carve_out_pp(k))
 

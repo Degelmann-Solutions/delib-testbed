@@ -27,6 +27,8 @@
   the schedule where the premium flows, the single premium of a ``complete`` point too.
   FRV: ``prem_charged_inst_pp(t)`` falls where the premium flows, from the agreed month
   ``pup_month()`` on no more, and the single premium of a ``complete`` point falls.
+  Riester: the contributions of a projection year flow where ``prem_flows(12 k)`` says
+  so, before the start of the projection year of the election ``bfs_year()`` as before.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -41,6 +43,7 @@ RLV = "risikolebensversicherung"
 KLV = "kapitallebensversicherung"
 RV = "klassische_rentenversicherung"
 FRV = "fondsgebundene_rentenversicherung"
+RIESTER = "riester_rente"
 # The questions of a month and the state each asks for.
 QUESTIONS = {"is_prem_paying": "paying", "is_prem_paid_up": "paid_up",
              "is_prem_deferred": "deferred", "is_prem_paused": "paused",
@@ -251,3 +254,17 @@ def test_frv_asks_the_core_whether_the_premium_flows(product_models):
     item = projection[7]
     assert item.pup_month() == 120 and item.prem_due(120)
     assert item.prem_charged_inst_pp(120) == 0.0 < item.prem_charged_inst_pp(119)
+
+
+def test_riester_asks_the_core_whether_the_contribution_flows(product_models):
+    projection = product_models(RIESTER).Projection
+    for point_id in read_points(PRODUCTS_DIR / RIESTER)[1]:
+        item = projection[point_id]
+        bfs = item.bfs_year()
+        assert item.pup_start_mth() == (item.clock_offset_mth() + 12 * bfs if bfs >= 0
+                                        else -1), point_id
+        for k in range(0, item.proj_len_y()):
+            assert item.prem_flows(12 * k) == (not (bfs >= 0 and k >= bfs)), (point_id, k)
+    item = projection[10]
+    assert item.bfs_year() == 3
+    assert item.eigenbeitrag_pp(2) > 0.0 == item.eigenbeitrag_pp(3)

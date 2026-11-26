@@ -235,7 +235,7 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == [
             "annuity_mort_rate", "mort_be_factor", "mort_rate"]
-        assert (figures["executed"], figures["core"]) == (190, 86)
+        assert (figures["executed"], figures["core"]) == (195, 90)
         return
     if product == "risikolebensversicherung":
         # its table depends on the life: the hook on the factory and the cell that maps the

@@ -132,6 +132,7 @@ alpha, beta, gamma  alpha_rate(purpose),                   Zillmersatz; premium 
 phi                 prem_freq_load()                       Ratenzahlungszuschlag
 (makler)            surcharge_pp(), surcharge_years()      Makler surcharge per year, years k < s
 (direkt)            acq_run_prem_rate()                    Running Abschlusskosten, share of each premium
+(net)               is_net_tariff()                        Nettotarif: no acquisition cost, no commission
 (none)              instalments()                          Payments a year
 (pricing)           tariff_death_pv(purpose),              The equivalence's parts, on
                     tariff_maturity_pv(purpose),           the bases of a purpose
@@ -553,6 +554,24 @@ def is_direkt():
     return sales_channel() == "direkt"
 
 
+def is_net_tariff():
+    """Whether the model point is a *Nettotarif*, ``net_tariff`` 1: a tariff without acquisition
+    commission, from the model point's ``net_tariff`` column (0 or 1; any other value raises).
+
+    A net tariff carries **no acquisition cost and no commission**: no :func:`alpha_rate`, no
+    :func:`zillmer_rate` (so no :func:`zillmer_amount`), no :func:`surcharge_frac`, no
+    :func:`acq_run_prem_rate`, no ``expense_acq_pp_once`` in :func:`expenses_pp`, no
+    :func:`comm_init_rate` and no :func:`comm_renew`. Its administration loadings and expenses
+    (:func:`load_admin_prem_inst`, :func:`load_admin_sum_ann`, ``expense_admin_pp_ann``,
+    :func:`claim_expenses`) are unchanged. Where it applies it takes precedence over the
+    ``sales_channel`` for every one of those cells (decision of 2026-11-26).
+    """
+    v = int(model_point()["net_tariff"])                             # noqa: F821
+    if v not in (0, 1):
+        raise ValueError("invalid net_tariff")
+    return v == 1
+
+
 def bonus_si_init():
     """The bonus sum insured already bought at ``t_start()``, in euros.
 
@@ -838,6 +857,8 @@ def zillmer_rate(purpose):
     its own rate in products/kapitallebensversicherung/param_keyed.csv; a direkt contract is not
     zillmered, products/kapitallebensversicherung/product-spec.md, "Charges"
     """
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
     if is_direkt():                                                  # noqa: F821
         return 0.0
     if is_makler():                                                  # noqa: F821
@@ -891,7 +912,8 @@ def alpha_rate(purpose):
     charged in the premium whether or not the contract is zillmered; only
     :func:`zillmer_amount` carries ``zillmer_on``.
 
-    For a direkt contract 0: there is no one-off acquisition cost, the running cost is
+    For a net tariff (:func:`is_net_tariff`) 0, whatever the channel: it carries no acquisition
+    cost at all (decision of 2026-11-26).  For a direkt contract 0: there is no one-off acquisition cost, the running cost is
     :func:`acq_run_prem_rate` (decision of 2026-11-26).  For a makler contract it is the total
     *Abschlusskosten* of ``acq_total_bsum_makler`` in
     *param_tariff_type.csv*, 40 ‰ of the *Beitragssumme* for every generation: 25 ‰ of it is
@@ -902,6 +924,8 @@ def alpha_rate(purpose):
     total is 40 ‰ of the Beitragssumme, products/kapitallebensversicherung/product-spec.md, "Charges";
     the direkt contract carries no one-off acquisition cost, the same source
     """
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
     if is_direkt():                                                  # noqa: F821
         return 0.0
     if is_makler():                                                  # noqa: F821
@@ -921,7 +945,7 @@ def surcharge_frac():
     Override reason: the makler's acquisition cost is zillmered at 25 ‰ and the rest is a
     surcharge on the premium, products/kapitallebensversicherung/product-spec.md, "Charges"
     """
-    if not is_makler():                                              # noqa: F821
+    if not is_makler() or is_net_tariff():                           # noqa: F821
         return 0.0
     return alpha_rate("prem") - zillmer_rate("prem")
 
@@ -996,6 +1020,8 @@ def acq_run_prem_rate():
     Override reason: the direkt contract's acquisition cost is a running share of each premium,
     products/kapitallebensversicherung/product-spec.md, "Charges"
     """
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
     if is_direkt():                                                  # noqa: F821
         return param("acq_run_prem_direkt")                          # noqa: F821
     return 0.0
@@ -2454,7 +2480,8 @@ def expenses_pp(t):
     The 300 € acquisition expense at issue - **only** in month ``t_start()`` and **only** for a
     new-business point, an in-force point having incurred it long ago, and a single amount
     rather than a twelfth of one, and **not** on a direkt contract, which carries no one-off
-    acquisition cost (:func:`is_direkt`; decision of 2026-11-26) - plus **one twelfth** of the 45 € annual maintenance
+    acquisition cost (:func:`is_direkt`; decision of 2026-11-26), nor on a net tariff
+    (:func:`is_net_tariff`; decision of 2026-11-26) - plus **one twelfth** of the 45 € annual maintenance
     expense, inflated to the policy year the month falls in.  A policy that runs a full year
     therefore carries the same annual maintenance charge it did on the annual grid, but it is
     borne by the in-force of **each month** rather than of the anniversary, which is what makes
@@ -2466,7 +2493,8 @@ def expenses_pp(t):
     new-business strain a real German endowment carries.
     """
     acq = (param("expense_acq_pp_once")                              # noqa: F821
-           if (t == t_start() and is_new_business() and not is_direkt()) else 0.0)
+           if (t == t_start() and is_new_business() and not is_direkt()
+               and not is_net_tariff()) else 0.0)                    # noqa: F821
     return (acq + param("expense_admin_pp_ann") / 12.0               # noqa: F821
             * inflation_factor(t))
 
@@ -2511,12 +2539,15 @@ def comm_init_rate():
     A makler contract (:func:`is_makler`) pays 40 ‰ of the *Beitragssumme* in every generation,
     ``comm_acq_bsum_makler`` of *param_tariff_type.csv* (decision of 2026-11-26), in place of the
     generation's ``comm_acq_bsum_once``.  A direkt contract (:func:`is_direkt`) pays no initial
-    commission at all, 0 (decision of 2026-11-26).
+    commission at all, 0 (decision of 2026-11-26).  A net tariff (:func:`is_net_tariff`) pays
+    none either, whatever its channel (decision of 2026-11-26).
 
     Override reason: the initial commission is the tariff's ``comm_acq_bsum_once`` of the
     *Beitragssumme*, the makler's is its own 40 ‰, and the direkt contract has none,
     products/kapitallebensversicherung/technical-notes.md:575
     """
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
     if is_direkt():                                                  # noqa: F821
         return 0.0
     if is_makler():                                                  # noqa: F821
@@ -2538,11 +2569,14 @@ def comm_renew(t):
 
     A makler contract (:func:`is_makler`) receives 1,0 % instead of 1,5 %, ``comm_renew_makler``
     of *param_tariff_type.csv* (decision of 2026-11-26), on the same base.  A direkt contract keeps
-    the tariff's 1,5 %, since only its initial commission is struck off.
+    the tariff's 1,5 %, since only its initial commission is struck off.  A net tariff
+    (:func:`is_net_tariff`) receives no renewal commission at all, 0 (decision of 2026-11-26).
 
     Override reason: the renewal commission is a rate on the charged instalment from the
     second policy year, and the makler's rate is its own, products/kapitallebensversicherung/technical-notes.md:837
     """
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
     rate = param("comm_renew_makler") if is_makler() else param("comm_renew_prem_inst")   # noqa: F821
     return (rate * prem_charged_inst_pp(t) * pols_if(t)                                # noqa: F821
             if duration(t) > 0 else 0.0)

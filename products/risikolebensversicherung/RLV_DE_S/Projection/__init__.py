@@ -1190,6 +1190,53 @@ def res_zill_pp_at(y, timing):
     return res_pp_at(y, timing) - zill
 
 
+def res_prem_pp(t):
+    """The reserve premium in month t: the net premium ``prem_net_level_pp("res")`` in the
+    first month of each premium-paying policy year, 0.0 in every other month.
+
+    The premium :func:`res_pp_at` subtracts, once a year at its start, so that the core's
+    reserve on the month grid (:func:`res_tariff_pp`) is this *Deckungskapital*.
+
+    Override reason: the net Deckungskapital stands on the net premium, due at the start of
+    each premium-paying policy year, products/risikolebensversicherung/technical-notes.md:82
+    """
+    if duration_mth(t) % 12 != 0 or duration(t) >= prem_term():
+        return 0.0
+    return prem_net_level_pp("res")
+
+
+def res_death_pp(t):
+    """The death benefit of the reserve in month t, the scheduled sum of its policy year
+    ``benefit_pp(12 duration(t))``, without the § 161 VVG substitution, as :func:`res_pp_at`
+    pays it.
+
+    Override reason: the reserve pays the scheduled sum insured of the policy year,
+    products/risikolebensversicherung/technical-notes.md:82
+    """
+    return benefit_pp(12 * duration(t))
+
+
+def res_mort_mth(t):
+    """The first-order death probability of the reserve, the core's annual tariff
+    :func:`res_mort_tariff_mth`: the year's rate on the bases of ``res``, the *Risikozuschlag*
+    and the two lives included, in its last month.
+
+    Override reason: the reserve is struck on the tariff's annual first-order rate, the death
+    benefit at the end of the policy year, products/risikolebensversicherung/technical-notes.md:82
+    """
+    return res_mort_tariff_mth(t)                                    # noqa: F821
+
+
+def res_lapse_mth(t):
+    """The lapse probability the *Zinszusatzreserve* reads, the product's monthly lapse rate
+    :func:`lapse_rate_mth`; a lapse pays nothing, so the core's surrender value stays 0.0.
+
+    Override reason: the term assurance carries a lapse rate, which § 5 DeckRV lets the
+    Zinszusatzreserve read, products/risikolebensversicherung/technical-notes.md:77
+    """
+    return lapse_rate_mth(t)                                         # noqa: F821
+
+
 # ==========================================================================
 # Decrements
 

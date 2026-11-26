@@ -244,7 +244,8 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
     if product == "risikolebensversicherung":
         # its table depends on the life: the hook on the factory and the cell that maps the
         # smoker status to a role are its own, no hook of the core runs, and of the core's
-        # mortality derivation it executes the unisex blend and the tariff rate
+        # mortality derivation it executes the unisex blend and the tariff rate; its hook of
+        # the core's reserve reads the core's annual tariff
         assert executed == FACTORY_CELLS | {"tables.makeham"}
         assert executed <= set(figures["core_cells"])
         assert not (FACTORY_HOOKS | {BIRTH_YEAR}) & set(figures["executed_cells"])
@@ -253,8 +254,9 @@ def test_only_a_switched_product_executes_cells_of_the_table_factory(product, qu
         assert sorted(name for name in set(figures["executed_cells"]) - set(figures["core_cells"])
                       if "mort" in name) == [
             "mort_be_factor", "mort_load_tariff", "mort_rate", "mort_rate_at_age",
-            "mort_rate_base", "mort_rate_blend", "mort_rate_tariff_base", "mort_table_smoker"]
-        assert (figures["executed"], figures["core"]) == (170, 113)
+            "mort_rate_base", "mort_rate_blend", "mort_rate_tariff_base", "mort_table_smoker",
+            "res_mort_mth"]
+        assert (figures["executed"], figures["core"]) == (179, 118)
         return
     # the shipped tables are on the law ``makeham``, the select and the generational one too;
     # the generational one brings its base year and its trend

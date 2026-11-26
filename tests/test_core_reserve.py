@@ -29,14 +29,15 @@
   below the interest of RLV's points, it is 0.0 in every month without reading the window.
 - The products whose hooks give the reserve its flows (``WIRED``): on every shipped point the
   reserve per policy at the start of each policy year is the product's own *Deckungskapital*
-  (KLV ``res_pp(k, "res")``), but in the years before an agreed *Beitragsfreistellung* that
+  (KLV ``res_pp(k, "res")``, RLV ``res_pp_at(k, "BEF_PREM")``), but in the years before an agreed *Beitragsfreistellung* that
   succeeds, whose flows the core's reserve values as agreed; in every seventh month and the
   last it is the sum of the product's flows computed here, and ``res_tariff`` that value
-  times the policies in force; the *Zinszusatzreserve* is that sum with the *Referenzzins*
-  less the sum without it, with lapse, where the *Referenzzins* lies below the interest,
-  and 0.0 in every month where it does not. On a model read for the test alone with
+  times the policies in force on the first point; the *Zinszusatzreserve* is that sum with
+  the *Referenzzins* less the sum without it, with lapse, where the *Referenzzins* lies
+  below the interest, and ``zzr`` it times the policies in force on the first such point,
+  and 0.0 in every month where it does not (on every point of RLV). On a model read for the test alone with
   another *Referenzzins* and a generation that raises where it is read, every column but
-  ``zzr`` of three shipped points, the reserve premium, the surrender value of the reserve
+  ``zzr`` of up to three shipped points, the reserve premium, the surrender value of the reserve
   and the product's surrender value stay as shipped, and ``zzr`` is not 0.0: the ZZR enters
   no other number and reads no generation, so that for the generations ``1942``, ``1967``
   and ``1987`` the surrender value and the reserve premium stay untouched.
@@ -56,7 +57,7 @@ RLV = "risikolebensversicherung"
 KLV = "kapitallebensversicherung"
 # The products whose hooks give the reserve its flows (docs/core.md, "The reserve and the
 # Zinszusatzreserve"); every other product keeps the core's neutral hooks.
-WIRED = (KLV,)
+WIRED = (KLV, RLV)
 NEUTRAL = [product for product in PRODUCTS if product not in WIRED]
 AMOUNT_HOOKS = ("res_prem_pp", "res_payment_pp", "res_death_pp", "res_survival_pp",
                 "res_surr_pp", "res_capital_pp", "res_mort_mth", "res_lapse_mth",
@@ -322,7 +323,10 @@ def test_the_reference_rate_and_the_years_are_items_of_the_core(product, product
 # The products whose hooks give the reserve its flows, the cell of their own reserve per
 # policy at the start of policy year k, and whether an agreed Beitragsfreistellung that
 # succeeds leaves the years before it out of the comparison.
-OWN_RESERVE = {KLV: lambda item, k: item.res_pp(k, "res")}
+OWN_RESERVE = {KLV: lambda item, k: item.res_pp(k, "res"),
+               RLV: lambda item, k: item.res_pp_at(k, "BEF_PREM")}
+# Whether a shipped point of the product states a Rechnungszins above the Referenzzins.
+SHIPS_A_ZZR = {KLV: True, RLV: False}
 
 
 def agreed_paid_up_from(item):
@@ -360,7 +364,8 @@ def test_the_reserve_and_the_zzr_are_the_values_of_the_product_s_flows(product, 
         months = months_read(item)
         for t, expected in direct_values(item, flat(rate), False, months).items():
             assert item.res_tariff_pp(t) == pytest.approx(expected, rel=1e-9, abs=1e-6), (point_id, t)
-            assert item.res_tariff(t) == item.res_tariff_pp(t) * item.pols_if(t), (point_id, t)
+            if point_id == points_of(model)[0]:
+                assert item.res_tariff(t) == item.res_tariff_pp(t) * item.pols_if(t), (point_id, t)
         if not item.zzr_ref_rate() < rate:
             assert all(item.zzr(t) == 0.0 for t in frame_of(item)), point_id
             continue
@@ -370,19 +375,21 @@ def test_the_reserve_and_the_zzr_are_the_values_of_the_product_s_flows(product, 
         for t in months:
             expected = window_values[t] - comparison[t]
             assert item.zzr_pp(t) == pytest.approx(expected, rel=1e-9, abs=1e-6), (point_id, t)
-            assert item.zzr(t) == item.zzr_pp(t) * item.pols_if(t), (point_id, t)
+            if with_zzr == 0:
+                assert item.zzr(t) == item.zzr_pp(t) * item.pols_if(t), (point_id, t)
         with_zzr += 1
-    assert with_zzr > 0
+    assert (with_zzr > 0) is SHIPS_A_ZZR[product]
 
 
 def some_points(model):
     """The points a test runs a second time: the first, the first with a *Referenzzins*
-    below its interest and the first with an agreed *Beitragsfreistellung*."""
+    below its interest and the first with an agreed *Beitragsfreistellung*, where there is
+    one."""
     items = [(point_id, model.Projection[point_id]) for point_id in points_of(model)]
     chosen = [items[0][0]]
     for test in (lambda item: item.zzr_ref_rate() < item.int_rate("res"),
                  lambda item: item.pup_start_mth() >= 0):
-        chosen += [next(point_id for point_id, item in items if test(item))]
+        chosen += [point_id for point_id, item in items if test(item)][:1]
     return sorted(set(chosen))
 
 

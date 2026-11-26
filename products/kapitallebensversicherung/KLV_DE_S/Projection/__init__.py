@@ -324,7 +324,9 @@ chooses ``adst1924_proxy`` in the row ``mort_table`` of *param_keyed.csv* (decis
 proxy of the Allgemeine Deutsche Sterbetafel 1924/26 for men, and generation 1967 chooses
 ``adst1960_proxy``, the proxy of the Allgemeine Deutsche Sterbetafel 1960/62 for men, and generation 1987
 chooses ``st1986_proxy``, the proxy of the Sterbetafel 1986 for men and women, a **[std]** Makeham law with
-the women's values at 0.7 of the men's; and this space
+the women's values at 0.7 of the men's, and generations 1994, 2000, 2004 and 2007 choose ``dav1994t_proxy``,
+the proxy of DAV 1994 T, a **[std]** Makeham law with the women's values at 0.7 of the men's (decision of
+2026-11-26); and this space
 holds no mortality formula but the factor :func:`mort_be_factor`; see the ``Data`` docstring.
 
 .. rubric:: The three Überschussverwendung systems

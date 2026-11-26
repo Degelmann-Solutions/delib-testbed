@@ -70,6 +70,8 @@ def definitions():
             "m_a", "m_b", "m_c", "f_a", "f_b", "f_c", "first_age", "end_age")),
         "st1986_proxy": (makeham, None, (
             "m_a", "m_b", "m_c", "f_a", "f_b", "f_c", "first_age", "end_age")),
+        "dav1994t_proxy": (makeham, None, (
+            "m_a", "m_b", "m_c", "f_a", "f_b", "f_c", "first_age", "end_age")),
     }
 
 

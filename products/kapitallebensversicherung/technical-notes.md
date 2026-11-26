@@ -404,7 +404,7 @@ per row: delib's second ruling, machine-checked.
 | File | Index columns | Value columns |
 |---|---|---|
 | `model_point_table.csv` | `point_id` | the 204 further columns of the table above, the tariff's 22 attributes and the common columns of the schema (exempt from `provenance`) |
-| (no file) the table `dav2008t_proxy` of the core's table factory, chosen by `mort_table` in `param_tariff_type.csv`; the table `adst1924_proxy` for generation 1942, `adst1960_proxy` for generation 1967 and `st1986_proxy` for generation 1987, chosen by `mort_table` in `param_keyed.csv` | `sex`, attained age | the first-order death rate, `tables.q`; the parameters and their `provenance` are rows of `core/Core/Data/param_tables.csv` |
+| (no file) the table `dav2008t_proxy` of the core's table factory, chosen by `mort_table` in `param_tariff_type.csv`; the table `adst1924_proxy` for generation 1942, `adst1960_proxy` for generation 1967, `st1986_proxy` for generation 1987 and `dav1994t_proxy` for generations 1994, 2000, 2004 and 2007, chosen by `mort_table` in `param_keyed.csv` | `sex`, attained age | the first-order death rate, `tables.q`; the parameters and their `provenance` are rows of `core/Core/Data/param_tables.csv` |
 | `lapse_table.csv` | `policy_year` (**1-based label**, read as `policy_year(t) = t + 1`) | `lapse_rate`, `stornoabzug_rate`, `provenance` |
 | `surplus_rate_table.csv` | `scenario_id`, `policy_year` (**1-based label**, read as `t + 1`) | `decl_rate`, `term_rate`, `ans_rate`, `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments`, `prem_freq_load`, `provenance` |
@@ -534,8 +534,20 @@ q(F, x) = 0.0002156 + b_F · 1.1^x         b_F = 2.824377874e-05
 ```
 
 Its values are Setzungen; the women's entries stand at 0,7 of the men's, the same ratio in the constant
-and in the factor, ages 0 to 120, closed at 121. Every generation but 1942, 1967 and 1987 keeps
-`dav2008t_proxy`, and no shipped point carries generation 1942, 1967 or 1987. The rest of this section, the blend, the decrement and the factor 0,75,
+and in the factor, ages 0 to 120, closed at 121.
+
+**Generations 1994, 2000, 2004 and 2007 have their own table too.** Their contracts take `dav1994t_proxy`,
+the **[std] Makeham-form proxy** of DAV 1994 T, from `param_keyed.csv` (decision of 2026-11-26), in place of
+`dav2008t_proxy`:
+
+```
+q(M, x) = 0.000264 + b_M · 1.1^x          b_M = 3.458421886e-05
+q(F, x) = 0.0001848 + b_F · 1.1^x         b_F = 2.42089532e-05
+```
+
+Its values are Setzungen; the women's values stand at 0,7 of the men's, the same ratio in the constant
+and in the factor, ages 0 to 120, closed at 121. Every generation but 1942, 1967, 1987, 1994, 2000, 2004 and 2007
+keeps `dav2008t_proxy`, and no shipped point carries generation 1942, 1967, 1987, 1994, 2000, 2004 or 2007. The rest of this section, the blend, the decrement and the factor 0,75,
 applies to the table of the contract unchanged.
 
 **The table is read twice, for two different purposes, and they must not be confused.** The

@@ -322,7 +322,10 @@ generation 1967 either. For generation 1987 the row gives `st1986_proxy`, the pr
 1986 for men and women, a **[std]** Makeham law with `m_a` = 0.000308, `m_b` = 4.034825534e-05,
 `m_c` = 1.1, `f_a` = 0.0002156, `f_b` = 2.824377874e-05, `f_c` = 1.1 (the women's values at 0.7 of the
 men's), ages 0 to 120 and end age 121, all Setzungen (decision of 2026-11-26); no shipped point carries
-generation 1987. The direction of prudence forks — a death benefit wants mortality assumed higher than
+generation 1987. For generations 1994, 2000, 2004 and 2007 the row gives `dav1994t_proxy`, the proxy of
+DAV 1994 T, a **[std]** Makeham law with `m_a` = 0.000264, `m_b` = 3.458421886e-05, `m_c` = 1.1, `f_a` =
+0.0001848, `f_b` = 2.42089532e-05, `f_c` = 1.1 (the women's values at 0.7 of the men's), ages 0 to 120 and
+end age 121, all Setzungen (decision of 2026-11-26); no shipped point carries these generations. The direction of prudence forks — a death benefit wants mortality assumed higher than
 expected, a survival benefit lower [REG-R47] [REG-R48] — so no single first-order table is
 prudent for both. German practice resolves that in the tariff rather than in the table and
 the model follows, with the compromise named rather than papered over.

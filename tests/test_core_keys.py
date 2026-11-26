@@ -19,7 +19,8 @@
   read the rows of every generation, and a file whose rows are all of every generation
   reads as the file without the column. ``table_generations`` refuses a generation outside
   the list, a file without rows of every generation, a key twice in one generation and a
-  key of a generation that no row of every generation has.
+  key of a generation that no row of every generation has. Every lookup of such a table
+  reads it through ``<table>_dict_of``, none through ``<table>_dict()``.
 - The loader refuses a file with other columns, a key outside its list, a row with ``-`` in
   both keys, an item of the core file, an item of no layer of the tariff type, a value that
   is no number, an item twice for one pair, and a row for a tariff beside one for a
@@ -248,7 +249,7 @@ GENERATION_TABLES = {
     "basisrente": ("behaviour_table",),
     "berufsunfaehigkeit": ("lapse_table",),
     "fondsgebundene_rentenversicherung": ("lapse_table", "fund_scenario_table"),
-    "indexpolice": ("lapse_table",),
+    "indexpolice": ("lapse_table", "surplus_rate_table", "election_table", "index_return_table", "index_param_table"),
     "kapitallebensversicherung": ("lapse_table", "deckrv_table", "surplus_rate_table"),
     "klassische_rentenversicherung": ("lapse_table",),
     "pflegerentenversicherung": ("lapse_table", "surrender_table"),
@@ -314,3 +315,13 @@ def test_table_generations_refuses_a_table_without_rows_of_every_generation(tmp_
         copy.close()
     assert "no rows of every generation" in str(raised.value)
 
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_every_lookup_of_such_a_table_reads_the_rows_of_the_generation(product):
+    sources = [CORE_MODEL / "Projection" / "__init__.py",
+               PRODUCTS_DIR / product / MODELS[product] / "Projection" / "__init__.py"]
+    for path in sources:
+        text = path.read_text(encoding="utf-8")
+        for table in GENERATION_TABLES[product]:
+            assert f"data.{table}_dict()" not in text, (path, table)

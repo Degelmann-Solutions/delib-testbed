@@ -141,10 +141,11 @@ def index_return_table():
     keeps ``Index_DE_S`` an ``_A`` model while the genuinely unit-linked ``FRV_DE_S`` is
     ``_S``.  All three shipped paths are **[std]**; see the Space docstring for how each
     was constructed and which rows a replacement must preserve.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / index_return_file,                             # noqa: F821
-        index_col=["index_id", "t"])
+    return table_rows(index_return_file, ("index_id", "t"), "-")    # noqa: F821
 
 
 def index_param_table():
@@ -156,10 +157,11 @@ def index_param_table():
     Both are per year, because the insurer redetermines them for each *Indexjahr*; the
     shipped paths hold them level only because no level for any carrier and any year was
     established.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / index_param_file,                              # noqa: F821
-        index_col=["index_id", "t"])
+    return table_rows(index_param_file, ("index_id", "t"), "-")     # noqa: F821
 
 
 def surplus_rate_table():
@@ -170,9 +172,11 @@ def surplus_rate_table():
     the same declared amount that a classic contract would receive as interest is spent on
     the option package instead.  It is exogenous here — the model consumes a declared rate
     and does not derive one from an investment result under the MindZV minimum.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / surplus_rate_file, index_col="t")              # noqa: F821
+    return table_rows(surplus_rate_file, "t", "-")                  # noqa: F821
 
 
 def election_table():
@@ -182,9 +186,11 @@ def election_table():
     directed to the *Indexbeteiligung*, the remainder being credited as *sichere
     Verzinsung*.  ``w`` in [0, 1] rather than a binary flag, because some tariffs permit a
     partial election and all-or-nothing is then the special case.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / election_file, index_col=["elect_id", "t"])    # noqa: F821
+    return table_rows(election_file, ("elect_id", "t"), "-")        # noqa: F821
 
 
 def index_return_table_dict():
@@ -196,6 +202,17 @@ def index_return_table_dict():
     return index_return_table().to_dict()
 
 
+def index_return_table_generations():
+    """The generations with rows of their own in ``index_return_file``, ``table_generations``."""
+    return table_generations(index_return_file, ("index_id", "t"))  # noqa: F821
+
+
+def index_return_table_dict_of(generation):
+    """``index_return_table_dict()`` of ``generation``, ``table_dict_of``: the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(index_return_file, ("index_id", "t"), generation)   # noqa: F821
+
+
 def index_param_table_dict():
     """The Cap and the *Partizipationsquote* as a dict by column: ``{column: {(index_id, t): v}}``.
 
@@ -203,6 +220,17 @@ def index_param_table_dict():
     ``index_quote`` read its ``cap`` and ``quote`` columns.
     """
     return index_param_table().to_dict()
+
+
+def index_param_table_generations():
+    """The generations with rows of their own in ``index_param_file``, ``table_generations``."""
+    return table_generations(index_param_file, ("index_id", "t"))   # noqa: F821
+
+
+def index_param_table_dict_of(generation):
+    """``index_param_table_dict()`` of ``generation``, ``table_dict_of``: the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(index_param_file, ("index_id", "t"), generation)   # noqa: F821
 
 
 def surplus_rate_table_dict():
@@ -214,6 +242,17 @@ def surplus_rate_table_dict():
     return surplus_rate_table().to_dict()
 
 
+def surplus_rate_table_generations():
+    """The generations with rows of their own in ``surplus_rate_file``, ``table_generations``."""
+    return table_generations(surplus_rate_file, "t")                # noqa: F821
+
+
+def surplus_rate_table_dict_of(generation):
+    """``surplus_rate_table_dict()`` of ``generation``, ``table_dict_of``: the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(surplus_rate_file, "t", generation)        # noqa: F821
+
+
 def election_table_dict():
     """The election paths as a dict by column: ``{column: {(elect_id, t): w}}``.
 
@@ -221,6 +260,17 @@ def election_table_dict():
     ``w`` column.
     """
     return election_table().to_dict()
+
+
+def election_table_generations():
+    """The generations with rows of their own in ``election_file``, ``table_generations``."""
+    return table_generations(election_file, ("elect_id", "t"))      # noqa: F821
+
+
+def election_table_dict_of(generation):
+    """``election_table_dict()`` of ``generation``, ``table_dict_of``: the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(election_file, ("elect_id", "t"), generation)   # noqa: F821
 
 
 def lapse_table_index():

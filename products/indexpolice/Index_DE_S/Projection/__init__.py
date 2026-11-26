@@ -556,7 +556,9 @@ def surplus_rate(k):
     rate moves with the investment result, and the feedback from the *Garantieniveau*
     through the asset mix to the declared rate is not modelled at all.
     """
-    return float(data.surplus_rate_table_dict()["surplus_rate"][k])  # noqa: F821
+    table = data.surplus_rate_table_dict_of(                        # noqa: F821
+        table_generation(data.surplus_rate_table_generations()))    # noqa: F821
+    return float(table["surplus_rate"][k])
 
 
 def elect_index(k):
@@ -569,8 +571,9 @@ def elect_index(k):
     established, and ``always_index`` is a modelling choice made so that the base run
     demonstrates the index mechanic rather than a claim about behaviour.
     """
-    return float(data.election_table_dict()["w"][                    # noqa: F821
-        (elect_id(), k)])
+    table = data.election_table_dict_of(                            # noqa: F821
+        table_generation(data.election_table_generations()))        # noqa: F821
+    return float(table["w"][(elect_id(), k)])
 
 
 def index_base_pp(k):
@@ -658,8 +661,9 @@ def index_return(k, m):
     *Indexstichtag* need not fall on the policy anniversary, no carrier's convention was
     established, and an annual-grid model has no other defensible alignment.
     """
-    return float(data.index_return_table_dict()["m%02d" % m][        # noqa: F821
-        (index_id(), k)])
+    table = data.index_return_table_dict_of(                        # noqa: F821
+        table_generation(data.index_return_table_generations()))    # noqa: F821
+    return float(table["m%02d" % m][(index_id(), k)])
 
 
 def index_return_mth(t):
@@ -699,8 +703,9 @@ def index_cap(k):
     is why the Cap and :func:`surplus_rate` may not be chosen independently — see
     :func:`index_budget_ratio`.
     """
-    return float(data.index_param_table_dict()["cap"][               # noqa: F821
-        (index_id(), k)])
+    table = data.index_param_table_dict_of(                         # noqa: F821
+        table_generation(data.index_param_table_generations()))     # noqa: F821
+    return float(table["cap"][(index_id(), k)])
 
 
 def index_quote(k):
@@ -711,8 +716,9 @@ def index_quote(k):
     same budget buys when the underlying is engineered to be cheap, and it moves the
     give-up from somewhere the purchaser can see to somewhere they cannot.
     """
-    return float(data.index_param_table_dict()["quote"][             # noqa: F821
-        (index_id(), k)])
+    table = data.index_param_table_dict_of(                         # noqa: F821
+        table_generation(data.index_param_table_generations()))     # noqa: F821
+    return float(table["quote"][(index_id(), k)])
 
 
 def index_return_capped(k, m):
@@ -1096,7 +1102,9 @@ def lapse_rate_base(t):
     Override reason: the table is keyed on the 0-based policy year, read through
     ``duration(t)`` without a cap, products/indexpolice/technical-notes.md:570
     """
-    return float(data.lapse_table_dict()["lapse_rate"][duration(t)])   # noqa: F821
+    table = data.lapse_table_dict_of(                               # noqa: F821
+        table_generation(data.lapse_table_generations()))           # noqa: F821
+    return float(table["lapse_rate"][duration(t)])
 
 
 def lapse_factor(t):

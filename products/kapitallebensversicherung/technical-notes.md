@@ -741,7 +741,7 @@ optional modules are under *Policyholder behaviour modelling*.
 | `q(t)` | `mort_rate(t)` | best-estimate **annual** mortality of month `t`'s policy year, `= mort_rate_base(t) × mort_be_factor` |
 | `qᵐ(t)` | `mort_rate_mth(t)` | the monthly rate applied, `= 1 − (1 − q(t))^(1/12)` **[std]** |
 | (table) | `mort_rate_base(t)` | this policy's own **sex-specific** first-order annual rate |
-| `w(t)`, `σ(k)` | `lapse_rate(t)`, `stornoabzug_rate(k)` | **annual** surrender rate of the policy year; *Stornoabzug* rate at duration `k` (not read by generations 1994 to 2007, whose deduction is `stornoabzug_risk_rate` on the risk capital, section "The Stornoabzug on the risk capital") |
+| `w(t)`, `σ(k)` | `lapse_rate(t)`, `stornoabzug_rate(k)` | **annual** surrender rate of the policy year; *Stornoabzug* rate at duration `k` (not read by generations 1994 to 2007, whose deduction is `stornoabzug_risk_rate` on the risk capital, section "The Stornoabzug on the risk capital", nor by generations 1942, 1967 and 1987, whose deduction is `stornoabzug_prem_rate` on the outstanding premiums, section "The Stornoabzug on the outstanding premiums") |
 | `wᵐ(t)` | `lapse_rate_mth(t)` | the monthly rate applied, `= 1 − (1 − w(t))^(1/12)` **[std]** |
 | `l(t)` | `pols_if(t)` | policies in force at the **start** of month `t` |
 | `α`, `β`, `γ`, `φ` | `load_acq_bsum_once`, `load_admin_prem_inst`, `load_admin_sum_ann`, `prem_freq_load` | *Zillmersatz*; premium loading; sum-insured loading; *Ratenzahlungszuschlag*, 1.000 where `unterjaehrig_form = echt` |
@@ -1263,7 +1263,8 @@ Three rules ride on those four lines:
 - **The *Stornoabzug* bites on the guaranteed value only**, not on the *Überschussguthaben*: Debeka's
   published deduction is a percentage of the *Deckungskapital* [S3] [R30] (pitfall 6); for generations
   1994 to 2007 it is 10 ‰ of the *riskierte Kapital* taken from the same leg (section "The Stornoabzug on
-  the risk capital").
+  the risk capital"), and for generations 1942, 1967 and 1987 2 % of the *noch ausstehende Beiträge*
+  (section "The Stornoabzug on the outstanding premiums").
 - **`term_surr_share = 0` in the base run [std]**, a row of `param_tariff_type.csv` — the accrued *Schlussüberschussanteil* is paid at the
   *Ablauf* and on death, not on surrender (`product-spec.md`, footnote 12); the parameter is exposed.
 - **The *Mindestversicherungsleistung* test**: if `bfz_si_pp < bfz_min_sum` (**2,500 EUR [std]**, a row of `param_tariff_type.csv`) the
@@ -1308,6 +1309,31 @@ sum insured and a deduction above 10 ‰, but its guaranteed leg is zero there i
 *Überschussguthaben* is still not deducted (pitfall 6). No shipped model point carries these generations,
 so the rule is exercised by no shipped point; its product rule and the § 169 Abs. 5 VVG conditions are
 those of footnote 39 in `product-spec.md`.
+
+### The Stornoabzug on the outstanding premiums (generations 1942, 1967 and 1987)
+
+Decision of 2026-11-26 [std]: for the generations 1942, 1967 and 1987 the *Stornoabzug* is not a
+percentage of the *Deckungskapital* but **2 % of the *noch ausstehende Beiträge***, the premium
+instalments still to fall due after the month of surrender. The item `stornoabzug_prem_rate` is 0,0200
+in `param_keyed.csv` for those generations and 0,0 in `param_tariff_type.csv` for every other, read by
+`Projection.stornoabzug_prem_rate()`. With `stornoabzug_prem_rate() = 0` the guaranteed leg is the
+percentage of the lapse table exactly as before; otherwise, with `t` the month of exit:
+
+```
+premiums_outstanding_pp(t) = Σ over s = t+1 … proj_len()−1 of prem_charged_inst_pp(s)
+stornoabzug_prem_pp(t)     = stornoabzug_prem_rate · premiums_outstanding_pp(t)
+res_guar_leg_pp(t)         = max( 0, res_guar_close_pp(t) − stornoabzug_prem_pp(t) )
+```
+
+`prem_charged_inst_pp(s)` is the instalment charged in month `s` before any *Beitragsverrechnung* offset
+(zero outside the premium term and in every month the premium does not flow), so a *beitragsfreie*
+contract has nothing outstanding and no deduction, and a single premium's one instalment is at issue and
+never outstanding after a surrender. The base is per policy and in euros, and it is **not** a band of
+the policy year, so `stornoabzug_rate` and `stornoabzug_risk_rate` are not read for these generations.
+The leg is floored at zero, and `surr_value_pp(t)` takes `res_guar_leg_pp(t)` in place of the percentage
+leg, the rest of the line unchanged; `res_surr_pp(t)` reads it too. The *Überschussguthaben* is still
+not deducted (pitfall 6). The rule is that of footnote 40 in `product-spec.md`. No shipped model point
+carries these generations.
 
 ### The Überschussbeteiligung
 
@@ -1669,7 +1695,9 @@ a test in `tests/test_kapitallebensversicherung_de.py`.
    **every month** of the base run, so the accumulated surplus passes through undeducted. For generations
    1994 to 2007 the left side equals `res_guar_leg_pp(t)` (the risk-capital deduction of section "The
    Stornoabzug on the risk capital", floored at zero) in place of the percentage on the right; the surplus
-   passes through undeducted in both. On points 20 and 24,
+   passes through undeducted in both. For generations 1942, 1967 and 1987 it is `res_guar_leg_pp(t)` of section
+   "The Stornoabzug on the outstanding premiums" (2 % of the instalments still outstanding, floored at zero).
+   On points 20 and 24,
    which carry an open acquisition cost, the identity holds only before the open-cost leg `− acq_open_bal_pp(t)`
    (floored at zero) is applied; that leg is not a *Stornoabzug* and must be asserted on its own, not folded
    into the Stornoabzug band. Note

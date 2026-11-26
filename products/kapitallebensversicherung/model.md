@@ -240,13 +240,20 @@ surr_value_pp(t) = 1{surr_gate_open(t)} * max(0, [ res_guar_leg_pp(t)
 
 res_guar_leg_pp(t) = res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t)))     for most generations
                    = max(0, res_guar_close_pp(t) - stornoabzug_risk_pp(t))          generations 1994 to 2007
+                   = max(0, res_guar_close_pp(t) - stornoabzug_prem_pp(t))          generations 1942, 1967, 1987
 stornoabzug_risk_pp(t) = stornoabzug_risk_rate * max(0, SI - res_pp(k, "res"))      (decision of 2026-11-26)
+stornoabzug_prem_pp(t) = stornoabzug_prem_rate * sum over s > t of prem_charged_inst_pp(s)   (decision of 2026-11-26)
 ```
 
 For generations 1994 to 2007 the deduction is 10 ‰ of the *riskierte Kapital* (the sum insured less the
 *Deckungskapital* at the date of the surrender), not a percentage of the *Deckungskapital*; the item
 `stornoabzug_risk_rate` is 0.0100 in `param_keyed.csv` for them. Product spec footnote 39 and technical notes section
 "The Stornoabzug on the risk capital" give the rule.
+
+For generations 1942, 1967 and 1987 the deduction is 2 % of the *noch ausstehende Beiträge*, the premium instalments
+still to fall due after the month of surrender, in euros per policy; the item `stornoabzug_prem_rate` is 0.0200 in
+`param_keyed.csv` for them. Product spec footnote 40 and technical notes section "The Stornoabzug on the outstanding
+premiums" give the rule.
 
 The indicator is the **surrender gate** of generations 1942, 1967 and 1987 (decision of 2026-11-26,
 `surr_gate_prem_years` = 3): zero until three annual premiums have been collected, counted from month 0

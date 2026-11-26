@@ -533,6 +533,16 @@ Footnotes to **[std]** rows:
     1994, 2000, 2002, 2004, 2005, 2006 and 2007 of the list; every other generation keeps the percentage schedule of the
     lapse table. The § 169 Abs. 5 VVG conditions of the Stornoabzug in the Termination section apply unchanged. The technical
     notes give the mechanics ("The Stornoabzug on the risk capital").
+40. **For generations 1942, 1967 and 1987 the *Stornoabzug* is 2 % of the *noch ausstehende Beiträge*, not a percentage of the
+    *Deckungskapital*. This is a product decision of 2026-11-26, not a finding.** The *noch ausstehende Beiträge* are the
+    premium instalments still to fall due after the month of surrender, that is the premiums of the years and instalments
+    left in the *Beitragszahlungsdauer* and not yet collected, before any *Beitragsverrechnung* offset; a contract that is
+    *beitragsfrei* has none outstanding, so its deduction is zero. The deduction is 2 % of that sum in euros, taken from the
+    guaranteed value and floored at zero, so the *Überschussguthaben* passes through undeducted as before. The rate is
+    `stornoabzug_prem_rate` = 0,0200 in `param_keyed.csv` for the generations 1942, 1967 and 1987; every other generation keeps
+    the percentage schedule of the lapse table, and the generations 1994 to 2007 keep footnote 39. The § 169 Abs. 5 VVG
+    conditions of the Stornoabzug in the Termination section apply unchanged. The technical notes give the mechanics ("The
+    Stornoabzug on the outstanding premiums").
 
 
 ### Termination and values
@@ -540,7 +550,7 @@ Footnotes to **[std]** rows:
 | Parameter | Representative value | Basis |
 |---|---|---|
 | *Rückkaufswert* and its floor | The *Deckungskapital* computed **by recognised actuarial rules**, on the ***Rechnungsgrundlagen der Prämienkalkulation*** — the pricing basis, not a current or reserving basis — **as at the end of the current *Versicherungsperiode***; and on *Kündigung* **at least** the *Mindestrückkaufswert*, the *Deckungskapital* obtained when the *angesetzte Abschluss- und Vertriebskosten* are spread **evenly over the first five contract years** | [R2] [REG-R28]; the even-spread reading **[std]** (21). **Generations 1942, 1967 and 1987 [std] (decision of 2026-11-26):** no *Rückkaufswert* is paid before three annual premiums have been paid; it is zero until then, with the reserves, the § 169 floor and the paid-up sum unchanged (footnote 24) |
-| *Stornoabzug* | Permissible **only if *vereinbart*, *beziffert* and *angemessen***; for generations 1994 to 2007 the deduction is 10 ‰ of the *riskierte Kapital* (footnote 39), the same conditions applying; a deduction for *noch nicht getilgte Abschluss- und Vertriebskosten* is **unwirksam**, with the burden of proof on the insurer (the open-cost deduction of footnote 32 conflicts with this and is open for legal review). *Beziffert* does **not** require a concrete euro amount at conclusion: an unambiguous calculation procedure free of *Ermessensspielraum* suffices, so a **capital-market-dependent** deduction is lawful in principle | [R2] [R22] [R24] [REG-R28] |
+| *Stornoabzug* | Permissible **only if *vereinbart*, *beziffert* and *angemessen***; for generations 1994 to 2007 the deduction is 10 ‰ of the *riskierte Kapital* (footnote 39), and for generations 1942, 1967 and 1987 2 % of the *noch ausstehende Beiträge* (footnote 40), the same conditions applying; a deduction for *noch nicht getilgte Abschluss- und Vertriebskosten* is **unwirksam**, with the burden of proof on the insurer (the open-cost deduction of footnote 32 conflicts with this and is open for legal review). *Beziffert* does **not** require a concrete euro amount at conclusion: an unambiguous calculation procedure free of *Ermessensspielraum* suffices, so a **capital-market-dependent** deduction is lawful in principle | [R2] [R22] [R24] [REG-R28] |
 | *Überschussanteile* on surrender | The accumulated *Überschussguthaben* is paid with the *Rückkaufswert*; the investment return earned and the *Überschussbeteiligung* are **included in** the calculation, and the value **can be below the premiums paid, especially in the early contract years** | [S11] [R4] |
 | *Beitragsfreistellung* | Conversion into a *prämienfreie Versicherung* **at any time, with effect for the end of the current *Versicherungsperiode***, **provided the agreed *Mindestversicherungsleistung* is reached**, the reduction being available **in whole or in part**. Below the minimum the insurer must instead **pay the *Rückkaufswert* including *Überschussanteile* under § 169** — the election **becomes a surrender** | [R3] [REG-R28]; partial [S7] |
 | *Beitragsfreie Versicherungssumme* | Computed by recognised actuarial rules, on the *Rechnungsgrundlagen der Prämienkalkulation*, **on the basis of the *Rückkaufswert* under § 169 Abs. 3 bis 5** — so it **inherits the five-year spreading floor** — and **stated in the contract for each *Versicherungsjahr***; *Prämienrückstände* are netted at the same date | [R3] [REG-R28] |

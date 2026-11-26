@@ -1798,6 +1798,152 @@ def prob_second_death(t):
     return both * q1 * q2 + only1 * q1 + only2 * q2
 
 
+def risk_rider_sum():
+    """The sum insured of a term rider (*Risikozusatzversicherung*) on the contract, in euros.
+
+    From the model point's ``risk_rider_sum`` column, 0 for none; above 0 the contract
+    insures the rider ``risk`` (:func:`rider_agreed`).
+    """
+    return float(model_point()["risk_rider_sum"])                    # noqa: F821
+
+
+def accident_rider_sum():
+    """The additional sum on accidental death (*Unfallzusatzversicherung*), in euros.
+
+    From the model point's ``accident_rider_sum`` column, 0 for none; above 0 the contract
+    insures the rider ``accident`` (:func:`rider_agreed`).
+    """
+    return float(model_point()["accident_rider_sum"])                # noqa: F821
+
+
+def di_waiver():
+    """1 where the contract insures the waiver of premium on disability, 0 where not.
+
+    From the model point's ``di_waiver`` column; 1 is a part of the disability rider ``di``
+    (*Berufsunfähigkeits-Zusatzversicherung*, :func:`rider_agreed`).
+    """
+    return int(model_point()["di_waiver"])                           # noqa: F821
+
+
+def di_rider_annuity():
+    """The annual annuity of a disability rider on the contract, in euros.
+
+    From the model point's ``di_rider_annuity`` column, 0 for none; above 0 the contract
+    insures the rider ``di`` (:func:`rider_agreed`).
+    """
+    return float(model_point()["di_rider_annuity"])                  # noqa: F821
+
+
+def care_rider_annuity():
+    """The annual annuity of a long-term care rider (*Pflegezusatzversicherung*), in euros.
+
+    From the model point's ``care_rider_annuity`` column, 0 for none; above 0 the contract
+    insures the rider ``care`` (:func:`rider_agreed`).
+    """
+    return float(model_point()["care_rider_annuity"])                # noqa: F821
+
+
+def survivor_rider_annuity():
+    """The annual annuity of a survivors' rider (*Hinterbliebenenzusatzversicherung*), in
+    euros.
+
+    From the model point's ``survivor_rider_annuity`` column, 0 for none; above 0 the
+    contract insures the rider ``survivor`` (:func:`rider_agreed`).
+    """
+    return float(model_point()["survivor_rider_annuity"])            # noqa: F821
+
+
+def riders():
+    """The riders (*Zusatzbausteine*) a contract can carry, by name, in the order of their
+    totals.
+
+    ``risk``, a term rider; ``accident``, the accidental death rider; ``di``, the disability
+    rider, its annuity and its waiver of premium; ``care``, the long-term care rider;
+    ``survivor``, the survivors' rider.  Each is a premium and a benefit stream of its own on
+    the contract, with a condition of when it stands (:func:`rider_in_force`).  A product
+    whose class carries a rider of its own overrides the tuple, adds the name behind these
+    and says in :func:`rider_agreed_other` where the contract insures it.
+    """
+    return ("risk", "accident", "di", "care", "survivor")
+
+
+def rider_agreed(rider):
+    """Whether the contract insures the rider, as its model point states it.
+
+    ``risk`` where :func:`risk_rider_sum` is above 0, ``accident`` where
+    :func:`accident_rider_sum` is, ``di`` where :func:`di_rider_annuity` is above 0 or
+    :func:`di_waiver` is 1, ``care`` where :func:`care_rider_annuity` is above 0 and
+    ``survivor`` where :func:`survivor_rider_annuity` is; every other name is
+    :func:`rider_agreed_other`, which raises ``ValueError`` in the core.  Agreed is not yet
+    in force: :func:`rider_in_force` says in which months the rider stands.
+    """
+    if rider == "risk":
+        return risk_rider_sum() > 0.0                                # noqa: F821
+    if rider == "accident":
+        return accident_rider_sum() > 0.0                            # noqa: F821
+    if rider == "di":
+        return di_rider_annuity() > 0.0 or di_waiver() == 1          # noqa: F821
+    if rider == "care":
+        return care_rider_annuity() > 0.0                            # noqa: F821
+    if rider == "survivor":
+        return survivor_rider_annuity() > 0.0                        # noqa: F821
+    return rider_agreed_other(rider)                                 # noqa: F821
+
+
+def rider_agreed_other(rider):
+    """Whether the contract insures a rider outside the core's :func:`riders`.
+
+    None in the core: raises ``ValueError`` for any name.  A product whose class carries a
+    rider of its own overrides it with the test of the column that states the rider and
+    keeps the ``ValueError`` for an unknown name.
+    """
+    raise ValueError("invalid rider")
+
+
+def rider_prem_states(rider):
+    """The premium states of :func:`prem_status_mth` in which the rider stands; ``paying``.
+
+    A rider stands only while the contract's premium runs: in the state ``paying`` and in
+    no other, so it ends with the *Beitragsfreistellung* (``paid_up``, from the valuation
+    date or from the agreed election of :func:`pup_start_mth`) and stands neither on a
+    single premium (``complete``) nor in a deferral, a pause, arrears or a waiver.  The hook
+    of the states, a tuple of values of the class's list ``prem_status``: a tariff whose
+    rider stands in a further state (a waiver that keeps the rider, a deferral) overrides
+    it with that state added.
+    """
+    return ("paying",)
+
+
+def rider_end_mth(rider):
+    """The completed policy months from which the rider has ended; -1, none.
+
+    The hook of the rider's own end, on the scale of :func:`duration_mth`: the rider stands
+    in month t only where ``duration_mth(t) < rider_end_mth(rider)``, where that is 0 or
+    more.  -1, the neutral value: the rider ends with the contract or with the premium
+    state (:func:`rider_prem_states`), not by a term of its own.  A tariff whose rider runs
+    for a term or to an age of its own overrides the hook with the months at that end.
+    """
+    return -1
+
+
+def rider_in_force(rider, t):
+    """Whether the rider stands in month t: agreed, not ended and the premium running.
+
+    :func:`rider_agreed`, then the rider's own end :func:`rider_end_mth`, then the state of
+    the month, ``prem_status_mth(t)`` one of :func:`rider_prem_states`; each is read only
+    where the one before holds.  On the neutral hooks the rider stands in the months the
+    contract pays its premium, ``paying``, and no longer once it is paid-up.  The
+    contract's own count (``pols_if``, ``pols_prem``) is not read: a stream of the rider
+    weights its amount by it.
+    """
+    if not rider_agreed(rider):                                      # noqa: F821
+        return False
+    end = rider_end_mth(rider)                                       # noqa: F821
+    if end >= 0 and duration_mth(t) >= end:                          # noqa: F821
+        return False
+    return prem_status_mth(t) in rider_prem_states(rider)            # noqa: F821
+
+
 def lapse_rate_base(t):
     """The table **annual** lapse rate of the policy year containing month t.
 

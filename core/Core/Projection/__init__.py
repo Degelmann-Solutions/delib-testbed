@@ -2622,13 +2622,206 @@ def roll_fwd_tol():
     return param("check_tol")                                        # noqa: F821
 
 
-def res_tariff(t):
-    """The *Deckungskapital* on the tariff's own bases at month t; 0.
+def res_prem_pp(t):
+    """The reserve premium (*Reserveprämie*) received per policy in force at the start of
+    month t; 0.0.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+    The premium the tariff's reserve stands on, on the bases of the purpose ``res``: the net
+    premium of the reserve or the *Zillmer* premium, never the *Zahlbeitrag*, 0.0 in a
+    month in which none falls due.  A hook of the reserve's flows (:func:`res_flow_terms`).
     """
     return 0.0
+
+
+def res_payment_pp(t):
+    """The benefit the tariff pays per policy in force at the start of month t, at that
+    start (an annuity instalment in advance); 0.0.
+
+    A hook of the reserve's flows (:func:`res_flow_terms`).
+    """
+    return 0.0
+
+
+def res_death_pp(t):
+    """The benefit the tariff pays at the end of month t per death in month t; 0.0.
+
+    The guaranteed death benefit of the reserve, which :func:`res_mort_mth` weights.  A hook
+    of the reserve's flows (:func:`res_flow_terms`).
+    """
+    return 0.0
+
+
+def res_survival_pp(t):
+    """The benefit the tariff pays at the end of month t per policy that stays in force over
+    month t (the maturity in the last month, an annuity in arrears); 0.0.
+
+    A hook of the reserve's flows (:func:`res_flow_terms`).
+    """
+    return 0.0
+
+
+def res_mort_mth(t):
+    """The first-order probability of death in month t of the reserve, per policy in force
+    at its start; 0.0.
+
+    A hook of the reserve's flows (:func:`res_flow_terms`), read only where a flow of the
+    reserve stands in month t or after it.  A product whose reserve has flows overrides it,
+    with :func:`res_mort_tariff_mth` where its tariff is annual.
+    """
+    return 0.0
+
+
+def res_mort_tariff_mth(t):
+    """The annual tariff's probability of death in month t on the bases of the reserve.
+
+    The tariff's annual rate on the bases of the purpose ``res``, ``mort_rate_tariff(t,
+    "res")``, in the last month of the policy year (:func:`is_anniv`) and 0.0 in the eleven
+    before: the annual tariff, whose death benefit falls at the end of the policy year.
+    """
+    if not is_anniv(t):                                              # noqa: F821
+        return 0.0
+    return mort_rate_tariff(t, "res")                                # noqa: F821
+
+
+def res_lapse_mth(t):
+    """The probability of a lapse in month t, of the policies that survive the month's
+    deaths; 0.0.
+
+    Read by the reserve's flows with ``options`` alone, the comparison of the
+    *Zinszusatzreserve* (:func:`zzr_pp`); the tariff's reserve :func:`res_tariff_pp` reads
+    none.  A product that carries a lapse rate overrides it.
+    """
+    return 0.0
+
+
+def res_surr_pp(t):
+    """The value the tariff pays at the end of month t per lapse in month t; 0.0.
+
+    The guaranteed *Rückkaufswert* of the month, which :func:`res_lapse_mth` weights.  A
+    hook of the reserve's flows with ``options`` (:func:`res_flow_terms`).
+    """
+    return 0.0
+
+
+def res_capital_mth(t):
+    """The probability of the capital election (*Kapitalwahl*) in month t, of the policies
+    that survive the month's deaths and lapses; 0.0.
+
+    Read by the reserve's flows with ``options`` alone, as :func:`res_lapse_mth`.  A product
+    that carries a probability of the capital election overrides it.
+    """
+    return 0.0
+
+
+def res_capital_pp(t):
+    """The capital the tariff pays at the end of month t per capital election in month t;
+    0.0.
+
+    A hook of the reserve's flows with ``options`` (:func:`res_flow_terms`).
+    """
+    return 0.0
+
+
+def res_flow_terms(options):
+    """The flows of the tariff's reserve over the frame, one triple per month
+    ``t_start() .. proj_len() - 1``: ``(start, end, stay)``.
+
+    Per policy in force at the start of month t: ``start`` the payment at the start of the
+    month, ``res_payment_pp(t) - res_prem_pp(t)``; ``end`` the expected payments at its end,
+    the death benefit times :func:`res_mort_mth`, with ``options`` the surrender value times
+    the lapse of the survivors (:func:`res_lapse_mth`) and the capital times the election of
+    those who stay (:func:`res_capital_mth`), and the survival benefit times the
+    probability of staying in force; ``stay`` that probability, ``(1 - q)``, with
+    ``options`` ``(1 - q)(1 - w)(1 - c)``.  Without ``options`` the reserve's decrement is
+    death alone.  Built from the last month back: a month whose end payments are 0.0 and
+    after which no flow stands reads no probability, its ``end`` 0.0 and its ``stay`` 1.0.
+    """
+    terms = []
+    later = False
+    for t in range(proj_len() - 1, t_start() - 1, -1):               # noqa: F821
+        start = res_payment_pp(t) - res_prem_pp(t)
+        death = res_death_pp(t)
+        survival = res_survival_pp(t)
+        surr = res_surr_pp(t) if options else 0.0
+        capital = res_capital_pp(t) if options else 0.0
+        paid = death != 0.0 or survival != 0.0 or surr != 0.0 or capital != 0.0
+        if not (later or paid):
+            terms.append((start, 0.0, 1.0))
+        else:
+            q = res_mort_mth(t)
+            end = q * death
+            stay = 1.0 - q
+            if options:
+                w = res_lapse_mth(t)
+                end = end + stay * w * surr
+                stay = stay * (1.0 - w)
+                c = res_capital_mth(t)
+                end = end + stay * c * capital
+                stay = stay * (1.0 - c)
+            end = end + stay * survival
+            terms.append((start, end, stay))
+        later = later or paid or start != 0.0
+    terms.reverse()
+    return tuple(terms)
+
+
+def res_has_flows(options):
+    """Whether the tariff's reserve has a flow in some month of the frame: a ``start`` or an
+    ``end`` of :func:`res_flow_terms` not 0.0."""
+    return any(start != 0.0 or end != 0.0
+               for start, end, _stay in res_flow_terms(options))
+
+
+def res_values(rate, options):
+    """The prospective values per policy of the reserve's flows over the frame, at the annual
+    interest ``rate``: one value per month ``t_start() .. proj_len() - 1``.
+
+    The value at the start of month t, before its payments, of the flows of month t and
+    after, per policy in force then, by the recursion from the end of the frame back,
+    ``V(t) = start + v (end + stay V(t + 1))`` with ``V(proj_len()) = 0`` and the monthly
+    discount ``v = (1 + rate) ** (-1 / 12)`` (:func:`res_flow_terms`).
+    """
+    v = (1.0 + rate) ** (-1.0 / 12)
+    values = []
+    value = 0.0
+    for start, end, stay in reversed(res_flow_terms(options)):
+        value = start + v * (end + stay * value)
+        values.append(value)
+    values.reverse()
+    return tuple(values)
+
+
+def res_tariff_pp(t):
+    """The tariff's reserve per policy in force at the start of month t, before its payments.
+
+    The prospective value of the reserve's flows (:func:`res_flow_terms`, decrement death
+    alone) at the interest of the purpose ``res``, :func:`res_values`; 0.0 outside the frame
+    and where the reserve has no flow, without reading the interest.
+    """
+    if t < t_start() or t >= proj_len():                             # noqa: F821
+        return 0.0
+    if not res_has_flows(False):
+        return 0.0
+    return res_values(int_rate("res"), False)[t - t_start()]         # noqa: F821
+
+
+def res_pols(t):
+    """The count the reserve per policy is weighted by in month t, :func:`pols_if`."""
+    return pols_if(t)                                                # noqa: F821
+
+
+def res_tariff(t):
+    """The *Deckungskapital* on the tariff's own bases at month t.
+
+    A result column of the schema of the result tables: ``res_tariff_pp(t) x res_pols(t)``,
+    the reserve per policy at the start of the month times the policies in force then;
+    0.0 without reading the count where the reserve per policy is 0.0, as on every point
+    of a product whose hooks give the reserve no flow.  It enters no other cell.
+    """
+    pp = res_tariff_pp(t)
+    if pp == 0.0:
+        return 0.0
+    return pp * res_pols(t)
 
 
 def zzr(t):

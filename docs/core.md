@@ -164,6 +164,8 @@ An event column of the model point names a policy month counted from 1, 0 for ne
 - *The loading of a changed frequency.* `prem_freq_load()`, KLV's override included, reads the constant frequency; the *Ratenzahlungszuschlag* of a changed one is the rule's.
 - *A change at the valuation date and before.* A past event is without effect: the model point is to state the values it agreed. A rule that needs the past of a point (an increase whose price stands at the event, the months a state has run) reads the `*_init` columns, not the event.
 
+## The contract and its slices
+
 The model points that state one `contract_id` are one contract, each a slice of it (*Scheibe*): the contract as concluded, `slice_kind` = `stamm`, and what was added to it later, an increase by *Dynamik*, a *Zuzahlung*, a *Nachversicherung* and the other values of the list `slice_kind`; `slice_no` orders them from 1 (phase B, [vorbau.md](vorbau.md), "Block 7"). The core forms a quantity of the contract over its slices from the rows of the model point table, the values each slice states, and never from what another slice computes: every point is still projected by itself, under per-contract cleanup and in any worker, and its `Projection` item reads no item of another point. On a contract of one slice, which every shipped point but those named below is, each cell of the contract gives the slice's own value. No formula reads the cells yet.
 
 - *The read cells of the slice,* in the core's `Projection`: `contract_id()` and `slice_kind()`, the columns as text, `slice_no()`, the column as a whole number, and `is_stamm_slice()`, whether the point belongs to the slice of the kind `stamm`, which reads the point alone.

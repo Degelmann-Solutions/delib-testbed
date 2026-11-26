@@ -292,6 +292,10 @@ exactly **zero through the whole first policy year** — the consumer fact this 
 known for, and one the annual grid could not express, having paid a month-0 surrender the
 value the coming anniversary would close at.
 
+For the generations 1942, 1967 and 1987 the line is multiplied by the gate of :func:`surr_gate_open`:
+until three annual premiums have been paid the value is zero, whatever the balances (decision of
+2026-11-26; ``surr_gate_prem_years = 3`` in *param_keyed.csv*).
+
 Four rules ride on that line. The ***Stornoabzug* bites on the guaranteed value only** — the
 published deduction is a percentage of the *Deckungskapital* — so the accumulated
 *Überschussguthaben* passes through undeducted. ``term_surr_share = 0`` in the base run: the
@@ -1987,9 +1991,45 @@ def benefit_maturity_pp(t):
             + param("bwr_rate") * res_guar_close_pp(t))              # noqa: F821
 
 
+def surr_gate_prem_years():
+    """The number of annual premiums that must be paid before any *Rückkaufswert* is paid, from
+    the item ``surr_gate_prem_years``: 3 for generations 1942, 1967 and 1987, 0 elsewhere.
+
+    Override reason: the generations 1942, 1967 and 1987 pay no surrender value before three
+    annual premiums are paid, products/kapitallebensversicherung/param_keyed.csv
+    """
+    return int(param("surr_gate_prem_years"))                        # noqa: F821
+
+
+def surr_gate_open(t):
+    """Whether the *Rückkaufswert* of the contract may be paid at the end of month t.
+
+    The gate is open once the premium instalments collected up to and including month t
+    (:func:`prem_due` and :func:`prem_flows`, counted from month 0) amount to
+    ``surr_gate_prem_years()`` annual premiums, that is ``surr_gate_prem_years() * instalments()``
+    instalments.  For an annual payer one instalment is one annual premium; for a monthly payer
+    the gate opens at the instalment that completes the third year's worth of premiums.  A
+    *Einmalbeitrag* has one premium year only, so under any gate above 1 it never opens.  The
+    gate is 0 for a generation without one, and then it is open in every month.
+
+    Override reason: the surrender value of generations 1942, 1967 and 1987 is zero until three
+    annual premiums are paid, products/kapitallebensversicherung/technical-notes.md
+    """
+    need = surr_gate_prem_years() * instalments()                    # noqa: F821
+    if need <= 0:
+        return True
+    paid = 0
+    for s in range(t + 1):
+        if prem_due(s) and prem_flows(12 * duration(s)):             # noqa: F821
+            paid += 1
+    return paid >= need
+
+
 def surr_value_pp(t):
     """RK(t): the *Rückkaufswert* payable per policy on a surrender at the end of month t.
 
+    Zero while :func:`surr_gate_open` is closed, which is the generations 1942, 1967 and 1987
+    before three annual premiums are paid.  Otherwise
     ``res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t))) + av_sur_close_pp(t)
     + term_surr_share * term_bonus_close_pp(t)`` — every leg struck on the balance standing at
     the end of the month of exit, which is the rule :func:`av_sur_close_pp` states.
@@ -2006,6 +2046,8 @@ def surr_value_pp(t):
     *Beitragsfreistellung* election is paid under § 165 VVG — the latter falling in the
     election year's last month, where the closing rule makes it the year's own § 169 value.
     """
+    if not surr_gate_open(t):
+        return 0.0
     return (res_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))
             + av_sur_close_pp(t)
             + param("term_surr_share") * term_bonus_close_pp(t))       # noqa: F821
@@ -2300,6 +2342,11 @@ def check_surr_floor_resid(k):
     are made only while the contract is premium-paying: once it is *beitragsfrei* the
     premium-paying constructions describe a contract that no longer exists, and the floor is
     already inside the paid-up sum that was bought.
+
+    The payable leg is only asserted non-negative. For generations 1942, 1967 and 1987 the
+    surrender value is zero while :func:`surr_gate_open` is closed, which is below the § 169
+    floor of the reserves in those years; that is the product's deliberate gate (decision of
+    2026-11-26), not a breach this check reads, and the reserve legs above are unchanged by it.
 
     Near-trivial by construction, since :func:`res_guar_pp` is that maximum - and published
     for the same reason frlib publishes its gate checks: the rule is written twice, so the two

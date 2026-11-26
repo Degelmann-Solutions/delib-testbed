@@ -106,7 +106,9 @@ generation 1967 takes the men's rate in both with no discount: the women's entri
 ``adst1960_proxy`` are the men's numbers, so ``mort_female_discount`` stays 0 there. The
 generation 1967 premium of a woman is then reduced by a flat 1.5 % (the item
 ``prem_female_reduction`` in ``param_keyed.csv``, decision of 2026-11-26), a price concession
-on the derived premium that is not a mortality basis. From generation 2008 on the smoker status chooses the table in both
+on the derived premium that is not a mortality basis. The surrender gate of generations 1942, 1967
+and 1987, the item ``surr_gate_prem_years`` = 3 in ``param_keyed.csv`` (decision of 2026-11-26), is read
+by ``Projection.surr_gate_open`` and is no mortality basis either. From generation 2008 on the smoker status chooses the table in both
 bases: a smoker is on ``dav2008t_r_proxy`` and a non-smoker on ``dav2008t_nr_proxy`` of the factory
 (the constant and the factor of the NR proxy stand at 0,8 and those of the R proxy at 1,76 times the
 constant and the factor of ``dav2008t_proxy``, the R proxy 2,2 times the NR one, the slope 1,10 in all

@@ -377,13 +377,20 @@ Footnotes to **[std]** rows:
     level premium would need a premium basis the corpus does not give either. The step lowers the guarantee
     of the stepped years and leaves the declared total of the year where it is, so the interest surplus of
     those years is larger by the same 0,5 pp (`technical-notes.md`, "The stepped Rechnungszins").
+24. **The surrender gate of generations 1942, 1967 and 1987 is a product decision of 2026-11-26, not a
+    finding.** No retrieved source states a waiting period for the *Rückkaufswert*; the three-premium
+    figure, the counting of instalments and the zero before the gate are **[std]** (`param_keyed.csv`,
+    `surr_gate_prem_years` = 3). Below the gate the value sits under the § 169 Abs. 3 floor of the reserves,
+    which the model does not hide: the gate is a departure taken by decision and its legal footing is not
+    established here. A *Einmalbeitrag* never opens it (one premium year only), and a *Beitragsfreistellung*
+    before the third premium leaves it shut. No shipped model point carries these generations.
 
 
 ### Termination and values
 
 | Parameter | Representative value | Basis |
 |---|---|---|
-| *Rückkaufswert* and its floor | The *Deckungskapital* computed **by recognised actuarial rules**, on the ***Rechnungsgrundlagen der Prämienkalkulation*** — the pricing basis, not a current or reserving basis — **as at the end of the current *Versicherungsperiode***; and on *Kündigung* **at least** the *Mindestrückkaufswert*, the *Deckungskapital* obtained when the *angesetzte Abschluss- und Vertriebskosten* are spread **evenly over the first five contract years** | [R2] [REG-R28]; the even-spread reading **[std]** (21) |
+| *Rückkaufswert* and its floor | The *Deckungskapital* computed **by recognised actuarial rules**, on the ***Rechnungsgrundlagen der Prämienkalkulation*** — the pricing basis, not a current or reserving basis — **as at the end of the current *Versicherungsperiode***; and on *Kündigung* **at least** the *Mindestrückkaufswert*, the *Deckungskapital* obtained when the *angesetzte Abschluss- und Vertriebskosten* are spread **evenly over the first five contract years** | [R2] [REG-R28]; the even-spread reading **[std]** (21). **Generations 1942, 1967 and 1987 [std] (decision of 2026-11-26):** no *Rückkaufswert* is paid before three annual premiums have been paid; it is zero until then, with the reserves, the § 169 floor and the paid-up sum unchanged (footnote 24) |
 | *Stornoabzug* | Permissible **only if *vereinbart*, *beziffert* and *angemessen***; a deduction for *noch nicht getilgte Abschluss- und Vertriebskosten* is **unwirksam**, with the burden of proof on the insurer. *Beziffert* does **not** require a concrete euro amount at conclusion: an unambiguous calculation procedure free of *Ermessensspielraum* suffices, so a **capital-market-dependent** deduction is lawful in principle | [R2] [R22] [R24] [REG-R28] |
 | *Überschussanteile* on surrender | The accumulated *Überschussguthaben* is paid with the *Rückkaufswert*; the investment return earned and the *Überschussbeteiligung* are **included in** the calculation, and the value **can be below the premiums paid, especially in the early contract years** | [S11] [R4] |
 | *Beitragsfreistellung* | Conversion into a *prämienfreie Versicherung* **at any time, with effect for the end of the current *Versicherungsperiode***, **provided the agreed *Mindestversicherungsleistung* is reached**, the reduction being available **in whole or in part**. Below the minimum the insurer must instead **pay the *Rückkaufswert* including *Überschussanteile* under § 169** — the election **becomes a surrender** | [R3] [REG-R28]; partial [S7] |

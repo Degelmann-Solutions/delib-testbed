@@ -441,7 +441,7 @@ distributing the wedge between them.
 | *Zillmersatz* `load_acq_bsum_once` and `load_acq_ssum_zill` | 25 ‰ of the *Beitragssumme*, at the ceiling, for a generation from 2015; **40 ‰** for a generation before 2015 (1942 to 2014), at its ceiling, the value of `param_keyed.csv` (decision of 2026-11-26). For 1942, 1967 and 1987 the Zillmer amount is `load_acq_ssum_zill` = 35 ‰ of the *Versicherungssumme* instead; their premium acquisition load (`load_acq_bsum_once`, 40 ‰ of the *Beitragssumme*) and the initial commission are unchanged | ceiling [R7] [REG-R16]; the level **[std]**, `product-spec.md` (15) |
 | Premium form and frequency | Level *Bruttobeitrag* over the *Beitragszahlungsdauer*, in advance, ceasing on death [S7], on *Beitragsfreistellung* [R3] and at the end of the *Beitragszahlungsdauer*; *Ratenzahlungszuschlag* 2% half-yearly, 3% quarterly, 5% monthly, applied **only** to `unterjaehrig_form = unecht` | [S3] [S7] [R3] [R28] [R28-family]; single loading values **[std]** |
 | The two benefits | *Erlebensfallleistung* `sum_assured` at the *Ablauf* if the insured is then alive; *Todesfallleistung* `sum_assured × death_ratio` on death before it — each plus the accumulated surplus and the accrued *Schlussüberschussanteil* | [S7] [S11] [R1] [R18-family] |
-| *Rückkaufswert* | The *Deckungskapital* on the *Rechnungsgrundlagen der Prämienkalkulation*, at the **end of the current *Versicherungsperiode***, floored on *Kündigung* by the five-year-spread *Mindestrückkaufswert*, less a *vereinbart*, *beziffert* and *angemessen* *Stornoabzug*, plus the *Überschussguthaben* | [R2] [R22] [R24] [REG-R28]; even-spread reading **[std]** (2) |
+| *Rückkaufswert* | The *Deckungskapital* on the *Rechnungsgrundlagen der Prämienkalkulation*, at the **end of the current *Versicherungsperiode***, floored on *Kündigung* by the five-year-spread *Mindestrückkaufswert*, less a *vereinbart*, *beziffert* and *angemessen* *Stornoabzug*, plus the *Überschussguthaben*; for generations 1942, 1967 and 1987 zero until three annual premiums are paid (decision of 2026-11-26, `surr_gate_prem_years`) | [R2] [R22] [R24] [REG-R28]; even-spread reading **[std]** (2); the gate **[std]** |
 | *Beitragsfreistellung* | At the end of the current *Versicherungsperiode*, **if** the *Mindestversicherungsleistung* is reached; otherwise the insurer pays the § 169 value and the election **becomes a surrender**. The paid-up sum is computed on the § 169 value | [R3] [REG-R28] |
 | *Selbsttötung* | Within three years of conclusion the insurer is *leistungsfrei* but **must pay the *Rückkaufswert* including *Überschussanteile*** — a benefit **substitution**, not a forfeiture | [R4] [REG-R26] |
 | Surplus allocation base and timing | A percentage of the *Deckungskapital* — "in Prozent des maßgeblichen Deckungskapitals" [S7], the reserve "um ein Jahr mit dem Rechnungszins abgezinst" [S18], booked into the *Deckungskapital* at each *Bilanztermin*, 31 December [S9]. **Entitlement timing varies across carriers**: none at [S9], a one-year *Wartezeit* at [S18], three years at [S7] tariff group A and [S3]; the model takes the shortest, which is **[std]** | [S7] [S18] [S9] [S3] [R1] |
@@ -892,6 +892,26 @@ pu_single_prem(t)  = SD/SE · Σ_{j} v₁^(j+1) · jp(x(t)) · q₁(x(t)+j)  +  
 bfz_si_pp          = res_guar_pp(e) / pu_single_prem(e + 1),   e = bfz_year − 1
 ```
 
+**The surrender gate (generations 1942, 1967 and 1987) [std].** Decision of 2026-11-26: a contract of
+these three generations pays no *Rückkaufswert* before three annual premiums have been paid. The
+item `surr_gate_prem_years` is 3 in `param_keyed.csv` for those generations and 0 in
+`param_tariff_type.csv` for every other, and `surr_gate_open(t)` is true once the premium instalments
+collected up to and including month `t` — counted from month 0, only where `prem_due(s)` and
+`prem_flows(12·duration(s))` hold — amount to `surr_gate_prem_years · instalments()`. For an annual
+payer that is the third premium, paid at the start of policy year 3 (month 24), so the first
+surrender value is paid at the end of month 24; a monthly payer reaches it at the instalment of
+month 35. The gate multiplies `surr_value_pp(t)` and so reaches the lapse claim, the suicide
+substitution of § 161 VVG and the failed-election surrender of § 165 VVG alike; it does not touch the
+reserves, the § 169 floor of `res_guar_pp`, the surplus ledgers or the paid-up sum. Consequences
+stated rather than hidden: (i) for these generations the value below the gate is below the § 169 Abs. 3
+floor the reserves set, so the product departs from the floor in those years by decision, not by
+finding; (ii) a *Einmalbeitrag* falls in one premium year and never opens a gate above 1, so the
+gate would hold its surrender value at zero for the whole term; (iii) a *Beitragsfreistellung* before
+the third premium leaves the gate shut. None of the shipped model points carries these generations,
+so the gate is exercised by no shipped point and by no test in this folder; `check_surr_floor()` still
+passes, because it asserts the payable leg only non-negative (the check table further down). The gate's legal
+footing is not established by any retrieved source, and the three-premium figure is a Setzung.
+
 `e = bfz_year − 1` is the **0-based index of the election year**: `bfz_year` is the contractual,
 1-based policy year at whose end the election falls, so that end is the end of period `e` and the
 start of period `e + 1 = bfz_year`.
@@ -994,8 +1014,10 @@ benefit_death_pp(t)    = (1 − suicide_share) · benefit_full_pp(t) + suicide_s
                                                             else benefit_full_pp(t)
 benefit_maturity_pp(N) = sum_assured + av_sur_close_pp(N) + bonus_si_close_pp(N)
                          + term_bonus_close_pp(N) + bwr_rate · res_guar_close_pp(N),   N = 12n − 1
-surr_value_pp(t)       = res_guar_close_pp(t) · (1 − stornoabzug_rate(k)) + av_sur_close_pp(t)
-                         + term_surr_share · term_bonus_close_pp(t)
+surr_value_pp(t)       = 1{surr_gate_open(t)} · [ res_guar_close_pp(t) · (1 − stornoabzug_rate(k))
+                         + av_sur_close_pp(t) + term_surr_share · term_bonus_close_pp(t) ]
+                         (the gate is closed, and the value zero, for generations 1942, 1967 and 1987
+                         until three annual premiums are paid; see "The surrender gate")
 
 claims(t, "DEATH")    = pols_death(t)    · benefit_death_pp(t)
 claims(t, "MATURITY") = pols_maturity(t) · benefit_maturity_pp(t)

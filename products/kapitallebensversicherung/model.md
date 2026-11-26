@@ -233,10 +233,14 @@ made at exactly the § 169 value.
 ## What a surrender pays, and what § 161 substitutes
 
 ```
-surr_value_pp(t) = res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t)))
+surr_value_pp(t) = 1{surr_gate_open(t)} * [ res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t)))
                    + av_sur_close_pp(t)
-                   + term_surr_share * term_bonus_close_pp(t)
+                   + term_surr_share * term_bonus_close_pp(t) ]
 ```
+
+The indicator is the **surrender gate** of generations 1942, 1967 and 1987 (decision of 2026-11-26,
+`surr_gate_prem_years` = 3): zero until three annual premiums have been collected, counted from month 0
+over the instalments that fall due while premiums flow. It is 1 for every other generation.
 
 The three `*_close_pp` cells are the bridge between the monthly frame and the annual ledger: each
 returns the balance standing at the **last anniversary passed**, stepping up in the month
@@ -465,7 +469,7 @@ retrospectively on the left and prospectively on the right — the strongest sin
 the model, since it holds only if the premium, the first-order mortality, the
 *Rechnungszins* and the prospective formula are mutually consistent;
 `check_surplus_roll_fwd()`, whichever of the three surplus ledgers is live;
-`check_surr_floor()`, § 169 Abs. 3; `check_equivalence()`, the first-order pricing
+`check_surr_floor()`, § 169 Abs. 3 (its payable leg is asserted non-negative only, so the surrender gate of generations 1942, 1967 and 1987 does not trip it); `check_equivalence()`, the first-order pricing
 equivalence; and `check_rechnungszins_cap()` and `check_zillmer_cap()`, the two DeckRV
 generation ceilings. The last two are **parameter invariants** rather than roll-forward
 identities, and they live in the model rather than in a build script because a German model
@@ -562,6 +566,7 @@ quantitative parameter is either source-tagged or marked here.
 | Unisex switch `mort_tariff_unisex`, a row of `param_tariff_type.csv` (1) and of `param_keyed.csv` per generation before 2013 (0) | 1 / 0 | Generation fact, decision of 2026-11-26: 0 for 1942 to 2012, where the tariff rate is the own sex's table rate; 1 from 2013 on |
 | Female discount `mort_female_discount`, a row of `param_tariff_type.csv` (0) and of `param_keyed.csv` for generation 1942 (0,30) | 0 / 0,30 | Decision of 2026-11-26: a woman of generation 1942 takes 70 % of the men's death rate in the tariff rate and in the best estimate **[std]**; 0 for every other generation, so a woman of generation 1967 takes the men's rate through the table's own women's entries |
 | Female premium reduction `prem_female_reduction`, a row of `param_tariff_type.csv` (0) and of `param_keyed.csv` for generation 1967 (0,015) | 0 / 0,015 | Decision of 2026-11-26: the derived *Bruttobeitrag* of a woman of generation 1967 is reduced by a flat 1,5 %; a price concession on the equivalence premium, which keeps the loadings and the reserve on the net premium **[std]**; read only for `sex` = F; 0 for every other generation |
+| Surrender gate `surr_gate_prem_years`, a row of `param_tariff_type.csv` (0) and of `param_keyed.csv` for generations 1942, 1967 and 1987 (3) | 0 / 3 | Decision of 2026-11-26 **[std]**: no *Rückkaufswert* is paid until three annual premiums have been collected (`surr_gate_open(t)`); zero before, reserves unchanged; a *Einmalbeitrag* never opens a gate above 1 |
 | `mort_be_factor` | 0.75 | A 33 % first-order safety loading. The *Sicherheitszuschlag* level is not established for any German carrier |
 | Age basis | Age last birthday at issue, stepping at the anniversary | **No located German endowment wording states one** |
 | `load_acq_bsum_once` | 25 ‰ of the *Beitragssumme* from generation 2015; 40 ‰ for a generation before 2015 (`param_keyed.csv`) | The § 4 DeckRV **ceiling** is cited [R7] [REG-R16]; sitting at it is the choice, no carrier's actual acquisition cost being public (gap 7) |

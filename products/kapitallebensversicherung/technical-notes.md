@@ -225,7 +225,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `paid_up_annuity_pp_init` | number ≥ 0 | The paid-up annual annuity at the valuation date. Neutral value `0.0` on every point | none |
 | `paid_up_m_init` | int ≥ 0 | Months since the contract was made paid-up. Neutral value `0` on every point | none |
 | `reinstate_count_init` | int ≥ 0 | Number of reinstatements up to the valuation date. Neutral value `0` on every point | none |
-| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date, set off against the benefit of every exit (see "The premium arrears (*Beitragsrückstand*)"). Neutral value `0.0` on every point | 20 (100.0), 24 |
+| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date, set off against the benefit of every exit, together with the arrears accrued in the frame (see "The premium arrears (*Beitragsrückstand*)" and "Zahlungsverzug"). Neutral value `0.0` on every point | 20 (100.0), 24 |
 | `deferred_prem_pp_init` | number ≥ 0 | The deferred premiums per policy still owed at the valuation date. Neutral value `0.0` on every point | none |
 | `deferral_m_left` | int ≥ 0 | Months the premium deferral still runs. Neutral value `0` on every point | none |
 | `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest, 0 otherwise. Neutral value `0` on every point | none |
@@ -1469,11 +1469,53 @@ the *beitragsfreie Leistung* is therefore made where the paid-up benefit is paid
 death and maturity lines above and by `surr_value_pp`. Each policy has one exit, so it pays the arrears
 once. `res_surr_pp(t)` and the reserves are not net of the arrears; they are the § 169 legs, not the payable value.
 
-The arrears are a valuation-date item: they are not accrued, not collected and not renewed in the frame.
+The valuation-date arrears are not accrued in the frame. The arrears of a contract in the state `arrears` are
+accrued in the frame, see "Zahlungsverzug" below: the total set off at month t is `arrears_bal_pp(t)` =
+`arrears_pp_init()` + `arrears_accrued_pp(t)`, and the three lines above read it in place of `arrears_pp_init()`.
 Of the shipped points, 20 carries `arrears_pp_init` 100.0 (and 24, which descends from it, the same value);
-the others carry 0.0. The checks: `check_surr_nonneg` and `check_surr_floor` read `surr_value_pp` and stay
-valid because it is floored at zero; `check_res_roll_fwd` reads the reserves, which are unchanged. `check_net_cf`
-was not re-derived for this change: its statement is built from the benefit lines above, and it has not been run.
+the others carry 0.0, and no shipped point is in arrears, so `arrears_accrued_pp` is 0 on every point. The checks:
+`check_surr_nonneg` and `check_surr_floor` read `surr_value_pp` and stay valid because it is floored at zero;
+`check_res_roll_fwd` reads the reserves, which are unchanged. `check_net_cf` was not re-derived for this change:
+its statement is built from the benefit lines above, and it has not been run.
+
+### Zahlungsverzug (premium default within the frame)
+
+Decision of 2026-11-26 [std], footnote 45 of `product-spec.md`. A contract whose `prem_status` is `arrears`
+(`is_prem_arrears`) pays no premium while it is in arrears. The months of arrears run from the valuation month
+`duration_m_init()` for `arrears_m_to_paid_up()` months (`param_tariff_type.csv`, 2), and from month
+`duration_m_init() + arrears_m_to_paid_up()` the state is `paid_up` (`prem_status_mth`, overridden in `Projection`
+for this one state; every other state reads as the core does).
+
+- **No premium flows.** `prem_flows(t)` is false in the arrears months, and `prem_inst_pp(t)` and
+  `prem_charged_inst_pp(t)` are gated on the month's state as well as on `prem_due(t)`, so a valuation in the middle
+  of a policy year, where the year's state at its first month is `paying`, does not collect in the arrears months.
+  `prem_pp(k)` is unchanged: zero in the year whose first month is in arrears.
+- **Accrual.** The instalment `prem_annual_charge_pp(duration(t)) / instalments()` that `prem_due(t)` makes due in an
+  arrears month is owed and not collected: `prem_owed_inst_pp(t)`, before the *Beitragsverrechnung* offset, which is a
+  rebate on a premium actually paid and is not owed here. `arrears_accrued_pp(t)` is the running total from
+  `t_start()`.
+- **Set-off.** `arrears_bal_pp(t) = arrears_pp_init() + arrears_accrued_pp(t)` is set off at the exit in month `t`:
+  `surr_value_pp(t)`, `benefit_death_pp(t)` and `benefit_maturity_pp(t)` (at the last month, the whole). An exit in
+  an arrears month pays what had accrued by then. Each contract exits once and so pays the arrears once.
+- **The paid-up sum.** The annual layer reads the state at the first month of each policy year. A contract in arrears
+  therefore becomes `is_paid_up(k)` from `k = arrears_paid_up_year() = ceil((duration_m_init() + 2) / 12)`, and
+  `bfz_year()` takes that label where `pup_m` is 0. The paid-up sum is then the existing election machinery:
+  `bfz_si_pp() = res_guar_pp(e) / pu_single_prem(e + 1)` with `e = bfz_year() - 1`, the § 169 value at the end of the
+  policy year the two months fall in, bought at the paid-up price. `pu_share`, `sum_insured_pp`, `res_pp`,
+  `bfz_uplift_pp` and `bfz_fails` (a sum below `bfz_min_sum` makes the election a surrender in that year's last month)
+  apply as they do to a *Beitragsfreistellung*. With a valuation at a policy-year start, `arrears_paid_up_year()` is 1
+  and the paid-up sum is the § 169 value of the end of year 1.
+  The `paid_up_at_valuation` route is not used: the contract is not paid up at the valuation date.
+- **Known approximation.** In the year of the change the monthly state is `paid_up` from month 2, but the annual
+  reserve still stands on the premium-paying construction for that year (`pu_share` is 0 until the first paid-up
+  year), so the reserve credits the Zillmer premium of a year whose premium is not collected. The reserve identity
+  `check_res_roll_fwd` is unaffected, since it is a policy-year identity on the reserves alone; the shortfall is in the
+  cash flow only, through the lost instalments, which the set-off recovers at the exit. This is a **[std]** choice
+  of the annual grid, not a finding.
+
+No check cell is changed. `check_surr_floor` and `check_surr_nonneg` read `surr_value_pp`, which the floor keeps
+non-negative; `check_res_roll_fwd`, `check_pols_roll_fwd` and `check_decrement_closure` do not read the premium
+flows. Nothing was executed, because there is no shell.
 
 ### The Überschussbeteiligung
 

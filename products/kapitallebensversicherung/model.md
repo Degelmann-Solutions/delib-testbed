@@ -236,6 +236,13 @@ paid-up contract, not at the election: `bfz_si_pp()` is unchanged, because the �
 which descends from it); the others 0,0. See `technical-notes.md`, "The premium arrears (*Beitragsrückstand*)", and
 footnote 44 of `product-spec.md`.
 
+**Premium default** (decision of 2026-11-26). A contract with `prem_status` `arrears` pays no premium for
+`arrears_m_to_paid_up` months (2, `param_tariff_type.csv`) from the valuation date; the instalments falling due in them
+accrue as arrears (`prem_owed_inst_pp`, `arrears_accrued_pp`) on top of `arrears_pp_init`, and `arrears_bal_pp(t)` is
+what each exit sets off. From then the contract is `paid_up`, and its paid-up sum is read as the election at the end of
+the policy year those months fall in (`arrears_paid_up_year`, through `bfz_year`). No shipped point is in arrears. See
+`technical-notes.md`, "Zahlungsverzug", and footnote 45 of `product-spec.md`.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as

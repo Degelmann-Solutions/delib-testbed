@@ -583,7 +583,8 @@ Footnotes to **[std]** rows:
     give the mechanics ("The partial Beitragsfreistellung").
 44. **The premium arrears (*Beitragsrückstand*) are set off against the benefit of every exit and of the paid-up
     contract. This is a product decision of 2026-11-26, not a finding.** The model point's `arrears_pp_init` is the
-    premium owed per policy at the valuation date. It is deducted, in euros and floored at zero, from the *Rückkaufswert*
+    premium owed per policy at the valuation date; the instalments that accrue in the frame (footnote 45) are added to it.
+    The total is deducted, in euros and floored at zero, from the *Rückkaufswert*
     on a surrender (the deduction is in the payable value, after the *Stornoabzug* and the open acquisition cost), from the
     death benefit (the *Todesfallleistung* including the surplus balances; on the suicide share the *Rückkaufswert* is taken net of it
     as well, since it is the same surrender value), and from the *Ablauf*. On a *Beitragsfreistellung* the arrears are set
@@ -592,6 +593,17 @@ Footnotes to **[std]** rows:
     sum and the reserve unchanged. Each contract pays the arrears once, since every exit ends the contract. The rule is **[std]**:
     no source states how arrears are set off against each benefit, and § 38 VVG, which would govern the premium default,
     has not been researched (gap 20). Neutral points carry 0. The technical notes give the mechanics ("The premium arrears").
+45. **Premium default (*Zahlungsverzug*) within the projection. This is a product decision of 2026-11-26, not a finding.**
+    A contract whose `prem_status` is `arrears` pays no premium while it is in arrears. Two months after the valuation date
+    (the item `arrears_m_to_paid_up` of `param_tariff_type.csv`, 2) it becomes *beitragsfrei*. The instalments that fall
+    due in those two months are not collected; they accrue as arrears on top of the valuation-date `arrears_pp_init`, and
+    the total is set off against the benefits of footnote 44 at the exit, so an exit in the arrears months pays only what
+    had accrued by then and the *Ablauf* pays the whole. The paid-up contract is read as electing at the end of the policy
+    year its two months fall in: its paid-up sum is the § 169 value of that year's end bought at the paid-up price, and it
+    is the same paid-up contract as a *Beitragsfreistellung* at that date, failing the minimum sum as one does (footnote 42
+    and the *Mindestversicherungsleistung*). No shipped model point is in arrears. The rule is **[std]**: the product
+    spec states no rule for the default, § 38 VVG has not been researched (gap 20), and the two months are a Setzung. The
+    technical notes give the mechanics ("Zahlungsverzug").
 
 
 ### Termination and values

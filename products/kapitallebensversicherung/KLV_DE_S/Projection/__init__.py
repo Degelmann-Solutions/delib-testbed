@@ -189,6 +189,8 @@ B phi               prem_pp(k)                             Annual Zahlbeitrag be
 (none)              prem_cycle(), prem_due(t)              The instalment cycle
 (none)              prem_charged_inst_pp(t)                Instalment charged in month t
 (none)              prem_inst_pp(t)                        Instalment collected in month t
+(none)              prem_owed_inst_pp(t)                   Instalment owed, not collected, in arrears
+(none)              arrears_accrued_pp(t)                  Arrears accrued to month t, per policy
 (none)              premiums(t)                            Premium income in month t
 w(t)                lapse_rate(t)                          Annual surrender rate of the year
 wm(t)               lapse_rate_mth(t)                      The same, applied in month t
@@ -202,6 +204,7 @@ l(t)                pols_if(t)                             In force at the start
 (none)              benefit_full_pp(t)                     Full death benefit before 161
 (none)              benefit_death_pp(t)                    What a death claim pays
 (none)              benefit_maturity_pp(t)                 What the Ablauf pays
+(none)              arrears_bal_pp(t)                      Premium arrears set off at an exit in month t
 RK(t)               benefit_lapse_pp(t)                    surr_value_pp(t), per lapse
 (none)              claim_kinds()                          DEATH / MATURITY / LAPSE
 claims_*            claims(t, kind)                        DEATH / MATURITY / LAPSE
@@ -708,15 +711,115 @@ def arrears_pp_init():
     """The premium arrears per policy at the valuation date, in euros, from the column
     ``arrears_pp_init`` of the model point (*Beitragsrückstand*).
 
-    Zero on the neutral points. It is set off once against each benefit the contract pays
-    afterwards: the *Rückkaufswert* in :func:`surr_value_pp`, the death benefit in
-    :func:`benefit_death_pp` and the *Ablauf* in :func:`benefit_maturity_pp`. A *Freistellung*
-    sets it off against the *beitragsfreie Leistung*, which is paid out of the same benefits, so
-    the paid-up contract carries it into those payments; no cash flow falls at the election
-    itself, and the paid-up sum :func:`bfz_si_pp` is left unchanged (the § 169 identity of
+    Zero on the neutral points. It is the part of the arrears that is owed before the frame
+    opens; the instalments that fall due in the arrears months of the frame are added to it by
+    :func:`arrears_accrued_pp`, and the total is :func:`arrears_bal_pp`, which is set off against
+    each benefit the contract pays afterwards: the *Rückkaufswert* in :func:`surr_value_pp`, the
+    death benefit in :func:`benefit_death_pp` and the *Ablauf* in :func:`benefit_maturity_pp`.
+    A *Freistellung* sets it off against the *beitragsfreie Leistung*, which is paid out of the same
+    benefits, so the paid-up contract carries it into those payments; no cash flow falls at the
+    election itself, and the paid-up sum :func:`bfz_si_pp` is left unchanged (the § 169 identity of
     :func:`check_res_roll_fwd` is struck on it).
     """
     return float(model_point()["arrears_pp_init"])
+
+
+def arrears_m_to_paid_up():
+    """The months from the valuation date a contract in arrears (``prem_status`` ``arrears``)
+    stays in arrears before it is *beitragsfrei*, from the item ``arrears_m_to_paid_up`` of
+    *param_tariff_type.csv*: 2 (decision of 2026-11-26).
+
+    No premium flows in those months (:func:`prem_flows`, :func:`prem_inst_pp`), the instalments
+    that fall due in them are owed and accrue as arrears (:func:`prem_owed_inst_pp`), and from
+    month ``duration_m_init() + arrears_m_to_paid_up()`` the state is ``paid_up``
+    (:func:`prem_status_mth`). It must be at least 1: a contract that is paid up in the very month
+    of the valuation with no sum on its books has no paid-up sum to be read from it, and
+    :func:`arrears_paid_up_year` would have no election year.
+
+    Override reason: a contract in arrears stops paying for two months and is then made
+    *beitragsfrei*, products/kapitallebensversicherung/product-spec.md, footnote 45
+    """
+    n = int(param("arrears_m_to_paid_up"))                           # noqa: F821
+    if n < 1:
+        raise ValueError("arrears_m_to_paid_up must be at least 1")
+    return n
+
+
+def arrears_paid_up_year():
+    """The policy year label from which a contract in arrears is *beitragsfrei* in the annual
+    layer: ``ceil((duration_m_init() + arrears_m_to_paid_up()) / 12)``, or 0 where the contract is
+    not in arrears.
+
+    The arrears state changes in a month of the year, but the annual cells read the state of
+    the first month of each policy year (:func:`is_paid_up`), and the paid-up sum is bought at
+    the end of the policy year before that one, as a *Beitragsfreistellung* elected there. The
+    value is therefore the election label :func:`bfz_year` takes where ``pup_m`` is 0: a
+    contract in arrears has no election column of its own, and this is the election the arrears
+    stand for (decision of 2026-11-26; a **[std]** approximation of a monthly event by the
+    annual cells).
+    """
+    if prem_status() != "arrears":                                   # noqa: F821
+        return 0
+    p = duration_m_init() + arrears_m_to_paid_up()                   # noqa: F821
+    return (p + 11) // 12
+
+
+def prem_status_mth(t):
+    """The premium side of the contract's state in month t, one of the values of
+    :func:`prem_status`.
+
+    The core's :func:`prem_status_mth` with one change: a contract in arrears is ``arrears`` in the
+    months from the valuation date up to :func:`arrears_m_to_paid_up` months after it, and
+    ``paid_up`` from then on (decision of 2026-11-26). Before the valuation month the contract is
+    as concluded, ``paying``, as in the core. The other states, the deferral, the pause and the
+    agreed election of :func:`pup_start_mth` are as the core reads them.
+
+    Override reason: the arrears of a contract run out after two months and make it
+    *beitragsfrei*, which the core's state does not, products/kapitallebensversicherung/product-spec.md,
+    footnote 45
+    """
+    s = prem_status()                                                # noqa: F821
+    m = duration_mth(t)                                              # noqa: F821
+    if m < duration_m_init():                                        # noqa: F821
+        s = "paying"
+    elif s == "deferred":
+        if m >= duration_m_init() + deferral_m_left():               # noqa: F821
+            s = "paying"
+    elif s == "paused":
+        if m >= duration_m_init() + pause_m_left():                  # noqa: F821
+            s = "paying"
+    elif s == "arrears":
+        if m >= duration_m_init() + arrears_m_to_paid_up():          # noqa: F821
+            return "paid_up"
+        return "arrears"
+    if s == "paying":
+        start = pup_start_mth()                                      # noqa: F821
+        if start >= 0 and m >= start:
+            return "paid_up"
+    return s
+
+
+def arrears_accrued_pp(t):
+    """The premium owed and not collected in the arrears months up to and including month t, per
+    policy, in euros: a running total of :func:`prem_owed_inst_pp` from ``t_start()``, zero before.
+
+    Zero for every contract that is not in arrears, so every shipped point carries 0 here.
+    """
+    if t < t_start():                                                # noqa: F821
+        return 0.0
+    return arrears_accrued_pp(t - 1) + prem_owed_inst_pp(t)          # noqa: F821
+
+
+def arrears_bal_pp(t):
+    """The premium arrears per policy **standing at the end of month t**, in euros: the arrears
+    at the valuation date, :func:`arrears_pp_init`, plus those accrued in the arrears months to
+    t, :func:`arrears_accrued_pp`.
+
+    This is what each exit sets off in month t: :func:`surr_value_pp`, :func:`benefit_death_pp` and
+    :func:`benefit_maturity_pp` read it in place of :func:`arrears_pp_init`, so an exit in an arrears
+    month pays only what had accrued by then, and the *Ablauf* pays the whole.
+    """
+    return arrears_pp_init() + arrears_accrued_pp(t)                 # noqa: F821
 
 
 def acq_open_bal_pp(t):
@@ -762,6 +865,11 @@ def bfz_year():
     at the end of the year before, and a month of the first policy year, 1 to 12, to 0:
     this convention holds no election before the end of policy year 1.
 
+    Where ``pup_m`` is 0 and the contract is in arrears (:func:`arrears_paid_up_year`), the label
+    is the one the arrears stand for: the contract becomes *beitragsfrei* two months after the
+    valuation date and is read as electing at the end of the year that month falls in
+    (decision of 2026-11-26).
+
     A **deterministic model point column, not a decrement**.  The corpus establishes the § 165
     VVG right in full and gives **no take-up rate at all**, and the one market aggregate that
     would bear on it mixes the paid-up route in with surrenders and cannot be split - so
@@ -771,7 +879,9 @@ def bfz_year():
     model point elects it.
     """
     m = pup_m()
-    return (m - 1) // 12 if m > 0 else 0
+    if m > 0:
+        return (m - 1) // 12
+    return arrears_paid_up_year()
 
 
 def pup_start_mth():
@@ -2385,11 +2495,41 @@ def prem_pp(k):
         return 0.0
     if not prem_flows(12 * k):                                       # noqa: F821
         return 0.0
+    return prem_annual_charge_pp(k)
+
+
+def prem_annual_charge_pp(k):
+    """The annual *Zahlbeitrag* per policy of policy year k **before the state gate**: the amount
+    :func:`prem_pp` charges where the premium flows, whatever the state of the contract.
+
+    ``prem_gross_level_pp() * prem_freq_load()``, the makler surcharge in the first
+    :func:`surcharge_years` years, the *Risikozuschlag* :func:`rating_prem_pp`, times
+    ``1 - pu_share(k)``. :func:`prem_owed_inst_pp` reads it for the instalments an arrears
+    contract owes and does not pay.
+    """
     premium = prem_gross_level_pp() * prem_freq_load()
     if k < surcharge_years():                                        # noqa: F821
         premium += surcharge_pp()                                    # noqa: F821
     premium += rating_prem_pp(k)
     return premium * (1.0 - pu_share(k))                             # noqa: F821
+
+
+def prem_owed_inst_pp(t):
+    """The premium instalment owed and **not collected** in month t by a contract in arrears, per
+    policy, in euros; zero otherwise.
+
+    Where :func:`prem_due` makes an instalment due in month t and the contract is in arrears
+    (:func:`is_prem_arrears`), the instalment ``prem_annual_charge_pp(duration(t)) / instalments()``
+    is owed and accrues as arrears (:func:`arrears_accrued_pp`) instead of being collected. The
+    amount is the charged instalment before the *Beitragsverrechnung* offset, which is a
+    policyholder rebate on a premium that is paid, and so is not owed here (**[std]**).
+
+    Override reason: the instalment that falls due in arrears is owed, not collected, and is set
+    off at the exit, products/kapitallebensversicherung/product-spec.md, footnote 45
+    """
+    if not prem_due(t) or not is_prem_arrears(t):                    # noqa: F821
+        return 0.0
+    return prem_annual_charge_pp(duration(t)) / instalments()        # noqa: F821
 
 
 def prem_paid_pp(k):
@@ -2440,7 +2580,7 @@ def prem_charged_inst_pp(t):
     being a policyholder rebate.
     """
     return (prem_pp(duration(t)) / instalments()
-            if prem_due(t) else 0.0)
+            if prem_due(t) and prem_flows(t) else 0.0)               # noqa: F821
 
 
 def prem_inst_pp(t):
@@ -2456,7 +2596,7 @@ def prem_inst_pp(t):
     products/kapitallebensversicherung/technical-notes.md:811
     """
     return (prem_paid_pp(duration(t)) / instalments()
-            if prem_due(t) else 0.0)
+            if prem_due(t) and prem_flows(t) else 0.0)               # noqa: F821
 
 
 # --- decrements ------------------------------------------------------------
@@ -2836,13 +2976,14 @@ def benefit_death_pp(t):
     Override reason: a death pays the full benefit, with the *Rückkaufswert* on the suicide
     share in the first three years, products/kapitallebensversicherung/technical-notes.md:821
 
-    The premium arrears (:func:`arrears_pp_init`) are set off against the death benefit, floored at
-    zero; the *Rückkaufswert* on the suicide share is already net of them (:func:`surr_value_pp`).
+    The premium arrears (:func:`arrears_bal_pp`, the valuation-date arrears and those accrued to
+    month t) are set off against the death benefit, floored at zero; the *Rückkaufswert* on the
+    suicide share is already net of them (:func:`surr_value_pp`).
 
     Override reason: the death benefit is struck net of the premium arrears,
     products/kapitallebensversicherung/product-spec.md, footnote 44
     """
-    arr = arrears_pp_init()                                          # noqa: F821
+    arr = arrears_bal_pp(t)                                          # noqa: F821
     if duration(t) < param("suicide_years"):                         # noqa: F821
         return ((1.0 - param("suicide_share")) * max(0.0, benefit_full_pp(t) - arr)  # noqa: F821
                 + param("suicide_share") * surr_value_pp(t))         # noqa: F821
@@ -2865,7 +3006,7 @@ def benefit_maturity_pp(t):
     reasoning is visible and reversible.
 
     A *beitragsfrei* contract matures on ``bfz_si_pp()`` in place of :func:`sum_assured`.
-    The premium arrears (:func:`arrears_pp_init`) are set off against the *Ablauf*, floored at zero.
+    The premium arrears (:func:`arrears_bal_pp` at the last month, the whole of them) are set off against the *Ablauf*, floored at zero.
 
     Override reason: the *Ablauf* pays the sum assured plus the surplus balances, less the premium arrears,
     products/kapitallebensversicherung/technical-notes.md:824
@@ -2876,7 +3017,7 @@ def benefit_maturity_pp(t):
     gross = (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
              + term_bonus_close_pp(t)
              + param("bwr_rate") * res_guar_close_pp(t))             # noqa: F821
-    return max(0.0, gross - arrears_pp_init())                       # noqa: F821
+    return max(0.0, gross - arrears_bal_pp(t))                       # noqa: F821
 
 
 def surr_gate_prem_years():
@@ -2908,7 +3049,7 @@ def surr_gate_open(t):
         return True
     paid = 0
     for s in range(t + 1):
-        if prem_due(s) and prem_flows(12 * duration(s)):             # noqa: F821
+        if prem_due(s) and prem_flows(s):                            # noqa: F821
             paid += 1
     return paid >= need
 
@@ -2923,7 +3064,7 @@ def surr_value_pp(t):
     the end of the month of exit, which is the rule :func:`av_sur_close_pp` states — less the open
     acquisition cost :func:`acq_open_bal_pp` still standing at the end of that month, floored at
     zero (decision of 2026-11-26). Only the deduction and the floor are new; the gate and the legs
-    are as before. The premium arrears :func:`arrears_pp_init` are set off in the same deduction,
+    are as before. The premium arrears :func:`arrears_bal_pp` at month t are set off in the same deduction,
     so the *Rückkaufswert* is net of them, floored with the rest.
 
     The ***Stornoabzug* bites on the guaranteed value alone**: the published deduction is a
@@ -2946,7 +3087,7 @@ def surr_value_pp(t):
     gross = (res_guar_leg_pp(t)
              + av_sur_close_pp(t)
              + param("term_surr_share") * term_bonus_close_pp(t))      # noqa: F821
-    return max(0.0, gross - acq_open_bal_pp(t) - arrears_pp_init())  # noqa: F821
+    return max(0.0, gross - acq_open_bal_pp(t) - arrears_bal_pp(t))  # noqa: F821
 
 
 def claim_kinds():

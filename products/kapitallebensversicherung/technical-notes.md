@@ -590,7 +590,7 @@ applies to the table of the contract unchanged.
 
 **The table is read twice, for two different purposes, and they must not be confused.** The
 *tariff* rate `mort_rate_tariff_at_age(x)` — what prices and what reserves — is a **fixed unisex blend**
-of the two sexes' rates, `0,6 · q₁(M, x) + 0,4 · q₁(F, x)` **[std]** (the male share `unisex_mix_male` = 0.6, by the task of 2026-11-26, in place of 0.5), for every generation from 2013 on,
+of the two sexes' rates, `0,65 · q₁(M, x) + 0,35 · q₁(F, x)` **[std]** (the male share `unisex_mix_male` = 0,65, by the task of 2026-11-26: the male share 0,6 plus a Sicherheitszuschlag of 5 percentage points, in place of 0,5), for every generation from 2013 on,
 because German new business has been unisex since 21 December 2012 [REG-R34] and a tariff that priced
 on `sex` would be unlawful; the blend itself is a portfolio mix no insurer publishes. For the
 generations **before 2013** (1942 to 2012) the item `mort_tariff_unisex` of `param_keyed.csv` is 0 and the
@@ -1239,10 +1239,10 @@ All formulas are **[std]**; no German calibration evidence exists for any of the
 ## Worked example
 
 **Status of the figures (2026-11-26).** The anchor is a generation-2025 contract, so the unisex blend of the
-tariff rate has moved from a male share of ½ to 0,6 (`unisex_mix_male`). The blend's value at age 37 is
+tariff rate has moved from a male share of ½ to 0,65 (`unisex_mix_male`, 0,6 plus a 5-point Sicherheitszuschlag). The blend's value at age 37 is
 updated above, but **the numbers below that depend on the blend were computed at ½ and have not been
 recomputed**: the equivalence premium (2 004,0420 €), the reserves and the Fackler check, the surplus and the
-annual table. They stay as written until the model is run again, and they are not the model's output at 0,6.
+annual table. They stay as written until the model is run again, and they are not the model's output at 0,65.
 
 **Configuration.** Model point 1, the anchor cell of `model_point_table.csv`: `policy_id`
 `DE-KLV-0001`; `sex` **M**; `smoker` **N**; `issue_year` **2027**; `issue_age` **37**;
@@ -1267,7 +1267,7 @@ rate table is public, for any carrier** (gap 16).
 Mortality `q(M, x) = 0.00022 + b_M · 1.10^x`, the table `dav2008t_proxy`, `b_M` fixed by the anchor
 `q(M, 37) = 0.0012` **[std]**, standing in for **DAV 2008 T**, which is not
 public and is not shipped [R14] [REG-R47] [REG-R48]; the tariff prices and reserves on the **unisex
-blend** `mort_rate_tariff_at_age(37) = 0.6 · 0.001200 + 0.4 · 0.000896288505 = 0.001078515402` (on the unrounded rates; it was 0.001048144252 at a male share of ½) **[std]**
+blend** `mort_rate_tariff_at_age(37) = 0.65 · 0.001200 + 0.35 · 0.000896288505 = 0.001093700977` (on the unrounded rates; it was 0.001078515402 at a male share of 0.6 and 0.001048144252 at a male share of ½) **[std]**
 [REG-R34], and the anchor cell's own decrement is `mort_rate(0) = 0.001200 × 0.75 = 0.000900`. *Zillmersatz* `load_acq_bsum_once = 25 ‰` of the
 *Beitragssumme* — the § 4 DeckRV ceiling [R7] [REG-R16], the level **[std]**. Premium loading
 `load_admin_prem_inst = 3.0%` of the *Bruttobeitrag* over the *Beitragszahlungsdauer* — the form is the one the
@@ -1443,7 +1443,7 @@ reserving premiums follow without touching the projection: `prem_net_level_pp` =
 **2. The reserve at the first anniversary, by Fackler.** The state table gives
 `res_pp(1)` = 570,75 € *prospectively*, as a present value of what remains. Rebuild it
 *retrospectively*, forwards from the opening reserve. The unisex first-order rate at age 37 is
-0,6 × 0,001200000000 + 0,4 × 0,000896288505 = **0,001078515402** on the unrounded rates (at the male share 0,6, by the task of 2026-11-26). Then
+0,65 × 0,001200000000 + 0,35 × 0,000896288505 = **0,001093700977** on the unrounded rates (at the male share 0,65, by the task of 2026-11-26; the figures below were computed at ½, with 0,001048144252, and are not recomputed). Then
 (−1 252,5263 + 1 868,9208) × 1,01 = 616,3945 × 1,01 = **622,5584**; deduct the year's death
 outgo 0,001048144252 × 50 000 = **52,4072**; divide the remaining 570,1512 by the survivors
 1 − 0,001048144252 = 0,998951856, and the answer is **570,7495 €**. The two agree to eight
@@ -1583,7 +1583,7 @@ corrected, rather than the table being fitted to the prose.
 
 1. **`q₁` named two different quantities and the notation table conflated them.** The tariff must be
    unisex, so what *prices and reserves* is a fixed portfolio blend of the two sexes' rates —
-   `mort_rate_tariff_at_age(x)`, 0,6 / 0,4 **[std]** — while the *decrement* is the policy's own sex-specific
+   `mort_rate_tariff_at_age(x)`, 0,65 / 0,35 **[std]** — while the *decrement* is the policy's own sex-specific
    rate `mort_rate_base(t)`, scaled by `mort_be_factor`. Pricing off the policy's own row made
    `prem_gross_level_pp` differ between model points 1 and 7, which is pitfall 17 exactly.
 2. **`check_res_roll_fwd()`'s identity carries the *Risikozuschlag*.** Because `rating_factor` loads

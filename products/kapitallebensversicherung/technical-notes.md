@@ -436,7 +436,7 @@ distributing the wedge between them.
 | *Rechnungszins* `rechnungszins` | Model-point column; 1.00% for new business from 1 January 2025, the rate at conclusion otherwise; at most the ceiling of the point's generation | [R7] [R15] [REG-R14] [REG-R15] |
 | *Höchstrechnungszins* ceiling by generation | `1942` and `1967` 3.00%; `1987` 3.50%; `1994` 4.00%; `2000` 3.25%; `2004` 2.75%; `2007` and `2008` 2.25%; `2012` and `2013` 1.75%; `2015` 1.25%; `2017` 0.90%; `2022` 0.25%; **`2025` 1.00%**; the generations between take the rate of the next older one | [REG-R15] as the basis of the rates; the generation basis and the rates **[std]**, decision of 2026-11-26 (1) |
 | *Höchstzillmersatz* ceiling by generation | **40 ‰** of the *Beitragssumme* up to generation 2013, **25 ‰** from generation 2015 (generation 2014 takes 40 ‰ from 2013); the rate of the generation applies for the whole term | [R7] [S15] [REG-R16] [REG-R20] |
-| *Zillmersatz* `load_acq_bsum_once` | 25 ‰ of the *Beitragssumme*, at the ceiling | ceiling [R7] [REG-R16]; the level **[std]**, `product-spec.md` (15) |
+| *Zillmersatz* `load_acq_bsum_once` | 25 ‰ of the *Beitragssumme*, at the ceiling, for a generation from 2015; **40 ‰** for a generation before 2015 (1942 to 2014), at its ceiling, the value of `param_keyed.csv` (decision of 2026-11-26) | ceiling [R7] [REG-R16]; the level **[std]**, `product-spec.md` (15) |
 | Premium form and frequency | Level *Bruttobeitrag* over the *Beitragszahlungsdauer*, in advance, ceasing on death [S7], on *Beitragsfreistellung* [R3] and at the end of the *Beitragszahlungsdauer*; *Ratenzahlungszuschlag* 2% half-yearly, 3% quarterly, 5% monthly, applied **only** to `unterjaehrig_form = unecht` | [S3] [S7] [R3] [R28] [R28-family]; single loading values **[std]** |
 | The two benefits | *Erlebensfallleistung* `sum_assured` at the *Ablauf* if the insured is then alive; *Todesfallleistung* `sum_assured × death_ratio` on death before it — each plus the accumulated surplus and the accrued *Schlussüberschussanteil* | [S7] [S11] [R1] [R18-family] |
 | *Rückkaufswert* | The *Deckungskapital* on the *Rechnungsgrundlagen der Prämienkalkulation*, at the **end of the current *Versicherungsperiode***, floored on *Kündigung* by the five-year-spread *Mindestrückkaufswert*, less a *vereinbart*, *beziffert* and *angemessen* *Stornoabzug*, plus the *Überschussguthaben* | [R2] [R22] [R24] [REG-R28]; even-spread reading **[std]** (2) |
@@ -569,11 +569,11 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 
 | Input | Value | Class | Tag |
 |---|---|---|---|
-| `load_acq_bsum_once` | 25 ‰ of the *Beitragssumme*, zillmered | first order | ceiling [R7] [REG-R16]; level **[std]** |
+| `load_acq_bsum_once` | 25 ‰ of the *Beitragssumme*, zillmered; 40 ‰ for a generation before 2015 | first order | ceiling [R7] [REG-R16]; level **[std]**; the generation's value in `param_keyed.csv` |
 | `load_admin_prem_inst` | 3.0% of the *Bruttobeitrag*, over the *Beitragszahlungsdauer* | first order | form [R28]; level **[std]** |
 | `load_admin_sum_ann` | 1.5 ‰ of the *Versicherungssumme* p.a., over the *Versicherungsdauer* | first order | form **not established**, gap 17; **[std]** |
 | `expense_acq_pp_once` | 300 EUR per policy at issue | second order | **[std]** |
-| `comm_acq_bsum_once` | 2.5% of the *Beitragssumme* at conclusion | second order | set at the 25 ‰ *zillmering* ceiling [R7], which is **not** a commission cap — "Eine Deckelung der Provisionen ist gesetzlich nicht vorgesehen" [R29]; **no carrier commission rate is established**, so **[std]** with no observation behind it |
+| `comm_acq_bsum_once` | 2.5% of the *Beitragssumme* at conclusion; 4.0% for a generation before 2015 (`param_keyed.csv`) | second order | set at the 25 ‰ *zillmering* ceiling [R7] (40 ‰ before 2015), which is **not** a commission cap — "Eine Deckelung der Provisionen ist gesetzlich nicht vorgesehen" [R29]; **no carrier commission rate is established**, so **[std]** with no observation behind it |
 | `comm_renew_prem_inst` | 1.5% of the *Bruttobeitrag* from year 2 (*Bestandsprovision*) | second order | mechanism [R29]; level **[std]** |
 | `expense_admin_pp_ann` | 45 EUR per in-force policy p.a. | second order | **[std]** |
 | `expense_infl` | 2.0% p.a., the core item of `core/Core/Data/param_core.csv` | second order | **[std]** |

@@ -68,3 +68,4 @@ Phase 3 changes these files and adds these symlinks to take shared cells from th
 | `KLV_DE_S/CoreData` | added: symlink to the core space folder `core/Core/Data` |
 | `KLV_DE_S/CoreProjection` | added: symlink to the core space folder `core/Core/Projection` |
 | `KLV_DE_S/CoreTables` | added: symlink to the core space folder `core/Core/Tables`, the table factory; listed in `_spaces`, a base of no space, read through the Reference `tables` of `Projection` |
+| `param_keyed.csv` | added (decision of 2026-11-26): the values per generation of `load_acq_bsum_once` (Zillmersatz) and `comm_acq_bsum_once` (initial commission) for the sixteen generations before 2015, 40 ‰ of the *Beitragssumme* where the tariff type gives 25 ‰; no upstream file |

@@ -614,10 +614,15 @@ def prem_freq_load():
 def alpha_rate(purpose):
     """alpha: the *Zillmersatz* of the costs of ``purpose``, a fraction of the *Beitragssumme*.
 
-    25 ‰, sitting **at** the § 4 DeckRV ceiling for a contract of a generation from 2015 - the ceiling
-    is cited, the level is **[std]**, and no German carrier's actual acquisition cost is
-    public.  It is charged in the premium whether or not the contract is zillmered; only
+    25 ‰, sitting **at** the § 4 DeckRV ceiling for a contract of a generation from 2015, and
+    40 ‰ for a contract of a generation before 2015, which is the value the product's
+    ``param_keyed.csv`` gives those generations (decision of 2026-11-26); the ceiling is cited,
+    the level is **[std]**, and no German carrier's actual acquisition cost is public.  It is
+    charged in the premium whether or not the contract is zillmered; only
     :func:`zillmer_amount` carries ``zillmer_on``.
+
+    Override reason: the Zillmersatz is 40 ‰ for a generation before 2015 and 25 ‰ from 2015, a
+    value per generation in products/kapitallebensversicherung/param_keyed.csv
     """
     return param_basis(purpose, "load_acq_bsum_once")                # noqa: F821
 
@@ -1774,8 +1779,10 @@ def expenses_claim(t):
 def comm_init_rate():
     """The initial commission rate on the *Beitragssumme*, ``comm_acq_bsum_once`` **[std]**.
 
-    2,5 % of the *Beitragssumme* at conclusion - anchored to the 25 ‰ § 4 DeckRV ceiling and
-    to one carrier's reported 25 ‰, a single amount in month ``t_start()``.  It does not
+    2,5 % of the *Beitragssumme* at conclusion for a generation from 2015, anchored to the 25 ‰
+    § 4 DeckRV ceiling and to one carrier's reported 25 ‰; 4,0 % for a generation before 2015,
+    at the 40 ‰ ceiling of that generation (``param_keyed.csv``, decision of 2026-11-26).  A
+    single amount in month ``t_start()``.  It does not
     apply at ``t_start()`` on an in-force point: it was paid at conclusion, long before the
     frame opens.  Commission is excluded from :func:`expenses`.
 

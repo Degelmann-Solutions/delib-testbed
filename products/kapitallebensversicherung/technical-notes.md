@@ -130,7 +130,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `point_id` | int | Row key; `Projection`'s only parameter | all |
 | `policy_id` | str | Human-readable identifier | all |
 | `sex` | enum {M, F} | Decrement lookup; a pricing input only for the generations before 2013 (`mort_tariff_unisex` = 0), **never** for the generations from 2013 on [REG-R34] | 7 (F) |
-| `smoker` | enum {N, R} | *Nichtraucher* / *Raucher*. Feeds `rating_factor`; no published scale [R14] | 14 (R) |
+| `smoker` | enum {N, R} | *Nichtraucher* / *Raucher*. Feeds `rating_factor`; from generation 2008 on also the death table (`dav2008t_nr_proxy` for N, `dav2008t_r_proxy` for R, see "Generations from 2008"); no published scale [R14] | 14 (R) |
 | `issue_year` | int | Cohort identity: the tax cohort [R10]; the DeckRV ceilings are fixed by the generation, not by this year (decision of 2026-11-26) | 10 (2012) |
 | `issue_age` | int | Age last birthday at issue | all |
 | `duration_m_init` | int | Completed policy **months** at the valuation date 1 January 2027; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, with `issue_year + duration_init = 2027`: an **elapsed count**, so already 0-based, it *is* `k_start()`, and `t_start() = 12 ×` it. A value that is no multiple of 12 is accepted and computed as its completed years | 10 (180) |
@@ -405,7 +405,7 @@ per row: delib's second ruling, machine-checked.
 | File | Index columns | Value columns |
 |---|---|---|
 | `model_point_table.csv` | `point_id` | the 204 further columns of the table above, the tariff's 22 attributes and the common columns of the schema (exempt from `provenance`) |
-| (no file) the table `dav2008t_proxy` of the core's table factory, chosen by `mort_table` in `param_tariff_type.csv`; the table `adst1924_proxy` for generation 1942, `adst1960_proxy` for generation 1967, `st1986_proxy` for generation 1987 and `dav1994t_proxy` for generations 1994, 2000, 2004 and 2007, chosen by `mort_table` in `param_keyed.csv` | `sex`, attained age | the first-order death rate, `tables.q`; the parameters and their `provenance` are rows of `core/Core/Data/param_tables.csv` |
+| (no file) the table `dav2008t_proxy` of the core's table factory, chosen by `mort_table` in `param_tariff_type.csv`, from generation 2008 on `dav2008t_r_proxy` for a smoker and `dav2008t_nr_proxy` for a non-smoker, chosen by the Projection's `mort_table_access`; the table `adst1924_proxy` for generation 1942, `adst1960_proxy` for generation 1967, `st1986_proxy` for generation 1987 and `dav1994t_proxy` for generations 1994, 2000, 2004 and 2007, chosen by `mort_table` in `param_keyed.csv` | `sex`, attained age | the first-order death rate, `tables.q`; the parameters and their `provenance` are rows of `core/Core/Data/param_tables.csv` |
 | `lapse_table.csv` | `policy_year` (**1-based label**, read as `policy_year(t) = t + 1`) | `lapse_rate`, `stornoabzug_rate`, `provenance` |
 | `surplus_rate_table.csv` | `scenario_id`, `policy_year` (**1-based label**, read as `t + 1`) | `decl_rate`, `term_rate`, `ans_rate`, `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments`, `prem_freq_load`, `provenance` |
@@ -484,7 +484,9 @@ distributing the wedge between them.
 **Every input in this class is [std].** No German insurer publishes a mortality basis, an expense
 loading, a commission scale or a lapse rate for this product, and the DAV tables are not public.
 
-**Mortality — two bases, one table.** The first-order basis is `dav2008t_proxy`, a **[std] Makeham-form
+**Mortality — two bases, one table.** The first-order basis is `dav2008t_proxy` (for the generations from 2008 on,
+split by smoker status into `dav2008t_nr_proxy` and `dav2008t_r_proxy`, see "Generations from 2008 split by smoker
+status"), a **[std] Makeham-form
 proxy** of the core's table factory, sex-specific, ages 0 to 120, which the tariff chooses in the row
 `mort_table` of `param_tariff_type.csv` (`docs/core.md`, "The table factory"); the product ships no
 mortality file, and the table's parameters are rows of `core/Core/Data/param_tables.csv`:
@@ -587,6 +589,26 @@ Its values are Setzungen; the women's values stand at 0,7 of the men's, the same
 and in the factor, ages 0 to 120, closed at 121. Every generation but 1942, 1967, 1987, 1994, 2000, 2004 and 2007
 keeps `dav2008t_proxy`, and no shipped point carries generation 1942, 1967, 1987, 1994, 2000, 2004 or 2007. The rest of this section, the blend, the decrement and the factor 0,75,
 applies to the table of the contract unchanged.
+
+**Generations from 2008 split by smoker status.** From generation 2008 on the death table of a life depends on
+its smoker status, in the tariff rate and in the best estimate alike (decision of 2026-11-26). A smoker (`R`) is
+priced, reserved and projected on `dav2008t_r_proxy`, a non-smoker (`N`) on `dav2008t_nr_proxy`, both tables of
+the core's table factory, the parameters rows of `core/Core/Data/param_tables.csv`:
+
+```
+q_NR(M, x) = 0,8 · q(M, x)      q_NR(F, x) = 0,8 · q(F, x)        dav2008t_nr_proxy, 0.8 of dav2008t_proxy
+q_R(M, x)  = 1,76 · q(M, x)     q_R(F, x)  = 1,76 · q(F, x)       dav2008t_r_proxy, 2,2 times the NR table
+```
+
+where `q(M, x)`, `q(F, x)` are the `dav2008t_proxy` rates above: the constant and the factor of each proxy are
+0,8 and 1,76 times those of `dav2008t_proxy`, the slope `c` = 1,10 in all three. The factors 0,8 and 2,2 are
+**[std]** Setzungen; no source gives a smoker ratio of DAV 2008 T. A life of `-` in the smoker status, and a
+generation before 2008, keeps the table of the tariff or of the generation (`mort_table`). The choice is made
+in the Projection's override `mort_table_access`, not in `param_keyed.csv`: that file has no smoker column,
+and the factory's keyed rows of `param_table_keys.csv` are refused for an item `param_keyed.csv` already holds
+(generations 1942 to 2007). The `rating_factor` of the model point is **not** linked to the smoker status: a
+smoker's *Risikozuschlag* stays the point's own column, so a rating for smoking on top of the smoker table is a
+choice the point makes, not one the table implies.
 
 **The table is read twice, for two different purposes, and they must not be confused.** The
 *tariff* rate `mort_rate_tariff_at_age(x)` — what prices and what reserves — is a **fixed unisex blend**
@@ -1238,7 +1260,13 @@ All formulas are **[std]**; no German calibration evidence exists for any of the
 
 ## Worked example
 
-**Status of the figures (2026-11-26).** The anchor is a generation-2025 contract, so the unisex blend of the
+**Status of the figures (2026-11-26).** The anchor is a non-smoker (`N`) of generation 2025, so from the smoker split
+of the same date (see "Generations from 2008 split by smoker status") its death table is `dav2008t_nr_proxy`, not
+`dav2008t_proxy`: `q_NR(M, 37) = 0,00096`, `q_NR(F, 37) = 0,000717030804`, the unisex tariff rate at 37
+`0,65 · 0,00096 + 0,35 · 0,000717030804 = 0,000874960781` and the best estimate `mort_rate(0) = 0,00096 · 0,75 = 0,00072`.
+Every figure of the worked example that depends on a mortality rate, the premium, the reserves, the surplus and the
+annual table, was computed on `dav2008t_proxy` and is **not recomputed** on the NR table; they are stale until the
+model is run again. The unisex blend of the
 tariff rate has moved from a male share of ½ to 0,65 (`unisex_mix_male`, 0,6 plus a 5-point Sicherheitszuschlag). The blend's value at age 37 is
 updated above, but **the numbers below that depend on the blend were computed at ½ and have not been
 recomputed**: the equivalence premium (2 004,0420 €), the reserves and the Fackler check, the surplus and the
@@ -1264,11 +1292,11 @@ by the equivalence principle above and reported in the table, because **no Germa
 rate table is public, for any carrier** (gap 16).
 
 **Assumptions, each tagged.** *First order.* Interest `i₁ = 1.00%` [R7] [R15] [REG-R14] [REG-R15].
-Mortality `q(M, x) = 0.00022 + b_M · 1.10^x`, the table `dav2008t_proxy`, `b_M` fixed by the anchor
+Mortality `q(M, x) = 0.00022 + b_M · 1.10^x`, the table `dav2008t_proxy` (for this non-smoker anchor from the smoker split the table `dav2008t_nr_proxy`, 0,8 of it, see the status above), `b_M` fixed by the anchor
 `q(M, 37) = 0.0012` **[std]**, standing in for **DAV 2008 T**, which is not
 public and is not shipped [R14] [REG-R47] [REG-R48]; the tariff prices and reserves on the **unisex
-blend** `mort_rate_tariff_at_age(37) = 0.65 · 0.001200 + 0.35 · 0.000896288505 = 0.001093700977` (on the unrounded rates; it was 0.001078515402 at a male share of 0.6 and 0.001048144252 at a male share of ½) **[std]**
-[REG-R34], and the anchor cell's own decrement is `mort_rate(0) = 0.001200 × 0.75 = 0.000900`. *Zillmersatz* `load_acq_bsum_once = 25 ‰` of the
+blend** `mort_rate_tariff_at_age(37) = 0.65 · 0.001200 + 0.35 · 0.000896288505 = 0.001093700977` (the `dav2008t_proxy` figure, before the smoker split; on the unrounded rates; it was 0.001078515402 at a male share of 0.6 and 0.001048144252 at a male share of ½) **[std]**
+[REG-R34], and the anchor cell's own decrement is `mort_rate(0) = 0.001200 × 0.75 = 0.000900` (before the smoker split; `0.00072` on the NR table). *Zillmersatz* `load_acq_bsum_once = 25 ‰` of the
 *Beitragssumme* — the § 4 DeckRV ceiling [R7] [REG-R16], the level **[std]**. Premium loading
 `load_admin_prem_inst = 3.0%` of the *Bruttobeitrag* over the *Beitragszahlungsdauer* — the form is the one the
 corpus establishes [R28], the level **[std]**. Sum loading `load_admin_sum_ann = 1.5 ‰` of the

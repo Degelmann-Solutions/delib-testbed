@@ -324,7 +324,10 @@ Three quantities, deliberately not two indexings of one:
 
 The table itself is `dav2008t_proxy` of the core's table factory, the tariff's choice in the
 row `mort_table` of `param_tariff_type.csv`: a **[std]** Makeham-form proxy anchored at
-`q(M, 37) = 0.0012`, read through the core's cells, and **one table serves both legs**. For
+`q(M, 37) = 0.0012`, read through the core's cells, and **one table serves both legs**. From generation 2008 on the smoker status chooses the table in both legs: a smoker
+is on `dav2008t_r_proxy` (1,76 times the constant and the factor of `dav2008t_proxy`) and a non-smoker on
+`dav2008t_nr_proxy` (0,8 times them), both **[std]** Setzungen, in the Projection's `mort_table_access` (decision of
+2026-11-26). For
 generation 1942 the row `mort_table` of `param_keyed.csv` gives `adst1924_proxy` instead, the
 proxy of the Allgemeine Deutsche Sterbetafel 1924/26 for men, a **[std]** Makeham law with the
 Setzungen `m_a` = 0.00066, `m_b` = 8.646054715e-05, `m_c` = 1.1, the women's entries set equal

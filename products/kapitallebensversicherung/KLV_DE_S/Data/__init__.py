@@ -58,7 +58,9 @@ the tariff chooses the table ``dav2008t_proxy`` in the row ``mort_table`` of
 ``param_tariff_type.csv``, generation 1942 the table ``adst1924_proxy``, generation 1967 the table
 ``adst1960_proxy``, generation 1987 the table ``st1986_proxy`` and generations 1994, 2000, 2004
 and 2007 the table ``dav1994t_proxy`` in the row ``mort_table`` of ``param_keyed.csv`` (decision of
-2026-11-26). It is
+2026-11-26). From generation 2008 on the smoker status of the life chooses the factory's table
+``dav2008t_r_proxy`` for a smoker (``R``) and ``dav2008t_nr_proxy`` for a non-smoker (``N``), in
+``Projection.mort_table_access``; a life of ``-`` keeps the table of the tariff. It is
 **not** a fitted or an industry table. It is a Makeham-form
 proxy, sex-specific over ages 0 to 120::
 
@@ -104,7 +106,11 @@ generation 1967 takes the men's rate in both with no discount: the women's entri
 ``adst1960_proxy`` are the men's numbers, so ``mort_female_discount`` stays 0 there. The
 generation 1967 premium of a woman is then reduced by a flat 1.5 % (the item
 ``prem_female_reduction`` in ``param_keyed.csv``, decision of 2026-11-26), a price concession
-on the derived premium that is not a mortality basis.
+on the derived premium that is not a mortality basis. From generation 2008 on the smoker status chooses the table in both
+bases: a smoker is on ``dav2008t_r_proxy`` and a non-smoker on ``dav2008t_nr_proxy`` of the factory
+(the constant and the factor of the NR proxy stand at 0,8 and those of the R proxy at 1,76 times the
+constant and the factor of ``dav2008t_proxy``, the R proxy 2,2 times the NR one, the slope 1,10 in all
+three), all of them **[std]** Setzungen of the proxies, not the table's values.
 
 .. rubric:: The other five tables
 

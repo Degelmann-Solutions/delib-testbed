@@ -337,7 +337,9 @@ proxy of the Allgemeine Deutsche Sterbetafel 1924/26 for men, and generation 196
 chooses ``st1986_proxy``, the proxy of the Sterbetafel 1986 for men and women, a **[std]** Makeham law with
 the women's values at 0.7 of the men's, and generations 1994, 2000, 2004 and 2007 choose ``dav1994t_proxy``,
 the proxy of DAV 1994 T, a **[std]** Makeham law with the women's values at 0.7 of the men's (decision of
-2026-11-26); and this space
+2026-11-26); from generation 2008 on the smoker status chooses the table of the factory's DAV 2008 T R
+proxy ``dav2008t_r_proxy`` for a smoker and its NR proxy ``dav2008t_nr_proxy`` for a non-smoker, in
+:func:`mort_table_access`, for the tariff rate and the best estimate alike (decision of 2026-11-26); and this space
 holds no mortality formula but the factor :func:`mort_be_factor`; see the ``Data`` docstring.
 
 .. rubric:: The three Überschussverwendung systems
@@ -672,6 +674,32 @@ def mort_rate_at_age(x):
     if sex() == "F" and mort_female_discount() > 0.0:                # noqa: F821
         return mort_female_rate(mort_rate_table("M", x))             # noqa: F821
     return mort_rate_table(sex(), x)                                 # noqa: F821
+
+
+def mort_table_access(sex_code):
+    """The access of the main mortality role for the insured life of ``sex_code``:
+    ``(table, age_shift, factor)``, the table of the life's smoker status from generation 2008 on.
+
+    From generation 2008 on a smoker (``R``) is priced, reserved and projected on the table
+    ``dav2008t_r_proxy`` of the core's table factory and a non-smoker (``N``) on
+    ``dav2008t_nr_proxy``, each at age shift 0 and factor 1, for the tariff rate and the best
+    estimate alike (decision of 2026-11-26). A life of ``-`` in the smoker status, and every
+    generation before 2008, takes the table of the item ``mort_table`` as before, which the
+    core's :func:`mort_table_access` gives. The access reads the model point's smoker status,
+    :func:`smoker_key`, and not a row of ``param_table_keys.csv``: the loader refuses a keyed
+    row of ``mort_table`` while ``param_keyed.csv`` holds that item for the generations 1942 to
+    2007.
+
+    Override reason: from generation 2008 on the smoker status chooses the death table,
+    products/kapitallebensversicherung/technical-notes.md, "Generations from 2008"
+    """
+    if int(tariff_generation()) >= 2008:                             # noqa: F821
+        status = smoker_key()                                        # noqa: F821
+        if status == "R":
+            return ("dav2008t_r_proxy", 0, 1.0)
+        if status == "N":
+            return ("dav2008t_nr_proxy", 0, 1.0)
+    return (mort_table_name(), 0, 1.0)                               # noqa: F821
 
 
 def hoechstrechnungszins():

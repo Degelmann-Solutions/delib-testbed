@@ -340,13 +340,19 @@ def prem_status_mth(t):
     from the completed policy months ``duration_m_init()`` plus those months on the state
     is ``paying``; ``paying`` turns ``paid_up`` from :func:`pup_start_mth` on, where that is
     0 or more; every other state, ``complete``, ``paid_up``, ``arrears``, ``waiver`` and
-    ``dormant``, holds over the frame.  The end of the premium term is no state: it is
-    :func:`in_prem_term`, and when an instalment falls due is the product's.  On the
-    neutral values, ``paying`` and no election, the state is ``paying`` in every month.
+    ``dormant``, holds over the frame.  Before the valuation month, where the completed
+    policy months are below ``duration_m_init()``, the contract is as concluded, ``paying``,
+    and only the agreed election of :func:`pup_start_mth` turns it ``paid_up`` there: a
+    formula that looks back to issue, a tariff struck at conclusion, sees the premiums it
+    was struck on.  The end of the premium term is no state: it is :func:`in_prem_term`,
+    and when an instalment falls due is the product's.  On the neutral values, ``paying``
+    and no election, the state is ``paying`` in every month.
     """
     s = prem_status()                                                # noqa: F821
     m = duration_mth(t)                                              # noqa: F821
-    if s == "deferred":
+    if m < duration_m_init():                                        # noqa: F821
+        s = "paying"
+    elif s == "deferred":
         if m >= duration_m_init() + deferral_m_left():               # noqa: F821
             s = "paying"
     elif s == "paused":

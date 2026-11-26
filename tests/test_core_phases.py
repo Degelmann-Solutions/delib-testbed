@@ -9,7 +9,9 @@
   copy of RLV a deferral and a pause run out after the months the point states and the
   contract pays again, arrears, a waiver and a paid-up state hold over the frame, and an
   agreed paid-up month, set in the hook ``pup_start_mth()``, turns a paying contract
-  paid-up from that month on, after a deferral too; the neutral hook is -1, none.
+  paid-up from that month on, after a deferral too; the neutral hook is -1, none. Before
+  the valuation month a point in force is ``paying``, as concluded, but where the agreed
+  paid-up month lies before it.
 - The phase of a month, ``claim_status_mth(t)``: on every shipped point of every product
   it is the state of the valuation date, but ``none``, which turns ``annuity`` at
   *Rentenbeginn*, ``payout_start_mth()``, the attained age ``ret_age`` in the core and
@@ -31,7 +33,7 @@
   so, before the start of the projection year of the election ``bfs_year()`` as before.
   Basis: ``prem_status()`` is ``paid_up`` where the class column ``paidup_at_init`` says
   so, the column elsewhere; the paying and the paid-up cohort open by the paid-up state of
-  ``t = 0``, and the year's premium and *Zuzahlung* fall where the premium flows.
+  the valuation month, and the year's premium and *Zuzahlung* fall where the premium flows.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -125,6 +127,29 @@ def test_a_state_runs_out_or_holds_over_the_frame(states_copy, point_id):
         assert item.prem_status_mth(t) == state, t
         assert answers(item, t) == {q: state == s for q, s in QUESTIONS.items()}, t
         assert item.prem_flows(t) == (state == "paying"), t
+
+
+# RLV's in-force point (144 elapsed months): state -> its changed columns.
+IN_FORCE, ELAPSED = 8, 144
+PAST = {"paid_up": {}, "deferred": {"deferral_m_left": "5"}, "waiver": {}}
+
+
+@pytest.mark.parametrize("state", sorted(PAST))
+def test_before_the_valuation_month_the_contract_is_as_concluded(tmp_path, state):
+    folder = product_copy(tmp_path, RLV)
+    edit_point(folder, IN_FORCE, prem_status=state, **PAST[state])
+    model = mx.read_model(folder / MODELS[RLV], name="PastProbe")
+    try:
+        item = model.Projection[IN_FORCE]
+        assert item.duration_m_init() == ELAPSED == item.t_start()
+        assert item.prem_status_mth(0) == item.prem_status_mth(ELAPSED - 1) == "paying"
+        assert item.prem_status_mth(ELAPSED) == state
+        model.Projection.cells["pup_start_mth"].formula = lambda: 120
+        item = model.Projection[IN_FORCE]
+        assert item.prem_status_mth(119) == "paying"
+        assert item.prem_status_mth(120) == item.prem_status_mth(ELAPSED - 1) == "paid_up"
+    finally:
+        model.close()
 
 
 def test_an_agreed_paid_up_month_turns_the_contract_paid_up(states_copy):
@@ -282,7 +307,7 @@ def test_basis_opens_its_cohorts_by_the_paid_up_state(product_models):
         paid_up = fields[columns.index("paidup_at_init")] == "1"
         assert item.prem_status() == ("paid_up" if paid_up else
                                       fields[columns.index("prem_status")]), point_id
-        assert item.is_prem_paid_up(0) == paid_up, point_id
+        assert item.is_prem_paid_up(item.t_start()) == paid_up, point_id
         assert item.pols_paying(0) == (0.0 if paid_up else item.pols_if_init()), point_id
         assert item.pols_paidup(0) == (item.pols_if_init() if paid_up else 0.0), point_id
         for k in range(0, min(3, item.proj_len_y())):

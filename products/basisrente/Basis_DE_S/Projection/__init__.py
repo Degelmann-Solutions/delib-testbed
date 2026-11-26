@@ -694,7 +694,7 @@ def alpha_amort_pp(k):
     """
     if k < 0 or k >= k_conv() or k >= proj_len_y():
         return 0.0
-    if is_prem_paid_up(12 * k):                                      # noqa: F821
+    if is_prem_paid_up(t_start()):                                   # noqa: F821
         return 0.0
     if duration_y(k) >= param("acq_spread_years"):                     # noqa: F821
         return 0.0
@@ -886,7 +886,7 @@ def pols_paying(t):
     if t < 0 or t > proj_len():
         return 0.0
     if t == 0:
-        return 0.0 if is_prem_paid_up(0) else pols_if_init()          # noqa: F821
+        return 0.0 if is_prem_paid_up(t_start()) else pols_if_init()  # noqa: F821
     return pols_paying(t - 1) * (1.0 - mort_rate_mth(t - 1)) - pols_freeze(t - 1)
 
 
@@ -906,7 +906,7 @@ def pols_paidup(t):
     if t < 0 or t > proj_len():
         return 0.0
     if t == 0:
-        return pols_if_init() if is_prem_paid_up(0) else 0.0          # noqa: F821
+        return pols_if_init() if is_prem_paid_up(t_start()) else 0.0  # noqa: F821
     return pols_paidup(t - 1) * (1.0 - mort_rate_mth(t - 1)) + pols_freeze(t - 1)
 
 
@@ -1105,7 +1105,7 @@ def av_pp(k):
     if k < 0 or k > k_conv() or k > proj_len_y():
         return 0.0
     if k == 0:
-        if is_prem_paid_up(0):                                       # noqa: F821
+        if is_prem_paid_up(t_start()):                               # noqa: F821
             return 0.0
         return float(model_point()["av_pp_init"])
     return av_pp_at(k - 1, "AFT_INT")
@@ -1175,7 +1175,7 @@ def av_pu_at(k, timing):
         if k > k_conv():
             return 0.0
         if k == 0:
-            if is_prem_paid_up(0):                                   # noqa: F821
+            if is_prem_paid_up(t_start()):                           # noqa: F821
                 return float(model_point()["av_pp_init"]) * pols_if_init()
             return 0.0
         return (av_pu_at(k - 1, "AFT_INT") * (1.0 - mort_rate(12 * (k - 1)))

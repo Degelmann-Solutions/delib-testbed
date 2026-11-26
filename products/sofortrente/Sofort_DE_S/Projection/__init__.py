@@ -69,7 +69,7 @@ SP               prem_gross_level_pp()                 The Einmalbeitrag
 SP_net           net_single_prem()                     SP (1 - alpha)
 alpha            load_acq_sp_once                    Acquisition loading in the tariff
 beta             load_admin_annval_once                     Loading on the annuity value
-i                rechnungszins()                       Tariff Rechnungszins
+i                int_rate(purpose)                     Tariff Rechnungszins
 (cap)            hoechstrechnungszins()                Hoechstrechnungszins at issue_year
 m                ann_freq()                            Instalments per year
 p = 12/m         pay_period_mths()                     Months between instalments
@@ -672,8 +672,11 @@ def net_single_prem():
     and annuitises the remainder.  An accumulation product's *Deckungskapital* recursion
     degenerates, for a single premium, to exactly this one netting step.  ``alpha`` is
     **[std]**: no charge parameter was established at any carrier.
+
+    On the bases of the premium's set: its interest ``int_rate("prem")`` and its costs
+    ``param_basis("prem", ...)``.
     """
-    return prem_gross_level_pp() * (1.0 - param("load_acq_sp_once"))         # noqa: F821
+    return prem_gross_level_pp() * (1.0 - param_basis("prem", "load_acq_sp_once"))  # noqa: F821
 
 
 def pay_period_mths():
@@ -739,8 +742,11 @@ def annuity_factor():
     acyclic — it depends on the tariff basis, the elected options and the tariff interest
     rate, and on nothing that depends on the projected path.  In particular it does not
     depend on ``surplus_use_payout``, so :func:`annuity_pp_derived` is invariant to it.
+
+    On the bases of the premium's set: its interest ``int_rate("prem")`` and its costs
+    ``param_basis("prem", ...)``.
     """
-    v = 1.0 / (1.0 + rechnungszins())
+    v = 1.0 / (1.0 + int_rate("prem"))
     d = survivor_share()
     total = 0.0
     for k in range(0, proj_len()):
@@ -775,11 +781,11 @@ def annuity_pp_derived():
     different — and wrong — answer**, and the difference is not a rounding.
     """
     a = annuity_factor()
-    load = 1.0 + param("load_admin_annval_once")                     # noqa: F821
+    load = 1.0 + param_basis("prem", "load_admin_annval_once")       # noqa: F821
     r_max = net_single_prem() / (a * load)
     if annuity_death_form() == "none":
         return r_max
-    v = 1.0 / (1.0 + rechnungszins())
+    v = 1.0 / (1.0 + int_rate("prem"))
     p = pay_period_mths()
     fp = first_pay_mth()
     sp = prem_gross_level_pp()
@@ -821,7 +827,7 @@ def refund_pv():
     """
     if annuity_death_form() == "none":
         return 0.0
-    v = 1.0 / (1.0 + rechnungszins())
+    v = 1.0 / (1.0 + int_rate("prem"))
     p = pay_period_mths()
     fp = first_pay_mth()
     sp = prem_gross_level_pp()
@@ -1433,7 +1439,7 @@ def check_equivalence_resid():
     if annuity_inst_pp_init() > 0.0:
         return 0.0
     return net_single_prem() - (annuity_pp_derived() * annuity_factor()
-                                * (1.0 + param("load_admin_annval_once"))       # noqa: F821
+                                * (1.0 + param_basis("prem", "load_admin_annval_once"))  # noqa: F821
                                 + refund_pv())
 
 
@@ -1479,13 +1485,15 @@ def check_death_option_xor():
 def check_tariff_int_rate():
     """True when the tariff *Rechnungszins* is within the cap of the contract's own vintage.
 
-    ``rechnungszins() <= hoechstrechnungszins() + roll_fwd_tol()``.  An **inequality**, not
+    ``int_rate("res") <= hoechstrechnungszins() + roll_fwd_tol()``, the interest of the
+    reserve, which the statute caps, the contract's *Rechnungszins* where the reserve has no
+    rate of its own.  An **inequality**, not
     an equality: the *Höchstrechnungszins* binds the reserving rate and, through the VAG,
     the rate a new tariff may be priced at, but a carrier may price below it and one in the
     corpus is observed pricing a guaranteed annuity factor at 0 % while the statutory
     maximum was positive.
     """
-    return bool(rechnungszins()
+    return bool(int_rate("res")
                 <= hoechstrechnungszins() + roll_fwd_tol())           # noqa: F821
 
 

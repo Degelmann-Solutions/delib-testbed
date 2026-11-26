@@ -1050,15 +1050,17 @@ in per mille of the *Versicherungssumme* a year, on top of the multiplicative `r
 rating_add_rate()     = rating_add_permille / 1000
 rating_add_active(t)  = rating_add_rate() > 0  and  (rating_end_m = 0  or  t < rating_end_m)
 q2(t)                 = min(1, q2_core(t) + rating_add_rate())     if rating_add_active(t)
-rating_prem_pp(k)     = rating_add_rate() · sum_assured()          if rating_add_active(12 k), else 0
+rating_prem_pp(k)     = rating_add_rate() · sum_assured() · m(k) / 12,  m(k) = min(12, max(0, rating_end_m − 12 k))
+                        (m(k) = 12 when rating_end_m = 0);  0 when m(k) = 0
 prem_pp(k)            = prem_gross_level_pp() · phi  [+ surcharge_pp()]  [+ rating_prem_pp(k)]     while the premium flows
 ```
 
 - **Second order.** `mort_rate(t)` (`q2`) is the best-estimate annual death rate that drives every decrement and claim. While the
   rating holds it is raised by the additive rate, capped at 1; a table rate of 1 stays 1. The core's factor and trend are read
   as before, so with the rating at 0 the rate is bit-identical to the core's.
-- **Premium.** `rating_prem_pp(k)` is charged once a year in the first month of each premium-paying policy year, in
-  `prem_pp(k)` alongside the makler surcharge and **unloaded by `phi`**, so it is not a *Ratenzahlungszuschlag* base. It is
+- **Premium.** `rating_prem_pp(k)` is charged once a year in the first month of each premium-paying policy year, pro rata to
+  the months of that year in which the rating holds (`m(k)/12`, so a year the rating ends in part way pays for the rated
+  months only), in `prem_pp(k)` alongside the makler surcharge and **unloaded by `phi`**, so it is not a *Ratenzahlungszuschlag* base. It is
   split over the instalments like the rest of the year's premium. It is therefore collected premium, renewal commission is
   charged on it as on the other parts of `prem_pp` (under `beitragsverrechnung` it is also a candidate for the offset), and the
   surplus base `prem_gross_level_pp()` does not carry it.
@@ -1072,7 +1074,8 @@ prem_pp(k)            = prem_gross_level_pp() · phi  [+ surcharge_pp()]  [+ rat
   the best estimate is for.
 - **Rating end.** `rating_end_m` is the last policy month with the rating, counted from 1 from issue, and 0 for never ending
   (`docs/core.md`, "The agreed events"). Month `t` is policy month `t + 1`, so the rating holds while `t < rating_end_m`; the
-  same test gates the surcharge through `rating_prem_pp(k)` at the first month of the year. `rating_factor` is not ended by
+  same test gates the surcharge through `rating_prem_pp(k)`, which counts the rated months of policy year `k` (`m(k)`, above) and
+  so ends the surcharge at `rating_end_m` as well, not a whole year late. `rating_factor` is not ended by
   `rating_end_m`: it is read by the death leg of the pricing and the reserve, which this rule does not touch.
 - **Zero on every point.** `rating_add_permille` is `0.0` on every point, so the rule is inert in the base run. The columns
   `rating_add_permille` and `rating_end_m` are read here but are not listed in `CARRIED_COLUMNS` of `tests/helpers.py` for this

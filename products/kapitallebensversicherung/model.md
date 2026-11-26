@@ -363,6 +363,7 @@ Three quantities, deliberately not two indexings of one:
   [std, decision of 2026-11-26]. It raises the **second-order** death rate `mort_rate(t)` by `rating_add_permille / 1000`
   while the rating holds (`rating_end_m`, the last policy month, 0 for never), capped at 1, so the decrements and claims
   carry it; and it adds the same rate times the sum insured to the premium each premium-paying year, `rating_prem_pp(k)`,
+  pro rata to the rated months of that year (so a rating ending mid-year is surcharged only until `rating_end_m`),
   unloaded by `phi`. It is not in the first-order equivalence and not in the reserves, which stay on the tariff's rates,
   so `check_equivalence` and `check_res_roll_fwd` are unchanged. It is `0.0` on every point. The technical notes give
   the mechanics ("The additive Risikozuschlag").

@@ -872,15 +872,27 @@ def rating_add_active(t):
 
 def rating_prem_pp(k):
     """The additive *Risikozuschlag* on the premium in policy year k, in euros per policy:
-    :func:`rating_add_rate` times :func:`sum_assured`, charged in the first month of the year
-    while the rating holds there.  Zero otherwise.
+    :func:`rating_add_rate` times :func:`sum_assured`, times the share of the year's twelve
+    months in which the rating holds, charged in the first month of the year.  Zero otherwise.
+
+    The rating ends after policy month ``rating_end_m`` (:func:`rating_add_active`), so a year
+    in which it ends part way is charged for the rated months only: the count of months
+    ``t`` in ``[12 k, 12 k + 12)`` with ``t < rating_end_m``, divided by 12. A year the rating
+    holds through is charged in full, and ``rating_end_m`` of 0 never ends it.
 
     It is added to :func:`prem_pp`, unloaded by ``phi``, and it is not part of the premium
     equivalence or of the reserves: see the technical notes, "The additive Risikozuschlag".
     """
-    if not rating_add_active(12 * k):                                # noqa: F821
+    if rating_add_rate() <= 0.0:                                     # noqa: F821
         return 0.0
-    return rating_add_rate() * sum_assured()                         # noqa: F821
+    end = int(model_point()["rating_end_m"])                         # noqa: F821
+    if end == 0:
+        months = 12
+    else:
+        months = min(12, max(0, end - 12 * k))
+    if months <= 0:
+        return 0.0
+    return rating_add_rate() * sum_assured() * months / 12.0         # noqa: F821
 
 
 def mort_rate(t):

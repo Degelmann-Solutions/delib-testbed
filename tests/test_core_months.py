@@ -14,6 +14,9 @@
   point of RLV runs to the month after its last anniversary that the term names and its
   survivors mature there; on Basis, whose horizon is an age, the months of a policy term
   move nothing.
+- ``prem_term()`` holds the premium term to the policy term in months: a scratch point of
+  RLV whose premium term runs months past its policy term is refused, one whose two terms
+  end in the same month of a year begun is not.
 - The initial commission falls on new business alone: a scratch point of KLV a few months
   in force pays none in the frame's first month, where the shipped point pays it.
 
@@ -144,5 +147,23 @@ def test_the_months_of_a_term_move_no_horizon_at_an_age(tmp_path, product_models
         item = copy.Projection[BASIS_TERM]
         assert item.horizon_rest_mth() == 0
         assert item.proj_len() == shipped.proj_len()
+    finally:
+        copy.close()
+
+
+def test_the_premium_term_is_held_to_the_policy_term_in_months(tmp_path, product_models):
+    shipped = product_models(RLV).Projection[RLV_NEW]
+    assert shipped.prem_term_m() == shipped.policy_term_m()
+    longer = str(shipped.prem_term_m() + BEGUN)
+    copy = scratch(tmp_path, RLV, "PremTermMonthsProbe", RLV_NEW, prem_term_m=longer)
+    try:
+        with pytest.raises(Exception, match="prem_term outside 1 .. policy_term"):
+            copy.Projection[RLV_NEW].prem_term()
+    finally:
+        copy.close()
+    copy = scratch(tmp_path / "both", RLV, "BothTermsProbe", RLV_NEW, prem_term_m=longer,
+                   policy_term_m=longer)
+    try:
+        assert copy.Projection[RLV_NEW].prem_term() == shipped.prem_term()
     finally:
         copy.close()

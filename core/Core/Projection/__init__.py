@@ -248,11 +248,13 @@ def prem_term():
     """The premium payment term in whole years, ``prem_term_m() // 12``.
 
     The formulas count the term in years; the months of a term that is no whole number of
-    years are dropped by the integer division.  Checked against
-    ``1 <= prem_term <= policy_term()``; raises ``ValueError`` outside it.
+    years are dropped by the integer division.  Checked in months against
+    ``12 <= prem_term_m() <= policy_term_m()``, at least one whole year, which the formulas
+    count, and no longer than the policy term, the months of a year begun included; raises
+    ``ValueError`` outside it.
     """
     k = prem_term_m() // 12                                          # noqa: F821
-    if k < 1 or k > policy_term():                                   # noqa: F821
+    if prem_term_m() < 12 or prem_term_m() > policy_term_m():        # noqa: F821
         raise ValueError("prem_term outside 1 .. policy_term")
     return k
 

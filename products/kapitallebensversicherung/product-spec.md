@@ -715,6 +715,7 @@ Footnotes to **[std]** rows:
     the equivalence. Every shipped point is slice 1 except the schema points 16 and 24, which are slice 2 and so carry no *Stückkosten*; their
     values therefore no longer equal those of the points they descend from. That is open, pending the `CARRIED_COLUMNS` and the schema-point
     change ("The per-contract Stückkosten"). The rule is **[std]**.
+59. **An increase is priced on the basis the contract states for it.** An increase of the contract (*Dynamik*, *Zuzahlung*, *Nachversicherung*, any slice that is not the *Stammscheibe*) with `increment_basis` `current` is priced on the basis of **generation 2025**, whatever generation the contract was concluded under; with `inception` it is priced on the basis of the contract as concluded, the generation the *Stammscheibe* states. The Stammscheibe itself keeps its own generation. This is a task decision, not a finding, and it is **[std]**. The product has no formula of an increase yet, so no value of any shipped point moves; the generation of an increase is the cell `increase_generation()`, and the increase's own formulas will read it (technical-notes.md, "The basis of an increase"). The column `increment_basis` is not in `CARRIED_COLUMNS` of `tests/helpers.py` for this product; that is open.
 
 
 ### Termination and values

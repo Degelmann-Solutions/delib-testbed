@@ -4051,6 +4051,47 @@ def expenses_pp(t):
             * inflation_factor(t))
 
 
+def increment_basis():
+    """The basis an increase of the contract is priced on, its ``increment_basis`` column, as
+    text: ``inception`` (the basis of the contract as concluded) or ``current`` (the basis of
+    generation 2025).  The read cell of the column; a rule reads it here, never
+    ``model_point()["increment_basis"]`` itself.
+    """
+    return str(model_point()["increment_basis"])                     # noqa: F821
+
+
+def increase_generation():
+    """The tariff generation on whose basis the model point is priced, as text.
+
+    Where the point is the *Stammscheibe* of its contract (``is_stamm_slice()``), the contract
+    as concluded, this is its own ``tariff_generation()``.  Where it is an increase of the
+    contract (*Dynamik*, *Zuzahlung*, *Nachversicherung*, a slice of another kind) it follows
+    ``increment_basis()``: ``current`` prices the increase on the basis of generation 2025,
+    whatever generation the contract was concluded under; ``inception`` prices it on the basis
+    of the contract as concluded, the generation the *Stammscheibe* states,
+    ``contract_slice_value(contract_stamm_slice(), "tariff_generation")`` (rule 4 of
+    ``docs/core.md``, "The contract and its slices").
+
+    The value is the key a generation-keyed read takes (the table of ``hoechstrechnungszins``
+    or a row of ``param_keyed.csv``), and it is the key an increase's own reads take where
+    those reads exist.  No formula of this product prices an increase yet, so no read takes it
+    yet and no value of the product moves; the increase's formulas are the rule's to build
+    on it.  ``increment_basis`` is read by this cell only and is not in ``CARRIED_COLUMNS`` of
+    ``tests/helpers.py``, which this product's cells therefore do not list (open, as with
+    ``special_terms_id``).
+
+    Override reason: the basis of an increase is a per-slice choice that no core cell gives;
+    the core's ``param`` and ``table_generation`` read ``tariff_generation()`` of the point
+    alone, products/kapitallebensversicherung/technical-notes.md, "The basis of an increase"
+    """
+    if is_stamm_slice():                                             # noqa: F821
+        return tariff_generation()                                   # noqa: F821
+    if increment_basis() == "current":                               # noqa: F821
+        return "2025"
+    return str(contract_slice_value(contract_stamm_slice(),          # noqa: F821
+                                    "tariff_generation"))            # noqa: F821
+
+
 def admin_paid_up_rate():
     """The *Verwaltungskosten* of a *beitragsfreier* Vertrag, 2 ‰ of the *Deckungskapital* per
     policy year, ``load_admin_paid_up_res`` of *param_tariff_type.csv* (decision of 2026-11-26).

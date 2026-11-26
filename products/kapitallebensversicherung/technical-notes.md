@@ -1072,6 +1072,31 @@ expense of that slice's policies.
   point 5, name `is_stamm_slice()` for a once-per-contract rule. The two coincide on every shipped point, since each
   contract's slice 1 is of kind `stamm`; they differ only on a contract whose slice 1 is not `stamm`.
 
+### The basis of an increase
+
+**[std], task Grundlagen der Erhöhung.** An increase of the contract (*Dynamik*, *Zuzahlung*, *Nachversicherung*, any slice
+that is not `stamm`) is priced on the basis the column `increment_basis` names:
+
+- `current`: the basis of **generation 2025**, whatever generation the contract was concluded under;
+- `inception`: the basis of the contract as concluded, the generation the *Stammscheibe* states
+  (`contract_slice_value(contract_stamm_slice(), "tariff_generation")`, `docs/core.md`, rule 4).
+
+The Stammscheibe itself is priced on its own generation whatever its `increment_basis`. The cell
+`increase_generation()` gives the generation of the point on this rule, and `increment_basis()` reads the column.
+
+- **What is built.** The two cells above, nothing else. The core's `param` and `table_generation` read
+  `tariff_generation()` of the point alone, so a read of an increase by a generation-keyed value
+  (`hoechstrechnungszins`, the zillmer ceilings, a row of `param_keyed.csv`) needs its own read by the generation
+  `increase_generation()` gives. That read is the increase's formula, which this product does not have.
+- **No value moves.** The product has no formula of a *Dynamik*, *Zuzahlung* or *Nachversicherung*
+  (technical-notes, "Model scope and conventions"; product-spec.md, "Out of scope, and said so"), so no cell reads `increase_generation()` and every shipped point keeps its values,
+  including schema point 16 (slice 2, `increment_basis` `current`).
+- **Not carried.** `increment_basis` is read by `increment_basis()`, which is reachable as a product cell.
+  It is not in `CARRIED_COLUMNS` of `tests/helpers.py` for this product, and that file is outside this task.
+  The schema tests that hold a column read by a formula to `CARRIED_COLUMNS` may therefore flag it; this was not run, there is no shell.
+- **Rule used.** The Stammscheibe is found by `slice_kind` (core `is_stamm_slice()`), as in the Block 7 decisions of
+  `docs/vorbau.md`; `2025` is the literal generation of the task, not a parameter.
+
 ### The additive Risikozuschlag (`rating_add_permille`)
 
 **[std], decision of 2026-11-26 (task additiver Risikozuschlag).** A substandard risk may carry an additive extra mortality,

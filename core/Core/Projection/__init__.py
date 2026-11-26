@@ -1944,6 +1944,71 @@ def rider_in_force(rider, t):
     return prem_status_mth(t) in rider_prem_states(rider)            # noqa: F821
 
 
+def rider_prem_inst_pp(rider, t):
+    """The premium of the rider collected per paying policy at the start of month t; 0.
+
+    The hook of the rider's premium: no rider has a premium in the core.  A tariff that
+    prices a rider overrides it with its per-policy amount, zero in a month in which nothing
+    falls due, as :func:`prem_inst_pp` is the contract's; whether the rider stands in the
+    month is not the hook's, :func:`rider_premiums` asks :func:`rider_in_force`.
+    """
+    return 0.0
+
+
+def rider_benefit_pp(rider, t):
+    """The expected benefit of the rider in month t per policy in force at its start; 0.
+
+    The hook of the rider's benefit: no rider pays in the core.  A tariff that gives a rider
+    a benefit overrides it with the amount the month's event pays times the probability of
+    the event in the month (a sum on death times the monthly death rate, an annuity's
+    instalment times the share of the lives in claim); whether the rider stands in the
+    month is not the hook's, :func:`rider_claims` asks :func:`rider_in_force`.
+    """
+    return 0.0
+
+
+def rider_premiums(t, rider=None):
+    """The premium income of a rider at the start of month t; the total over
+    :func:`riders` when rider is omitted.
+
+    ``rider_prem_inst_pp(rider, t) x pols_prem(t)`` where the rider stands in month t
+    (:func:`rider_in_force`), the count the contract's premium is collected from, and 0
+    otherwise; 0 without asking whether it stands where the premium is 0, so that a rider
+    without a premium reads no column.  The total adds the riders in their order from 0.0.
+    A name outside :func:`riders` raises ``ValueError``.  A stream of its own beside the
+    contract's :func:`premiums`, which it does not enter.
+    """
+    if rider is None:
+        return sum((rider_premiums(t, r) for r in riders()), 0.0)     # noqa: F821
+    if rider not in riders():                                        # noqa: F821
+        raise ValueError("invalid rider")
+    p = rider_prem_inst_pp(rider, t)                                 # noqa: F821
+    if p == 0.0 or not rider_in_force(rider, t):                     # noqa: F821
+        return 0.0
+    return p * pols_prem(t)                                          # noqa: F821
+
+
+def rider_claims(t, rider=None):
+    """The benefit outgo of a rider in month t; the total over :func:`riders` when rider is
+    omitted.
+
+    ``rider_benefit_pp(rider, t) x pols_if(t)`` where the rider stands in month t
+    (:func:`rider_in_force`), the policies in force at the start of the month, and 0
+    otherwise; 0 without asking whether it stands where the benefit is 0, so that a rider
+    without a benefit reads no column.  The total adds the riders in their order from 0.0
+    and is the result column :func:`claims_rider`.  A name outside :func:`riders` raises
+    ``ValueError``.
+    """
+    if rider is None:
+        return sum((rider_claims(t, r) for r in riders()), 0.0)       # noqa: F821
+    if rider not in riders():                                        # noqa: F821
+        raise ValueError("invalid rider")
+    b = rider_benefit_pp(rider, t)                                   # noqa: F821
+    if b == 0.0 or not rider_in_force(rider, t):                     # noqa: F821
+        return 0.0
+    return b * pols_if(t)                                            # noqa: F821
+
+
 def lapse_rate_base(t):
     """The table **annual** lapse rate of the policy year containing month t.
 
@@ -2585,12 +2650,14 @@ def claims_partial(t):
 
 
 def claims_rider(t):
-    """The benefits of the riders (*Zusatzbausteine*) in month t; 0.
+    """The benefits of the riders (*Zusatzbausteine*) in month t, ``rider_claims(t)``.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+    A result column of the schema of the result tables: a product that carries the column
+    publishes this cell, the total of the riders' benefit streams, zero in every month
+    where no rider has a benefit, as in the core.  It enters no other cell: not
+    :func:`claims`, not :func:`net_cf`, no check.
     """
-    return 0.0
+    return rider_claims(t)                                           # noqa: F821
 
 
 def loan_cf(t):

@@ -253,7 +253,7 @@ GENERATION_TABLES = {
     "klassische_rentenversicherung": ("lapse_table",),
     "pflegerentenversicherung": ("lapse_table", "surrender_table"),
     "riester_rente": ("lapse_table",),
-    "risikolebensversicherung": ("lapse_table",),
+    "risikolebensversicherung": ("lapse_table", "benefit_schedule", "nvg_schedule"),
     "sofortrente": ("hoechstrechnungszins_table",),
 }
 

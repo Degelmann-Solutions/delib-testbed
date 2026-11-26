@@ -145,10 +145,11 @@ def benefit_schedule():
     written for the term of the model point that uses them, an amortisation schedule being
     agreed at issue for a stated term.  ``policy_year`` is the contractual label and runs
     from 1; ``Projection.benefit_factor`` reads it at ``t + 1``.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / benefit_schedule_file,                         # noqa: F821
-        index_col=["schedule_id", "policy_year"])
+    return table_rows(benefit_schedule_file, ("schedule_id", "policy_year"), "-")   # noqa: F821
 
 
 def nvg_schedule():
@@ -159,10 +160,11 @@ def nvg_schedule():
     window or age limit was established from any document, so an increase is supplied as a
     schedule rather than modelled as a decision.  ``policy_year`` is the contractual label
     and runs from 1; ``Projection.sum_uplift`` reads it at ``t + 1``.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / nvg_schedule_file,                             # noqa: F821
-        index_col=["nvg_id", "policy_year"])
+    return table_rows(nvg_schedule_file, ("nvg_id", "policy_year"), "-")   # noqa: F821
 
 
 def benefit_schedule_dict():
@@ -174,6 +176,17 @@ def benefit_schedule_dict():
     return benefit_schedule().to_dict()
 
 
+def benefit_schedule_generations():
+    """The generations with rows of their own in ``benefit_schedule_file``, ``table_generations``."""
+    return table_generations(benefit_schedule_file, ("schedule_id", "policy_year"))   # noqa: F821
+
+
+def benefit_schedule_dict_of(generation):
+    """``benefit_schedule_dict()`` of ``generation``, ``table_dict_of``: the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(benefit_schedule_file, ("schedule_id", "policy_year"), generation)   # noqa: F821
+
+
 def nvg_schedule_dict():
     """The NVG schedule as a dict by column: ``{column: {(nvg_id, policy_year): value}}``.
 
@@ -181,6 +194,17 @@ def nvg_schedule_dict():
     ``sum_uplift`` column.
     """
     return nvg_schedule().to_dict()
+
+
+def nvg_schedule_generations():
+    """The generations with rows of their own in ``nvg_schedule_file``, ``table_generations``."""
+    return table_generations(nvg_schedule_file, ("nvg_id", "policy_year"))   # noqa: F821
+
+
+def nvg_schedule_dict_of(generation):
+    """``nvg_schedule_dict()`` of ``generation``, ``table_dict_of``: the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(nvg_schedule_file, ("nvg_id", "policy_year"), generation)   # noqa: F821
 
 
 # ---------------------------------------------------------------------------

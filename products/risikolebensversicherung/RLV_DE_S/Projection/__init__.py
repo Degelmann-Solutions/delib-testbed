@@ -703,8 +703,9 @@ def benefit_factor(t):
     contractual schedule parameter fixed at issue; it does not follow the borrower's loan
     if that is refinanced, repaid early or rolled onto a new fixed rate.
     """
-    return float(data.benefit_schedule_dict()["benefit_factor"][     # noqa: F821
-        (benefit_schedule_id(), policy_year(t))])
+    table = data.benefit_schedule_dict_of(                           # noqa: F821
+        table_generation(data.benefit_schedule_generations()))       # noqa: F821
+    return float(table["benefit_factor"][(benefit_schedule_id(), policy_year(t))])
 
 
 def sum_uplift_y(y):
@@ -726,8 +727,9 @@ def sum_uplift_y(y):
     decision.  What the model does *with* an increase is not exogenous — see
     :func:`benefit_paid_pp`.
     """
-    return float(data.nvg_schedule_dict()["sum_uplift"][             # noqa: F821
-        (nvg_schedule_id(), int(y) + 1)])
+    table = data.nvg_schedule_dict_of(                               # noqa: F821
+        table_generation(data.nvg_schedule_generations()))           # noqa: F821
+    return float(table["sum_uplift"][(nvg_schedule_id(), int(y) + 1)])
 
 
 def sum_uplift(t):

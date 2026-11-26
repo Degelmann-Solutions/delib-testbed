@@ -195,7 +195,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `death_benefit_form` | enum {sum, premium_refund} | The form of the death benefit before the annuity starts. Neutral value `sum` on every point | none |
 | `risk_rider_sum` | number ≥ 0 | The sum insured of a term rider. Neutral value `0.0` on every point | none |
 | `rating_add_permille` | number ≥ 0 | Additive extra mortality in per mille of the sum a year: added to the second-order death rate and charged as a premium surcharge, see "The additive Risikozuschlag". Neutral value `0.0` on every point | `rating_add_rate()`, `rating_add_active(t)`, `rating_prem_pp(k)`, `mort_rate(t)`, `prem_pp(k)` |
-| `rating_age_shift` | int | Age shift in years for a substandard risk. Neutral value `0` on every point | none |
+| `rating_age_shift` | int | Age shift in years for a substandard risk: the death rates of the life, tariff and best estimate alike, are read at the attained age plus this shift, see "The age shift of a substandard risk". Neutral value `0` on every point but 18 (3 years) | `rating_age_shift()`, `mort_table_access(sex_code)` |
 | `rating_end_m` | int ≥ 0 | Last policy month with the rating; 0 for never ending. Neutral value `0` on every point | `rating_add_active(t)` |
 | `rating_kind` | enum {none, medical, occupation, both, unknown} | The reason for the rating. Neutral value `none` on every point | none |
 | `accident_rider_sum` | number ≥ 0 | The sum insured of an accidental death rider. Neutral value `0.0` on every point | none |
@@ -333,7 +333,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet, except `int_step_id`, read by the stepped *Rechnungszins* of a single premium, and `acq_open_pp_init` and `acq_m_left_init`, read by the surrender value of an in-force point with an open acquisition cost ("The open acquisition cost of an in-force contract"). A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet, except `int_step_id`, read by the stepped *Rechnungszins* of a single premium, and `acq_open_pp_init` and `acq_m_left_init`, read by the surrender value of an in-force point with an open acquisition cost ("The open acquisition cost of an in-force contract"), and `rating_age_shift`, read by the death tables of the life ("The age shift of a substandard risk"). A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
 
 `sum_assured` and `death_ratio` are the two halves of the *gemischte Versicherung*, and the
 *Mindesttodesfallschutz* [R12] [REG-R45] requires the death sum to be at least 50 % of the
@@ -405,7 +405,7 @@ per row: delib's second ruling, machine-checked.
 | File | Index columns | Value columns |
 |---|---|---|
 | `model_point_table.csv` | `point_id` | the 204 further columns of the table above, the tariff's 22 attributes and the common columns of the schema (exempt from `provenance`) |
-| (no file) the table `dav2008t_proxy` of the core's table factory, chosen by `mort_table` in `param_tariff_type.csv`, from generation 2008 on `dav2008t_r_proxy` for a smoker and `dav2008t_nr_proxy` for a non-smoker, chosen by the Projection's `mort_table_access`; the table `adst1924_proxy` for generation 1942, `adst1960_proxy` for generation 1967, `st1986_proxy` for generation 1987 and `dav1994t_proxy` for generations 1994, 2000, 2004 and 2007, chosen by `mort_table` in `param_keyed.csv` | `sex`, attained age | the first-order death rate, `tables.q`; the parameters and their `provenance` are rows of `core/Core/Data/param_tables.csv` |
+| (no file) the table `dav2008t_proxy` of the core's table factory, chosen by `mort_table` in `param_tariff_type.csv`, from generation 2008 on `dav2008t_r_proxy` for a smoker and `dav2008t_nr_proxy` for a non-smoker, chosen by the Projection's `mort_table_access`; the table `adst1924_proxy` for generation 1942, `adst1960_proxy` for generation 1967, `st1986_proxy` for generation 1987 and `dav1994t_proxy` for generations 1994, 2000, 2004 and 2007, chosen by `mort_table` in `param_keyed.csv` | `sex`, attained age | the first-order death rate, `tables.q`, read at the attained age plus the model point's `rating_age_shift` (0 but for point 18); the parameters and their `provenance` are rows of `core/Core/Data/param_tables.csv` |
 | `lapse_table.csv` | `policy_year` (**1-based label**, read as `policy_year(t) = t + 1`) | `lapse_rate`, `stornoabzug_rate`, `provenance` |
 | `surplus_rate_table.csv` | `scenario_id`, `policy_year` (**1-based label**, read as `t + 1`) | `decl_rate`, `term_rate`, `ans_rate`, `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments`, `prem_freq_load`, `provenance` |
@@ -1077,6 +1077,39 @@ prem_pp(k)            = prem_gross_level_pp() · phi  [+ surcharge_pp()]  [+ rat
 - **Zero on every point.** `rating_add_permille` is `0.0` on every point, so the rule is inert in the base run. The columns
   `rating_add_permille` and `rating_end_m` are read here but are not listed in `CARRIED_COLUMNS` of `tests/helpers.py` for this
   product; `tests/` is not changed by this rule, so that entry is still open.
+
+### The age shift of a substandard risk (`rating_age_shift`)
+
+**[std], decision of 2026-11-26 (task Alterserhöhung).** A substandard risk may be priced, reserved and projected at an
+older age: the death rates of the life are read at the attained age plus `rating_age_shift` years.
+
+```
+rating_age_shift()   = the model point's rating_age_shift, in whole years, 0 on every point but 18 (3 years)
+q1(x)                = table rate at x + rating_age_shift()          tariff, by sex or unisex blend, prices and reserves
+q2(t)                = mort_rate_base(t) · mort_be_factor            best estimate, with mort_rate_base at age(t) + rating_age_shift()
+```
+
+- **Where it acts.** The core's table access carries an age shift, and `mort_table_access` returns
+  `rating_age_shift()` as that shift in place of the 0 the core gives, in each of its three accesses (the smoker tables
+  from generation 2008 on and the table of `mort_table`). The core's `mort_rate_table_of` reads `tables.q` at
+  `x + age_shift`, so every rate of the life reads the table at the shifted age: the first-order tariff rate
+  `mort_rate_tariff_at_age` of the premium and the reserves, the female discount's men's rate included, and the best
+  estimate `mort_rate_base(t)` and `mort_rate(t)` that drives every decrement and claim.
+- **Premium.** The premium follows by the equivalence: `prem_gross_level_pp()` is the premium of the tariff's
+  first-order bases, which carry the shift, so a rated contract's premium rises with it. No surcharge is added. This is
+  the difference from the additive `rating_add_permille` of the section above, which is a flat surcharge outside the
+  equivalence.
+- **Reserves and checks.** The reserves are struck on the tariff rates, which carry the shift, so
+  `check_equivalence` and `check_res_roll_fwd` close as before. `check_pols_roll_fwd` and `check_decrement_closure`
+  read the same monthly rates, so they close too. No check cell is changed.
+- **Duration.** The shift holds for the whole term from issue. `rating_end_m` does not end it, since it ends only the
+  additive rate. The attained age `age(t)` steps on the anniversary, so the shifted age does too.
+- **Combination.** The three loads stay distinct: the multiplicative `rating_factor` on the death leg of the pricing and
+  the reserve only (product-spec footnote 14), the additive `rating_add_permille` on the best estimate and its surcharge
+  (footnote 37), and this shift on the table. A substandard risk may carry all three.
+- **Not recomputed.** Point 18 carries the shift, so its premium and projection move against the figures these notes
+  quote for that point; those figures are not recomputed here. The table is read at the shifted age as the table factory
+  gives it; no check here limits a shifted age to the table's range.
 
 ### The open acquisition cost of an in-force contract
 

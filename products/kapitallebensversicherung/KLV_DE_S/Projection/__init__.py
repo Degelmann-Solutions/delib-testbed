@@ -126,6 +126,7 @@ q1(x)               mort_rate_tariff_at_age(x, purpose)    First-order tariff ra
 q(t)                mort_rate(t)                           Best-estimate annual mortality
 qm(t)               mort_rate_mth(t)                       The same, applied in month t
 f                   rating_factor()                        Risikozuschlag on the death leg
+(none)              rating_age_shift()                     Age shift of a substandard risk, years
 alpha, beta, gamma  alpha_rate(purpose),                   Zillmersatz; premium loading;
                     load_admin_prem_inst(purpose),         sum-insured loading, of the
                     load_admin_sum_ann(purpose)            costs of a purpose
@@ -904,16 +905,35 @@ def mort_rate(t):
     return q
 
 
+def rating_age_shift():
+    """The age shift of a substandard risk in years, from the model point's ``rating_age_shift``
+    column: the life's death rates are read at the attained age plus this shift.
+
+    :func:`mort_table_access` hands it to the table factory as the age shift of the life's
+    table, so the first-order tariff rate :func:`mort_rate_tariff_at_age` of the premium and the
+    reserves and the best estimate :func:`mort_rate_base` both read the table at
+    ``x + rating_age_shift()``. The premium follows by the equivalence, and the reserves with it.
+    It holds for the whole term: :func:`rating_add_active` and ``rating_end_m`` do not end it.
+    Zero on every point but point 18, which carries 3 years.
+
+    Override reason: a substandard risk is read at an older age in the table,
+    products/kapitallebensversicherung/technical-notes.md, "The age shift of a substandard risk"
+    """
+    return int(model_point()["rating_age_shift"])                    # noqa: F821
+
+
 def mort_table_access(sex_code):
     """The access of the main mortality role for the insured life of ``sex_code``:
     ``(table, age_shift, factor)``, the table of the life's smoker status from generation 2008 on.
 
     From generation 2008 on a smoker (``R``) is priced, reserved and projected on the table
     ``dav2008t_r_proxy`` of the core's table factory and a non-smoker (``N``) on
-    ``dav2008t_nr_proxy``, each at age shift 0 and factor 1, for the tariff rate and the best
-    estimate alike (decision of 2026-11-26). A life of ``-`` in the smoker status, and every
-    generation before 2008, takes the table of the item ``mort_table`` as before, which the
-    core's :func:`mort_table_access` gives. The access reads the model point's smoker status,
+    ``dav2008t_nr_proxy``, each at factor 1, for the tariff rate and the best estimate alike
+    (decision of 2026-11-26). Every access carries the age shift of the life,
+    :func:`rating_age_shift` (0 on every point but 18), so a substandard risk is read at its
+    older age in the premium, the reserves and the projection. A life of ``-`` in the smoker
+    status, and every generation before 2008, takes the table of the item ``mort_table`` as
+    before, which the core's :func:`mort_table_access` gives, at the same age shift. The access reads the model point's smoker status,
     :func:`smoker_key`, and not a row of ``param_table_keys.csv``: the loader refuses a keyed
     row of ``mort_table`` while ``param_keyed.csv`` holds that item for the generations 1942 to
     2007.
@@ -921,13 +941,14 @@ def mort_table_access(sex_code):
     Override reason: from generation 2008 on the smoker status chooses the death table,
     products/kapitallebensversicherung/technical-notes.md, "Generations from 2008"
     """
+    shift = rating_age_shift()                                       # noqa: F821
     if int(tariff_generation()) >= 2008:                             # noqa: F821
         status = smoker_key()                                        # noqa: F821
         if status == "R":
-            return ("dav2008t_r_proxy", 0, 1.0)
+            return ("dav2008t_r_proxy", shift, 1.0)
         if status == "N":
-            return ("dav2008t_nr_proxy", 0, 1.0)
-    return (mort_table_name(), 0, 1.0)                               # noqa: F821
+            return ("dav2008t_nr_proxy", shift, 1.0)
+    return (mort_table_name(), shift, 1.0)                           # noqa: F821
 
 
 def hoechstrechnungszins():

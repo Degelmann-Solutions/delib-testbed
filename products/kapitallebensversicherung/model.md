@@ -366,6 +366,13 @@ Three quantities, deliberately not two indexings of one:
   unloaded by `phi`. It is not in the first-order equivalence and not in the reserves, which stay on the tariff's rates,
   so `check_equivalence` and `check_res_roll_fwd` are unchanged. It is `0.0` on every point. The technical notes give
   the mechanics ("The additive Risikozuschlag").
+- **`rating_age_shift`** is the age shift of a substandard risk in years [std, decision of 2026-11-26]. The life's
+  death rates are read at the attained age plus this shift: the first-order tariff rate `mort_rate_tariff_at_age`,
+  which prices and reserves, and the best estimate `mort_rate(t)`, which drives the decrements and claims, both
+  through the table's access (`mort_table_access`, which carries the shift). The premium follows by the equivalence,
+  with no surcharge added; the reserves stay on the tariff's rates, so `check_equivalence` and `check_res_roll_fwd`
+  are unchanged. It holds for the whole term and is not ended by `rating_end_m`. It is `0` on every point but point 18,
+  which carries 3 years. The technical notes give the mechanics ("The age shift of a substandard risk").
 
 The table itself is `dav2008t_proxy` of the core's table factory, the tariff's choice in the
 row `mort_table` of `param_tariff_type.csv`: a **[std]** Makeham-form proxy anchored at

@@ -104,9 +104,10 @@ keep their German form in prose.
 - **Age basis.** Age last birthday at issue, stepping at the policy anniversary **[std]** — no located
   German endowment wording states one (`product-spec.md`, footnote 6). The age steps at `t = 12, 24,
   …`, and the monthly grid does not make it finer.
-- **Unisex pricing is a hard constraint.** `sex` is carried and drives the **decrement** lookup but
-  **must not enter the premium**: § 20 Abs. 2 Satz 1 AGG was repealed and new business has been unisex
-  since 21 December 2012 [REG-R34]. The pricing basis is a fixed portfolio blend; letting `sex` leak
+- **Unisex pricing is a hard constraint from generation 2013 on.** `sex` is carried and drives the **decrement**
+  lookup and, for the generations before 2013, the tariff rate (`mort_tariff_unisex` = 0, decision of 2026-11-26);
+  for the generations from 2013 on it **must not enter the premium**: § 20 Abs. 2 Satz 1 AGG was repealed and
+  new business has been unisex since 21 December 2012 [REG-R34]. The pricing basis is a fixed portfolio blend; letting `sex` leak
   into `prem_gross_level_pp` reproduces a tariff unlawful in Germany since 2012 (pitfall 17).
 - **No account value in the unit-linked sense.** The house vocabulary's `prem_to_av_pp` has **no
   counterpart here** and is not published: a *Beitrag* funds the *Deckungskapital* through the tariff,
@@ -128,7 +129,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 |---|---|---|---|
 | `point_id` | int | Row key; `Projection`'s only parameter | all |
 | `policy_id` | str | Human-readable identifier | all |
-| `sex` | enum {M, F} | Decrement lookup only; **never** a pricing input [REG-R34] | 7 (F) |
+| `sex` | enum {M, F} | Decrement lookup; a pricing input only for the generations before 2013 (`mort_tariff_unisex` = 0), **never** for the generations from 2013 on [REG-R34] | 7 (F) |
 | `smoker` | enum {N, R} | *Nichtraucher* / *Raucher*. Feeds `rating_factor`; no published scale [R14] | 14 (R) |
 | `issue_year` | int | Cohort identity: the tax cohort [R10]; the DeckRV ceilings are fixed by the generation, not by this year (decision of 2026-11-26) | 10 (2012) |
 | `issue_age` | int | Age last birthday at issue | all |
@@ -552,9 +553,13 @@ applies to the table of the contract unchanged.
 
 **The table is read twice, for two different purposes, and they must not be confused.** The
 *tariff* rate `mort_rate_tariff_at_age(x)` — what prices and what reserves — is a **fixed unisex blend**
-of the two sexes' rates, `½ · q₁(M, x) + ½ · q₁(F, x)` **[std]**, because German new business has been
-unisex since 21 December 2012 [REG-R34] and a tariff that priced on `sex` would be unlawful; the
-blend itself is a portfolio mix no insurer publishes. The *decrement* is the table's rate on the
+of the two sexes' rates, `½ · q₁(M, x) + ½ · q₁(F, x)` **[std]**, for every generation from 2013 on,
+because German new business has been unisex since 21 December 2012 [REG-R34] and a tariff that priced
+on `sex` would be unlawful; the blend itself is a portfolio mix no insurer publishes. For the
+generations **before 2013** (1942 to 2012) the item `mort_tariff_unisex` of `param_keyed.csv` is 0 and the
+tariff rate is the table's rate on the policy's own sex, `q₁(sex, x)`, so premium and reserve depend on
+`sex` for those generations (decision of 2026-11-26; a generation-2012 contract concluded from
+21 December 2012 would be unisex by law, which the model does not check). The *decrement* is the table's rate on the
 policy's own sex, `mort_rate_base(t)`, and the best-estimate basis is that scaled:
 `mort_rate(t) = mort_rate_base(t) × mort_be_factor` with **`mort_be_factor = 0.75` [std]**, so the
 first-order table carries a 33 % safety loading. That wedge is the ***Sicherheitszuschlag*** and its
@@ -660,7 +665,7 @@ optional modules are under *Policyholder behaviour modelling*.
 | `x(k)` | `age_y(k)`, `age(t)` | attained age at the start of policy year `k` = `issue_age + k`; `age(t) = age_y(duration(t))` |
 | `SE`, `SD` | `sum_assured`, `sum_death` | guaranteed survival sum; guaranteed death sum `= SE × death_ratio` |
 | `i₁`, `v₁` | `rechnungszins` | first-order interest rate; `v₁ = 1/(1 + i₁)` |
-| `q₁(x)` | `mort_rate_tariff_at_age(x)` | first-order **tariff** mortality at attained age `x`: the unisex blend, which prices and reserves |
+| `q₁(x)` | `mort_rate_tariff_at_age(x)` | first-order **tariff** mortality at attained age `x`: the unisex blend, which prices and reserves; for the generations before 2013 the rate of the policy's own sex (`mort_tariff_unisex` = 0) |
 | `q(t)` | `mort_rate(t)` | best-estimate **annual** mortality of month `t`'s policy year, `= mort_rate_base(t) × mort_be_factor` |
 | `qᵐ(t)` | `mort_rate_mth(t)` | the monthly rate applied, `= 1 − (1 − q(t))^(1/12)` **[std]** |
 | (table) | `mort_rate_base(t)` | this policy's own **sex-specific** first-order annual rate |
@@ -1132,7 +1137,9 @@ a test in `tests/test_kapitallebensversicherung_de.py`.
     all [REG-R27] [REG-R53]. Assert on model point 9 that `prem_paid_pp(t) < prem_pp(t)` while
     surplus is being declared, that `prem_pp(t)` is unchanged from the anchor, and that on the
     `nil` scenario the offset is zero and the two coincide.
-17. **Letting `sex` into the premium.** Unisex since 21 December 2012 [REG-R34]. Assert that
+17. **Letting `sex` into the premium.** Unisex since 21 December 2012 [REG-R34]; the rule applies to the
+    generations from 2013 on, and a generation before 2013 is priced on the own sex by `mort_tariff_unisex` = 0
+    (decision of 2026-11-26), so the test below holds for the generations from 2013 on only. Assert that
     `prem_gross_level_pp` is identical for two otherwise-identical model points differing only in `sex`
     (points 1 and 7 both price at 2 004,0420 €), while `mort_rate` differs. This is why the pricing
     reads `mort_rate_tariff_at_age`, the fixed unisex portfolio blend — itself **[std]** — and not

@@ -291,10 +291,14 @@ VVG at all [REG-R27].
 Three quantities, deliberately not two indexings of one:
 
 - **`mort_rate_tariff_at_age(x)`** is the first-order **tariff** rate: it prices and it reserves,
-  and it is a fixed unisex blend of the table, `½ q₁(M, x) + ½ q₁(F, x)` **[std]**, because German new
-  business has been unisex since 21 December 2012 [REG-R34]. Points 1 and 7 differ only in
-  `sex` and price identically at 2 004,0420 €; pricing off the policy's own row moved that
-  premium by 9,15 € when the model was first written that way.
+  and for the generations from 2013 on it is a fixed unisex blend of the table,
+  `½ q₁(M, x) + ½ q₁(F, x)` **[std]**, because German new business has been unisex since
+  21 December 2012 [REG-R34]. Points 1 and 7 differ only in `sex` and price identically at
+  2 004,0420 €; pricing off the policy's own row moved that premium by 9,15 € when the model was
+  first written that way, and that stays true for the generations from 2013 on. For the
+  generations before 2013 (1942 to 2012) `mort_tariff_unisex` is 0 (`param_keyed.csv`, decision
+  of 2026-11-26) and the tariff rate is the table's rate of the policy's own sex, so the premium
+  and the reserve of those generations differ by sex.
 - **`mort_rate_base(t)`** is the table's rate on the policy's own sex, and
   **`mort_rate(t) = mort_rate_base(t) × mort_be_factor`** with `mort_be_factor = 0.75`
   **[std]** is the best estimate that **projects**. The 33 % wedge is the
@@ -522,7 +526,8 @@ quantitative parameter is either source-tagged or marked here.
 | Standardization | Value | Rationale |
 |---|---|---|
 | Mortality proxy and its anchor | the table factory's `dav2008t_proxy`, `0.00022 + b·1.10^x`, `q(M, 37) = 0.0012` | DAV 2008 T is not public and is not redistributed [R14]. The anchor is what makes the worked example reproduce; the table is shared, so a tariff that wants another mortality chooses another table |
-| Unisex blend `unisex_mix_male`, a row of `param_tariff_type.csv` | 0.5 | New business is unisex [REG-R34]; **no insurer publishes the portfolio mix behind its own tariff** |
+| Unisex blend `unisex_mix_male`, a row of `param_tariff_type.csv` | 0.5 | New business is unisex [REG-R34]; **no insurer publishes the portfolio mix behind its own tariff**; not read by the generations before 2013 (`mort_tariff_unisex` = 0) |
+| Unisex switch `mort_tariff_unisex`, a row of `param_tariff_type.csv` (1) and of `param_keyed.csv` per generation before 2013 (0) | 1 / 0 | Generation fact, decision of 2026-11-26: 0 for 1942 to 2012, where the tariff rate is the own sex's table rate; 1 from 2013 on |
 | `mort_be_factor` | 0.75 | A 33 % first-order safety loading. The *Sicherheitszuschlag* level is not established for any German carrier |
 | Age basis | Age last birthday at issue, stepping at the anniversary | **No located German endowment wording states one** |
 | `load_acq_bsum_once` | 25 ‰ of the *Beitragssumme* from generation 2015; 40 ‰ for a generation before 2015 (`param_keyed.csv`) | The § 4 DeckRV **ceiling** is cited [R7] [REG-R16]; sitting at it is the choice, no carrier's actual acquisition cost being public (gap 7) |

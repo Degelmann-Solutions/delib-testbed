@@ -116,7 +116,8 @@ v1^k                disc_factor(k, purpose)                First-order discount 
 kpx                 pols_tariff(k, purpose)                First-order survival from issue
 q1(x)               mort_rate_tariff_at_age(x, purpose)    First-order tariff rate at age
                                                            x - the unisex blend of the
-                                                           tariff's table, which prices
+                                                           tariff's table, or the own sex's
+                                                           rate before 2013, which prices
                                                            and reserves; the core's cell
 (table)             mort_rate_at_age(x)                    Sex-specific rate of the
                                                            tariff's table at age x,
@@ -305,8 +306,11 @@ band: it steps on the anniversary, not monthly.
 .. rubric:: The two mortality bases must not be crossed
 
 :func:`mort_rate_tariff_at_age` is the first-order **tariff** rate: it prices and it reserves, and
-it is a fixed unisex blend of the table's rates for a man and a woman, because German new
-business has been unisex since 21 December 2012. :func:`mort_rate_base` is this policy's own
+for the generations from 2013 on it is a fixed unisex blend of the table's rates for a man and a
+woman, because German new business has been unisex since 21 December 2012. For the generations
+before 2013 (1942 to 2012) the item ``mort_tariff_unisex`` is 0 and the tariff rate is the table's
+rate of the policy's own sex, so the premium and the reserve of such a contract depend on ``sex``
+(decision of 2026-11-26); :func:`mort_rate_base` is this policy's own
 **sex-specific** table rate, and :func:`mort_rate` is ``mort_rate_base(t) * mort_be_factor`` with
 ``mort_be_factor = 0.75``: it projects. The 33 % wedge is the *Sicherheitszuschlag*, whose systematic release **is** the
 *Risikoüberschuss* — which this model does not compute, and which a model that reserves on
@@ -314,8 +318,10 @@ the best estimate has thrown away. ``rating_factor`` is a third thing again: it 
 *Risikozuschlag*, and it multiplies the first-order rate **in the death leg of the pricing and
 the prospective reserve only** — never the survivorship factors, never the benefit, and never
 a best-estimate rate. ``sex`` reaches :func:`mort_rate_base`, and therefore the
-**decrement**, and it reaches nothing else: ``prem_gross_level_pp()`` is identical for two model
-points differing only in it, which is what model points 1 and 7 exist to make visible. The
+**decrement**, and on a generation from 2013 on it reaches nothing else: ``prem_gross_level_pp()``
+is identical for two model points differing only in it, which is what model points 1 and 7 exist
+to make visible. On a generation before 2013 ``sex`` also enters the tariff rate, through
+:func:`mort_tariff_unisex`, so the premium differs by sex there (decision of 2026-11-26). The
 unisex blend behind the tariff is **[std]** - no German insurer publishes the portfolio mix
 behind its own. Both rates are the core's cells on the core's table factory: the tariff
 chooses the table ``dav2008t_proxy`` in the row ``mort_table`` of *param_tariff_type.csv*, a
@@ -565,14 +571,32 @@ def mort_be_factor():
     *param_tariff_type.csv*, read from the core's table factory: the core's
     ``mort_rate_at_age(x)`` on this policy's own ``sex``, the base of the best estimate
     ``mort_rate(t)`` this factor stands on, and the core's ``mort_rate_tariff_at_age(x)``, the
-    unisex blend at ``unisex_mix_male``, which every pricing and reserving formula reads and
-    which no factor touches.
+    unisex blend at ``unisex_mix_male`` (or the own sex's rate before 2013, :func:`mort_tariff_unisex`),
+    which every pricing and reserving formula reads and which no factor touches.
 
     Override reason: the best estimate is 0.75 of the first-order table, a 33 % safety
     loading and a tariff parameter in *param_tariff_type.csv*,
     products/kapitallebensversicherung/model.md:512
     """
     return param("mort_be_factor")                                   # noqa: F821
+
+
+def mort_tariff_unisex():
+    """Whether the first-order tariff rate reads the unisex blend (1) or the table of the
+    insured's own sex (0), from the item ``mort_tariff_unisex``.
+
+    1 for the generations from 2013 on, whose tariff prices unisex since 21 December 2012
+    [REG-R34], and 0 for the generations before 2013 (1942 to 2012), which price and reserve
+    on the table of the insured's own sex, ``mort_rate_table_basis(sex(), x, purpose)`` in
+    :func:`mort_rate_tariff_at_age`.  The item is a generation fact, a row of
+    *param_keyed.csv* per generation before 2013 (decision of 2026-11-26), and the
+    *param_tariff_type.csv* row holds the unisex value 1 for every other generation.  The
+    decrement :func:`mort_rate_base` reads the own sex on every generation, as before.
+
+    Override reason: the first-order tariff rate of the generations before 2013 is the table
+    of the insured's own sex, products/kapitallebensversicherung/param_keyed.csv
+    """
+    return int(param("mort_tariff_unisex"))                          # noqa: F821
 
 
 def hoechstrechnungszins():

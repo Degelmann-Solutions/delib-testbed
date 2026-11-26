@@ -95,8 +95,10 @@ The best-estimate basis is this same table scaled: ``mort_rate(t) = mort_rate_ba
 mort_be_factor`` with ``mort_be_factor = 0.75``, so the first-order table carries a 33 %
 safety loading. That wedge is the *Sicherheitszuschlag*, and its systematic release **is**
 the *Risikoüberschuss*. The model does not compute the *Risikoüberschuss*, and the two
-bases must not be crossed: ``mort_rate_tariff_at_age``, the unisex blend of the table,
-prices and reserves, ``mort_rate`` projects.
+bases must not be crossed: ``mort_rate_tariff_at_age``, the unisex blend of the table (for the
+generations from 2013 on; the own sex's rate for the generations before 2013, the item
+``mort_tariff_unisex`` in ``param_keyed.csv``, decision of 2026-11-26), prices and reserves,
+``mort_rate`` projects.
 
 .. rubric:: The other five tables
 

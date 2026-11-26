@@ -323,6 +323,9 @@ def claim_status():
     in-force claim is valued.  It does **not** affect the first-order shadow used to
     price the contract: that always runs from inception as an active life, because the
     *Bruttobeitrag* was struck there.
+
+    Override reason: the product computes the states ``none`` and ``claim`` alone and refuses
+    every other state of its class, products/berufsunfaehigkeit/technical-notes.md:104
     """
     v = model_point()["claim_status"]
     if v not in ("none", "claim"):

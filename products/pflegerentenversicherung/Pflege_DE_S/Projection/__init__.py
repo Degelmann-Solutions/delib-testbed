@@ -302,6 +302,10 @@ def claim_status():
     its grade with the *Karenzzeit* already served, because a life in payment at the
     valuation date has served whatever deferral its contract carried.  Model point 12 is
     the in-claim case.  Any other status raises ``ValueError``.
+
+    Override reason: the product computes ``none`` and the grades of its care table alone
+    and refuses every other state of its class,
+    products/pflegerentenversicherung/technical-notes.md:102
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     v = str(model_point()["claim_status"])

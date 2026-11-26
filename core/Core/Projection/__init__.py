@@ -270,6 +270,32 @@ def pup_m():
     return int(model_point()["pup_m"])                               # noqa: F821
 
 
+def prem_status():
+    """The premium side of the contract's state at the valuation date, as text.
+
+    From the model point's ``prem_status`` column, a value of the class's list
+    ``prem_status`` (the product's ``schema_values.csv``): ``paying``, ``complete``,
+    ``paid_up``, ``deferred``, ``paused``, ``arrears``, ``waiver``, in some classes
+    ``dormant``.  The read cell of the column: a rule reads the state here, never
+    ``model_point()["prem_status"]`` itself.
+    """
+    return str(model_point()["prem_status"])                         # noqa: F821
+
+
+def claim_status():
+    """The benefit side of the contract's state at the valuation date, its phase, as text.
+
+    From the model point's ``claim_status`` column, a value of the class's list
+    ``claim_status``: ``none`` before any benefit, a phase of the deferment (``call_phase``,
+    ``extension_phase``, ``glide``), a benefit in payment (``annuity``, ``guarantee_runoff``,
+    ``survivor_annuity``, ``payout_suspended``) or a claim (``claim``, ``di_claim``, a
+    *Pflegegrad* …).  The read cell of the column: a rule reads the state here, never
+    ``model_point()["claim_status"]`` itself.  A product that computes some of the states
+    alone overrides it with a check against them.
+    """
+    return str(model_point()["claim_status"])                        # noqa: F821
+
+
 def guarantee_period_m():
     """The *Rentengarantiezeit* in months; 0 = none.
 

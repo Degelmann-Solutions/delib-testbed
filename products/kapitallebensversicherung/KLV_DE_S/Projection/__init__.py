@@ -210,6 +210,10 @@ l(t)                pols_if(t)                             In force at the start
 (none)              loan_int_pp(t)                         Loan interest due in month t, per policy, paid in advance at each policy year
 (none)              loan_bal_pp(t)                         Policy loan standing at end of t, a stock: the loan itself, not repaid in the frame
 (none)              loan_cf(t)                             Interest collected in month t, income positive; enters net_cf through income_other
+(none)              prem_deposit_pp_init()                 Premium deposit per policy at the valuation date
+(none)              deposit_rate()                         Its interest rate a year, 1,0 %
+(none)              deposit_bal_pp(t)                      Premium deposit standing at end of t, a stock: drawn for the premiums, paid out at an exit
+(none)              deposit_draw_pp(t)                     Instalment paid out of the deposit in month t, per policy; premiums(t) collects the rest
 (none)              deferred_prem_bal_pp(t)                Deferred premiums (Stundung) standing at end of t, a stock
 (none)              deferral_inst_pp(t)                    Instalment deferred in month t, per policy
 (none)              deferral_repay_pp(t)                   Repayment of the deferred premiums collected in month t, per policy
@@ -1061,6 +1065,72 @@ def loan_bal_pp(t):
     not move until an exit sets it off (:func:`setoff_pp`). Decision of 2026-11-26, **[std]**.
     """
     return loan_pp_init()                                            # noqa: F821
+
+
+def prem_deposit_pp_init():
+    """The premium deposit (*Beitragsdepot*) per policy at the valuation date, in euros, from the column
+    ``prem_deposit_pp_init`` of the model point.
+
+    Zero on the neutral points. While it reaches, the premium instalments are drawn from it
+    (:func:`deposit_draw_pp`) instead of being collected, and the rest stands at the exit, which pays it with
+    the benefit (:func:`deposit_bal_pp`). A negative value raises a ``ValueError`` (decision of 2026-11-26,
+    product-spec.md footnote 52).
+    """
+    v = float(model_point()["prem_deposit_pp_init"])                 # noqa: F821
+    if v < 0.0:
+        raise ValueError("invalid prem_deposit_pp_init")
+    return v
+
+
+def deposit_rate():
+    """The interest rate of the premium deposit, per year, from the item ``deposit_rate`` of
+    *param_tariff_type.csv*: 1,0 % (decision of 2026-11-26, product-spec.md footnote 52).
+    """
+    v = float(param("deposit_rate"))                                 # noqa: F821
+    if v < 0.0:
+        raise ValueError("invalid deposit_rate")
+    return v
+
+
+def deposit_rate_mth():
+    """The monthly accrual factor of the premium deposit: ``(1 + deposit_rate()) ** (1/12)``, the same
+    convention as the monthly decrement rates and :func:`deferral_rate_mth` (decision of 2026-11-26, **[std]**).
+    """
+    return (1.0 + deposit_rate()) ** (1.0 / 12.0)                    # noqa: F821
+
+
+def deposit_bal_pp(t):
+    """The premium deposit per policy **standing at the end of month t**, in euros: the deposit at the valuation
+    date, :func:`prem_deposit_pp_init`, before ``t_start()``; from ``t_start()`` on, the balance of the month
+    before accrued at :func:`deposit_rate_mth`, less the instalment drawn from it in month t,
+    :func:`deposit_draw_pp`.
+
+    The deposit earns interest as a balance and is not a cash flow of its own: the interest is paid out with the
+    remainder at an exit (:func:`benefit_death_pp`, :func:`benefit_maturity_pp`, :func:`surr_value_pp`), so
+    :func:`net_cf` carries it through the claims. Zero where no deposit is opened (decision of 2026-11-26, **[std]**).
+    """
+    if prem_deposit_pp_init() <= 0.0:                                # noqa: F821
+        return 0.0
+    if t < t_start():                                                # noqa: F821
+        return prem_deposit_pp_init()                                # noqa: F821
+    # The accrual and the draw are written out here, not called: one frame per month keeps the recursion
+    # down to the length of the frame from t_start(), as deferred_prem_bal_pp does.
+    pre = deposit_bal_pp(t - 1) * deposit_rate_mth()                 # noqa: F821
+    return pre - min(pre, prem_inst_pp(t))                           # noqa: F821
+
+
+def deposit_draw_pp(t):
+    """The premium instalment paid out of the deposit in month t, per policy, in euros: the instalment collected,
+    :func:`prem_inst_pp`, up to what the deposit still stands at after the accrual of month t. Where the deposit
+    is exhausted the instalment is collected in cash; where no deposit is opened, or before ``t_start()``, zero.
+
+    It is not an income of its own: :func:`premiums` collects the instalment less this draw, so the premium
+    income falls by the amount the deposit pays (decision of 2026-11-26, **[std]**).
+    """
+    if prem_deposit_pp_init() <= 0.0 or t < t_start():               # noqa: F821
+        return 0.0
+    pre = deposit_bal_pp(t - 1) * deposit_rate_mth()                 # noqa: F821
+    return min(pre, prem_inst_pp(t))                                 # noqa: F821
 
 
 def setoff_pp(t):
@@ -3185,12 +3255,14 @@ def premiums(t):
     """Premium income at the start of month t, an inflow: the instalment collected, :func:`prem_inst_pp`,
     plus the repayment of the deferred premiums in the Nachzahlung window, :func:`deferral_repay_pp`, each
     times :func:`pols_prem`. The repayment is paid *zusätzlich zum Beitrag* and is income of the same kind
-    (decision of 2026-11-26, **[std]**).
+    (decision of 2026-11-26, **[std]**). The instalment paid out of the premium deposit, :func:`deposit_draw_pp`,
+    is not collected and is deducted (decision of 2026-11-26, product-spec.md footnote 52).
 
     Override reason: the repayment of the deferred premiums (*Stundung*) is collected with the premium,
-    products/kapitallebensversicherung/product-spec.md, footnote 47
+    products/kapitallebensversicherung/product-spec.md, footnote 47; the premium deposit (*Beitragsdepot*) pays
+    part of the instalment, products/kapitallebensversicherung/product-spec.md, footnote 52
     """
-    return (prem_inst_pp(t) + deferral_repay_pp(t)) * pols_prem(t)   # noqa: F821
+    return (prem_inst_pp(t) + deferral_repay_pp(t) - deposit_draw_pp(t)) * pols_prem(t)   # noqa: F821
 
 
 # --- decrements ------------------------------------------------------------
@@ -3577,12 +3649,16 @@ def benefit_death_pp(t):
 
     Override reason: the death benefit is struck net of the premium arrears and of the unpaid deferred
     premiums, products/kapitallebensversicherung/product-spec.md, footnotes 44 and 47
+
+    The remainder of the premium deposit, :func:`deposit_bal_pp`, is paid with the benefit: it is added to
+    the full benefit before the set-off, and the sum is floored at zero (decision of 2026-11-26, footnote 52).
     """
     arr = setoff_pp(t)                                               # noqa: F821
+    dep = deposit_bal_pp(t)                                          # noqa: F821
     if duration(t) < param("suicide_years"):                         # noqa: F821
-        return ((1.0 - param("suicide_share")) * max(0.0, benefit_full_pp(t) - arr)  # noqa: F821
+        return ((1.0 - param("suicide_share")) * max(0.0, benefit_full_pp(t) + dep - arr)  # noqa: F821
                 + param("suicide_share") * surr_value_pp(t))         # noqa: F821
-    return max(0.0, benefit_full_pp(t) - arr)
+    return max(0.0, benefit_full_pp(t) + dep - arr)
 
 
 def benefit_maturity_pp(t):
@@ -3607,6 +3683,8 @@ def benefit_maturity_pp(t):
 
     Override reason: the *Ablauf* pays the sum assured plus the surplus balances, less the premium arrears
     and the unpaid deferred premiums, products/kapitallebensversicherung/technical-notes.md:824
+
+    The remainder of the premium deposit, :func:`deposit_bal_pp`, is added before the set-off (footnote 52).
     """
     if t != proj_len() - 1:
         return 0.0
@@ -3614,7 +3692,7 @@ def benefit_maturity_pp(t):
     gross = (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
              + term_bonus_close_pp(t)
              + param("bwr_rate") * res_guar_close_pp(t))             # noqa: F821
-    return max(0.0, gross - setoff_pp(t) - pause_deficit_end())      # noqa: F821
+    return max(0.0, gross + deposit_bal_pp(t) - setoff_pp(t) - pause_deficit_end())  # noqa: F821
 
 
 def surr_gate_prem_years():
@@ -3677,16 +3755,22 @@ def surr_value_pp(t):
     the parameter is exposed rather than hard-coded because that choice would move surrender
     values most.
 
+    The premium deposit, :func:`deposit_bal_pp`, is added to the payable value after the gate and the
+    Stornoabzug, and the deduction then applies to the total, floored at zero (decision of 2026-11-26,
+    product-spec.md footnote 52).
+
     This is also what a § 161 VVG suicide inside three years is paid, and what a failed
     *Beitragsfreistellung* election is paid under § 165 VVG — the latter falling in the
     election year's last month, where the closing rule makes it the year's own § 169 value.
     """
-    if not surr_gate_open(t):
-        return 0.0
-    gross = (res_guar_leg_pp(t)
-             + av_sur_close_pp(t)
-             + param("term_surr_share") * term_bonus_close_pp(t))      # noqa: F821
-    return max(0.0, gross - acq_open_bal_pp(t) - setoff_pp(t))       # noqa: F821
+    gross = 0.0
+    if surr_gate_open(t):
+        gross = (res_guar_leg_pp(t)
+                 + av_sur_close_pp(t)
+                 + param("term_surr_share") * term_bonus_close_pp(t))  # noqa: F821
+    # The premium deposit stands outside the gate and the Stornoabzug: it is the policyholder's own
+    # balance, paid out with the surrender value and set off in the same deduction (footnote 52).
+    return max(0.0, gross + deposit_bal_pp(t) - acq_open_bal_pp(t) - setoff_pp(t))  # noqa: F821
 
 
 def claim_kinds():

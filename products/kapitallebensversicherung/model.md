@@ -251,6 +251,13 @@ loading factor (`prem_level_pp`). No acquisition cost is charged again, so the r
 carries 133 with no election, so the rule is inert in the base run. See `technical-notes.md`, "The reinstatement", and
 footnote 46 of `product-spec.md`.
 
+**Premium deposit** (*Beitragsdepot*, decision of 2026-11-26). A contract may carry a deposit of `prem_deposit_pp_init` per policy
+at the valuation date. While it reaches, each premium instalment is drawn from it (`deposit_draw_pp(t)`) and `premiums(t)` collects
+the rest; it earns `deposit_rate` = 1,0 % a year, compounded monthly (`deposit_bal_pp(t)`). At an exit the balance standing then is paid
+with the benefit, and the set-off of arrears, deferred premiums and loan applies to the total, floored at zero. The deposit is outside
+the surrender gate and the *Stornoabzug*. Point 20 carries 1500 and the other points 0. See `technical-notes.md`, "The premium deposit
+(*Beitragsdepot*)", and footnote 52 of `product-spec.md`.
+
 **Premium deferral** (*Stundung*, decision of 2026-11-26). A contract with `prem_status` `deferred` pays no premium for
 `deferral_m_left` months from the valuation date, as the core already reads it; the instalments falling due in those months
 are carried to a deferred stock, `deferred_prem_bal_pp(t)`, which starts at `deferred_prem_pp_init` and accrues monthly at the

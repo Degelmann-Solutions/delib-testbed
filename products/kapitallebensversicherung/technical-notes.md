@@ -235,7 +235,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `pause_effect` | enum {benefit, term, reserve, fund, premium, guarantee_new_basis, guarantee_unchanged} | What a premium pause reduces or changes. Neutral value `benefit` on every point; `benefit` and `reserve` are built | `pause_effect()`, `pause_benefit_active()`, `pause_reserve_active()` |
 | `loan_pp_init` | number ≥ 0 | The policy loan per policy at the valuation date. Neutral value `0.0` on every point | section "The policy loan" |
 | `loan_rate` | number ≥ 0 | The interest rate of the policy loan. Neutral value `0.0` on every point | section "The policy loan" |
-| `prem_deposit_pp_init` | number ≥ 0 | The premium deposit per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `prem_deposit_pp_init` | number ≥ 0 | The premium deposit per policy at the valuation date (section "The premium deposit (*Beitragsdepot*)"). Neutral value `0.0` on every point; point 20 carries 1500 | `deposit_bal_pp(t)`, `deposit_draw_pp(t)` |
 | `admin_res_pp_init` | number ≥ 0 | The reserve for administration expenses per policy at the valuation date, drawn first for the paid-up administration cost until used up (see "The paid-up administration cost"). Neutral value `0.0` on every point | none |
 | `res_topup_pp_init` | number ≥ 0 | The strengthening of the reserve per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `acq_open_pp_init` | number ≥ 0 | The acquisition cost per policy not yet amortised; 0 for the amount derived from the duration. Neutral value `0.0` on every point but 20 and 24 (400 EUR) | 20, 24 (the open balance of "The open acquisition cost") |
@@ -1520,6 +1520,54 @@ and no maximum loan is set). The reserves, `res_guar_pp` and the § 169 value ar
 legs of the payable value, not the payable value itself (as for the arrears). The checks: `check_surr_nonneg` and
 `check_surr_floor` read `surr_value_pp`, which stays floored at zero; `check_res_roll_fwd` reads the reserves, which
 are unchanged; `check_net_cf` reconciles the statement with `loan_cf`. Neutral points carry 0, so the baseline is
+unchanged. Untested: there is no shell.
+
+### The premium deposit (*Beitragsdepot*)
+
+Decision of 2026-11-26 [std], footnote 52 of `product-spec.md`. The model point carries the premium deposit per policy at
+the valuation date, `prem_deposit_pp_init` (euros), a column of the model point, neutral (0.0) on every shipped point and
+1500.0 on point 20. The deposit earns interest at `deposit_rate` a year, the item `deposit_rate` = 0.0100 of
+`param_tariff_type.csv`, compounded monthly as the deferred stock is (`deposit_rate_mth()` = `(1 + deposit_rate)^(1/12)`).
+Its cells are `prem_deposit_pp_init()`, `deposit_rate()`, `deposit_rate_mth()`, `deposit_bal_pp(t)`, `deposit_draw_pp(t)`
+and `premiums(t)`.
+
+**Draw.** While the deposit reaches, each premium instalment collected in a month is paid out of it, not received in cash:
+
+```
+pre(t)            = deposit_bal_pp(t − 1) × deposit_rate_mth()     accrued balance before the draw; from t_start()
+deposit_draw_pp(t) = min( pre(t), prem_inst_pp(t) )                 drawn for the instalment; 0 before t_start()
+deposit_bal_pp(t)  = pre(t) − deposit_draw_pp(t)                    standing at the end of t; prem_deposit_pp_init before t_start()
+premiums(t)        = ( prem_inst_pp(t) + deferral_repay_pp(t) − deposit_draw_pp(t) ) × pols_if(t)
+```
+
+The instalment is the one the contract is due to pay in that month, so the deposit covers the premium and not the
+deferred repayment, and an instalment is drawn only in a month the premium flows (`prem_inst_pp` is zero otherwise, in
+arrears, deferral, pause and after the paid-up election). Where the deposit runs short the instalment is only partly covered:
+the rest is collected in cash, the same month (**[std]**: the source states no rule for a deposit that runs short). The draw is an allocation, not an income: `premiums` falls by it, and the commission,
+which reads `prem_charged_inst_pp`, is unchanged, as the policyholder is still charged the instalment.
+
+**Interest, not paid in cash.** The interest is credited to the deposit balance each month and is not an income column
+of its own. It is paid out at the exit with the remainder, so its cash effect falls at the exit and not as it accrues.
+
+**Payment with the benefit.** At an exit in month `t` the remainder standing at the end of that month, `deposit_bal_pp(t)`,
+is paid with the benefit, and the set-off of footnote 44, 47 and 51 applies to the total, floored at zero:
+
+```
+benefit_death_pp(t)    = max( 0, benefit_full_pp(t) + deposit_bal_pp(t) − setoff_pp(t) )            death, from policy year 4
+                         (in years 1 to 3, the suicide share takes surr_value_pp(t), which holds the deposit)
+surr_value_pp(t)       = max( 0, gate(t) × [res_guar_leg_pp(t) + av_sur_close_pp(t) + term_surr_share × term_bonus_close_pp(t)]
+                                  + deposit_bal_pp(t) − acq_open_bal_pp(t) − setoff_pp(t) )          Rückkaufswert
+benefit_maturity_pp(t) = max( 0, gross(t) + deposit_bal_pp(t) − setoff_pp(t) − pause_deficit_end() )  Ablauf
+```
+
+The deposit stands outside the surrender gate of generations 1942, 1967 and 1987 and outside the *Stornoabzug*: the gate
+and the *Stornoabzug* act on the guaranteed leg only, and the balance is the policyholder's own, so a surrender before the gate
+opens pays the deposit less the set-off (**[std]**, the source states no rule for a deposit on a gated surrender).
+
+**Statement and checks.** `net_cf` takes the premium net of the draw, and the remainder paid at an exit is in the claims
+columns, so `check_net_cf` reconciles through `net_cf_income_columns()` unchanged. No check cell reads the deposit, and
+none is changed. The reserves are not touched: the deposit is not a premium credit of the first-order basis, and the
+reserve recursion, the § 169 value and the surplus ledgers do not read it. Neutral points carry 0, so the baseline is
 unchanged. Untested: there is no shell.
 
 ### Zahlungsverzug (premium default within the frame)

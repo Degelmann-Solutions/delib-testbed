@@ -323,7 +323,10 @@ is identical for two model points differing only in it, which is what model poin
 to make visible. On a generation before 2013 ``sex`` also enters the tariff rate, through
 :func:`mort_tariff_unisex`, so the premium differs by sex there (decision of 2026-11-26). For
 generation 1942 a woman's rate is further taken at ``1 - mort_female_discount()`` of the men's
-(0.30 discount, :func:`mort_female_rate`), in the tariff rate and in the best estimate alike. The
+(0.30 discount, :func:`mort_female_rate`), in the tariff rate and in the best estimate alike. For
+generation 1967 a woman's rate is the men's, the women's entries of ``adst1960_proxy`` being the
+men's numbers, and her derived *Bruttobeitrag* is reduced by a flat 1,5 % (:func:`prem_reduction_factor`,
+:func:`prem_female_reduction`), which is a price concession and does not reach the reserve. The
 unisex blend behind the tariff is **[std]** - no German insurer publishes the portfolio mix
 behind its own. Both rates are the core's cells on the core's table factory: the tariff
 chooses the table ``dav2008t_proxy`` in the row ``mort_table`` of *param_tariff_type.csv*, a
@@ -858,8 +861,35 @@ def tariff_maturity_sum():
     return sum_assured()
 
 
-def prem_gross_level_pp():
-    """B: the annual *Bruttobeitrag* per policy before the *Ratenzahlungszuschlag*.
+def prem_female_reduction():
+    """The flat reduction of the *Bruttobeitrag* of a woman, from the item ``prem_female_reduction``:
+    0.015 for generation 1967, 0 elsewhere.
+
+    Read only where :func:`sex` is ``F``, see :func:`prem_reduction_factor`. The reduction is a
+    price concession on the derived premium and does not touch the reserve, which rolls forward
+    on the net premium (decision of 2026-11-26).
+
+    Override reason: the women of generation 1967 pay 1,5 % less than the derived premium,
+    products/kapitallebensversicherung/param_keyed.csv
+    """
+    return float(param("prem_female_reduction"))                     # noqa: F821
+
+
+def prem_reduction_factor():
+    """The factor on the derived *Bruttobeitrag*: ``1 - prem_female_reduction()`` for a woman,
+    1 for a man.
+
+    Override reason: the flat reduction applies to the premium of women only,
+    products/kapitallebensversicherung/technical-notes.md
+    """
+    if sex() == "F":                                                 # noqa: F821
+        return 1.0 - prem_female_reduction()
+    return 1.0
+
+
+def prem_equiv_gross_pp():
+    """B before the reduction: the annual *Bruttobeitrag* per policy that the first-order
+    equivalence principle strikes, before :func:`prem_reduction_factor`.
 
     Struck by the first-order equivalence principle, which is linear in ``B`` because the
     *Beitragssumme* is ``B * m``::
@@ -867,25 +897,40 @@ def prem_gross_level_pp():
         B (1 - beta) a_m - alpha B m = tariff_benefit_pv + gamma SE a_n
 
     so ``B = (tariff_benefit_pv + gamma SE a_n) / ((1 - beta) a_m - alpha m)``.
-    :func:`check_equivalence` asserts that the identity closes.
+    :func:`check_equivalence` asserts that the identity closes on this value.
+
+    Override reason: the equivalence is struck on the premium before the flat reduction of
+    women of generation 1967, products/kapitallebensversicherung/param_keyed.csv
+    """
+    return ((tariff_benefit_pv("prem")                               # noqa: F821
+             + load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))  # noqa: F821
+            / ((1.0 - load_admin_prem_inst("prem")) * tariff_annuity("prem")  # noqa: F821
+               - alpha_rate("prem") * prem_term()))                          # noqa: F821
+
+
+def prem_gross_level_pp():
+    """B: the annual *Bruttobeitrag* per policy before the *Ratenzahlungszuschlag*.
+
+    The derived premium :func:`prem_equiv_gross_pp` times :func:`prem_reduction_factor`, which
+    is 1 except for a woman of generation 1967, who pays 1,5 % less (decision of 2026-11-26).
 
     No shipped point states the *Bruttobeitrag*: no German endowment premium rate table is
     public for any carrier, so a shipped rate would be an invention.  The column
     ``prem_gross_level_pp`` is 0 on every one of them, and the premium is derived, reported,
-    and it rises with :func:`rating_factor` while being identical for two points differing
-    only in :func:`sex`.  A point that states a premium in the column is computed on it:
-    the cell returns the stated premium, and the equivalence has nothing to assert there.
+    and it rises with :func:`rating_factor`.  It is identical for two points differing only
+    in :func:`sex` on a generation from 2013 on; on the generations before 2013 the sex enters
+    the tariff rate and so the premium, and on generation 1967 the reduction enters too.  A point
+    that states a premium in the column is computed on it: the cell returns the stated
+    premium, the reduction does not apply again, and the equivalence has nothing to assert there.
 
     Override reason: the premium follows from the benefit by the equivalence where the model
-    point states none, products/kapitallebensversicherung/technical-notes.md:186
+    point states none, and a woman of generation 1967 pays the flat reduction on it,
+    products/kapitallebensversicherung/technical-notes.md:186
     """
     stated = float(model_point()["prem_gross_level_pp"])
     if stated > 0.0:
         return stated
-    return ((tariff_benefit_pv("prem")
-             + load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))
-            / ((1.0 - load_admin_prem_inst("prem")) * tariff_annuity("prem")
-               - alpha_rate("prem") * prem_term()))
+    return prem_equiv_gross_pp() * prem_reduction_factor()
 
 
 def prem_zill_pp():
@@ -2196,19 +2241,22 @@ def check_surr_nonneg():
 def check_equivalence_resid(t):
     """The first-order pricing equivalence residual; the same value at every month t.
 
-    ``B (1 - beta) a_m - alpha BS - tariff_benefit_pv - gamma SE a_n``.  It does not depend on
+    ``B (1 - beta) a_m - alpha B m - tariff_benefit_pv - gamma SE a_n``, with ``B`` the derived
+    premium of :func:`prem_equiv_gross_pp`, *before* the flat reduction of
+    :func:`prem_reduction_factor`: the equivalence is struck on that premium, and the reduction is
+    a price concession on top of it, not a change of the tariff's loadings.  It does not depend on
     ``t`` - the equivalence is struck once, at issue - and it carries the argument only so
     that every ``check_*`` in this library has the same shape.  Zero where the model point
     states the premium in ``prem_gross_level_pp``: there is no equivalence to assert.
 
-    Note that it charges ``alpha_rate() * beitragssumme()`` and **not** :func:`zillmer_amount`:
-    the acquisition cost is in the premium whether or not the contract is zillmered, which is
-    why a *gezillmerte* and a non-*gezillmerte* edition of one tariff cost the same.
+    Note that it charges ``alpha_rate() * B * m`` on the tariff's own *Beitragssumme* and **not**
+    :func:`zillmer_amount`: the acquisition cost is in the premium whether or not the contract is
+    zillmered, which is why a *gezillmerte* and a non-*gezillmerte* edition of one tariff cost the same.
     """
     if float(model_point()["prem_gross_level_pp"]) > 0.0:
         return 0.0
-    return (prem_gross_level_pp() * (1.0 - load_admin_prem_inst("prem")) * tariff_annuity("prem")
-            - alpha_rate("prem") * beitragssumme()
+    return (prem_equiv_gross_pp() * (1.0 - load_admin_prem_inst("prem")) * tariff_annuity("prem")
+            - alpha_rate("prem") * prem_equiv_gross_pp() * prem_term()
             - tariff_benefit_pv("prem")
             - load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))
 

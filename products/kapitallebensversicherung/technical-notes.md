@@ -541,6 +541,27 @@ q(F, x) = 0.00044 + b_F · 1.1^x           b_F = 5.764036477e-05
 Its values are Setzungen as well; the women's entries are set equal to the men's, ages 0 to 120, closed
 at 121.
 
+**Women of generation 1967 are priced, reserved and projected on the men's rate, and their premium is
+reduced by a flat 1,5 %.** The women's entries of `adst1960_proxy` are the men's numbers, so a woman of
+generation 1967 takes `q(M, x)` on the table with no further step; `mort_female_discount` therefore stays
+**0** for this generation (the default of `param_tariff_type.csv`, no row in `param_keyed.csv`). The
+premium is a different matter. The item `prem_female_reduction` of `param_keyed.csv` is **0,015** for generation
+1967 (decision of 2026-11-26), and it is read only for a woman:
+
+```
+B_F = 0,985 · B_eq                  Bruttobeitrag of a woman of generation 1967 (charged)
+B_eq = (tariff_benefit_pv + γ·SE·a_n) / ((1 − β)·a_m − α·m)     the equivalence premium, unchanged
+```
+
+`B_eq` is the premium the first-order equivalence strikes; the equivalence and the loadings `α`, `β`, `γ` stay on
+it, so the `alpha` charge in the equivalence is `α · B_eq · m`. The reduction is a **price concession** on top of
+it: it lowers the charged premium, the `Beitragssumme` (`B · m`, the base of the commission) and the premium
+cash flows, but it does **not** reach the reserve, which rolls forward on the net premium
+`P^n = tariff_benefit_pv / tariff_annuity` and the Zillmer premium built on it. Men and women of the other
+generations are untouched, and no shipped model point is of generation 1967. The 1,5 % is a **[std]** Setzung
+without a source. Pitfall 17's sex rule is not affected: for a generation from 2013 on `sex` still does not enter
+the premium at all.
+
 **Generation 1987 has its own table too.** Its contracts take `st1986_proxy`, the **[std] Makeham-form
 proxy** of the Sterbetafel 1986 for men and women, from `param_keyed.csv` (decision of 2026-11-26), in
 place of `dav2008t_proxy`:
@@ -725,10 +746,19 @@ The *Bruttobeitrag* is struck by equivalence, which is linear in `B` because `BS
 B · tariff_annuity = tariff_benefit_pv + α · B · m
                      + β · B · tariff_annuity + γ · SE · tariff_term_annuity
 
-⇒  prem_gross_level_pp = ( tariff_benefit_pv + γ · SE · tariff_term_annuity ) / ( (1 − β) · tariff_annuity − α · m )
+⇒  prem_equiv_gross_pp = ( tariff_benefit_pv + γ · SE · tariff_term_annuity ) / ( (1 − β) · tariff_annuity − α · m )
 ```
 
-`check_equivalence()` asserts that identity closes, on every point that states no premium in its column `prem_gross_level_pp`, as no shipped point does; a stated premium is the *Bruttobeitrag* as it stands. **Note that the acquisition cost `α · BS` is in
+The charged *Bruttobeitrag* is this equivalence premium times the **reduction factor**, which is 1 for every
+point except a woman of generation 1967, for whom it is `1 − prem_female_reduction` = 0,985 (decision of
+2026-11-26; see the generation 1967 paragraph above):
+
+```
+prem_gross_level_pp = prem_equiv_gross_pp · (1 − prem_female_reduction)    derived premium, woman of generation 1967
+prem_gross_level_pp = prem_equiv_gross_pp                                   every other derived premium
+```
+
+`check_equivalence()` asserts that identity closes, on every point that states no premium in its column `prem_gross_level_pp`, as no shipped point does; a stated premium is the *Bruttobeitrag* as it stands, and the reduction does not apply to it again. The identity is asserted on `prem_equiv_gross_pp`, before the reduction, with `α · B_eq · m` on the tariff's own *Beitragssumme*. **Note that the acquisition cost `α · BS` is in
 the premium whether or not the contract is zillmered**: *Zillmerung* decides where the cost sits in the
 **reserve**, not whether it is charged (`zillmer_on` enters `zillmer_amount`, not the pricing equation).
 That is why `zillmer_on` moves the reserve profile and the surrender values without moving
@@ -981,7 +1011,7 @@ on every model point.
 | `check_surplus_roll_fwd()` | The active surplus vehicle's ledger closes, per **policy year**: `av_sur_pp(k+1) == av_sur_pp(k)·(1 + a(k)) + C(k)` under `ansammlung`, the bonus-purchase identity under `bonus`, and `prem_rebate_pp(k) == min(prem_pp(k), C(k−1))` under `beitragsverrechnung`, with `C(k−1)` read as zero at `k = k_start` |
 | `check_surr_floor()` | § 169 Abs. 3, per **policy year**: `res_guar_pp(k) ≥ res_zill_pp(k+1)`, `≥ res_min_pp(k+1)` and `≥ 0`, and the *Rückkaufswert* at that year's anniversary `surr_value_pp(12k + 11) ≥ 0` |
 | `check_surr_nonneg()` | The *Rückkaufswert* is non-negative in **every month**. Added with the monthly grid, which quotes one in the eleven months of each policy year the annual grid never priced — months paid on the **last** anniversary's § 169 value, which is a different and smaller number |
-| `check_equivalence()` | The first-order pricing equivalence closes: `B·(1 − β)·tariff_annuity − α·BS == tariff_benefit_pv + γ·SE·tariff_term_annuity`; true without asserting anything where the point states its premium in `prem_gross_level_pp` |
+| `check_equivalence()` | The first-order pricing equivalence closes, on the derived premium before the generation 1967 women's reduction: `B_eq·(1 − β)·tariff_annuity − α·B_eq·m == tariff_benefit_pv + γ·SE·tariff_term_annuity`, `B_eq` = `prem_equiv_gross_pp`; true without asserting anything where the point states its premium in `prem_gross_level_pp` |
 | `check_rechnungszins_cap()`, `check_zillmer_cap()` | The two DeckRV ceilings of the point's generation: `rechnungszins ≤ hoechstrechnungszins()` under § 2 [REG-R14] [REG-R15], and `load_acq_bsum_once ≤ zillmer_max()` with `zillmer_amount ≤ zillmer_max · beitragssumme` under § 4 [R7] [REG-R16] |
 
 The last two are parameter invariants rather than roll-forward identities, and they live here rather
@@ -1156,7 +1186,7 @@ a test in `tests/test_kapitallebensversicherung_de.py`.
     `nil` scenario the offset is zero and the two coincide.
 17. **Letting `sex` into the premium.** Unisex since 21 December 2012 [REG-R34]; the rule applies to the
     generations from 2013 on, and a generation before 2013 is priced on the own sex by `mort_tariff_unisex` = 0
-    (decision of 2026-11-26), so the test below holds for the generations from 2013 on only. Assert that
+    (decision of 2026-11-26), so the test below holds for the generations from 2013 on only (a woman of generation 1967 also pays the flat 1,5 % reduction, which is no sex rule but a price concession on the derived premium). Assert that
     `prem_gross_level_pp` is identical for two otherwise-identical model points differing only in `sex`
     (points 1 and 7 both price at 2 004,0420 €), while `mort_rate` differs. This is why the pricing
     reads `mort_rate_tariff_at_age`, the fixed unisex portfolio blend — itself **[std]** — and not

@@ -229,7 +229,7 @@ claims_*            claims(t, kind)                        DEATH / MATURITY / LA
 (none)              expense_infl()                         Its rate, the core item, 2 %
 (none)              inflation_factor(t)                    Expense inflation factor
 (none)              claim_expenses(t)                      Claim handling expense
-(none)              expenses_pp(t)                         Per-policy expense in month t
+(none)              expenses_pp(t)                         Per-policy expense in month t; zero on every slice but slice_no 1 (Stückkosten once per contract)
 (none)              expenses_maint(t)                      (expenses_pp(t) + expenses_paid_up_pp(t) - expenses_paid_up_draw_pp(t) + expenses_bonus_pp(t) + expenses_av_pp(t)) x pols_if(t)
 (none)              expenses_paid_up_pp(t)                 Verwaltungskosten of a paid-up contract, per policy
 (none)              admin_res_pp_init()                    Reserve for administration expenses at t_start(), per policy
@@ -4023,11 +4023,24 @@ def expenses_pp(t):
     borne by the in-force of **each month** rather than of the anniversary, which is what makes
     a decrementing block cost less.
 
+    The *Stückkosten* are charged once per contract: on a contract of several slices only the
+    slice with ``slice_no`` = 1 carries them (:func:`slice_no`, from the core; decision of 2026-11-27).
+    The other slices carry no 300 € at issue and no 45 € maintenance expense, and they carry no
+    :func:`expenses_pp` at all; their own administration (paid-up, bonus, Ansammlungsguthaben) stays
+    on their own balances. Of the shipped points only the slice-2 schema points 16 and 24 move: they
+    carry no *Stückkosten* now, so they no longer compute as the points they descend from (open point,
+    technical-notes.md, "The per-contract Stückkosten").
+
     All levels are placeholders: **no charge level of any kind was established for any German
     carrier**, and the levels shipped are sized so that the first-year acquisition outgo
     modestly exceeds what the *Zillmerung* recovers, so that the anchor cell carries the
     new-business strain a real German endowment carries.
+
+    Override reason: the per-policy *Stückkosten* fall once per contract, not per slice,
+    products/kapitallebensversicherung/technical-notes.md, "The per-contract Stückkosten"
     """
+    if slice_no() != 1:                                              # noqa: F821
+        return 0.0
     acq = 0.0
     if t == t_start() and is_new_business() and not is_net_tariff():
         if is_single():                                              # noqa: F821

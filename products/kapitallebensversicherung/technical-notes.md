@@ -699,10 +699,10 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 | `load_admin_paid_up_res` | 2.0 ‰ of the *Deckungskapital* p.a. for a *beitragsfreier* Vertrag, a twelfth a month on the in-force, in place of the 1.5 ‰ of the *Versicherungssumme* for such a contract; no premium-based cost on it | second order (`expenses_paid_up_pp`) | **[std]** decision of 2026-11-26 (task Beitragsfreie Verträge); "The paid-up administration cost" |
 | `load_admin_bonus_si` | 1.0 ‰ of the *Bonussumme* p.a., on top of the other administration costs, on every contract holding a bonus sum, paid-up or not; no premium-based cost | second order (`expenses_bonus_pp`), not in the first-order premium equivalence | **[std]** decision of 2026-11-26 (task Verwaltungskosten Bonus); "The bonus administration cost" |
 | `load_admin_av_sur` | 0.5 ‰ of the *Überschussguthaben* p.a. (`av_sur_pp`), on top of the other administration costs, on every contract holding a balance, whatever the *Überschussverwendung*, paid-up or not; no premium-based cost | second order (`expenses_av_pp`), not in the first-order premium equivalence | **[std]** decision of 2026-11-26 (task Verwaltungskosten Ansammlungsguthaben); "The accumulated-surplus administration cost" |
-| `expense_acq_pp_once` | 300 EUR per policy at issue, not on a direkt or a net contract, nor on an *Einmalbeitrag* (which carries `acq_single_pp` instead) | second order | **[std]** |
+| `expense_acq_pp_once` | 300 EUR per policy at issue, not on a direkt or a net contract, nor on an *Einmalbeitrag* (which carries `acq_single_pp` instead); once per contract, on slice 1 only | second order | **[std]** |
 | `comm_acq_bsum_once` | 2.5% of the *Beitragssumme* at conclusion; 4.0% for a generation before 2015 (`param_keyed.csv`) | second order | set at the 25 ‰ *zillmering* ceiling [R7] (40 ‰ before 2015), which is **not** a commission cap — "Eine Deckelung der Provisionen ist gesetzlich nicht vorgesehen" [R29]; **no carrier commission rate is established**, so **[std]** with no observation behind it |
 | `comm_renew_prem_inst` | 1.5% of the *Bruttobeitrag* from year 2 (*Bestandsprovision*) | second order | mechanism [R29]; level **[std]** |
-| `expense_admin_pp_ann` | 45 EUR per in-force policy p.a. | second order | **[std]** |
+| `expense_admin_pp_ann` | 45 EUR per in-force policy p.a.; once per contract, on slice 1 only | second order | **[std]** |
 | `expense_infl` | 2.0% p.a., the core item of `core/Core/Data/param_core.csv` | second order | **[std]** |
 | `expense_claim_pp_once` | 120 EUR per death, maturity or surrender claim | second order | **[std]** |
 
@@ -1042,6 +1042,35 @@ none of that channel's acquisition cost, surcharge or commission.
 - **Model points.** Points 15 and 24 carry `net_tariff` = 1 (with `sales_channel` `makler`); their values change
   with this decision, since their makler costs and commission are no longer read. Every other point has
   `net_tariff` = 0 and keeps its values to the cent.
+
+### The per-contract Stückkosten
+
+**[std], decision of 2026-11-27 (task Stückkosten einmal je Vertrag).** The per-policy *Stückkosten* of
+`expenses_pp` are the 300 EUR acquisition expense at issue (`expense_acq_pp_once`, or `acq_single_pp` on an
+*Einmalbeitrag*) and the 45 EUR maintenance expense (`expense_admin_pp_ann`). They fall **once per contract**: a
+contract of several slices (`contract_id`, `slice_no`, `slice_kind`) carries them on the slice with `slice_no` = 1
+only. Every other slice carries `expenses_pp` = 0, so it pays neither the acquisition expense nor the maintenance
+expense of that slice's policies.
+
+- **Gate.** `expenses_pp(t)` returns 0 where `slice_no()` ≠ 1, before any of its other terms. The core's `slice_no()`
+  reads the column `slice_no` of the point.
+- **Not gated.** The per-slice administration stays on each slice's own balance: the paid-up cost
+  (`expenses_paid_up_pp`, with its draw from `admin_res_pp_init`), the bonus cost (`expenses_bonus_pp`), the
+  Ansammlungsguthaben cost (`expenses_av_pp`) and the claim expense (`expense_claim_pp_once`, per claim, not per
+  policy). None of them is a *Stückkosten*.
+- **Premium.** The Stückkosten are not in the first-order premium equivalence (see "The first-order basis and the
+  pricing equivalence"), so no premium changes.
+- **Shipped points.** Every shipped point is slice 1, except the schema points 16 and 24 (slice 2, `dynamik`, of
+  `DE-KLV-0002` and `DE-KLV-0010`). Point 16 loses its 45 EUR maintenance expense and its 300 EUR acquisition expense
+  at issue; point 24 loses its 45 EUR maintenance expense (it is in force, so it carries no acquisition expense at
+  issue). Their values therefore no longer equal those of their points of descent (2 and 10). This is **open**: the
+  schema points are meant to state slice 1 and `stamm` once a formula reads `slice_no` (`docs/core.md`, rule 6).
+  That needs `contract_id`, `slice_no` and `slice_kind` in `CARRIED_COLUMNS` of `tests/helpers.py` and a change of the
+  model point table, both outside this task. Until then the schema tests that hold points 16 and 24 to their points
+  of descent are expected to fail; this was not run, there is no shell.
+- **Rule used.** The gate reads the slice number, as the task states. `docs/core.md`, rule 2, and `docs/vorbau.md`,
+  point 5, name `is_stamm_slice()` for a once-per-contract rule. The two coincide on every shipped point, since each
+  contract's slice 1 is of kind `stamm`; they differ only on a contract whose slice 1 is not `stamm`.
 
 ### The additive Risikozuschlag (`rating_add_permille`)
 
@@ -2106,9 +2135,9 @@ claims(t, "DEATH")    = pols_death(t)    · benefit_death_pp(t)
 claims(t, "MATURITY") = pols_maturity(t) · benefit_maturity_pp(t)
 claims(t, "LAPSE")    = pols_lapse(t)    · surr_value_pp(t)
 
-expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and sales_channel ≠ direkt and net_tariff = 0 and prem_term_m ≠ 12}
-                 + acq_single_prem_rate · beitragssumme · 1{t = t_start and duration_init = 0 and prem_term_m = 12 and net_tariff = 0}
-                 + expense_admin_pp_ann/12 · inflation_factor(t) · pols_if(t)
+expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and sales_channel ≠ direkt and net_tariff = 0 and prem_term_m ≠ 12 and slice_no = 1}
+                 + acq_single_prem_rate · beitragssumme · 1{t = t_start and duration_init = 0 and prem_term_m = 12 and net_tariff = 0 and slice_no = 1}
+                 + expense_admin_pp_ann/12 · inflation_factor(t) · pols_if(t) · 1{slice_no = 1}   (the Stückkosten, "The per-contract Stückkosten")
                  + load_admin_paid_up_res/12 · max(res_pp(k, "res"), 0) · 1{is_paid_up(k)} · pols_if(t)   (k = duration(t); beitragsfreier Vertrag, "The paid-up administration cost")
                  - min(load_admin_paid_up_res/12 · max(res_pp(k, "res"), 0) · 1{is_paid_up(k)}, admin_res_left_pp(t)) · pols_if(t)   (the part met from admin_res_pp_init, decision of 2026-11-26)
                  + load_admin_bonus_si/12 · max(bonus_si_pp(k), 0) · pols_if(t)   (k = duration(t); the Bonussumme, "The bonus administration cost")

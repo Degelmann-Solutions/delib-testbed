@@ -254,9 +254,11 @@ footnote 46 of `product-spec.md`.
 **Premium deferral** (*Stundung*, decision of 2026-11-26). A contract with `prem_status` `deferred` pays no premium for
 `deferral_m_left` months from the valuation date, as the core already reads it; the instalments falling due in those months
 are carried to a deferred stock, `deferred_prem_bal_pp(t)`, which starts at `deferred_prem_pp_init` and accrues monthly at the
-*Rechnungszins* when `deferral_interest` is 1. The stock is not a cash flow: no benefit is set off against it, and its
-repayment, which `deferral_instalments_left` would describe, is not built. No shipped point is deferred. See
-`technical-notes.md`, "The premium deferral (*Stundung*)", and footnote 47 of `product-spec.md`.
+*Rechnungszins* when `deferral_interest` is 1. The stock is repaid in `deferral_instalments_left` monthly instalments on top of
+the premium (`deferral_repay_pp(t)`, collected by `premiums(t)`), starting after the deferral; 0 repays it in one amount. A
+stock still standing at an exit is set off against the benefit with the premium arrears (`setoff_pp(t)`). No shipped point is
+deferred. Point 20 carries an opening stock and a repayment count with a `paying` state, so its repayment is live in the
+base run. See `technical-notes.md`, "The premium deferral (*Stundung*)", and footnote 47 of `product-spec.md`.
 
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes

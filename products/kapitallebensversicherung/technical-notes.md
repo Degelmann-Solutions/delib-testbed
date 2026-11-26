@@ -226,10 +226,10 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `paid_up_m_init` | int ≥ 0 | Months since the contract was made paid-up. Neutral value `0` on every point | none |
 | `reinstate_count_init` | int ≥ 0 | Number of reinstatements up to the valuation date. Neutral value `0` on every point | none |
 | `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date, set off against the benefit of every exit, together with the arrears accrued in the frame (see "The premium arrears (*Beitragsrückstand*)" and "Zahlungsverzug"). Neutral value `0.0` on every point | 20 (100.0), 24 |
-| `deferred_prem_pp_init` | number ≥ 0 | The deferred premiums per policy still owed at the valuation date, the opening stock of the deferred premiums (see "The premium deferral (*Stundung*)"). Neutral value `0.0` on every point | none |
+| `deferred_prem_pp_init` | number ≥ 0 | The deferred premiums per policy still owed at the valuation date, the opening stock of the deferred premiums (see "The premium deferral (*Stundung*)"). Neutral value `0.0` on every point | `deferred_prem_bal_pp(t)`, `deferral_any()` |
 | `deferral_m_left` | int ≥ 0 | Months the premium deferral still runs, read by the core's `prem_status_mth` through the product's `prem_status_raw`. Neutral value `0` on every point | none |
-| `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest at the *Rechnungszins*, 0 otherwise (`deferral_interest()`). Neutral value `0` on every point | none |
-| `deferral_instalments_left` | int ≥ 0 | Months of repayment of deferred premiums still to come. Not read: the repayment is not built (see "The premium deferral (*Stundung*)"). Neutral value `0` on every point | none |
+| `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest at the *Rechnungszins*, 0 otherwise (`deferral_interest()`). Neutral value `0` on every point | `deferral_rate_mth()` |
+| `deferral_instalments_left` | int ≥ 0 | Months of repayment of deferred premiums still to come, on top of the premium; 0 for repayment in one amount (see "The premium deferral (*Stundung*)"). Neutral value `0` on every point | `deferral_instalments_left()`, `deferral_repay_end_mth()`, `deferral_repay_pp(t)` |
 | `pause_m_left` | int ≥ 0 | Months the premium pause still runs. Neutral value `0` on every point | none |
 | `pause_m_used_init` | int ≥ 0 | Months of premium pause already used. Neutral value `0` on every point | none |
 | `pause_effect` | enum {benefit, term, reserve, fund, premium, guarantee_new_basis, guarantee_unchanged} | What a premium pause reduces or changes. Neutral value `benefit` on every point | none |
@@ -333,7 +333,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet, except `int_step_id`, read by the stepped *Rechnungszins* of a single premium, and `acq_open_pp_init` and `acq_m_left_init`, read by the surrender value of an in-force point with an open acquisition cost ("The open acquisition cost of an in-force contract"), and `rating_age_shift`, read by the death tables of the life ("The age shift of a substandard risk"), and `paid_up_si_init`, read by the paid-up sum of a contract paid-up at the valuation date ("The paid-up sum of a contract paid-up at the valuation date"), and `arrears_pp_init`, set off against the benefits of an exit ("The premium arrears (*Beitragsrückstand*)"). A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet, except `int_step_id`, read by the stepped *Rechnungszins* of a single premium, and `acq_open_pp_init` and `acq_m_left_init`, read by the surrender value of an in-force point with an open acquisition cost ("The open acquisition cost of an in-force contract"), and `rating_age_shift`, read by the death tables of the life ("The age shift of a substandard risk"), and `paid_up_si_init`, read by the paid-up sum of a contract paid-up at the valuation date ("The paid-up sum of a contract paid-up at the valuation date"), and `arrears_pp_init`, set off against the benefits of an exit ("The premium arrears (*Beitragsrückstand*)"), and `deferred_prem_pp_init`, `deferral_interest` and `deferral_instalments_left`, read by the premium deferral and its repayment ("The premium deferral (*Stundung*)"). A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name.
 
 `sum_assured` and `death_ratio` are the two halves of the *gemischte Versicherung*, and the
 *Mindesttodesfallschutz* [R12] [REG-R45] requires the death sum to be at least 50 % of the
@@ -1574,20 +1574,38 @@ This was already the core's behaviour and is not changed here.
   deferred month is carried to the deferred stock: `deferral_inst_pp(t)`. It is the amount an instalment would charge,
   before the *Beitragsverrechnung* offset.
 - **Stock and interest.** `deferred_prem_bal_pp(t)` is the stock standing at the end of month `t`:
-  `deferred_prem_bal_pp(t) = deferred_prem_bal_pp(t - 1) x deferral_rate_mth() + deferral_inst_pp(t)` from `t_start()`,
-  and `deferred_prem_pp_init()` before it (the column `deferred_prem_pp_init`, neutral 0.0). `deferral_rate_mth()` is
+  `deferred_prem_bal_pp(t) = deferred_prem_pre_pp(t) - deferral_repay_from_pp(t, deferred_prem_pre_pp(t))` from `t_start()`,
+  where `deferred_prem_pre_pp(t) = deferred_prem_bal_pp(t - 1) x deferral_rate_mth() + deferral_inst_pp(t)`, and
+  `deferred_prem_pp_init()` before `t_start()` (the column `deferred_prem_pp_init`, neutral 0.0). `deferral_rate_mth()` is
   `(1 + int_rate("res"))^(1/12)` where `deferral_interest()` is 1 and 1 otherwise, so twelve months compound to the
   *Rechnungszins* of the reserve basis. The opening stock bears interest in every month of the frame when the column is 1,
-  whether or not the contract is still deferred.
-- **Not a cash flow.** The stock moves no `net_cf` cell and no benefit: no surrender, death or *Ablauf* payment is set off
-  against it, and no check reads it. The repayment, which `deferral_instalments_left` would describe, is not built, and
-  that column is read by no formula. This is the open point of the rule.
+  whether or not the contract is still deferred. Where `deferral_any()` does not hold (no opening stock and no running
+  deferral) the stock is zero and the recursion is not run.
+- **Repayment (*Nachzahlung*).** The stock is repaid in `deferral_instalments_left()` monthly instalments, on top of the
+  premium (decision of 2026-11-26, **[std]**). The window runs from `deferral_repay_start_mth()`, the valuation month
+  `duration_m_init()` plus `deferral_m_left()` where `prem_status` is `deferred` and plus nothing otherwise, up to
+  `deferral_repay_end_mth()` exclusive, the start plus `max(deferral_instalments_left(), 1)` months. A count of 0 is the
+  lump sum: the whole stock falls due in the single month of the start. In a window month `t` the instalment is an equal share
+  of what still stands after that month's accrual, `deferral_repay_from_pp(t, pre) = pre / (end - duration_mth(t))`, so
+  the last instalment clears the stock. It is collected only where the premium flows (`prem_flows(t)`) and the
+  *Beitragszahlungsdauer* has not run out (`duration(t) < prem_term()`); a month without it pays nothing, and what that
+  month would have repaid stays on the stock. The repayment is `deferral_repay_pp(t)`, and `premiums(t)` (overridden)
+  collects it beside `prem_inst_pp(t)`, both times `pols_prem(t)`. It carries no commission, no expense and no
+  *Stornoabzug* base, and it does not count towards `surr_gate_open`, which counts the premium instalments only.
+- **Exits.** The stock still standing at the end of an exit month is set off against the benefit, floored at zero, in the
+  same way as the premium arrears: `setoff_pp(t) = arrears_bal_pp(t) + deferred_prem_bal_pp(t)` is what
+  `surr_value_pp` (the *Rückkaufswert*), `benefit_death_pp` and `benefit_maturity_pp` (the *Ablauf*) deduct. A death or
+  surrender in the deferral pays the benefit net of the unpaid deferred premiums.
+- **Net cash flow.** The repayment is premium income, so `net_cf(t)` and the `premiums` column of `result_cf()` carry it, and
+  `check_net_cf` (the statement identity, built from `premiums` and the outgo columns) reads it through that column. No
+  check cell is changed.
 - **Reserves.** The annual reserve `res_pp_at` still credits the Zillmer premium of a deferred policy year, since the
   premium is owed and only its collection is postponed. The reserve identity `check_res_roll_fwd` therefore does not
   change. The surrender gate `surr_gate_open` counts only the instalments collected, so a deferred instalment is not a
   premium paid for that gate.
-- **Checks.** No check cell is changed. The premium flows of a deferred contract were already zero, and the stock is
-  read by no check. Nothing was executed, because there is no shell.
+- **Checks.** No check cell is changed. The premium flows of a deferred contract were already zero, and the repayment
+  starts only after the deferral, so `premiums(0)` of a deferred point stays zero. Nothing was executed, because there
+  is no shell.
 
 ### The Überschussbeteiligung
 

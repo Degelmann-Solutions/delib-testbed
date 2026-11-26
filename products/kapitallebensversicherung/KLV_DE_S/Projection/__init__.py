@@ -205,8 +205,10 @@ l(t)                pols_if(t)                             In force at the start
 (none)              benefit_death_pp(t)                    What a death claim pays
 (none)              benefit_maturity_pp(t)                 What the Ablauf pays
 (none)              arrears_bal_pp(t)                      Premium arrears set off at an exit in month t
+(none)              setoff_pp(t)                           Premium owed set off at an exit in month t: arrears plus deferred stock
 (none)              deferred_prem_bal_pp(t)                Deferred premiums (Stundung) standing at end of t, a stock
 (none)              deferral_inst_pp(t)                    Instalment deferred in month t, per policy
+(none)              deferral_repay_pp(t)                   Repayment of the deferred premiums collected in month t, per policy
 (none)              deferral_rate_mth()                    Monthly accrual factor of the deferred stock
 RK(t)               benefit_lapse_pp(t)                    surr_value_pp(t), per lapse
 (none)              claim_kinds()                          DEATH / MATURITY / LAPSE
@@ -861,6 +863,18 @@ def deferral_interest():
     return v
 
 
+def deferral_instalments_left():
+    """The months of repayment of the deferred premiums still to come, from the model point's column
+    ``deferral_instalments_left``; 0 means the stock is repaid in one amount (decision of 2026-11-26).
+
+    Any value below 0 raises a ``ValueError``.
+    """
+    v = int(model_point()["deferral_instalments_left"])              # noqa: F821
+    if v < 0:
+        raise ValueError("invalid deferral_instalments_left")
+    return v
+
+
 def deferral_rate_mth():
     """The monthly accrual factor of the deferred premiums: ``(1 + i) ** (1/12)``, where ``i`` is the
     *Rechnungszins* of the reserve basis, ``int_rate("res")``, and :func:`deferral_interest` is 1;
@@ -888,21 +902,101 @@ def deferral_inst_pp(t):
     return prem_annual_charge_pp(duration(t)) / instalments()        # noqa: F821
 
 
+def deferral_repay_start_mth():
+    """The policy month from which the deferred premiums are repaid, counted from issue as
+    :func:`duration_mth`: the valuation month :func:`duration_m_init` plus, where the contract is
+    ``deferred`` at the valuation date, the months :func:`deferral_m_left` the deferral still runs. The
+    repayment starts in the first month the premium is paying again. Where the contract is not deferred
+    the deferral is over and the repayment starts at the valuation month (decision of 2026-11-26, **[std]**).
+    """
+    left = deferral_m_left() if prem_status() == "deferred" else 0  # noqa: F821
+    return duration_m_init() + left                                  # noqa: F821
+
+
+def deferral_repay_end_mth():
+    """The first policy month after the repayment of the deferred premiums: :func:`deferral_repay_start_mth`
+    plus :func:`deferral_instalments_left` months, or one month where that count is 0, the lump sum
+    (decision of 2026-11-26, **[std]**).
+    """
+    return deferral_repay_start_mth() + max(deferral_instalments_left(), 1)  # noqa: F821
+
+
+def deferral_any():
+    """Whether a deferred stock can stand in the frame: an opening stock, :func:`deferred_prem_pp_init`,
+    or a deferral that still runs, :func:`deferral_m_left`. Where neither holds the stock is zero in every
+    month, and the recursion of :func:`deferred_prem_bal_pp` is not run.
+    """
+    return deferred_prem_pp_init() > 0.0 or deferral_m_left() > 0   # noqa: F821
+
+
+def deferred_prem_pre_pp(t):
+    """The deferred premiums per policy **before the repayment of month t**, in euros: the stock standing at
+    the end of month t - 1, accrued at :func:`deferral_rate_mth`, plus the instalment deferred in month t,
+    :func:`deferral_inst_pp`.
+    """
+    return (deferred_prem_bal_pp(t - 1) * deferral_rate_mth()        # noqa: F821
+            + deferral_inst_pp(t))                                   # noqa: F821
+
+
+def deferral_repay_from_pp(t, stock):
+    """The repayment of the deferred premiums collected in month t, per policy, in euros, out of ``stock``,
+    the deferred stock before the repayment of month t (:func:`deferred_prem_pre_pp`).
+
+    Collected in every month of the repayment window, :func:`deferral_repay_start_mth` up to
+    :func:`deferral_repay_end_mth` exclusive, in which the premium flows (:func:`prem_flows`) and the
+    *Beitragszahlungsdauer* has not run out (``duration(t) < prem_term()``): an equal share of what still
+    stands, ``stock / (end - duration_mth(t))``, so that the last instalment clears the stock. The repayment
+    is *zusätzlich zum Beitrag*: it is paid where the premium is paid and is not an instalment of the premium
+    itself. A month without a premium pays nothing; what it would have repaid stays on the stock, which an
+    exit sets off (**[std]**).
+    """
+    m = duration_mth(t)                                              # noqa: F821
+    start = deferral_repay_start_mth()                               # noqa: F821
+    end = deferral_repay_end_mth()                                   # noqa: F821
+    if m < start or m >= end or duration(t) >= prem_term() or not prem_flows(t):  # noqa: F821
+        return 0.0
+    return stock / float(end - m)
+
+
+def deferral_repay_pp(t):
+    """The repayment of the deferred premiums collected in month t, per policy, in euros; zero outside the
+    frame and where no stock is owed (:func:`deferral_repay_from_pp`). It is read by :func:`premiums`.
+    """
+    if t < t_start() or not deferral_any():                          # noqa: F821
+        return 0.0
+    return deferral_repay_from_pp(t, deferred_prem_pre_pp(t))        # noqa: F821
+
+
 def deferred_prem_bal_pp(t):
     """The deferred premiums per policy **standing at the end of month t**, in euros: the stock at the
     valuation date, :func:`deferred_prem_pp_init`, accrued at :func:`deferral_rate_mth` each month, plus
-    the instalments deferred in the frame, :func:`deferral_inst_pp`.
+    the instalments deferred in the frame, :func:`deferral_inst_pp`, less the repayments,
+    :func:`deferral_repay_from_pp`.
 
-    ``deferred_prem_bal_pp(t) = deferred_prem_bal_pp(t - 1) x deferral_rate_mth() + deferral_inst_pp(t)``
-    from ``t_start()``, and :func:`deferred_prem_pp_init` before it. It is a **stock**, not a cash flow:
-    no premium is collected for it in the frame, no benefit is set off against it, and it moves no
-    :func:`net_cf` cell. Its repayment, which the column ``deferral_instalments_left`` would describe,
-    is not built (decision of 2026-11-26; **[std]**).
+    ``deferred_prem_bal_pp(t) = deferred_prem_pre_pp(t) - deferral_repay_from_pp(t, ...)``, from ``t_start()``,
+    and :func:`deferred_prem_pp_init` before it. The stock is not a cash flow of its own: its repayment is
+    collected as premium (:func:`premiums`), and the stock still standing is set off against an exit
+    (:func:`setoff_pp`). The stock is zero in every month where :func:`deferral_any` does not hold
+    (decision of 2026-11-26; **[std]**).
     """
     if t < t_start():                                                # noqa: F821
         return deferred_prem_pp_init()
-    return (deferred_prem_bal_pp(t - 1) * deferral_rate_mth()        # noqa: F821
-            + deferral_inst_pp(t))                                   # noqa: F821
+    if not deferral_any():                                           # noqa: F821
+        return 0.0
+    # The accrual of deferred_prem_pre_pp(t) is written out here, not called: one frame per month
+    # keeps the recursion down to the length of the frame from t_start().
+    pre = (deferred_prem_bal_pp(t - 1) * deferral_rate_mth()         # noqa: F821
+           + deferral_inst_pp(t))                                    # noqa: F821
+    return pre - deferral_repay_from_pp(t, pre)                      # noqa: F821
+
+
+def setoff_pp(t):
+    """The premium owed per policy **standing at the end of month t** that an exit in month t sets off
+    against its benefit, in euros: the premium arrears, :func:`arrears_bal_pp`, and the deferred premiums
+    still unpaid, :func:`deferred_prem_bal_pp`. An exit pays the benefit less this, floored at zero, which
+    the three benefit cells apply (decision of 2026-11-26, **[std]**).
+    """
+    return arrears_bal_pp(t) + deferred_prem_bal_pp(t)               # noqa: F821
 
 
 def acq_open_bal_pp(t):
@@ -2788,6 +2882,18 @@ def prem_inst_pp(t):
             if prem_due(t) and prem_flows(t) else 0.0)               # noqa: F821
 
 
+def premiums(t):
+    """Premium income at the start of month t, an inflow: the instalment collected, :func:`prem_inst_pp`,
+    plus the repayment of the deferred premiums in the Nachzahlung window, :func:`deferral_repay_pp`, each
+    times :func:`pols_prem`. The repayment is paid *zusätzlich zum Beitrag* and is income of the same kind
+    (decision of 2026-11-26, **[std]**).
+
+    Override reason: the repayment of the deferred premiums (*Stundung*) is collected with the premium,
+    products/kapitallebensversicherung/product-spec.md, footnote 47
+    """
+    return (prem_inst_pp(t) + deferral_repay_pp(t)) * pols_prem(t)   # noqa: F821
+
+
 # --- decrements ------------------------------------------------------------
 
 def lapse_rate(t):
@@ -3165,14 +3271,14 @@ def benefit_death_pp(t):
     Override reason: a death pays the full benefit, with the *Rückkaufswert* on the suicide
     share in the first three years, products/kapitallebensversicherung/technical-notes.md:821
 
-    The premium arrears (:func:`arrears_bal_pp`, the valuation-date arrears and those accrued to
-    month t) are set off against the death benefit, floored at zero; the *Rückkaufswert* on the
-    suicide share is already net of them (:func:`surr_value_pp`).
+    The premium owed (:func:`setoff_pp`: the premium arrears, :func:`arrears_bal_pp`, and the deferred
+    premiums still unpaid, :func:`deferred_prem_bal_pp`) is set off against the death benefit, floored at
+    zero; the *Rückkaufswert* on the suicide share is already net of it (:func:`surr_value_pp`).
 
-    Override reason: the death benefit is struck net of the premium arrears,
-    products/kapitallebensversicherung/product-spec.md, footnote 44
+    Override reason: the death benefit is struck net of the premium arrears and of the unpaid deferred
+    premiums, products/kapitallebensversicherung/product-spec.md, footnotes 44 and 47
     """
-    arr = arrears_bal_pp(t)                                          # noqa: F821
+    arr = setoff_pp(t)                                               # noqa: F821
     if duration(t) < param("suicide_years"):                         # noqa: F821
         return ((1.0 - param("suicide_share")) * max(0.0, benefit_full_pp(t) - arr)  # noqa: F821
                 + param("suicide_share") * surr_value_pp(t))         # noqa: F821
@@ -3195,10 +3301,11 @@ def benefit_maturity_pp(t):
     reasoning is visible and reversible.
 
     A *beitragsfrei* contract matures on ``bfz_si_pp()`` in place of :func:`sum_assured`.
-    The premium arrears (:func:`arrears_bal_pp` at the last month, the whole of them) are set off against the *Ablauf*, floored at zero.
+    The premium owed (:func:`setoff_pp` at the last month, the whole of the arrears and of the deferred
+    premiums still unpaid) is set off against the *Ablauf*, floored at zero.
 
-    Override reason: the *Ablauf* pays the sum assured plus the surplus balances, less the premium arrears,
-    products/kapitallebensversicherung/technical-notes.md:824
+    Override reason: the *Ablauf* pays the sum assured plus the surplus balances, less the premium arrears
+    and the unpaid deferred premiums, products/kapitallebensversicherung/technical-notes.md:824
     """
     if t != proj_len() - 1:
         return 0.0
@@ -3206,7 +3313,7 @@ def benefit_maturity_pp(t):
     gross = (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
              + term_bonus_close_pp(t)
              + param("bwr_rate") * res_guar_close_pp(t))             # noqa: F821
-    return max(0.0, gross - arrears_bal_pp(t))                       # noqa: F821
+    return max(0.0, gross - setoff_pp(t))                            # noqa: F821
 
 
 def surr_gate_prem_years():
@@ -3253,8 +3360,9 @@ def surr_value_pp(t):
     the end of the month of exit, which is the rule :func:`av_sur_close_pp` states — less the open
     acquisition cost :func:`acq_open_bal_pp` still standing at the end of that month, floored at
     zero (decision of 2026-11-26). Only the deduction and the floor are new; the gate and the legs
-    are as before. The premium arrears :func:`arrears_bal_pp` at month t are set off in the same deduction,
-    so the *Rückkaufswert* is net of them, floored with the rest.
+    are as before. The premium owed, :func:`setoff_pp` at month t (the premium arrears and the unpaid
+    deferred premiums), is set off in the same deduction, so the *Rückkaufswert* is net of them, floored
+    with the rest.
 
     The ***Stornoabzug* bites on the guaranteed value alone**: the published deduction is a
     percentage of the *Deckungskapital*, for generations 1994 to 2007 10 per mille of the
@@ -3276,7 +3384,7 @@ def surr_value_pp(t):
     gross = (res_guar_leg_pp(t)
              + av_sur_close_pp(t)
              + param("term_surr_share") * term_bonus_close_pp(t))      # noqa: F821
-    return max(0.0, gross - acq_open_bal_pp(t) - arrears_bal_pp(t))  # noqa: F821
+    return max(0.0, gross - acq_open_bal_pp(t) - setoff_pp(t))       # noqa: F821
 
 
 def claim_kinds():

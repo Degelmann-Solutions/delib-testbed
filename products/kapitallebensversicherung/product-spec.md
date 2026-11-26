@@ -622,12 +622,16 @@ Footnotes to **[std]** rows:
     model point's column, counted in months); from then on it is premium-paying again. The instalments that fall due in
     those months are not collected. They are carried to a deferred stock that starts at the valuation-date `deferred_prem_pp_init`
     and is kept on the books. If `deferral_interest` is 1 the stock bears interest at the *Rechnungszins* of the reserve basis,
-    compounded monthly, in every month of the frame, also on the opening stock; if 0 it bears none. The deferred stock is not a
-    cash flow: no benefit is set off against it, and the repayment of the deferred premiums, which the column
-    `deferral_instalments_left` would describe, is not built, so that column is read by no formula. The reserves still credit
+    compounded monthly, in every month of the frame, also on the opening stock; if 0 it bears none. The stock is repaid in
+    `deferral_instalments_left` monthly instalments on top of the premium, starting after the deferral (at the valuation month where
+    the contract is not deferred); a count of 0 repays it in one amount. The repayment is collected in the months the premium is
+    paid and the premium term has not run out; a month without premium does not pay it, and the rest stays owed. Each instalment
+    is an equal share of what still stands, so the last one clears the stock. Whatever the stock still stands at an exit (surrender,
+    death or *Ablauf*) is set off against the benefit, as the premium arrears are (footnote 44). The reserves still credit
     the Zillmer premium of a deferred year, since the premium is owed and only its collection is postponed. Neutral points
-    carry `deferred_prem_pp_init` 0.0, `deferral_m_left` 0 and `deferral_interest` 0, and no shipped point is deferred. The rule is
-    **[std]**: no source states the deferral's length, its interest or its repayment. The technical notes give the mechanics ("The premium deferral (*Stundung*)").
+    carry `deferred_prem_pp_init` 0.0, `deferral_m_left` 0, `deferral_interest` 0 and `deferral_instalments_left` 0, and no shipped
+    point is deferred. The rule is **[std]**: no source states the deferral's length, its interest or its repayment. The technical
+    notes give the mechanics ("The premium deferral (*Stundung*)").
 
 
 ### Termination and values

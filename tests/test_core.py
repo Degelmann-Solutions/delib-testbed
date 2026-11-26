@@ -245,6 +245,11 @@ CORE_CELLS = {
                       "pflegerentenversicherung": "derived",
                       "risikolebensversicherung": "derived",
                       "sofortrente": "derived"},
+        # The read cells of the slice (docs/core.md, "The contract and its slices").
+        "contract_id": dict.fromkeys(MODELS, "derived"),
+        "slice_no": dict.fromkeys(MODELS, "derived"),
+        "slice_kind": dict.fromkeys(MODELS, "derived"),
+        "is_stamm_slice": dict.fromkeys(MODELS, "derived"),
         # The read cells of the two keys a value or a row is given by (docs/core.md, "The
         # parameter files", "Values per tariff and generation").
         "tariff_id": dict.fromkeys(MODELS, "derived"),

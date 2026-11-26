@@ -48,6 +48,38 @@ def policy_id():
     return model_point()["policy_id"]                                # noqa: F821
 
 
+def contract_id():
+    """The contract the model point is a slice of, its ``contract_id`` column, as text.
+
+    The model points that state one ``contract_id`` are one contract, each a slice of it
+    (*Scheibe*): the contract as concluded, an increase by *Dynamik*, a *Zuzahlung* and the
+    like, ``slice_kind()``; a contract of one slice states its ``policy_id``.  The read cell
+    of the column: a rule reads the contract here, never ``model_point()["contract_id"]``.
+    """
+    return str(model_point()["contract_id"])                         # noqa: F821
+
+
+def slice_no():
+    """The number of the slice within its contract, its ``slice_no`` column, from 1.
+
+    Rows of one contract that state the same number are the books of one slice, a policy
+    split into cohorts (its paying and its premium-free cohort, for instance).
+    """
+    return int(model_point()["slice_no"])                            # noqa: F821
+
+
+def slice_kind():
+    """What gave rise to the slice, its ``slice_kind`` column, as text: a value of the
+    shared list ``slice_kind``, ``stamm`` for the contract as concluded."""
+    return str(model_point()["slice_kind"])                          # noqa: F821
+
+
+def is_stamm_slice():
+    """Whether the model point is a row of the *Stammscheibe* of its contract, the slice of
+    the kind ``stamm``: ``slice_kind() == "stamm"``.  Reads the point alone, no other slice."""
+    return slice_kind() == "stamm"                                   # noqa: F821
+
+
 def tariff_id():
     """The tariff of the model point within its class, its ``tariff_id`` column, as text.
 

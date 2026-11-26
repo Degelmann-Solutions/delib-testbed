@@ -21,13 +21,17 @@ cells are not compared).  Where that holds, an item reported unused is read by n
 that never evaluate the core cell reading them.
 
 In a reachable cell a call ``param("<item>")`` (or ``data.param("<item>")``) with one string
-literal reads that item.  Any other reference to ``param`` is an indirect read, which the cell
-has to declare in ``param_indirect()``, ``{cell: (item, ...)}``; the declared items count as
-read by the cell.  A cell other than the loader cells must not reference the readers behind
-``param`` (``param_dict``, ``param_layers``, ``param_rows``, ``param_paths``, ``param_keyed``,
-``param_keyed_rows``) or the files they read (``param_core_path``, ``param_tables_path``,
-``param_tariff_path``, ``param_keyed_path``, ``param_file``), and a product must not define ``param_core_path`` or ``param_tables_path``:
-the core file and the table parameter file are the ones beside the core's loaders.
+literal reads that item, and so does a call ``param_basis(<purpose>, "<item>")``, the read of an
+item for a purpose, whose second argument is a string literal.  Any other reference to
+``param`` or ``param_basis`` is an indirect read, which the cell has to declare in
+``param_indirect()``, ``{cell: (item, ...)}``; the declared items count as read by the cell.
+A cell other than the loader cells (``param``, ``param_basis``, ``basis_set`` and the
+readers) must not reference the readers behind ``param`` (``param_dict``, ``param_layers``,
+``param_rows``, ``param_paths``, ``param_keyed``, ``param_keyed_rows``, ``param_basis_rows``,
+``param_basis_sets``) or the files they read (``param_core_path``, ``param_tables_path``,
+``param_tariff_path``, ``param_keyed_path``, ``param_basis_path``, ``param_file``), and a
+product must not define ``param_core_path`` or ``param_tables_path``: the core file and the
+table parameter file are the ones beside the core's loaders.
 
 A tariff chooses its tables by the items named ``<role>_table`` of its tariff-type and tariff
 layers, each holding a table name.  The product reads the items of exactly the tables these
@@ -55,6 +59,11 @@ problems of the file are an item no reachable cell reads, an item that a reachab
 through ``data.param`` or in ``Data``, which take no point, and a table choice naming a table
 the factory does not hold. The items of every table its values name count as read, and
 such a table as chosen.
+An item of ``param_basis.csv``, the sets of calculation bases per purpose
+(``param_basis_sets()``), is a problem where no reachable cell reads it (its interest
+``rechnungszins`` where the core's ``int_rate`` is not reachable) and where a table choice
+names a table the factory does not hold; the items of every table a choice of a set names
+count as read, and such a table as chosen.
 ``tools/params.py``, the view of a tariff's parameters, builds on this scan.
 """
 import ast
@@ -64,13 +73,17 @@ from dataclasses import dataclass
 SPACES = ("Projection", "Data")
 ROOT_PREFIXES = ("result_", "check_")
 LOADER = "param"
+BASIS_LOADER = "param_basis"
+BASIS_ITEM = "rechnungszins"
+BASIS_INTEREST = "int_rate"
 READERS = frozenset({"param_dict", "param_layers", "param_rows", "param_paths", "param_keyed",
-                     "param_keyed_rows"})
+                     "param_keyed_rows", "param_basis_rows", "param_basis_sets"})
 # the files beside the core's loaders, each with what the problem line calls it
 CORE_PATHS = {"param_core_path": "the core file is the core's param_core.csv",
               "param_tables_path": "the table parameter file is the core's param_tables.csv"}
-PATHS = frozenset({*CORE_PATHS, "param_tariff_path", "param_keyed_path", "param_file"})
-LOADER_CELLS = READERS | {LOADER}
+PATHS = frozenset({*CORE_PATHS, "param_tariff_path", "param_keyed_path", "param_basis_path",
+                   "param_file"})
+LOADER_CELLS = READERS | {LOADER, BASIS_LOADER, "basis_set"}
 PRODUCT_LAYERS = ("tariff_type", "tariff")
 TABLES_LAYER = "tables"
 CHOICE_SUFFIX = "_table"
@@ -86,7 +99,9 @@ class Usage:
     ``tables`` is the factory's ``items()``, ``{table: (item, ...)}``, and ``choices`` the
     table choices of the product layers, ``{choice item: table name}``.  ``keyed`` is
     ``param_keyed()``, ``{item: {(tariff_id, tariff_generation): value}}``, the values per
-    tariff and generation of ``param_keyed.csv``.
+    tariff and generation of ``param_keyed.csv``.  ``basis`` is ``param_basis_sets()``,
+    ``{purpose: {item: value}}``, the sets of calculation bases per purpose of
+    ``param_basis.csv``.
     """
 
     layers: dict
@@ -97,6 +112,7 @@ class Usage:
     tables: dict
     choices: dict
     keyed: dict = None
+    basis: dict = None
 
 
 def _references(tree: ast.AST) -> set[str]:
@@ -115,10 +131,17 @@ def _is_loader(node: ast.AST) -> bool:
             or (isinstance(node, ast.Attribute) and node.attr == LOADER))
 
 
+def _is_basis_loader(node: ast.AST) -> bool:
+    return isinstance(node, ast.Name) and node.id == BASIS_LOADER
+
+
 def _param_reads(tree: ast.AST) -> tuple[list[tuple[str, bool]], bool]:
     """The items of the literal ``param("<item>")`` calls in ``tree``, each with whether the
     call is the bare name ``param`` (the ``Projection``'s read for the point) rather than
-    ``data.param``, and whether ``tree`` references ``param`` in any other way."""
+    ``data.param``, and whether ``tree`` references ``param`` in any other way.  A call
+    ``param_basis(<purpose>, "<item>")``, the read of an item for a purpose, whose second
+    argument is a string literal, reads that item as the bare ``param`` does; any other
+    reference to ``param_basis`` is an indirect read too."""
     items = []
     literal = set()
     for node in ast.walk(tree):
@@ -127,7 +150,14 @@ def _param_reads(tree: ast.AST) -> tuple[list[tuple[str, bool]], bool]:
                 and isinstance(node.args[0].value, str)):
             items.append((node.args[0].value, isinstance(node.func, ast.Name)))
             literal.add(id(node.func))
-    indirect = any(_is_loader(node) and id(node) not in literal for node in ast.walk(tree))
+        elif (isinstance(node, ast.Call) and _is_basis_loader(node.func)
+              and len(node.args) == 2 and not node.keywords
+              and isinstance(node.args[1], ast.Constant)
+              and isinstance(node.args[1].value, str)):
+            items.append((node.args[1].value, True))
+            literal.add(id(node.func))
+    indirect = any((_is_loader(node) or _is_basis_loader(node)) and id(node) not in literal
+                   for node in ast.walk(tree))
     return items, indirect
 
 
@@ -176,6 +206,8 @@ def scan(model) -> Usage:
     problems = []
 
     keyed = dict(data.param_keyed())
+    basis = {purpose: dict(values) for purpose, values in data.param_basis_sets().items()}
+    basis_file = data.param_basis_path().name
     reads = {}
     pointless = {}
     for name in sorted(reachable):
@@ -220,6 +252,15 @@ def scan(model) -> Usage:
             if table not in tables:
                 problems.append(f"item {choice!r} of {keyed_file} names the table {table!r}, "
                                 f"which the factory does not hold")
+    for purpose, values in basis.items():
+        for choice, table in values.items():
+            if not choice.endswith(CHOICE_SUFFIX):
+                continue
+            for item in tables.get(table, ()) if choice in reads else ():
+                reads.setdefault(item, set()).update(reads[choice])
+            if table not in tables:
+                problems.append(f"item {choice!r} of the purpose {purpose!r} in {basis_file} "
+                                f"names the table {table!r}, which the factory does not hold")
 
     for name in sorted(cells):
         if name in LOADER_CELLS:
@@ -248,6 +289,12 @@ def scan(model) -> Usage:
             problems.append(f"cell {name} reads the item {item!r}, which has values per tariff "
                             f"or generation in {keyed_file}, without the point: through "
                             f"data.param or in Data, not through the Projection's param")
+    for purpose, values in basis.items():
+        for item in values:
+            used = BASIS_INTEREST in reachable if item == BASIS_ITEM else item in reads
+            if not used:
+                problems.append(f"item {item!r} of the purpose {purpose!r} in {basis_file} "
+                                f"is read by no reachable cell")
     for layer in PRODUCT_LAYERS:
         for item in layers.get(layer, {}):
             if item in choices and choices[item] not in tables:
@@ -273,7 +320,7 @@ def scan(model) -> Usage:
     return Usage(layers=layers,
                  reads={item: frozenset(names) for item, names in reads.items()},
                  reachable=frozenset(reachable), indirect=indirect, problems=problems,
-                 tables=tables, choices=choices, keyed=keyed)
+                 tables=tables, choices=choices, keyed=keyed, basis=basis)
 
 
 def unused_core_items(usages) -> list[str]:
@@ -294,4 +341,7 @@ def unchosen_tables(usages) -> list[str]:
     chosen |= {table for usage in usages for choice, values in (usage.keyed or {}).items()
                if choice.endswith(CHOICE_SUFFIX) and choice in usage.reads
                for table in values.values()}
+    chosen |= {table for usage in usages for values in (usage.basis or {}).values()
+               for choice, table in values.items()
+               if choice.endswith(CHOICE_SUFFIX) and choice in usage.reads}
     return sorted(held - chosen)

@@ -1,0 +1,145 @@
+"""The calculation bases per purpose (``docs/core.md``, "The calculation bases per purpose").
+
+- The purposes are ``prem``, ``res``, ``surr`` and ``bonus``, in that order.
+- Without a file ``param_basis.csv`` every purpose of every product has an empty set: on
+  every shipped point ``int_rate`` gives every purpose the contract's ``rechnungszins()``,
+  ``param_basis`` every item of the tariff-type file the value of ``param``, and
+  ``mort_table_basis`` the table of ``mort_table_name()``; an unknown purpose raises.
+- In a scratch copy of RLV a row of ``param_basis.csv`` gives its value to the purpose it
+  names alone and leaves every other purpose at the value every purpose reads, the
+  interest ``rechnungszins`` as a table choice and a cost loading.
+- The loader refuses a file with other columns, an unknown purpose, a padded item, an item
+  of the core file, an item of no layer of the tariff type, an item with values per tariff
+  or generation, a value that is no number, an interest below 0 and an item twice for one
+  purpose, each with a ``ValueError`` naming the file.
+
+The tests read shipped points only and change scratch copies only.
+"""
+from __future__ import annotations
+
+import modelx as mx
+import pytest
+
+from helpers import CORE_MODEL, MODELS, product_copy, raised_value_error
+
+RLV = "risikolebensversicherung"
+BASIS_HEADER = "purpose,item,value,basis,provenance\n"
+PURPOSES = ("prem", "res", "surr", "bonus")
+POINT = 1
+
+
+def write_basis(folder, *rows: str, header: str = BASIS_HEADER) -> None:
+    """Write ``param_basis.csv`` into a scratch copy of a product folder, one line per row."""
+    (folder / "param_basis.csv").write_text(
+        header + "".join(f"{row},Setzung,[std] test fixture\n" for row in rows),
+        encoding="utf-8")
+
+
+def test_the_purposes():
+    core = mx.read_model(CORE_MODEL)
+    try:
+        assert core.Data.basis_purposes() == PURPOSES
+    finally:
+        core.close()
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_without_the_file_every_purpose_reads_the_basis_of_today(product, product_models):
+    model = product_models(product)
+    assert not model.Data.param_basis_path().exists()
+    assert model.Data.param_basis_sets() == {purpose: {} for purpose in PURPOSES}
+    layers = model.Data.param_layers()
+    points = model.Data.model_point_table().index.tolist()
+    for point_id in points:
+        item = model.Projection[point_id]
+        rate = item.rechnungszins()
+        for purpose in PURPOSES:
+            assert item.basis_set(purpose) == {}
+            value = item.int_rate(purpose)
+            assert value == rate and type(value) is float, (point_id, purpose)
+    item = model.Projection[points[0]]
+    for purpose in PURPOSES:
+        for layer in ("tariff_type",):
+            for name, value in layers[layer].items():
+                got = item.param_basis(purpose, name)
+                assert got == value and type(got) is type(value), (purpose, name)
+        if "mort_table" in layers["tariff_type"]:
+            assert item.mort_table_basis(purpose) == item.mort_table_name()
+
+
+@pytest.mark.parametrize("cell, args", [
+    ("basis_set", ("cost",)), ("int_rate", ("cost",)),
+    ("param_basis", ("reserve", "load_acq_bsum_once")), ("mort_table_basis", ("bonus_basis",)),
+])
+def test_an_unknown_purpose_raises(product_models, cell, args):
+    item = product_models("kapitallebensversicherung").Projection[POINT]
+    with pytest.raises(Exception) as raised:
+        getattr(item, cell)(*args)
+    assert raised_value_error(raised, "invalid purpose " + args[0])
+
+
+def test_a_row_gives_its_value_to_its_purpose_alone(tmp_path, product_models):
+    shipped = product_models(RLV).Projection[POINT]
+    rate = shipped.rechnungszins()
+    folder = product_copy(tmp_path, RLV)
+    write_basis(folder, "res,rechnungszins,0.0175", "surr,load_acq_bsum_once,0.04",
+                "res,mort_nr_table,dav2008t_proxy", "bonus,rechnungszins,0")
+    copy = mx.read_model(folder / MODELS[RLV], name="BasisProbe")
+    try:
+        item = copy.Projection[POINT]
+        assert item.int_rate("res") == 0.0175
+        assert item.int_rate("bonus") == 0.0 and type(item.int_rate("bonus")) is float
+        assert item.int_rate("prem") == rate and item.int_rate("surr") == rate
+        assert item.param_basis("surr", "load_acq_bsum_once") == 0.04
+        for purpose in ("prem", "res", "bonus"):
+            assert item.param_basis(purpose, "load_acq_bsum_once") == 0.025
+        assert item.param_basis("res", "mort_nr_table") == "dav2008t_proxy"
+        assert item.param_basis("prem", "mort_nr_table") == "dav2008t_nr_proxy"
+        assert item.param("load_acq_bsum_once") == 0.025
+        assert item.rechnungszins() == rate
+        assert copy.Data.param_basis_sets() == {
+            "prem": {}, "res": {"rechnungszins": 0.0175, "mort_nr_table": "dav2008t_proxy"},
+            "surr": {"load_acq_bsum_once": 0.04}, "bonus": {"rechnungszins": 0}}
+    finally:
+        copy.close()
+
+
+@pytest.mark.parametrize("rows, header, words", [
+    (["res,load_acq_bsum_once,0.04"], "zweck,item,value,basis,provenance\n",
+     "has the columns"),
+    (["reserve,load_acq_bsum_once,0.04"], BASIS_HEADER, "has the purpose 'reserve'"),
+    (["res, load_acq_bsum_once,0.04"], BASIS_HEADER, "padded with whitespace"),
+    (["res,check_tol,1e-6"], BASIS_HEADER, "is a core item"),
+    (["res,probe_unknown,1.0"], BASIS_HEADER, "neither rechnungszins nor an item"),
+    (["res,load_acq_bsum_once,abc"], BASIS_HEADER, "no number"),
+    (["res,rechnungszins,-0.01"], BASIS_HEADER, "allowed is a number >= 0"),
+    (["res,load_acq_bsum_once,0.04", "res,load_acq_bsum_once,0.03"], BASIS_HEADER,
+     "stands twice for the purpose 'res'"),
+], ids=["header", "purpose", "padded", "core_item", "no_layer", "no_number",
+        "negative_interest", "twice"])
+def test_the_loader_refuses_a_broken_file(tmp_path, rows, header, words):
+    folder = product_copy(tmp_path, RLV)
+    write_basis(folder, *rows, header=header)
+    copy = mx.read_model(folder / MODELS[RLV], name="BasisBroken")
+    try:
+        with pytest.raises(Exception) as raised:
+            copy.Data.param_basis_sets()
+    finally:
+        copy.close()
+    assert words in str(raised.value) and "param_basis.csv" in str(raised.value)
+
+
+def test_the_loader_refuses_an_item_with_values_per_tariff(tmp_path):
+    folder = product_copy(tmp_path, RLV)
+    (folder / "param_keyed.csv").write_text(
+        "tariff_id,tariff_generation,item,value,basis,provenance\n"
+        "risiko_linear,-,load_acq_bsum_once,0.03,Setzung,[std] test fixture\n",
+        encoding="utf-8")
+    write_basis(folder, "res,load_acq_bsum_once,0.04")
+    copy = mx.read_model(folder / MODELS[RLV], name="BasisKeyed")
+    try:
+        with pytest.raises(Exception) as raised:
+            copy.Data.param_basis_sets()
+    finally:
+        copy.close()
+    assert "has values per tariff or generation" in str(raised.value)

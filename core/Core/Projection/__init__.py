@@ -93,6 +93,61 @@ def param(item):
     return data.param(item)                                          # noqa: F821
 
 
+def basis_set(purpose):
+    """The values the product gives the set of calculation bases of ``purpose``: ``{item: value}``.
+
+    ``purpose`` is one of ``data.basis_purposes()``: ``prem`` (*Beitrag*), ``res``
+    (*Reserve*), ``surr`` (*Rückkaufswert*) or ``bonus`` (*Überschuss*).  The rows of the
+    product's ``param_basis.csv`` for it, ``data.param_basis_sets()``, ``{}`` where the file
+    gives the purpose none, as on every shipped product.  Raises ``ValueError`` for any
+    other purpose.  Read by :func:`param_basis` and :func:`int_rate`, the reads of a basis
+    for a purpose; a rule reads those, never this cell.
+    """
+    sets = data.param_basis_sets()                                   # noqa: F821
+    if purpose not in sets:
+        raise ValueError("invalid purpose " + str(purpose))
+    return sets[purpose]
+
+
+def param_basis(purpose, item):
+    """The parameter ``item`` of the set of calculation bases of ``purpose``.
+
+    The value the product's ``param_basis.csv`` gives the item for the purpose
+    (:func:`basis_set`), else ``param(item)``, the value every purpose reads: the tariff
+    type's, or a value per tariff or generation.  Called with the item's name as a string
+    literal, ``param_basis("<purpose>", "<item>")``, as ``param`` is, so that the usage scan
+    finds every item read.  The read of a mortality item (a table choice ``<role>_table``, a
+    first-order load) and of a cost loading (``load_*``) by a formula of a purpose.
+    """
+    values = basis_set(purpose)                                      # noqa: F821
+    if item in values:
+        return values[item]
+    return param(item)                                               # noqa: F821
+
+
+def int_rate(purpose):
+    """The interest of the set of calculation bases of ``purpose``, a rate a year.
+
+    The value the product's ``param_basis.csv`` gives the item ``rechnungszins`` for the
+    purpose, else the contract's :func:`rechnungszins`, the rate every purpose reads.  The
+    read of the interest by a formula of a purpose, where it read ``rechnungszins()``.
+    """
+    values = basis_set(purpose)                                      # noqa: F821
+    if "rechnungszins" in values:
+        return float(values["rechnungszins"])
+    return rechnungszins()                                           # noqa: F821
+
+
+def mort_table_basis(purpose):
+    """The table of the main mortality role in the set of calculation bases of ``purpose``.
+
+    ``param_basis(purpose, "mort_table")``: the table the product's ``param_basis.csv``
+    chooses for the purpose, else :func:`mort_table_name`, the table of the item
+    ``mort_table``.
+    """
+    return param_basis(purpose, "mort_table")                        # noqa: F821
+
+
 def table_generation(generations):
     """The generation whose rows a lookup of a table reads for the model point.
 

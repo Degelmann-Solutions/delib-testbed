@@ -219,6 +219,12 @@ CORE_CELLS = {
         "param_keyed_path": dict.fromkeys(MODELS, "derived"),
         "param_keyed_rows": dict.fromkeys(MODELS, "derived"),
         "param_keyed": dict.fromkeys(MODELS, "derived"),
+        # The sets of calculation bases per purpose (docs/core.md, "The calculation bases
+        # per purpose").
+        "basis_purposes": dict.fromkeys(MODELS, "derived"),
+        "param_basis_path": dict.fromkeys(MODELS, "derived"),
+        "param_basis_rows": dict.fromkeys(MODELS, "derived"),
+        "param_basis_sets": dict.fromkeys(MODELS, "derived"),
         "lapse_table_dict": dict.fromkeys(MODELS, "derived"),
         "rentenfaktor_table_dict": dict.fromkeys(MODELS, "derived"),
         "prem_freq_table_dict": dict.fromkeys(MODELS, "derived"),
@@ -241,6 +247,10 @@ CORE_CELLS = {
         "tariff_generation": dict.fromkeys(MODELS, "derived"),
         "table_generation": dict.fromkeys(MODELS, "derived"),
         "param": dict.fromkeys(MODELS, "derived"),
+        "basis_set": dict.fromkeys(MODELS, "derived"),
+        "param_basis": dict.fromkeys(MODELS, "derived"),
+        "int_rate": dict.fromkeys(MODELS, "derived"),
+        "mort_table_basis": dict.fromkeys(MODELS, "derived"),
         "sum_assured": {"fondsgebundene_rentenversicherung": "derived",
                         "kapitallebensversicherung": "derived",
                         "risikolebensversicherung": "derived"},

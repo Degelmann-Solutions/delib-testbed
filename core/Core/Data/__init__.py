@@ -559,6 +559,114 @@ def param_keyed():
     return keyed
 
 
+def basis_purposes():
+    """The purposes a set of calculation bases (*Rechnungsgrundlagen*) serves, in their order.
+
+    ``prem``, the premium (*Beitrag*) and every price the tariff strikes on its bases;
+    ``res``, the reserve (*Deckungsrückstellung*, the *Deckungskapital* of an account);
+    ``surr``, the surrender value (*Rückkaufswert*) and the values built on it; ``bonus``, the
+    surplus (*Überschuss*) and what it buys.  Each purpose carries one set of interest,
+    mortality and costs, ``param_basis_sets()``; where the product's ``param_basis.csv``
+    gives a purpose no value of its own, the purpose reads the basis every purpose reads
+    without the file.
+    """
+    return ("prem", "res", "surr", "bonus")
+
+
+def param_basis_path():
+    """The optional file of the sets of calculation bases per purpose, ``param_basis.csv`` in
+    the product folder."""
+    return input_dir() / "param_basis.csv"
+
+
+def param_basis_rows():
+    """The data rows of ``param_basis_path()``: ``[[purpose, item, value, basis, provenance], ...]``.
+
+    Read once per model as text (``dtype=str``, ``keep_default_na=False``) and without a
+    header, as the layer files are, in the order of the file; ``[]`` where the file does not
+    exist.  Raises ``ValueError`` naming the file for a file that cannot be parsed (a row
+    wider than the header) and for a header other than the five columns ``purpose``,
+    ``item``, ``value``, ``basis`` and ``provenance``, in that order.
+    """
+    path = param_basis_path()
+    if not path.is_file():
+        return []
+    columns = ["purpose", "item", "value", "basis", "provenance"]
+    try:
+        table = pd.read_csv(path, header=None, dtype=str,             # noqa: F821
+                            keep_default_na=False).values.tolist()
+    except (OSError, ValueError) as error:
+        raise ValueError(f"parameter file {path} cannot be read: {error}") from None
+    if table[0] != columns:
+        raise ValueError(f"parameter file {path} has the columns {table[0]}, not {columns}")
+    return table[1:]
+
+
+def param_basis_sets():
+    """The sets of calculation bases per purpose: ``{purpose: {item: value}}``.
+
+    One entry for every purpose of ``basis_purposes()``, each the rows of
+    ``param_basis_rows()`` that name it, ``{}`` for a purpose without rows and for every
+    purpose without the file.  An item is either ``rechnungszins``, the interest of the set,
+    which replaces for the purpose the model point's column of that name, or an item of the
+    tariff-type or the tariff file (``param_layers()``): a table choice ``<role>_table`` of
+    the mortality, a first-order load ``<decrement>_load_first``, a cost loading
+    ``load_<kind>_<base>_<period>``, which replaces for the purpose the value of the tariff
+    type.  ``Projection.param_basis`` and ``Projection.int_rate`` read a set here and,
+    where it holds no value, the value every purpose reads.  A value is typed as in the
+    layers (``param_value``).
+
+    Raises ``ValueError`` naming the file and, for a row, the item: a purpose that is not
+    one of ``basis_purposes()``; an item that is empty or padded with whitespace; an item
+    of the core file or the table parameter file (the core lock), naming that file; an item
+    that is neither ``rechnungszins`` nor an item of the tariff-type or the tariff file; an
+    item with values per tariff or generation in ``param_keyed.csv`` (``param_keyed()``),
+    so that no point is left to an order between a purpose and a tariff; a value the layers
+    would refuse, and for ``rechnungszins`` a value below 0, the bound of the column; and
+    an item standing twice for one purpose.
+    """
+    sets = {purpose: {} for purpose in basis_purposes()}
+    rows = param_basis_rows()
+    if not rows:
+        return sets
+    path = param_basis_path()
+    layers = param_layers()
+    keyed = param_keyed()
+    for purpose, item, text, *_ in rows:
+        if purpose not in sets:
+            raise ValueError(
+                f"parameter {item!r} in {path} has the purpose {purpose!r}, allowed is one"
+                f" of {', '.join(basis_purposes())}")
+        if not item or item != item.strip():
+            raise ValueError(
+                f"parameter item {item!r} in {path} is empty or padded with whitespace")
+        for layer in ("core", "tables"):
+            if item in layers[layer]:
+                raise ValueError(
+                    f"parameter {item!r} is a {layer} item of {param_paths()[layer]}; the"
+                    f" file {path} must not hold it")
+        if item != "rechnungszins" and not any(
+                item in layers.get(layer, {}) for layer in ("tariff_type", "tariff")):
+            raise ValueError(
+                f"parameter {item!r} in {path} is neither rechnungszins nor an item of the"
+                f" tariff type or the tariff; a value of a purpose replaces a value there")
+        if item in keyed:
+            raise ValueError(
+                f"parameter {item!r} in {path} has values per tariff or generation in"
+                f" {param_keyed_path()}; a value of a purpose replaces a value of the tariff"
+                f" type")
+        value = param_value(item, text, str(path))
+        if item == "rechnungszins" and value < 0:
+            raise ValueError(
+                f"parameter {item!r} has the value {text!r} in {path}, allowed is a number"
+                f" >= 0")
+        if item in sets[purpose]:
+            raise ValueError(f"parameter {item!r} stands twice for the purpose {purpose!r}"
+                             f" in {path}")
+        sets[purpose][item] = value
+    return sets
+
+
 def param_indirect():
     """The cells that read parameters other than by a literal ``param("<item>")``.
 

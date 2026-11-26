@@ -11,6 +11,11 @@
   item of the file no reachable cell reads, a read of such an item through ``data.param`` in
   a ``Projection`` cell or in a ``Data`` cell, and a table choice of the file naming a table
   the factory does not hold; a table its values name counts as chosen, its items as read.
+- A literal ``param_basis(<purpose>, "<item>")`` reads the item; any other reference to
+  ``param_basis`` is an indirect read.  With a file ``param_basis.csv`` (the sets of
+  calculation bases per purpose) the scan reports an item of a purpose no reachable cell
+  reads and a table choice of a purpose naming a table the factory does not hold; a table a
+  choice of a purpose names counts as chosen, its items as read.
 
 That the core file has no unused item is checked in ``tests/test_core.py``, beside the test
 that reads ``valuation_year``.
@@ -317,3 +322,81 @@ def test_the_usage_scan_reports_a_keyed_choice_of_an_unknown_table(tmp_path):
     assert len(problems) == 1, problems
     assert "'mort_r_table'" in problems[0] and "'dav_unknown_proxy'" in problems[0]
     assert "param_keyed.csv" in problems[0]
+
+
+BASIS_HEADER = "purpose,item,value,basis,provenance\n"
+
+
+def _basis(*rows: str):
+    """An edit that writes ``param_basis.csv`` with ``rows`` into the scratch copy."""
+    def edit(folder):
+        (folder / "param_basis.csv").write_text(
+            BASIS_HEADER + "".join(f"{row},Setzung,[std] test fixture\n" for row in rows),
+            encoding="utf-8")
+    return edit
+
+
+def test_the_usage_scan_counts_a_read_through_param_basis(tmp_path):
+    copy = _usage_copy(tmp_path, "BasisReadProbe", _basis("res,expense_claim_pp_once,300.0"))
+    try:
+        _add_cell(copy, "Projection",
+                  'def probe_basis():\n    return param_basis("res", "expense_claim_pp_once")\n')
+        usage = param_usage.scan(copy)
+    finally:
+        copy.close()
+    assert usage.problems == []
+    assert usage.basis["res"] == {"expense_claim_pp_once": 300.0}
+    assert usage.reads["expense_claim_pp_once"] == {"expenses_claim", "probe_basis"}
+
+
+def test_the_usage_scan_reports_an_unread_item_of_a_purpose(tmp_path):
+    def edit(folder):
+        add_layer_rows(folder / "param_tariff_type.csv", {"probe_unused": "1.5"})
+        _basis("bonus,probe_unused,2.5")(folder)
+
+    copy = _usage_copy(tmp_path, "BasisUnusedProbe", edit)
+    try:
+        problems = param_usage.scan(copy).problems
+    finally:
+        copy.close()
+    assert len(problems) == 2, problems
+    basis = [problem for problem in problems if "param_basis.csv" in problem]
+    assert len(basis) == 1 and "'probe_unused'" in basis[0] and "'bonus'" in basis[0]
+    assert "read by no reachable cell" in basis[0]
+    assert any("tariff_type layer" in problem for problem in problems)
+
+
+def test_the_usage_scan_reports_an_indirect_read_through_param_basis(tmp_path):
+    copy = _usage_copy(tmp_path, "BasisIndirectProbe")
+    try:
+        _add_cell(copy, "Projection",
+                  'def probe_basis(name):\n    return param_basis("res", name)\n')
+        problems = param_usage.scan(copy).problems
+    finally:
+        copy.close()
+    assert len(problems) == 1, problems
+    assert "cell probe_basis" in problems[0] and "param_indirect()" in problems[0]
+
+
+def test_the_usage_scan_counts_the_tables_a_choice_of_a_purpose_names(tmp_path):
+    copy = _usage_copy(tmp_path, "BasisChoiceProbe", _basis("res,mort_nr_table,dav2008t_proxy"))
+    try:
+        usage = param_usage.scan(copy)
+        items = copy.CoreTables.items()["dav2008t_proxy"]
+    finally:
+        copy.close()
+    assert usage.problems == []
+    assert all(usage.reads[item] == {"mort_table_smoker"} for item in items)
+    assert "dav2008t_proxy" not in param_usage.unchosen_tables([usage])
+
+
+def test_the_usage_scan_reports_a_choice_of_a_purpose_of_an_unknown_table(tmp_path):
+    copy = _usage_copy(tmp_path, "BasisUnknownTableProbe",
+                       _basis("surr,mort_r_table,dav_unknown_proxy"))
+    try:
+        problems = param_usage.scan(copy).problems
+    finally:
+        copy.close()
+    assert len(problems) == 1, problems
+    assert "'mort_r_table'" in problems[0] and "'dav_unknown_proxy'" in problems[0]
+    assert "'surr'" in problems[0] and "param_basis.csv" in problems[0]

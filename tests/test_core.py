@@ -206,6 +206,8 @@ CORE_CELLS = {
         "hoechstrechnungszins_table": {"sofortrente": "derived"},
         "hoechstrechnungszins_table_generations": {"sofortrente": "derived"},
         "model_point_table_dict": dict.fromkeys(MODELS, "derived"),
+        # The lines of each contract (docs/core.md, "The contract and its slices").
+        "contract_points": dict.fromkeys(MODELS, "derived"),
         "param_core_path": dict.fromkeys(MODELS, "derived"),
         "param_tables_path": dict.fromkeys(MODELS, "derived"),
         "param_tariff_path": dict.fromkeys(MODELS, "derived"),
@@ -245,11 +247,19 @@ CORE_CELLS = {
                       "pflegerentenversicherung": "derived",
                       "risikolebensversicherung": "derived",
                       "sofortrente": "derived"},
-        # The read cells of the slice (docs/core.md, "The contract and its slices").
+        # The read cells of the slice and the cells of its contract (docs/core.md, "The
+        # contract and its slices").
         "contract_id": dict.fromkeys(MODELS, "derived"),
         "slice_no": dict.fromkeys(MODELS, "derived"),
         "slice_kind": dict.fromkeys(MODELS, "derived"),
         "is_stamm_slice": dict.fromkeys(MODELS, "derived"),
+        "contract_slices": dict.fromkeys(MODELS, "derived"),
+        "contract_slice_value": dict.fromkeys(MODELS, "derived"),
+        "contract_slice_count": dict.fromkeys(MODELS, "derived"),
+        "contract_stamm_slice": dict.fromkeys(MODELS, "derived"),
+        "contract_sum": dict.fromkeys(MODELS, "derived"),
+        "contract_sum_assured": dict.fromkeys(MODELS, "derived"),
+        "contract_prem_gross_level_pp": dict.fromkeys(MODELS, "derived"),
         # The read cells of the two keys a value or a row is given by (docs/core.md, "The
         # parameter files", "Values per tariff and generation").
         "tariff_id": dict.fromkeys(MODELS, "derived"),

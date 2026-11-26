@@ -1028,6 +1028,28 @@ def model_point_table_dict():
                        index_col="point_id", skiprows=lines).to_dict("index")
 
 
+def contract_points():
+    """The lines of each contract: ``{point_id: (point_id, ...)}``.
+
+    For every line of the model point table the ``point_id`` of every line that states its
+    ``contract_id``, itself among them, in the file's order: the slices of one contract,
+    and the books of a slice that is split into books.  The table is read once more as text,
+    the two columns alone, so that a ``contract_id`` is grouped as it is written, and a
+    line the schema refuses stands in its contract too, so that the cells of its contract
+    do not compute without it (``Projection.contract_slices`` raises there).  What concerns
+    the table and no single point raises here as in ``model_point_refused()``.  Built once
+    per model and only where a cell of a contract asks for it; it reads the rows of the
+    table, not what any point computes.
+    """
+    model_point_refused()
+    table = pd.read_csv(input_dir() / model_point_file, dtype=str,  # noqa: F821
+                        keep_default_na=False, usecols=["point_id", "contract_id"])
+    lines = {}
+    for key, contract in zip(table["point_id"], table["contract_id"]):
+        lines.setdefault(contract, []).append(int(key))
+    return {point: tuple(points) for points in lines.values() for point in points}
+
+
 def lapse_table_dict():
     """The lapse table as a dict by column: ``{column: {policy_year: rate}}``.
 

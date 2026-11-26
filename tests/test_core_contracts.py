@@ -3,14 +3,32 @@
 - The read cells of the slice: on every shipped point of every product ``contract_id()``,
   ``slice_no()`` and ``slice_kind()`` give the point's columns as the file writes them, and
   ``is_stamm_slice()`` is whether the point's slice is of the kind ``stamm``.
+- The slices of a contract: on every shipped point ``data.contract_points()`` names the
+  lines of the table that state the point's ``contract_id``, and ``contract_slices()``
+  groups them by ``slice_no`` in ascending order, the rows of a slice in the table's order;
+  every slice of a contract reads the same slices.
+- A contract of one slice computes as today: on every shipped point whose contract has one
+  slice the count is 1, the *Stammscheibe* is the point's slice, and the sums are the
+  point's own columns, bit for bit, ``contract_sum_assured()`` the point's
+  ``sum_assured()``; the value of the slice in a column is the point's.
+- A contract of several slices: every product ships one at least, the stamm slice of a
+  point and a ``dynamik`` slice of a schema point; its count is the number of its slices,
+  its *Stammscheibe* the slice of the kind ``stamm``, and its sums add the columns of the
+  slices in the order of ``slice_no``, the same on every slice.
+- The books of a slice: Basis' points 6 and 14, one policy split into its paying and its
+  premium-free cohort, are one slice; its sums take the value of the slice once, and a
+  column in which the books differ has no value of the slice.
+- No slice knows the computation of another: the cells of a contract evaluated on a point
+  create no ``Projection`` item of another slice.
 
 The tests read shipped points only.
 """
 from __future__ import annotations
 
+import modelx as mx
 import pytest
 
-from helpers import MODELS, PRODUCTS_DIR, read_points
+from helpers import MODELS, PRODUCTS_DIR, raised_value_error, read_points
 
 PRODUCTS = sorted(MODELS)
 
@@ -30,3 +48,121 @@ def test_the_read_cells_of_the_slice_give_the_columns(product, product_models):
         assert item.slice_no() == int(row["slice_no"])
         assert item.slice_kind() == row["slice_kind"]
         assert item.is_stamm_slice() is (row["slice_kind"] == "stamm")
+
+
+def contracts_of(rows):
+    """``{contract_id: {slice_no: [point_id, ...]}}`` of a table as text, in the file's order."""
+    contracts = {}
+    for point_id, row in rows.items():
+        contracts.setdefault(row["contract_id"], {}).setdefault(
+            int(row["slice_no"]), []).append(point_id)
+    return contracts
+
+
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_the_slices_of_a_contract_are_the_rows_of_its_contract_id(product, product_models):
+    model = product_models(product)
+    rows = table_text(product)
+    contracts = contracts_of(rows)
+    for point_id, row in rows.items():
+        slices = contracts[row["contract_id"]]
+        expected = {number: tuple(slices[number]) for number in sorted(slices)}
+        assert model.Data.contract_points()[point_id] == tuple(
+            p for p, r in rows.items() if r["contract_id"] == row["contract_id"])
+        item = model.Projection[point_id]
+        assert item.contract_slices() == expected
+        assert list(item.contract_slices()) == sorted(item.contract_slices())
+        assert point_id in item.contract_slices()[item.slice_no()]
+
+
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_a_contract_of_one_slice_computes_as_today(product, product_models):
+    model = product_models(product)
+    rows = table_text(product)
+    contracts = contracts_of(rows)
+    single = [point_id for point_id, row in rows.items()
+              if len(contracts[row["contract_id"]]) == 1
+              and len(contracts[row["contract_id"]][int(row["slice_no"])]) == 1]
+    assert single
+    for point_id in single:
+        item = model.Projection[point_id]
+        assert item.contract_slices() == {item.slice_no(): (point_id,)}
+        assert item.contract_slice_count() == 1
+        assert item.is_stamm_slice()
+        assert item.contract_stamm_slice() == item.slice_no()
+        point = item.model_point()
+        for column in ("sum_assured", "prem_gross_level_pp"):
+            total = item.contract_sum(column)
+            assert type(total) is float and total.hex() == float(point[column]).hex()
+        assert item.contract_sum_assured().hex() == item.sum_assured().hex()
+        assert item.contract_prem_gross_level_pp().hex() == float(
+            point["prem_gross_level_pp"]).hex()
+        for column in ("slice_kind", "sum_assured", "prem_gross_level_pp", "pols_if_init",
+                       "issue_age"):
+            assert item.contract_slice_value(item.slice_no(), column) == point[column]
+
+
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_a_contract_of_several_slices_adds_its_slices(product, product_models):
+    model = product_models(product)
+    rows = table_text(product)
+    several = {contract: slices for contract, slices in contracts_of(rows).items()
+               if len(slices) > 1}
+    assert several
+    for contract, slices in several.items():
+        stamm = [number for number, points in slices.items()
+                 if rows[points[0]]["slice_kind"] == "stamm"]
+        assert stamm == [1] and len(slices) == 2
+        sums = {column: sum(float(rows[slices[number][0]][column]) for number in sorted(slices))
+                for column in ("sum_assured", "prem_gross_level_pp")}
+        for points in slices.values():
+            for point_id in points:
+                item = model.Projection[point_id]
+                assert item.contract_id() == contract
+                assert item.contract_slice_count() == len(slices)
+                assert item.contract_stamm_slice() == 1
+                assert item.is_stamm_slice() is (item.slice_no() == 1)
+                assert item.contract_sum_assured() == sums["sum_assured"]
+                assert item.contract_prem_gross_level_pp() == sums["prem_gross_level_pp"]
+                for number, slice_points in slices.items():
+                    assert item.contract_slice_value(number, "slice_kind") == rows[
+                        slice_points[0]]["slice_kind"]
+
+
+def test_the_books_of_a_slice_count_once(product_models):
+    model = product_models("basisrente")
+    rows = table_text("basisrente")
+    assert rows[6]["policy_id"] == rows[14]["policy_id"] == rows[6]["contract_id"]
+    assert rows[6]["contract_id"] == rows[14]["contract_id"]
+    assert rows[6]["pols_if_init"] != rows[14]["pols_if_init"]
+    for point_id in (6, 14):
+        item = model.Projection[point_id]
+        assert item.contract_slices() == {1: (6, 14)}
+        assert item.contract_slice_count() == 1
+        assert item.contract_stamm_slice() == 1
+        assert item.contract_sum_assured() == float(rows[6]["sum_assured"])
+        assert item.contract_prem_gross_level_pp() == float(rows[6]["prem_gross_level_pp"])
+        assert item.contract_prem_gross_level_pp() == item.prem_gross_level_pp()
+        with pytest.raises(Exception) as raised:
+            item.contract_slice_value(1, "pols_if_init")
+        assert raised_value_error(raised, "contract DE-BAS-0006: the rows of slice 1 state"
+                                          " different values in pols_if_init")
+
+
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_no_slice_knows_the_computation_of_another(product):
+    """A fresh model, so that no other test has created an item of another point."""
+    rows = table_text(product)
+    contracts = contracts_of(rows)
+    point_id = next(point_id for point_id, row in rows.items()
+                    if len(contracts[row["contract_id"]]) > 1)
+    model = mx.read_model(PRODUCTS_DIR / product / MODELS[product], name="ContractProbe")
+    try:
+        item = model.Projection[point_id]
+        assert item.contract_slice_count() > 1
+        item.contract_stamm_slice()
+        item.contract_sum_assured()
+        item.contract_prem_gross_level_pp()
+        assert list(model.Projection.itemspaces) == [point_id]
+    finally:
+        model.close()

@@ -80,6 +80,97 @@ def is_stamm_slice():
     return slice_kind() == "stamm"                                   # noqa: F821
 
 
+def contract_slices():
+    """The slices of the model point's contract: ``{slice_no: (point_id, ...)}``.
+
+    The rows of the model point table that state the point's ``contract_id``
+    (``data.contract_points()``), the point itself among them, grouped by their
+    ``slice_no`` in ascending order, the rows of a slice in the table's order: more than one
+    where the slice is split into books.  ``{slice_no(): (point_id,)}`` on a contract of one
+    slice in one row.  Read off the rows of the table, never off the ``Projection`` of
+    another point: no slice knows the computation of another, and every slice of a contract
+    reads the same slices.  Raises ``ValueError`` where the schema refuses a row of the
+    contract, so that no slice computes its contract without it.
+    """
+    contract = contract_id()                                         # noqa: F821
+    refused = data.model_point_refused()                             # noqa: F821
+    table = data.model_point_table_dict()                            # noqa: F821
+    slices = {}
+    for point in data.contract_points()[point_id]:                   # noqa: F821
+        if point in refused:
+            raise ValueError(f"contract {contract}: the schema refuses its row, model point"
+                             f" {point}")
+        slices.setdefault(int(table[point]["slice_no"]), []).append(point)
+    return {number: tuple(slices[number]) for number in sorted(slices)}
+
+
+def contract_slice_value(number, column):
+    """The value the slice ``number`` of the contract states in ``column``, a column of the
+    model point table, as the typed read of the table gives it.
+
+    The value of the rows of the slice in ``contract_slices()``; the books of a slice state
+    one value in a column of the slice (its sum insured, its premium, its kind), and
+    ``ValueError`` is raised where they differ, as in a column of the state of a book.  A
+    ``number`` that is no slice of the contract raises ``KeyError``.  Called with the
+    column's name as a string literal, ``contract_slice_value(n, "<column>")``.
+    """
+    table = data.model_point_table_dict()                            # noqa: F821
+    values = [table[point][column] for point in contract_slices()[number]]   # noqa: F821
+    if any(value != values[0] for value in values):
+        raise ValueError(f"contract {contract_id()}: the rows of slice {number} state"   # noqa: F821
+                         f" different values in {column}: {values}")
+    return values[0]
+
+
+def contract_slice_count():
+    """The number of slices of the contract, the books of a slice counted once; 1 on a
+    contract of one slice."""
+    return len(contract_slices())                                    # noqa: F821
+
+
+def contract_stamm_slice():
+    """The ``slice_no`` of the *Stammscheibe* of the contract, its slice of the kind ``stamm``.
+
+    Raises ``ValueError`` where the contract has no slice of that kind or more than one.  A
+    rule reads a column of the *Stammscheibe* as
+    ``contract_slice_value(contract_stamm_slice(), "<column>")``.
+    """
+    found = [number for number in contract_slices()                  # noqa: F821
+             if contract_slice_value(number, "slice_kind") == "stamm"]   # noqa: F821
+    if len(found) != 1:
+        raise ValueError(f"contract {contract_id()} has {len(found)} slices of the kind"  # noqa: F821
+                         f" stamm, not one")
+    return found[0]
+
+
+def contract_sum(column):
+    """The sum over the slices of the contract of the value each states in ``column``, a
+    number column of the model point table: a per-policy value of the contract.
+
+    Each slice counts once, with the value of ``contract_slice_value``, so the books of a
+    slice are not added; the slices are added in the order of ``slice_no``, so that every
+    slice of a contract gives the same sum.  On a contract of one slice it is the slice's
+    own value as a ``float``.  The value a slice states, not what a cell of the slice
+    computes from it.  Called with the column's name as a string literal,
+    ``contract_sum("<column>")``.
+    """
+    return sum(float(contract_slice_value(number, column))           # noqa: F821
+               for number in contract_slices())                      # noqa: F821
+
+
+def contract_sum_assured():
+    """The sum insured of the contract, ``contract_sum("sum_assured")``: the sum over its
+    slices of the sum insured each states; ``sum_assured()`` on a contract of one slice."""
+    return contract_sum("sum_assured")                               # noqa: F821
+
+
+def contract_prem_gross_level_pp():
+    """The level annual gross premium of the contract per policy,
+    ``contract_sum("prem_gross_level_pp")``: the sum over its slices of the premium each
+    states, the column as written; on a contract of one slice the column of the slice."""
+    return contract_sum("prem_gross_level_pp")                       # noqa: F821
+
+
 def tariff_id():
     """The tariff of the model point within its class, its ``tariff_id`` column, as text.
 

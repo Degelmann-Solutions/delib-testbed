@@ -315,8 +315,10 @@ generation 1942 the row `mort_table` of `param_keyed.csv` gives `adst1924_proxy`
 proxy of the Allgemeine Deutsche Sterbetafel 1924/26 for men, a **[std]** Makeham law with the
 Setzungen `m_a` = 0.00066, `m_b` = 8.646054715e-05, `m_c` = 1.1, the women's entries set equal
 to the men's, ages 0 to 120 and end age 121 (decision of 2026-11-26); no shipped point carries
-generation 1942. The
-direction of prudence forks — a death benefit wants mortality assumed higher than
+generation 1942. For generation 1967 the row gives `adst1960_proxy`, the proxy of the Allgemeine
+Deutsche Sterbetafel 1960/62 for men, with `m_a` = `f_a` = 0.00044, `m_b` = `f_b` = 5.764036477e-05,
+`m_c` = `f_c` = 1.1, ages 0 to 120 and end age 121, all Setzungen; no shipped point carries
+generation 1967 either. The direction of prudence forks — a death benefit wants mortality assumed higher than
 expected, a survival benefit lower [REG-R47] [REG-R48] — so no single first-order table is
 prudent for both. German practice resolves that in the tariff rather than in the table and
 the model follows, with the compromise named rather than papered over.

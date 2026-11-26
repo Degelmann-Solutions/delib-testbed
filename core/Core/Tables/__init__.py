@@ -66,6 +66,8 @@ def definitions():
             "m_b", "m_c", "f_b", "f_c", "first_age", "end_age")),
         "adst1924_proxy": (makeham, None, (
             "m_a", "m_b", "m_c", "f_a", "f_b", "f_c", "first_age", "end_age")),
+        "adst1960_proxy": (makeham, None, (
+            "m_a", "m_b", "m_c", "f_a", "f_b", "f_c", "first_age", "end_age")),
     }
 
 

@@ -7,6 +7,10 @@
   cell that does not exist, a read around ``param`` and a product-defined core path, counts a
   declared indirect read, and names an unused core item; a core item read by one product is
   used.
+- With a file ``param_keyed.csv`` (values per tariff and generation) the scan reports an
+  item of the file no reachable cell reads, a read of such an item through ``data.param`` in
+  a ``Projection`` cell or in a ``Data`` cell, and a table choice of the file naming a table
+  the factory does not hold; a table its values name counts as chosen, its items as read.
 
 That the core file has no unused item is checked in ``tests/test_core.py``, beside the test
 that reads ``valuation_year``.
@@ -230,3 +234,86 @@ def test_an_unused_core_item_is_named(tmp_path):
     assert usage.layers["core"] == {**CORE_ITEMS, "probe_core": 0.125}
     unread = [item for item in CORE_ITEMS if item not in usage.reads]
     assert param_usage.unused_core_items([usage]) == sorted(["probe_core", *unread])
+
+
+KEYED_HEADER = "tariff_id,tariff_generation,item,value,basis,provenance\n"
+
+
+def _keyed(*rows: str):
+    """An edit that writes ``param_keyed.csv`` with ``rows`` into the scratch copy."""
+    def edit(folder):
+        (folder / "param_keyed.csv").write_text(
+            KEYED_HEADER + "".join(f"{row},Setzung,[std] test fixture\n" for row in rows),
+            encoding="utf-8")
+    return edit
+
+
+def test_the_usage_scan_accepts_a_keyed_item_read_through_param(tmp_path):
+    copy = _usage_copy(tmp_path, "KeyedReadProbe",
+                       _keyed("risiko_linear,-,expense_claim_pp_once,300.0"))
+    try:
+        usage = param_usage.scan(copy)
+    finally:
+        copy.close()
+    assert usage.problems == []
+    assert usage.keyed == {"expense_claim_pp_once": {("risiko_linear", "-"): 300.0}}
+    assert usage.reads["expense_claim_pp_once"] == {"expenses_claim"}
+
+
+def test_the_usage_scan_reports_an_unread_keyed_item(tmp_path):
+    def edit(folder):
+        add_layer_rows(folder / "param_tariff_type.csv", {"probe_unused": "1.5"})
+        _keyed("-,2017,probe_unused,2.5")(folder)
+
+    copy = _usage_copy(tmp_path, "KeyedUnusedProbe", edit)
+    try:
+        problems = param_usage.scan(copy).problems
+    finally:
+        copy.close()
+    assert len(problems) == 2, problems
+    keyed = [problem for problem in problems if "param_keyed.csv" in problem]
+    assert len(keyed) == 1 and "'probe_unused'" in keyed[0]
+    assert "read by no reachable cell" in keyed[0]
+    assert any("tariff_type layer" in problem for problem in problems)
+
+
+@pytest.mark.parametrize("space, source", [
+    ("Projection", 'def probe_pointless():\n    return data.param("expense_claim_pp_once")\n'),
+    ("Data", 'def probe_pointless():\n    return param("expense_claim_pp_once")\n'),
+], ids=["data_param", "data_cell"])
+def test_the_usage_scan_reports_a_keyed_item_read_without_the_point(tmp_path, space, source):
+    copy = _usage_copy(tmp_path, "KeyedPointlessProbe",
+                       _keyed("risiko_linear,-,expense_claim_pp_once,300.0"))
+    try:
+        _add_cell(copy, space, source)
+        problems = param_usage.scan(copy).problems
+    finally:
+        copy.close()
+    assert len(problems) == 1, problems
+    assert "cell probe_pointless" in problems[0] and "'expense_claim_pp_once'" in problems[0]
+    assert "without the point" in problems[0] and "param_keyed.csv" in problems[0]
+
+
+def test_the_usage_scan_counts_the_tables_a_keyed_choice_names(tmp_path):
+    copy = _usage_copy(tmp_path, "KeyedChoiceProbe",
+                       _keyed("risiko_linear,-,mort_nr_table,dav2008t_proxy"))
+    try:
+        usage = param_usage.scan(copy)
+        items = copy.CoreTables.items()["dav2008t_proxy"]
+    finally:
+        copy.close()
+    assert usage.problems == []
+    assert all(usage.reads[item] == {"mort_table_smoker"} for item in items)
+    assert "dav2008t_proxy" not in param_usage.unchosen_tables([usage])
+
+
+def test_the_usage_scan_reports_a_keyed_choice_of_an_unknown_table(tmp_path):
+    copy = _usage_copy(tmp_path, "KeyedUnknownTableProbe",
+                       _keyed("-,2017,mort_r_table,dav_unknown_proxy"))
+    try:
+        problems = param_usage.scan(copy).problems
+    finally:
+        copy.close()
+    assert len(problems) == 1, problems
+    assert "'mort_r_table'" in problems[0] and "'dav_unknown_proxy'" in problems[0]
+    assert "param_keyed.csv" in problems[0]

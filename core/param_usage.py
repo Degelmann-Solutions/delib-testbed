@@ -49,6 +49,12 @@ in another layer than the tables layer.  An item of the core file is checked acr
 products together, ``unused_core_items(usages)``: it is used if any product reads it; so is
 a table, ``unchosen_tables(usages)``: it is chosen if any product has a choice item that
 names it and that a reachable cell reads.
+An item of ``param_keyed.csv``, the values per tariff and generation (``param_keyed()``), is
+read for a point only through the bare ``param("<item>")`` of a ``Projection`` cell: the
+problems of the file are an item no reachable cell reads, an item that a reachable cell reads
+through ``data.param`` or in ``Data``, which take no point, and a table choice naming a table
+the factory does not hold. The items of every table its values name count as read, and
+such a table as chosen.
 ``tools/params.py``, the view of a tariff's parameters, builds on this scan.
 """
 import ast
@@ -78,7 +84,9 @@ class Usage:
     reading it, ``reachable`` the names of the reachable cells, ``indirect`` the declared
     ``param_indirect()`` and ``problems`` one line per problem, empty for a clean model.
     ``tables`` is the factory's ``items()``, ``{table: (item, ...)}``, and ``choices`` the
-    table choices of the product layers, ``{choice item: table name}``.
+    table choices of the product layers, ``{choice item: table name}``.  ``keyed`` is
+    ``param_keyed()``, ``{item: {(tariff_id, tariff_generation): value}}``, the values per
+    tariff and generation of ``param_keyed.csv``.
     """
 
     layers: dict
@@ -88,6 +96,7 @@ class Usage:
     problems: list
     tables: dict
     choices: dict
+    keyed: dict = None
 
 
 def _references(tree: ast.AST) -> set[str]:
@@ -106,16 +115,17 @@ def _is_loader(node: ast.AST) -> bool:
             or (isinstance(node, ast.Attribute) and node.attr == LOADER))
 
 
-def _param_reads(tree: ast.AST) -> tuple[list[str], bool]:
-    """The items of the literal ``param("<item>")`` calls in ``tree``, and whether ``tree``
-    references ``param`` in any other way."""
+def _param_reads(tree: ast.AST) -> tuple[list[tuple[str, bool]], bool]:
+    """The items of the literal ``param("<item>")`` calls in ``tree``, each with whether the
+    call is the bare name ``param`` (the ``Projection``'s read for the point) rather than
+    ``data.param``, and whether ``tree`` references ``param`` in any other way."""
     items = []
     literal = set()
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and _is_loader(node.func) and len(node.args) == 1
                 and not node.keywords and isinstance(node.args[0], ast.Constant)
                 and isinstance(node.args[0].value, str)):
-            items.append(node.args[0].value)
+            items.append((node.args[0].value, isinstance(node.func, ast.Name)))
             literal.add(id(node.func))
     indirect = any(_is_loader(node) and id(node) not in literal for node in ast.walk(tree))
     return items, indirect
@@ -128,6 +138,12 @@ def _cells(model) -> dict[str, list]:
         for name, cell in model.spaces[space].cells.items():
             cells.setdefault(name, []).append(cell)
     return cells
+
+
+def _in_projection(model, name: str) -> list[bool]:
+    """For each cell of ``_cells(model)[name]``, in its order, whether it is a cell of
+    ``Projection``."""
+    return [space == "Projection" for space in SPACES if name in model.spaces[space].cells]
 
 
 def scan(model) -> Usage:
@@ -152,22 +168,27 @@ def scan(model) -> Usage:
     layers = data.param_layers()
     indirect = dict(data.param_indirect())
     files = {layer: path.name for layer, path in data.param_paths().items()}
+    keyed_file = data.param_keyed_path().name
     tables = dict(model.CoreTables.items())
     choices = {item: value for layer in PRODUCT_LAYERS
                for item, value in layers.get(layer, {}).items()
                if item.endswith(CHOICE_SUFFIX)}
     problems = []
 
+    keyed = dict(data.param_keyed())
     reads = {}
+    pointless = {}
     for name in sorted(reachable):
         if name in LOADER_CELLS:
             continue
         indirect_ref = False
-        for tree in trees[name]:
+        for tree, projection in zip(trees[name], _in_projection(model, name)):
             items, other = _param_reads(tree)
             indirect_ref = indirect_ref or other
-            for item in items:
+            for item, bare in items:
                 reads.setdefault(item, set()).add(name)
+                if not (projection and bare):
+                    pointless.setdefault(item, set()).add(name)
         if indirect_ref and name not in indirect:
             problems.append(f"cell {name} reads a parameter by a computed name and is not "
                             f"declared in param_indirect()")
@@ -192,6 +213,13 @@ def scan(model) -> Usage:
     for choice, table in choices.items():
         for item in tables.get(table, ()) if choice in reads else ():
             reads.setdefault(item, set()).update(reads[choice])
+    for choice, values in keyed.items():
+        for table in values.values() if choice.endswith(CHOICE_SUFFIX) else ():
+            for item in tables.get(table, ()) if choice in reads else ():
+                reads.setdefault(item, set()).update(reads[choice])
+            if table not in tables:
+                problems.append(f"item {choice!r} of {keyed_file} names the table {table!r}, "
+                                f"which the factory does not hold")
 
     for name in sorted(cells):
         if name in LOADER_CELLS:
@@ -213,6 +241,13 @@ def scan(model) -> Usage:
             if item not in reads:
                 problems.append(f"item {item!r} of the {layer} layer ({files[layer]}) "
                                 f"is read by no reachable cell")
+    for item in sorted(keyed):
+        if item not in reads:
+            problems.append(f"item {item!r} of {keyed_file} is read by no reachable cell")
+        for name in sorted(pointless.get(item, ())):
+            problems.append(f"cell {name} reads the item {item!r}, which has values per tariff "
+                            f"or generation in {keyed_file}, without the point: through "
+                            f"data.param or in Data, not through the Projection's param")
     for layer in PRODUCT_LAYERS:
         for item in layers.get(layer, {}):
             if item in choices and choices[item] not in tables:
@@ -238,7 +273,7 @@ def scan(model) -> Usage:
     return Usage(layers=layers,
                  reads={item: frozenset(names) for item, names in reads.items()},
                  reachable=frozenset(reachable), indirect=indirect, problems=problems,
-                 tables=tables, choices=choices)
+                 tables=tables, choices=choices, keyed=keyed)
 
 
 def unused_core_items(usages) -> list[str]:
@@ -256,4 +291,7 @@ def unchosen_tables(usages) -> list[str]:
     held = set().union(*(usage.tables for usage in usages))
     chosen = {table for usage in usages for choice, table in usage.choices.items()
               if choice in usage.reads}
+    chosen |= {table for usage in usages for choice, values in (usage.keyed or {}).items()
+               if choice.endswith(CHOICE_SUFFIX) and choice in usage.reads
+               for table in values.values()}
     return sorted(held - chosen)

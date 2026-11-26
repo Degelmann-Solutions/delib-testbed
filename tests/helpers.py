@@ -1,6 +1,7 @@
 """What two or more test files share: paths, the products, loaders of the tools and of the
 usage scan, pinned data, scratch copies, the parameter layer files as text, helpers on
-modelx errors and formula sources, and the schema points of the model point tables.
+modelx errors and formula sources, the schema points of the model point tables, and what the
+files of the runner's tests ``tests/test_runner_*.py`` share.
 
 No test file imports from another test file what stands here; a helper used by one test
 file alone stays in that file.
@@ -390,3 +391,70 @@ def values_set(product: str, columns: list[str], rows: dict[int, list[str]],
             for column in new_columns(product, columns)
             if rows[point_id][columns.index(column)]
             != neutral_value(product, columns, rows, point_id, column)}
+
+
+# --------------------------------------------------------------------------- the runner's tests
+
+# The product the files ``tests/test_runner_*.py`` run the runner on, and its number of points.
+RUNNER_PRODUCT = "risikolebensversicherung"
+RUNNER_FOLDER = ROOT / "products" / RUNNER_PRODUCT
+RUNNER_POINTS = 24
+
+
+def run_without_garbage_collection(folder: Path, monkeypatch):
+    """Run ``folder`` with the collector off. Return the run's count and failures, the keys
+    deleted from ``Projection`` in order, and the keys of the deleted items still alive."""
+    import gc
+    import importlib
+
+    deleted, keys = {}, []
+
+    def spy_on(cls):
+        original = cls.__delitem__
+
+        def spy(self, key):
+            item = self._mx_itemspaces[key]
+            deleted[id(item)] = (key, type(item))
+            keys.append(key)
+            del item
+            original(self, key)
+
+        monkeypatch.setattr(cls, "__delitem__", spy)
+
+    import_module = importlib.import_module
+
+    def spying_import(name, *args, **kwargs):
+        module = import_module(name, *args, **kwargs)
+        if name.startswith("_delib_export_"):
+            spy_on(type(module.mx_model.Projection))
+        return module
+
+    monkeypatch.setattr(importlib, "import_module", spying_import)
+    runner = load_runner()
+    gc.collect()
+    gc.disable()
+    try:
+        count, _checks, _sha, failures, _lines, _digests = runner.run_product(folder)
+        survivors = [deleted[id(o)][0] for o in gc.get_objects()
+                     if id(o) in deleted and type(o) is deleted[id(o)][1]]
+    finally:
+        gc.enable()
+    return count, failures, keys, survivors
+
+
+def exported_sources(path: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(path)): p.read_bytes() for p in sorted(path.rglob("*.py"))}
+
+
+def counting_export(runner, monkeypatch) -> list:
+    """Count the calls of ``mx.export_model``: one for a parallel export that succeeded,
+    two when it fell back to the serial export."""
+    calls = []
+    export = runner.mx.export_model
+
+    def counted(*args, **kwargs):
+        calls.append(args)
+        return export(*args, **kwargs)
+
+    monkeypatch.setattr(runner.mx, "export_model", counted)
+    return calls

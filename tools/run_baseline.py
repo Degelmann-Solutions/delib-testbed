@@ -87,11 +87,11 @@ be; an entry that does not unpickle to a pair of a ``dict`` and a ``str`` is a m
 misses are transformed, in forked children, and written to ``DIR`` (atomically, via a
 temporary file and ``os.replace``, so concurrent runs can share it; a failed write is ignored
 and its temporary file removed). The exported package is the same text with or without the
-cache (``tests/test_runner.py``). A mutant changes the source of the pieces holding the
-mutated cell, so only they miss: one for a product cell, two for a core cell (its piece of
-``CoreProjection`` and the piece of ``Projection`` that inherits it), one for a cell of the
-table factory (its piece of ``CoreTables``, which no space inherits); the cache is never
-cleaned and grows by the pieces of every mutant. Without the option nothing is cached.
+cache (``tests/test_runner_cache_products.py``). A mutant changes the source of the pieces
+holding the mutated cell, so only they miss: one for a product cell, two for a core cell (its
+piece of ``CoreProjection`` and the piece of ``Projection`` that inherits it), one for a cell
+of the table factory (its piece of ``CoreTables``, which no space inherits); the cache is
+never cleaned and grows by the pieces of every mutant. Without the option nothing is cached.
 
 Checks
 ------
@@ -337,8 +337,8 @@ def _chunks(source: str) -> list[str]:
     Each piece repeats the statements before the first function (the exporter's dummy
     reference assignments), so every piece binds the same module-level names; the pieces'
     transformed code joined with ``"\n"`` is the whole source's (checked against the serial
-    export in tests/test_runner.py). A source that is short, has no function or has a
-    statement between its functions is one piece.
+    export in tests/test_runner_export_products.py). A source that is short, has no function
+    or has a statement between its functions is one piece.
     """
     if len(source) <= _CHUNK_CHARS:
         return [source]

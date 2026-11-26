@@ -55,8 +55,9 @@ single exemption, because a model point is a configuration rather than an assump
 
 **No mortality table is read here.** The death rates come from the core's table factory:
 the tariff chooses the table ``dav2008t_proxy`` in the row ``mort_table`` of
-``param_tariff_type.csv``, generation 1942 the table ``adst1924_proxy`` and generation 1967 the table
-``adst1960_proxy`` in the row ``mort_table`` of ``param_keyed.csv`` (decision of 2026-11-26). It is
+``param_tariff_type.csv``, generation 1942 the table ``adst1924_proxy``, generation 1967 the table
+``adst1960_proxy`` and generation 1987 the table ``st1986_proxy`` in the row ``mort_table`` of
+``param_keyed.csv`` (decision of 2026-11-26). It is
 **not** a fitted or an industry table. It is a Makeham-form
 proxy, sex-specific over ages 0 to 120::
 

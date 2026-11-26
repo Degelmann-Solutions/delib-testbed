@@ -247,7 +247,7 @@ def test_a_table_of_rows_of_every_generation_reads_as_without_the_column(tmp_pat
 GENERATION_TABLES = {
     "basisrente": (),
     "berufsunfaehigkeit": ("lapse_table",),
-    "fondsgebundene_rentenversicherung": ("lapse_table",),
+    "fondsgebundene_rentenversicherung": ("lapse_table", "fund_scenario_table"),
     "indexpolice": ("lapse_table",),
     "kapitallebensversicherung": ("lapse_table", "deckrv_table", "surplus_rate_table"),
     "klassische_rentenversicherung": ("lapse_table",),

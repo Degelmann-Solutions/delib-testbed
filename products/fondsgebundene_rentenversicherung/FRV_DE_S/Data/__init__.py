@@ -136,10 +136,11 @@ def fund_scenario_table():
     Charging it explicitly double-counts; ignoring it overstates the policyholder's return.
     Nothing here is a PRIIPs performance scenario and nothing here may be compared with
     one — those are derived from an underlying's own return history, not chosen.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / fund_scenario_file,                            # noqa: F821
-        index_col=["scenario_id", "policy_year"])
+    return table_rows(fund_scenario_file, ("scenario_id", "policy_year"), "-")   # noqa: F821
 
 
 def glide_rule_table():
@@ -178,6 +179,17 @@ def fund_scenario_table_dict():
     use.
     """
     return fund_scenario_table().to_dict()
+
+
+def fund_scenario_table_generations():
+    """The generations with rows of their own in ``fund_scenario_file``, ``table_generations``."""
+    return table_generations(fund_scenario_file, ("scenario_id", "policy_year"))   # noqa: F821
+
+
+def fund_scenario_table_dict_of(generation):
+    """``fund_scenario_table_dict()`` of ``generation``, ``table_dict_of``: the rows of
+    every generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(fund_scenario_file, ("scenario_id", "policy_year"), generation)   # noqa: F821
 
 
 def glide_rule_table_dict():

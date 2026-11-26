@@ -890,8 +890,9 @@ def fund_return_gross_ann(t):
     ``glide_months`` months with a linear ramp down to ``mmkt_return_ann``, reaching the
     money-market rate exactly in the final month.
     """
-    base = data.fund_scenario_table_dict()["gross_return_ann"][      # noqa: F821
-        (scenario_id(), policy_year(t))]
+    table = data.fund_scenario_table_dict_of(                        # noqa: F821
+        table_generation(data.fund_scenario_table_generations()))    # noqa: F821
+    base = table["gross_return_ann"][(scenario_id(), policy_year(t))]
     base = float(base)
     if not ablauf_flag():
         return base
@@ -912,8 +913,9 @@ def fund_ter_ann(t):
     explicitly double-counts the fund's costs; ignoring it overstates the policyholder's
     return.  0.45 % p.a. on the active composite fund, 0.15 % on the ETF.
     """
-    return float(data.fund_scenario_table_dict()["ter_ann"][         # noqa: F821
-        (scenario_id(), policy_year(t))])
+    table = data.fund_scenario_table_dict_of(                        # noqa: F821
+        table_generation(data.fund_scenario_table_generations()))    # noqa: F821
+    return float(table["ter_ann"][(scenario_id(), policy_year(t))])
 
 
 def fund_return_net_ann(t):

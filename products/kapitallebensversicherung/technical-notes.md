@@ -2073,6 +2073,13 @@ paying in the product's, and would be charged a premium the core does not collec
 and `bfz_uplift_pp` is zero, as there is no election in the frame. Because no shipped model point is paid-up at
 the valuation date (`prem_status` is `paying` on every point), the rule is exercised by no shipped point.
 
+Where the core's state is paid-up in a year before the agreed election, `k < bfz_year()` (a point paid-up, in arrears
+or in a pause at the valuation date with its election still to come) and no paid-up sum stands at the valuation date,
+`is_paid_up(k)` is false: the paid-up sum of the election is bought with the § 169 value of the election year
+`bfz_year() - 1`, which `res_guar_pp` strikes on the answer of `is_paid_up` for that year, so the year is tested before
+`bfz_si_pp()` is asked. On every shipped point the core's paid-up state starts at `pup_start_mth() = 12 bfz_year()`, so
+the test changes nothing there.
+
 ### The partial Beitragsfreistellung
 
 Decision of 2026-11-26 [std] (product-spec footnote 43). With `s = bfz_share()` and `pu_share(k)` the paid-up share at the
@@ -3817,7 +3824,10 @@ Zillmer credit and `ann_due_prem_pause` is `ann_due_prem_fut`. The net premium s
 - **Deficit.** `pause_deficit_end()` runs the monthly recursion `bal = bal x (1 + int_rate("res"))^(1/12) + pause_loading_inst_pp(t)`
   from `t_start()` to the last month, and is the *Fehlbetrag* at the end of the projection. `pause_deficit_pv(k, p)` is its present
   value at the start of year k: `pause_deficit_end() x disc_factor_fwd(k, n - k, p) x` the survival to the maturity, the maturity
-  leg of `pv_benefit_fut`.
+  leg of `pv_benefit_fut`. It is 0 in a policy year before the valuation's, `k < k_start()`: the pause runs from the
+  valuation date, so the reserve of an earlier year, such as the § 169 value that bought the paid-up sum of an election
+  made before the pause (`bfz_si_pp`), does not carry it, and that purchase does not depend on the loadings of the pause,
+  which read the paid-up share it decides.
 - **Reserves.** `res_net_pp(k, p)` subtracts `pause_deficit_pv(k, p)`, so `res_zill_pp`, `res_min_pp`, `res_pp` and the
   surrender leg carry the reduced maturity. The closing reserve is `sum_assured() - pause_deficit_end()` and the Fackler
   identity of `check_res_roll_fwd` closes unchanged, as the deficit enters only the maturity leg.

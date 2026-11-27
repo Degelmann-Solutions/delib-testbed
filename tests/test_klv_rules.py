@@ -7,6 +7,11 @@
   policy year keeps the sum, paid at the *Ablauf* that closes the year, and a policy dying after a
   *Beitragsfreistellung* keeps the paid-up sum, so ``check_res_roll_fwd`` holds on the shipped
   termfix points 15 and 24 and on a scratch termfix point made paid-up in its tenth policy year.
+- A point whose state changes against its election runs without a recursion: a point paid-up at
+  the valuation date with its election still to come is not paid-up before the election year, so
+  the paid-up sum is bought without asking for itself, and a reserve-carried pause at the
+  valuation date of a point elected paid-up before it leaves the reserve that bought the paid-up
+  sum alone. Both are scratch points cut down from a larger table of points.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -65,5 +70,36 @@ def test_a_paid_up_termfix_policy_keeps_the_paid_up_sum_on_death(tmp_path):
         assert item.sum_insured_pp(10) < item.sum_assured()
         assert item.termfix_death_res(12) == item.sum_insured_pp(11) * item.disc_factor_fwd(12, 13, "res")
         assert item.check_res_roll_fwd()
+    finally:
+        model.close()
+
+
+# Point 1 moved two years into its term, the valuation in policy year 2.
+TWO_YEARS_IN = {"issue_year": "2025", "birth_year": "1988", "duration_m_init": "24"}
+
+
+def test_a_paid_up_point_with_an_election_to_come_runs(tmp_path):
+    folder = product_copy(tmp_path, KLV)
+    edit_point(folder, 1, prem_status="paid_up", pup_m="61", **TWO_YEARS_IN)
+    model = mx.read_model(folder / MODELS[KLV], name="PaidUpAheadProbe")
+    try:
+        item = model.Projection[1]
+        assert item.bfz_year() == 5 and item.is_prem_paid_up(24)
+        assert not any(item.is_paid_up(k) for k in range(2, 5))
+        assert item.is_paid_up(5) == (item.bfz_si_pp() >= item.param("bfz_min_sum"))
+        assert len(item.result_cf()) > 0
+    finally:
+        model.close()
+
+
+def test_a_reserve_carried_pause_after_an_election_runs(tmp_path):
+    folder = product_copy(tmp_path, KLV)
+    edit_point(folder, 1, prem_status="paused", pup_m="13", pause_m_left="3",
+               pause_effect="reserve", **TWO_YEARS_IN)
+    model = mx.read_model(folder / MODELS[KLV], name="PauseAfterElectionProbe")
+    try:
+        item = model.Projection[1]
+        assert item.bfz_year() == 1 and item.pause_deficit_pv(0, "surr") == 0.0
+        assert len(item.result_cf()) > 0
     finally:
         model.close()

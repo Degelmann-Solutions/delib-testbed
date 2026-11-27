@@ -3170,8 +3170,12 @@ def pause_deficit_pv(k, purpose):
     """The present value at the start of policy year k of the maturity reduction :func:`pause_deficit_end`,
     per policy, on the bases of ``purpose``: the deficit discounted over the remaining term ``policy_term() - k``
     and weighted with the survival to the maturity, as the maturity leg of :func:`pv_benefit_fut`. Zero where no
-    reserve-carried pause runs or the term is over.
+    reserve-carried pause runs or the term is over, and zero in a policy year before the valuation's,
+    ``k < k_start()``: the pause runs from the valuation date, so a reserve of an earlier year, such as the one
+    that bought the paid-up sum of an election made before it (:func:`bfz_si_pp`), does not carry it.
     """
+    if k < k_start():                                                # noqa: F821
+        return 0.0
     d = pause_deficit_end()                                          # noqa: F821
     rem = policy_term() - k                                          # noqa: F821
     if d == 0.0 or rem < 0:
@@ -3410,6 +3414,13 @@ def is_paid_up(k):
     A contract paid-up at the valuation date with its own paid-up sum (:func:`paid_up_at_valuation`)
     is not tested again: the minimum was met when that sum was bought, and no election in the
     frame exists to fail (decision of 2026-11-26).
+
+    Where the core's state is paid-up in a year before the agreed election, ``k < bfz_year()``
+    (a point paid-up, in arrears or in a pause at the valuation date with an election still to
+    come), the year is not paid-up here: the paid-up sum of that election is bought with the
+    guaranteed value of the election year ``bfz_year() - 1``, which :func:`res_guar_pp` strikes
+    on this cell's answer for that year, so the year is tested before :func:`bfz_si_pp` is
+    asked, as the clause order above requires.
     """
     if reinstated(k):                                                # noqa: F821
         return False
@@ -3417,6 +3428,8 @@ def is_paid_up(k):
         return False
     if paid_up_at_valuation():                                       # noqa: F821
         return True
+    if bfz_year() > 0 and k < bfz_year():                            # noqa: F821
+        return False
     return bfz_si_pp() >= param("bfz_min_sum")                       # noqa: F821
 
 

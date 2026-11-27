@@ -426,7 +426,8 @@ CARRIED_COLUMNS = {
         "prem_form", "prem_gross_level_pp", "issue_age", "issue_year", "birth_year", "sex",
         "deferment_period_m", "guarantee_period_m", "annuity_death_form", "survivor_share",
         "issue_age2", "birth_year2", "sex2", "annuity_freq", "annuity_timing", "rechnungszins",
-        "surplus_use_payout", "annuity_pp_init", "duration_m_init", "pols_if_init", "prem_freq"),
+        "surplus_use_payout", "annuity_pp_init", "duration_m_init", "pols_if_init", "prem_freq",
+        "tariff_generation"),
 }
 
 

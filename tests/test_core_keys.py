@@ -41,7 +41,7 @@ import io
 import modelx as mx
 import pytest
 
-from helpers import CORE_MODEL, MODELS, PRODUCTS_DIR, product_copy, read_points
+from helpers import CORE_MODEL, MODELS, PRODUCTS_DIR, edit_point, product_copy, read_points
 
 RLV = "risikolebensversicherung"
 KEYED_HEADER = "tariff_id,tariff_generation,item,value,basis,provenance\n"
@@ -279,6 +279,9 @@ def test_a_generation_has_its_own_hoechstrechnungszins(tmp_path, product_models)
     sofort = "sofortrente"
     shipped = product_models(sofort)
     folder = product_copy(tmp_path, sofort)
+    # the shipped point 15 carries the generation of its issue year, the neutral 2025
+    # (decision of the owner, 2026-11-27); the scratch copy gives it generation 2017
+    edit_point(folder, OTHER_POINT, tariff_generation="2017")
     add_generation_rows(folder / "hoechstrechnungszins_table.csv",
                         [["2017", "2025", "9999", "0.005", "fixture"]])
     copy = mx.read_model(folder / MODELS[sofort], name="GenerationBandProbe")

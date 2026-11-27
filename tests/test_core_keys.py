@@ -276,6 +276,21 @@ def generation_tables(data):
     return sorted(tables)
 
 
+# Tables that can carry rows of a generation by product, at least: those the block of the
+# generation tables made such tables (docs/vorbau.md, "Block 14"); ``generation_tables``
+# finds them with the others in each product's Data.
+GENERATION_TABLES = {
+    "basisrente": ("charge_table", "rentenfaktor_table"),
+    "fondsgebundene_rentenversicherung": ("charge_table", "rentenfaktor_table"),
+    "klassische_rentenversicherung": ("charge_table", "rentenfaktor_table"),
+}
+
+
+@pytest.mark.parametrize("product", sorted(GENERATION_TABLES))
+def test_the_tables_of_the_block_can_carry_rows_of_a_generation(product, product_models):
+    assert set(GENERATION_TABLES[product]) <= set(generation_tables(product_models(product).Data))
+
+
 @pytest.mark.parametrize("product", sorted(MODELS))
 def test_no_shipped_table_has_rows_of_a_generation(product, product_models):
     data = product_models(product).Data

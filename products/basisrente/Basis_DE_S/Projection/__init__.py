@@ -675,7 +675,9 @@ def alpha_rate(purpose):
     set the core's :func:`zillmer_amount` reads, and no set of a purpose replaces a charge
     (``docs/core.md``, "The calculation bases per purpose").
     """
-    return float(data.charge_table_dict()["charge_acq_bsum_once"][   # noqa: F821
+    table = data.charge_table_dict_of(                               # noqa: F821
+        table_generation(data.charge_table_generations()))           # noqa: F821
+    return float(table["charge_acq_bsum_once"][
         model_point()["cost_group"]])
 
 
@@ -1263,7 +1265,9 @@ def rentenfaktor_curr():
     """
     if t_conv() < 0:
         return 0.0
-    return float(data.rentenfaktor_table_dict()["rf_curr"][          # noqa: F821
+    table = data.rentenfaktor_table_dict_of(                         # noqa: F821
+        table_generation(data.rentenfaktor_table_generations()))     # noqa: F821
+    return float(table["rf_curr"][
         (model_point()["rf_scenario_id"], ret_age())])
 
 

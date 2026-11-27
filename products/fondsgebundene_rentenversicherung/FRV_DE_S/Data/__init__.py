@@ -211,6 +211,21 @@ def charge_table_rows():
     return charge_table().to_dict("index")
 
 
+def charge_table_rows_of(generation):
+    """The cost table of ``generation`` as a dict by row: ``{cost_group: {column: value}}``.
+
+    ``charge_table_rows()`` for ``-``, the rows of every generation; for a generation with
+    rows of its own the core's ``charge_table_dict_of(generation)`` turned by row, each row
+    of every generation replaced by the generation's own row of its cost group.
+    ``Projection.charge_row`` reads it at ``table_generation(charge_table_generations())``.
+    """
+    if generation == "-":
+        return charge_table_rows()
+    columns = charge_table_dict_of(generation)                       # noqa: F821
+    return {group: {column: values[group] for column, values in columns.items()}
+            for group in charge_table().index}                       # noqa: F821
+
+
 # ---------------------------------------------------------------------------
 # References
 

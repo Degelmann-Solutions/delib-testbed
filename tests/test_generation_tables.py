@@ -1,0 +1,167 @@
+"""A table with rows per generation acts on the points of that generation alone.
+
+The tables of a product that can carry rows of their own for a generation (``docs/core.md``,
+"Values per tariff and generation", "Rows of a table per generation") read the point's
+generation through ``table_generation(data.<table>_generations())``. This file shows for the
+tables the block of the generation tables made such tables (``docs/vorbau.md``, "Block 14")
+that they do: a scratch copy of the product folder gives the generation of a shipped point
+rows of its own in the table, every key of the rows of every generation with one value
+column changed, and the runner runs the copy beside the run of the product as shipped
+(``conftest.runs``); the written files and the cells are compared, run against run, never
+against a stored number:
+
+- the copy runs, every check true, on the same points;
+- in the model of the copy the cells the table feeds (``CASES``) give on the point of the
+  generation what they give as shipped with the value changed as in the copy, and on a point
+  of another generation what they give as shipped;
+- the frame of every point of another generation is the one it has as shipped;
+- the frame of the point of the generation differs from the one it has as shipped where the
+  quantities the table feeds reach the result frame, and is the one it has as shipped where
+  they reach no result column (FRV's *Rentenfaktor*, which feeds the monthly annuity
+  ``annuity_mth_pp`` that the frame does not publish).
+
+``CASES`` names the product, the table file, the value column, the change (a factor and a
+shift on the value), the generation and its point, a point of another generation, the cells
+with their arguments, and whether the frame moves. The changes are settings of this test.
+The copies project shipped points only.
+"""
+from __future__ import annotations
+
+import csv
+import io
+from concurrent.futures import ThreadPoolExecutor
+
+import modelx as mx
+import pytest
+
+from helpers import (MODELS, ROOT, TOOLS_DIR, load_tool, parse_output, product_copy,
+                     read_points)
+from test_schema_second_run import differing, frames
+
+run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
+
+RV = "klassische_rentenversicherung"
+FRV = "fondsgebundene_rentenversicherung"
+BASIS = "basisrente"
+BU = "berufsunfaehigkeit"
+PFLEGE = "pflegerentenversicherung"
+
+# (product, table file, value column, factor, shift, generation, its point, a point of
+# another generation, {cell: [argument tuples]}, whether the frame moves).
+CASES = {
+    "rv-charge-zillmer": (RV, "charge_table.csv", "charge_acq_bsum_once", 0.75, 0.0,
+                          "2025", 1, 6, {"alpha_rate": [("res",)]}, True),
+    "rv-charge-stornoabzug": (RV, "charge_table.csv", "stornoabzug_rate", 1.5, 0.0,
+                              "2025", 1, 6, {"surr_charge_pp": [(1,), (2,)]}, True),
+    "rv-rentenfaktor": (RV, "rentenfaktor_table.csv", "annuity_rate_curr", 1.5, 0.0,
+                        "2005", 6, 1, {"annuity_rate_curr": [()]}, True),
+    "frv-charge": (FRV, "charge_table.csv", "charge_acq_bsum_once", 1.5, 0.0,
+                   "2025", 1, 6, {"alpha_rate": [("res",)]}, True),
+    "frv-rentenfaktor": (FRV, "rentenfaktor_table.csv", "rentenfaktor_guar", 1.5, 0.0,
+                         "2015", 6, 1, {"rentenfaktor_guar": [()], "annuity_mth_pp": [()]},
+                         False),
+    "basis-charge": (BASIS, "charge_table.csv", "charge_acq_bsum_once", 0.75, 0.0,
+                     "2025", 1, 8, {"alpha_rate": [("res",)]}, True),
+    "basis-rentenfaktor": (BASIS, "rentenfaktor_table.csv", "rf_curr", 1.5, 0.0,
+                           "2025", 1, 8, {"rentenfaktor_curr": [()]}, True),
+}
+
+
+def changed(text: str, factor: float, shift: float) -> str:
+    return repr(float(text) * factor + shift)
+
+
+def give_generation_rows(path, column: str, factor: float, shift: float,
+                         generation: str) -> None:
+    """Give the table file ``path`` of a scratch copy the column ``tariff_generation``, first,
+    ``-`` on every row it had, and the generation a row of its own for every key, the value of
+    ``column`` changed to ``value * factor + shift``."""
+    rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8"))))
+    header, body = rows[0], rows[1:]
+    assert "tariff_generation" not in header and column in header
+    at = header.index(column)
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["tariff_generation", *header])
+    writer.writerows(["-", *row] for row in body)
+    writer.writerows([generation, *row[:at], changed(row[at], factor, shift), *row[at + 1:]]
+                     for row in body)
+    path.write_text(out.getvalue(), encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def table_runs(tmp_path_factory):
+    """``{case: (folder, exit status, output, stderr, written file)}``: one scratch copy per
+    case, run in parallel through the run cache, as ``conftest.runs`` runs the products."""
+    base = tmp_path_factory.mktemp("generation")
+    started = {}
+    with ThreadPoolExecutor(max_workers=len(CASES)) as pool:
+        for name, (product, file, column, factor, shift, generation, *_rest) in CASES.items():
+            folder = product_copy(base, product, f"{product}-{name}")
+            give_generation_rows(folder / file, column, factor, shift, generation)
+            out = base / f"{name}-out"
+            started[name] = (folder, pool.submit(run_cache.run, ROOT, str(folder), out,
+                                                 timeout=900), out / "result_cf.csv")
+        results = {}
+        for name, (folder, future, path) in started.items():
+            done = future.result()
+            results[name] = (folder, done.returncode, parse_output(done.stdout), done.stderr,
+                             path)
+    return results
+
+
+def generations(folder) -> dict[int, str]:
+    columns, rows = read_points(folder)
+    at = columns.index("tariff_generation")
+    return {point_id: fields[at] for point_id, fields in rows.items()}
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_the_case_names_a_point_of_the_generation_and_one_of_another(name, product_models):
+    product, file, column, _f, _s, generation, point, other, _cells, _moves = CASES[name]
+    data = product_models(product).Data
+    folder = data.input_dir()
+    found = generations(folder)
+    assert found[point] == generation and found[other] != generation
+    table = file[:-len(".csv")]
+    assert getattr(data, f"{table}_generations")() == ()
+    assert column in getattr(data, f"{table}_dict")()
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_the_rows_of_a_generation_change_its_points_and_no_other(runs, table_runs, name):
+    product, file, column, factor, shift, generation, point, other, _cells, moves = CASES[name]
+    folder, code, output, stderr, path = table_runs[name]
+    shipped_code, shipped_output, shipped_stderr, shipped_path = runs[product]
+    assert shipped_code == 0, shipped_stderr
+    assert code == 0 and "FAILED" not in stderr, stderr
+    assert output["checks"] == "all true"
+    assert output["model points"] == shipped_output["model points"]
+    moved = differing(frames(shipped_path.read_bytes()), frames(path.read_bytes()))
+    of_generation = {p for p, g in generations(folder).items() if g == generation}
+    assert set(moved) <= of_generation, moved
+    assert (point in moved) is moves, moved
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_the_cells_the_table_feeds_read_the_rows_of_the_generation(table_runs, product_models,
+                                                                   name):
+    product, file, column, factor, shift, generation, point, other, cells, _m = CASES[name]
+    folder = table_runs[name][0]
+    shipped = product_models(product)
+    table = file[:-len(".csv")]
+    model = mx.read_model(folder / MODELS[product], name="GenerationTableProbe")
+    try:
+        assert getattr(model.Data, f"{table}_generations")() == (generation,)
+        own = getattr(model.Data, f"{table}_dict_of")(generation)[column]
+        every = getattr(shipped.Data, f"{table}_dict")()[column]
+        assert own == {key: float(changed(repr(value), factor, shift))
+                       for key, value in every.items()}
+        for cell, calls in cells.items():
+            for args in calls:
+                assert (model.Projection[other].cells[cell](*args)
+                        == shipped.Projection[other].cells[cell](*args)), (cell, args)
+                assert (model.Projection[point].cells[cell](*args)
+                        != shipped.Projection[point].cells[cell](*args)), (cell, args)
+    finally:
+        model.close()

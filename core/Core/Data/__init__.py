@@ -905,10 +905,15 @@ def rentenfaktor_table_index():
 
 
 def rentenfaktor_table():
-    """The *Rentenfaktor*, from ``rentenfaktor_file`` by ``rentenfaktor_table_index()``."""
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / rentenfaktor_file,                             # noqa: F821
-        index_col=rentenfaktor_table_index())
+    """The *Rentenfaktor*, from ``rentenfaktor_file`` by ``rentenfaktor_table_index()``: the
+    rows of every generation (``table_rows``)."""
+    return table_rows(rentenfaktor_file, tuple(rentenfaktor_table_index()), "-")   # noqa: F821
+
+
+def rentenfaktor_table_generations():
+    """The generations with rows of their own in ``rentenfaktor_file``
+    (``table_generations``)."""
+    return table_generations(rentenfaktor_file, tuple(rentenfaktor_table_index()))   # noqa: F821
 
 
 def prem_freq_table():
@@ -945,18 +950,26 @@ def charge_table():
     item equal in every group is no column of it but a row of the tariff-type file, read
     through ``param``; ``param_layers()`` refuses an item standing in both.
 
+    The file may carry the column ``tariff_generation`` (docs/core.md, "Values per tariff
+    and generation", "Rows of a table per generation"): the table is the rows of every
+    generation (``table_rows``), and a generation's own rows are read by
+    ``charge_table_dict_of`` and checked by ``charge_table_generations``.
+
     Read once per model and checked as the parameter layers are, raising ``ValueError``
     naming the file and, for a row, the cost group and the item: a file that is missing or
     cannot be read or parsed, an item named twice in the header (read as written, before
-    pandas renames a second ``<item>`` to ``<item>.1``), a cost group standing twice and a
-    cost value that is empty, no number or not finite (``nan``, ``inf``); a number is what
-    pandas reads as one, so text such as ``1_000`` and a ``True`` are refused.
+    pandas renames a second ``<item>`` to ``<item>.1``), a cost group standing twice among
+    the rows of every generation and a cost value of any row, a generation's own among them,
+    that is empty, no number or not finite (``nan``, ``inf``); a number is what pandas reads
+    as one, so text such as ``1_000`` and a ``True`` are refused.
     """
     path = input_dir() / charge_file                                 # noqa: F821
     try:
         header = pd.read_csv(path, header=None, nrows=1, dtype=str,   # noqa: F821
                              keep_default_na=False).values.tolist()[0]
-        table = pd.read_csv(path, index_col=charge_table_index())     # noqa: F821
+        every = pd.read_csv(path, index_col=charge_table_index(),     # noqa: F821
+                            dtype={"tariff_generation": str})
+        table = table_rows(charge_file, charge_table_index(), "-")   # noqa: F821
     except (OSError, ValueError) as error:
         raise ValueError(f"cost table {path} cannot be read: {error}") from None
     for item in header:
@@ -964,10 +977,10 @@ def charge_table():
             raise ValueError(f"cost item {item!r} stands twice in the header of {path}")
     for group in table.index[table.index.duplicated()]:
         raise ValueError(f"cost group {group!r} stands twice in {path}")
-    for item in table.columns:
-        if item == "provenance":
+    for item in every.columns:
+        if item in ("provenance", "tariff_generation"):
             continue
-        for group, value in table[item].items():
+        for group, value in every[item].items():
             number = float("nan")
             if pd.api.types.is_number(value) and not pd.api.types.is_bool(value):  # noqa: F821
                 number = float(value)
@@ -976,6 +989,11 @@ def charge_table():
                     f"cost item {item!r} of cost group {group!r} in {path} is no finite"
                     f" number: {value}")
     return table
+
+
+def charge_table_generations():
+    """The generations with rows of their own in ``charge_file`` (``table_generations``)."""
+    return table_generations(charge_file, charge_table_index())     # noqa: F821
 
 
 def charge_table_items():
@@ -1076,6 +1094,14 @@ def rentenfaktor_table_dict():
     return rentenfaktor_table().to_dict()
 
 
+def rentenfaktor_table_dict_of(generation):
+    """The *Rentenfaktor* table of ``generation`` as a dict by column (``table_dict_of``):
+    the rows of every generation for ``-``, each replaced by the generation's own row of its
+    key else; the products' lookups read it at
+    ``table_generation(rentenfaktor_table_generations())``."""
+    return table_dict_of(rentenfaktor_file, tuple(rentenfaktor_table_index()), generation)   # noqa: F821
+
+
 def prem_freq_table_dict():
     """The premium frequency table as a dict by column: ``{column: {prem_freq: value}}``.
 
@@ -1101,6 +1127,14 @@ def charge_table_dict():
     lookups read it.
     """
     return charge_table().to_dict()
+
+
+def charge_table_dict_of(generation):
+    """The cost table of ``generation`` as a dict by column (``table_dict_of``): the rows of
+    every generation for ``-``, each replaced by the generation's own row of its cost group
+    else; the products' lookups read it at ``table_generation(charge_table_generations())``.
+    """
+    return table_dict_of(charge_file, charge_table_index(), generation)   # noqa: F821
 
 
 def hoechstrechnungszins_table_dict():

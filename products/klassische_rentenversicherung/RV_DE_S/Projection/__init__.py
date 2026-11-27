@@ -591,7 +591,9 @@ def alpha_rate(purpose):
     set the core's :func:`zillmer_amount` reads, and no set of a purpose replaces a charge
     (``docs/core.md``, "The calculation bases per purpose").
     """
-    return float(data.charge_table_dict()["charge_acq_bsum_once"][   # noqa: F821
+    table = data.charge_table_dict_of(                               # noqa: F821
+        table_generation(data.charge_table_generations()))           # noqa: F821
+    return float(table["charge_acq_bsum_once"][
         model_point()["cost_group"]])
 
 
@@ -1192,7 +1194,9 @@ def surr_charge_pp(k):
     years would be exactly the void kind.  2,0 % on ``zillmer_25`` and nil on ``zillmer_40``
     **[std]**; whatever it is set to, :func:`cv_pp` cannot fall below :func:`cv_floor_pp`.
     """
-    return (float(data.charge_table_dict()["stornoabzug_rate"][      # noqa: F821
+    table = data.charge_table_dict_of(                               # noqa: F821
+        table_generation(data.charge_table_generations()))           # noqa: F821
+    return (float(table["stornoabzug_rate"][
         model_point()["cost_group"]])
         * (av_pp_at(k, "AFT_INT") + av_sur_pp_at(k, "AFT_INT")))
 
@@ -1514,7 +1518,9 @@ def annuity_rate_curr():
     here is **[std]**: no market factor was established for any carrier in any year.
     """
     mp = model_point()
-    return float(data.rentenfaktor_table_dict()["annuity_rate_curr"][  # noqa: F821
+    table = data.rentenfaktor_table_dict_of(                         # noqa: F821
+        table_generation(data.rentenfaktor_table_generations()))     # noqa: F821
+    return float(table["annuity_rate_curr"][
         (mp["rf_scenario_id"], issue_age() + aufschub_y())])
 
 

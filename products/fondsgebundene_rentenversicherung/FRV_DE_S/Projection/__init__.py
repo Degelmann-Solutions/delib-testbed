@@ -576,12 +576,15 @@ def horizon_rest_mth():
 def charge_row():
     """The row of ``charge_table.csv`` for this policy's ``cost_group``, a dict by column.
 
-    Read through ``data.charge_table_rows()``, built once per model; the row is shared, so it
-    is returned read-only, as a ``types.MappingProxyType`` (the core's Module reference),
-    and an assignment into it raises ``TypeError``.
+    Read through ``data.charge_table_rows_of(generation)``, built once per model and
+    generation, at the generation ``table_generation(data.charge_table_generations())``
+    (``data.charge_table_rows()`` where the file has no rows of the point's generation);
+    the row is shared, so it is returned read-only, as a ``types.MappingProxyType`` (the
+    core's Module reference), and an assignment into it raises ``TypeError``.
     """
-    return types.MappingProxyType(                                   # noqa: F821
-        data.charge_table_rows()[cost_group()])                      # noqa: F821
+    rows = data.charge_table_rows_of(                                # noqa: F821
+        table_generation(data.charge_table_generations()))           # noqa: F821
+    return types.MappingProxyType(rows[cost_group()])                # noqa: F821
 
 
 def alpha_rate(purpose):
@@ -1666,7 +1669,9 @@ def rentenfaktor_guar():
     § 163 VVG with an independent *Treuhänder*'s confirmation is recorded as a model risk
     and not implemented.
     """
-    return float(data.rentenfaktor_table_dict()["rentenfaktor_guar"][   # noqa: F821
+    table = data.rentenfaktor_table_dict_of(                         # noqa: F821
+        table_generation(data.rentenfaktor_table_generations()))     # noqa: F821
+    return float(table["rentenfaktor_guar"][
         (rentenfaktor_id(), ret_age())])
 
 
@@ -1677,7 +1682,9 @@ def rentenfaktor_curr():
     injecting an unsourced uplift, and 12 % higher on ``rich_current``, where it visibly
     bites.  Both are **[std]**.
     """
-    return float(data.rentenfaktor_table_dict()["rentenfaktor_curr"][   # noqa: F821
+    table = data.rentenfaktor_table_dict_of(                         # noqa: F821
+        table_generation(data.rentenfaktor_table_generations()))     # noqa: F821
+    return float(table["rentenfaktor_curr"][
         (rentenfaktor_id(), ret_age())])
 
 

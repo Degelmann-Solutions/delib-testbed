@@ -206,6 +206,12 @@ CORE_CELLS = {
                          "fondsgebundene_rentenversicherung": "derived",
                          "klassische_rentenversicherung": "derived"},
         "charge_table_items": dict.fromkeys(MODELS, "derived"),
+        # The rows of a table per generation of the core's tables (docs/core.md, "Values per
+        # tariff and generation", "Rows of a table per generation").
+        "charge_table_generations": dict.fromkeys(MODELS, "derived"),
+        "charge_table_dict_of": dict.fromkeys(MODELS, "derived"),
+        "rentenfaktor_table_generations": dict.fromkeys(MODELS, "derived"),
+        "rentenfaktor_table_dict_of": dict.fromkeys(MODELS, "derived"),
         "hoechstrechnungszins_table": {"sofortrente": "derived"},
         "hoechstrechnungszins_table_generations": {"sofortrente": "derived"},
         "model_point_table_dict": dict.fromkeys(MODELS, "derived"),

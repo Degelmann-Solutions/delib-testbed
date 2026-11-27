@@ -272,8 +272,8 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `annuitize_share` | number, 0 to 1 | The share of the *Ablaufleistung* handed over as *Verrentungskapital* and not paid (section "The annuitisation at the Ablauf (*Verrentung*)"). Neutral value `0.0` on every point | `annuity_capital_pp(t)`, hence `benefit_maturity_pp(t)` |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | `prem_freq_changes()` (footnote 64) |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on, at the next policy-year start. Neutral value `-` on every point | `prem_freq_changes()`, `prem_freq_load_mth(t)` (footnote 64) |
-| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | none |
-| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | none |
+| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | `prem_adj_year()`, `prem_adj_res_month_pp(t)` (section "The premium adjustment") |
+| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | `prem_adj_factor()`, `prem_adj_factor_k(k)` (section "The premium adjustment") |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
 | `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | none |
 | `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | none |
@@ -3417,6 +3417,48 @@ nv_res_pp(k, p)  = nv_sum_add_pp() · dyn_sum_unit_pv(k, p) - nv_res_prem_pp(p) 
 - **Shipped points.** `nv_m` and `nv_sum` are 0 on every shipped point, so `nv_year()` is -1 and every figure stays as it was.
   Nothing was executed, because there is no shell.
 
+### The premium adjustment (*Beitragsanpassung*, `prem_adj_m`, `prem_adj_factor`)
+
+Decision of 2026-11-27 [std], task Beitragsanpassung, footnote 125 of `product-spec.md`. From the policy month `prem_adj_m` of the
+model point (counted from 1, 0 for never) the *Bruttobeitrag* is multiplied by `prem_adj_factor`; the *Versicherungssumme* stays.
+The neutral values (`prem_adj_m` 0, `prem_adj_factor` 1.0) are inert, and the rule acts only where `prem_adj_m` > 0 and the
+adjustment is set and not past (`event_acts`). The factor is not read, and no error is raised, where no adjustment is set.
+
+```
+prem_adj_year()     = k_P = (prem_adj_m - 1) / 12   if prem_adj_m > 0 and the adjustment is set and not past (event_acts)
+                    = -1                             otherwise
+prem_adj_factor_k(k)= prem_adj_factor()              for k >= k_P, 1 before and where none
+prem_adj_cut_pp(p)  = (1 - prem_adj_factor()) prem_net_level_pp(p)
+prem_adj_res_pp(k,p)= prem_adj_cut_pp(p) ann_due_prem_pause(k, p)      for k >= k_P, p in {res, surr}
+prem_adj_jump_pp()  = prem_adj_res_pp(k_P, res)                          the change of the reserve at k_P
+```
+
+- **Timing and guards.** The adjustment falls at the start of policy year `k_P`, so `prem_adj_m - 1` must be a multiple of 12
+  (`ValueError` otherwise, as for the other top-ups). It must lie before the end of the premium term (`ValueError`), and the contract
+  must be premium-paying as issued: no *Beitragsfreistellung* election (`bfz_year() > 0`), no reinstatement, no paid-up state at the
+  valuation and no premium pause, each `ValueError`. A factor not above 0 raises `ValueError`, read only where an adjustment is set.
+- **Premium.** `prem_annual_charge_pp(k)` multiplies the whole annual *Zahlbeitrag* by `prem_adj_factor_k(k)`, beside
+  `1 − pu_share(k)` and `wd_factor(k)`, so the instalments, the offset and the commission read the new premium. The sum insured
+  (`sum_insured_base_pp`) is not changed.
+- **Reserve, prospectively.** The net reserve premium is scaled with the gross one: from `k_P` on the reserve premium is
+  `prem_adj_factor()` times `prem_net_level_pp(p)`. `res_net_pp(k, p)` adds `prem_adj_res_pp(k, p)`, which is the prospective
+  reserve of the lower premium less the original one. `prem_credit_pp(k)` subtracts `prem_adj_credit_cut_pp(k)` from the Zillmer
+  premium, so the premium credited in `res_pp_at(k, "AFT_PREM")` and in `res_prem_pp(t)` is the new one. The Zillmer amount and the
+  Zillmer premium's amortisation are unchanged. The shape follows `prem_buyout` (section "The top-up that buys out premium").
+- **Closing reserve.** The reserve of `k_P` stands on the new premium, so the closing of year `k_P − 1` must carry the change:
+  `prem_adj_close_pp(k)` is `prem_adj_jump_pp()` at `k = k_P − 1`, added in `res_pp_at(k, "AFT_INT")`. `check_res_roll_fwd` then
+  closes at the junction, as `buyout_close_pp` does.
+- **Month grid.** `res_prem_pp(t)` subtracts `prem_adj_res_month_pp(t)` in the adjustment's month, the sign of the top-up's, so that
+  `res_tariff_pp` at `12 k_P` stands on `res_pp(k_P, "res")`.
+- **Cash position.** The change of the reserve is no payment. `prem_adj_cf(t)` is `prem_adj_res_month_pp(t)` × `pols_if(t)` in the
+  adjustment's month, and it is shown as its own column `prem_adj_cf` of `result_cf()`. It is an income of `net_cf`, beside the
+  premiums, in `net_cf_income_columns()` (last), and `result_cf_added_columns()` adds the column, so `check_net_cf` reconciles it
+  through the frame. The sign is that of a top-up's premium income: a lower premium raises the reserve, and the position is positive.
+- **Not followed.** The riders' premiums and the riders' sums do not follow the factor. The premium equivalence
+  (`check_equivalence_resid`) reads the tariff at inception and is not changed; the check cells are not changed.
+- **Shipped points.** `prem_adj_m` is 0 on every shipped point, so `prem_adj_year()` is −1, every factor is 1, and every figure stays
+  as it was. Nothing was executed, because there is no shell.
+
 ### The call phase (*Abrufphase*)
 
 Decision of 2026-11-27 [std], task Abrufphase, footnote 62 of `product-spec.md`. From the policy month `call_from_m` of the model
@@ -4395,7 +4437,7 @@ expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and 
 commissions(t) = comm_init_rate · beitragssumme · 1{t = t_start and duration_init = 0}
                  + comm_renew · prem_charged_inst_pp(t) · pols_if(t)   for k ≥ 1
                  (comm_init_rate = comm_acq_bsum_makler, comm_renew = comm_renew_makler for a makler; 0 for a direkt; 0 for both for a net tariff; else comm_acq_bsum_once, comm_renew_prem_inst)
-net_cf(t)      = premiums(t) + reins_recovery(t) − claims(t,"DEATH") − claims(t,"MATURITY") − claims(t,"LAPSE") − claims_partial(t)
+net_cf(t)      = premiums(t) + reins_recovery(t) + prem_adj_cf(t) − claims(t,"DEATH") − claims(t,"MATURITY") − claims(t,"LAPSE") − claims_partial(t)
                  − expenses(t) − commissions(t) − reins_prem(t) liability_cf(t)= − net_cf(t)   (reinsurance, "The reinsurance of the sum above 250 000 EUR")
 ```
 
@@ -4462,7 +4504,7 @@ on every model point.
 
 | Identity | What it asserts |
 |---|---|
-| `check_net_cf()` | **delib's first ruling.** `net_cf(t)` equals `premiums + loan_cf + fees_cf − claims_death − claims_maturity − claims_lapse − claims_partial − expenses − commissions` (`claims_partial`, the *Barauszahlung* under `surplus_use` = `bar` and the *Direktgutschrift* at each anniversary, footnote 112), rebuilt from `result_cf()`'s own published columns, to `roll_fwd_tol()` times `max(sum_assured(), 1)` |
+| `check_net_cf()` | **delib's first ruling.** `net_cf(t)` equals `premiums + loan_cf + fees_cf + prem_adj_cf − claims_death − claims_maturity − claims_lapse − claims_partial − expenses − commissions` (`claims_partial`, the *Barauszahlung* under `surplus_use` = `bar` and the *Direktgutschrift* at each anniversary, footnote 112), rebuilt from `result_cf()`'s own published columns, to `roll_fwd_tol()` times `max(sum_assured(), 1)` |
 | `check_pols_roll_fwd()` | `pols_if(t+1) == pols_if(t) − pols_death(t) − pols_lapse(t)` in every **month**, and at `t = 12n − 1` the survivors of that month's mortality are exactly `pols_maturity(12n − 1)` |
 | `check_decrement_closure()` | `Σ_t ( pols_death + pols_lapse + pols_maturity ) == pols_if_init()` |
 | `check_res_roll_fwd()` | The Fackler recursion on the guaranteed *Deckungskapital*, per **policy year**: `( res_pp(k) + prem_zill_charged(k) ) · (1 + i₁) + bfz_uplift_pp(k) == f · q₁(x(k)) · sum_death + (1 − q₁(x(k))) · res_pp(k+1)`, where `q₁` is the unisex tariff rate and the *Risikozuschlag* `f` loads the death term only. This is the strongest single check in the model: it proves the premium, the first-order mortality, the interest and the prospective formula are mutually consistent |

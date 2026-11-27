@@ -3204,7 +3204,8 @@ def prem_credit_pp(k):
     (:func:`dyn_credit_pp`)."""
     if reinstated(k):                                                # noqa: F821
         return reinst_prem_net_pp("res")                             # noqa: F821
-    return ((prem_zill_pp() - buyout_credit_cut_pp(k))               # noqa: F821
+    return ((prem_zill_pp() - buyout_credit_cut_pp(k)                # noqa: F821
+             - prem_adj_credit_cut_pp(k))                            # noqa: F821
             * (1.0 - pause_lost_frac(k))                             # noqa: F821
             + dyn_credit_pp(k)
             + nv_credit_pp(k))                                       # noqa: F821
@@ -4069,7 +4070,8 @@ def res_net_pp(k, purpose):
             + dyn_res_pp(k, purpose)                                 # noqa: F821
             + topup_res_pp(k, purpose)                               # noqa: F821
             + topup_term_res_pp(k, purpose)
-            + nv_res_pp(k, purpose))                                 # noqa: F821
+            + nv_res_pp(k, purpose)                                  # noqa: F821
+            + prem_adj_res_pp(k, purpose))                           # noqa: F821
 
 
 def res_zill_pp(k, purpose):
@@ -4316,7 +4318,8 @@ def res_pp_at(k, timing):
                     - death) / (1.0 - q)
                    + buyout_close_pp(k)                              # noqa: F821
                    + topup_close_pp(k)                               # noqa: F821
-                   - wd_close_pp(k))                                 # noqa: F821
+                   - wd_close_pp(k)                                  # noqa: F821
+                   + prem_adj_close_pp(k))                           # noqa: F821
         if not teil_years():                                         # noqa: F821
             return closing
         # under a part-payment plan the Fackler form gives the value before the part payment at the year's end, V(k+1) + A(k);
@@ -4353,7 +4356,7 @@ def res_prem_pp(t):
     # a prem_buyout top-up raises the reserve in its month, as the manual correction does at the valuation; a benefit
     # top-up raises it by the reserve of its additional sum (topup_res_month_pp, product-spec.md footnote 121);
     # a withdrawal lowers it by the amount paid in its month (wd_pp, footnote 123)
-    return prem - adj - topup_res_month_pp(t) + wd_pp(t)             # noqa: F821
+    return prem - adj - topup_res_month_pp(t) + wd_pp(t) - prem_adj_res_month_pp(t)  # noqa: F821
 
 
 def res_death_pp(t):
@@ -5568,7 +5571,7 @@ def prem_annual_charge_pp(k):
     if k < surcharge_years() and not reinstated(k):                  # noqa: F821
         premium += surcharge_pp()                                    # noqa: F821
     premium += rating_prem_pp(k)
-    return premium * (1.0 - pu_share(k)) * wd_factor(k)              # noqa: F821
+    return premium * (1.0 - pu_share(k)) * wd_factor(k) * prem_adj_factor_k(k)  # noqa: F821
 
 
 def prem_owed_inst_pp(t):
@@ -9104,6 +9107,129 @@ def nv_res_pp(k, purpose):
             - nv_res_prem_pp(purpose) * ann_due_prem_fut(k, purpose))  # noqa: F821
 
 
+# --- the premium adjustment (Beitragsanpassung, prem_adj_m and prem_adj_factor; product-spec.md footnote 125) ---
+
+def prem_adj_m():
+    """The policy month of a premium adjustment, counted from 1; 0 = none.
+
+    From the model point's ``prem_adj_m`` column: the policy month from which the premium is multiplied by
+    :func:`prem_adj_factor`. Policy month ``m`` is month ``t = m - 1`` on the inception clock.
+    """
+    return int(model_point()["prem_adj_m"])                          # noqa: F821
+
+
+def prem_adj_factor():
+    """The factor of the premium adjustment, from the model point's ``prem_adj_factor`` column; 1.0 on every
+    shipped point. The premium from the adjustment's policy year on is multiplied by it, the sum insured is not.
+
+    A value not above zero raises a ``ValueError``; it is read only where an adjustment is set (:func:`prem_adj_year`).
+    """
+    v = float(model_point()["prem_adj_factor"])                      # noqa: F821
+    if v <= 0.0:
+        raise ValueError("invalid prem_adj_factor")
+    return v
+
+
+def prem_adj_year():
+    """The 0-based policy year k_P at whose start the premium adjustment takes effect; -1 where none.
+
+    Set where :func:`prem_adj_m` is above 0 and the adjustment is set and not past (:func:`event_acts`). The
+    adjustment falls at the start of a policy year, so ``prem_adj_m - 1`` must be a multiple of 12 (``ValueError``
+    otherwise, as for the other top-ups). The year must lie before the end of the premium term (``ValueError``
+    otherwise), and the contract must be premium-paying: no *Beitragsfreistellung* election, no reinstatement, no
+    paid-up state at the valuation and no premium pause (``ValueError``; these combinations are not built).
+    """
+    m = prem_adj_m()                                                 # noqa: F821
+    if m <= 0 or not event_acts(m):                                  # noqa: F821
+        return -1
+    if (m - 1) % 12 != 0:
+        raise ValueError("premium adjustment needs the adjustment on an anniversary: prem_adj_m - 1 divisible by 12")
+    kp = (m - 1) // 12
+    if kp >= prem_term():                                            # noqa: F821
+        raise ValueError("premium adjustment after the premium term: no premium left to adjust")
+    if (bfz_year() > 0 or reinstate_m() > 0 or paid_up_at_valuation()   # noqa: F821
+            or pause_m_left() > 0):                                  # noqa: F821
+        raise ValueError("premium adjustment is not built beside a Beitragsfreistellung, a reinstatement, "
+                         "a paid-up state or a premium pause")
+    return kp
+
+
+def prem_adj_factor_k(k):
+    """The factor on the annual premium of policy year k, per policy: :func:`prem_adj_factor` from the adjustment's
+    policy year on, 1 before it and where no adjustment is set. Read by :func:`prem_annual_charge_pp`, so the
+    *Zahlbeitrag*, the instalments and the commission follow it (product-spec.md footnote 125)."""
+    kp = prem_adj_year()                                             # noqa: F821
+    if kp < 0 or k < kp:
+        return 1.0
+    return prem_adj_factor()                                         # noqa: F821
+
+
+def prem_adj_cut_pp(purpose):
+    """The reduction of the net reserve premium of ``purpose`` per policy that the adjustment makes from its year on:
+    ``(1 - prem_adj_factor()) prem_net_level_pp(purpose)``, the net premium scaled with the gross one; 0 where none."""
+    if prem_adj_year() < 0:                                          # noqa: F821
+        return 0.0
+    return (1.0 - prem_adj_factor()) * prem_net_level_pp(purpose)    # noqa: F821
+
+
+def prem_adj_res_pp(k, purpose):
+    """The reserve the premium adjustment adds per policy at the start of policy year k, on the bases of ``purpose``
+    (``res`` and ``surr``; 0.0 for the premium basis): ``prem_adj_cut_pp(purpose) ann_due_prem_pause(k, purpose)``
+    from the adjustment's year k_P on, the prospective reserve of the lower net premium less the original one. Added
+    to :func:`res_net_pp`, as :func:`buyout_res_pp` is."""
+    kp = prem_adj_year()                                             # noqa: F821
+    if kp < 0 or k < kp or purpose not in ("res", "surr"):
+        return 0.0
+    return prem_adj_cut_pp(purpose) * ann_due_prem_pause(k, purpose)  # noqa: F821
+
+
+def prem_adj_credit_cut_pp(k):
+    """The reduction of the reserve premium credited in policy year k by the premium adjustment, per policy:
+    :func:`prem_adj_cut_pp` on the purpose ``res`` from k_P on, zero before. Read by :func:`prem_credit_pp`, so that
+    :func:`check_res_roll_fwd` closes with the reduced premium."""
+    kp = prem_adj_year()                                             # noqa: F821
+    if kp < 0 or k < kp:
+        return 0.0
+    return prem_adj_cut_pp("res")                                    # noqa: F821
+
+
+def prem_adj_jump_pp():
+    """The change of the reserve per policy at the adjustment's anniversary k_P: the prospective reserve of the new
+    premium less the old one at the start of k_P, :func:`prem_adj_res_pp` at ``res``. Zero where none. It is no
+    payment: it is shown as its own cash-flow position (:func:`prem_adj_cf`)."""
+    kp = prem_adj_year()                                             # noqa: F821
+    if kp < 0:
+        return 0.0
+    return prem_adj_res_pp(kp, "res")                                # noqa: F821
+
+
+def prem_adj_close_pp(k):
+    """The change of the reserve at the adjustment, :func:`prem_adj_jump_pp`, added to the closing reserve of policy
+    year k per policy: in the year before it, ``k = k_P - 1``, and zero otherwise. The reserve of k_P stands on the
+    new premium, so the closing of k_P - 1 must carry the jump for :func:`check_res_roll_fwd` to close at the junction,
+    as :func:`buyout_close_pp` does for ``prem_buyout``."""
+    kp = prem_adj_year()                                             # noqa: F821
+    if kp < 0 or k != kp - 1:
+        return 0.0
+    return prem_adj_jump_pp()                                        # noqa: F821
+
+
+def prem_adj_res_month_pp(t):
+    """The reserve change per policy the premium adjustment makes in month t, the amount :func:`res_prem_pp`
+    subtracts: :func:`prem_adj_jump_pp` in the adjustment's month ``prem_adj_m`` (:func:`event_falls`), zero otherwise."""
+    if not event_falls(prem_adj_m(), t):                             # noqa: F821
+        return 0.0
+    return prem_adj_jump_pp()                                        # noqa: F821
+
+
+def prem_adj_cf(t):
+    """The premium adjustment's own cash-flow position of month t, income positive, for the contracts in force at the
+    start of the month (:func:`pols_if`): the reserve change :func:`prem_adj_res_month_pp` in the adjustment's month.
+    It is not a payment and is shown apart, so that the reserve rolls forward with the statement; it enters
+    :func:`net_cf` as an income column, ``prem_adj_cf`` (product-spec.md footnote 125). Zero in every other month."""
+    return prem_adj_res_month_pp(t) * pols_if(t)                     # noqa: F821
+
+
 def result_surplus():
     """Result table of the surplus machinery and the reserves, indexed by ``policy_year``.
 
@@ -9166,7 +9292,7 @@ def net_cf_income_columns():
     Override reason: the policy loan's interest and the fees of the events are income columns of the statement,
     products/kapitallebensversicherung/technical-notes.md, "Published identities"
     """
-    return ("premiums", "loan_cf", "fees_cf", "reins_recovery")
+    return ("premiums", "loan_cf", "fees_cf", "reins_recovery", "prem_adj_cf")
 
 
 def result_cf_added_columns():
@@ -9195,6 +9321,7 @@ def result_cf_added_columns():
         ("fees_cf", fees_cf),                                        # noqa: F821
         ("reins_recovery", reins_recovery),                          # noqa: F821
         ("reins_prem", reins_prem),                                  # noqa: F821
+        ("prem_adj_cf", prem_adj_cf),                                # noqa: F821
     )
 
 
@@ -9211,7 +9338,7 @@ def net_cf(t):
     Override reason: the *Barauszahlung* of the declared surplus is an outgo of the statement
     beside the claims, products/kapitallebensversicherung/product-spec.md, footnote 65
     """
-    out = premiums(t) + income_other(t) + fees_cf(t) + reins_recovery(t)  # noqa: F821
+    out = premiums(t) + income_other(t) + fees_cf(t) + reins_recovery(t) + prem_adj_cf(t)  # noqa: F821
     for kind in claim_kinds():                                       # noqa: F821
         out = out - claims(t, kind)                                  # noqa: F821
     out = out - claims_partial(t)                                    # noqa: F821

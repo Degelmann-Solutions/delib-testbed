@@ -3372,6 +3372,33 @@ call_value_pp(t)      = max(0, res_guar_close + av_sur_close + term_bonus_paid +
   continuing contract. The surrender floor `check_surr_floor` and `check_surr_nonneg` read the surrender value at anniversary months
   (where the share is zero) and at the minimum, so they are unchanged. No check cell is changed.
 
+### The Kriegsklausel (`war_death_share`)
+
+Decision of 2026-11-27 [std], task Kriegsklausel, footnote 115 of `product-spec.md`. A share of the deaths, `war_death_share` = 0,001
+of `param_tariff_type.csv`, pays the *Rückkaufswert* in place of the death benefit. It is the same substitution as the § 161 VVG
+suicide share, but it applies in every policy year, and the share is a fixed fraction of the deaths of every month.
+
+```
+base(t)          = (1 - suicide_share) death_leg_pp(t) + suicide_share surr_value_pp(t)    duration(t) < suicide_years
+                 = death_leg_pp(t)                                                          otherwise
+benefit_death_pp(t) = (1 - war_death_share) base(t) + war_death_share surr_value_pp(t)     not termfix; 0 under termfix
+reins_recovery_pp(t) = share(t) (1 - war_death_share) min(reins_sum_pp(t), death_leg_pp(t))
+```
+
+- `surr_value_pp(t)` is the capped value of footnote 114 (`min(surr_value_uncapped_pp(t), death_leg_pp(t))` where the cap is
+  active), so the war death pays no more than the death claim, and it is zero where the gate of footnote 24 is closed. The
+  *Stornoabzug*, the open acquisition cost, the arrears, the loan, the deposit and the floors of footnotes 83 and 99 are all in it.
+- The count is not changed: `pols_death(t)` still counts every death, so the war share is a weighting of the claim per death
+  and the decrements, the reserves, the premium and the first-order equivalence stay as they were. `claims_death` carries the
+  weighted benefit into `net_cf`, so `check_net_cf` reconciles without a change. `surr_value_pp` does not read `benefit_death_pp`,
+  so no cycle is introduced; the same holds for the suicide substitution, which is the existing precedent.
+- The reinsurer's recovery is reduced by `1 - war_death_share`: the value paid on a war death is not the sum the reinsurer
+  covers. The reinsurance premium `reins_prem` is not changed, as the premium is charged on the sum ceded whatever the claim.
+- `war_death_share()` raises a `ValueError` outside the interval from 0 to 1. At 0 the benefit is the former one, bit for bit.
+- No check cell is changed. `check_surr_floor` and `check_surr_nonneg` read the surrender value, not the death benefit. The
+  closure of `check_net_cf` and of the ledgers on a war death is argued by analogy to the suicide substitution, which takes the
+  same path; it is not run, since there is no shell, and it is not verified here. No shipped point has been run.
+
 ### The death bonus (*Todesfallbonus*)
 
 Decision of 2026-11-27 [std], task Todesfallbonus, footnote 66 of `product-spec.md`. Under `surplus_use` = `todesfallbonus`

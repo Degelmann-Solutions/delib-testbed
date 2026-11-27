@@ -6329,6 +6329,11 @@ def benefit_death_pp(t):
     :func:`wait_years` (two policy years), it is the premiums paid to date, :func:`prem_cum_pp`, except for the
     accidental deaths of :func:`wait_accident_share` (5 %), which pay the full benefit; product-spec.md footnote 80.
 
+    The Kriegsklausel of :func:`war_death_share` (0,1 % of the deaths, product-spec.md footnote 115) applies on top
+    of the two: a war death pays the *Rückkaufswert* of :func:`surr_value_pp` in place of the death claim, in every
+    policy year and every tariff but ``termfix``, and the share ``war_death_share`` of the deaths is weighted at it. It
+    is a substitution of the amount, not of the count: the deaths of the decrements are unchanged.
+
     The premium owed and the policy loan (:func:`setoff_pp`: the premium arrears, :func:`arrears_bal_pp`, the
     deferred premiums still unpaid, :func:`deferred_prem_bal_pp`, and the loan, :func:`loan_bal_pp`) is set off
     against the death benefit, floored at zero; the *Rückkaufswert* on the suicide share is already net of it
@@ -6343,9 +6348,31 @@ def benefit_death_pp(t):
     if termfix():                                                    # noqa: F821
         return 0.0
     if duration(t) < param("suicide_years"):                         # noqa: F821
-        return ((1.0 - param("suicide_share")) * death_leg_pp(t)     # noqa: F821
+        base = ((1.0 - param("suicide_share")) * death_leg_pp(t)     # noqa: F821
                 + param("suicide_share") * surr_value_pp(t))         # noqa: F821
-    return death_leg_pp(t)
+    else:
+        base = death_leg_pp(t)                                       # noqa: F821
+    # the Kriegsklausel: a share war_death_share() of the deaths pays the Rueckkaufswert instead, in every policy year
+    # (product-spec.md footnote 115); zero leaves the benefit as it was
+    war = war_death_share()                                          # noqa: F821
+    if war <= 0.0:
+        return base
+    return (1.0 - war) * base + war * surr_value_pp(t)               # noqa: F821
+
+
+def war_death_share():
+    """The share of the deaths that are war deaths and pay the *Rückkaufswert* instead of the death benefit, from the
+    item ``war_death_share`` of ``param_tariff_type.csv``: 0.001 (product-spec.md footnote 115).
+
+    A value outside the interval from 0 to 1 raises a ``ValueError``.
+
+    Override reason: the Kriegsklausel pays the *Rückkaufswert* on 0,1 % of the deaths,
+    products/kapitallebensversicherung/product-spec.md, footnote 115
+    """
+    v = float(param("war_death_share"))                              # noqa: F821
+    if v < 0.0 or v > 1.0:
+        raise ValueError("invalid war_death_share")
+    return v
 
 
 def kulanz_rate():
@@ -7378,13 +7405,16 @@ def reins_recovery_pp(t):
     """The recovery of the reinsurance per death claim in month t, per policy, in euros: the ceded part paid by the
     reinsurer, ``reins_sum_pp(t)``, capped at the death leg :func:`death_leg_pp` of the claim, and on the non-suicide
     share only in the first policy years (``1 - suicide_share`` where ``duration(t) < suicide_years``), since the
-    suicide share is paid the surrender value, which the reinsurer does not cover.
+    suicide share is paid the surrender value, which the reinsurer does not cover. Likewise the war share of
+    :func:`war_death_share` is not covered: the recovery is on the share ``1 - war_death_share()`` only.
 
     Override reason: the reinsurer pays the ceded part of the death claim, products/kapitallebensversicherung/product-spec.md, footnote 108
     """
     share = 1.0
     if duration(t) < param("suicide_years"):                         # noqa: F821
         share = 1.0 - param("suicide_share")                         # noqa: F821
+    # the war death pays the Rückkaufswert, which the reinsurer does not cover either (footnote 115)
+    share = share * (1.0 - war_death_share())                        # noqa: F821
     return share * min(reins_sum_pp(t), death_leg_pp(t))             # noqa: F821
 
 

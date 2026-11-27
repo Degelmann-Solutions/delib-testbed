@@ -564,6 +564,14 @@ make convenient; what the monthly grid adds is that a death inside it is now pai
 **nil** on the guaranteed leg. Paying **nil** on the excluded share would
 be the error; setting the share to zero is a defensible variant.
 
+**Kriegsklausel** (decision of 2026-11-27, product-spec.md footnote 115). A share `war_death_share` = 0,001 of the deaths
+of every month, in every policy year and under every tariff but `termfix`, pays the *Rückkaufswert* `surr_value_pp(t)`
+in place of the death benefit: `benefit_death_pp(t)` is `(1 - war_death_share) × base(t) + war_death_share × surr_value_pp(t)`,
+where `base(t)` is the suicide-substituted benefit above (or `death_leg_pp(t)` from year 4). The value is the capped one of
+footnote 114, so it never exceeds the death claim. The count of deaths is unchanged; the reinsurer's recovery
+`reins_recovery_pp` is reduced by the factor `1 - war_death_share`. See `technical-notes.md`, "The Kriegsklausel
+(`war_death_share`)".
+
 Unlike a *Risikolebensversicherung*, a lapse here is a real and often large outflow —
 9 112,99 € over the anchor projection against 33 365,26 € of premium — and in the final
 policy year the difference between a surrender and a maturity decides a payment rather than

@@ -266,8 +266,8 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
 | `annuitize_share` | number, 0 to 1 | The share of the *Ablaufleistung* handed over as *Verrentungskapital* and not paid (section "The annuitisation at the Ablauf (*Verrentung*)"). Neutral value `0.0` on every point | `annuity_capital_pp(t)`, hence `benefit_maturity_pp(t)` |
-| `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | none |
-| `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | none |
+| `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | `prem_freq_changes()` (footnote 64) |
+| `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on, at the next policy-year start. Neutral value `-` on every point | `prem_freq_changes()`, `prem_freq_load_mth(t)` (footnote 64) |
 | `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | none |
 | `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | none |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
@@ -1991,6 +1991,36 @@ maturity_total_pp(t)     = max(0, gross − setoff_pp(t) − pause_deficit_end()
 annuity_capital_pp(t)    = annuitize_share · maturity_total_pp(t)                  the Verrentungskapital handed over
 benefit_maturity_pp(t)   = maturity_total_pp(t) − annuity_capital_pp(t)            the cash part; claims(t, "MATURITY") = pols_maturity(t) · benefit_maturity_pp(t)
 ```
+
+### The change of the Zahlweise (*Wechsel der Zahlweise*)
+
+Decision of 2026-11-27 [std], task Wechsel der Zahlweise, footnote 64 of `product-spec.md`. From the policy month
+`change_m` the contract is paid in the frequency `prem_freq_next`, with its own *Ratenzahlungszuschlag*. Both are
+model-point columns: `change_m` is counted from 1 (0 = never), `prem_freq_next` is a key of `prem_freq_table.csv` or `-`.
+
+```
+prem_freq_changes()      = ((12 · ceil((change_m − 1) / 12) + 1, prem_freq_next),)   if change_m acts and not single
+                         = ()                                                       otherwise; ValueError if
+                                                                                    change_m acts and prem_freq_next is "-"
+prem_freq_mth(t)         = the frequency of the latest change in effect (core event_value), else prem_freq()
+prem_freq_load_mth(t)    = 1.000 where unterjaehrig_form is echt; else prem_freq_load_table[prem_freq_mth(t)]
+instalments_mth(t)       = instalments[prem_freq_mth(t)]          prem_cycle_mth(t) = 12 // instalments_mth(t)
+prem_due(t)              = duration_mth(t) mod prem_cycle_mth(t) = 0, inside the premium term
+prem_annual_charge_pp(k) = prem_level_pp(k) · prem_freq_load_mth(12 k) + surcharge + rating, times 1 − pu_share(k)
+prem_charged_inst_pp(t), prem_inst_pp(t), deferral_inst_pp(t), prem_owed_inst_pp(t), pause_loading_inst_pp(t),
+pause_lost_by_year()     the instalment is the annual amount over instalments_mth(t) in the month it is due
+```
+
+The change takes effect at the first policy-year start at or after `change_m`, not in the month itself. The annual
+charge of a policy year is one amount struck at its first month and charged in its instalments; a cadence or a loading
+that changed inside the year would need a pro rata rule for the rest of it, and the sources give none. So `change_m` 1 or
+13 is exact, and any other month moves **up** to the next year start, which never charges a premium before the agreed
+month. The year-start rounding is the decision; the monthly form is the one a pro rata rule would later refine.
+
+Not changed by the decision, and open: `surr_gate_open(t)` still counts `surr_gate_prem_years() · instalments()` with the
+model point's frequency; the premium equivalence, the acquisition cost and the *Beitragssumme* stay those of the contract
+as issued; `prem_freq_load()` keeps returning the loading of the model point's own frequency. The schema rows of
+`change_m` and `prem_freq_next` read `prem_freq_changes()` from this point on.
 
 - **The share is of the net payout.** It is taken of the total after the set-off, so the premium arrears, the deferred
   stock, the pause deficit and the policy loan are settled first, whatever the form of the payout. The premium deposit balance

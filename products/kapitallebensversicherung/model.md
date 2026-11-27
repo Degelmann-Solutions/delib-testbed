@@ -333,6 +333,8 @@ is the share of the *Ablaufleistung* handed over as *Verrentungskapital* instead
 carries. The annuity itself is not projected and no *Rentenfaktor* is applied, so its payments and reserve lie beyond the projection. No check
 cell is changed. See `technical-notes.md`, "The annuitisation at the Ablauf (*Verrentung*)", and footnote 63 of `product-spec.md`.
 
+**Wechsel der Zahlweise** (decision of 2026-11-27). From the policy month `change_m` of the model point the contract is paid in `prem_freq_next`, with its own *Ratenzahlungszuschlag*. The change takes effect at the first policy-year start at or after `change_m`, because a policy year's premium is one annual amount charged in instalments from its start; a `change_m` of 1 or 13 is exact. The loading of a year is `prem_freq_load_mth(12 k)`; the instalment cycle and count follow the frequency in force in the month (`prem_cycle_mth(t)`, `instalments_mth(t)`). `prem_freq_load()` and `instalments()` keep the model point's own frequency, and the surrender gate still counts `instalments()`. No check cell is changed. See `technical-notes.md`, "The change of the Zahlweise (*Wechsel der Zahlweise*)", and footnote 64 of `product-spec.md`.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as

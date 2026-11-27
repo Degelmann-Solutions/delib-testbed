@@ -130,13 +130,16 @@ f                   rating_factor()                        Risikozuschlag on the
 alpha, beta, gamma  alpha_rate(purpose),                   Zillmersatz; premium loading;
                     load_admin_prem_inst(purpose),         sum-insured loading, of the
                     load_admin_sum_ann(purpose)            costs of a purpose
-phi                 prem_freq_load()                       Ratenzahlungszuschlag
+phi                 prem_freq_load()                       Ratenzahlungszuschlag of the model point's frequency
+(phi, month t)      prem_freq_load_mth(t)                  The same for the frequency in force in month t (footnote 64)
+(frequency)         prem_freq_changes()                    The agreed change: (12 k + 1, prem_freq_next) from change_m
 (makler)            surcharge_pp(), surcharge_years()      Makler surcharge per year, years k < s
 (direkt)            acq_run_prem_rate()                    Running Abschlusskosten, share of each premium
 (net)               is_net_tariff()                        Nettotarif: no acquisition cost, no commission
 (single)            is_single()                            Einmalbeitrag: prem_term_m 12
 (single)            acq_single_pp()                        One-off 3 % of the Einmalbeitrag, at issue
-(none)              instalments()                          Payments a year
+(none)              instalments()                          Payments a year of the model point's frequency
+(none)              instalments_mth(t)                     Payments a year in force in month t
 (pricing)           tariff_death_pv(purpose),              The equivalence's parts, on
                     tariff_maturity_pv(purpose),           the bases of a purpose
                     tariff_benefit_pv(purpose),
@@ -188,7 +191,7 @@ Z(k)                bonus_si_pp(k)                         Bonus sum insured
 (offset)            prem_rebate_pp(k)                      Beitragsverrechnung offset
 B phi               prem_pp(k)                             Annual Zahlbeitrag before the offset
 (none)              prem_paid_pp(k)                        Annual Zahlbeitrag after it
-(none)              prem_cycle(), prem_due(t)              The instalment cycle
+(none)              prem_cycle_mth(t), prem_due(t)         The instalment cycle in force in month t
 (none)              prem_charged_inst_pp(t)                Instalment charged in month t
 (none)              prem_inst_pp(t)                        Instalment collected in month t
 (none)              prem_owed_inst_pp(t)                   Instalment owed, not collected, in arrears
@@ -913,13 +916,13 @@ def deferral_inst_pp(t):
 
     Where :func:`prem_due` makes an instalment due in month t and the contract is in the state
     ``deferred`` in that month (:func:`is_prem_deferred`), the instalment
-    ``prem_annual_charge_pp(duration(t)) / instalments()`` is not collected and is carried to the
+    ``prem_annual_charge_pp(duration(t)) / instalments_mth(t)`` is not collected and is carried to the
     deferred stock :func:`deferred_prem_bal_pp`. It is the same amount an instalment would be charged
     in the frame, before the *Beitragsverrechnung* offset (decision of 2026-11-26).
     """
     if not prem_due(t) or not is_prem_deferred(t):                   # noqa: F821
         return 0.0
-    return prem_annual_charge_pp(duration(t)) / instalments()        # noqa: F821
+    return prem_annual_charge_pp(duration(t)) / instalments_mth(t)   # noqa: F821
 
 
 def deferral_repay_start_mth():
@@ -1673,6 +1676,45 @@ def prem_freq_load():
         prem_freq()])
 
 
+def prem_freq_changes():
+    """The agreed change of the premium payment frequency: the pair ``(m, frequency)``, from the model
+    point's ``change_m`` and ``prem_freq_next``; ``()`` where no change is agreed.
+
+    The hook of :func:`prem_freq_mth`. ``change_m`` is the policy month the new frequency is agreed for; the
+    change takes effect at the first policy-year start at or after it, the policy month ``12 k + 1``. The
+    premium of a policy year is one annual amount, charged in instalments from its first month
+    (:func:`prem_annual_charge_pp`), so a cadence or a loading cannot change inside a year: no pro rata rule
+    for the rest of the year is in the sources (products/kapitallebensversicherung/product-spec.md, footnote 64,
+    **[std]**). ``change_m`` 0 is *never*, and a change whose month lies in the past is without effect
+    (:func:`event_acts`). A single premium has no frequency to change. Raises ``ValueError`` where a change is
+    agreed and ``prem_freq_next`` names no frequency of the table.
+    """
+    m = int(model_point()["change_m"])                               # noqa: F821
+    if prem_form() == "single" or not event_acts(m):                 # noqa: F821
+        return ()
+    nxt = model_point()["prem_freq_next"]                            # noqa: F821
+    if nxt not in data.prem_freq_table_dict()["instalments"]:        # noqa: F821
+        raise ValueError(f"invalid prem_freq_next {nxt} for change_m {m}")
+    return ((12 * ((m + 10) // 12) + 1, nxt),)
+
+
+def prem_freq_load_mth(t):
+    """phi in month t: the *Ratenzahlungszuschlag* of :func:`prem_freq_mth` in month t, from *prem_freq_table.csv*.
+
+    The same reading as :func:`prem_freq_load` - the table value where :func:`unterjaehrig_form` is ``unecht``,
+    exactly 1.000 where it is ``echt`` - but for the frequency in force in month t, so an agreed change of the
+    frequency brings its own loading. The premium reads it at the first month of its policy year, ``t = 12 k``
+    (:func:`prem_annual_charge_pp`). :func:`prem_freq_load` remains the loading of the model point's frequency.
+
+    Override reason: the Ratenzahlungszuschlag follows the Zahlweise an agreed change gives the contract,
+    products/kapitallebensversicherung/product-spec.md, footnote 64
+    """
+    if unterjaehrig_form() == "echt":                                # noqa: F821
+        return 1.0
+    return float(data.prem_freq_table_dict()["prem_freq_load"][      # noqa: F821
+        prem_freq_mth(t)])                                           # noqa: F821
+
+
 def alpha_rate(purpose):
     """alpha: the *Zillmersatz* of the costs of ``purpose``, a fraction of the *Beitragssumme*.
 
@@ -2395,12 +2437,12 @@ def pause_loading_inst_pp(t):
     zero otherwise. Where :func:`prem_due` makes an instalment due in a month the contract is ``paused``, the
     part of ``prem_annual_charge_pp(duration(t))`` above the net premium ``prem_net_level_pp("prem")`` is the
     *Risiko- und Kostenanteil* the premium would have carried. It is taken from the *Deckungskapital* instead,
-    as ``max(0, charge - net) / instalments()`` (decision of 2026-11-26, **[std]**).
+    as ``max(0, charge - net) / instalments_mth(t)`` (decision of 2026-11-26, **[std]**).
     """
     if not pause_reserve_active() or not prem_due(t) or prem_status_mth(t) != "paused":  # noqa: F821
         return 0.0
     loading = prem_annual_charge_pp(duration(t)) - prem_net_level_pp("prem")  # noqa: F821
-    return max(0.0, loading) / instalments()                         # noqa: F821
+    return max(0.0, loading) / instalments_mth(t)                    # noqa: F821
 
 
 def pause_deficit_end():
@@ -2439,7 +2481,7 @@ def pause_deficit_pv(k, purpose):
 def pause_lost_by_year():
     """The premium the pause does not collect, per policy year, as a dict from the policy year ``k`` to
     the share of that year's annual premium that falls due in a month the contract is ``paused``
-    (:func:`prem_status_mth`): each such instalment counts ``1 / instalments()``. Nothing is repaid
+    (:func:`prem_status_mth`): each such instalment counts ``1 / instalments_mth(t)``. Nothing is repaid
     (decision of 2026-11-26, **[std]**). Empty where no pause reduces the benefit.
     """
     lost = {}
@@ -2448,7 +2490,7 @@ def pause_lost_by_year():
     for t in range(t_start(), proj_len()):                           # noqa: F821
         if prem_due(t) and prem_status_mth(t) == "paused":           # noqa: F821
             y = duration(t)                                          # noqa: F821
-            lost[y] = lost.get(y, 0.0) + 1.0 / instalments()         # noqa: F821
+            lost[y] = lost.get(y, 0.0) + 1.0 / instalments_mth(t)    # noqa: F821
     return lost
 
 
@@ -3369,7 +3411,7 @@ def prem_rebate_pp(k):
 def prem_pp(k):
     """The **annual** *Zahlbeitrag* charged per policy in policy year k, before any offset.
 
-    ``prem_gross_level_pp() * prem_freq_load()`` in a policy year whose first month
+    ``prem_gross_level_pp() * prem_freq_load_mth(12 k)`` in a policy year whose first month
     :func:`prem_due` makes a premium payable **and** in which the premium flows, the core's
     ``prem_flows(12 k)``: the contract is not *beitragsfrei* nor in another state that
     stops the premium; zero otherwise.  ``m`` premiums fall in years ``k = 0 ... m - 1``, the
@@ -3390,12 +3432,13 @@ def prem_annual_charge_pp(k):
     """The annual *Zahlbeitrag* per policy of policy year k **before the state gate**: the amount
     :func:`prem_pp` charges where the premium flows, whatever the state of the contract.
 
-    ``prem_gross_level_pp() * prem_freq_load()``, the makler surcharge in the first
+    ``prem_gross_level_pp() * prem_freq_load_mth(12 k)``, the loading of the frequency in force at the
+    first month of year k (:func:`prem_freq_changes`), the makler surcharge in the first
     :func:`surcharge_years` years, the *Risikozuschlag* :func:`rating_prem_pp`, times
     ``1 - pu_share(k)``. :func:`prem_owed_inst_pp` reads it for the instalments an arrears
     contract owes and does not pay.
     """
-    premium = prem_level_pp(k) * prem_freq_load()                    # noqa: F821
+    premium = prem_level_pp(k) * prem_freq_load_mth(12 * k)          # noqa: F821
     if k < surcharge_years() and not reinstated(k):                  # noqa: F821
         premium += surcharge_pp()                                    # noqa: F821
     premium += rating_prem_pp(k)
@@ -3407,7 +3450,7 @@ def prem_owed_inst_pp(t):
     policy, in euros; zero otherwise.
 
     Where :func:`prem_due` makes an instalment due in month t and the contract is in arrears
-    (:func:`is_prem_arrears`), the instalment ``prem_annual_charge_pp(duration(t)) / instalments()``
+    (:func:`is_prem_arrears`), the instalment ``prem_annual_charge_pp(duration(t)) / instalments_mth(t)``
     is owed and accrues as arrears (:func:`arrears_accrued_pp`) instead of being collected. The
     amount is the charged instalment before the *Beitragsverrechnung* offset, which is a
     policyholder rebate on a premium that is paid, and so is not owed here (**[std]**).
@@ -3417,7 +3460,7 @@ def prem_owed_inst_pp(t):
     """
     if not prem_due(t) or not is_prem_arrears(t):                    # noqa: F821
         return 0.0
-    return prem_annual_charge_pp(duration(t)) / instalments()        # noqa: F821
+    return prem_annual_charge_pp(duration(t)) / instalments_mth(t)   # noqa: F821
 
 
 def prem_paid_pp(k):
@@ -3434,7 +3477,7 @@ def prem_paid_pp(k):
 def prem_due(t):
     """Whether a premium instalment falls due at the **beginning** of month t.
 
-    ``duration_mth(t) % prem_cycle() == 0`` inside the *Beitragszahlungsdauer*,
+    ``duration_mth(t) % prem_cycle_mth(t) == 0`` inside the *Beitragszahlungsdauer*,
     ``duration(t) < prem_term()``.  An annual payer is due in the first month of every
     paying policy year and nowhere else; a *monthly* payer is due in every month of one.
     This cell is the only source of a zero for the end of the premium term: the annual
@@ -3452,13 +3495,13 @@ def prem_due(t):
     """
     if duration(t) >= prem_term():
         return False
-    return duration_mth(t) % prem_cycle() == 0
+    return duration_mth(t) % prem_cycle_mth(t) == 0                  # noqa: F821
 
 
 def prem_charged_inst_pp(t):
     """The *Zahlbeitrag* instalment **charged** in month t before any offset, or zero.
 
-    ``prem_pp(duration(t)) / instalments()`` where :func:`prem_due` makes one due.
+    ``prem_pp(duration(t)) / instalments_mth(t)`` where :func:`prem_due` makes one due.
     The instalments of a policy year therefore sum to exactly that year's annual charge, the
     loading included: ``phi`` multiplies the annual amount once and the division into
     instalments is what it pays for.  Loading each instalment again charges it twice.
@@ -3467,14 +3510,14 @@ def prem_charged_inst_pp(t):
     *Beitragsverrechnung* the intermediary is paid on the tariff premium, the surplus offset
     being a policyholder rebate.
     """
-    return (prem_pp(duration(t)) / instalments()
+    return (prem_pp(duration(t)) / instalments_mth(t)
             if prem_due(t) and prem_flows(t) else 0.0)               # noqa: F821
 
 
 def prem_inst_pp(t):
     """The *Zahlbeitrag* instalment actually **collected** in month t, or zero.
 
-    ``prem_paid_pp(duration(t)) / instalments()`` where :func:`prem_due` makes one due — the
+    ``prem_paid_pp(duration(t)) / instalments_mth(t)`` where :func:`prem_due` makes one due — the
     year's premium net of the *Beitragsverrechnung* offset, divided into the elected number of
     instalments.  Formed from the annual amount so that the offset is spread over the year's
     instalments exactly as the charge is, and the two cannot fall on different cycles.
@@ -3483,7 +3526,7 @@ def prem_inst_pp(t):
     *Beitragsverrechnung*, over the elected instalments where one falls due,
     products/kapitallebensversicherung/technical-notes.md:811
     """
-    return (prem_paid_pp(duration(t)) / instalments()
+    return (prem_paid_pp(duration(t)) / instalments_mth(t)
             if prem_due(t) and prem_flows(t) else 0.0)               # noqa: F821
 
 

@@ -2572,10 +2572,13 @@ points 15 and 24 carry `termfix`; the model point table is not changed. The cell
   alone, and `check_equivalence_resid` closes on the same expressions as before.
 - **Reserve**: `pv_benefit_fut(k, purpose)` under termfix is `SE disc_factor_fwd(k, n-k)`, the survival leg without the
   death leg, which is zero. The annual Fackler death term of `res_pp_at(k, "AFT_INT")` under termfix is
-  `q termfix_death_res(k+1)`, with `termfix_death_res(k) = SE disc_factor_fwd(k, n-k, "res")` (zero from the term's end),
+  `q termfix_death_res(k+1)`, with `termfix_death_res(k) = SI(k-1) disc_factor_fwd(k, n-k, "res")` on the sum of the year of
+  the death, `sum_insured_pp(k-1)` (the paid-up sum once paid-up, which the dead policy keeps as the living one does),
+  that sum itself at the term's end `k = n` (a death in the last policy year is paid at the *Ablauf* that closes it) and
+  zero after it,
   in place of `rating_factor q SE death_ratio`. The roll-forward `check_res_roll_fwd_resid` reads it unchanged: with
   `V(k) = SE v^(n-k) - P ä_k` on the premium-paying cohort, `(V(k) + P)(1+i) = q D(k+1) + (1 - q) V(k+1)` holds exactly. The
-  monthly `res_death_pp(t)` under termfix is `SE (1+i)^(-(12 n - duration_mth(t))/12)`, zero from the term's end; the monthly
+  monthly `res_death_pp(t)` under termfix is `SI(duration(t)) (1+i)^(-(12 n - duration_mth(t))/12)`, zero from the term's end; the monthly
   grid is an approximation of the annual form, not checked against it.
 - **Rating**: no *Risikozuschlag* applies to the termfix death leg, which is absent; the premium's `rating_factor` load on the
   death leg (`tariff_death_load`) therefore has no effect for termfix, and the reserve's death term has no `rating_factor`.

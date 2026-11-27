@@ -3498,14 +3498,18 @@ def res_pp(k, purpose):
 
 def termfix_death_res(k):
     """The death leg of the annual reserve under termfix, at the start of policy year k, on the bases of ``res``:
-    the deferred sum ``SE v^(n-k)`` that a policy dying at the close of year k-1 keeps, to be paid at the *Ablauf*
-    (product-spec.md footnote 74). Zero from the term's end. Read by :func:`res_pp_at` under termfix only; it is
-    not a death benefit, since a termfix death pays nothing before the *Ablauf*.
+    the deferred sum ``SI(k-1) v^(n-k)`` that a policy dying at the close of year k-1 keeps, to be paid at the
+    *Ablauf* (product-spec.md footnote 74). The sum is the one insured in the year of the death,
+    :func:`sum_insured_pp` of year k-1: the contractual sum, or the paid-up sum of a *Beitragsfreistellung*, which
+    the dead policy keeps as the living one does. At the term's end, k = n, it is that sum itself: a policy dying in
+    the last policy year is paid at the *Ablauf* that closes it. Zero after the term's end. Read by
+    :func:`res_pp_at` under termfix only; it is not a death benefit, since a termfix death pays nothing before the
+    *Ablauf*.
     """
     rem = policy_term() - k                                          # noqa: F821
-    if rem <= 0:
+    if rem < 0:
         return 0.0
-    return sum_assured() * disc_factor_fwd(k, rem, "res")            # noqa: F821
+    return sum_insured_pp(k - 1) * disc_factor_fwd(k, rem, "res")    # noqa: F821
 
 
 def res_pp_at(k, timing):
@@ -3598,11 +3602,13 @@ def res_death_pp(t):
     """
     if termfix():                                                    # noqa: F821
         # under termfix the death leg is the deferred sum the dead policy keeps, discounted from the
-        # term's end on the monthly grid (product-spec.md footnote 74); no Risikozuschlag applies to it
+        # term's end on the monthly grid (product-spec.md footnote 74); no Risikozuschlag applies to it, and the
+        # sum is the one insured in the month's policy year, the paid-up sum once paid-up
         rem_m = 12 * policy_term() - duration_mth(t)                 # noqa: F821
         if rem_m <= 0:
             return 0.0
-        return sum_assured() * (1.0 + int_rate("res")) ** (-rem_m / 12.0)  # noqa: F821
+        return (sum_insured_pp(duration(t))                          # noqa: F821
+                * (1.0 + int_rate("res")) ** (-rem_m / 12.0))        # noqa: F821
     si = sum_insured_pp(duration(t))                                 # noqa: F821
     return rating_factor() * si * death_ratio()
 

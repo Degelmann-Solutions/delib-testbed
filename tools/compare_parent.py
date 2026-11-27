@@ -77,7 +77,7 @@ folder inside the repository (``TMPDIR`` pointing there).
 
 Outside the repository the run cache keeps an entry for every run that ended, on either side:
 its exit status, its output and the file it wrote, under
-``$XDG_CACHE_HOME/delib-testbed/runs`` (else ``~/.cache/delib-testbed/runs``) or the folder
+``$XDG_CACHE_HOME/delib-testbed/runs`` (else ``$HOME/.cache/delib-testbed/runs``) or the folder
 ``DELIB_RUN_CACHE`` names. The entries stay there; nothing removes them. A place inside the
 repository is refused, so no result is ever stored in it (``docs/vorbau.md``). With
 ``--no-cache`` or ``DELIB_RUN_CACHE=off`` the tool leaves nothing anywhere.

@@ -50,7 +50,7 @@ replaces the broken one. A failed write is ignored. The cache is never cleaned.
 The place
 ---------
 ``$DELIB_RUN_CACHE`` if set; ``DELIB_RUN_CACHE=off`` switches the cache off. Else
-``$XDG_CACHE_HOME/delib-testbed/runs``, else ``~/.cache/delib-testbed/runs``. A place inside
+``$XDG_CACHE_HOME/delib-testbed/runs``, else ``$HOME/.cache/delib-testbed/runs``. A place inside
 the repository is refused (``CacheLocationError``): the repository holds no results
 (``docs/vorbau.md``).
 """

@@ -19,7 +19,7 @@ The schema itself (names, neutral values, ranges, value lists, the renaming tabl
 
 ## Departures from the rules of the repository
 
-The rules of `README.md` and `docs/core.md` hold on this branch, with four departures decided by the owner (2026-11-24) and a fifth for phase B (2026-11-25):
+The rules of `README.md` and `docs/core.md` hold on this branch, with four departures decided by the owner (2026-11-24), a fifth for phase B (2026-11-25) and a sixth for the run cache of phase B (2026-11-27):
 
 1. **Core.** What may concern several product classes belongs in the core, also when at first no product or only one uses it. For phase A: reading and checking the common columns stands in the core. (`docs/core.md`, "What enters the core", asks for two products that compute a quantity by the same procedure; stage A2, which builds the check, records the departure there.)
 2. **No stored results.** From this branch on the repository holds no pinned result values: no baseline files, no pinned hashes or lists of results in tests. A commit message does not say whether, or for which products, results change (no `Result-Change`, no "byte-identical", no `Performance` trailer); it describes what was changed. The same holds for every file of the repository, this report included.
@@ -36,6 +36,8 @@ The rules of `README.md` and `docs/core.md` hold on this branch, with four depar
    | documentation only | the slim set |
 
    The full suite runs, beyond that, at the end of every build stage and of every session, before the commit of the build report, and at the latest after twenty commits without a full run. When a full run is red: a failure in `tests/test_measure_marginal.py` alone is rerun with that file alone (`uv run pytest -q tests/test_measure_marginal.py`), and if it passes there the run counts as green and this report says that it happened; every other failure is repaired before the build goes on, in a commit of its own that names the commit that caused it with `Fixes: <full SHA>`, no revert and no change to an earlier commit; and this report names every such case, the test, the causing commit and the repair, and no result value. A test of a rule of phase B stands in a file of the slim set; a single test takes at most five seconds, and one that takes longer because it runs a product a second time or starts a subprocess goes into a file of its own, which the same commit adds to the `--ignore` list of the slim set in `README.md`.
+
+6. **Runs cached outside the repository** (phase B, block 13). The runs of the runner that the fixtures `runs` and `second_runs` and both sides of `tools/compare_parent.py` start are kept, exit status, output and written file, as entries of the run cache `tools/run_cache.py`, under `$XDG_CACHE_HOME/delib-testbed/runs` (else `$HOME/.cache/delib-testbed/runs`) or the folder `DELIB_RUN_CACHE` names. The entries stay outside the repository: a place inside it is refused, and no result, hash or entry is ever written into the repository. Departures 2 and 4 hold as they stand: the cache stores runs to read them again, never results to compare with; a comparison compares two runs, each read from the cache only where its inputs are the same bytes. `DELIB_RUN_CACHE=off`, and `--no-cache` for the comparison, run every product.
 
 With departure 4 goes a rule without exception (owner, 2026-11-24): where a change of unit cannot be undone bit for bit, so that the comparison shows a difference for any point, the change is not built. The column keeps its unit and its name and is named in this report (column, product, what the conversion fails on, no result values); the common column it was meant to become is added in A2 with the neutral value, for this product as for the others.
 
@@ -1786,7 +1788,7 @@ The decisions are numbers 100 to 117 in "Decisions of the build".
 
 ## Phase B
 
-Phase B builds the rules on the schema of phase A, block by block, each block in one or more commits. Each block writes its section here: what is built, where it decided by itself, what stays open. The rules of the repository hold with the five departures above; departure 5, which tests run before a commit, is the one phase B adds.
+Phase B builds the rules on the schema of phase A, block by block, each block in one or more commits. Each block writes its section here: what is built, where it decided by itself, what stays open. The rules of the repository hold with the six departures above; departure 5, which tests run before a commit, and departure 6, the run cache outside the repository, are the ones phase B adds.
 
 ### B0: the checks of phase B
 
@@ -2281,3 +2283,39 @@ Asked for: the result columns of the *Deckungskapital* and of the *Zinszusatzres
 - KLV's reserve before an agreed *Beitragsfreistellung* that succeeds is not its `res_pp`; its lapse in a failed election's year enters the comparison as a lapse.
 - `res_tariff_pp_init`, `res_claim_pp_init`, `res_claim`, `res_active` and `res_guar` are read or computed by no cell.
 - The documents of KLV and RLV copied from upstream (`technical-notes.md`, `product-spec.md`, RLV's docstring of `res_pp_at`) still say that no *Zinszusatzreserve* is computed; the closing report's rows of `res_tariff` and `zzr` say "new, zero".
+
+### Block 13: a cache of the product runs
+
+Asked for: a cache of the runs of `tools/run_baseline.py` outside the repository, before everything else, for the tools and the tests, so that the fixtures that run whole products (`runs` in `tests/conftest.py`, `second_runs` in `tests/test_schema_second_run.py`) and both sides of `tools/compare_parent.py` run a product again only where something it reads has changed; the key one SHA-256 over everything that decides a run; only runs that ended stored; written atomically and shared by several processes; `--no-cache` for the comparison. No model, no cell, no table and no parameter file was touched; the comparison with the parent commit was run before and after every commit, for all ten products, and gave `hash equal` for every product each time.
+
+**What is built**
+
+- **`tools/run_cache.py`** (its docstring is the reference). `run(tree, product, out, command=..., cache=..., timeout=..., env=...)` starts the runner of `tree` in `tree`, as the fixtures and the comparison did, and returns its exit status, output and stderr; `cache_dir()` names the place; `run_key(...)` is the key; `read_entry` and `write_entry` the entries.
+- **The key:** the format of the cache; whether the product was named by name or by path (with the folder's name); every file of the product folder without `__pycache__`, the core symlinks followed and their targets as text; every file of the tree's `core/` and `tools/` without `__pycache__`; the tree's `uv.lock`, `pyproject.toml` and `.python-version`; the command, the Python version, the interpreter and the modelx version it runs with; the runner's arguments with `--out` as a placeholder; the variables `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `PYTHONHASHSEED`.
+- **The entry:** one file per key, `<cache>/<key[:2]>/<key>`, a header, the SHA-256 of the body and the body (exit status, output, stderr, the files left in `--out`, whether `--out` exists), the paths of the tree, the product folder and `--out` as placeholders, put back on a hit. A run ended by a signal or by the time-out is not stored; a run that ended is, with any exit status. An entry is written to a temporary file beside it and moved into place with `os.replace`; an entry that is missing, cut short, damaged or of another shape is a miss, and the run's entry replaces it.
+- **The place:** `DELIB_RUN_CACHE` if set, `off` switching the cache off; else `$XDG_CACHE_HOME/delib-testbed/runs`, else `$HOME/.cache/delib-testbed/runs`; a place inside the repository raises `CacheLocationError`, which the comparison turns into exit 2.
+- **`tools/compare_parent.py`** starts both sides through `run` and has `--no-cache`; its docstring, "What it does" and "What it leaves behind", names the cache, and `README.md` names it beside the tool.
+- **The fixtures** `runs` and `second_runs` start the runner through `run`, in threads instead of their own processes, at the place `cache_dir()` names; what they return is unchanged.
+- **Tests:** `tests/test_run_cache_rules.py`, of the slim set, runs no product: the place, the switch and the refusal; that a byte in the product folder, the core, the runner, a file beside it, `uv.lock` or `pyproject.toml` changes the key, that the arguments, the naming and the variables enter it, that `__pycache__` does not and that a copy with the same bytes elsewhere has the same key; an entry read back as written and every kind of damage a miss; on a stand-in for the runner, a run that ended stored with exit status 0, 1 and 2 and its paths put back, a signal and the time-out not stored, no cache running every call, a damaged entry run again and replaced. `tests/test_run_cache.py`, in the `--ignore` list of the slim set in `README.md`, is the oracle the task names, on a working copy of the runner, the core and the *Risikolebensversicherung* as `tests/test_table_probe.py` builds its copies, run against run and the runs counted by a stand-in that calls the real one: a second call on the same state does not run and gives the exit status, the stderr, the output but for the wall time and the written bytes of a run without the cache; a byte changed in the product folder, in the core or in the runner runs again and is then read as it ran; a damaged entry runs again and is replaced; the comparison of two copies, one with another expense inflation, and the tool's lines for one product against `HEAD` are the same without the cache, with an empty one and with a filled one, the filled one running nothing; a place inside the repository is refused by the tool.
+
+**How a later test uses it.** A fixture that runs whole products starts the runner with `run_cache.run(ROOT, product_or_folder, out, timeout=...)` (the module loaded with `helpers.load_tool`) instead of `subprocess`, and takes `returncode`, `stdout`, `stderr` and the file in `out`; it changes nothing else. A test of the cache itself gives `run` a folder of its own (`cache=tmp_path / "cache"`) and counts runs by replacing `run_cache._execute`. A tool that runs the runner does the same and offers `--no-cache`. A new file the runner reads must lie in the product folder, in `core/` or in `tools/`, or the key must be widened in the same commit; anything that decides a run and is not in the key would let a stale entry stand.
+
+**Decisions**
+
+1. *More in the key, never less.* The runner reads no file of the repository beside itself; the key holds the whole of `tools/` all the same, and `pyproject.toml` and `.python-version` beside `uv.lock`, so a change to any tool runs every product again.
+2. *Paths as placeholders.* The paths of the tree, the product folder and `--out` enter neither the key nor the entry, so the copies of `second_runs`, built anew in another temporary folder every session with the same bytes, hit; the folder's name and whether it was named by name or by path enter the key.
+3. *The interpreter.* For the default command, this interpreter, the key holds `sys.version`, `sys.executable` and the modelx version of this process; for another command, `uv run --frozen` in an unpacked commit whose `uv.lock` differs, the versions the command reports, asked once per command and tree.
+4. *The thread variables.* The runner sets them to 1 where they are unset; a run with other values enters the key with them.
+5. *The entry is JSON, compressed,* with the files in base64 and a SHA-256 over the body, so a damaged entry is told from a whole one before it is read; no `pickle`.
+6. *Two misses on one key both run;* the second write replaces the first with the same content. No lock.
+7. *The time-out passes through* as `subprocess.TimeoutExpired`, as `communicate(timeout=900)` raised it before; nothing is stored.
+8. *The two named fixtures and the comparison alone.* The other fixtures that run products (the runner's own tests, `changed_runs` of `tests/test_schema_columns_read.py`, `shipped` of `tests/test_table_probe.py`, the measuring tool) run as before; the runner's own tests test the runner, and the measuring tool measures runs.
+9. *The fixtures use the cache's place.* A test session fills the cache of the user who runs it, and a later session, or the comparison, reads it; the tests of the cache itself use folders of their own.
+10. *The checks:* before and after every commit the comparison with the parent commit for all ten products; before each commit, all three touching `tools/` or `tests/`, the full suite in six processes, one test file each; before this report the full suite again. Each full run was red in the eight tests that were red before the block and in no other.
+
+**What stays open**
+
+- The cache is never cleaned and grows by an entry per run whose inputs are new; removing the folder empties it.
+- The key holds the modelx version and `uv.lock`, not the files of the installed environment: an environment that is not synced to `uv.lock` could give another run under the same key.
+- A hit gives the output as it ran, the wall time of the stored run among it.
+- The fixtures of decision 8 do not use the cache.

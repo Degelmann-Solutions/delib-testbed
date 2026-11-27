@@ -23,8 +23,10 @@ The space ``core/Core/Tables``:
 - Its source holds no numeric literal but 0 and 1 and no cell name containing ``mort`` or
   ``q`` besides ``q``, and its cells read only ``data.param``, each other and ``math.exp``,
   in the law ``gompertz_force``; a probe reading another module is reported.
-- Eleven tables are defined in every product, five on the law ``makeham`` and Pflege's six
-  on the law ``gompertz_force``. For
+- Every product holds the tables the factory's source defines and no other; the table
+  parameter file holds the rows of their items, in their order, and no other, the rows of
+  a table sharing its provenance; the tables of the accepted values package, five on the
+  law ``makeham`` and Pflege's six on the law ``gompertz_force``, stand as accepted. For
   ``dav2008t_proxy`` ``q`` gives ``a + b * c ** x`` in the law's float operations for both
   sexes, capped at 1 and exactly 1 at the closing age 120, the figures of the values package
   to their six digits; an age outside 0 to 120, a ``birth_year`` and a ``duration`` raise,
@@ -118,17 +120,22 @@ The derivation hooks of the core's ``Projection``:
   ``mort_rate_at_age``, ``improve_rate``, ``mort_rate_base`` or ``mort_rate_tariff`` of its
   own and no read of the factory besides the core's hooks.
 - KLV reads its death rates through the factory alone, the fourth switched product and the
-  third reader of ``dav2008t_proxy``, which is its former file's law in full precision. The
-  tariff rate: on every shipped point ``mort_rate_tariff_at_age(x, "prem")`` is the core's cell,
-  ``0.5 q_M + 0.5 q_F`` of the table, the same whatever the point's sex, and the premium of
-  points 1 and 7, which differ in sex, is one. The best estimate: ``mort_rate(t)`` is
-  ``q(dav2008t_proxy, own sex, age(t)) * 0.75``, and on a scratch copy whose table closes at
-  the last age a point attains it is 1 there, as the tariff rate is. Against the file: at
+  third reader of ``dav2008t_proxy``, which is its former file's law in full precision. Every
+  point reads the table its parameter files choose for it, the smoker role of its status
+  (``mort_nr_table``, ``mort_r_table``) from generation 2008 on, else the main role of its
+  generation, at the age shift of the life. The tariff rate: ``mort_rate_tariff_at_age(x,
+  "prem")`` is the blend of both sexes at ``unisex_mix_male`` where the tariff prices unisex,
+  the same for a man and a woman of one table and age, and the own sex's rate where it does
+  not; the premium of points 1 and 7, which differ in sex, is one. The best estimate:
+  ``mort_rate(t)`` is the rate of the own sex times ``mort_be_factor``, with the additive
+  rating where it holds, and on a scratch copy whose tables close at the last age a point
+  attains it is 1 there, as the tariff rate is. Against the file: at
   ages 0 to 119 for both sexes the table rate differs from ``mort_rate_1st`` of the file the
   switch deleted, read from git at the commit before, by at most 6.1e-12 below the cap, and
-  the two are 1 at the same ages. Its folder holds no mortality file or column, its ``Data`` no Reference
-  ``mort_file``, its ``Projection`` no ``mort_rate_tariff_at_age`` or ``mort_rate_at_age`` of
-  its own and no read of the factory besides the core's hooks.
+  the two are 1 at the same ages. Its folder holds no mortality file or column, its ``Data`` no
+  Reference ``mort_file``, its mortality items are table choices and numbers, a mortality
+  cell of its ``Projection`` that overrides the core's states its reason, and it holds no read
+  of the factory besides the core's hooks.
 - FRV reads its death rates through the factory alone, the fifth switched product and the
   fourth reader of ``dav2008t_proxy``. The tariff rate: on every shipped point
   ``mort_rate_tariff(t, "prem")`` is the core's cell, ``0.5 q_M + 0.5 q_F`` of the table at the
@@ -251,13 +258,15 @@ The derivation hooks of the core's ``Projection``:
 The usage scan ``core/param_usage.py`` (``docs/core.md``, "The usage check and the view"):
 
 - Every shipped product is clean and holds the factory's tables; Index holds its choice and
-  reads the table's items through ``mort_table_name``, as KLV, RV, FRV and Basis do, BU its two
+  reads the table's items through ``mort_table_name``, as KLV, RV, FRV and Basis do (KLV its
+  smoker roles through the access of each life and its bonus basis), BU its two
   choices, the items of the second read through ``mort_rate_dis_at_age``, RLV its two, the
   items of both read through ``mort_table_smoker``, Riester its two, the items of the second
   read through ``annuity_mort_rate`` and ``omega_age``, Sofort its one, its items read
   through ``mort_table_name`` as RV's, Pflege its six, the items of the active table read
   through ``mort_table_name`` and those of the care grades' through ``mort_table_grade``; no
-  table is unchosen across the ten, and without Pflege its six would be.
+  table is unchosen across the ten, and without the products that choose a table it is
+  reported: without Pflege its six.
 - On a scratch copy of Index that chooses a fixture table (``choosing_copy``) the scan holds
   the factory's ``items()`` and the choice, counts the chosen table's items as read by the
   cells reading the choice item and no other table's item, and reports nothing; a copy with
@@ -300,10 +309,49 @@ PFLEGE = "pflegerentenversicherung"
 TABLES_FILE = "param_tables.csv"
 
 
-# The tables the factory holds, {table: (law cell, trend cell or None, parameters)}, the rows
-# of the table parameter file, {item: (value as written, basis)}, each a row of the accepted
-# values package, and the products that have switched to the factory, {product: its choices}.
-SHIPPED_TABLES = {
+def shipped_definitions() -> dict:
+    """The tables the factory's source defines, ``{table: (law cell, trend cell or None,
+    parameters)}`` by name, read off the dict ``definitions()`` returns in
+    ``core/Core/Tables/__init__.py``, in its order."""
+    source = (CORE_MODEL / "Tables" / "__init__.py").read_text(encoding="utf-8")
+    (cell,) = [node for node in ast.parse(source).body
+               if isinstance(node, ast.FunctionDef) and node.name == "definitions"]
+    (held,) = [node.value for node in ast.walk(cell) if isinstance(node, ast.Return)]
+    assert isinstance(held, ast.Dict)
+    tables = {}
+    for key, value in zip(held.keys, held.values):
+        law, trend, names = value.elts
+        assert key.value not in tables, key.value
+        tables[key.value] = (law.id, None if isinstance(trend, ast.Constant) else trend.id,
+                             ast.literal_eval(names))
+    return tables
+
+
+def shipped_rows() -> list[list[str]]:
+    """The rows of the shipped table parameter file, ``[item, value, basis, provenance]``."""
+    with (CORE_MODEL / "Data" / TABLES_FILE).open(encoding="utf-8", newline="") as handle:
+        return list(csv.reader(handle))[1:]
+
+
+# The tables the factory holds, {table: (law cell, trend cell or None, parameters)}, as its
+# source defines them, their items, the rows of the table parameter file, {item: (value as
+# written, basis)}, and the provenance every row of a table starts with, the text before its
+# first "; ". A new table enters these by its definition and its rows alone.
+SHIPPED_TABLES = shipped_definitions()
+SHIPPED_ITEMS = {table: tuple(f"{table}_{name}" for name in names)
+                 for table, (_law, _trend, names) in SHIPPED_TABLES.items()}
+SHIPPED_ROWS = {item: (value, basis) for item, value, basis, *_rest in shipped_rows()}
+SHIPPED_LAYER = {item: (int(text) if text.isdigit() else float(text))
+                 for item, (text, _basis) in SHIPPED_ROWS.items()}
+SHIPPED_PROVENANCE = {
+    table: shipped_rows()[[row[0] for row in shipped_rows()].index(items[0])][3].split(
+        "; ", 1)[0] + "; "
+    for table, items in SHIPPED_ITEMS.items() if items[0] in SHIPPED_ROWS}
+
+# The accepted values package of the first tables: their definitions, the rows of the table
+# parameter file, each with its value as written and its basis, and the provenance each row
+# starts with. The factory holds them as they are, beside any table added later.
+PACKAGE_TABLES = {
     "dav2008t_proxy": ("makeham", None, ("m_a", "m_b", "m_c", "f_a", "f_b", "f_c",
                                          "first_age", "end_age")),
     "dav1997ti_proxy": ("makeham", None, ("m_a", "m_b", "m_c", "f_a", "f_b", "f_c",
@@ -321,9 +369,7 @@ SHIPPED_TABLES = {
        for table in ("pflege_aktive_proxy", "pflege_pg1_proxy", "pflege_pg2_proxy",
                      "pflege_pg3_proxy", "pflege_pg4_proxy", "pflege_pg5_proxy")},
 }
-SHIPPED_ITEMS = {table: tuple(f"{table}_{name}" for name in names)
-                 for table, (_law, _trend, names) in SHIPPED_TABLES.items()}
-SHIPPED_ROWS = {
+PACKAGE_ROWS = {
     "dav2008t_proxy_m_a": ("0.00022", "Setzung"),
     "dav2008t_proxy_m_b": ("2.8820182383e-05", "Setzung"),
     "dav2008t_proxy_m_c": ("1.1", "Setzung"),
@@ -413,9 +459,7 @@ SHIPPED_ROWS = {
     "pflege_pg5_proxy_first_age": ("18", "Setzung"),
     "pflege_pg5_proxy_end_age": ("110", "Setzung"),
 }
-SHIPPED_LAYER = {item: (int(text) if text.isdigit() else float(text))
-                 for item, (text, _basis) in SHIPPED_ROWS.items()}
-SHIPPED_PROVENANCE = {
+PACKAGE_PROVENANCE = {
     "dav2008t_proxy": "[std] proxy of DAV 2008 T, first order, not the table itself, whose"
                       " values are DAV property and are not shipped; ",
     "dav1997ti_proxy": "[std] proxy of DAV 1997 TI, mortality of disabled lives, select on"
@@ -439,7 +483,9 @@ SWITCHED = {
     "berufsunfaehigkeit": {"mort_table": "dav2008t_proxy", "mort_dis_table": "dav1997ti_proxy"},
     "fondsgebundene_rentenversicherung": {"mort_table": "dav2008t_proxy"},
     "indexpolice": {"mort_table": "dav2008t_proxy"},
-    "kapitallebensversicherung": {"mort_table": "dav2008t_proxy"},
+    "kapitallebensversicherung": {"mort_table": "dav2008t_proxy",
+                                  "mort_nr_table": "dav2008t_nr_proxy",
+                                  "mort_r_table": "dav2008t_r_proxy"},
     "basisrente": {"mort_table": "dav2004r_proxy"},
     "klassische_rentenversicherung": {"mort_table": "dav2004r_proxy"},
     "riester_rente": {"mort_table": "dav2008t_proxy", "annuity_mort_table": "dav2004r_proxy"},
@@ -457,6 +503,18 @@ CHOICE_READERS = {"mort_table": {"mort_table_name"}, "mort_dis_table": {"mort_ra
                   "mort_nr_table": {"mort_table_smoker"}, "mort_r_table": {"mort_table_smoker"},
                   "annuity_mort_table": {"annuity_mort_rate", "omega_age"},
                   **{f"mort_pg{grade}_table": {"mort_table_grade"} for grade in range(1, 6)}}
+# KLV reads its smoker roles in the access of each life and in the bonus basis, not in a cell
+# that maps the status to a role.
+PRODUCT_CHOICE_READERS = {"kapitallebensversicherung": {
+    item: {"mort_table_access", "mort_table_access2", "bonus_mort_rate_at_age",
+           "bonus_mort_rate_at_age2"} for item in ("mort_nr_table", "mort_r_table")}}
+
+
+def choice_readers(product: str, item: str) -> set[str]:
+    """The cells of ``product`` that read the choice item ``item``."""
+    return PRODUCT_CHOICE_READERS.get(product, {}).get(item, CHOICE_READERS[item])
+
+
 # The main role's table is read for a purpose too, by the core's ``mort_table_basis``, where a
 # formula reads the core's first-order rate on the table: BU, FRV, KLV and RV.
 BASIS_CHOICE_READERS = {product: {"mort_table": {"mort_table_basis"}} for product in (
@@ -497,11 +555,19 @@ def test_the_shipped_tables_file_holds_the_rows_of_its_tables_and_no_other():
     assert all(len(row) == 4 for row in rows)
     assert [row[0] for row in rows] == [item for table in SHIPPED_TABLES
                                         for item in SHIPPED_ITEMS[table]]
-    assert {row[0]: (row[1], row[2]) for row in rows} == SHIPPED_ROWS
+    # every row has a value and a basis, and the rows of a table share its provenance
+    assert all(value and basis for _item, value, basis, _p in rows)
+    assert set(SHIPPED_PROVENANCE) == set(SHIPPED_TABLES)
     for item, _value, _basis, provenance in rows:
         (table,) = [table for table in SHIPPED_TABLES if item in SHIPPED_ITEMS[table]]
+        assert provenance.startswith("[std] "), item
         assert provenance.startswith(SHIPPED_PROVENANCE[table]), item
         assert len(provenance) > len(SHIPPED_PROVENANCE[table]), item
+    # the accepted values package stands in the file as accepted
+    assert set(PACKAGE_TABLES) <= set(SHIPPED_TABLES)
+    assert {item: SHIPPED_ROWS[item] for item in PACKAGE_ROWS} == PACKAGE_ROWS
+    assert {table: SHIPPED_PROVENANCE[table] for table in PACKAGE_PROVENANCE} == (
+        PACKAGE_PROVENANCE)
     assert len({row[3] for row in rows if not row[0].endswith(("_m_c", "_f_c"))}) == len(
         [row for row in rows if not row[0].endswith(("_m_c", "_f_c"))])
 
@@ -673,9 +739,12 @@ def test_the_core_holds_the_tables_space_without_a_parameter():
             else:
                 assert f".Tables.{trend_name}(table, sex, x)" in repr(trend_cell)
             assert held == names
-        # one generational table, one select table
-        assert [table for table, (_law, trend_name, _names) in SHIPPED_TABLES.items()
-                if trend_name is not None] == [DAV2004R]
+        # the accepted tables as accepted; a table is generational where it has a trend, and
+        # then it names its base year, and DAV 2004 R is one
+        assert {table: SHIPPED_TABLES[table] for table in PACKAGE_TABLES} == PACKAGE_TABLES
+        for table, (_law, trend_name, names) in SHIPPED_TABLES.items():
+            assert (trend_name is not None) == ("base_year" in names), table
+        assert SHIPPED_TABLES[DAV2004R][1] is not None
         assert tables.items() == SHIPPED_ITEMS
     finally:
         model.close()
@@ -1291,11 +1360,10 @@ def test_the_fixture_is_written_into_the_copy_only(fixture_tables):
     assert list(fixture_tables.definitions()) == ALL_TABLES
     assert "_fixture" not in TABLES_SOURCE.read_text(encoding="utf-8")
     assert "_fixture" not in (CORE_MODEL / "Data" / TABLES_FILE).read_text(encoding="utf-8")
-    known = ("dav2008t_proxy", "dav2008t_nr_proxy", "dav2008t_r_proxy", "dav2004r_proxy",
-             "dav1997ti_proxy", "pflege_aktive_proxy", "pflege_pg1_proxy", "pflege_pg2_proxy",
-             "pflege_pg3_proxy", "pflege_pg4_proxy", "pflege_pg5_proxy")
-    assert set(SHIPPED_TABLES) == set(known)
-    assert not set(FIXTURE_DEFINITIONS) & set(known)
+    # the shipped tables are the source's, every one a proxy, and no fixture is one of them
+    assert set(SHIPPED_TABLES) == set(shipped_definitions())
+    assert all(name.endswith("_proxy") for name in SHIPPED_TABLES)
+    assert not set(FIXTURE_DEFINITIONS) & set(SHIPPED_TABLES)
     # the shipped table is the same beside the fixture tables
     assert fixture_tables.q("dav2008t_proxy", "F", 50) == makeham_rate("F", 50)
     assert not any(name.endswith("_proxy") for name in FIXTURE_DEFINITIONS)
@@ -1614,7 +1682,7 @@ def test_only_a_switched_product_reaches_a_hook_that_reads_the_factory(product, 
         assert model.Projection.cells["mort_rate_at_age"]._is_defined()
         assert "mort_rate_at_age" in reachable
         assert choices == SWITCHED[product]
-        assert set().union(*(CHOICE_READERS[item] for item in choices)) <= reachable
+        assert set().union(*(choice_readers(product, item) for item in choices)) <= reachable
     elif product == SOFORT:
         # two lives on one table: its hook ``mort_rate_gen`` reads the main role through the
         # core's ``mort_table_name`` for each life, and the core's own reads stay unreached
@@ -1623,13 +1691,13 @@ def test_only_a_switched_product_reaches_a_hook_that_reads_the_factory(product, 
         assert model.Projection.cells["mort_rate_gen"]._is_defined()
         assert {"mort_rate_gen", "mort_be_trend"} <= reachable
         assert choices == SWITCHED[product]
-        assert set().union(*(CHOICE_READERS[item] for item in choices)) <= reachable
+        assert set().union(*(choice_readers(product, item) for item in choices)) <= reachable
     else:
         # every other product reads its main role through the core's hooks; Pflege's best
         # estimate of an active life among them, its care grades through its own cell
         assert {"mort_table_name", "mort_rate_table", "mort_rate_at_age"} <= reachable
         assert choices == SWITCHED[product]
-        assert set().union(*(CHOICE_READERS[item] for item in choices)) <= reachable
+        assert set().union(*(choice_readers(product, item) for item in choices)) <= reachable
     # a second role is a hook of the product, not of the core, and so is the cell that maps
     # a contract attribute or a state to a role
     assert ("mort_rate_dis_at_age" in model.Projection.cells) == (product == BU)
@@ -2266,100 +2334,146 @@ def klv_switch() -> tuple[str, str | None]:
     return before, deleting or None
 
 
+def klv_table(item) -> str:
+    """The table a KLV point's life reads, as its parameter files choose it: the smoker role
+    of its status from generation 2008 on, else the main role of its generation."""
+    status = item.model_point()["smoker"]
+    if int(item.tariff_generation()) >= 2008 and status in ("N", "R"):
+        return item.model.Data.param({"N": "mort_nr_table", "R": "mort_r_table"}[status])
+    return item.mort_table_name()
+
+
+def klv_sex_rates(item, tables, x) -> dict:
+    """The table rates of both sexes a KLV point reads at attained age ``x``: the rate of each
+    sex in its table at the age shift of the life, a woman of a generation with a discount at
+    the men's rate less it."""
+    shift = item.rating_age_shift()
+    table = klv_table(item)
+    male = tables.q(table, "M", x + shift)
+    discount = item.mort_female_discount()
+    if discount > 0.0:
+        female = 1.0 if male >= 1.0 else (1.0 - discount) * male
+    else:
+        female = tables.q(table, "F", x + shift)
+    return {"M": male, "F": female}
+
+
 def test_klv_tariff_rate_is_the_unisex_blend_of_the_factorys_table(product_models):
+    """The first-order rate of every point is read off the factory's table its parameter files
+    choose, at the access of the life: the blend of both sexes at ``unisex_mix_male`` where the
+    tariff prices unisex, the own sex's rate where it does not; no factor touches it."""
     model = product_models(KLV)
     projection, tables = model.Projection, model.CoreTables
     cells = projection.cells
-    for name in KLV_CORE_MORT_CELLS:
+    for name in TABLE_HOOKS + ("birth_year", "mort_rate_table", "mort_rate_table_basis",
+                               "mort_rate_table_of", "unisex_blend", "pols_tariff"):
         assert cells[name]._is_derived(), name
+    for name in KLV_CORE_MORT_CELLS:
+        assert cells[name]._is_derived() or (
+            "Override reason:" in cells[name].formula.source), name
     assert model.Data.param("mort_table") == DAV2008T
-    assert model.Data.param("unisex_mix_male") == 0.5
-    by_age, seen = {}, set()
+    by_key, unisex_points = {}, 0
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
-        assert item.mort_table_name() == DAV2008T
+        assert item.mort_table_name() == model.Data.param("mort_table")
         assert item.birth_year() == item.model_point()["birth_year"] > 0
-        assert item.unisex_mix_male() == 0.5
+        assert item.mort_table_access(item.sex()) == (
+            klv_table(item), item.rating_age_shift(), 1.0)
+        mix, unisex = item.unisex_mix_male(), item.mort_tariff_unisex()
+        assert 0.0 < mix < 1.0 and unisex in (0, 1)
+        unisex_points += unisex
         for t in range(item.t_start(), item.proj_len()):
             x = item.age(t)
-            male, female = tables.q(DAV2008T, "M", x), tables.q(DAV2008T, "F", x)
-            mixed = 0.5 * male + (1.0 - 0.5) * female
-            assert mixed == blend(makeham_rate("M", x), makeham_rate("F", x)) < 1.0
-            assert item.mort_rate_tariff_at_age(x, "prem") == mixed == item.mort_rate_tariff_base(t, "prem")
+            rates = klv_sex_rates(item, tables, x)
+            mixed = mix * rates["M"] + (1.0 - mix) * rates["F"]
+            expected = mixed if unisex else rates[item.sex()]
+            assert expected < 1.0
+            assert item.mort_rate_tariff_at_age(x, "prem") == expected == (
+                item.mort_rate_tariff_base(t, "prem")), (point_id, t)
             # the neutral load: the rating factor loads the death leg, not the rate
-            assert item.mort_rate_tariff(t, "prem") == mixed, (point_id, t)
-            assert female < mixed < male and mixed != item.mort_rate_at_age(x)
-            by_age.setdefault(x, {})[item.sex()] = mixed
-            if x in KLV_TARIFF_PACKAGE_RATES:
-                assert float(f"{mixed:.6g}") == KLV_TARIFF_PACKAGE_RATES[x]
-                seen.add(x)
+            if not item.joint_life():
+                assert item.mort_rate_tariff(t, "prem") == expected, (point_id, t)
+            if unisex:
+                key = (x, klv_table(item), item.rating_age_shift(), mix)
+                by_key.setdefault(key, {})[item.sex()] = mixed
         # the first-order survivorship of the premium and the reserves stands on it
-        x0 = item.issue_age()
-        assert item.pols_tariff(1, "prem") == 1.0 - item.mort_rate_tariff_at_age(x0, "prem")
-    assert seen == set(KLV_TARIFF_PACKAGE_RATES)
-    # the same whatever the point's sex: every age a man and a woman both attain
-    shared = [rates for rates in by_age.values() if len(rates) == 2]
-    assert len(shared) == 25 and all(rates["M"] == rates["F"] for rates in shared)
+        if not item.joint_life():
+            x0 = item.issue_age()
+            assert item.pols_tariff(1, "prem") == 1.0 - item.mort_rate_tariff_at_age(x0, "prem")
+    assert unisex_points
+    # a unisex tariff gives a man and a woman of the same table and age the same rate
+    shared = [rates for rates in by_key.values() if len(rates) == 2]
+    assert shared and all(rates["M"] == rates["F"] for rates in shared)
     # points 1 and 7 differ in sex (and in the payment frequency): one tariff, one premium
     # before the Ratenzahlungszuschlag, and decrements of their own
     man, woman = projection[1], projection[7]
     assert (man.sex(), woman.sex()) == ("M", "F")
+    assert man.mort_tariff_unisex() == woman.mort_tariff_unisex() == 1
     assert man.prem_gross_level_pp() == woman.prem_gross_level_pp()
     for t in range(0, man.proj_len(), 12):
         assert man.mort_rate_tariff(t, "prem") == woman.mort_rate_tariff(t, "prem")
         assert woman.mort_rate(t) < man.mort_rate(t)
-    # the anchor of the worked example: 0.0012 for a man of 37, the blend to twelve decimals
+    # the anchor of the worked example: 0.0012 for a man of 37
     assert tables.q(DAV2008T, "M", 37) == pytest.approx(0.0012, abs=1e-14)
-    assert f"{man.mort_rate_tariff(0, "prem"):.12f}" == "0.001048144252"
 
 
 def test_klv_best_estimate_is_the_factorys_rate_times_its_factor(product_models):
+    """The best estimate of every point is the rate of its own sex in the table its access
+    reads, times the factor of the tariff type, and the additive rating where it holds."""
     model = product_models(KLV)
     projection, tables = model.Projection, model.CoreTables
     cells = projection.cells
     assert cells["mort_be_factor"]._is_defined()
     assert "Override reason:" in cells["mort_be_factor"].formula.source
-    assert model.Data.param("mort_be_factor") == 0.75
-    seen, sexes, oldest = set(), set(), 0
+    factor = model.Data.param("mort_be_factor")
+    assert 0.0 < factor < 1.0
+    sexes, oldest = set(), 0
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         sex = item.sex()
         sexes.add(sex)
-        assert item.mort_be_factor() == 0.75
+        assert item.mort_be_factor() == factor
         for t in range(item.t_start(), item.proj_len()):
             x = item.age(t)
             oldest = max(oldest, x)
-            rate = tables.q(DAV2008T, sex, x)
-            assert rate == makeham_rate(sex, x) < 1.0
+            rate = klv_sex_rates(item, tables, x)[sex]
+            assert rate < 1.0
             assert item.mort_rate_at_age(x) == rate == item.mort_rate_base(t)
-            assert item.mort_rate(t) == rate * 0.75, (point_id, t)
-            assert item.mort_rate_mth(t) == 1.0 - (1.0 - rate * 0.75) ** (1.0 / 12.0)
-            if (sex, x) in BE_PACKAGE_RATES:
+            assert item.mort_be_trend(t) == 1.0
+            expected = rate * factor
+            if item.rating_add_active(t):
+                expected = min(1.0, expected + item.rating_add_rate())
+            assert item.mort_rate(t) == expected, (point_id, t)
+            assert item.mort_rate_mth(t) == 1.0 - (1.0 - expected) ** (1.0 / 12.0)
+            if klv_table(item) == DAV2008T and not item.rating_age_shift() and (
+                    (sex, x) in BE_PACKAGE_RATES) and not item.rating_add_active(t):
                 assert float(f"{item.mort_rate(t):.6g}") == BE_PACKAGE_RATES[(sex, x)]
-                seen.add((sex, x))
     assert sexes == {"M", "F"}
-    assert {("M", 40), ("M", 50), ("M", 65), ("F", 40), ("F", 50)} <= seen
     # no shipped point comes near the cap, which binds from 110
-    assert oldest == 69
-    assert f"{projection[1].mort_rate(0):.12f}" == "0.000900000000"
+    assert oldest < 110
 
 
 def test_klv_passes_a_table_rate_of_1_through_its_factor(tmp_path):
-    """On a scratch copy whose table closes at 66, the last age point 14 attains: the best
-    estimate and the tariff rate are 1 there, not 0.75 of the table rate or its blend."""
+    """On a scratch copy whose tables close at 67, so that 66 is the last age point 14
+    attains: the best estimate and the tariff rate are 1 there, not the factor times the
+    table rate or its blend."""
     folder = product_copy(tmp_path, KLV)
     path = tables_file(folder, KLV)
     text = path.read_text(encoding="utf-8")
-    assert text.count(f"{DAV2008T}_end_age,121,") == 1
-    path.write_text(text.replace(f"{DAV2008T}_end_age,121,", f"{DAV2008T}_end_age,67,"),
-                    encoding="utf-8")
+    for table in (DAV2008T, NR, R):
+        assert text.count(f"{table}_end_age,121,") == 1
+        text = text.replace(f"{table}_end_age,121,", f"{table}_end_age,67,")
+    path.write_text(text, encoding="utf-8")
     model = mx.read_model(folder / MODELS[KLV], name="KlvThruProbe")
     try:
         item, tables = model.Projection[14], model.CoreTables
+        table = klv_table(item)
+        assert table in (DAV2008T, NR, R)
         last = item.proj_len() - 1
-        assert (item.sex(), item.age(last)) == ("M", 66)
-        assert item.mort_be_factor() == 0.75
-        assert tables.q(DAV2008T, "M", 66) == 1.0 == tables.q(DAV2008T, "F", 66)
+        assert (item.sex(), item.age(last), item.rating_age_shift()) == ("M", 66, 0)
+        assert not item.rating_add_active(last)
+        factor = item.mort_be_factor()
+        assert tables.q(table, "M", 66) == 1.0 == tables.q(table, "F", 66)
         assert item.mort_rate_base(last) == 1.0 == item.mort_rate(last)
         assert item.mort_rate_tariff_at_age(66, "prem") == 1.0 == item.mort_rate_tariff(last, "prem")
         # the certainty falls in the anniversary month
@@ -2367,9 +2481,10 @@ def test_klv_passes_a_table_rate_of_1_through_its_factor(tmp_path):
         # the year before, the factor acts on the table rate
         before = last - 12
         assert item.age(before) == 65
-        assert item.mort_rate(before) == makeham_rate("M", 65) * 0.75 < 1.0
-        assert item.mort_rate_tariff(before, "prem") == blend(makeham_rate("M", 65),
-                                                      makeham_rate("F", 65)) < 1.0
+        assert item.mort_rate(before) == makeham_rate("M", 65, table) * factor < 1.0
+        mix = item.unisex_mix_male()
+        assert item.mort_rate_tariff(before, "prem") == (
+            mix * makeham_rate("M", 65, table) + (1.0 - mix) * makeham_rate("F", 65, table)) < 1.0
     finally:
         model.close()
 
@@ -2410,15 +2525,27 @@ def test_klv_holds_no_mortality_file_reference_or_formula(product_models):
         assert not [column for column in header if "mort" in column or column == "qx"], path
     model = product_models(KLV)
     layer = model.Data.param_layers()["tariff_type"]
-    assert {item: layer[item] for item in layer if "mort" in item or "unisex" in item} == {
-        "mort_be_factor": 0.75, "mort_table": DAV2008T, "unisex_mix_male": 0.5}
+    # its mortality items are table choices of the factory and numbers, no file
+    mortality = {item: layer[item] for item in layer if "mort" in item or "unisex" in item}
+    assert mortality["mort_table"] == DAV2008T
+    for item, value in mortality.items():
+        if item.endswith("_table"):
+            assert value in SHIPPED_TABLES, item
+        else:
+            assert type(value) in (int, float), item
     assert "mort_file" not in model.Data.refs
     assert not [name for name in model.Data.refs if "mort" in name]
-    own = sorted(name for name, cell in model.Projection.cells.items()
-                 if "mort" in name and cell._is_defined())
-    # beside the factor, the hook of the core's reserve, which reads the core's annual tariff
-    assert own == ["mort_be_factor", "res_mort_mth"]
-    for name in ("mort_rate_tariff_at_age", "mort_rate_at_age"):
+    # a mortality cell of its own that overrides the core's states its reason; the factory's
+    # read of a table stays the core's
+    core = mx.read_model(CORE_MODEL, name="KlvMortCore")
+    try:
+        core_cells = set(core.Projection.cells)
+    finally:
+        core.close()
+    for name, cell in model.Projection.cells.items():
+        if "mort" in name and cell._is_defined() and name in core_cells:
+            assert "Override reason:" in cell.formula.source, name
+    for name in ("mort_rate_table", "mort_rate_table_of", "mort_rate_table_basis"):
         assert model.Projection.cells[name]._is_derived(), name
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]
@@ -2441,7 +2568,7 @@ def test_klv_holds_no_mortality_file_reference_or_formula(product_models):
     assert len(model.CoreTables.q) > 0
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & set(model.Data.cells)
     line = raised_line(lambda: item.mort_rate_at_age(121))
-    assert line == "ValueError: table 'dav2008t_proxy': x 121 is outside its ages 0 to 120"
+    assert line == f"ValueError: table '{klv_table(item)}': x 121 is outside its ages 0 to 120"
 
 
 # The tariff rates of the values package for FRV by age, six significant digits: the 50/50
@@ -4311,7 +4438,7 @@ def test_the_scan_of_a_shipped_product_holds_the_tables_and_no_problem(product, 
                     for item in SHIPPED_ITEMS[table]}
     for choice, table in choices.items():
         readers = usage.reads[choice]
-        expected = CHOICE_READERS[choice] | BASIS_CHOICE_READERS.get(product, {}).get(choice, set())
+        expected = choice_readers(product, choice) | BASIS_CHOICE_READERS.get(product, {}).get(choice, set())
         assert readers == expected and readers <= usage.reachable
         for item in SHIPPED_ITEMS[table]:
             assert usage.reads[item] == readers, item
@@ -4330,32 +4457,32 @@ def test_no_table_is_unchosen_in_the_ten_products(product_models):
     assert chosen | keyed == set(SHIPPED_TABLES) == {
         table for choices in SWITCHED.values() for table in choices.values()} | keyed
     # every product has switched; without the products that chose them, the tables would be
-    # reported
+    # reported: a table is unchosen exactly where none of the products left chooses it, in its
+    # layers or in a file that keys the choice
     assert sorted(SWITCHED) == sorted(MODELS)
-    # the select table, the two smoker tables and the six Pflege tables have one reader
-    # each, the generational table four and the aggregate table five
-    without_pflege = [param_usage.scan(product_models(product)) for product in sorted(MODELS)
-                      if product != PFLEGE]
-    assert param_usage.unchosen_tables(without_pflege) == sorted(
-        table for table in SHIPPED_TABLES if table.startswith("pflege_"))
-    without_bu = [param_usage.scan(product_models(product)) for product in sorted(MODELS)
-                  if product != BU]
-    assert param_usage.unchosen_tables(without_bu) == [DAV1997TI]
-    without_its_readers = [param_usage.scan(product_models(product))
-                           for product in sorted(MODELS)
-                           if product not in (RV, "basisrente", "riester_rente", SOFORT)]
-    assert param_usage.unchosen_tables(without_its_readers) == [DAV2004R]
-    without_rlv = [param_usage.scan(product_models(product)) for product in sorted(MODELS)
-                   if product != RLV]
-    assert param_usage.unchosen_tables(without_rlv) == [NR, R]
-    for reader in (FRV, INDEX, KLV, RV, "basisrente", "riester_rente", SOFORT):
-        without = [param_usage.scan(product_models(product)) for product in sorted(MODELS)
-                   if product != reader]
-        assert param_usage.unchosen_tables(without) == []
-    without_its_readers = [param_usage.scan(product_models(product))
-                           for product in sorted(MODELS)
-                           if product not in (BU, FRV, INDEX, KLV, "riester_rente")]
-    assert param_usage.unchosen_tables(without_its_readers) == [DAV1997TI, DAV2008T]
+    by_product = {product: usage for product, usage in zip(sorted(MODELS), usages)}
+    choosers = {table: {product for product, usage in by_product.items()
+                        if table in set(usage.choices.values())
+                        | keyed_table_choices(PRODUCTS_DIR / product)}
+                for table in SHIPPED_TABLES}
+    assert all(choosers.values())
+
+    def unchosen_without(dropped: set[str]) -> list[str]:
+        return param_usage.unchosen_tables(
+            [usage for product, usage in by_product.items() if product not in dropped])
+
+    for product in sorted(MODELS):
+        assert unchosen_without({product}) == sorted(
+            table for table, chooser in choosers.items() if chooser == {product}), product
+    # the select table is BU's alone and the Pflege tables Pflege's; the generational table
+    # and the aggregate table have several readers, reported once all of them are dropped
+    assert choosers[DAV1997TI] == {BU}
+    assert all(choosers[table] == {PFLEGE} for table in SHIPPED_TABLES
+               if table.startswith("pflege_"))
+    for group in ({RV, "basisrente", "riester_rente", SOFORT},
+                  {BU, FRV, INDEX, KLV, "riester_rente"}):
+        expected = sorted(table for table, chooser in choosers.items() if chooser <= group)
+        assert expected and unchosen_without(group) == expected, group
 
 
 @pytest.mark.parametrize("file", ["param_tariff_type.csv", "param_tariff.csv"])

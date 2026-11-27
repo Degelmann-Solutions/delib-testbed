@@ -8,7 +8,8 @@ the run reads. The runs are the runner's own; the stand-in ``run_cache._execute`
 number: a second call on the same state does not run and gives what a run without the cache
 gives; a byte changed in the product folder, in the core or in the runner runs again, and the
 run it gives, which may end in a failure, is then taken from the cache as it ran; a damaged
-entry runs again and is replaced.
+entry runs again and is replaced; ``tools/compare_parent.py`` prints the same lines with and
+without the cache.
 
 Each test runs the product at least once, so the file stands in the ``--ignore`` list of the
 slim set (``README.md``).
@@ -16,11 +17,12 @@ slim set (``README.md``).
 from __future__ import annotations
 
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from helpers import CORE_DIR, PRODUCTS_DIR, RUNNER, TOOLS_DIR, load_tool
+from helpers import CORE_DIR, PRODUCTS_DIR, ROOT, RUNNER, TOOLS_DIR, load_tool
 
 rc = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 PRODUCT = "risikolebensversicherung"
@@ -115,3 +117,83 @@ def test_a_damaged_entry_runs_again_and_is_replaced(tmp_path, counted):
     third = rc.run(tree, PRODUCT, tmp_path / "third", cache=cache)
     assert third.cached and len(counted) == 2
     same_run(first, tmp_path / "first", third, tmp_path / "third")
+
+
+# --------------------------------------------------------------------------- the comparison
+
+cp = load_tool("compare_parent", TOOLS_DIR / "compare_parent.py")
+
+
+@pytest.fixture
+def counted_compare(monkeypatch):
+    """The runs of the comparison tool's run cache, counted."""
+    calls = []
+    real = cp.run_cache._execute
+
+    def execute(argv, cwd, env, timeout):
+        calls.append(argv)
+        return real(argv, cwd, env, timeout)
+
+    monkeypatch.setattr(cp.run_cache, "_execute", execute)
+    return calls
+
+
+def test_the_comparison_of_two_trees_is_the_same_with_and_without_the_cache(
+        tmp_path, counted_compare):
+    shipped = working_copy(tmp_path / "shipped")
+    moved = working_copy(tmp_path / "moved")
+    core_file = moved / "core" / "Core" / "Data" / "param_core.csv"
+    text = core_file.read_text(encoding="utf-8")
+    assert text.count("\nexpense_infl,0.02,") == 1
+    core_file.write_text(text.replace("\nexpense_infl,0.02,", "\nexpense_infl,0.03,"),
+                         encoding="utf-8")
+    cache = tmp_path / "cache"
+    outcomes, runs = {}, {}
+    for mode, folder in (("plain", None), ("empty", cache), ("filled", cache)):
+        before = len(counted_compare)
+        for name, tree in (("same", shipped), ("moved", moved)):
+            outcomes[name, mode] = cp.compare_trees(shipped, tree, [PRODUCT],
+                                                   tmp_path / "out" / name / mode, jobs=2,
+                                                   cache=folder)
+        runs[mode] = len(counted_compare) - before
+    assert outcomes["same", "plain"][PRODUCT][0] == cp.HASH_EQUAL
+    assert outcomes["moved", "plain"][PRODUCT][0] == cp.DIFFERENT
+    for name in ("same", "moved"):
+        assert outcomes[name, "empty"] == outcomes[name, "filled"] == outcomes[name, "plain"]
+    # Without the cache every side runs; with an empty one the shipped tree runs once or, the
+    # two sides of "same" missing together, twice, and the moved tree once; then nothing runs.
+    assert (runs["plain"], runs["filled"]) == (4, 0) and runs["empty"] in (2, 3)
+
+
+def in_a_git_repository() -> bool:
+    try:
+        done = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "-q",
+                               "HEAD^{commit}"], capture_output=True)
+    except OSError:
+        return False
+    return done.returncode == 0
+
+
+@pytest.mark.skipif(not in_a_git_repository(), reason="not a git repository with a commit")
+def test_the_tool_prints_the_same_lines_with_and_without_the_cache(
+        tmp_path, monkeypatch, capsys, counted_compare):
+    monkeypatch.setenv("DELIB_RUN_CACHE", str(tmp_path / "cache"))
+    printed, runs = {}, {}
+    for mode, argv in (("plain", ["--no-cache"]), ("empty", []), ("filled", [])):
+        before = len(counted_compare)
+        code = cp.main([*argv, "--jobs", "2", PRODUCT])
+        printed[mode] = (code, capsys.readouterr().out)
+        runs[mode] = len(counted_compare) - before
+        if mode == "plain":
+            assert not (tmp_path / "cache").exists()
+    assert printed["plain"] == printed["empty"] == printed["filled"]
+    # With an empty cache a side whose key the other side shares may run or read it.
+    assert (runs["plain"], runs["filled"]) == (2, 0) and runs["empty"] in (1, 2)
+    assert list((tmp_path / "cache").glob("*/*"))
+
+
+def test_the_tool_refuses_a_cache_inside_the_repository(monkeypatch, capsys):
+    monkeypatch.setenv("DELIB_RUN_CACHE", str(ROOT / "runs"))
+    assert cp.main([PRODUCT]) == 2
+    assert "inside the repository" in capsys.readouterr().err
+    assert not (ROOT / "runs").exists()

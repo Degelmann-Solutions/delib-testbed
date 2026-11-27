@@ -4,6 +4,7 @@
     uv run python tools/compare_parent.py --against HEAD~1      # after a commit: against its parent
     uv run python tools/compare_parent.py sofortrente basisrente  # these products only
     uv run python tools/compare_parent.py --keep                # keep the temporary folder
+    uv run python tools/compare_parent.py --no-cache            # run every product, cache or not
 
 The repository holds no stored results (``docs/vorbau.md``). That a change leaves the results
 as they are is shown by this comparison instead, before every commit against ``HEAD`` and
@@ -24,6 +25,15 @@ value.
 Both sides run under this interpreter while their ``uv.lock`` files are the same bytes. If
 they differ, the unpacked tree gets its own environment (``uv sync --frozen``) and its runs
 go through ``uv run --frozen``.
+
+Both sides start the runner through the run cache, ``tools/run_cache.py``: a run whose
+inputs (the side's product folder, ``core/``, ``tools/``, ``uv.lock`` and the rest the cache's
+key names, with the Python and modelx versions of the side's command) are the same bytes as
+those of an earlier run is not run again, and its hash, exit status and written file come from
+the cache. A product that a commit leaves untouched is so run once and then read on both
+sides. The lines printed are the same with and without the cache (``tests/test_run_cache.py``).
+``--no-cache`` runs every product on both sides and leaves the cache as it is; so does
+``DELIB_RUN_CACHE=off``.
 
 The three outcomes
 ------------------
@@ -54,19 +64,28 @@ hash, a product folder is missing on one side, or the hashes differ and a side w
 file, which the runner does when a point raises or a check is false.
 
 Exit status: 0 if every product is ``hash equal`` or ``values equal``; 1 if any is
-``DIFFERENT`` or ``FAILED``; 2 on a usage error; 3 if ``git status`` of the repository
+``DIFFERENT`` or ``FAILED``; 2 on a usage error, a place of the run cache inside the
+repository among them; 3 if ``git status`` of the repository
 changed during the runs, which should never happen.
 
 What it leaves behind
 ---------------------
-Nothing. Hashes and values go to standard output and nowhere else; the temporary folder is
+Nothing in the repository. Hashes and values go to standard output; the temporary folder is
 removed at the end, also after an error, unless ``--keep`` asks for it, which prints its
 path. The children run with ``PYTHONDONTWRITEBYTECODE=1``. The tool refuses a temporary
 folder inside the repository (``TMPDIR`` pointing there).
+
+Outside the repository the run cache keeps an entry for every run that ended, on either side:
+its exit status, its output and the file it wrote, under
+``$XDG_CACHE_HOME/delib-testbed/runs`` (else ``~/.cache/delib-testbed/runs``) or the folder
+``DELIB_RUN_CACHE`` names. The entries stay there; nothing removes them. A place inside the
+repository is refused, so no result is ever stored in it (``docs/vorbau.md``). With
+``--no-cache`` or ``DELIB_RUN_CACHE=off`` the tool leaves nothing anywhere.
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import io
 import math
 import os
@@ -82,6 +101,20 @@ ROOT = Path(__file__).resolve().parent.parent
 RUNNER = Path("tools") / "run_baseline.py"
 CSV_NAME = "result_cf.csv"
 SIDES = ("commit", "working tree")
+
+
+
+def _load_run_cache():
+    """``tools/run_cache.py`` beside this file, loaded by path, so the tool runs as a script
+    and as a module loaded by path (the tests)."""
+    spec = importlib.util.spec_from_file_location(
+        "run_cache", Path(__file__).resolve().with_name("run_cache.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+run_cache = _load_run_cache()
 
 HASH_EQUAL = "hash equal"
 VALUES_EQUAL = "values equal"
@@ -213,18 +246,16 @@ def last_line(text: str) -> str:
     return lines[-1] if lines else "no output"
 
 
-def run_side(tree: Path, product: str, out: Path, command: list[str]) -> dict:
-    """Run the runner of ``tree`` on its product, writing to ``out``. Returns the hash it
-    printed (or ``None``), the written file (or ``None``), the exit status and the last line
-    of its stderr."""
+def run_side(tree: Path, product: str, out: Path, command: list[str] | None,
+             cache: Path | None = None) -> dict:
+    """Run the runner of ``tree`` on its product, writing to ``out``, through the run cache
+    in ``cache`` (``None``: no cache). Returns the hash it printed (or ``None``), the written
+    file (or ``None``), the exit status and the last line of its stderr."""
     if not (tree / "products" / product).is_dir():
         return {"sha256": None, "file": None, "code": None,
                 "note": f"no folder products/{product}"}
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    if command[0] == "uv":
-        env.pop("VIRTUAL_ENV", None)  # uv takes the environment of the tree it runs in
-    done = subprocess.run([*command, str(RUNNER), product, "--write", "--out", str(out)],
-                          cwd=tree, env=env, capture_output=True, text=True)
+    done = run_cache.run(tree, product, out, command=command, cache=cache, env=env)
     target = out / CSV_NAME
     return {"sha256": parse_sha256(done.stdout), "file": target if target.is_file() else None,
             "code": done.returncode, "note": last_line(done.stderr)}
@@ -251,16 +282,16 @@ def compare_product(product: str, old: dict, new: dict) -> tuple[str, str]:
 
 def compare_trees(commit_tree: Path, work_tree: Path, products: list[str], out: Path,
                   jobs: int = 1, commit_command: list[str] | None = None,
-                  work_command: list[str] | None = None) -> dict[str, tuple[str, str]]:
+                  work_command: list[str] | None = None,
+                  cache: Path | None = None) -> dict[str, tuple[str, str]]:
     """Run every product on both trees and compare. ``out`` takes the written files, one
     folder per side and product; each side's runner is started by its command (default:
-    this interpreter)."""
-    commands = {"commit": commit_command or [sys.executable],
-                "work": work_command or [sys.executable]}
+    this interpreter), through the run cache in ``cache`` (default ``None``: no cache)."""
+    commands = {"commit": commit_command, "work": work_command}
     trees = {"commit": commit_tree, "work": work_tree}
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         futures = {(product, side): pool.submit(run_side, trees[side], product,
-                                                out / side / product, commands[side])
+                                                out / side / product, commands[side], cache)
                    for product in products for side in ("commit", "work")}
         runs = {key: future.result() for key, future in futures.items()}
     return {product: compare_product(product, runs[product, "commit"], runs[product, "work"])
@@ -300,9 +331,18 @@ def main(argv: list[str] | None = None) -> int:
                         help="runs side by side (default: the number of CPUs)")
     parser.add_argument("--keep", action="store_true",
                         help="keep the temporary folder and print its path")
+    parser.add_argument("--no-cache", action="store_true",
+                        help="run every product on both sides, without the run cache")
     args = parser.parse_args(argv)
     if args.jobs < 1:
         parser.error(f"--jobs must be at least 1: {args.jobs}")
+    cache = None
+    if not args.no_cache:
+        try:
+            cache = run_cache.cache_dir()
+        except run_cache.CacheLocationError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     resolved = git("rev-parse", "--verify", "-q", f"{args.against}^{{commit}}")
     if resolved.returncode != 0:
         parser.print_usage(sys.stderr)
@@ -348,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
             commit_command = ["uv", "run", "--frozen", "-q", "python"]
 
         outcomes = compare_trees(commit_tree, ROOT, products, tmp / "out", args.jobs,
-                                 commit_command=commit_command)
+                                 commit_command=commit_command, cache=cache)
         short = git("rev-parse", "--short", commit).stdout.decode().strip()
         print(f"working tree against {args.against} ({short})")
         width = max(len(product) for product in products)

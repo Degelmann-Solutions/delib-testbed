@@ -21,14 +21,15 @@ the schema points right, and these tests then hold for the columns that are left
 """
 from __future__ import annotations
 
-import subprocess
-import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from helpers import (MODELS, OLD_POINTS, PRODUCTS_DIR, ROOT, RUNNER, SCHEMA_POINTS, neutral_value,
-                     new_columns, once_per_session, parse_output, product_copy, read_points,
-                     values_set, write_points)
+from helpers import (MODELS, OLD_POINTS, PRODUCTS_DIR, ROOT, SCHEMA_POINTS, TOOLS_DIR, load_tool,
+                     neutral_value, new_columns, once_per_session, parse_output, product_copy,
+                     read_points, values_set, write_points)
+
+run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 PRODUCTS = sorted(MODELS)
 
@@ -72,22 +73,25 @@ def second_runs(tmp_path_factory):
     """``{(product, copy): (exit status, output, stderr, written file, fields changed)}``:
     the twenty scratch copies, run in parallel processes. Under ``pytest-xdist`` they are run
     once per session, not once per worker: one worker runs them, the others read its results
-    (``helpers.once_per_session``)."""
+    (``helpers.once_per_session``). The runner is started through the run cache, as in
+    ``conftest.runs``: a copy whose bytes, with the core, the runner and the rest of the
+    cache's key, are those of an earlier run is read from the cache's entry."""
     def run(base):
-        processes = {}
-        for product in PRODUCTS:
-            for name, change in COPIES.items():
-                folder = product_copy(base, product, f"{product}-{name}")
-                changed = change(folder, product)
-                out = base / f"{product}-{name}-out"
-                processes[product, name] = (subprocess.Popen(
-                    [sys.executable, str(RUNNER), str(folder), "--write", "--out", str(out)],
-                    cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True),
-                    out / "result_cf.csv", changed)
-        results = {}
-        for key, (process, path, changed) in processes.items():
-            stdout, stderr = process.communicate(timeout=900)
-            results[key] = (process.returncode, parse_output(stdout), stderr, path, changed)
+        started = {}
+        with ThreadPoolExecutor(max_workers=len(PRODUCTS) * len(COPIES)) as pool:
+            for product in PRODUCTS:
+                for name, change in COPIES.items():
+                    folder = product_copy(base, product, f"{product}-{name}")
+                    changed = change(folder, product)
+                    out = base / f"{product}-{name}-out"
+                    started[product, name] = (pool.submit(run_cache.run, ROOT, str(folder), out,
+                                                          timeout=900),
+                                              out / "result_cf.csv", changed)
+            results = {}
+            for key, (future, path, changed) in started.items():
+                done = future.result()
+                results[key] = (done.returncode, parse_output(done.stdout), done.stderr, path,
+                                changed)
         return results
 
     return once_per_session(tmp_path_factory, "second", run)

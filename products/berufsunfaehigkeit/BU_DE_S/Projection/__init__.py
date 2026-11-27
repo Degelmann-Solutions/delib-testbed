@@ -677,9 +677,14 @@ def mort_rate_dis_at_age(sex_code, x):
     """q^i(x, d): the table disabled-lives mortality rates of ``sex_code`` at attained age x,
     per year, by claim year, as a tuple.
 
-    ``tables.q`` at the tariff's table of the lives in claim, ``mort_dis_table`` in
-    *param_tariff_type.csv*, read at each claim year 1 to
-    ``data.claim_duration_last_year()`` as the table's ``duration`` and indexed by
+    ``tables.q`` at the keyed access of the role of the lives in claim,
+    ``table_access("mort_dis_table", sex_code)``, the row of the product's
+    ``param_table_keys.csv`` for the point's generation, the sex and the smoker status, else
+    the tariff's table, ``mort_dis_table`` in *param_tariff_type.csv*, at age shift 0 and
+    factor 1 (``docs/core.md``, "The keyed table access", rule 3).  The table is read at the
+    attained age plus the access's age shift and at each claim year 1 to
+    ``data.claim_duration_last_year()`` as the table's ``duration``, the rate times the
+    access's factor, capped at 1, a rate of 1 passing through, and indexed by
     ``claim_year(z) - 1``: the table is select on the claim year, 3.0 times its ultimate
     level in the first year of a claim falling to 1.2 times from the sixth, and it is
     distinct by sex.  The product's one read of the table factory besides the core's
@@ -687,8 +692,13 @@ def mort_rate_dis_at_age(sex_code, x):
     covers the ages 18 to 120.  **Using one rate for both states is a numbered pitfall**,
     which is why the two are two tables.  See :func:`recov_rates` for why it is a tuple.
     """
-    return tuple(tables.q(param("mort_dis_table"), sex_code, x, duration=year)        # noqa: F821
-                 for year in range(1, data.claim_duration_last_year() + 1))  # noqa: F821
+    access = table_access("mort_dis_table", sex_code)                # noqa: F821
+    if not access:
+        access = (param("mort_dis_table"), 0, 1.0)                   # noqa: F821
+    table, age_shift, factor = access
+    rates = [tables.q(table, sex_code, x + age_shift, duration=year)  # noqa: F821
+             for year in range(1, data.claim_duration_last_year() + 1)]  # noqa: F821
+    return tuple(1.0 if q >= 1.0 else min(1.0, factor * q) for q in rates)
 
 
 def recov_rates():
@@ -813,11 +823,13 @@ def inc_rate_first(s):
 
     ``inc_rate_at_age(age_first(s)) x occ_factor() x accept_factor x au_uplift() x
     inc_load_first``.  Prudence for a disability product means a **higher** incidence, so
-    the load is above one: a claim that starts more often.
+    the load is above one: a claim that starts more often.  The load is the premium's,
+    ``param_basis("prem", "inc_load_first")``: the set of the purpose ``prem`` in the
+    product's ``param_basis.csv`` where it holds the item, else the tariff type's.
     """
     return (inc_rate_at_age(age_first(s)) * occ_factor()
             * param("accept_factor") * au_uplift()                   # noqa: F821
-            * param("inc_load_first"))                               # noqa: F821
+            * param_basis("prem", "inc_load_first"))                 # noqa: F821
 
 
 def inc_rate_first_mth(s):
@@ -829,9 +841,10 @@ def recov_rate_first(z):
     """The **annual** first-order reactivation rate at claim duration z.
 
     ``recov_rate(z) x recov_load_first``, and the load is **below** one: prudence means a
-    claim that ends less often and therefore lasts longer.
+    claim that ends less often and therefore lasts longer.  The load is the premium's,
+    ``param_basis("prem", "recov_load_first")``.
     """
-    return recov_rate(z) * param("recov_load_first")                 # noqa: F821
+    return recov_rate(z) * param_basis("prem", "recov_load_first")   # noqa: F821
 
 
 def recov_rate_first_mth(z):
@@ -840,8 +853,10 @@ def recov_rate_first_mth(z):
 
 
 def recov_rate_first_mth_year():
-    """The eleven monthly first-order reactivation rates by claim year, as a tuple."""
-    return tuple(1.0 - (1.0 - r * param("recov_load_first")) ** (1.0 / 12.0)       # noqa: F821
+    """The eleven monthly first-order reactivation rates by claim year, as a tuple, at the
+    premium's load ``param_basis("prem", "recov_load_first")``."""
+    load = param_basis("prem", "recov_load_first")                   # noqa: F821
+    return tuple(1.0 - (1.0 - r * load) ** (1.0 / 12.0)
                  for r in recov_rates())
 
 
@@ -877,13 +892,17 @@ def mort_rate_dis_first_at_age(x):
 
     ``unisex_blend(q_M, q_F) x mort_dis_load_first`` at each claim year, the two rates
     those of :func:`mort_rate_dis_at_age` for the two sexes at the same age and claim
-    year: sex must not enter the premium, and the load is again **below** one so that
-    claims run longer on the pricing basis than on the best-estimate one.  A blend of 1
-    passes through as 1, whatever the load.
+    year, each at its keyed access, where the tariff's ``mort_tariff_unisex()`` is 1: sex
+    must not enter the premium; the rates of the insured's own sex, ``sex()``, where it is
+    0.  The load is again **below** one so that claims run longer on the pricing basis than
+    on the best-estimate one.  A blend of 1 passes through as 1, whatever the load.
     """
     load = param_basis("prem", "mort_dis_load_first")                # noqa: F821
-    blends = [unisex_blend(q_m, q_f) for q_m, q_f in zip(mort_rate_dis_at_age("M", x),
-                                                        mort_rate_dis_at_age("F", x))]
+    if not mort_tariff_unisex():                                     # noqa: F821
+        blends = list(mort_rate_dis_at_age(sex(), x))                # noqa: F821
+    else:
+        blends = [unisex_blend(q_m, q_f) for q_m, q_f in zip(mort_rate_dis_at_age("M", x),
+                                                            mort_rate_dis_at_age("F", x))]
     return tuple(1.0 if q >= 1.0 else min(1.0, q * load) for q in blends)
 
 

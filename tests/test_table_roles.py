@@ -37,6 +37,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 RLV = "risikolebensversicherung"
 SOFORT = "sofortrente"
+BU = "berufsunfaehigkeit"
 KEYS_HEADER = "item,tariff_generation,sex,smoker,value,age_shift,factor,basis,provenance\n"
 
 
@@ -49,6 +50,15 @@ def keys(*rows: str):
     return edit
 
 
+def basis(*rows: str):
+    """The edit of a scratch copy that writes ``rows`` into its ``param_basis.csv``."""
+    def edit(folder):
+        (folder / "param_basis.csv").write_text(
+            "purpose,item,value,basis,provenance\n"
+            + "".join(f"{row},Setzung,[std] test fixture\n" for row in rows), encoding="utf-8")
+    return edit
+
+
 def point(point_id: int, **changes: str):
     """The edit of a scratch copy that changes columns of one shipped point."""
     def edit(folder):
@@ -56,8 +66,8 @@ def point(point_id: int, **changes: str):
     return edit
 
 
-# name: (product, edit of the copy, what the edit reaches: the generation of its row, or the
-# points it changes, the point of the case, a point the edit does not reach or None,
+# name: (product, edit of the copy, what the edit reaches: the generation of its row, the
+# points it changes, or None for every point, the point of the case, a point the edit does not reach or None,
 # {cell: [argument tuples]} that change on the point, {cell: [argument tuples]} that stay).
 CASES = {
     "rlv-nr": (RLV, keys("mort_nr_table,2013,-,-,dav2008t_nr_proxy,0,1.1"), "2013", 8, 1,
@@ -105,6 +115,21 @@ CASES = {
                             "mort_rate_tariff": [(0, "prem", 2), (0, "prem", 1)]},
                            {"mort_rate_gen": [(70, "M", 2), (80, "M", 1)],
                             "mort_rate": [(0, 1), (12, 1)]}),
+    # BU's lives in claim, a factor for the generation 2012: their rates move, best estimate
+    # and first order, and those of the active lives stay
+    "bu-disabled": (BU, keys("mort_dis_table,2012,-,-,dav1997ti_proxy,0,1.1"), "2012", 6, 1,
+                    {"mort_rate_dis_at_age": [("F", 50), ("M", 60)],
+                     "mort_rate_dis_first_at_age": [(50,)], "mort_rate_dis_mth_year": [(50,)]},
+                    {"mort_rate_at_age": [(50,)], "mort_rate_first_at_age": [(50,)],
+                     "inc_rate_at_age": [(50,)], "recov_rates": [()]}),
+    # BU's first-order loads on incidence and reactivation of the premium's set: the
+    # first-order rates move and the best estimate stays, on every point
+    "bu-prem-loads": (BU, basis("prem,inc_load_first,1.5", "prem,recov_load_first,0.5"),
+                      None, 1, None,
+                      {"inc_rate_first": [(0,), (12,)], "recov_rate_first": [(1,), (24,)],
+                       "recov_rate_first_mth_year": [()]},
+                      {"inc_rate": [(0,), (12,)], "recov_rate": [(1,), (24,)],
+                       "mort_rate_first_at_age": [(50,)]}),
 }
 
 
@@ -132,9 +157,11 @@ def role_runs(tmp_path_factory):
 def reached(folder, reach) -> set[int]:
     """The points of a scratch copy the edit of a case reaches: those of the generation of its
     row, or the points it changes."""
+    columns, rows = read_points(folder)
+    if reach is None:
+        return set(rows)
     if not isinstance(reach, str):
         return set(reach)
-    columns, rows = read_points(folder)
     at = columns.index("tariff_generation")
     return {point_id for point_id, fields in rows.items() if fields[at] == reach}
 

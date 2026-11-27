@@ -1468,6 +1468,36 @@ the age last birthday, the calendar difference governs the older generations' co
 a generation before 1994, so no shipped point moves, and the `check_` cells of this product do not read
 `issue_age()` against the calendar years, so no check changes.
 
+### The surrender floor of generations up to 2007
+
+Task decision of 2026-11-27 [std] (product-spec.md, footnote 99). For a model point of a generation up to 2007,
+`tariff_generation()` at most `surr_half_net_to_gen()` = 2007 (1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005,
+2006, 2007), the *Rückkaufswert* is at least `surr_half_net_share()` = 0,5 of the *ungezillmerte Deckungskapital*.
+The test is `surr_half_net_active()`; a generation from 2008 on, or the value 0 of the item, switches the rule off.
+
+The reserve is `res_unzill_pp(k)`: :func:`res_net_pp` on the surrender bases (`surr`), the premium-paying
+construction with no acquisition cost, which is what `res_zill_pp` becomes where `zillmer_on` is 0. Once the
+contract is *beitragsfrei* it is the paid-up endowment bought, `bfz_si_pp() * pu_single_prem(k, "surr")`, blended by
+`pu_share` exactly as `res_pp` blends its own construction. The reserve is read at the date of the § 169 value it
+floors, `res_unzill_close_pp(t)`: `res_unzill_pp(duration(t) + 1)` in an anniversary month and
+`res_unzill_pp(duration(t))` in every other, the twin of `res_guar_close_pp`, so the floor is the reserve struck at
+the last anniversary.
+
+`surr_half_net_floor_pp(t)` is `surr_half_net_share() * res_unzill_close_pp(t)` where the rule is active **and**
+`surr_gate_open(t)` holds; elsewhere it is 0. The gate comes first: generations 1942, 1967 and 1987 pay no
+*Rückkaufswert* before three annual premiums (footnote 24), and a floor cannot make a closed gate payable.
+`surr_value_pp(t)` returns `max(payable, vl_prem_floor_pp(t), surr_half_net_floor_pp(t))`, so the floor is the last
+word: the *Stornoabzug*, the open acquisition cost, the premium deposit and the set-off are taken first, and the
+payable value is then raised to the floor. A surrender value that the deductions had driven below half the
+unzillmerte reserve is therefore lifted to it, which is the point of the rule.
+
+The rule touches only `surr_value_pp`, and through it `benefit_lapse_pp`, the suicide benefit and the calls. It
+does not read or change `res_guar_pp`, `res_zill_pp`, `res_min_pp` or `res_pp`, so the § 169 floor, the paid-up
+sum `bfz_si_pp` and the reserves are as before. The `check_` cells stay valid without change: `check_surr_floor`
+and `check_surr_nonneg` assert only that the payable value is non-negative, which a floor at a non-negative value
+cannot break. `check_res_roll_fwd` reads the reserves `res_pp` only, which the floor does not touch. No shipped
+point is of a generation up to 2007 (`model_point_table.csv`), so no shipped point moves.
+
 ### The per-contract Stückkosten
 
 **[std], decision of 2026-11-27 (task Stückkosten einmal je Vertrag).** The per-policy *Stückkosten* of

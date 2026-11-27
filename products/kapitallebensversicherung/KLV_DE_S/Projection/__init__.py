@@ -6169,6 +6169,71 @@ def surr_gate_open(t):
     return paid >= need
 
 
+def surr_half_net_active():
+    """Whether the *Rückkaufswert* is floored at a share of the *ungezillmerte Deckungskapital* for this
+    contract's tariff generation: true where ``tariff_generation()`` is at most ``surr_half_net_to_gen()``.
+
+    The item ``surr_half_net_to_gen`` is 2007 for every generation up to 2007 and 0 where no such rule
+    holds, so a generation from 2008 on is never floored and the test is false there.
+
+    Override reason: the *Rückkaufswert* of generations up to 2007 is at least half the ungezillmerte
+    Deckungskapital, products/kapitallebensversicherung/product-spec.md footnote 99
+    """
+    to_gen = int(param("surr_half_net_to_gen"))                      # noqa: F821
+    return to_gen > 0 and int(tariff_generation()) <= to_gen         # noqa: F821
+
+
+def res_unzill_pp(k):
+    """V^u: the *ungezillmerte Deckungskapital* at the start of policy year k, per policy, on the
+    surrender bases ``surr``.
+
+    :func:`res_net_pp` while the contract is premium-paying, which carries no acquisition cost at all
+    and so is the reserve of the same tariff without the *Zillmerung* (:func:`res_zill_pp` coincides with
+    it where ``zillmer_on`` is 0). Once it is *beitragsfrei* the reserve is the paid-up endowment the
+    § 169 value bought, as in :func:`res_pp`: a single premium carries no acquisition cost to take out, so
+    that part is already unzillmerte. The blend of :func:`pu_share` is the one of :func:`res_pp`.
+
+    Override reason: the floor of the *Rückkaufswert* of generations up to 2007 reads the reserve without
+    Zillmer, products/kapitallebensversicherung/product-spec.md footnote 99
+    """
+    s = pu_share(k)                                                  # noqa: F821
+    if s <= 0.0:
+        return res_net_pp(k, "surr")                                 # noqa: F821
+    paid = s * bfz_si_pp() * pu_single_prem(k, "surr")               # noqa: F821
+    if s >= 1.0:
+        return paid
+    return (1.0 - s) * res_net_pp(k, "surr") + paid                  # noqa: F821
+
+
+def res_unzill_close_pp(t):
+    """The *ungezillmerte Deckungskapital* standing at the end of month t, per policy, on the same
+    timing as :func:`res_guar_close_pp`: :func:`res_unzill_pp` at ``duration(t) + 1`` in an anniversary
+    month and at ``duration(t)`` in every other, the reserve struck at the last anniversary.
+
+    Override reason: the floor of the *Rückkaufswert* of generations up to 2007 is read at the same date
+    as the § 169 value it floors, products/kapitallebensversicherung/product-spec.md footnote 99
+    """
+    k = duration(t)                                                  # noqa: F821
+    return res_unzill_pp(k + 1) if is_anniv(t) else res_unzill_pp(k)  # noqa: F821
+
+
+def surr_half_net_floor_pp(t):
+    """The floor of the *Rückkaufswert* per policy at the end of month t, in euros: the item
+    ``surr_half_net_share`` (0.5) of :func:`res_unzill_close_pp`, where :func:`surr_half_net_active` holds
+    and :func:`surr_gate_open` is open; zero elsewhere.
+
+    The gate comes first: where the *Rückkaufswert* is not paid at all, as for generations 1942, 1967 and
+    1987 before three annual premiums, no floor can make it payable. :func:`surr_value_pp` pays the
+    larger of its value and this floor, after the *Stornoabzug*, the open acquisition cost and the set-off.
+
+    Override reason: the *Rückkaufswert* of generations up to 2007 is at least half the ungezillmerte
+    Deckungskapital, products/kapitallebensversicherung/product-spec.md footnote 99
+    """
+    if not surr_half_net_active() or not surr_gate_open(t):          # noqa: F821
+        return 0.0
+    return float(param("surr_half_net_share")) * res_unzill_close_pp(t)  # noqa: F821
+
+
 def surr_value_pp(t):
     """RK(t): the *Rückkaufswert* payable per policy on a surrender at the end of month t.
 
@@ -6203,6 +6268,11 @@ def surr_value_pp(t):
     Stornoabzug, and the deduction then applies to the total, floored at zero (decision of 2026-11-26,
     product-spec.md footnote 52).
 
+    For generations up to 2007 the payable value is at least half the *ungezillmerte Deckungskapital*
+    :func:`res_unzill_close_pp`, where the gate is open (:func:`surr_half_net_floor_pp`, footnote 99); the floor
+    is taken after the deductions, so it is the last word on the amount. The reserves and the § 169 floor
+    :func:`res_guar_pp` are not changed by it.
+
     This is also what a § 161 VVG suicide inside three years is paid, and what a failed
     *Beitragsfreistellung* election is paid under § 165 VVG — the latter falling in the
     election year's last month, where the closing rule makes it the year's own § 169 value.
@@ -6217,7 +6287,8 @@ def surr_value_pp(t):
     # balance, paid out with the surrender value and set off in the same deduction (footnote 52).
     payable = max(0.0, gross + deposit_bal_pp(t) - acq_open_bal_pp(t) - setoff_pp(t))  # noqa: F821
     # The tariff vl pays at least a share of the premiums paid to date, from the start (footnote 83); 0 elsewhere.
-    return max(payable, vl_prem_floor_pp(t))                         # noqa: F821
+    # Generations up to 2007 pay at least half the ungezillmerte Deckungskapital, where the gate is open (footnote 99).
+    return max(payable, vl_prem_floor_pp(t), surr_half_net_floor_pp(t))  # noqa: F821
 
 
 def claim_kinds():

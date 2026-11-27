@@ -1,0 +1,9 @@
+tariff_generation,first_issue_year,last_issue_year,rechnungszins,provenance
+2005,2005,2006,0.0275,"decision of the owner, 2026-11-27"
+2007,2007,2011,0.0225,"decision of the owner, 2026-11-27"
+2012,2012,2012,0.0175,"decision of the owner, 2026-11-27"
+2013,2013,2014,0.0175,"decision of the owner, 2026-11-27"
+2015,2015,2016,0.0125,"decision of the owner, 2026-11-27"
+2017,2017,2021,0.0090,"decision of the owner, 2026-11-27"
+2022,2022,2024,0.0025,"decision of the owner, 2026-11-27"
+2025,2025,2027,0.0100,"decision of the owner, 2026-11-27"

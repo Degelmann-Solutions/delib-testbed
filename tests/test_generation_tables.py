@@ -55,6 +55,8 @@ CASES = {
                               "2025", 1, 6, {"surr_charge_pp": [(1,), (2,)]}, True),
     "rv-rentenfaktor": (RV, "rentenfaktor_table.csv", "annuity_rate_curr", 1.5, 0.0,
                         "2005", 6, 1, {"annuity_rate_curr": [()]}, True),
+    "rv-decl-rate": (RV, "decl_rate_table.csv", "decl_rate", 1.5, 0.0,
+                     "2005", 6, 1, {"decl_rate": [(22,), (30,)]}, True),
     "frv-charge": (FRV, "charge_table.csv", "charge_acq_bsum_once", 1.5, 0.0,
                    "2025", 1, 6, {"alpha_rate": [("res",)]}, True),
     "frv-rentenfaktor": (FRV, "rentenfaktor_table.csv", "rentenfaktor_guar", 1.5, 0.0,

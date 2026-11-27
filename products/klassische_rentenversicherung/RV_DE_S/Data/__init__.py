@@ -147,10 +147,11 @@ def decl_rate_table():
     the *Garantieverzinsung* plus the *laufende Zinsüberschussbeteiligung*, never a surplus
     on top of the guarantee, which is what the ``max(0, .)`` in
     :func:`~.RV_DE_S.Projection.bonus_rate` implements.  Levels are **[std]**.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per tariff and
+    generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / decl_rate_file,                                # noqa: F821
-        index_col=["scenario_id", "calendar_year"])
+    return table_rows(decl_rate_file, ("scenario_id", "calendar_year"), "-")   # noqa: F821
 
 
 def decl_rate_table_dict():
@@ -162,11 +163,25 @@ def decl_rate_table_dict():
     return decl_rate_table().to_dict()
 
 
+def decl_rate_table_generations():
+    """The generations with rows of their own in ``decl_rate_file``, ``table_generations``."""
+    return table_generations(decl_rate_file, ("scenario_id", "calendar_year"))   # noqa: F821
+
+
+def decl_rate_table_dict_of(generation):
+    """``decl_rate_table_dict()`` of ``generation``, ``table_dict_of``: the rows of every
+    generation for ``-``, each replaced by the generation's own row of its key else;
+    ``Projection.decl_rate`` reads it at ``table_generation(decl_rate_table_generations())``.
+    """
+    return table_dict_of(decl_rate_file, ("scenario_id", "calendar_year"), generation)   # noqa: F821
+
+
 def decl_rate_years():
     """The calendar range of each scenario: ``{scenario_id: (first_year, last_year)}``.
 
     Built once per model from the index of ``decl_rate_table()``, the bounds
-    ``Projection.decl_rate`` clamps the calendar year to.
+    ``Projection.decl_rate`` clamps the calendar year to; the same for every generation, whose
+    own rows add no key.
     """
     years = decl_rate_table().index.to_frame(index=False).groupby(
         "scenario_id")["calendar_year"]

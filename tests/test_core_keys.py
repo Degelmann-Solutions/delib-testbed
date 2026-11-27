@@ -282,7 +282,7 @@ def generation_tables(data):
 GENERATION_TABLES = {
     "basisrente": ("charge_table", "rentenfaktor_table"),
     "fondsgebundene_rentenversicherung": ("charge_table", "rentenfaktor_table"),
-    "klassische_rentenversicherung": ("charge_table", "rentenfaktor_table"),
+    "klassische_rentenversicherung": ("charge_table", "rentenfaktor_table", "decl_rate_table"),
 }
 
 

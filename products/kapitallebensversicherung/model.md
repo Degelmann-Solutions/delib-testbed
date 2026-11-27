@@ -453,6 +453,7 @@ policy year while a premium is paid (`base_surplus_pp`, the same decision and ga
 | `ansammlung` (point 1) | `av_sur_pp(k+1) = av_sur_pp(k) (1 + a(k)) + C(k)` | **65 227,99 €** | 50 460,89 € |
 | `bonus` (point 8) | `bonus_si_pp(k+1) = bonus_si_pp(k) + C(k) / pu_single_prem(k+1)` | 63 562,77 € | **50 532,10 €** |
 | `beitragsverrechnung` (point 9) | `prem_rebate_pp(k) = min(prem_pp(k), C(k−1))` | 52 428,98 € | 50 085,64 € |
+| `bar` (no shipped point) | no ledger: `av_sur_pp` stays 0; `claims_partial(t) = C(k)·l(t)` at the anniversary `t = 12k+11`, paid out in cash (footnote 65) | guaranteed sum plus the terminal share, no year's surplus | the same |
 
 `t` = 59 is the twelfth month of the fifth policy year, and the column is quoted there because
 that is where the monthly model reproduces the annual one exactly. Through months 48 to 58 the
@@ -689,7 +690,7 @@ action on the declared rate, and no *Zusatzversicherung*, *Kapitalwahlrecht* or 
 
 ## Sign convention
 
-`net_cf` is **income positive** — *Beiträge* in, claims, expenses and commission out —
+`net_cf` is **income positive** — *Beiträge* in, claims, the *Barauszahlung* (`claims_partial`, zero unless `surplus_use` = `bar`), expenses and commission out —
 which is the notes' own orientation and the library-wide sign. `liability_cf` publishes the
 same stream outgo-positive, `liability_cf(t) = −net_cf(t)` exactly, and both are columns of
 `result_cf()` so the identity is verifiable in the frame rather than only in prose. A

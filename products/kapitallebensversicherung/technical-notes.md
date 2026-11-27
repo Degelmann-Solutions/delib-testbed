@@ -143,7 +143,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `unterjaehrig_form` | enum {echt, unecht} | Whether the sub-annual premium is a genuine sub-annual *Versicherungsperiode* (**no** loading) or an instalment of an annual one (loaded) [R28] | 4 / 5 |
 | `rechnungszins` | rate | The contract's own guaranteed technical rate, fixed at conclusion [REG-R14] | 10 (1.75%) |
 | `zillmer_on` | 0/1 | Whether the *Deckungskapital* is *gezillmert*. **[std]** — § 4 DeckRV sets a ceiling, not a mandate [R7], and no retrieved carrier wording is un-zillmered | 13 (0) |
-| `surplus_use` | enum {ansammlung, bonus, beitragsverrechnung} | *Überschussverwendung* [R28] | 8, 9 |
+| `surplus_use` | enum {ansammlung, bonus, beitragsverrechnung, bar} | *Überschussverwendung* [R28]; `bar` is the *Barauszahlung* of footnote 65 | 8, 9 |
 | `scenario_id` | str | Key into `surplus_rate_table.csv`: the declared-rate path | 3 (low), 14 (nil) |
 | `rating_factor` | float | *Risikozuschlag* multiplier on the risk premium; 1.00 at standard rates [R5] | 14 (1.50) |
 | `av_sur_pp_init` | EUR | *Überschussguthaben* carried at the valuation date | 10 |
@@ -2044,6 +2044,42 @@ as issued; `prem_freq_load()` keeps returning the loading of the model point's o
   that the share buys is not projected. (3) The share is a per-point assumption, not a finding. (4) Nothing was executed,
   because there is no shell.
 
+### The cash payout of surplus (*Barauszahlung*)
+
+Decision of 2026-11-27 [std], task Barauszahlung, footnote 65 of `product-spec.md`. Under `surplus_use` = `bar` the
+surplus declared for a policy year is paid out in cash at the anniversary that closes the year, and no balance is kept.
+The payment is the core's partial payout `claims_partial` (docs/core.md, "The cash flows"), an outgo of `net_cf`.
+
+```
+surplus_paid_pp(t)   = surplus_credit_pp(duration(t))    if surplus_use = bar and is_anniv(t)
+                     = 0                                  otherwise
+claims_partial(t)    = surplus_paid_pp(t) * pols_if(t)
+net_cf(t)            = premiums(t) + income_other(t) - sum of claims(t, kind)
+                       - claims_partial(t) - annuity_outgo(t) - expenses(t) - commissions(t)
+```
+
+`surplus_credit_pp(k)` is the declared surplus of policy year k, `C(k)` of the surplus section, the same amount the
+other systems credit. Under `bar` the balances stay at zero: `av_sur_pp` (the *Ansammlung* credit is added only under
+`ansammlung`), `bonus_si_pp` and `prem_rebate_pp` each read their own system alone, so the payout is the only use of
+the credit. The opening balance `av_sur_pp_init` is taken as it is; a nonzero value is not a *Barauszahlung* contract and
+fails the roll-forward check below, since no balance can be carried out of the frame.
+
+- The count is `pols_if(t)` at the start of the anniversary month, the convention the premium also uses; a death or
+  a lapse in that month is still counted, as its premium is.
+- Nothing of the year's surplus enters a death, maturity or surrender benefit: `av_sur_close_pp` and
+  `bonus_si_close_pp` read the zero balances. A contract that leaves in the year before its anniversary does not
+  receive that year's surplus, which is the same as the other systems' closing rule.
+- The expense on the *Ansammlungsguthaben* (`expenses_av_pp`) and the bonus cost (`expenses_bonus_pp`) are zero, as there
+  is no balance; the premium equivalence, the reserves and the *Stornoabzug* do not read the payout.
+- Under `bar` the final year's payout falls in the last month of the frame, `t = 12 n - 1`, with the maturing contracts
+  in force at its start.
+
+The check is `check_surplus_roll_fwd_resid(k)`, for `bar`: `surplus_paid_pp(12k + 11) - surplus_credit_pp(k) +
+av_sur_pp(k) + av_sur_pp(k + 1)`, zero in every policy year. It reads the payout against the declaration and rejects
+any balance held under `bar`. `check_net_cf` reconciles the statement, since `claims_partial` is in its outgo columns
+(`net_cf_outgo_columns`) for every system; the shipped points are unchanged, the payout being zero on every
+`ansammlung`, `bonus` and `beitragsverrechnung` point.
+
 ### The premium deferral (*Stundung*)
 
 Decision of 2026-11-26 [std], footnote 47 of `product-spec.md`. A contract whose `prem_status` is `deferred` pays no
@@ -2356,7 +2392,7 @@ expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and 
 commissions(t) = comm_init_rate · beitragssumme · 1{t = t_start and duration_init = 0}
                  + comm_renew · prem_charged_inst_pp(t) · pols_if(t)   for k ≥ 1
                  (comm_init_rate = comm_acq_bsum_makler, comm_renew = comm_renew_makler for a makler; 0 for a direkt; 0 for both for a net tariff; else comm_acq_bsum_once, comm_renew_prem_inst)
-net_cf(t)      = premiums(t) − claims(t,"DEATH") − claims(t,"MATURITY") − claims(t,"LAPSE")
+net_cf(t)      = premiums(t) − claims(t,"DEATH") − claims(t,"MATURITY") − claims(t,"LAPSE") − claims_partial(t)
                  − expenses(t) − commissions(t) liability_cf(t)= − net_cf(t)
 ```
 
@@ -2422,7 +2458,7 @@ on every model point.
 
 | Identity | What it asserts |
 |---|---|
-| `check_net_cf()` | **delib's first ruling.** `net_cf(t)` equals `premiums + loan_cf − claims_death − claims_maturity − claims_lapse − expenses − commissions`, rebuilt from `result_cf()`'s own published columns, to `roll_fwd_tol()` times `max(sum_assured(), 1)` |
+| `check_net_cf()` | **delib's first ruling.** `net_cf(t)` equals `premiums + loan_cf − claims_death − claims_maturity − claims_lapse − claims_partial − expenses − commissions` (`claims_partial`, the *Barauszahlung*, is zero except under `surplus_use` = `bar`), rebuilt from `result_cf()`'s own published columns, to `roll_fwd_tol()` times `max(sum_assured(), 1)` |
 | `check_pols_roll_fwd()` | `pols_if(t+1) == pols_if(t) − pols_death(t) − pols_lapse(t)` in every **month**, and at `t = 12n − 1` the survivors of that month's mortality are exactly `pols_maturity(12n − 1)` |
 | `check_decrement_closure()` | `Σ_t ( pols_death + pols_lapse + pols_maturity ) == pols_if_init()` |
 | `check_res_roll_fwd()` | The Fackler recursion on the guaranteed *Deckungskapital*, per **policy year**: `( res_pp(k) + prem_zill_charged(k) ) · (1 + i₁) + bfz_uplift_pp(k) == f · q₁(x(k)) · sum_death + (1 − q₁(x(k))) · res_pp(k+1)`, where `q₁` is the unisex tariff rate and the *Risikozuschlag* `f` loads the death term only. This is the strongest single check in the model: it proves the premium, the first-order mortality, the interest and the prospective formula are mutually consistent |

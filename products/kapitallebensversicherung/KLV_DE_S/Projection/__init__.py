@@ -554,19 +554,21 @@ def zillmer_on():
 
 
 def surplus_use():
-    """The *Überschussverwendung*: ``ansammlung``, ``bonus`` or ``beitragsverrechnung``.
+    """The *Überschussverwendung*: ``ansammlung``, ``bonus``, ``beitragsverrechnung`` or ``bar``.
 
     *Verzinsliche Ansammlung* accumulates the credit in :func:`av_sur_pp` at ``ans_rate``; the
     *Bonussystem* buys paid-up sum insured in :func:`bonus_si_pp` at first-order rates; the
-    *Beitragsverrechnung* carries the credit forward as next year's premium offset.  Because
+    *Beitragsverrechnung* carries the credit forward as next year's premium offset; the
+    *Barauszahlung* pays the credit out in cash at the anniversary that closes its year
+    (:func:`surplus_paid_pp`) and builds no balance at all.  Because
     ``ans_rate > rechnungszins``, the first pays more at maturity and the second more on an
     early death - the asymmetry the corpus records and pitfall 15 asserts.
 
-    Override reason: the product computes three uses of the class's list and refuses
+    Override reason: the product computes four uses of the class's list and refuses
     another, products/kapitallebensversicherung/technical-notes.md:145
     """
     v = model_point()["surplus_use"]
-    if v not in ("ansammlung", "bonus", "beitragsverrechnung"):
+    if v not in ("ansammlung", "bonus", "beitragsverrechnung", "bar"):
         raise ValueError("invalid surplus_use")
     return v
 
@@ -3406,6 +3408,43 @@ def prem_rebate_pp(k):
     return min(prem_pp(k), surplus_credit_pp(k - 1))
 
 
+def surplus_paid_pp(t):
+    """The *Barauszahlung* per policy paid at the end of month t, in euros.
+
+    Under ``bar`` the surplus declared for policy year k, :func:`surplus_credit_pp` at ``k``, is
+    paid out in cash at the anniversary that closes that year, the month ``t`` with
+    ``is_anniv(t)`` and ``duration(t) = k``.  Nothing is held back: no *Überschussguthaben*
+    (:func:`av_sur_pp` stays at its opening value, which must be zero), no bonus sum insured and
+    no premium offset are built, so the surplus enters no death, maturity or surrender benefit
+    and no expense on the balance.  Zero in every other month and under every other system.
+
+    The payout is a partial payment of the contract (*Teilauszahlung*, the core's
+    ``claims_partial``), not a claim, and it does not touch the reserve or the premium
+    equivalence, since the declared surplus enters neither (decision of 2026-11-27,
+    product-spec.md footnote 65).
+
+    Override reason: the *Barauszahlung* is a cash payment of the declared surplus at the
+    anniversary, which the core's ``claims_partial`` cell publishes for a product,
+    products/kapitallebensversicherung/product-spec.md, footnote 65
+    """
+    if surplus_use() != "bar" or not is_anniv(t):                    # noqa: F821
+        return 0.0
+    return surplus_credit_pp(duration(t))                            # noqa: F821
+
+
+def claims_partial(t):
+    """The partial payouts of month t: the *Barauszahlung* of :func:`surplus_paid_pp` on the
+    contracts in force at the start of the month, :func:`pols_if`; zero except under ``bar``
+    in an anniversary month.
+
+    Override reason: the *Barauszahlung* of the declared surplus is a partial payout of the
+    contract, which the core's ``claims_partial`` cell carries for a product that pays one
+    (docs/core.md, "The cash flows"), products/kapitallebensversicherung/technical-notes.md,
+    "The cash payout of surplus (Barauszahlung)"
+    """
+    return surplus_paid_pp(t) * pols_if(t)                           # noqa: F821
+
+
 # --- premium ---------------------------------------------------------------
 
 def prem_pp(k):
@@ -4780,11 +4819,14 @@ def check_surplus_roll_fwd_resid(k):
 
     Under ``ansammlung``, ``av_sur_pp(k+1) - [av_sur_pp(k) (1 + a(k)) + C(k)]``; under
     ``bonus``, ``bonus_si_pp(k+1) - [bonus_si_pp(k) + C(k) / pu_single_prem(k+1)]``; under
-    ``beitragsverrechnung``, ``prem_rebate_pp(k) - min(prem_pp(k), C(k-1))``.
+    ``beitragsverrechnung``, ``prem_rebate_pp(k) - min(prem_pp(k), C(k-1))``; under ``bar``,
+    ``B(12k+11) - C(k) + U(k) + U(k+1)``, the *Barauszahlung* of the year's anniversary less the
+    declared credit, plus the two balances of the year, which must both be zero: no balance is
+    held under ``bar``, so an opening balance that is not zero fails here.
 
-    One check for three ledgers, because exactly one of them is live on any model point - and
+    One check for four ledgers, because exactly one of them is live on any model point - and
     a model that credits the same surplus to two of them fails here rather than quietly
-    paying it twice.  All three are **policy-year** ledgers and stay so: the declaration is an
+    paying it twice.  All four are **policy-year** ledgers and stay so: the declaration is an
     annual act and the finer grid does not subdivide it.
     """
     if surplus_use() == "ansammlung":
@@ -4794,6 +4836,9 @@ def check_surplus_roll_fwd_resid(k):
         return (bonus_si_pp(k + 1)
                 - (bonus_si_pp(k)
                    + surplus_credit_pp(k) / pu_single_prem(k + 1, "bonus")))
+    if surplus_use() == "bar":
+        return (surplus_paid_pp(12 * k + 11) - surplus_credit_pp(k)  # noqa: F821
+                + av_sur_pp(k) + av_sur_pp(k + 1))
     return prem_rebate_pp(k) - min(
         prem_pp(k),
         surplus_credit_pp(k - 1) if k > k_start() else 0.0)
@@ -5115,8 +5160,9 @@ def result_cf_added_columns():
 
     ``res_tariff``, ``zzr``, ``claims_partial``, ``claims_rider`` and ``loan_cf``, each the core's cell of its
     name. ``loan_cf`` is the policy loan's interest (:func:`loan_cf`) and enters :func:`net_cf` as an income
-    column (:func:`net_cf_income_columns`); the other four are zero in every month, as no formula computes them
-    yet, and none of them enters ``net_cf`` or a check.
+    column (:func:`net_cf_income_columns`). ``claims_partial`` is the *Barauszahlung* of :func:`claims_partial`,
+    zero except under ``bar``; it enters :func:`net_cf` as an outgo (:func:`net_cf_outgo_columns`). The other
+    two are zero in every month, as no formula computes them yet, and do not enter ``net_cf`` or a check.
 
     Override reason: the tariff publishes five result columns of the schema behind the core's
     statement, products/kapitallebensversicherung/technical-notes.md:884-892
@@ -5128,6 +5174,38 @@ def result_cf_added_columns():
         ("claims_rider", claims_rider),                              # noqa: F821
         ("loan_cf", loan_cf),                                        # noqa: F821
     )
+
+
+def net_cf(t):
+    """The net liability cash flow of month t, **income positive**: the core's :func:`net_cf`, less
+    the *Barauszahlung* :func:`claims_partial` of the month.
+
+    The core's order, ``premiums(t) + income_other(t)``, less each of ``claims(t, kind)``, then
+    :func:`claims_partial` (zero except under ``bar``), then ``annuity_outgo(t)``, ``expenses(t)``
+    and ``commissions(t)``; the zero term adds nothing, so the shipped points keep their bits.
+
+    Override reason: the *Barauszahlung* of the declared surplus is an outgo of the statement
+    beside the claims, products/kapitallebensversicherung/product-spec.md, footnote 65
+    """
+    out = premiums(t) + income_other(t)                              # noqa: F821
+    for kind in claim_kinds():                                       # noqa: F821
+        out = out - claims(t, kind)                                  # noqa: F821
+    out = out - claims_partial(t)                                    # noqa: F821
+    return out - annuity_outgo(t) - expenses(t) - commissions(t)     # noqa: F821
+
+
+def net_cf_outgo_columns():
+    """The outgo columns :func:`check_net_cf_resid` subtracts: one ``claims_<kind>`` column per kind
+    of ``claim_kinds()``, then ``claims_partial`` (the *Barauszahlung*), then ``expenses`` and
+    ``commissions``, each subtracted once, in the order of :func:`net_cf`.
+
+    Override reason: the *Barauszahlung* is an outgo column of the statement, so the rebuilt cash
+    flow of :func:`check_net_cf_resid` must subtract it as :func:`net_cf` does,
+    products/kapitallebensversicherung/product-spec.md, footnote 65
+    """
+    return tuple("claims_" + kind.lower()                            # noqa: F821
+                 for kind in claim_kinds()) + (                      # noqa: F821
+                     "claims_partial", "expenses", "commissions")
 
 
 # ---------------------------------------------------------------------------

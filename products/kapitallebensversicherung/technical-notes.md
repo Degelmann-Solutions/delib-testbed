@@ -262,7 +262,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends. Neutral value `0` on every point | none |
 | `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | none |
-| `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | none |
+| `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called (the *Abrufphase*, section "The call phase (*Abrufphase*)"); 0 for never. Neutral value `0` on every point | `call_active(t)`, `call_share(t)`, `call_value_pp(t)`, `lapse_rate(t)` |
 | `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Neutral value `0.0` on every point | none |
@@ -1927,6 +1927,56 @@ nv_sum_excess()   = nv_sum − nv_sum_run()                       the part beyon
 - **Shipped points.** `nv_sum_used_init` and `nv_sum` are `0.0` on the shipped points, so `nv_sum_cap()` is `sum_assured()`,
   `nv_sum_run()` is 0 and the check holds on every point. The model point table is not changed; `tests/helpers.py` does not
   list the two columns in `CARRIED_COLUMNS`, which is open and outside this task. Nothing was executed, because there is no shell.
+
+### The call phase (*Abrufphase*)
+
+Decision of 2026-11-27 [std], task Abrufphase, footnote 62 of `product-spec.md`. From the policy month `call_from_m` of the model
+point (counted from 1, 0 for never, an agreed event read through `event_in_effect`) one fifth of the contracts still in force is
+called in each policy year. The rate is the item `call_rate_pa` = 0,20 of `param_tariff_type.csv`, read by `call_rate()`.
+
+```
+call_active(t)      = event_in_effect(call_from_m(), t)  and  duration(t) < proj_len_y() - 1
+w                   = lapse_rate_base(t)                 the table's annual surrender rate, unchanged
+c                   = call_rate()                        0,20 a year
+lapse_rate(t)       = 1 - (1 - w) (1 - c)                in a call-active month; the table rate otherwise
+call_share(t)       = (1 - w) c / (1 - (1 - w)(1 - c))   the calls' share of the year's exits; 0 where no call is active
+call_value_pp(t)    = max(0, res_guar_close_pp(t) + av_sur_close_pp(t) + term_bonus_close_pp(t)
+                             + deposit_bal_pp(t) - acq_open_bal_pp(t) - setoff_pp(t))   0 while surr_gate_open is closed
+benefit_lapse_pp(t) = (1 - call_share(t)) surr_value_pp(t) + call_share(t) call_value_pp(t)
+res_surr_pp(t)      = (1 - call_share(t)) res_guar_leg_pp(t) + call_share(t) res_guar_close_pp(t)
+```
+
+- **One exit, two outgoes.** The call is not a new decrement. It is part of the annual exit rate of the lapse decrement, so
+  `pols_lapse(t)`, `pols_maturity(t)`, `pols_if(t)`, `claims(t, "LAPSE")` and the claim expense (120 EUR per claim) carry it without
+  a change. The sequential reading of the task: a policy surrenders at `w`, and the survivors of the surrender are called at `c`,
+  so the year's exits are `1 - (1 - w)(1 - c)` of the in-force, the call part `(1 - w) c`. Monthly, the rate is the geometric
+  twelfth of the annual rate, as for every decrement of this product; `call_share` is the same in each month of a policy year, so the
+  calls of a year are exactly its share of the year's exits.
+- **Why the call is not a separate claim kind.** `claim_kinds()` would have to gain a kind, and `claims_other` is a core cell that
+  `tests/test_core.py` lists as derived for this product: an override would break that table, which is not changed. The outgo of a
+  call is therefore carried inside `claims(t, "LAPSE")` at the blended `benefit_lapse_pp(t)`. The cash flow statement does not show
+  calls apart from surrenders (open point 3).
+- **The amount.** A call pays the *Rückkaufswert* without the *Stornoabzug*: no `res_guar_leg_pp` deduction, so neither the
+  percentage of `stornoabzug_rate`, nor 2 % of the premiums outstanding, 10 ‰ of the riskierte Kapital or the 50 EUR of the
+  sterbegeld. It pays the *Schlussüberschussanteil* accrued so far, `term_bonus_close_pp(t)`, which a surrender does not pay in the
+  base run (`term_surr_share` = 0). The surplus balances, the premium deposit and the setoff stand as at a surrender. The open
+  acquisition cost `acq_open_bal_pp` is deducted as at a surrender: the call waives the *Stornoabzug* and nothing else, and that
+  deduction is open for the legal review of footnote 32. The surrender gate `surr_gate_open` of generations 1942, 1967 and 1987
+  applies to a call too.
+- **The reserve.** `res_surr_pp` is the reserve's surrender leg, read by `res_flow_terms` with the exit `res_lapse_mth` =
+  `lapse_rate_mth`. It takes the same blend, so the reserve's surrender flows see the calls as the cash flow does. The per-policy
+  reserves `res_pp` do not read exits and do not move.
+- **Checks.** `check_pols_roll_fwd`, `check_decrement_closure` and the surrender checks `check_surr_floor` and `check_surr_nonneg`
+  are unchanged in their text. They read the exits and the surrender value, and the call is an exit of the lapse decrement, so the
+  identities of the in-force hold by construction. Nothing was executed, because there is no shell.
+- **Final year.** No call in the final policy year, as no surrender there (`lapse_rate` is 0): the survivors mature.
+- **The election year.** The § 165 election that fails the minimum-sum test is a surrender of the whole cohort at 1.0 in
+  `lapse_rate`; `call_share` is 0 there, so that exit is paid the surrender value alone.
+- **Open.** (1) `call_from_m` is not in `CARRIED_COLUMNS` of `tests/helpers.py` for this product, and the product now reads it. The
+  tests that hold a schema point's new columns to neutral (`tests/test_schema_second_run.py`) and the descent of the schema points
+  (`tests/test_schema_points.py`) may therefore see a change; not verified here. (2) `claim_status` = `call_phase`, which points 20
+  and 24 carry in the shipped table, is not read: the phase is `call_from_m` alone. (3) The calls are not a claim kind of their own
+  in the cash flow statement. (4) `call_rate_pa` and the sequential split are a product decision, not a finding.
 
 ### The premium deferral (*Stundung*)
 

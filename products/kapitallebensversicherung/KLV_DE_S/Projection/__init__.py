@@ -2862,12 +2862,17 @@ def res_surr_pp(t):
     """The guaranteed *Rückkaufswert* a lapse in month t is paid at its end, the guaranteed
     leg of :func:`surr_value_pp`: the § 169 value less the *Stornoabzug*.
 
-    The surplus balances are not the reserve's and stay out of it.
+    The surplus balances are not the reserve's and stay out of it. In the call phase the leg is
+    the mix of the surrender's and the call's, by :func:`call_share`, as :func:`benefit_lapse_pp`
+    (the call's guaranteed leg has no *Stornoabzug*, :func:`call_value_pp`).
 
     Override reason: a lapse pays the Rueckkaufswert, of which the reserve covers the
     guaranteed leg, products/kapitallebensversicherung/technical-notes.md:831
     """
-    return res_guar_leg_pp(t)
+    s = call_share(t)                                                # noqa: F821
+    if s <= 0.0:
+        return res_guar_leg_pp(t)
+    return (1.0 - s) * res_guar_leg_pp(t) + s * res_guar_close_pp(t)  # noqa: F821
 
 
 def pu_single_prem(k, purpose):
@@ -3556,6 +3561,13 @@ def lapse_rate(t):
     :func:`lapse_rate_mth` is what the recursion applies, and it is where the election year's
     1.0 is placed on the anniversary rather than spread.
 
+    The *Abrufphase* (:func:`call_active`, decision of 2026-11-27, product-spec.md footnote 62) adds
+    its call to the table rate: in a month of the call phase the annual exit rate is
+    ``1 - (1 - w)(1 - c)`` with ``c = call_rate()``, the surrender and the call together, the
+    surrender paying :func:`surr_value_pp` and the call :func:`call_value_pp`, split by
+    :func:`call_share`. The final policy year is excluded from the call as from the surrender, and
+    the election year's 1.0 is not added to.
+
     Override reason: § 165 VVG turns a *Beitragsfreistellung* election that fails the
     minimum-sum test into a surrender, a rate of 1 in that year, and the final year's end is
     the *Ablauf*, products/kapitallebensversicherung/technical-notes.md:738
@@ -3564,6 +3576,8 @@ def lapse_rate(t):
         return 0.0
     if bfz_fails() and duration(t) == bfz_year() - 1:
         return 1.0
+    if call_active(t):                                               # noqa: F821
+        return 1.0 - (1.0 - lapse_rate_base(t)) * (1.0 - call_rate())  # noqa: F821
     return lapse_rate_base(t)
 
 
@@ -3578,6 +3592,80 @@ def bfz_fails():
     policy year.  Model point 12 is the failing cell.
     """
     return bfz_year() > 0 and bfz_share() > 0.0 and pu_share(bfz_year()) <= 0.0
+
+
+# --- the call phase (Abrufphase) -------------------------------------------
+
+def call_from_m():
+    """The policy month from which the *Abrufphase* runs, counted from 1; 0 = never.
+
+    From the model point's column ``call_from_m``, an agreed event (:func:`event_in_effect`): the
+    phase holds in every month from :func:`event_t` of it on, to the end of the frame. The column
+    is not in ``CARRIED_COLUMNS`` of ``tests/helpers.py`` (not changed, as instructed), so a schema
+    point does not take it from the point it descends from (technical-notes.md, "The call phase").
+    Decision of 2026-11-27, product-spec.md footnote 62.
+    """
+    return int(model_point()["call_from_m"])                         # noqa: F821
+
+
+def call_rate():
+    """The share of the in-force called in each policy year of the *Abrufphase*, from the item
+    ``call_rate_pa``: 0,20, one fifth of the contracts still in force a year."""
+    return float(param("call_rate_pa"))                              # noqa: F821
+
+
+def call_active(t):
+    """Whether the *Abrufphase* calls contracts in month t: the phase holds (:func:`event_in_effect`
+    of :func:`call_from_m`) and the month lies before the final policy year.
+
+    The final policy year is left out as the surrender is (:func:`lapse_rate`): its end is the
+    *Ablauf*, and the survivors leave as maturities. A call at the *Ablauf* would pay the surplus
+    balances in place of the sum insured plus surplus, which is no call.
+    """
+    if call_rate() <= 0.0:                                           # noqa: F821
+        return False
+    if duration(t) >= proj_len_y() - 1:                              # noqa: F821
+        return False
+    return event_in_effect(call_from_m(), t)                         # noqa: F821
+
+
+def call_share(t):
+    """The share of the exits of month t that are calls rather than surrenders, 0 outside the call phase.
+
+    The exits of a policy year are a surrender at the table rate ``w`` and a call at ``c`` on the
+    survivors of it, ``(1 - w) c`` in all; the call's share of the year's exits is therefore
+    ``(1 - w) c / (1 - (1 - w)(1 - c))``. It is the same in every month of the year, so the calls
+    of a year are the year's share of its exits whatever the monthly grid. 0 where no call is made,
+    and in the election year of :func:`bfz_fails`, where the whole cohort is a surrender.
+    """
+    if not call_active(t):                                           # noqa: F821
+        return 0.0
+    if bfz_fails() and duration(t) == bfz_year() - 1:                # noqa: F821
+        return 0.0
+    c = call_rate()                                                  # noqa: F821
+    w = lapse_rate_base(t)                                           # noqa: F821
+    return (1.0 - w) * c / (1.0 - (1.0 - w) * (1.0 - c))
+
+
+def call_value_pp(t):
+    """What a call in month t pays per called policy: the *Rückkaufswert* of the surrender without
+    the *Stornoabzug*, with the *Schlussüberschussanteil* accrued so far (decision of 2026-11-27).
+
+    The guaranteed leg is :func:`res_guar_close_pp`, the § 169 value at the last anniversary, with no
+    deduction of any kind; the surplus balances are :func:`av_sur_close_pp` and the accrued
+    :func:`term_bonus_close_pp`, which a surrender does not pay in the base run. The premium deposit
+    and the premium arrears, the deferred premiums and the loan (:func:`setoff_pp`) stand as at a
+    surrender, as does the open acquisition cost :func:`acq_open_bal_pp`, which is deducted here as it
+    is there: the call waives the *Stornoabzug* and nothing else. Zero while the surrender gate of
+    :func:`surr_gate_open` is closed; floored at zero.
+    """
+    if not surr_gate_open(t):                                        # noqa: F821
+        return 0.0
+    gross = (res_guar_close_pp(t)                                    # noqa: F821
+             + av_sur_close_pp(t)                                    # noqa: F821
+             + term_bonus_close_pp(t))                               # noqa: F821
+    return max(0.0, gross + deposit_bal_pp(t)                        # noqa: F821
+                - acq_open_bal_pp(t) - setoff_pp(t))                 # noqa: F821
 
 
 def stornoabzug_rate(k):
@@ -4132,10 +4220,18 @@ def benefit_lapse_pp(t):
     often large outflow, and in the last month the distinction between it and a maturity
     decides a payment rather than only a label.
 
+    In the call phase the exit of the lapse decrement is a surrender or a call (:func:`lapse_rate`),
+    and the outgo per exit is the mix of the two by :func:`call_share`: ``(1 - s) surr_value_pp(t)
+    + s call_value_pp(t)``. The core's ``claims(t, "LAPSE")`` therefore carries the calls too, and
+    the claim expense counts them as claims (:func:`claim_expenses`).
+
     Override reason: a lapse pays the *Rückkaufswert*,
     products/kapitallebensversicherung/technical-notes.md:831
     """
-    return surr_value_pp(t)
+    s = call_share(t)                                                # noqa: F821
+    if s <= 0.0:
+        return surr_value_pp(t)
+    return (1.0 - s) * surr_value_pp(t) + s * call_value_pp(t)       # noqa: F821
 
 
 # --- expenses and commission -----------------------------------------------
@@ -4143,7 +4239,8 @@ def benefit_lapse_pp(t):
 def claim_expenses(t):
     """The claim handling expense on the month's exits **[std]**.
 
-    120 € per death, maturity or surrender claim, uninflated.  Named separately because it is
+    120 € per death, maturity or surrender claim, uninflated; a call of the *Abrufphase* is a surrender
+    claim here, as it sits in :func:`pols_lapse`.  Named separately because it is
     the only expense line that scales with **claims** rather than with policies, and it is
     inside :func:`expenses`.
     """

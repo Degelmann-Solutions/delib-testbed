@@ -319,6 +319,14 @@ together reach at most the original sum insured `sum_assured()`, counting `nv_su
 split. No shipped point carries an increase, and no formula reads the granted part yet, since the product has no increase formula.
 See `technical-notes.md`, "The cap on the guaranteed insurability increases", and footnote 61 of `product-spec.md`.
 
+**Call phase** (*Abrufphase*, decision of 2026-11-27). From the policy month `call_from_m` of the model point (0 = never) one fifth of the
+contracts still in force, `call_rate()` = 0,20 (`call_rate_pa`), is called each policy year, the final policy year excepted. The call is part
+of the lapse decrement, not a decrement of its own: `lapse_rate(t)` becomes `1 - (1 - w)(1 - c)` in a call-active month, so `pols_lapse`,
+`pols_if` and `claims(t, "LAPSE")` carry it. Its outgo is the blend `benefit_lapse_pp(t)` of the surrender value and `call_value_pp(t)`, the
+call's value being the *Rückkaufswert* without the *Stornoabzug* and with the *Schlussüberschussanteil* accrued so far, by `call_share(t)`.
+No check cell is changed; the in-force and decrement checks close on the combined rate. See `technical-notes.md`, "The call phase
+(*Abrufphase*)", and footnote 62 of `product-spec.md`.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as

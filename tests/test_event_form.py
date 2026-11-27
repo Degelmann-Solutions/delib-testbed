@@ -38,6 +38,7 @@ from test_schema_second_run import differing, frames
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 RV = "klassische_rentenversicherung"
+BASIS = "basisrente"
 
 # The hook a case puts into the product's Projection: on the point ``point``, the premium of a
 # year is ``factor`` times the premium of today from the policy month ``month`` on; ``None``,
@@ -67,6 +68,9 @@ RUN_CASES = {
     # anniversary opening policy year 6, t = 60.
     "rv-premium-change": (RV, 1, {}, hook(1, 61), "premiums", 60),
     "rv-no-change": (RV, 1, {}, hook(1, None), "premiums", None),
+    # Basis' point 1, annual, new business: the premium 1.5 times from policy month 61, the
+    # start of projection year 5, t = 60; its Beitragssumme takes the change.
+    "basis-premium-change": (BASIS, 1, {}, hook(1, 61), "premiums", 60),
     # RV's point 14, annual, 120 months in force: a Beitragsfreistellung from policy month
     # 61, before the valuation date, with and without a paid-up annuity the point states.
     # The premium stops in the first projected month, t = 120.
@@ -216,3 +220,13 @@ def test_without_a_state_the_point_pays_and_has_no_paid_up_annuity(product_model
     item = product_models(RV).Projection[14]
     assert not item.pup_at_valuation() and item.pup_annuity_mth_pp() == 0.0
     assert item.prem_inst_pp(item.t_start()) > 0.0
+
+
+def test_basis_strikes_its_beitragssumme_on_the_premium_of_each_policy_year(product_models):
+    """On the shipped points the Beitragssumme sums the premium of the month at the start of
+    each policy year, the column where no change is agreed."""
+    for point_id in (1, 6, 8):
+        item = product_models(BASIS).Projection[point_id]
+        starts = [12 * u - item.clock_offset_mth() for u in range(item.ret_age() - item.issue_age())]
+        assert {item.prem_gross_level_pp_mth(t) for t in starts} == {item.prem_gross_level_pp()}
+        assert item.prem_pp(0) in (0.0, item.prem_gross_pp(0) * item.prem_freq_load_mth(0))

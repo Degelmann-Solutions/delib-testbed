@@ -122,7 +122,7 @@ T                          k_conv()                        Projection year of Re
 (none)                     gtd_end_t()                     Last month of the Rentengarantiezeit
 S                          beitragssumme()                 Beitragssumme at inception
 P0 (1 + delta)^d(k)        prem_gross_pp(k)                Contractual Beitrag before phi
-phi                        prem_freq_load()                Ratenzahlungszuschlag
+phi                        prem_freq_load_mth(12 k)        Ratenzahlungszuschlag of year k
 P(k)                       prem_pp(k)                      Beitrag charged per paying policy
 (none)                     prem_due(t)                     True in the month it falls due
 Z(k)                       zuz_pp(k)                       Zuzahlung per paying policy
@@ -506,17 +506,22 @@ def beitragssumme():
     percentage would allow on a short one.
 
     Struck once, at inception, from the *contract's* own terms — not from the projection —
-    so an in-force model point carries the same S it was written with.
+    so an in-force model point carries the same S it was written with.  The premium of
+    policy year ``u + 1`` is the core's ``prem_gross_level_pp_mth`` at the start of that
+    year, the month ``12 u - clock_offset_mth()`` of the frame, so a change of the premium
+    agreed from an event month on (the core's hook ``prem_gross_level_pp_changes``) enters
+    the sum from the policy year it acts in; the single premium is read at conclusion, the
+    month ``-clock_offset_mth()``.  The column ``prem_gross_level_pp`` where none is agreed.
 
     Override reason: the premiums escalate with the *Beitragsdynamik*, so the sum runs over
     the schedule, not a level premium times the years, products/basisrente/technical-notes.md:686
     """
     dyn = float(model_point()["dyn_rate"])
-    base = float(model_point()["prem_gross_level_pp"])
     if prem_form() == "single":
-        return base
+        return prem_gross_level_pp_mth(-clock_offset_mth())          # noqa: F821
     m = ret_age() - issue_age()
-    return sum(base * (1.0 + dyn) ** u for u in range(max(m, 0)))
+    return sum(prem_gross_level_pp_mth(12 * u - clock_offset_mth())   # noqa: F821
+               * (1.0 + dyn) ** u for u in range(max(m, 0)))
 
 
 def prem_gross_pp(k):
@@ -527,20 +532,27 @@ def prem_gross_pp(k):
     the policy duration and not to the projection year.  For ``prem_form = "single"`` it is
     the *Einmalbeitrag* itself, which carries no *Dynamik*.
 
+    The premium is the core's ``prem_gross_level_pp_mth(12 k)``, the annual premium in the
+    first month of year k, the anniversary on this clock: the column
+    ``prem_gross_level_pp`` where no change is agreed, the value of a change agreed in the
+    core's hook ``prem_gross_level_pp_changes`` from the year it acts in.
+
     This is the contractual amount and carries no end of the premium term: whether a
     premium falls due in year k is :func:`prem_due` alone.  What is actually charged is
     :func:`prem_pp`, which applies phi where one is due.
     """
     if prem_form() == "single":
-        return float(model_point()["prem_gross_level_pp"])
-    return (float(model_point()["prem_gross_level_pp"])
+        return prem_gross_level_pp_mth(12 * k)                       # noqa: F821
+    return (prem_gross_level_pp_mth(12 * k)                          # noqa: F821
             * (1.0 + float(model_point()["dyn_rate"])) ** duration_y(k))
 
 
 def prem_pp(k):
     """P(k): the *laufender Beitrag* charged per premium-paying policy in year k.
 
-    ``prem_gross_pp(k) x prem_freq_load()``, taken at the **start** of the year (annual in
+    ``prem_gross_pp(k) x prem_freq_load_mth(12 k)``, the core's *Ratenzahlungszuschlag* of
+    the frequency in force in the first month of the year, ``prem_freq_mth(12 k)``, taken
+    at the **start** of the year (annual in
     advance; a fractionated mode changes the amount through the *Ratenzahlungszuschlag*,
     not the grid).  Zero in a year whose first month :func:`prem_due` does not make a
     premium payable — premiums stop at *Rentenbeginn*, a single premium is paid once — and
@@ -556,7 +568,7 @@ def prem_pp(k):
         return 0.0
     if not prem_flows(12 * k):                                       # noqa: F821
         return 0.0
-    return prem_gross_pp(k) * prem_freq_load()
+    return prem_gross_pp(k) * prem_freq_load_mth(12 * k)             # noqa: F821
 
 
 def zuz_take_up(k):

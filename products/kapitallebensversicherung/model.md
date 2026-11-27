@@ -313,6 +313,12 @@ up to what the cap leaves. The months beyond the cap, `pause_m_excess()`, are a 
 the § 165 election, subject to `bfz_min_sum`. `check_pause_cap()` asserts the split. No shipped point is paused. See `technical-notes.md`,
 "The cap on the premium pause (`pause_max_m`)", and footnote 50 of `product-spec.md`.
 
+**Cap on the guaranteed insurability increases** (*Grenze der Nachversicherung*, decision of 2026-11-27). All increases of a contract
+together reach at most the original sum insured `sum_assured()`, counting `nv_sum_used_init`. The part of a requested increase
+`nv_sum` that the cap leaves is `nv_sum_run()`, the rest `nv_sum_excess()`, which is not granted. `check_nv_sum_cap()` asserts the
+split. No shipped point carries an increase, and no formula reads the granted part yet, since the product has no increase formula.
+See `technical-notes.md`, "The cap on the guaranteed insurability increases", and footnote 61 of `product-spec.md`.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as

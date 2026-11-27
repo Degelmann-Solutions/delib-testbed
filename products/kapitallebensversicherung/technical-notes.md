@@ -1903,6 +1903,31 @@ core's list and is **not** paid by this product, as before; points 21 and 24 car
   reasoning of the reserve and the closing reserve is the reading of the linear identity of `check_res_roll_fwd`; nothing was
   executed, because there is no shell.
 
+### The cap on the guaranteed insurability increases (*Grenze der Nachversicherung*)
+
+Decision of 2026-11-27 [std], task Grenze der Nachversicherung, footnote 61 of `product-spec.md`. All guaranteed insurability
+increases of a contract together reach at most the original sum insured. The increases already taken are the model point's column
+`nv_sum_used_init` (per policy, read by `Projection.nv_sum_used_init()`); the original sum insured is `sum_assured()`, the sum at
+issue. No item of `param_tariff_type.csv` states the limit: it is the whole of the original sum, 100 %.
+
+```
+nv_sum_cap()      = max(0, sum_assured() − nv_sum_used_init())
+nv_sum_run()      = max(0, min(nv_sum, nv_sum_cap()))          the part of the requested increase granted
+nv_sum_excess()   = nv_sum − nv_sum_run()                       the part beyond the cap, not granted
+```
+
+- **Split.** `check_nv_sum_cap()` asserts the split: the part granted and the part refused add up to `nv_sum`, neither is
+  negative, and `nv_sum_used_init()` plus the part granted stays within `sum_assured()` (to `roll_fwd_tol()` times
+  `max(sum_assured(), 1)`). A used sum above the sum insured makes the check false, which flags a data error rather than
+  granting anything.
+- **Not in the frame.** The product has no formula of an increase, and `sum_assured_changes()` is not overridden, so the
+  increase does not change `sum_assured_mth(t)`, the sum insured, the premium, the reserves or any benefit. Nothing reads
+  `nv_sum_run()` yet; the increase's own formula will read the granted part, not `nv_sum`. This is the same position as the
+  basis of an increase (section "The basis of an increase").
+- **Shipped points.** `nv_sum_used_init` and `nv_sum` are `0.0` on the shipped points, so `nv_sum_cap()` is `sum_assured()`,
+  `nv_sum_run()` is 0 and the check holds on every point. The model point table is not changed; `tests/helpers.py` does not
+  list the two columns in `CARRIED_COLUMNS`, which is open and outside this task. Nothing was executed, because there is no shell.
+
 ### The premium deferral (*Stundung*)
 
 Decision of 2026-11-26 [std], footnote 47 of `product-spec.md`. A contract whose `prem_status` is `deferred` pays no

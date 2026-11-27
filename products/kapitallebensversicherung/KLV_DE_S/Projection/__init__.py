@@ -4805,6 +4805,63 @@ def check_pause_cap():
             and (run == 0 or pause_m_used_init() + run <= pause_m_cap()))  # noqa: F821
 
 
+# --- the guaranteed insurability increases (Nachversicherung) --------------
+
+def nv_sum_used_init():
+    """The sum of guaranteed insurability increases already taken before the valuation date, per policy, from
+    the model point's column ``nv_sum_used_init``. Read by :func:`nv_sum_cap`, where it counts against the
+    original sum insured (decision of 2026-11-27, product-spec.md footnote 61).
+
+    Any value below 0 raises a ``ValueError``.
+    """
+    v = float(model_point()["nv_sum_used_init"])                     # noqa: F821
+    if v < 0:
+        raise ValueError("invalid nv_sum_used_init")
+    return v
+
+
+def nv_sum_cap():
+    """The most a contract may take in guaranteed insurability increases in all, per policy: the original sum
+    insured :func:`sum_assured` less :func:`nv_sum_used_init`, never below 0. The increases already taken and
+    the new one together do not exceed the sum insured at issue (decision of 2026-11-27, **[std]**;
+    product-spec.md footnote 61).
+    """
+    return max(0.0, sum_assured() - nv_sum_used_init())              # noqa: F821
+
+
+def nv_sum_run():
+    """The sum of the requested increase the contract takes, per policy: the model point's ``nv_sum`` where it
+    stays within :func:`nv_sum_cap`, otherwise what the cap leaves, never below 0 (decision of 2026-11-27,
+    **[std]**; product-spec.md footnote 61).
+    """
+    requested = float(model_point()["nv_sum"])                       # noqa: F821
+    return max(0.0, min(requested, nv_sum_cap()))                    # noqa: F821
+
+
+def nv_sum_excess():
+    """The part of the requested increase that lies beyond the cap: ``nv_sum`` less :func:`nv_sum_run`. It is
+    not granted, and it does not enter the sum insured (decision of 2026-11-27, **[std]**; product-spec.md
+    footnote 61).
+    """
+    return float(model_point()["nv_sum"]) - nv_sum_run()             # noqa: F821
+
+
+def check_nv_sum_cap():
+    """True when the requested increase is split at the cap: the part taken and the part refused add up to
+    ``nv_sum``, neither is negative, and the increases taken in all, ``nv_sum_used_init`` plus the part taken,
+    stay within the original sum insured :func:`sum_assured`.
+
+    No argument, one bool. A zero increase and a used sum within the sum insured, as on every shipped point,
+    is the neutral case (decision of 2026-11-27, product-spec.md footnote 61).
+    """
+    run = nv_sum_run()                                               # noqa: F821
+    exc = nv_sum_excess()                                            # noqa: F821
+    tol = roll_fwd_tol() * max(sum_assured(), 1.0)                   # noqa: F821
+    return (run >= 0 and exc >= -tol
+            and abs(run + exc - float(model_point()["nv_sum"])) <= tol  # noqa: F821
+            and nv_sum_used_init() + run <= sum_assured() + tol)     # noqa: F821
+
+
 def result_surplus():
     """Result table of the surplus machinery and the reserves, indexed by ``policy_year``.
 

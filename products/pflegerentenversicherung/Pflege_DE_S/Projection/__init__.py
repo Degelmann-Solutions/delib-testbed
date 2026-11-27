@@ -491,6 +491,47 @@ def mort_table_grade(g):
     raise ValueError("grade %r is neither 0, the active state, nor a care grade 1 to 5" % (g,))
 
 
+def mort_table_access_grade(g, sex_code):
+    """The access of the death table of state ``g`` for the insured life of ``sex_code``:
+    ``(table, age_shift, factor)``; 0 the active state, 1 to 5 a care grade.
+
+    The active state reads the core's keyed access of the main role, ``mort_table_access``;
+    grade ``g`` the keyed access of its role, ``table_access("mort_pg<g>_table", sex_code)``,
+    the row of the product's ``param_table_keys.csv`` for the point's generation, the sex and
+    the smoker status, and where no row holds the table :func:`mort_table_grade` names, at
+    age shift 0 and factor 1, as on every shipped point (``docs/core.md``, "The keyed table
+    access", rule 3).  Any other grade raises in :func:`mort_table_grade`.
+    """
+    if g == 0:
+        return mort_table_access(sex_code)                           # noqa: F821
+    access = ()
+    if g == 1:
+        access = table_access("mort_pg1_table", sex_code)            # noqa: F821
+    if g == 2:
+        access = table_access("mort_pg2_table", sex_code)            # noqa: F821
+    if g == 3:
+        access = table_access("mort_pg3_table", sex_code)            # noqa: F821
+    if g == 4:
+        access = table_access("mort_pg4_table", sex_code)            # noqa: F821
+    if g == 5:
+        access = table_access("mort_pg5_table", sex_code)            # noqa: F821
+    if not access:
+        return (mort_table_grade(g), 0, 1.0)
+    return access
+
+
+def mort_rate_grade(g, sex_code, x):
+    """The table rate of state ``g`` for ``sex_code`` at attained age ``x``.
+
+    The core's ``mort_rate_table_of`` at :func:`mort_table_access_grade`: the factory's rate
+    of the state's table at ``x`` plus the access's age shift, times its factor, capped at 1,
+    a rate of 1 passing through; at age shift 0 and factor 1, on every shipped point, the
+    table's rate itself.
+    """
+    table, age_shift, factor = mort_table_access_grade(g, sex_code)
+    return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
+
+
 def mort_rate_mth(t):
     """The monthly active-life death rate, ``1 - (1 - mort_rate(t))**(1/12)``.
 
@@ -525,8 +566,8 @@ def mort_force(t):
 def mort_rate_care(t, g):
     """q_g(x): the annual death rate of a life in *Pflegegrad* ``g``, its table's rate.
 
-    ``tables.q`` of the grade's table, :func:`mort_table_grade`, on the model point's own sex
-    at ``age(t)``: ``1 - exp(-m_g b c^x)``, the force of the active table times the grade's
+    :func:`mort_rate_grade`, the rate of the grade's table at its keyed access, on the model
+    point's own sex at ``age(t)``: ``1 - exp(-m_g b c^x)`` on the table of the tariff type, the force of the active table times the grade's
     multiple ``m_g``, so it reaches 1 at the tables' closing age 109.  Published so the
     single most load-bearing biometric statement in this product is visible as a number:
     the mortality of a *Pflegebedürftiger* is a large multiple of an active life's at the
@@ -540,7 +581,7 @@ def mort_rate_care(t, g):
     model applying an average benefit percentage to a survival curve computed at an average
     mortality gets the wrong answer in a way no total will reveal.
     """
-    return tables.q(mort_table_grade(g), sex(), age(t))              # noqa: F821
+    return mort_rate_grade(g, sex(), age(t))
 
 
 def mort_force_care(t, g):
@@ -1504,12 +1545,15 @@ def recov_load_first():
 def tar_mort_rate_blend(x, g):
     """The unisex blend of the table rates of state ``g`` at age ``x``; 0 the active state.
 
-    ``unisex_blend(q_M, q_F)`` of the table :func:`mort_table_grade` names, at
-    ``unisex_mix_male``; the base of the two first-order death rates, before the margin.
-    Keyed by age and state, so it is evaluated once per age and state.
+    ``unisex_blend(q_M, q_F)`` of :func:`mort_rate_grade`, the rates of the state's table at
+    the keyed access of each sex, at ``unisex_mix_male``, where the tariff's
+    ``mort_tariff_unisex()`` is 1, as in every shipped tariff, and the rate of the insured's
+    own sex, ``sex()``, where it is 0; the base of the two first-order death rates, before
+    the margin.  Keyed by age and state, so it is evaluated once per age and state.
     """
-    table = mort_table_grade(g)
-    return unisex_blend(tables.q(table, "M", x), tables.q(table, "F", x))  # noqa: F821
+    if not mort_tariff_unisex():                                     # noqa: F821
+        return mort_rate_grade(g, sex(), x)                          # noqa: F821
+    return unisex_blend(mort_rate_grade(g, "M", x), mort_rate_grade(g, "F", x))  # noqa: F821
 
 
 def mort_rate_tariff(t, purpose):

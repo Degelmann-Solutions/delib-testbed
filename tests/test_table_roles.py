@@ -38,6 +38,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 RLV = "risikolebensversicherung"
 SOFORT = "sofortrente"
 BU = "berufsunfaehigkeit"
+PFLEGE = "pflegerentenversicherung"
 KEYS_HEADER = "item,tariff_generation,sex,smoker,value,age_shift,factor,basis,provenance\n"
 
 
@@ -130,6 +131,25 @@ CASES = {
                        "recov_rate_first_mth_year": [()]},
                       {"inc_rate": [(0,), (12,)], "recov_rate": [(1,), (24,)],
                        "mort_rate_first_at_age": [(50,)]}),
+    # Pflege's active state, read by the core's keyed access of the main role, which its
+    # tariff blend reads now too: the rates of the active state move, those of the grades stay
+    "pflege-active": (PFLEGE, keys("mort_table,2007,-,-,pflege_aktive_proxy,0,1.1"), "2007",
+                      11, 1,
+                      {"mort_rate_grade": [(0, "M", 60), (0, "F", 70)],
+                       "tar_mort_rate_blend": [(60, 0)], "mort_rate_at_age": [(60,)]},
+                      {"mort_rate_grade": [(g, "M", 60) for g in range(1, 6)],
+                       "tar_mort_rate_blend": [(60, g) for g in range(1, 6)]}),
+    # each of Pflege's care grades, a factor for the generation 2007: the rates of that grade
+    # move, best estimate and tariff, and those of the active state and the other grades stay
+    **{f"pflege-grade-{grade}": (
+        PFLEGE, keys(f"mort_pg{grade}_table,2007,-,-,pflege_pg{grade}_proxy,0,1.1"), "2007",
+        11, 1,
+        {"mort_rate_grade": [(grade, "M", 60), (grade, "F", 70)],
+         "tar_mort_rate_blend": [(60, grade)], "tar_mort_rate_care": [(60, grade)]},
+        {"mort_rate_grade": [(g, "M", 60) for g in range(6) if g != grade],
+         "tar_mort_rate_blend": [(60, g) for g in range(6) if g != grade],
+         "mort_rate_at_age": [(60,)]})
+       for grade in range(1, 6)},
 }
 
 

@@ -781,6 +781,7 @@ CORE_CELLS = {
                                "fondsgebundene_rentenversicherung": "derived",
                                "kapitallebensversicherung": "derived",
                                "klassische_rentenversicherung": "derived",
+                               "pflegerentenversicherung": "derived",
                                "risikolebensversicherung": "derived",
                                "sofortrente": "derived"},
         "mort_rate_tariff_at_age": {"berufsunfaehigkeit": "derived",

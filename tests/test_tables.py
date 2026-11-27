@@ -4186,8 +4186,9 @@ def test_pflege_holds_no_mortality_file_column_item_reference_or_formula(product
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if "mort" in name and cell._is_defined())
     assert own == ["mort_actv_load_first", "mort_care_load_first", "mort_force",
-                   "mort_force_care", "mort_rate_care", "mort_rate_mth", "mort_rate_tariff",
-                   "mort_table_grade", "tar_mort_rate_blend", "tar_mort_rate_care"]
+                   "mort_force_care", "mort_rate_care", "mort_rate_grade", "mort_rate_mth",
+                   "mort_rate_tariff", "mort_table_access_grade", "mort_table_grade",
+                   "tar_mort_rate_blend", "tar_mort_rate_care"]
     assert model.Projection.cells["mort_rate_at_age"]._is_derived()
     usage = param_usage.scan(model)
     assert usage.problems == []
@@ -4198,14 +4199,19 @@ def test_pflege_holds_no_mortality_file_column_item_reference_or_formula(product
         for name in ("mort_table.csv", "mort_file", "mort_table_dict", "mort_table()",
                      "mort_mult", "param(\"omega_age\")"):
             assert name not in source, (space, name)
-    # its reads of the factory: the rate of a grade and the blend of a state's rates
+    # no read of the factory of its own: the rate of a state is the core's
+    # ``mort_rate_table_of`` at the keyed access of the state, which the rate of a grade and
+    # the blend of a state's rates read
     cells = dict(formula_cells(folder / MODELS[PFLEGE] / "Projection" / "__init__.py"))
     reads = {name: sorted(ast.unparse(node) for node in ast.walk(cell)
                           if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
                           and node.value.id == "tables")
              for name, cell in cells.items()}
-    assert {name: found for name, found in reads.items() if found} == {
-        "mort_rate_care": ["tables.q"], "tar_mort_rate_blend": ["tables.q", "tables.q"]}
+    assert {name: found for name, found in reads.items() if found} == {}
+    names = {name: {node.id for node in ast.walk(cells[name]) if isinstance(node, ast.Name)}
+             for name in ("mort_rate_grade", "mort_rate_care", "tar_mort_rate_blend")}
+    assert "mort_rate_table_of" in names["mort_rate_grade"]
+    assert "mort_rate_grade" in names["mort_rate_care"] & names["tar_mort_rate_blend"]
     item = model.Projection[1]
     item.result_cf()
     assert len(model.CoreTables.q) > 0

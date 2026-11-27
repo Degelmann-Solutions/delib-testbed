@@ -698,11 +698,14 @@ action on the declared rate, and no *Zusatzversicherung*, *Kapitalwahlrecht* or 
 
 ## Two lives: the tariff verbunden is joint in every rate, and off in the base run
 
-Under `tariff_id` = `verbunden` (product-spec.md footnote 77, a task decision of 2026-11-27) the contract insures two lives
-and pays on the first death of them. The one rate that carries it is the joint annual and monthly death rate
-`q1 + q2 - q1 q2`, read by the first-order tariff (`mort_rate_tariff`), the best estimate of the in-force (`joint_mort_rate_mth`)
-and the bonus basis (`bonus_q_year`), so the premium, the reserve and the projection stand on the same survivorship of both
-lives. The second life's rates come from the core's second decrement order (`age2`, `mort_rate2`) with its own table access.
+Under `tariff_id` = `verbunden` (product-spec.md footnotes 77 and 78, a task decision of 2026-11-27) the contract insures two lives
+and pays on the first death of them (`joint_form` = `first`) or on the second, the last death (`joint_form` = `last`, footnote 78),
+and at the *Ablauf* if the contract is then in force. Under `first` the one rate that carries it is the joint annual and monthly
+death rate `q1 + q2 - q1 q2`, read by the first-order tariff (`mort_rate_tariff`), the best estimate of the in-force
+(`joint_mort_rate_mth`) and the bonus basis (`bonus_q_year`). Under `last` the survivorship is `p1 + p2 - p1 p2` (at least one life
+alive), its annual rate is the rate of the second death, `1 - p(y+1)/p(y)`, and the monthly rate is `prob_second_death(t) / prob_any_alive(t)`
+of the core's state probabilities; the in-force is then the survivors of either life. In both forms the premium, the reserve and
+the projection stand on the same survivorship of both lives. The second life's rates come from the core's second decrement order (`age2`, `mort_rate2`) with its own table access.
 No shipped point carries the tariff, so every base-run number is unchanged. The checks are not changed; they read the joint
 cells through the same functions. Nothing was run (no shell).
 

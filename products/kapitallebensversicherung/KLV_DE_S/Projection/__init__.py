@@ -1400,21 +1400,52 @@ def res_paid_up_pp(k):
 
 def joint_life():
     """Whether the model point is of the tariff ``verbunden`` (*verbundene Leben*): a contract on two
-    lives that pays the sum insured on the first death of them, and at the *Ablauf* if both are then alive
-    (product-spec.md footnote 77). The first-order and the best-estimate survivorship then stand on both
-    lives, which die independently, so the joint death rate of a year is ``q1 + q2 - q1 q2`` of the two
-    lives' rates, and the premium, the reserve and the projection are struck on it.
+    lives that pays the sum insured on the first death of them (``joint_form`` ``first``) or on the last
+    death of them (``joint_form`` ``last``), and at the *Ablauf* if the contract is then still in force
+    (product-spec.md footnotes 77 and 78). The first-order and the best-estimate survivorship then stand on
+    both lives, which die independently: under ``first`` the joint death rate of a year is ``q1 + q2 - q1 q2``
+    of the two lives' rates, under ``last`` the rate of the second death on the survivors of either life.
 
     False for every other tariff, which keeps every other point on its single life. Raises ``ValueError``
-    where the tariff is ``verbunden`` but the point is not two lives with ``joint_form`` ``first`` and the
-    second life alive at the valuation date: no other form is implemented, and a contract on two lives that
-    has already lost one of them has no in-force to project.
+    where the tariff is ``verbunden`` but the point is not two lives with ``joint_form`` ``first`` or ``last``
+    and the second life alive at the valuation date: ``survivor`` is not implemented, and a contract on two
+    lives that has already lost one of them has no in-force to project.
     """
     if model_point()["tariff_id"] != "verbunden":                    # noqa: F821
         return False
-    if lives() != 2 or joint_form() != "first" or life2_alive_init() != 1:  # noqa: F821
-        raise ValueError("tariff verbunden needs two lives, joint_form first and the second life alive")
+    if lives() != 2 or joint_form() not in ("first", "last") or life2_alive_init() != 1:  # noqa: F821
+        raise ValueError("tariff verbunden needs two lives, joint_form first or last and the second life alive")
     return True
+
+
+def joint_last():
+    """Whether the tariff verbunden is joined by ``joint_form`` ``last``: the contract ends with the second
+    death, and its death rate is the rate of that death, on the survivors of either life
+    (product-spec.md footnote 78)."""
+    return joint_life() and joint_form() == "last"                   # noqa: F821
+
+
+def tariff_life_survival(y, purpose, life):
+    """The first-order survivorship of one of the two lives to the start of policy year y on the bases of
+    ``purpose``: the product of ``1 - mort_rate_tariff_life(12 j, purpose)`` over ``j < y`` for the first life,
+    and of ``1 - mort_rate_tariff_life2(12 j, purpose)`` for the second (``life`` = 1 or 2). Read under
+    ``last`` alone, where the joint survivorship is built from the two lives (footnote 78).
+    """
+    rate = mort_rate_tariff_life if life == 1 else mort_rate_tariff_life2   # noqa: F821
+    p = 1.0
+    for j in range(y):
+        p *= 1.0 - rate(12 * j, purpose)                             # noqa: F821
+    return p
+
+
+def joint_last_survival(y, purpose):
+    """The first-order survivorship of the contract on the last death to the start of policy year y, ``p1 + p2 -
+    p1 p2`` of the two lives' survivorships: the probability that at least one of the two lives is alive, the lives
+    dying independently (product-spec.md footnote 78).
+    """
+    p1 = tariff_life_survival(y, purpose, 1)
+    p2 = tariff_life_survival(y, purpose, 2)
+    return p1 + p2 - p1 * p2
 
 
 def mort_table_access2(sex_code):
@@ -1511,17 +1542,27 @@ def mort_rate_tariff(t, purpose):
     """The first-order (tariff) annual death rate of ``purpose`` in month t of the contract's death leg.
 
     On every tariff but ``verbunden`` the first life's rate :func:`mort_rate_tariff_life`. On the tariff
-    verbunden the joint rate of the two lives, ``q1 + q2 - q1 q2`` of :func:`mort_rate_tariff_life` and
-    :func:`mort_rate_tariff_life2`, capped at 1: the first death of the two ends the contract, so the core's
+    verbunden under ``first`` the joint rate of the two lives, ``q1 + q2 - q1 q2`` of :func:`mort_rate_tariff_life`
+    and :func:`mort_rate_tariff_life2`, capped at 1: the first death of the two ends the contract, so the core's
     survivorship :func:`pols_tariff` is the survivorship of both lives and the death leg of
-    :func:`tariff_death_pv` is the first death (product-spec.md footnote 77).
+    :func:`tariff_death_pv` is the first death (product-spec.md footnote 77). Under ``last`` the annual rate of
+    policy year ``t // 12`` is the rate of the second death, ``1 - p(y+1) / p(y)`` on :func:`joint_last_survival`,
+    so the survivorship of the contract is the survivors of either life and the death leg is the last death
+    (footnote 78).
 
-    Override reason: the death rate of a contract on two lives is the rate of the first death of them,
-    products/kapitallebensversicherung/product-spec.md, footnote 77
+    Override reason: the death rate of a contract on two lives is the rate of the death that ends it,
+    products/kapitallebensversicherung/product-spec.md, footnotes 77 and 78
     """
     q1 = mort_rate_tariff_life(t, purpose)                           # noqa: F821
     if not joint_life():                                             # noqa: F821
         return q1
+    if joint_form() == "last":                                       # noqa: F821
+        y = int(t) // 12
+        s0 = joint_last_survival(y, purpose)
+        if s0 <= 0.0:
+            return 1.0
+        s1 = joint_last_survival(y + 1, purpose)
+        return min(1.0, max(0.0, 1.0 - s1 / s0))
     q2 = mort_rate_tariff_life2(t, purpose)                          # noqa: F821
     return min(1.0, q1 + q2 - q1 * q2)
 
@@ -1540,13 +1581,19 @@ def tariff_q_year(k, purpose):
 
 def joint_mort_rate_mth(t):
     """The monthly death rate of the contract's in-force in month t: :func:`mort_rate_mth` on every tariff
-    but ``verbunden``, and on the tariff verbunden the joint monthly rate of the two lives,
+    but ``verbunden``. On the tariff verbunden under ``first`` the joint monthly rate of the two lives,
     ``q1 + q2 - q1 q2`` of :func:`mort_rate_mth` and :func:`mort_rate_mth2`, the first death ending the
-    contract (product-spec.md footnote 77). The monthly rates compound back to the annual joint rate, so the
-    in-force is the survivors of both lives.
+    contract (product-spec.md footnote 77). Under ``last`` the conditional rate of the second death,
+    ``prob_second_death(t) / prob_any_alive(t)`` of the core's state probabilities, so the in-force is the
+    survivors of either life and the death is the second one (footnote 78).
     """
     if not joint_life():                                             # noqa: F821
         return mort_rate_mth(t)                                      # noqa: F821
+    if joint_form() == "last":                                       # noqa: F821
+        alive = prob_any_alive(t)                                    # noqa: F821
+        if alive <= 0.0:
+            return 0.0
+        return min(1.0, max(0.0, prob_second_death(t) / alive))      # noqa: F821
     q1 = mort_rate_mth(t)                                            # noqa: F821
     q2 = mort_rate_mth2(t)                                           # noqa: F821
     return min(1.0, q1 + q2 - q1 * q2)
@@ -1573,13 +1620,32 @@ def bonus_mort_rate_at_age2(x):
 def bonus_q_year(y):
     """The annual death rate of the bonus basis in policy year y: :func:`bonus_mort_rate_at_age` of the first
     life at ``age_y(y)``, and on the tariff verbunden the joint rate with :func:`bonus_mort_rate_at_age2` of the
-    second life at ``age2(12 y)``, ``q1 + q2 - q1 q2``, capped at 1 (product-spec.md footnote 77).
+    second life at ``age2(12 y)``, ``q1 + q2 - q1 q2``, capped at 1 (product-spec.md footnote 77). Under ``last``
+    the rate of the second death on the bonus survivorship of either life, :func:`bonus_survival_last` (footnote 78).
     """
+    if joint_last():                                                 # noqa: F821
+        s0 = bonus_survival_last(y)
+        if s0 <= 0.0:
+            return 1.0
+        return min(1.0, max(0.0, 1.0 - bonus_survival_last(y + 1) / s0))
     q1 = bonus_mort_rate_at_age(age_y(y))                            # noqa: F821
     if not joint_life():                                             # noqa: F821
         return q1
     q2 = bonus_mort_rate_at_age2(age2(12 * y))                       # noqa: F821
     return min(1.0, q1 + q2 - q1 * q2)
+
+
+def bonus_survival_last(y):
+    """The survivorship of the contract on the last death on the bonus basis to the start of policy year y: ``p1 + p2 -
+    p1 p2`` of the two lives' survivorships on :func:`bonus_mort_rate_at_age` (first life, ``age_y(j)``) and
+    :func:`bonus_mort_rate_at_age2` (second life, ``age2(12 j)``) over ``j < y`` (product-spec.md footnote 78).
+    """
+    p1 = 1.0
+    p2 = 1.0
+    for j in range(y):
+        p1 *= 1.0 - bonus_mort_rate_at_age(age_y(j))                 # noqa: F821
+        p2 *= 1.0 - bonus_mort_rate_at_age2(age2(12 * j))            # noqa: F821
+    return p1 + p2 - p1 * p2
 
 
 # --- the projection frame --------------------------------------------------
@@ -4795,7 +4861,8 @@ def pols_if_at(t, timing):
 
 def pols_death(t):
     """l(t) q^m(t): the expected deaths in month t, the core's :func:`pols_death` for every tariff but termfix,
-    on the rate :func:`joint_mort_rate_mth`, the first death of the two lives, under the tariff verbunden.
+    on the rate :func:`joint_mort_rate_mth`, the death that ends the contract under the tariff verbunden (the first
+    death of the two lives under ``first``, the second under ``last``, product-spec.md footnotes 77 and 78).
     Under termfix a death is no exit from the in-force, since the sum is paid at the *Ablauf* to every policy
     in force, so the count is 0 (product-spec.md footnote 74); the death ends the premium instead, see
     :func:`pols_prem`.

@@ -150,7 +150,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `bonus_si_init` | EUR | Bonus sum insured already bought (*Bonussystem*, in force) | — |
 | `term_bonus_pp_init` | EUR | Accrued *Schlussüberschussanteil* carried at the valuation date; `term_bonus_pp(k_start())` | 10 |
 | `pup_m` | int | The **first paid-up policy month**, counted from 1; 0 = never. The model counts the election in policy years, `bfz_year = (pup_m − 1) // 12`, 0 for 0: the **contractual, 1-based policy year** at whose end *Beitragsfreistellung* is elected; ≤ `duration_init` = already paid-up. Not a frame index: the election falls at the end of the 0-based policy year `bfz_year − 1` — month `12(bfz_year − 1) + 11` — so the contract is paid-up from policy year `bfz_year` onwards, policy month `12 · bfz_year + 1`. A month inside a policy year is computed as the election at the end of the year before, and a month of the first policy year, 1 to 12, as never | 11 (121), 12 (37) |
-| `tariff_id` | enum {gemischt, termfix, teilauszahlung, verbunden, sterbegeld, erleben_brg, vl, kapitalisierung} | The tariff within the product class. Neutral value `gemischt` on every point. `verbunden` is the tariff of two lives, first death (footnote 77; `joint_life()`) | `termfix()`, `teil_plan()`, `joint_life()` |
+| `tariff_id` | enum {gemischt, termfix, teilauszahlung, verbunden, sterbegeld, erleben_brg, vl, kapitalisierung} | The tariff within the product class. Neutral value `gemischt` on every point. `verbunden` is the tariff of two lives, first or last death (footnotes 77, 78; `joint_life()`) | `termfix()`, `teil_plan()`, `joint_life()` |
 | `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2025` on every point | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
@@ -180,7 +180,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `birth_month2` | int, 1 to 12 | Calendar month of birth of the second life. Neutral value `1` on every point | none |
 | `sex2` | enum {M, F} | Sex of the second life. Here the point's `sex` | all, derived |
 | `smoker2` | enum {-, N, R, N10, NN} | Smoker status of the second life. Neutral value `-` on every point | `mort_table_access2` under `verbunden` (footnote 77) |
-| `joint_form` | enum {first, last, survivor} | How two lives are joined: benefit on the first death, on the last death or to the survivor. Neutral value `first` on every point; only `first` is built under `verbunden` | `joint_life()` under `verbunden` (footnote 77) |
+| `joint_form` | enum {first, last, survivor} | How two lives are joined: benefit on the first death, on the last death or to the survivor. Neutral value `first` on every point; `first` and `last` are built under `verbunden`, `survivor` is not | `joint_life()`, `joint_last()` under `verbunden` (footnotes 77, 78) |
 | `life2_alive_init` | int, 0 to 1 | 1 while the second life is alive at the valuation date, 0 otherwise. Neutral value `1` on every point; under `verbunden` it must be 1 | `joint_life()` under `verbunden` (footnote 77) |
 | `occupation_class` | enum {standard, BG1, BG2, BG3, BG4, BG5} | Key of the occupation class. Neutral value `standard` on every point | none |
 | `prem_form` | enum {regular, single, combined} | The premium form: regular, single or both combined. Neutral value `regular` on every point | none |
@@ -1732,10 +1732,12 @@ reserve identity and of the equivalence is on paper, and the per-policy survival
 
 ### The tariff verbunden (`tariff_id` = `verbunden`)
 
-Footnote 77 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The gate is `Projection.joint_life()`: it is False
-for every tariff but `verbunden`, and under `verbunden` it requires `lives` = 2, `joint_form` = `first` and
-`life2_alive_init` = 1, raising a `ValueError` otherwise. No shipped point carries `verbunden`; the model point table is not
-changed. The second life's columns are read through the core's cells `age2`, `sex2`, `smoker_key2`, `issue_age2`.
+Footnote 77 of `product-spec.md` (task decision of 2026-11-27, `[std]`), `joint_form` = `first`; footnote 78 gives `last`
+(task decision of 2026-11-27, `[std]`, the mechanics below under "joint_form = last"). The gate is `Projection.joint_life()`: it is
+False for every tariff but `verbunden`, and under `verbunden` it requires `lives` = 2, `joint_form` = `first` or `last`, and
+`life2_alive_init` = 1, raising a `ValueError` otherwise (`survivor` included). `joint_last()` is the test of `last`. No shipped
+point carries `verbunden`; the model point table is not changed. The second life's columns are read through the core's cells
+`age2`, `sex2`, `smoker_key2`, `issue_age2`.
 
 - **Second-life mortality**: `mort_table_access2(sex_code)` (smoker table `dav2008t_r_proxy` or `dav2008t_nr_proxy` from
   generation 2008 on, else `mort_table_name()`, age shift 0, factor 1), and `mort_rate_at_age2(x)` (the core's
@@ -1764,7 +1766,27 @@ changed. The second life's columns are read through the core's cells `age2`, `se
   paid-up and bonus purchases follow the two lives. The bonus sum is priced on the same survivorship as the guaranteed benefit.
 - **Premium concession**: `prem_reduction_factor()` reads `sex()` of the first life. Not changed; see footnote 77.
 
-Not modelled: the core's `prob_*` cells (`prob_both_alive`, `prob_first_death`) are not read, since the projection carries the
+**`joint_form` = `last` (footnote 78).** The contract is in force while either life is alive and its death is the second one.
+- **First-order tariff**: `tariff_life_survival(y, purpose, life)` is the single-life survivorship at policy year `y` from the
+  annual rates `mort_rate_tariff_life(12 j)` and `mort_rate_tariff_life2(12 j)`, and `joint_last_survival(y)` is `p1 + p2 - p1 p2`.
+  `mort_rate_tariff(t)` under `last` is `1 - p(y+1)/p(y)` with `y = t // 12` (capped, and 1 where `p(y)` is 0), so the core's
+  `pols_tariff` returns `p(y)` exactly, the survivors of either life, and `tariff_death_pv`, `tariff_annuity`, `tariff_q_year`
+  and the reserve's `res_mort_tariff_mth` read the annual rate of the second death.
+- **Projection**: `joint_mort_rate_mth(t)` is `prob_second_death(t) / prob_any_alive(t)` of the core's state probabilities
+  (`prob_any_alive` = both alive plus exactly one alive, `prob_second_death` the death of the last life in month `t`), so
+  `pols_if` is the survivors of either life, `pols_death` the second death, and `pols_maturity` the Ablauf on the contract still in force.
+  The core's `prob_alive1`, `prob_alive2` recursions are read at every call, so the projection is O(T²) in the months; not optimised.
+- **Bonus basis**: `bonus_survival_last(y)` builds the same `p1 + p2 - p1 p2` on `bonus_mort_rate_at_age` and
+  `bonus_mort_rate_at_age2`, and `bonus_q_year(y)` is `1 - p(y+1)/p(y)` under `last`.
+- **Reserve**: the reserve is the average over the states of the contract (both alive, or the survivor alone), conditional on
+  being in force. With the exit rate of the second death the Fackler roll `(V + P)(1 + i) = q D + (1 - q) V(k+1)` holds for that
+  cohort average, since every cash flow is linear in the cohort survivorship; the survivor's reserve is not split out.
+- **Not modelled**: the suicide substitution is applied to the death that ends the contract without regard to which life; the
+  two lives are independent; no survivor-only state at the valuation date (`life2_alive_init` = 1 is required). The checks are not
+  changed: `check_pols_roll_fwd`, `check_decrement_closure`, `check_res_roll_fwd` and `check_equivalence` read the joint cells
+  through the same functions. Nothing was run (no shell).
+
+Not modelled: under `first` the core's `prob_*` cells (`prob_both_alive`, `prob_first_death`) are not read, since the projection carries the
 joint rate directly; the two lives are independent; no dependence of the survivor's rate on the partner's death. The
 checks are not changed: `check_pols_roll_fwd`, `check_decrement_closure`, `check_res_roll_fwd` and `check_equivalence` read
 the joint cells through the same functions. The overrides `mort_rate_tariff`, `mort_table_access2`, `mort_rate_at_age2`

@@ -1040,17 +1040,35 @@ def prem_gross_pp(t):
 def prem_due(t):
     """Whether a premium instalment falls due in month t.
 
-    ``duration_mth(t) % prem_cycle() == 0``.  On the anchor cell that is every
+    The core's ``is_instalment_due(t)``, every ``prem_cycle()`` months counted from the main
+    due date (*Hauptfälligkeit*), inside the premium term on the month clock, the core's
+    ``in_prem_term(t)``, which runs to the *Endalter*.  Where the main due date is the
+    anniversary that is ``duration_mth(t) % prem_cycle() == 0``: on the anchor cell every
     month; on model point 4, months 0, 12, 24, ...; and on model point 6, whose valuation
     date is 180 policy months in and whose mode is half-yearly, months 0, 6, 12, ...
 
-    The premium is payable to the *Endalter*, where the frame ends, so the predicate
-    carries no end of a premium term; were there one, it would stand here and in no
-    premium cell.  The *Beitragsbefreiung* is not a term: it is the count
-    :func:`pols_prem`, not the amount.  A state that stops the premium is the core's
-    question :func:`prem_flows`, asked here.
+    The *Beitragsbefreiung* is not a term: it is the count :func:`pols_prem`, not the
+    amount.  A state that stops the premium is the core's question :func:`prem_flows`,
+    asked here.
     """
-    return duration_mth(t) % prem_cycle() == 0 and prem_flows(t)     # noqa: F821
+    return (in_prem_term(t) and is_instalment_due(t)                 # noqa: F821
+            and prem_flows(t))                                       # noqa: F821
+
+
+def in_prem_term(t):
+    """Whether month t lies in the premium payment term: ``duration_mth(t) < first_len()``.
+
+    The premium is payable to the *Endalter* ``cover_end_age()``, where cover ceases and
+    the frame ends: the completed policy months at the start of month t below the
+    ``12 x (cover_end_age() - issue_age())`` months from inception to it, so on the month
+    clock the premium ends in the month the frame ends, also on a point in a policy year
+    begun.
+
+    Override reason: the premium runs to the Endalter, the end of the cover, not to a
+    premium term of the point, whose column ``prem_term_m`` no formula of the product
+    reads, products/berufsunfaehigkeit/technical-notes.md:59
+    """
+    return duration_mth(t) < first_len()                             # noqa: F821
 
 
 def prem_flows(t):
@@ -1778,7 +1796,9 @@ def expenses(t):
     disclosure:
 
     * **acquisition**, ``load_acq_bsum_once x prem_gross_level_pp() x beitragssumme_unit()``,
-      levied **once, at t = 0, and only on a new-business point** — an in-force point has
+      levied **once, in the first projected month, and only on a new-business point**, the
+      core's ``is_new_business()``, no policy month elapsed — an in-force point, also one a
+      few months in force, has
       already incurred it, and charging it again at the valuation date is a numbered
       pitfall.  At 2.5 % of a 37-year *Beitragssumme* it is the largest single expense
       item in the model and it dominates the first month's :func:`net_cf`;
@@ -1801,7 +1821,7 @@ def expenses(t):
     ``acq + maint + claim`` would reassociate, products/berufsunfaehigkeit/technical-notes.md:771
     """
     acq = 0.0
-    if t == 0 and duration_m_init() == 0:
+    if t == t_start() and is_new_business():                         # noqa: F821
         acq = (param_basis("prem", "load_acq_bsum_once")             # noqa: F821
                * prem_gross_level_pp() * beitragssumme_unit())
     admin_prop = (param_basis("prem", "load_admin_prem_inst")        # noqa: F821

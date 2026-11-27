@@ -38,6 +38,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 RV = "klassische_rentenversicherung"
 FRV = "fondsgebundene_rentenversicherung"
 RLV = "risikolebensversicherung"
+BU = "berufsunfaehigkeit"
 
 
 def yearly(first: int, count: int, step: int = 12) -> list[int]:
@@ -64,18 +65,28 @@ RUN_CASES = {
     # date in February, one month after each quarter of the policy year.
     "rlv-main-due-quarterly": (RLV, 5, {"main_due_month": "2"}, yearly(0, 120, 3),
                                yearly(1, 120, 3)),
+    # BU's point 4, annual to the Endalter, 42 premium years: the premium on the main due
+    # date in April.
+    "bu-main-due": (BU, 4, {"main_due_month": "4"}, yearly(0, 42), yearly(3, 42)),
 }
 
-# case -> (product, point, changes, cell, month): the cell, not 0 on the point as shipped
-# in the month, is 0 on the copy's point there. ``None`` as the month is the first projected
-# month, ``t_start()``, of each.
+# case -> (product, point, changes, cell, month, what the copy's value is): the cell, not 0
+# on the point as shipped in the month, is 0 on the copy's point there (``"none"``) or below
+# the shipped value (``"less"``, where the cell sums what falls at conclusion with other
+# amounts). ``None`` as the month is the first projected month, ``t_start()``, of each.
 CELL_CASES = {
     # A point five months in force pays no acquisition expense, initial commission or
     # acquisition charge in its first projected month, which new business pays in its own.
-    "rv-in-force-expense": (RV, 1, {"duration_m_init": "5"}, "expenses_acq", None),
-    "frv-in-force-expense": (FRV, 1, {"duration_m_init": "5"}, "expense_acq_pp", None),
-    "frv-in-force-commission": (FRV, 1, {"duration_m_init": "5"}, "comm_acq_pp", None),
-    "frv-single-in-force-charge": (FRV, 2, {"duration_m_init": "24"}, "charge_acq_pp", None),
+    "rv-in-force-expense": (RV, 1, {"duration_m_init": "5"}, "expenses_acq", None, "none"),
+    "frv-in-force-expense": (FRV, 1, {"duration_m_init": "5"}, "expense_acq_pp", None,
+                             "none"),
+    "frv-in-force-commission": (FRV, 1, {"duration_m_init": "5"}, "comm_acq_pp", None,
+                                "none"),
+    "frv-single-in-force-charge": (FRV, 2, {"duration_m_init": "24"}, "charge_acq_pp", None,
+                                   "none"),
+    # BU's expenses hold the acquisition loading beside the administration, which a point in
+    # force pays as new business does.
+    "bu-in-force-expense": (BU, 1, {"duration_m_init": "5"}, "expenses", None, "less"),
 }
 
 
@@ -137,7 +148,7 @@ def case_models(tmp_path_factory):
     modelx model."""
     base = tmp_path_factory.mktemp("due-cells")
     models = {}
-    for n, (case, (product, point_id, changes, _cell, _t)) in enumerate(
+    for n, (case, (product, point_id, changes, _cell, _t, _what)) in enumerate(
             sorted(CELL_CASES.items())):
         folder = product_copy(base, product, case)
         edit_point(folder, point_id, **changes)
@@ -149,9 +160,10 @@ def case_models(tmp_path_factory):
 
 @pytest.mark.parametrize("case", sorted(CELL_CASES))
 def test_the_cell_acts_in_the_month_the_case_names(case_models, product_models, case):
-    product, point_id, _changes, cell, t = CELL_CASES[case]
+    product, point_id, _changes, cell, t, what = CELL_CASES[case]
     copy = case_models[case].Projection[point_id]
     shipped = product_models(product).Projection[point_id]
     before = shipped.cells[cell](shipped.t_start() if t is None else t)
     got = copy.cells[cell](copy.t_start() if t is None else t)
-    assert before != 0.0 and got == 0.0, (case, before, got)
+    assert before != 0.0, (case, before)
+    assert (got == 0.0 if what == "none" else 0.0 < got < before), (case, before, got)

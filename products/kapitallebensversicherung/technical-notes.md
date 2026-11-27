@@ -2191,7 +2191,8 @@ carry `prem_cum_pp_init` = 0 and nothing else moves, so the baseline is unchange
 
 Decision of 2026-11-26 [std], footnote 45 of `product-spec.md`. A contract whose `prem_status` is `arrears`
 (`is_prem_arrears`) pays no premium while it is in arrears. The months of arrears run from the valuation month
-`duration_m_init()` for `arrears_m_to_paid_up()` months (`param_tariff_type.csv`, 2), and from month
+`duration_m_init()` for `arrears_m_to_paid_up()` months (`param_tariff_type.csv`, 2; 3 for a model point of layer
+`direct`, item `arrears_m_to_paid_up_direct`, decision of 2026-11-27), and from month
 `duration_m_init() + arrears_m_to_paid_up()` the state is `paid_up` (`prem_status_mth`, overridden in `Projection`
 for this one state; every other state reads as the core does).
 
@@ -2207,7 +2208,7 @@ for this one state; every other state reads as the core does).
   `surr_value_pp(t)`, `benefit_death_pp(t)` and `benefit_maturity_pp(t)` (at the last month, the whole). An exit in
   an arrears month pays what had accrued by then. Each contract exits once and so pays the arrears once.
 - **The paid-up sum.** The annual layer reads the state at the first month of each policy year. A contract in arrears
-  therefore becomes `is_paid_up(k)` from `k = arrears_paid_up_year() = ceil((duration_m_init() + 2) / 12)`, and
+  therefore becomes `is_paid_up(k)` from `k = arrears_paid_up_year() = ceil((duration_m_init() + n) / 12)`, with `n = arrears_m_to_paid_up()` (2, or 3 for layer `direct`), and
   `bfz_year()` takes that label where `pup_m` is 0. The paid-up sum is then the existing election machinery:
   `bfz_si_pp() = res_guar_pp(e) / pu_single_prem(e + 1)` with `e = bfz_year() - 1`, the § 169 value at the end of the
   policy year the two months fall in, bought at the paid-up price. `pu_share`, `sum_insured_pp`, `res_pp`,

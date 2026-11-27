@@ -237,7 +237,7 @@ which descends from it); the others 0,0. See `technical-notes.md`, "The premium 
 footnote 44 of `product-spec.md`.
 
 **Premium default** (decision of 2026-11-26). A contract with `prem_status` `arrears` pays no premium for
-`arrears_m_to_paid_up` months (2, `param_tariff_type.csv`) from the valuation date; the instalments falling due in them
+`arrears_m_to_paid_up` months (2, `param_tariff_type.csv`; 3 for a point of layer `direct`, item `arrears_m_to_paid_up_direct`, decision of 2026-11-27) from the valuation date; the instalments falling due in them
 accrue as arrears (`prem_owed_inst_pp`, `arrears_accrued_pp`) on top of `arrears_pp_init`, and `arrears_bal_pp(t)` is
 what each exit sets off. From then the contract is `paid_up`, and its paid-up sum is read as the election at the end of
 the policy year those months fall in (`arrears_paid_up_year`, through `bfz_year`). No shipped point is in arrears. See

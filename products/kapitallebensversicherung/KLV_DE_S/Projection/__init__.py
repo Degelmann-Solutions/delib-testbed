@@ -875,7 +875,9 @@ def arrears_pp_init():
 def arrears_m_to_paid_up():
     """The months from the valuation date a contract in arrears (``prem_status`` ``arrears``)
     stays in arrears before it is *beitragsfrei*, from the item ``arrears_m_to_paid_up`` of
-    *param_tariff_type.csv*: 2 (decision of 2026-11-26).
+    *param_tariff_type.csv*: 2 (decision of 2026-11-26), or from the item
+    ``arrears_m_to_paid_up_direct`` for a contract of layer ``direct`` (the model point's ``layer``): 3
+    (decision of 2026-11-27).
 
     No premium flows in those months (:func:`prem_flows`, :func:`prem_inst_pp`), the instalments
     that fall due in them are owed and accrue as arrears (:func:`prem_owed_inst_pp`), and from
@@ -884,10 +886,13 @@ def arrears_m_to_paid_up():
     of the valuation with no sum on its books has no paid-up sum to be read from it, and
     :func:`arrears_paid_up_year` would have no election year.
 
-    Override reason: a contract in arrears stops paying for two months and is then made
+    Override reason: a contract in arrears stops paying for two months (three for layer ``direct``) and is then made
     *beitragsfrei*, products/kapitallebensversicherung/product-spec.md, footnote 45
     """
-    n = int(param("arrears_m_to_paid_up"))                           # noqa: F821
+    if model_point()["layer"] == "direct":                           # noqa: F821
+        n = int(param("arrears_m_to_paid_up_direct"))                # noqa: F821
+    else:
+        n = int(param("arrears_m_to_paid_up"))                       # noqa: F821
     if n < 1:
         raise ValueError("arrears_m_to_paid_up must be at least 1")
     return n
@@ -937,7 +942,7 @@ def prem_status_raw(t):
     agreed election of :func:`pup_start_mth` are as the core reads them, except that a pause ends at :func:`pause_m_run`,
     the cap of :func:`pause_m_cap` applied, and goes to ``paid_up`` where a :func:`pause_m_excess` runs (decision of 2026-11-26).
 
-    Override reason: the arrears of a contract run out after two months and make it
+    Override reason: the arrears of a contract run out after two months (three for layer ``direct``) and make it
     *beitragsfrei*, which the core's state does not, products/kapitallebensversicherung/product-spec.md,
     footnote 45
     """

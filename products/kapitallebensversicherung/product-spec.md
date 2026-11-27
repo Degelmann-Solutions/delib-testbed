@@ -601,14 +601,16 @@ Footnotes to **[std]** rows:
     has not been researched (gap 20). Neutral points carry 0. The technical notes give the mechanics ("The premium arrears").
 45. **Premium default (*Zahlungsverzug*) within the projection. This is a product decision of 2026-11-26, not a finding.**
     A contract whose `prem_status` is `arrears` pays no premium while it is in arrears. Two months after the valuation date
-    (the item `arrears_m_to_paid_up` of `param_tariff_type.csv`, 2) it becomes *beitragsfrei*. The instalments that fall
-    due in those two months are not collected; they accrue as arrears on top of the valuation-date `arrears_pp_init`, and
+    (the item `arrears_m_to_paid_up` of `param_tariff_type.csv`, 2) it becomes *beitragsfrei*. For a contract of the
+    layer `direct` the period is three months, not two (decision of 2026-11-27, the item `arrears_m_to_paid_up_direct`, 3;
+    the model point's `layer` decides which item is read). The instalments that fall
+    due in those months are not collected; they accrue as arrears on top of the valuation-date `arrears_pp_init`, and
     the total is set off against the benefits of footnote 44 at the exit, so an exit in the arrears months pays only what
     had accrued by then and the *Ablauf* pays the whole. The paid-up contract is read as electing at the end of the policy
     year its two months fall in: its paid-up sum is the § 169 value of that year's end bought at the paid-up price, and it
     is the same paid-up contract as a *Beitragsfreistellung* at that date, failing the minimum sum as one does (footnote 42
     and the *Mindestversicherungsleistung*). No shipped model point is in arrears. The rule is **[std]**: the product
-    spec states no rule for the default, § 38 VVG has not been researched (gap 20), and the two months are a Setzung. The
+    spec states no rule for the default, § 38 VVG has not been researched (gap 20), and the two months, and the three of layer `direct`, are a Setzung. The
     technical notes give the mechanics ("Zahlungsverzug").
 46. **Reinstatement (*Wiederinkraftsetzung*) of a *beitragsfreie* contract. This is a product decision of 2026-11-26, not a
     finding.** From the policy month `reinstate_m` (counted from 1, as `pup_m` is) a contract that is *beitragsfrei* by its raw

@@ -338,7 +338,7 @@ A surrender at the end of month ``t``, in the policy year ``k = duration(t)``, p
 
     surr_value_pp(t) = max(0, res_guar_leg_pp(t)
                               + av_sur_close_pp(t)
-                              + term_surr_share x term_bonus_close_pp(t)
+                              + term_surr_share x term_bonus_paid_pp(t)
                               - acq_open_bal_pp(t))
 
 where ``res_guar_leg_pp(t)`` is the guaranteed value less the *Stornoabzug*: for most generations
@@ -372,10 +372,10 @@ published deduction is a percentage of the *Deckungskapital*, for generations 19
 euro amount of 10 per mille of the *riskierte Kapital* (sum insured less *Deckungskapital*), for
 generations 1942, 1967 and 1987 a euro amount of 2 % of the *noch ausstehende Beiträge*
 (:func:`stornoabzug_prem_pp`), and for the tariff ``sterbegeld`` a flat euro amount of 50 per policy
-(:func:`stornoabzug_fix_pp`), taken from the same leg — so the accumulated *Überschussguthaben* passes through undeducted. ``term_surr_share = 0`` in the base run: the
-accrued *Schlussüberschussanteil* is paid at the *Ablauf* and on death and **not** on
-surrender, which is the choice that does not invent an entitlement the sources do not
-describe; the parameter is exposed rather than hard-coded. And the surrender value is what a
+(:func:`stornoabzug_fix_pp`), taken from the same leg — so the accumulated *Überschussguthaben* passes through undeducted. ``term_surr_share = 1`` (footnote 111): the
+accrued *Schlussüberschussanteil* is paid on surrender and on death alike, but only from a third of the term
+on (at most ten years) and then pro rata to the term (:func:`term_bonus_pay_share`); the *Ablauf* pays it whole.
+The parameter is exposed as a switch. And the surrender value is what a
 suicide inside three years is paid: § 161 VVG makes the insurer *leistungsfrei* **and**
 obliges it to pay the *Rückkaufswert* including *Überschussanteile*, so the German rule is a
 benefit **substitution** and not a forfeiture. And the *Stornoabzug* band is a **policy-year**
@@ -3793,8 +3793,8 @@ def term_rate(k):
 
     0,40 % p.a. of the *Deckungskapital* on the ``base`` path **[std]** - **nothing in the
     corpus fixes a terminal-bonus level, for any insurer, in any year**.  It accrues on the
-    same base as the interest surplus and is paid at the *Ablauf* and on death, and not on
-    surrender unless ``term_surr_share`` is raised.  Keyed by the contractual, 1-based
+    same base as the interest surplus and is paid at the *Ablauf* in full, and on death and surrender
+    from the Wartezeit of :func:`term_bonus_pay_share` on (footnote 111).  Keyed by the contractual, 1-based
     ``policy_year``, so the lookup goes through :func:`policy_year`.  Generations 1942, 1967 and
     1987 do not accrue on it: their accrual is :func:`term_bonus_ssum_rate`, read by
     :func:`term_bonus_pp`, and the cell here is published for them unchanged but no formula
@@ -4116,8 +4116,8 @@ def term_bonus_pp(k):
     stays the base after a *Beitragsfreistellung* [std].  No accrual is made for a policy year in the
     *Wartezeit* of the surplus, :func:`surplus_waiting` (the tariff vl, footnote 109), so the share stays
     at its value of the Wartezeit's end.  It is paid at the *Ablauf* and on death
-    and **not** on surrender in the base run, ``term_surr_share`` being zero - the choice that
-    does not invent an entitlement the sources do not describe.  It accrues but never
+    and on surrender, in the share :func:`term_bonus_pay_share` (footnote 111), which the balance itself does
+    not carry: this function is the accrued balance. It accrues but never
     compounds: no source describes interest on an accrued terminal share.
     """
     if k <= k_start():
@@ -4901,8 +4901,8 @@ def call_value_pp(t):
     the *Stornoabzug*, with the *Schlussüberschussanteil* accrued so far (decision of 2026-11-27).
 
     The guaranteed leg is :func:`res_guar_close_pp`, the § 169 value at the last anniversary, with no
-    deduction of any kind; the surplus balances are :func:`av_sur_close_pp` and the accrued
-    :func:`term_bonus_close_pp`, which a surrender does not pay in the base run. The premium deposit
+    deduction of any kind; the surplus balances are :func:`av_sur_close_pp` and the accrued terminal share
+    in the share a surrender pays, :func:`term_bonus_paid_pp` (the Wartezeit of a third of the term, footnote 111). The premium deposit
     and the premium arrears, the deferred premiums and the loan (:func:`setoff_pp`) stand as at a
     surrender, as does the open acquisition cost :func:`acq_open_bal_pp`, which is deducted here as it
     is there: the call waives the *Stornoabzug* and nothing else. Zero while the surrender gate of
@@ -4912,7 +4912,7 @@ def call_value_pp(t):
         return 0.0
     gross = (res_guar_close_pp(t)                                    # noqa: F821
              + av_sur_close_pp(t)                                    # noqa: F821
-             + term_bonus_close_pp(t))                               # noqa: F821
+             + term_bonus_paid_pp(t))                                # noqa: F821
     return max(0.0, gross + deposit_bal_pp(t)                        # noqa: F821
                 - acq_open_bal_pp(t) - setoff_pp(t))                 # noqa: F821
 
@@ -5925,6 +5925,50 @@ def term_bonus_close_pp(t):
     return term_bonus_pp(k + 1) if is_anniv(t) else term_bonus_pp(k)
 
 
+def term_bonus_wait_years():
+    """The *Wartezeit* of the *Schlussüberschussanteil* on death and on surrender, in years: the policy term
+    :func:`policy_term_m` over ``term_bonus_wait_divisor`` (3, one third of the term), but at most
+    ``term_bonus_wait_max_years`` (10). Read by :func:`term_bonus_pay_share`.
+
+    Override reason: the terminal share is paid on death and on surrender only once a third of the term has run,
+    and at most after ten years, products/kapitallebensversicherung/product-spec.md, footnote 111
+    """
+    term = policy_term_m() / 12.0                                    # noqa: F821
+    divisor = float(param("term_bonus_wait_divisor"))                # noqa: F821
+    max_years = float(param("term_bonus_wait_max_years"))            # noqa: F821
+    return min(term / divisor, max_years)
+
+
+def term_bonus_pay_share(t):
+    """The share of the accrued *Schlussüberschussanteil* that a death or a surrender at the end of month t pays:
+    zero while the policy years completed at the end of month t (``duration(t)``, one more in an anniversary
+    month, as :func:`term_bonus_close_pp` counts them) are fewer than :func:`term_bonus_wait_years`; from then on the completed years over the policy term, pro rata
+    (*anteilig*), capped at one. The *Ablauf* is not affected: it pays the whole share (:func:`maturity_total_pp`).
+
+    Override reason: the *Schlussüberschussanteil* is paid on death and on surrender only after a third of the term
+    and at most after ten years, then pro rata, products/kapitallebensversicherung/product-spec.md, footnote 111
+    """
+    term = policy_term_m() / 12.0                                    # noqa: F821
+    if term <= 0.0:
+        return 1.0
+    done = duration(t) + (1 if is_anniv(t) else 0)                   # noqa: F821
+    if done < term_bonus_wait_years():
+        return 0.0
+    return min(1.0, done / term)
+
+
+def term_bonus_paid_pp(t):
+    """The accrued *Schlussüberschussanteil* per policy at the end of month t that a death or a surrender pays, in euros:
+    :func:`term_bonus_close_pp` times :func:`term_bonus_pay_share`. Read by :func:`death_surplus_pp`,
+    :func:`surr_value_pp` (with ``term_surr_share`` = 1) and :func:`call_value_pp`. The balance itself,
+    :func:`term_bonus_close_pp`, is unchanged, and :func:`maturity_total_pp` still reads it whole.
+
+    Override reason: the terminal share is paid on death and on surrender only from the Wartezeit of
+    :func:`term_bonus_wait_years` on, pro rata, products/kapitallebensversicherung/product-spec.md, footnote 111
+    """
+    return term_bonus_close_pp(t) * term_bonus_pay_share(t)          # noqa: F821
+
+
 def res_guar_close_pp(t):
     """G(t): the § 169 VVG guaranteed value **standing at the end of month t**, per policy.
 
@@ -6030,8 +6074,9 @@ def death_min_floor_pp(k):
 
 def death_surplus_pp(t):
     """The surplus the death benefit carries at the end of month t, per policy, in euros:
-    :func:`av_sur_close_pp`, :func:`bonus_si_close_pp` and :func:`term_bonus_close_pp`, the three
-    legs :func:`benefit_full_pp` adds to the guaranteed leg.
+    :func:`av_sur_close_pp`, :func:`bonus_si_close_pp` and the terminal share :func:`term_bonus_paid_pp` (the
+    accrued share in the Wartezeit's payable share, footnote 111), the three legs :func:`benefit_full_pp` adds
+    to the guaranteed leg.
 
     Under ``erlebensbonus`` it is zero: the declared surplus accumulates and is paid at the *Ablauf*
     only (footnote 69), so the death benefit is the guaranteed leg and the *Todesfallbonus* alone.
@@ -6052,7 +6097,7 @@ def death_surplus_pp(t):
             balances = balances + pool_value_pp(pool, close)         # noqa: F821
     if surplus_use_of(k) == "erlebensbonus":                         # noqa: F821
         return balances
-    return balances + bonus_si_close_pp(t) + term_bonus_close_pp(t)
+    return balances + bonus_si_close_pp(t) + term_bonus_paid_pp(t)
 
 
 def benefit_full_pp(t):
@@ -6493,7 +6538,7 @@ def surr_value_pp(t):
 
     Zero while :func:`surr_gate_open` is closed, which is the generations 1942, 1967 and 1987
     before three annual premiums are paid.  Otherwise
-    ``res_guar_leg_pp(t) + av_sur_close_pp(t) + term_surr_share * term_bonus_close_pp(t)``,
+    ``res_guar_leg_pp(t) + av_sur_close_pp(t) + term_surr_share * term_bonus_paid_pp(t)``,
     the guaranteed leg being the § 169 value less the *Stornoabzug* (:func:`res_guar_leg_pp`) — every leg struck on the balance standing at
     the end of the month of exit, which is the rule :func:`av_sur_close_pp` states — less the open
     acquisition cost :func:`acq_open_bal_pp` still standing at the end of that month, floored at
@@ -6509,10 +6554,10 @@ def surr_value_pp(t):
     the premiums still outstanding (:func:`stornoabzug_prem_pp`), or for the tariff sterbegeld a fixed
     50 euro per policy (:func:`stornoabzug_fix_pp`), so the accumulated *Überschussguthaben*
     passes through undeducted.  Its band is a **policy-year** band and steps on the anniversary.
-    ``term_surr_share = 0`` in the base run, the accrued
-    *Schlussüberschussanteil* being payable at the *Ablauf* and on death and not on surrender;
-    the parameter is exposed rather than hard-coded because that choice would move surrender
-    values most.
+    ``term_surr_share = 1`` (decision of 2026-11-27, footnote 111): the accrued *Schlussüberschussanteil*
+    is payable on surrender as on death, in the share :func:`term_bonus_pay_share` gives, which is zero
+    until a third of the term has run (at most ten years) and then pro rata. The parameter stays a switch
+    because that choice moves surrender values most.
 
     The *Sockelbetrag* :func:`sockel_pp` is part of the gated leg: it is paid on surrender like the other legs,
     not deducted by the *Stornoabzug*, and the gate that holds the whole *Rückkaufswert* back for generations
@@ -6535,7 +6580,7 @@ def surr_value_pp(t):
     if surr_gate_open(t):
         gross = (res_guar_leg_pp(t)
                  + av_sur_close_pp(t)
-                 + param("term_surr_share") * term_bonus_close_pp(t)
+                 + param("term_surr_share") * term_bonus_paid_pp(t)
                  + sockel_pp())                                          # noqa: F821
     # The premium deposit stands outside the gate and the Stornoabzug: it is the policyholder's own
     # balance, paid out with the surrender value and set off in the same deduction (footnote 52).

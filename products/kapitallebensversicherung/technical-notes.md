@@ -385,7 +385,7 @@ something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [R
 | `pols_if(t)` | Policies in force at the **start** of **month** `t`; `pols_if(t_start()) = coinsurance_share() · pols_if_init()` (1 · `pols_if_init()` on every shipped point). `pols_if_at(t, timing)` gives `"BEF_DECR"` / `"AFT_DEATH"` / `"AFT_DECR"` | monthly decrements |
 | `res_pp(k)` | Guaranteed *Deckungskapital* per policy at the **start** of **policy year** `k`, on the first-order basis. `res_pp_at(k, timing)` gives `"BEF_PREM"` / `"AFT_PREM"` / `"AFT_INT"` | annual, prospective, with a roll-forward check |
 | `av_sur_pp(k)`, `bonus_si_pp(k)` | *Überschussguthaben* per policy at the start of **policy year** `k`, nil unless `surplus_use = ansammlung`, with `av_sur_pp_at(k, timing)` and `av_sur_at(k, timing)` per the house convention for a *verzinsliche Ansammlung* side account — library-wide `av_pp` is the **principal** balance, which in this product is the reserve `res_pp` and not an account; and the bonus sum insured bought out of surplus, nil unless `surplus_use = bonus` | annual recursion |
-| `term_bonus_pp(k)` | Accrued *Schlussüberschussanteil* at the start of **policy year** `k`, payable at the *Ablauf* and on death, not on surrender in the base run; `term_bonus_pp(k_start()) = term_bonus_pp_init()`; for generations 1942, 1967 and 1987 the accrual of each completed year is 3 ‰ of the *Versicherungssumme* (`term_bonus_ssum_rate`), not `term_rate` on the reserve | annual accrual |
+| `term_bonus_pp(k)` | Accrued *Schlussüberschussanteil* at the start of **policy year** `k`, payable at the *Ablauf* in full and on death and surrender in the share `term_bonus_pay_share` (a third of the term, at most ten years, then pro rata; footnote 111); `term_bonus_pp(k_start()) = term_bonus_pp_init()`; for generations 1942, 1967 and 1987 the accrual of each completed year is 3 ‰ of the *Versicherungssumme* (`term_bonus_ssum_rate`), not `term_rate` on the reserve | annual accrual |
 | `*_close_pp(t)` | The four balances above — and the § 169 value — **standing at the end of month `t`**: the year's own closing figure in an anniversary month, and the one struck at the last anniversary otherwise. What a mid-year exit is actually paid | derived, monthly |
 | `is_paid_up(k)` | Whether the contract is *beitragsfrei* at the start of **policy year** `k`; true from `k = bfz_year` onwards, the election falling at the end of policy year `bfz_year − 1` | set once, at the `bfz_year` election |
 | `bfz_si_pp` | *Beitragsfreie Versicherungssumme* bought at the *Beitragsfreistellung*, or 0 where the *Mindestversicherungsleistung* test fails and the election became a surrender | once per model point |
@@ -475,8 +475,8 @@ distributing the wedge between them.
    scenarios and the sensitivity is exercisable rather than argued.
 4. **Nothing in the corpus fixes a terminal-bonus level, for any insurer, in any year** (gap 1). 0.40 %
    p.a. on the *Deckungskapital* makes the terminal share a visible but clearly secondary part of the
-   maturity benefit; paying it at the *Ablauf* and on death and **not** on surrender is the choice that
-   does not invent an entitlement the sources do not describe (`product-spec.md`, footnote 12).
+   maturity benefit; it is paid at the *Ablauf* in full and, from a third of the term on (at most ten years) and pro rata,
+   on death and surrender (`product-spec.md`, footnotes 12 and 111).
 5. The Ansammlungszins is struck as the *Gesamtverzinsung* less 0.20 pp and never below the
    *Rechnungszins* (decision of 2026-11-27, `product-spec.md`, footnote 110), not as a sourced rate. On the base
    path it stays above the guarantee, so `ans_rate > rechnungszins` and **the *verzinsliche Ansammlung*
@@ -1903,7 +1903,7 @@ because that is what "zum Schluss der laufenden Versicherungsperiode" requires [
 ```
 res_guar_pp(t)     = max( res_zill_pp(t+1), res_min_pp(t+1), 0 )
 surr_value_pp(t)   = res_guar_leg_pp(t) + av_sur_pp_at(t, "AFT_CREDIT")
-                     + term_surr_share · term_bonus_pp(t+1)
+                     + term_surr_share · term_bonus_paid_pp(t+1)      (term_bonus_paid_pp = term_bonus_pp x term_bonus_pay_share; footnote 111)
 pu_single_prem(t)  = SD/SE · Σ_{j} v₁^(j+1) · jp(x(t)) · q₁(x(t)+j)  +  v₁^(n-k) · (n-k)p(x(t))
 bfz_si_pp          = res_guar_pp(e) / pu_single_prem(e + 1),   e = bfz_year − 1
 ```
@@ -1943,8 +1943,10 @@ Three rules ride on those four lines:
   the risk capital"), for generations 1942, 1967 and 1987 2 % of the *noch ausstehende Beiträge*
   (section "The Stornoabzug on the outstanding premiums"), and for the tariff `sterbegeld` a fixed 50 euro
   per policy (section "The fixed Stornoabzug of the tariff sterbegeld").
-- **`term_surr_share = 0` in the base run [std]**, a row of `param_tariff_type.csv` — the accrued *Schlussüberschussanteil* is paid at the
-  *Ablauf* and on death, not on surrender (`product-spec.md`, footnote 12); the parameter is exposed.
+- **`term_surr_share = 1` [std]** (decision of 2026-11-27), a row of `param_tariff_type.csv` — the accrued *Schlussüberschussanteil*
+  is paid on surrender as on death, in the share `term_bonus_pay_share(t)` of section "The Schlussüberschussanteil on death and on
+  surrender" (`product-spec.md`, footnote 111). The parameter stays a switch. It was 0 in the base run before that decision
+  (`product-spec.md`, footnote 12).
 - **The *Mindestversicherungsleistung* test**: if `bfz_si_pp < bfz_min_sum` (**2,500 EUR [std]**, a row of `param_tariff_type.csv`) the
   election is **not** a *Beitragsfreistellung* (lapse rate 1 in that year; 0 through the final policy year, whose end is the *Ablauf*) — § 165 VVG obliges the insurer to pay the § 169 value
   instead, so the model converts the point to a **surrender at the end of year `e = bfz_year − 1`**
@@ -2344,6 +2346,38 @@ term_bonus_pp(k)      = term_bonus_pp(k-1)                                 where
 - **Shipped points.** No shipped point carries `tariff_id` = `vl` or `tariff_tier` = `kollektiv`, and the item is 0 on every other
   tariff, so the gate is inert on them and the shipped figures keep their bits. Nothing was executed (no shell), so this is argued, not
   measured.
+
+### The Schlussüberschussanteil on death and on surrender (`term_bonus_wait_*`)
+
+Task decision of 2026-11-27 [std], footnote 111 of `product-spec.md`. The accrued *Schlussüberschussanteil* is paid on a death and on a
+surrender (and on the call of the *Abrufphase*) only once a third of the policy term has run, at most after ten years, and from then on
+pro rata. At the *Ablauf* it is paid whole, as before. The items are `term_bonus_wait_divisor` = 3 and `term_bonus_wait_max_years` = 10
+of `param_tariff_type.csv`, and `term_surr_share` = 1 (it was 0).
+
+```
+term_bonus_wait_years()  = min( policy_term_m() / 12 / term_bonus_wait_divisor ,  term_bonus_wait_max_years )
+done(t)                  = duration(t) + 1 where is_anniv(t), else duration(t)      completed policy years at the end of month t
+term_bonus_pay_share(t)  = 0                                 where done(t) < term_bonus_wait_years()
+                         = min( 1 , done(t) / (policy_term_m() / 12) )              otherwise (pro rata, capped at one)
+term_bonus_paid_pp(t)    = term_bonus_close_pp(t) x term_bonus_pay_share(t)
+```
+
+- **Where it is read.** `death_surplus_pp(t)` (so `benefit_full_pp` and the death benefit, and through `surr_value_pp` the § 161 VVG
+  suicide share's surrender value), `surr_value_pp(t)` with the switch `term_surr_share` = 1, and `call_value_pp(t)`. The maturity
+  `maturity_total_pp(t)` still reads `term_bonus_close_pp(t)` whole, so the *Ablauf* is unchanged. The balance `term_bonus_pp(k)` is
+  not touched: no accrual, no compounding, and the ledgers `check_surplus_roll_fwd` reads do not move.
+- **The term.** The term is `policy_term_m()` in months over twelve. The Wartezeit is the smaller of a third of the term and ten years,
+  so a term of thirty years or more gives ten. The *Sterbegeld* term (`policy_term_m` under the tariff `sterbegeld`, to age 100) falls
+  under the same rule.
+- **The reading of *anteilig*.** The payable share is the completed policy years over the term: a contract that has run 12 of 30 years
+  pays 40 % of its accrued share, and one at the end of its Wartezeit (10 of 30 years) pays a third. Before the Wartezeit ends nothing is
+  paid on death or surrender. Other readings (pro rata counted from the end of the Wartezeit, or monthly pro rata) are not taken.
+- **The checks.** No `check_` cell reads the death or the surrender amount against the balance. `check_surr_floor` and
+  `check_surr_nonneg` test only that the payable value stays at or above the § 169 floors and is non-negative, which the share keeps,
+  since the floors are taken after the deductions as before.
+- **Shipped points and tests.** Nothing was executed (no shell), so the effect on the shipped points is argued, not measured.
+  `tests/test_core_literals.py` holds `term_surr_share` at the former literal 0.0 (`KLV_MOVED_REFERENCES`); that test is not changed
+  here, as tests are out of scope, and it will report the new value.
 
 ### The Ansammlungszins (`ans_rate`)
 
@@ -2889,7 +2923,7 @@ is paid with the benefit, and the set-off of footnote 44, 47 and 51 applies to t
 ```
 benefit_death_pp(t)    = max( 0, benefit_full_pp(t) + deposit_bal_pp(t) − setoff_pp(t) )            death, from policy year 4
                          (in years 1 to 3, the suicide share takes surr_value_pp(t), which holds the deposit)
-surr_value_pp(t)       = max( 0, gate(t) × [res_guar_leg_pp(t) + av_sur_close_pp(t) + term_surr_share × term_bonus_close_pp(t)]
+surr_value_pp(t)       = max( 0, gate(t) × [res_guar_leg_pp(t) + av_sur_close_pp(t) + term_surr_share × term_bonus_paid_pp(t)]
                                   + deposit_bal_pp(t) − acq_open_bal_pp(t) − setoff_pp(t) )          Rückkaufswert
 benefit_maturity_pp(t) = max( 0, gross(t) + deposit_bal_pp(t) − setoff_pp(t) − pause_deficit_end() )  Ablauf
 ```
@@ -3099,7 +3133,7 @@ w                   = lapse_rate_base(t)                 the table's annual surr
 c                   = call_rate()                        0,20 a year
 lapse_rate(t)       = 1 - (1 - w) (1 - c)                in a call-active month; the table rate otherwise
 call_share(t)       = (1 - w) c / (1 - (1 - w)(1 - c))   the calls' share of the year's exits; 0 where no call is active
-call_value_pp(t)    = max(0, res_guar_close_pp(t) + av_sur_close_pp(t) + term_bonus_close_pp(t)
+call_value_pp(t)    = max(0, res_guar_close_pp(t) + av_sur_close_pp(t) + term_bonus_paid_pp(t)
                              + deposit_bal_pp(t) - acq_open_bal_pp(t) - setoff_pp(t))   0 while surr_gate_open is closed
 benefit_lapse_pp(t) = (1 - call_share(t)) surr_value_pp(t) + call_share(t) call_value_pp(t)
 res_surr_pp(t)      = (1 - call_share(t)) res_guar_leg_pp(t) + call_share(t) res_guar_close_pp(t)
@@ -3117,8 +3151,8 @@ res_surr_pp(t)      = (1 - call_share(t)) res_guar_leg_pp(t) + call_share(t) res
   calls apart from surrenders (open point 3).
 - **The amount.** A call pays the *Rückkaufswert* without the *Stornoabzug*: no `res_guar_leg_pp` deduction, so neither the
   percentage of `stornoabzug_rate`, nor 2 % of the premiums outstanding, 10 ‰ of the riskierte Kapital or the 50 EUR of the
-  sterbegeld. It pays the *Schlussüberschussanteil* accrued so far, `term_bonus_close_pp(t)`, which a surrender does not pay in the
-  base run (`term_surr_share` = 0). The surplus balances, the premium deposit and the setoff stand as at a surrender. The open
+  sterbegeld. It pays the *Schlussüberschussanteil* accrued so far in the share a surrender pays, `term_bonus_paid_pp(t)` (zero
+  before the Wartezeit of a third of the term, footnote 111). The surplus balances, the premium deposit and the setoff stand as at a surrender. The open
   acquisition cost `acq_open_bal_pp` is deducted as at a surrender: the call waives the *Stornoabzug* and nothing else, and that
   deduction is open for the legal review of footnote 32. The surrender gate `surr_gate_open` of generations 1942, 1967 and 1987
   applies to a call too.
@@ -3252,7 +3286,7 @@ G(k)  (grant at year k)   = death_bonus_rate() * sum_assured_pause()   if surplu
 D(k+1)                    = D(k) + G(k),   D(k) = 0 for k <= k_start()
 death_bonus_close_pp(t)   = D(duration(t) + 1)  if is_anniv(t)
                           = D(duration(t))      otherwise
-benefit_full_pp(t)        = sum_insured_pp * death_ratio + av_sur_close + bonus_si_close + term_bonus_close
+benefit_full_pp(t)        = sum_insured_pp * death_ratio + av_sur_close + bonus_si_close + term_bonus_paid
                             + death_bonus_close_pp(t), then the 120 % floor of footnote 27 where it is active
 ```
 
@@ -3607,7 +3641,7 @@ term_bonus_pp(t+1)       = term_bonus_pp(t) + 0,003 · sum_assured      (generat
 
 The `term_rate` row is then not read for these points. The base is the contractual
 *Versicherungssumme*, which stays the base after a *Beitragsfreistellung* [std]; the accrual is
-paid at the *Ablauf* and on death and not on surrender, as before, and it does not compound.
+paid at the *Ablauf* in full and on death and surrender in the share of footnote 111, and it does not compound.
 
 **The death floor of generations 1942, 1967 and 1987 [std] (task Todesfallmindestleistung, 2026-11-26).** While a
 *laufender Beitrag* is paid, the *Todesfallleistung* of these generations is at least 120 % of the *Versicherungssumme*
@@ -3767,15 +3801,15 @@ pols_maturity(t)   = pols_if(t) · (1 − mort_rate_mth(t))    at t = 12n − 1,
 pols_if(t+1)       = pols_if(t) − pols_death(t) − pols_lapse(t)   formed as pols_if(t) · (1 − mort_rate_mth(t)) · (1 − lapse_rate_mth(t))
 
 benefit_full_pp(t)     = sum_death + av_sur_close_pp(t) + bonus_si_close_pp(t)
-                         + term_bonus_close_pp(t), at least death_floor_ratio · sum_assured
+                         + term_bonus_paid_pp(t), at least death_floor_ratio · sum_assured
                          while death_floor_active (generations 1942, 1967, 1987; see "The death floor")
 benefit_death_pp(t)    = (1 − suicide_share) · benefit_full_pp(t) + suicide_share · surr_value_pp(t)
                                                             for duration(t) < 3 (months 0–35),
                                                             else benefit_full_pp(t)
 benefit_maturity_pp(N) = sum_assured + av_sur_close_pp(N) + bonus_si_close_pp(N)
-                         + term_bonus_close_pp(N) + bwr_rate_eff · res_guar_close_pp(N),   N = 12n − 1
+                         + term_bonus_close_pp(N) + bwr_rate_eff · res_guar_close_pp(N),   N = 12n − 1  (maturity: whole)
 surr_value_pp(t)       = 1{surr_gate_open(t)} · max(0, [ res_guar_leg_pp(t)
-                         + av_sur_close_pp(t) + term_surr_share · term_bonus_close_pp(t) ]
+                         + av_sur_close_pp(t) + term_surr_share · term_bonus_paid_pp(t) ]
                          − acq_open_bal_pp(t))
                          (the open-cost deduction is zero on every point but 20 and 24; the gate is closed, and the value zero, for generations 1942, 1967 and 1987
                          until three annual premiums are paid; see "The surrender gate")
@@ -4157,8 +4191,8 @@ annual mode [R28].
 [R26], the nearest thing in the corpus to a manufacturer figure touching an endowment book, the
 level-forever assumption **[std]**; hence `zins_ueberschuss_rate = max(0, 2.70% − 1.00%) = 1.70%`, **derived and
 never added on top of the guarantee** [REG-R53]. *Schlussüberschussanteilsatz* `term_rate = 0.40%` p.a.
-of the *Deckungskapital*, accrued and paid at the *Ablauf* and on death, **not** on surrender
-(`term_surr_share = 0`) — **[std]**, no rate of any kind having been established (gap 1).
+of the *Deckungskapital*, accrued and paid at the *Ablauf* in full and on death and surrender from a third of the term
+on (at most ten years, then pro rata; `term_surr_share = 1`, footnote 111) — **[std]**, no rate of any kind having been established (gap 1).
 *Ansammlungszinssatz* `ans_rate` = *Gesamtverzinsung* less 0.20 pp, never below the *Rechnungszins* (2.90 % on the base path, decision of 2026-11-27, section "The Ansammlungszins") — **[std]**. *Stornoabzug*
 `stornoabzug_rate` 10% of the guaranteed value in policy years 1–5, 7.5% in 6–10, 5% in 11–15 and 2.5% from
 16 — **[std]**, against three observed carrier schedules on three incompatible bases: 0–20 % of the

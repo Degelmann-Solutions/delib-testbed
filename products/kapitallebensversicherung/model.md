@@ -438,7 +438,7 @@ made at exactly the § 169 value.
 ```
 surr_value_pp(t) = 1{surr_gate_open(t)} * max(0, [ res_guar_leg_pp(t)
                    + av_sur_close_pp(t)
-                   + term_surr_share * term_bonus_close_pp(t) ]
+                   + term_surr_share * term_bonus_paid_pp(t) ]
                    - acq_open_bal_pp(t))
 
 res_guar_leg_pp(t) = max(0, res_guar_close_pp(t) - stornoabzug_fix_pp)              tariff sterbegeld, every generation
@@ -484,9 +484,9 @@ The ***Stornoabzug* bites on the guaranteed value alone**: two of the three publ
 deductions are struck on the *Deckungskapital* or on the gap between the sum insured and it
 [S3] [S18] [R30], and none of the three reaches the accumulated *Überschussguthaben*, which
 § 169 Abs. 7 VVG in any case makes payable in addition to the § 169 Abs. 3 to 6 amount
-[R2]. So the *Überschussguthaben* passes through undeducted. `term_surr_share = 0` in the base run — the
-accrued *Schlussüberschussanteil* is paid at the *Ablauf* and on death and **not** on
-surrender, the choice that does not invent an entitlement the sources do not describe; the
+[R2]. So the *Überschussguthaben* passes through undeducted. `term_surr_share = 1` (decision of 2026-11-27, product-spec.md
+footnote 111) — the accrued *Schlussüberschussanteil* is paid on surrender as on death, in the share `term_bonus_pay_share(t)`,
+which is zero until a third of the term has run (at most ten years) and then pro rata to the term; the
 parameter is exposed rather than hard-coded because it is what would move surrender values
 most.
 
@@ -813,9 +813,8 @@ built, so the base run reproduces the worked example; the formulas below are the
 year's rate, rather than `lapse_rate_mth` — a shock to a decrement is a statement about the year
 and the geometric split then carries it into the months on its own.
 
-`term_surr_share = 0`, a row of `param_tariff_type.csv`, is a second shipped switch of the same kind, with `bwr_rate`: the accrued
-*Schlussüberschussanteil* is not paid on surrender in the base run, and raising it is what
-a user who reads a carrier's wording differently would do first. **No German calibration of
+`term_surr_share`, a row of `param_tariff_type.csv` (1 since the decision of 2026-11-27, footnote 111), is a second switch of the same kind, with `bwr_rate`: it says whether the accrued
+*Schlussüberschussanteil* is paid on surrender, and a user who reads a carrier's wording differently would set it first. **No German calibration of
 any of these numbers exists in the corpus**, which is why both ship off while the two lapse modules are not built.
 
 Also not implemented, and stated rather than left to be discovered: no premium-default path
@@ -886,6 +885,13 @@ up to `surplus_wait_years` = 2 (`param_keyed.csv`; 0 in `param_tariff_type.csv` 
 `Projection.surplus_waiting(k)`, read in `surplus_credit_pp(k)`, which is then zero, and in `term_bonus_pp(k)`, where no
 *Schlussüberschussanteil* accrues for the year; `surplus_wait_years()` reads the item and is 0 on a `tariff_tier` = `kollektiv`
 point whatever its tariff. The surplus is credited from the third policy year, the year the risk and basic surplus already run.
+
+**The Schlussüberschussanteil on death and on surrender** (task decision of 2026-11-27, product-spec.md footnote 111). The balance
+`term_bonus_close_pp(t)` is unchanged, but a death and a surrender (and a call) pay only the share `term_bonus_paid_pp(t)` =
+`term_bonus_close_pp(t)` × `term_bonus_pay_share(t)`. That share is zero until the completed policy years reach
+`term_bonus_wait_years()`, the smaller of a third of the policy term (`term_bonus_wait_divisor` = 3) and ten years
+(`term_bonus_wait_max_years` = 10), and from then on it is the completed years over the term, capped at one. The *Ablauf* pays the
+balance whole. The surrender switch `term_surr_share` is 1, so `surr_value_pp(t)` reads the same share. Nothing is executed (no shell).
 No `check_` cell is changed: the surplus ledger reads the same `surplus_credit_pp`, zero in the wait. No shipped point carries
 `tariff_id` = `vl` or `tariff_tier` = `kollektiv`, so no shipped point moves. The technical notes give the mechanics ("The
 Wartezeit der Überschussbeteiligung (`surplus_wait_years`)").
@@ -1035,7 +1041,8 @@ quantitative parameter is either source-tagged or marked here.
 | `term_rate` | 0,40 % p.a. of the *Deckungskapital* | **No terminal-bonus rate of any kind was established, for any insurer, in any year** (gap 1). Not read for generations 1942, 1967 and 1987 (see the next row) |
 | Terminal bonus accrual `term_bonus_ssum_rate`, a row of `param_tariff_type.csv` (0) and of `param_keyed.csv` for generations 1942, 1967 and 1987 (0,003) | 0 / 0,003 | Decision of 2026-11-26 **[std]**: the *Schlussüberschussanteil* accrues 3 ‰ of the *Versicherungssumme* per completed policy year, `term_bonus_pp(k+1) = term_bonus_pp(k) + 0,003 · sum_assured`, instead of `term_rate` on the reserve; paid at the *Ablauf* and on death as before. 0 for every other generation, which keeps `term_rate` |
 | `ans_rate` | A rule, not a table cell (decision of 2026-11-27, footnote 110): `max(decl_rate + term_rate − 0,20 pp, rechnungszins)`, the terminal rate not counted for generations 1942, 1967 and 1987; 2,90 % on the base path | A market convention, struck below the *Gesamtverzinsung*. It matters because `ans_rate > rechnungszins` is what produces the maturity/death asymmetry between the two surplus systems [R28]; on the `nil` path the floor binds |
-| `term_surr_share`, `bwr_rate` (rows of `param_tariff_type.csv`) | 0.0 | Not inventing an entitlement the sources do not describe; and the *Sicherungsbedarf* has routinely exhausted the *Bewertungsreserven* [R1] [R8] |
+| `bwr_rate` (row of `param_tariff_type.csv`) | 0.0 | The *Sicherungsbedarf* has routinely exhausted the *Bewertungsreserven* [R1] [R8] |
+| `term_surr_share` (row of `param_tariff_type.csv`) | 1.0 | The accrued *Schlussüberschussanteil* is paid on surrender as on death, from a third of the term on (at most ten years), pro rata (product-spec.md footnote 111, task decision of 2026-11-27); `term_bonus_wait_divisor` = 3 and `term_bonus_wait_max_years` = 10 |
 | `sockel_pp_init` (model point column) | per policy, 0 | Decision of 2026-11-27 **[std]** (product-spec footnote 73): the *Sockelbetrag* is paid on the *Ablauf*, on death and on surrender whatever `bwr_rate` gives, and is credited against the *Beteiligung an den Bewertungsreserven* (`bwr_participation_pp`: the larger of the entitlement and the base amount, never both). The size and the treatment on death and surrender are not sourced; the crediting rule is the task's reading of the catalogue entries U-9 and U-10, which are not in the repository |
 | `stornoabzug_rate` schedule | 10 / 7,5 / 5 / 2,5 % by duration band | Against **three** carrier schedules on three incompatible bases — 0–20 % of the *Deckungskapital* decaying to nil over the last ten years, under collective action and a BGH remittal [S3] [R22] [R30]; 50 € + 0,15 % of premiums × years remaining [S9]; 100 € + 0,2 % of (sum insured − reserve) [S18]. Three figures on three bases are not a market range; a declining percentage of the reserve matches one of the three and is the only shape the model's state variables express |
 | `lapse_rate` schedule | 5 / 3,5 / 2 / 6 / 2,5 %, and **0** in the final year | The **shape** follows the twelve-year tax threshold [R10] [REG-R45]; the **levels** are not sourced (gap 10). The final-year zero is what makes the survivors leave as a maturity |

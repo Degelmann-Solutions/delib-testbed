@@ -518,6 +518,24 @@ _spaces = []
 
 # --- the model point -------------------------------------------------------
 
+def issue_age():
+    """The age at issue of the selected model point, the *Eintrittsalter*.
+
+    From generation 1994 on it is the model point's ``issue_age`` column, the age last birthday
+    at issue. Before 1994 it is the difference of the calendar years, ``issue_year() -
+    birth_year()`` (the *Beginnjahr* less the *Geburtsjahr*), which is the age the older
+    generations' tariffs count and which need not be the column's age last birthday. Every
+    cell that reads ``issue_age()`` (the attained age, the terms and the Ablauf ages of the
+    sterbegeld) takes the value of the generation.
+
+    Override reason: generations 1942, 1967 and 1987 count the age at issue in calendar years,
+    products/kapitallebensversicherung/technical-notes.md, "The age at issue before 1994"
+    """
+    if int(tariff_generation()) < 1994:                              # noqa: F821
+        return issue_year() - birth_year()                           # noqa: F821
+    return int(model_point()["issue_age"])                           # noqa: F821
+
+
 def death_ratio():
     """The *Todesfallleistung* as a multiple of the *Erlebensfallleistung*.
 

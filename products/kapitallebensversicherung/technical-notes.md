@@ -104,7 +104,8 @@ keep their German form in prose.
   does not narrow it: it is a mismatch between two annual clocks, not a resolution limit.
 - **Age basis.** Age last birthday at issue, stepping at the policy anniversary **[std]** — no located
   German endowment wording states one (`product-spec.md`, footnote 6). The age steps at `t = 12, 24,
-  …`, and the monthly grid does not make it finer.
+  …`, and the monthly grid does not make it finer. For the generations before 1994 the age at issue is
+  the calendar-year difference, see "The age at issue before 1994".
 - **Unisex pricing is a hard constraint from generation 2013 on.** `sex` is carried and drives the **decrement**
   lookup and, for the generations before 2013, the tariff rate (`mort_tariff_unisex` = 0, decision of 2026-11-26);
   for the generations from 2013 on it **must not enter the premium**: § 20 Abs. 2 Satz 1 AGG was repealed and
@@ -133,7 +134,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `sex` | enum {M, F} | Decrement lookup; a pricing input only for the generations before 2013 (`mort_tariff_unisex` = 0), **never** for the generations from 2013 on [REG-R34] | 7 (F) |
 | `smoker` | enum {N, R} | *Nichtraucher* / *Raucher*. Feeds `rating_factor`; from generation 2008 on also the death table (`dav2008t_nr_proxy` for N, `dav2008t_r_proxy` for R, see "Generations from 2008"); no published scale [R14] | 14 (R) |
 | `issue_year` | int | Cohort identity: the tax cohort [R10]; the DeckRV ceilings are fixed by the generation, not by this year (decision of 2026-11-26) | 10 (2012) |
-| `issue_age` | int | Age last birthday at issue | all |
+| `issue_age` | int | Age last birthday at issue; for generations before 1994 the cell `issue_age()` takes `issue_year` − `birth_year` instead (section "The age at issue before 1994") | all |
 | `duration_m_init` | int | Completed policy **months** at the valuation date 1 January 2027; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, with `issue_year + duration_init = 2027`: an **elapsed count**, so already 0-based, it *is* `k_start()`, and `t_start() = 12 ×` it. A value that is no multiple of 12 is accepted and computed as its completed years | 10 (180) |
 | `pols_if_init` | float | Policies represented at `t_start()` | all; 10 (0.971217) |
 | `policy_term_m` | int | *Versicherungsdauer*, in **months**. The model counts the term in whole years, `policy_term = policy_term_m // 12`, which equals `proj_len_y()`, and `proj_len() = 12 ×` it; a value that is no multiple of 12 is accepted and computed as its whole years | all |
@@ -1452,6 +1453,20 @@ as premium-paying (`paying`), product-spec.md footnote 90.
   `prem_status_raw` are open for the owner. (3) Nothing was run: the change is written without a shell. The checks are
   not changed: `check_net_cf` rebuilds from `premiums`, `check_pols_roll_fwd` and `check_decrement_closure` read `pols_if`,
   none of which the status changes in its form.
+
+### The age at issue before 1994
+
+Task decision of 2026-11-27 [std] (product-spec.md, footnote 98). For a model point of a generation before
+1994, `tariff_generation()` below 1994 (1942, 1967, 1987), the age at issue is the difference of the calendar
+years, `issue_age() = issue_year() - birth_year()`: the *Beginnjahr* less the *Geburtsjahr*. From generation
+1994 on the cell keeps the model point's `issue_age` column, the age last birthday at issue (footnote 6). The
+override is the cell `issue_age()` of `KLV_DE_S/Projection`, and every cell that reads `issue_age()` takes the
+value of the generation: `age(t) = issue_age() + duration(t)`, the Ablauf and horizon ages, the premium term
+`prem_term_m()`, and the sterbegeld ages `sterbegeld_issue_age()`. The columns `issue_year` and `birth_year` are
+read as they are; the model point table and the column `issue_age` are not changed. Where the years differ from
+the age last birthday, the calendar difference governs the older generations' contracts. No shipped point is of
+a generation before 1994, so no shipped point moves, and the `check_` cells of this product do not read
+`issue_age()` against the calendar years, so no check changes.
 
 ### The per-contract Stückkosten
 

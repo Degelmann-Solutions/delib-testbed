@@ -36,7 +36,9 @@
   the *Referenzzins* less the sum without it, with lapse, where the *Referenzzins* lies
   below the interest, and ``zzr`` it times the policies in force on the first such point,
   and 0.0 in every month where it does not (on every point of RLV). On a model read for the test alone with
-  another *Referenzzins* and a generation that raises where it is read, every column but
+  another *Referenzzins* and a generation that raises where it is read (in a product whose own
+  formulas read the generation, KLV's, the generation as shipped and the core's cells of the
+  ZZR, none of which reads it), every column but
   ``zzr`` of up to three shipped points, the reserve premium, the surrender value of the reserve
   and the product's surrender value stay as shipped, and ``zzr`` is not 0.0: the ZZR enters
   no other number and reads no generation, so that for the generations ``1942``, ``1967``
@@ -402,13 +404,24 @@ def test_the_zzr_leaves_surrender_value_reserve_premium_and_generation_alone(
         product, product_models):
     """With another Referenzzins and a generation no cell may read, every column but ``zzr``,
     the surrender value and the reserve premium of three shipped points stay as shipped: what the ZZR computes
-    enters none of them, for the generations 1942, 1967 and 1987 as for every other."""
+    enters none of them, for the generations 1942, 1967 and 1987 as for every other. A product
+    whose own formulas read the generation (KLV's rules of phase B) keeps it; there the cells
+    of the ZZR are the core's, and none of them reads the generation."""
     shipped = product_models(product)
     model = mx.read_model(PRODUCTS_DIR / product / MODELS[product], name="ZzrAloneProbe")
     try:
         space = model.Projection
         space.zzr_ref_rate.formula = _zzr_ref_rate_nil
-        space.tariff_generation.formula = _raise_none
+        source = (PRODUCTS_DIR / product / MODELS[product] / "Projection"
+                  / "__init__.py").read_text(encoding="utf-8")
+        if "tariff_generation()" in source:
+            zzr_cells = [name for name in model.CoreProjection.cells if name.startswith("zzr")]
+            assert zzr_cells
+            for name in zzr_cells:
+                assert shipped.Projection.cells[name]._is_derived(), name
+                assert "tariff_generation" not in model.CoreProjection.cells[name].formula.source
+        else:
+            space.tariff_generation.formula = _raise_none
         for point_id in some_points(shipped):
             item, base = space[point_id], shipped.Projection[point_id]
             frame, base_frame = item.result_cf(), base.result_cf()

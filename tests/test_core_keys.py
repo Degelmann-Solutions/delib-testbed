@@ -4,8 +4,10 @@
 - The core's read cells ``tariff_id()`` and ``tariff_generation()`` give, for every shipped
   point of every product, the text the model point table states in the column, also where
   the typed read of the table holds the generation as a number.
-- Without a file ``param_keyed.csv`` no product has a value per tariff or generation, and
-  the ``Projection``'s ``param`` gives every item of every layer the value of ``data.param``.
+- Without a file ``param_keyed.csv`` a product has no value per tariff or generation, and
+  where the file holds no row for a point's keys the ``Projection``'s ``param`` gives every
+  item of every layer the value of ``data.param``; where it holds one (KLV's rows per
+  generation), the value of the row of the pair, then of the tariff, then of the generation.
 - In a scratch copy of RLV a row of ``param_keyed.csv`` gives its value to the points of its
   tariff, its generation or both and leaves every other point at the value of the tariff
   type; the row of the pair holds before a row for the tariff or for the generation.
@@ -19,8 +21,11 @@
   read the rows of every generation, and a file whose rows are all of every generation
   reads as the file without the column. ``table_generations`` refuses a generation outside
   the list, a file without rows of every generation, a key twice in one generation and a
-  key of a generation that no row of every generation has. Every lookup of such a table
-  reads it through ``<table>_dict_of``, none through ``<table>_dict()``.
+  key of a generation that no row of every generation has. The tables that may carry rows
+  of a generation are those whose loader has the cells ``<table>_generations`` and
+  ``<table>_dict_of`` in the product's ``Data``; no shipped one carries such rows, and every
+  lookup of such a table reads it through ``<table>_dict_of``, none through ``<table>_dict()``.
+  A table keyed by the generation itself, KLV's ``deckrv_table.csv``, is not one of them.
 - The loader refuses a file with other columns, a key outside its list, a row with ``-`` in
   both keys, an item of the core file, an item of no layer of the tariff type, a value that
   is no number, an item twice for one pair, and a row for a tariff beside one for a
@@ -78,11 +83,16 @@ def test_the_read_cells_give_the_text_the_point_states(product, product_models):
 @pytest.mark.parametrize("product", sorted(MODELS))
 def test_without_the_file_param_gives_the_value_of_the_tariff_type(product, product_models):
     model = product_models(product)
-    assert not model.Data.param_keyed_path().exists()
-    assert model.Data.param_keyed() == {}
+    keyed = model.Data.param_keyed()
+    if not model.Data.param_keyed_path().exists():
+        assert keyed == {}
     item = model.Projection[NEUTRAL_POINT]
+    keys = ((item.tariff_id(), item.tariff_generation()), (item.tariff_id(), "-"),
+            ("-", item.tariff_generation()))
     for layer in model.Data.param_layers().values():
         for name, value in layer.items():
+            rows = keyed.get(name, {})
+            value = next((rows[key] for key in keys if key in rows), value)
             assert item.param(name) == value and type(item.param(name)) is type(value), name
 
 
@@ -241,28 +251,26 @@ def test_a_table_of_rows_of_every_generation_reads_as_without_the_column(tmp_pat
         copy.close()
 
 
-# The tables keyed by the year of issue or the policy year that may carry rows per
-# generation, by product: each has the cells ``<table>_generations()`` and
-# ``<table>_dict_of(generation)`` in its ``Data`` (docs/core.md, "Values per tariff and
-# generation").
-GENERATION_TABLES = {
-    "basisrente": ("behaviour_table",),
-    "berufsunfaehigkeit": ("lapse_table",),
-    "fondsgebundene_rentenversicherung": ("lapse_table", "fund_scenario_table"),
-    "indexpolice": ("lapse_table", "surplus_rate_table", "election_table", "index_return_table", "index_param_table"),
-    "kapitallebensversicherung": ("lapse_table", "deckrv_table", "surplus_rate_table"),
-    "klassische_rentenversicherung": ("lapse_table",),
-    "pflegerentenversicherung": ("lapse_table", "surrender_table"),
-    "riester_rente": ("lapse_table",),
-    "risikolebensversicherung": ("lapse_table", "benefit_schedule", "nvg_schedule"),
-    "sofortrente": ("hoechstrechnungszins_table",),
-}
+def generation_tables(data):
+    """The tables keyed by the year of issue or the policy year that may carry rows per
+    generation, in a product's ``Data``: those that have the cells ``<table>_generations()``
+    and ``<table>_dict_of(generation)`` (docs/core.md, "Values per tariff and generation")
+    and whose file the product names, the Reference ``<table>_file`` (``_table`` dropped)."""
+    tables = []
+    for name in data.cells:
+        table = name[:-len("_generations")]
+        file = (table[:-len("_table")] if table.endswith("_table") else table) + "_file"
+        if (name.endswith("_generations") and f"{table}_dict_of" in data.cells
+                and f"{table}_dict" in data.cells and file in data.refs):
+            tables.append(table)
+    return sorted(tables)
 
 
 @pytest.mark.parametrize("product", sorted(MODELS))
 def test_no_shipped_table_has_rows_of_a_generation(product, product_models):
     data = product_models(product).Data
-    for table in GENERATION_TABLES[product]:
+    assert generation_tables(data), product
+    for table in generation_tables(data):
         assert getattr(data, f"{table}_generations")() == (), (product, table)
         assert getattr(data, f"{table}_dict_of")("-") == getattr(data, f"{table}_dict")()
 
@@ -318,10 +326,11 @@ def test_table_generations_refuses_a_table_without_rows_of_every_generation(tmp_
 
 
 @pytest.mark.parametrize("product", sorted(MODELS))
-def test_every_lookup_of_such_a_table_reads_the_rows_of_the_generation(product):
+def test_every_lookup_of_such_a_table_reads_the_rows_of_the_generation(product, product_models):
+    tables = generation_tables(product_models(product).Data)
     sources = [CORE_MODEL / "Projection" / "__init__.py",
                PRODUCTS_DIR / product / MODELS[product] / "Projection" / "__init__.py"]
     for path in sources:
         text = path.read_text(encoding="utf-8")
-        for table in GENERATION_TABLES[product]:
+        for table in tables:
             assert f"data.{table}_dict()" not in text, (path, table)

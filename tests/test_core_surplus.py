@@ -5,16 +5,19 @@
 - Three streams, each its rate times its base: the interest, the risk and the cost surplus
   of a period, ``surplus_int_pp``, ``surplus_risk_pp`` and ``surplus_cost_pp``, and their
   sum ``surplus_total_pp``, which the use receives.
-- The risk and the cost surplus are neutral: on every shipped point of every product their
-  rates and bases are 0, and so are the streams; the total is the interest surplus, bit
-  for bit.
+- The risk and the cost surplus are neutral where a product takes the core's rate and base:
+  on every shipped point of every product their rates and bases are 0 there, and so are the
+  streams; a stream whose rate or base a product overrides (KLV's risk surplus) is its rate
+  times its base; the total is the sum of the three streams in their order, bit for bit, the
+  interest surplus where the other two are 0.
 - The core allocates no interest surplus: on every shipped point of a product that does not
   read the streams the interest surplus is 0 too.
 - The use receives the total: in KLV, RV and Riester the interest surplus is the product's
   rate above the guarantee times its base, bit for bit as its own cells compute it, and
   the cell of the use (KLV's ``surplus_credit_pp``, RV's ``bonus_credited_pp``, Riester's
   ``int_surplus_pp``) reads ``surplus_total_pp``, beside the interest its surplus account
-  earns in RV and Riester.
+  earns in RV and Riester and beside KLV's own parts outside the streams, its
+  *Grundüberschuss*, the surplus of its riders and its *Direktgutschrift*.
 - A rule's rate and base act on their stream and flow into the use: on the shipped points
   of KLV, RV and Riester, each read into a model of its own whose risk and cost streams
   have a rate and a base, each stream is its rate times its base, the total the sum of the
@@ -64,13 +67,22 @@ def test_the_read_cells_give_the_columns_of_the_point(product, product_models):
 @pytest.mark.parametrize("product", PRODUCTS)
 def test_the_risk_and_the_cost_surplus_are_neutral(product, product_models):
     model = product_models(product)
+    space = model.Projection
+    core = {name: (space.cells[f"surplus_{name}_rate"]._is_derived()
+                   and space.cells[f"surplus_{name}_base_pp"]._is_derived())
+            for name in ("risk", "cost")}
     for point_id in read_points(PRODUCTS_DIR / product)[1]:
         item = model.Projection[point_id]
         for k in periods_of(item):
             for name in ("risk", "cost"):
-                assert stream(item, name, k) == (0.0, 0.0, 0.0)
-                assert all(type(v) is float for v in stream(item, name, k))
-            assert item.surplus_total_pp(k) == item.surplus_int_pp(k)
+                rate, base, value = stream(item, name, k)
+                assert all(type(v) is float for v in (rate, base, value))
+                if core[name]:
+                    assert (rate, base, value) == (0.0, 0.0, 0.0)
+                else:
+                    assert value == rate * base, (point_id, name, k)
+            assert item.surplus_total_pp(k) == (item.surplus_int_pp(k) + item.surplus_risk_pp(k)
+                                                + item.surplus_cost_pp(k))
             rate, base, value = stream(item, "int", k)
             assert value == rate * base
 
@@ -103,10 +115,13 @@ def interest_surplus(product, item, k):
 
 
 def received(product, item, k):
-    """What the product's use receives of the surplus of period k: KLV's credit, and RV's
-    and Riester's credit less the interest their surplus account earns."""
+    """What the product's use receives of the surplus of period k: KLV's credit less its own
+    parts outside the streams (the *Grundüberschuss*, the surplus of the riders, and the
+    *Direktgutschrift* paid out at once, product-spec.md footnote 112), and RV's and Riester's
+    credit less the interest their surplus account earns."""
     if product == "kapitallebensversicherung":
-        return item.surplus_credit_pp(k)
+        return (item.surplus_credit_pp(k) - item.base_surplus_pp(k) - item.rider_surplus_pp(k)
+                + item.surplus_direct_pp(k))
     if product == "klassische_rentenversicherung":
         return item.bonus_credited_pp(k) - item.decl_rate(k) * item.av_sur_pp(k)
     return item.int_surplus_pp(k) - item.decl_rate(k) * item.surplus_acct_pp(k)
@@ -131,9 +146,11 @@ def test_the_use_receives_the_interest_surplus_as_the_total(product, product_mod
         for k in allocation_periods(product, item):
             allocating += 1
             assert item.surplus_int_pp(k) == interest_surplus(product, item, k)
-            assert item.surplus_total_pp(k) == item.surplus_int_pp(k)
+            assert item.surplus_total_pp(k) == (item.surplus_int_pp(k) + item.surplus_risk_pp(k)
+                                                + item.surplus_cost_pp(k))
             if product == "kapitallebensversicherung":
-                assert received(product, item, k) == item.surplus_total_pp(k)
+                assert received(product, item, k) == pytest.approx(
+                    item.surplus_total_pp(k), rel=1e-12, abs=1e-9)
             elif product == "klassische_rentenversicherung":
                 assert item.bonus_credited_pp(k) == (
                     item.surplus_total_pp(k) + item.decl_rate(k) * item.av_sur_pp(k))

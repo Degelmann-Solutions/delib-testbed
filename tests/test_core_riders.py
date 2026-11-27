@@ -4,12 +4,18 @@
   ``accident_rider_sum()``, ``di_waiver()``, ``di_rider_annuity()``, ``care_rider_annuity()``
   and ``survivor_rider_annuity()`` give the point's columns, typed.
 - The riders and where a contract insures them: ``riders()`` names the five riders of the
-  core; on every shipped point a rider is agreed exactly where its columns state a value
-  above 0 (the disability rider also where ``di_waiver`` is 1), and every product ships a
-  point that insures all five, the schema point of the group benefit and premium; a name
-  outside the riders raises ``ValueError``.
+  core first, and a product whose class carries one of its own adds it behind them (KLV's
+  advance on a critical illness, ``ci``); on every shipped point a rider of the core is agreed
+  exactly where its columns state a value above 0 (the disability rider also where
+  ``di_waiver`` is 1), and every product ships a point that insures all five, the schema
+  point of the group benefit and premium, but a product whose formulas read the columns of
+  the riders, whose schema point takes them from its point of descent and which a scratch
+  copy gives the riders of that schema point (``all_riders``); a name outside the riders
+  raises ``ValueError``.
 - When a rider stands: on every shipped point of every product a rider is in force in a
-  month exactly where it is agreed and the premium state of the month is ``paying``; on
+  month exactly where it is agreed, the premium state of the month is one of its
+  ``rider_prem_states``, ``paying`` unless the product sets others, and the month lies
+  before the rider's own end ``rider_end_mth``, where the product sets one; on
   Sofort's point that insures the riders, a single premium, none stands. On a model of RLV
   read for the test alone, an agreed *Beitragsfreistellung* ends every rider from its month
   on, a further state of the hook ``rider_prem_states`` keeps a rider standing in it, and
@@ -17,8 +23,10 @@
 - No rider has a premium or a benefit: on every shipped point of every product every
   rider's premium and benefit are 0 in every month, so are its streams and their totals, and
   the result column ``claims_rider`` is 0.0; on a model of every product read for the test
-  alone, the streams and the column on every shipped point, over every month of the point
-  that insures the riders, read no column of a rider and do not ask whether a rider stands.
+  alone whose hooks of the premium and the benefit are the core's, the streams and the
+  column on every shipped point, over every month of the point that insures the riders, read
+  no column of a rider and do not ask whether a rider stands; a product with hooks of its
+  own reads them, and its streams are 0.0 on every point that insures no rider.
 - A premium and a benefit act on their streams: on a model of RLV read for the test alone,
   whose hooks give each rider but one a premium and a benefit per policy, a rider's premium
   is its amount times the paying count and its benefit its amount times the count in force
@@ -27,15 +35,16 @@
   the benefits, and an agreed *Beitragsfreistellung* ends both streams; a name outside the
   riders raises ``ValueError``.
 
-The tests read shipped points only; a hook is set on a model read for the test alone and
-closed after it, and no file is written.
+The tests read shipped points; a hook is set on a model read for the test alone and closed
+after it, and a file is written in a scratch copy only.
 """
 from __future__ import annotations
 
 import modelx as mx
 import pytest
 
-from helpers import MODELS, PRODUCTS_DIR, raised_value_error, read_points
+from helpers import (CARRIED_COLUMNS, MODELS, OLD_POINTS, PRODUCTS_DIR, edit_point, product_copy,
+                     raised_value_error, read_points)
 
 PRODUCTS = sorted(MODELS)
 RLV = "risikolebensversicherung"
@@ -53,10 +62,32 @@ READ_CELLS = (
 )
 
 
-def table_text(product):
-    """The shipped model point table of a product as text: ``{point_id: {column: field}}``."""
-    columns, rows = read_points(PRODUCTS_DIR / product)
+def table_text(product, folder=None):
+    """The shipped model point table of a product as text: ``{point_id: {column: field}}``;
+    with ``folder`` the table of that scratch copy."""
+    columns, rows = read_points(folder or PRODUCTS_DIR / product)
     return {point_id: dict(zip(columns, fields)) for point_id, fields in rows.items()}
+
+
+# The riders the schema point of the group benefit and premium insures where no formula of the
+# product reads their columns.
+ALL_RIDERS = {"risk_rider_sum": "10000.0", "accident_rider_sum": "20000.0", "di_waiver": "1",
+              "di_rider_annuity": "6000.0", "care_rider_annuity": "3000.0",
+              "survivor_rider_annuity": "2400.0"}
+
+
+def all_riders(tmp_path, product):
+    """The folder of a product with a point that insures all five riders: the product as
+    shipped, or, where its formulas read the columns of the riders (``helpers.CARRIED_COLUMNS``)
+    and its schema point of the group benefit and premium therefore takes them from its point
+    of descent (docs/core.md, "The riders", rule 6), a scratch copy in which that schema point
+    states ``ALL_RIDERS`` again."""
+    if any(all(agreed_in_text(row).values()) for row in table_text(product).values()):
+        return PRODUCTS_DIR / product
+    assert set(ALL_RIDERS) <= set(CARRIED_COLUMNS[product])
+    folder = product_copy(tmp_path, product)
+    edit_point(folder, OLD_POINTS[product] + 4, **ALL_RIDERS)
+    return folder
 
 
 def agreed_in_text(row):
@@ -93,17 +124,28 @@ def test_the_read_cells_give_the_columns_of_the_point(product, product_models):
 
 
 @pytest.mark.parametrize("product", PRODUCTS)
-def test_a_rider_is_agreed_where_its_columns_state_it(product, product_models):
+def test_a_rider_is_agreed_where_its_columns_state_it(product, product_models, tmp_path):
     model = product_models(product)
-    every = []
+    own = model.Projection.riders._is_defined()
     for point_id, row in table_text(product).items():
         item = model.Projection[point_id]
-        assert item.riders() == RIDERS
+        assert item.riders()[:len(RIDERS)] == RIDERS
+        assert own or item.riders() == RIDERS
         expected = agreed_in_text(row)
         assert {rider: item.rider_agreed(rider) for rider in RIDERS} == expected, point_id
-        if all(expected.values()):
-            every.append(point_id)
-    assert every, f"{product}: no shipped point insures every rider"
+    folder = all_riders(tmp_path, product)
+    if folder == PRODUCTS_DIR / product:
+        return
+    copy = mx.read_model(folder / MODELS[product], name="AllRidersProbe")
+    try:
+        rows = table_text(product, folder)
+        every = [point_id for point_id, row in rows.items() if all(agreed_in_text(row).values())]
+        assert every, f"{product}: no point insures every rider"
+        for point_id in every:
+            item = copy.Projection[point_id]
+            assert all(item.rider_agreed(rider) for rider in RIDERS), point_id
+    finally:
+        copy.close()
 
 
 @pytest.mark.parametrize("product", [RLV, SOFORT])
@@ -117,25 +159,42 @@ def test_a_name_outside_the_riders_raises(product, product_models):
 
 
 @pytest.mark.parametrize("product", PRODUCTS)
-def test_a_rider_stands_while_it_is_agreed_and_the_premium_runs(product, product_models):
-    model = product_models(product)
-    standing = 0
-    for point_id, row in table_text(product).items():
-        item = model.Projection[point_id]
-        agreed = agreed_in_text(row)
-        for rider in RIDERS:
-            assert item.rider_prem_states(rider) == ("paying",)
-            assert item.rider_end_mth(rider) == -1
-            months = frame_of(item) if agreed[rider] else some_months(item)
-            for t in months:
-                in_force = item.rider_in_force(rider, t)
-                assert in_force is (agreed[rider] and item.prem_status_mth(t) == "paying"), (
-                    point_id, rider, t)
-                standing += in_force
+def test_a_rider_stands_while_it_is_agreed_and_the_premium_runs(product, product_models,
+                                                               tmp_path):
+    folder = all_riders(tmp_path, product)
+    shipped = folder == PRODUCTS_DIR / product
+    model = (product_models(product) if shipped
+             else mx.read_model(folder / MODELS[product], name="RidersStandProbe"))
+    try:
+        standing = count_standing(model, table_text(product, folder))
+    finally:
+        if not shipped:
+            model.close()
     if product == SOFORT:
         assert standing == 0
     else:
         assert standing > 0
+
+
+def count_standing(model, rows):
+    """Check every rider of the core on every point of ``rows``; the months a rider stands."""
+    standing = 0
+    for point_id, row in rows.items():
+        item = model.Projection[point_id]
+        agreed = agreed_in_text(row)
+        for rider in RIDERS:
+            states = item.rider_prem_states(rider)
+            assert states == ("paying",) or model.Projection.rider_prem_states._is_defined()
+            end = item.rider_end_mth(rider)
+            assert end == -1 or model.Projection.rider_end_mth._is_defined()
+            months = frame_of(item) if agreed[rider] else some_months(item)
+            for t in months:
+                in_force = item.rider_in_force(rider, t)
+                assert in_force is (agreed[rider] and item.prem_status_mth(t) in states
+                                    and (end < 0 or item.duration_mth(t) < end)), (
+                    point_id, rider, t)
+                standing += in_force
+    return standing
 
 
 # A rule's hooks, set for the test alone: an agreed Beitragsfreistellung 13 policy months
@@ -213,14 +272,19 @@ def test_the_streams_without_an_amount_read_no_column_of_a_rider(product):
     rider on its points."""
     model = mx.read_model(PRODUCTS_DIR / product / MODELS[product], name="RidersNeutral")
     try:
+        core_hooks = (model.Projection.rider_prem_inst_pp._is_derived()
+                      and model.Projection.rider_benefit_pp._is_derived())
         for point_id, row in table_text(product).items():
+            if not core_hooks and any(agreed_in_text(row).values()):
+                continue
             item = model.Projection[point_id]
             months = frame_of(item) if any(agreed_in_text(row).values()) else some_months(item)
             for t in months:
                 assert item.claims_rider(t) == 0.0
                 assert item.rider_premiums(t) == 0.0
-            for name in CONDITION_CELLS:
-                assert len(getattr(item, name)) == 0, f"point {point_id}: {name}"
+            if core_hooks:
+                for name in CONDITION_CELLS:
+                    assert len(getattr(item, name)) == 0, f"point {point_id}: {name}"
     finally:
         model.close()
 

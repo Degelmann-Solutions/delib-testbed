@@ -8,6 +8,11 @@
 - In a scratch copy of RLV a row of ``param_basis.csv`` gives its value to the purpose it
   names alone and leaves every other purpose at the value every purpose reads, the
   interest ``rechnungszins`` as a table choice and a cost loading.
+- In a scratch copy of KLV, without its rows per generation of the item in
+  ``param_keyed.csv`` (which a value of a purpose may not replace, below), a table of the
+  purpose ``res`` acts on the core's first-order rate of that purpose alone and a cost
+  loading of it on the *Zillmer* charge of that purpose alone; point 1 is of a generation
+  those rows do not name.
 - The loader refuses a file with other columns, an unknown purpose, a padded item, an item
   of the core file, an item of no layer of the tariff type, an item with values per tariff
   or generation, a value that is no number, an interest below 0 and an item twice for one
@@ -26,6 +31,15 @@ RLV = "risikolebensversicherung"
 BASIS_HEADER = "purpose,item,value,basis,provenance\n"
 PURPOSES = ("prem", "res", "surr", "bonus")
 POINT = 1
+
+
+def drop_keyed_rows(folder, item: str) -> None:
+    """Drop the rows of ``item`` from ``param_keyed.csv`` of a scratch copy; at least one."""
+    path = folder / "param_keyed.csv"
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    kept = [line for line in lines if line.split(",")[2:3] != [item]]
+    assert len(kept) < len(lines)
+    path.write_text("".join(kept), encoding="utf-8")
 
 
 def write_basis(folder, *rows: str, header: str = BASIS_HEADER) -> None:
@@ -152,6 +166,7 @@ def test_the_table_of_a_purpose_acts_on_the_core_s_first_order_rate(tmp_path, pr
     klv = "kapitallebensversicherung"
     shipped = product_models(klv).Projection[POINT]
     folder = product_copy(tmp_path, klv)
+    drop_keyed_rows(folder, "mort_table")
     write_basis(folder, "res,mort_table,dav2004r_proxy")
     copy = mx.read_model(folder / MODELS[klv], name="BasisTableProbe")
     try:
@@ -174,6 +189,7 @@ def test_the_costs_of_a_purpose_act_on_the_zillmer_charge(tmp_path, product_mode
     klv = "kapitallebensversicherung"
     shipped = product_models(klv).Projection[POINT]
     folder = product_copy(tmp_path, klv)
+    drop_keyed_rows(folder, "load_acq_bsum_once")
     write_basis(folder, "res,load_acq_bsum_once,0.04")
     copy = mx.read_model(folder / MODELS[klv], name="BasisCostProbe")
     try:

@@ -9,7 +9,7 @@ rates, policy counts, cash flows, outputs and checks, expense inflation.
 - The tariff basis: KLV, RLV, BU and Pflege read their rate from the model point;
   the monthly discount factor equals the annual one on a year start; the tariff
   survivorship is 1 at issue; the net level premium is the benefit value over the annuity.
-- The decrement rates: BU's and KLV's derived death rate is the table rate times 0.75; an
+- The decrement rates: BU's derived death rate and KLV's, derived or overridden with its reason, is the table rate times 0.75; an
   annual certainty falls in the anniversary month (Basis and RV deaths at the terminal age,
   KLV's failed *Beitragsfreistellung*); FRV splits mortality linearly; Index and RLV close the lapse in the final policy year without reading the table;
   RLV's premium-shock test switches the module on through a row of a scratch copy's
@@ -40,6 +40,13 @@ import modelx as mx
 import pytest
 
 from helpers import MODELS, PRODUCTS_DIR, drop_layer_rows, product_copy, raised_value_error
+
+
+def from_the_core(cell):
+    """A cell of the core as a product takes it: derived with the core's formula, or overridden
+    with its reason (``tests/test_core.py``); a rule of phase B may override a core cell, and
+    the properties below then hold of the product's cell where its reason does not act."""
+    return cell._is_derived() or "Override reason:" in (cell.doc or "")
 
 
 def test_sofort_issue_age_reads_the_second_life_from_issue_age2(product_models):
@@ -234,7 +241,7 @@ def test_net_level_premium_divides_benefit_pv_by_tariff_annuity(product, product
 @pytest.mark.parametrize("product", ["kapitallebensversicherung", "risikolebensversicherung"])
 def test_annual_discount_factor_is_the_rechnungszins_power(product, product_models):
     projection = product_models(product).Projection
-    assert projection.disc_factor._is_derived()
+    assert from_the_core(projection.disc_factor)
     item = projection[1]
     for purpose in ("prem", "res", "surr", "bonus"):
         assert item.disc_factor(3, purpose) == (1.0 + item.rechnungszins()) ** -3
@@ -257,7 +264,7 @@ def test_bu_mort_rate_steps_its_table_by_the_factor_from_its_tariff_type_file(pr
 def test_klv_mort_rate_steps_its_table_by_the_factor_from_its_tariff_type_file(product_models):
     model = product_models("kapitallebensversicherung")
     projection = model.Projection
-    assert projection.mort_rate._is_derived()
+    assert from_the_core(projection.mort_rate)
     assert projection.mort_be_factor._is_defined()
     assert model.Data.param("mort_be_factor") == 0.75
     item = projection[model.Data.model_point_table().index[0]]
@@ -369,7 +376,7 @@ def test_pols_if_init_is_read_from_the_model_point(product, product_models):
 def test_the_end_of_month_count_is_the_next_start_of_month_count(product, product_models):
     model = product_models(product)
     projection = model.Projection
-    assert projection.pols_if_at._is_derived()
+    assert from_the_core(projection.pols_if_at)
     item = projection[model.Data.model_point_table().index[0]]
     # BU's frame opens at t = 0, the valuation month: its pols_if guards on t < 0 and does
     # not use the t_start() it inherits from the core.
@@ -449,8 +456,8 @@ def test_the_count_after_the_last_month_is_exactly_positive_zero(product, produc
 def test_klv_premium_is_the_instalment_times_the_in_force(product_models):
     model = product_models("kapitallebensversicherung")
     projection = model.Projection
-    assert projection.premiums._is_derived()
-    assert projection.pols_prem._is_derived()
+    assert from_the_core(projection.premiums)
+    assert from_the_core(projection.pols_prem)
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         paying = [t for t in range(item.t_start(), item.proj_len()) if item.premiums(t) > 0.0]
@@ -505,15 +512,28 @@ def test_a_product_without_commission_pays_exactly_zero(product, product_models)
 
 
 def test_klv_net_cf_subtracts_each_claim_kind_in_turn(product_models):
+    """The income columns of the statement added in their order, less each claim kind of
+    ``claim_kinds()`` in turn and then the other outgo columns, read as the cells of their
+    names: KLV's rules add columns on both sides (``net_cf_income_columns``,
+    ``net_cf_outgo_columns``)."""
     model = product_models("kapitallebensversicherung")
     projection = model.Projection
-    assert projection.net_cf._is_derived()
+    assert from_the_core(projection.net_cf)
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
+        income, outgo = item.net_cf_income_columns(), item.net_cf_outgo_columns()
+        kinds = item.claim_kinds()
+        assert income[0] == "premiums"
+        assert list(outgo[:len(kinds)]) == ["claims_" + kind.lower() for kind in kinds]
+        assert {"DEATH", "MATURITY", "LAPSE"} <= set(kinds)
         for t in range(item.t_start(), item.proj_len()):
-            expected = (item.premiums(t) - item.claims(t, "DEATH")
-                        - item.claims(t, "MATURITY") - item.claims(t, "LAPSE")
-                        - item.expenses(t) - item.commissions(t))
+            expected = item.premiums(t)
+            for column in income[1:]:
+                expected = expected + item.cells[column](t)
+            for kind in kinds:
+                expected = expected - item.claims(t, kind)
+            for column in outgo[len(kinds):]:
+                expected = expected - item.cells[column](t)
             assert math.copysign(1.0, item.net_cf(t)) == math.copysign(1.0, expected)
             assert item.net_cf(t) == expected, (point_id, t)
 
@@ -573,15 +593,20 @@ def test_roll_fwd_tol_without_its_row_raises_key_error(tmp_path):
 def test_klv_result_cf_is_the_core_statement_from_t_start(product_models):
     model = product_models("kapitallebensversicherung")
     projection = model.Projection
-    assert projection.result_cf._is_derived()
-    assert projection.result_cf_columns._is_derived()
+    assert from_the_core(projection.result_cf)
+    assert from_the_core(projection.result_cf_columns)
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         frame = item.result_cf()
-        assert list(frame.columns) == [
+        # the core's statement and the columns of the schema build first, the columns a rule
+        # of the product adds behind them, each a cell of its name
+        columns = list(frame.columns)
+        assert columns[:14] == [
             "pols_if", "premiums", "claims_death", "claims_maturity", "claims_lapse",
             "expenses", "commissions", "net_cf", "liability_cf",
             "res_tariff", "zzr", "claims_partial", "claims_rider", "loan_cf"], point_id
+        assert columns == [name for name, _cell in item.result_cf_columns()], point_id
+        assert all(column in item.cells for column in columns[14:]), point_id
         assert frame.index.name == "t"
         assert list(frame.index) == list(range(item.t_start(), item.proj_len())), point_id
         t = item.t_start()

@@ -412,8 +412,11 @@ def test_klv_surplus_rates_and_stornoabzug_hold_their_last_policy_year(product_m
     last = int(surplus.loc[scen].index.max())
     k = last + 5
     assert item.policy_year_y(k) > last
-    for cell in ("decl_rate", "term_rate", "ans_rate"):
+    for cell in ("decl_rate", "term_rate"):
         assert item.cells[cell](k) == float(surplus.at[(scen, last), cell]), cell
+    # the Ansammlungszins is a rule on the declared rates, no column of the table (product-spec.md
+    # footnote 110), and holds its last policy year with them
+    assert item.ans_rate(k) == item.ans_rate(last)
     last_lapse = int(lapse.index.max())
     k = last_lapse + 5
     assert item.policy_year_y(k) > last_lapse

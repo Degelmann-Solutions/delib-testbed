@@ -2414,7 +2414,7 @@ def tariff_maturity_pv(purpose):
     """
     if termfix():                                                    # noqa: F821
         return tariff_maturity_sum() * disc_factor(policy_term(), purpose)  # noqa: F821
-    if teil_years() is not None:                                     # noqa: F821
+    if teil_years():                                                 # noqa: F821
         # under a part-payment plan the survival benefit is paid in parts at the part years and the rest at the
         # Ablauf, each payment to the policies in force at its date (product-spec.md footnote 75)
         n = policy_term()                                            # noqa: F821
@@ -2430,17 +2430,17 @@ def tariff_maturity_pv(purpose):
 # --- Teilauszahlung (part payments of the sum insured, plan_a and plan_b) ---
 
 def teil_plan():
-    """The part-payment plan of the model point, ``"plan_a"`` or ``"plan_b"``, or ``None`` where it carries none.
+    """The part-payment plan of the model point, ``"plan_a"`` or ``"plan_b"``, or ``"none"`` where it carries none.
 
-    ``None`` unless the model point's ``tariff_id`` is ``teilauszahlung`` and its ``payout_plan_id`` is not ``none``.
+    ``"none"`` unless the model point's ``tariff_id`` is ``teilauszahlung`` and its ``payout_plan_id`` is not ``none``.
     The two plans are the keys implemented (product-spec.md footnote 75); any other key under ``teilauszahlung``
     raises a ``ValueError``.
     """
     if model_point()["tariff_id"] != "teilauszahlung":               # noqa: F821
-        return None
+        return "none"
     plan = str(model_point()["payout_plan_id"])                      # noqa: F821
     if plan == "none":
-        return None
+        return "none"
     if plan not in ("plan_a", "plan_b"):
         raise ValueError("invalid payout_plan_id for tariff teilauszahlung")
     return plan
@@ -2456,9 +2456,9 @@ def teil_part_share():
 
 
 def teil_years():
-    """The policy years whose end carries a part payment, as a tuple, or ``None`` where the model point carries none.
+    """The policy years whose end carries a part payment, as a tuple, empty where the model point carries none.
 
-    ``None`` unless the model point's ``tariff_id`` is ``teilauszahlung`` and its ``payout_plan_id`` is not ``none``
+    Empty unless the model point's ``tariff_id`` is ``teilauszahlung`` and its ``payout_plan_id`` is not ``none``
     (:func:`teil_plan`). Under ``plan_a`` the two part years are the first whole policy year at or after the half and
     at or after the three quarters of the term, ``(Y1, Y2) = (ceil(n / 2), ceil(3 n / 4))``, the term ``n`` in whole
     years (:func:`policy_term`); a term too short for two of them before the *Ablauf* (``1 <= Y1 < Y2 < n``) raises
@@ -2470,8 +2470,8 @@ def teil_years():
     the frame as still to come.
     """
     plan = teil_plan()                                               # noqa: F821
-    if plan is None:
-        return None
+    if plan == "none":
+        return ()
     n = policy_term()                                                # noqa: F821
     if plan == "plan_a":
         y1 = (n + 1) // 2
@@ -2490,7 +2490,7 @@ def teil_part_due(y):
     where ``y`` is one of the part years of :func:`teil_years`, else 0.
     """
     years = teil_years()                                             # noqa: F821
-    if years is None or y not in years:
+    if y not in years:
         return 0.0
     return teil_part_share()                                         # noqa: F821
 
@@ -2511,7 +2511,7 @@ def teil_remaining_share(T):
     (:func:`maturity_total_pp`) and by the reserve; 1 where the model point carries no part payment.
     """
     years = teil_years()                                             # noqa: F821
-    if years is None:
+    if not years:
         return 1.0
     return 1.0 - sum(teil_part_share() for y in years if y < T)      # noqa: F821
 
@@ -3287,10 +3287,10 @@ def pv_benefit_fut(k, purpose):
         q = tariff_q_year(k + j, purpose)
         death += disc_factor_fwd(k, j + 1, purpose) * p * rating_factor() * q
         p *= (1.0 - q)
-        if years is not None:                                        # noqa: F821
+        if years:                                                    # noqa: F821
             # a part payment at the end of year k + j is paid to the policies that survive to it
             part += teil_part_due(k + j + 1) * disc_factor_fwd(k, j + 1, purpose) * p  # noqa: F821
-    if years is None:                                                # noqa: F821
+    if not years:                                                    # noqa: F821
         return sum_death() * death + sum_assured() * disc_factor_fwd(k, rem, purpose) * p
     # the parts still to come and the rest at the Ablauf; the death leg stays the full sum (footnote 75)
     rest = teil_remaining_share(policy_term()) * disc_factor_fwd(k, rem, purpose) * p  # noqa: F821
@@ -3549,7 +3549,7 @@ def res_pp_at(k, timing):
         closing = ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate_yr(k, "res"))
                     - death) / (1.0 - q)
                    + buyout_close_pp(k))                             # noqa: F821
-        if teil_years() is None:                                     # noqa: F821
+        if not teil_years():                                         # noqa: F821
             return closing
         # under a part-payment plan the Fackler form gives the value before the part payment at the year's end, V(k+1) + A(k);
         # the closing value here is the one after it, V(k+1), which check_res_roll_fwd reads (product-spec.md footnote 75)
@@ -4194,7 +4194,7 @@ def av_sur_pp(k):
 def pool_form(pool):
     """The form of a balance pool: ``"old"`` the pool of the *Überschussguthaben* accumulated under the
     model point's :func:`surplus_use`, which it keeps after the switch; ``"new"`` the pool of the
-    surplus declared under :func:`surplus_use_next` from the switch on. ``None`` for the new pool
+    surplus declared under :func:`surplus_use_next` from the switch on. ``"none"`` for the new pool
     where no switch acts, so that the column is not read there.
 
     Override reason: the balance is kept in the form it was accumulated in, so the switch of the use
@@ -4204,7 +4204,7 @@ def pool_form(pool):
     if pool == "old":
         return surplus_use()                                         # noqa: F821
     if not surplus_switch_acts():                                    # noqa: F821
-        return None
+        return "none"
     return surplus_use_next()                                        # noqa: F821
 
 
@@ -4228,7 +4228,7 @@ def pool_rate(pool, k):
     where the form is ``fonds``, :func:`ans_rate` otherwise, and zero where no pool is held.
     """
     form = pool_form(pool)
-    if form is None:
+    if form == "none":
         return 0.0
     if form == "fonds":
         return fund_growth_rate()                                    # noqa: F821
@@ -4266,7 +4266,7 @@ def pool_value_pp(pool, k):
     pool is held.
     """
     form = pool_form(pool)
-    if form is None:
+    if form == "none":
         return 0.0
     if form == "fonds":
         return pool_units_pp(pool, k) * fund_unit_price(k)           # noqa: F821

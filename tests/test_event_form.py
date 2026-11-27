@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 
+import modelx as mx
 import pytest
 
 from helpers import (MODELS, ROOT, TOOLS_DIR, edit_point, load_tool, once_per_session,
@@ -66,6 +67,12 @@ RUN_CASES = {
     # anniversary opening policy year 6, t = 60.
     "rv-premium-change": (RV, 1, {}, hook(1, 61), "premiums", 60),
     "rv-no-change": (RV, 1, {}, hook(1, None), "premiums", None),
+    # RV's point 14, annual, 120 months in force: a Beitragsfreistellung from policy month
+    # 61, before the valuation date, with and without a paid-up annuity the point states.
+    # The premium stops in the first projected month, t = 120.
+    "rv-paid-up-before": (RV, 14, {"pup_m": "61"}, None, "premiums", 120),
+    "rv-paid-up-before-stated": (RV, 14, {"pup_m": "61", "paid_up_annuity_pp_init": "480.0"},
+                                 None, "premiums", 120),
 }
 
 
@@ -140,3 +147,72 @@ def test_the_quantity_changes_from_the_month_of_the_event_and_not_before(runs, c
     assert sorted(shipped) == sorted(copy) and t in shipped
     assert [m for m in sorted(shipped) if m < t and shipped[m] != copy[m]] == []
     assert shipped[t] != copy[t], (case, shipped[t])
+
+
+# --------------------------------------------------------------------------- the cells of the state
+
+# case -> (product, point, changed columns, the paid-up annuity a month the copy gives:
+# ``"stated"``, the column over 12; ``"account"``, the account of the valuation date bought at
+# the guaranteed Rentenfaktor).
+STATE_CASES = {
+    "rv-paid-up-before": (RV, 14, {"pup_m": "61"}, "account"),
+    "rv-paid-up-before-stated": (RV, 14, {"pup_m": "61", "paid_up_annuity_pp_init": "480.0"},
+                                 "stated"),
+    "rv-paid-up-status": (RV, 6, {"prem_status": "paid_up"}, "account"),
+    # A Beitragsfreistellung in the first projected month, policy month 121 of a point 120
+    # months in force, is the same state.
+    "rv-paid-up-first-month": (RV, 14, {"pup_m": "121"}, "account"),
+}
+
+# The cells of RV's accounts and premiums by policy year, none of which a state of the
+# valuation date computes for a year before it.
+ACCOUNT_CELLS = ("av_pp", "av_pp_at", "av_sur_pp", "av_sur_pp_at", "spread_diff_pp",
+                 "spread_diff_pp_at", "prem_pp", "charge_acq_pp", "charge_due_pp",
+                 "int_credited_pp", "bonus_credited_pp")
+
+
+@pytest.fixture(scope="module")
+def state_models(tmp_path_factory):
+    """``{case: model}``: one scratch copy per state case with its point changed, read as a
+    modelx model."""
+    base = tmp_path_factory.mktemp("event-cells")
+    models = {}
+    for n, (case, (product, point_id, changes, _what)) in enumerate(sorted(STATE_CASES.items())):
+        folder = product_copy(base, product, case)
+        edit_point(folder, point_id, **changes)
+        models[case] = mx.read_model(folder / MODELS[product], name=f"EventProbe{n}")
+    yield models
+    for model in models.values():
+        model.close()
+
+
+def computed_years(cells) -> list[int]:
+    """The first arguments, the policy years, a cell holds a computed value for."""
+    frame = cells.to_frame()
+    if frame.empty:
+        return []
+    return [key[0] if isinstance(key, tuple) else key for key in frame.index]
+
+
+@pytest.mark.parametrize("case", sorted(STATE_CASES))
+def test_a_paid_up_state_at_the_valuation_date_reads_no_account_before_it(state_models, case):
+    _product, point_id, _changes, what = STATE_CASES[case]
+    item = state_models[case].Projection[point_id]
+    item.result_cf()
+    assert item.pup_at_valuation() and not item.pup_converts() and not item.pup_cashout()
+    assert all(item.prem_inst_pp(t) == 0.0 for t in range(item.t_start(), item.proj_len()))
+    assert item.pup_value_pp() == item.av_pp_init() > 0.0
+    if what == "stated":
+        expected = item.paid_up_annuity_pp_init() / 12.0
+    else:
+        expected = item.av_pp_init() / item.param("rf_unit") * item.rf_guar_pp()
+    assert item.pup_annuity_mth_pp() == expected > 0.0
+    for name in ACCOUNT_CELLS:
+        before = [k for k in computed_years(item.cells[name]) if k < item.k_start()]
+        assert before == [], (case, name, before)
+
+
+def test_without_a_state_the_point_pays_and_has_no_paid_up_annuity(product_models):
+    item = product_models(RV).Projection[14]
+    assert not item.pup_at_valuation() and item.pup_annuity_mth_pp() == 0.0
+    assert item.prem_inst_pp(item.t_start()) > 0.0

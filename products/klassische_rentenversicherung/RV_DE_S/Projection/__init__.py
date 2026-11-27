@@ -826,8 +826,9 @@ def av_pp(k):
 
     ``av_pp_init`` at the frame's start, then :func:`av_pp_at` at ``"AFT_INT"`` of the
     previous year — with two exceptions.  In the paid-up row ``k = pup_year - 1`` on a
-    converting contract the balance is **reset** to :func:`pup_value_pp`, the § 165 paid-up
-    value computed on the § 169 Abs. 3–5 basis.  And from ``k = n`` it is **zero**: at the
+    contract converting in the frame, :func:`pup_converts`, the balance is **reset** to
+    :func:`pup_value_pp`, the § 165 paid-up value computed on the § 169 Abs. 3–5 basis; a
+    contract paid-up at the valuation date opens at ``av_pp_init``, its paid-up account.  And from ``k = n`` it is **zero**: at the
     *Rentenbeginn* the whole balance is converted into the annuity or paid out as the
     *Kapitalabfindung*.
     """
@@ -836,7 +837,7 @@ def av_pp(k):
         return float(mp["av_pp_init"])
     if k >= aufschub_y():
         return 0.0
-    if pup_year() > 0 and k == pup_year() - 1 and not pup_cashout():
+    if k == pup_year() - 1 and pup_converts():
         return pup_value_pp()
     return av_pp_at(k - 1, "AFT_INT")
 
@@ -1044,14 +1045,15 @@ def spread_diff_pp(k):
     an in-force point**, where the interest the spread account earned on the amounts not yet
     deducted is discarded; every in-force model point therefore opens at
     ``duration_init >= surr_spread_years``, once the charge is fully amortised under both
-    treatments.  Zero again from the paid-up row ``k = pup_year - 1`` on a converting
-    contract, the two accounts having merged at the paid-up value.
+    treatments.  Zero again from the paid-up row ``k = pup_year - 1`` on a contract
+    converting in the frame, :func:`pup_converts`, the two accounts having merged at the
+    paid-up value.
     """
     if k <= k_start():
         return 0.0
     if k >= aufschub_y():
         return 0.0
-    if pup_year() > 0 and k == pup_year() - 1 and not pup_cashout():
+    if k == pup_year() - 1 and pup_converts():
         return 0.0
     return spread_diff_pp_at(k - 1, "AFT_INT")
 
@@ -1298,6 +1300,31 @@ def paid_up(k):
     return is_prem_paid_up(12 * k)                                   # noqa: F821
 
 
+def pup_at_valuation():
+    """Whether the contract is *beitragsfrei* at the valuation date: ``is_prem_paid_up(t_start())``.
+
+    A *Beitragsfreistellung* before the valuation date, ``pup_m`` up to ``duration_m_init``,
+    one whose paid-up year is the first projected year, and the state ``prem_status`` =
+    ``paid_up`` of the model point: the contract is a paid-up contract from the first
+    projected month, a state of the valuation date that reads no account before it.  Its
+    *Deckungskapital* is the account the point states, ``av_pp_init``; no reset, no uplift
+    and no cash-out of an election fall in the frame (:func:`pup_converts`), and its
+    paid-up annuity is :func:`pup_annuity_mth_pp`.
+    """
+    return is_prem_paid_up(t_start())                                # noqa: F821
+
+
+def pup_converts():
+    """Whether an election converts the contract to a paid-up one inside the frame.
+
+    An election, ``pup_year() > 0``, of a contract paying at the valuation date, not
+    :func:`pup_at_valuation`, whose paid-up annuity reaches the *Mindestversicherungsleistung*,
+    not :func:`pup_cashout`: the paid-up row ``k = pup_year - 1`` resets the *Deckungskapital*
+    to :func:`pup_value_pp`, and :func:`pup_uplift` is booked in the year before it.
+    """
+    return pup_year() > 0 and not pup_at_valuation() and not pup_cashout()
+
+
 def pup_value_pp():
     """The § 165 paid-up value: the § 169 Abs. 3–5 value at the end of row ``pup_year - 2``.
 
@@ -1305,12 +1332,35 @@ def pup_value_pp():
     premium-free benefit is calculated on the calculation basis of the premium calculation,
     **on the basis of the surrender value under § 169 paragraphs 3 to 5**.  No *Stornoabzug*
     is taken on this route **[std]**: Abs. 5 is drafted for a payout on *Kündigung*, and here
-    the contract continues.
+    the contract continues.  On a contract paid-up at the valuation date,
+    :func:`pup_at_valuation`, the value of the account of the valuation date,
+    ``max(av_pp, av_spread_pp)`` at the opening of the first projected year: the account the
+    point states, as for an election in the first projected month.
     """
+    if pup_at_valuation():
+        k = k_start()
+        return max(av_pp(k), av_spread_pp(k))
     pup = pup_year()
     if pup <= 0:
         return 0.0
     return max(av_pp_at(pup - 2, "AFT_INT"), av_spread_pp_at(pup - 2, "AFT_INT"))
+
+
+def pup_annuity_mth_pp():
+    """The *beitragsfreie Rente*, monthly, per policy: the annuity of the paid-up contract.
+
+    On a contract paid-up at the valuation date, :func:`pup_at_valuation`, the paid-up
+    annuity the point states, the core's ``paid_up_annuity_pp_init()``, an annual amount,
+    over 12, where it is above 0; else, and for an election in the frame, the paid-up value
+    bought at the **guaranteed** factor, ``pup_value_pp() / rf_unit x rf_guar_pp()``.  0
+    where the contract is neither paid-up nor elects.  :func:`pup_cashout` tests it against
+    the *Mindestversicherungsleistung*.
+    """
+    if pup_at_valuation() and paid_up_annuity_pp_init() > 0.0:       # noqa: F821
+        return paid_up_annuity_pp_init() / 12.0                      # noqa: F821
+    if not pup_at_valuation() and pup_year() <= 0:
+        return 0.0
+    return pup_value_pp() / param("rf_unit") * rf_guar_pp()          # noqa: F821
 
 
 def pup_cashout():
@@ -1319,16 +1369,18 @@ def pup_cashout():
     § 165 VVG gives the conversion right only where the agreed minimum insurance benefit is
     reached; below it the insurer must pay the surrender value attributable to the insurance,
     **including profit shares**, under § 169.  The test here is
-    ``pup_value_pp() / 10 000 x rf_guar_pp() < min_annuity_mth``: the monthly annuity
-    the paid-up value would buy at the **guaranteed** factor, against a 30,00 € threshold
-    **[std]**.  True on model point 8, whose paid-up value at duration 2 buys 5,45 € a month.
+    ``pup_annuity_mth_pp() < min_annuity_mth``: the monthly annuity the paid-up value would
+    buy at the **guaranteed** factor, against a 30,00 € threshold **[std]**.  True on model
+    point 8, whose paid-up value at duration 2 buys 5,45 € a month.  False on a contract
+    paid-up at the valuation date, :func:`pup_at_valuation`: the cash-out of an election
+    falls at the end of the year before the paid-up one, before the frame, and the point
+    states a contract in force.
     """
     pup = pup_year()
-    if pup <= 0:
+    if pup <= 0 or pup_at_valuation():
         return False
     threshold = param("min_annuity_mth")                             # noqa: F821
-    return bool(pup_value_pp() / param("rf_unit") * rf_guar_pp()       # noqa: F821
-                < threshold)
+    return bool(pup_annuity_mth_pp() < threshold)
 
 
 def pup_uplift(k):
@@ -1346,7 +1398,7 @@ def pup_uplift(k):
     receiving row's point of view.
     """
     pup = pup_year()
-    if pup <= 0 or k != pup - 2 or pup_cashout():
+    if pup <= 0 or k != pup - 2 or not pup_converts():
         return 0.0
     return (pup_value_pp() - av_pp_at(k, "AFT_INT")) * pols_if(12 * (k + 1))
 

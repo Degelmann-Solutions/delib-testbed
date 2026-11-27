@@ -879,6 +879,17 @@ def av_pp_init():
     return float(model_point()["av_pp_init"])                        # noqa: F821
 
 
+def paid_up_annuity_pp_init():
+    """The paid-up annual annuity per policy at the valuation date, in euros; 0 for none.
+
+    From the model point's ``paid_up_annuity_pp_init`` column: the reduced annuity of a
+    contract that is *beitragsfrei* at the valuation date, of meaning only there
+    (``is_prem_paid_up(t_start())``); 0 where the point states none, and the product
+    determines it from the account of the valuation date.
+    """
+    return float(model_point()["paid_up_annuity_pp_init"])           # noqa: F821
+
+
 def av_sur_pp_init():
     """The *Überschussguthaben* per policy at the valuation date, in euros; 0 for new business.
 

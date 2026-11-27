@@ -4975,8 +4975,10 @@ def call_value_pp(t):
              + av_sur_close_pp(t)                                    # noqa: F821
              + term_bonus_paid_pp(t)                                 # noqa: F821
              + surplus_prorata_pp(t))                                # noqa: F821, footnote 113
-    return max(0.0, gross + deposit_bal_pp(t)                        # noqa: F821
+    value = max(0.0, gross + deposit_bal_pp(t)                       # noqa: F821
                 - acq_open_bal_pp(t) - setoff_pp(t))                 # noqa: F821
+    # the call's value is capped at the death claim as the surrender value is (footnote 114)
+    return surr_death_cap_pp(t, value)                               # noqa: F821
 
 
 # --- the Dauerabkürzung (early maturity) -----------------------------------
@@ -6622,8 +6624,58 @@ def surr_half_net_floor_pp(t):
     return float(param("surr_half_net_share")) * res_unzill_close_pp(t)  # noqa: F821
 
 
+def surr_cap_active():
+    """Whether the *Rückkaufswert* and the call's value are capped at the death claim of the month: true where
+    the item ``surr_death_cap`` of ``param_tariff_type.csv`` is 1 and the contract is not a termfix contract,
+    whose death pays nothing (:func:`termfix`).
+
+    Override reason: the *Rückkaufswert* above the death benefit is paid only up to that benefit, the rest being
+    continued beitragsfrei, products/kapitallebensversicherung/product-spec.md, footnote 114
+    """
+    return float(param("surr_death_cap")) > 0.5 and not termfix()   # noqa: F821
+
+
+def surr_death_cap_pp(t, value):
+    """The cap of a *Rückkaufswert* or of a call's value in month t, per policy, in euros:
+    ``min(value, death_leg_pp(t))`` where :func:`surr_cap_active` holds, ``value`` elsewhere.
+
+    The death claim is :func:`death_leg_pp`, the Todesfallleistung of the month after the set-off and the
+    premium deposit, so the cap compares like with like. Where the value exceeds the death claim only the
+    death claim is paid in cash; the excess is not paid, and the rest of the contract is continued
+    *beitragsfrei*, which the projection does not carry (the annuitisation of footnote 63 is treated the same
+    way). :func:`death_leg_pp` reads no surrender value, so the cap introduces no circularity; the suicide
+    substitution of :func:`benefit_death_pp` pays the capped value and so stays within the death claim.
+
+    Override reason: the *Rückkaufswert* above the death benefit is paid only up to that benefit, the rest being
+    continued beitragsfrei, products/kapitallebensversicherung/product-spec.md, footnote 114
+    """
+    if not surr_cap_active():                                        # noqa: F821
+        return value
+    return min(value, death_leg_pp(t))                               # noqa: F821
+
+
+def surr_excess_pp(t):
+    """The part of the *Rückkaufswert* of month t that the cap of :func:`surr_death_cap_pp` does not pay in cash,
+    per policy, in euros: the value before the cap less the value after it, zero where the cap does not bind.
+    It is the amount continued beitragsfrei (footnote 114) and is reported, not paid.
+
+    Override reason: the excess above the death benefit is continued beitragsfrei and not paid,
+    products/kapitallebensversicherung/product-spec.md, footnote 114
+    """
+    return max(0.0, surr_value_uncapped_pp(t) - surr_value_pp(t))  # noqa: F821
+
+
 def surr_value_pp(t):
-    """RK(t): the *Rückkaufswert* payable per policy on a surrender at the end of month t.
+    """RK(t): the *Rückkaufswert* payable per policy on a surrender at the end of month t, capped at the death
+    claim of the month (:func:`surr_death_cap_pp`, footnote 114); the value before the cap is
+    :func:`surr_value_uncapped_pp`.
+    """
+    return surr_death_cap_pp(t, surr_value_uncapped_pp(t))           # noqa: F821
+
+
+def surr_value_uncapped_pp(t):
+    """The *Rückkaufswert* payable per policy on a surrender at the end of month t before the cap at the death
+    claim (:func:`surr_death_cap_pp`, footnote 114).
 
     Zero while :func:`surr_gate_open` is closed, which is the generations 1942, 1967 and 1987
     before three annual premiums are paid.  Otherwise

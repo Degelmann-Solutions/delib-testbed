@@ -602,6 +602,14 @@ policy year run over twelve, and zero in the anniversary month, where the year's
 a payment to the leaver, not a balance: the death benefit does not take it under `erlebensbonus`, the surrender and the call take it under every
 use, and no ledger of the continuing contracts reads it.
 
+**Cap of the surrender value at the death claim** (decision of 2026-11-27, product-spec.md footnote 114). Where the *Rückkaufswert*
+of a surrender or a call exceeds the death claim of the month, `death_leg_pp(t)`, only that death claim is paid in cash:
+`surr_value_pp(t) = min(surr_value_uncapped_pp(t), death_leg_pp(t))` and `call_value_pp(t)` likewise, both under `surr_cap_active()`
+(the item `surr_death_cap` of `param_tariff_type.csv` is 1, and the contract is not `termfix`). The excess, `surr_excess_pp(t)`, is
+continued *beitragsfrei* and is reported, not paid and not projected. The suicide share of `benefit_death_pp` takes the capped value.
+No check cell is changed, the reserves are not read by the cap, and `death_leg_pp` reads no surrender value, so no cycle arises. See
+`technical-notes.md`, "The cap of the surrender value at the death claim (`surr_death_cap`)".
+
 **Bonus mit eigenen Grundlagen (footnote 70, every system).** The bonus sum `Z(k)` under `bonus` is bought at `bonus_pu_single_prem(k)` on the basis of generation 2025: interest `i_B` = 1,00 % from `deckrv_table.csv`, the 2025 unisex smoker table, the *Risikozuschlag* on the death leg. Its own reserve is `BR(k_start) = bonus_res_pp_init`, `BR(k+1) = BR(k)(1 + i_B)`, and the surplus base is `surplus_base_pp(k) = max(res_pp_at(k, "AFT_INT"), 0) + BR(k+1)`, so `zins_ueberschuss_rate(k)` and `term_rate(k)` run on the bonus reserve too. Shipped points are unchanged except schema point 19 (`bonus_res_pp_init` 400 EUR, not zero).
 
 **Wechsel der Überschussverwendung (footnote 71).** From the policy month `surplus_switch_m` (acting only if after `duration_m_init`) the declaration of policy year k is under `surplus_use_next` where `12k + 11 ≥ surplus_switch_m − 1`, else under `surplus_use`. The balance is two pools: the old pool keeps the form of `surplus_use` and its rate (`ans_rate`, or `g` under `fonds`) and gets no credit after the switch; the new pool starts at zero and takes the credits of the years under `surplus_use_next`; `av_sur_pp = old + new`. Death leaves out a pool of form `erlebensbonus`; the bonus sum and the terminal share are left out in an `erlebensbonus` year. Without a switch acting the model is the one above, bit for bit. The model point's `surplus_use_next` `ansammlung` and `surplus_switch_m` 61 on `DE-KLV-0010` and schema point 19 are the same use on both sides and should agree with the parent commit up to rounding; not run (no shell).

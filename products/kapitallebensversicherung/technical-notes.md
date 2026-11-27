@@ -3309,6 +3309,34 @@ claims_partial(t)    = (surplus_paid_pp(t) + direct_paid_pp(t)) * pols_if(t) + p
 The check is `check_surplus_roll_fwd_resid(k)`, which takes one more leg for every year: `direct_paid_pp(12k + 11) - surplus_direct_pp(k)`,
 zero in every policy year. `check_net_cf` reconciles the statement, since `claims_partial` is in its outgo columns.
 
+### The cap of the surrender value at the death claim (`surr_death_cap`)
+
+Decision of 2026-11-27 (product-spec.md footnote 114). The value payable on a surrender, `surr_value_pp(t)`, and on a
+call, `call_value_pp(t)`, is capped at the death claim of the same month:
+
+```
+surr_value_pp(t)  = min( surr_value_uncapped_pp(t), death_leg_pp(t) )     where surr_cap_active()
+surr_excess_pp(t) = surr_value_uncapped_pp(t) - surr_value_pp(t)           the amount not paid in cash
+surr_cap_active() = (surr_death_cap = 1) and not termfix()
+```
+
+`surr_value_uncapped_pp(t)` is the surrender value of the section "What a surrender pays" before the cap, every deduction
+and floor included (the *Stornoabzug*, the open acquisition cost, the arrears, the deferred premiums, the loan, the
+premium deposit, the floors of footnotes 83 and 99). `death_leg_pp(t)` is the claim a death pays in month t after the
+same set-off and deposit: the *Todesfallleistung* of `benefit_full_pp(t)`, not less than the premiums paid to date where
+`premium_refund` holds, and in the *Wartezeit* the premiums paid. Where the surrender value is above it, only the death
+claim is paid in cash; the excess is what the rest of the contract is continued *beitragsfrei* with, and the projection
+does not carry that continuation (as the annuity of footnote 63 is not carried). `call_value_pp` is capped the same way.
+`benefit_death_pp` on the suicide share of the first three years pays `surr_value_pp`, so it stays within the death
+claim. A `termfix` contract is not capped, since its death pays nothing.
+
+No cycle is introduced: `death_leg_pp` reads `benefit_full_pp`, the set-off and the deposit, none of which reads a
+surrender or call value. `res_surr_pp` (the guaranteed leg), the reserves, the § 169 value and the premium are not
+changed; `check_surr_floor` and `check_surr_nonneg` still assert only non-negativity, which the cap preserves. The
+commission cut `comm_cap_cut_pp` reads the capped value, as the room it measures is the cash the policyholder receives.
+The new cells are `surr_cap_active`, `surr_death_cap_pp`, `surr_excess_pp` and `surr_value_uncapped_pp`; the item is
+`surr_death_cap` of `param_tariff_type.csv`.
+
 ### The pro rata share of the surplus on an exit in the year (`surplus_prorata_pp`)
 
 Decision of 2026-11-27 [std], task Abgang im Jahr, footnote 113 of `product-spec.md`. A death, a surrender or a call in a month

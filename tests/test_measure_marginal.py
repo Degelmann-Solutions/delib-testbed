@@ -2,7 +2,9 @@
 
 Pure tests cover the arithmetic, the forecast, the replicated table and the comparison of
 replicas. One session fixture starts the tool's runs together in separate processes; the
-tests assert no timings, since those depend on the machine.
+tests assert no timings, since those depend on the machine. The counting command of
+``docs/roadmap.md`` counts the core and every product on the working tree, and reproduces the
+tool's counts on the commit they were recorded on.
 """
 from __future__ import annotations
 
@@ -135,18 +137,49 @@ def test_the_counts_cover_every_product_and_sum_to_the_new_m():
     assert mm.M_NEW == mm.M_CORE + sum(mm.M_PRODUCT.values())
 
 
-def test_the_counts_equal_the_roadmaps_counting_command():
+# The commit the tool's counts were recorded on: the last commit of the core's blocks of
+# phase B, before the rules of the products, which add mutants of their own to a product's
+# count and leave the recorded basis of the night forecast as it is.
+COUNTED_AT = "36612df03e6fcdc12043935ba628183b938afce3"
+
+
+def counting_command() -> str:
     roadmap = (ROOT / "docs" / "roadmap.md").read_text()
     section = roadmap[roadmap.index("\n## The new M\n"):roadmap.index("\n## Where phase 3 ended\n")]
     script = section[section.index("\n```sh\n") + len("\n```sh\n"):]
-    script = script[:script.index("\n```\n") + 1]
-    proc = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=300)
+    return script[:script.index("\n```\n") + 1]
+
+
+def counted(cwd: Path) -> dict[str, int]:
+    """The total per row, ``core`` and each product, the counting command prints in ``cwd``."""
+    proc = subprocess.run(["bash", "-c", counting_command()], cwd=cwd, capture_output=True,
+                          text=True, timeout=300)
     assert proc.returncode == 0, proc.stderr
     totals = {}
     for line in proc.stdout.splitlines():
         fields = line.split()
         if len(fields) == 8 and all(f.isdigit() for f in fields[1:]):
+            assert fields[0] not in totals, fields[0]
             totals[fields[0]] = int(fields[7])
+    return totals
+
+
+def test_the_counting_command_counts_the_core_and_every_product():
+    totals = counted(ROOT)
+    assert sorted(totals) == sorted(["core", *mm.product_names()])
+    assert all(total > 0 for total in totals.values())
+
+
+def test_the_counts_equal_the_roadmaps_counting_command(tmp_path):
+    """The tool's counts are what the roadmap's command prints on the code they were recorded
+    on, read from git; skipped where the history does not hold that commit."""
+    try:
+        archive = subprocess.run(["git", "-C", str(ROOT), "archive", COUNTED_AT, "core",
+                                  "products"], capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("the git history does not hold the commit the counts were recorded on")
+    subprocess.run(["tar", "-x", "-C", str(tmp_path)], input=archive, check=True)
+    totals = counted(tmp_path)
     assert totals.pop("core") == mm.M_CORE
     assert totals == mm.M_PRODUCT
 

@@ -3298,6 +3298,133 @@ def dyn_res_pp(k, purpose):
     return total
 
 
+# --- the Bausteine of the dynamic (the riders follow the sum, their premium by equivalence, footnote 120) ----
+
+def rider_base_sum(rider):
+    """The contractual amount of a rider per policy, from the model point's columns: the sum ``risk_rider_sum`` of the
+    term rider, ``accident_rider_sum`` of the accident rider, the annuities ``di_rider_annuity``, ``care_rider_annuity``
+    and ``survivor_rider_annuity``. 0.0 for every other name: the advance ``ci`` is a share of the contract's sum and
+    follows it without a sum of its own (footnote 94)."""
+    if rider == "risk":                                              # noqa: F821
+        return float(risk_rider_sum())                               # noqa: F821
+    if rider == "accident":                                          # noqa: F821
+        return float(accident_rider_sum())                           # noqa: F821
+    if rider == "di":                                                # noqa: F821
+        return float(di_rider_annuity())                             # noqa: F821
+    if rider == "care":                                              # noqa: F821
+        return float(care_rider_annuity())                           # noqa: F821
+    if rider == "survivor":                                          # noqa: F821
+        return float(survivor_rider_annuity())                       # noqa: F821
+    return 0.0
+
+
+def rider_sum_factor(k):
+    """The factor by which the sums and annuities of the riders stand in policy year k against their contractual amounts:
+    the sum insured of the year over the contractual sum, ``(sum_assured_pause() + dyn_sum_pp(k)) / sum_assured_pause()``.
+    A rider thus rises in the same ratio as the main sum (footnote 120). 1.0 where no dynamic acts, where the sum is 0,
+    and before the first increase."""
+    if not dyn_active():                                             # noqa: F821
+        return 1.0
+    sa = sum_assured_pause()                                         # noqa: F821
+    if sa <= 0.0:
+        return 1.0
+    return (sa + dyn_sum_pp(k)) / sa                                 # noqa: F821
+
+
+def rider_sum_add_pp(rider, j):
+    """The additional sum or annuity of the rider that the increase of policy year j adds, per policy: the contractual amount
+    of the rider times the increase of the main sum over the contractual sum, ``dyn_sum_add_pp(j) / sum_assured_pause()``,
+    so that the rider's ratio of rise equals the main sum's (footnote 120). 0.0 where the rider has no amount, where the
+    contractual sum is 0 and where no increase falls in year j."""
+    base = rider_base_sum(rider)
+    if base <= 0.0:
+        return 0.0
+    sa = sum_assured_pause()                                         # noqa: F821
+    if sa <= 0.0:
+        return 0.0
+    return base * dyn_sum_add_pp(j) / sa                             # noqa: F821
+
+
+def rider_ann_claim(k, decrement):
+    """The first-order annuity-due factor of a claim in policy year k over the remaining policy term, one euro a year, on
+    the basis ``prem``: the payments fall at the start of each year, and with ``decrement`` the claimed policy survives
+    to them at the first-order death rate :func:`tariff_q_year`, as the claims of footnote 91 and 95 leave with the
+    decrements of the in-force count; without it (the survivors' annuity of footnote 96, whose insured is dead) the
+    annuity runs on undiminished."""
+    s = 0.0
+    p = 1.0
+    for l in range(max(0, policy_term() - k)):                       # noqa: F821
+        s += disc_factor_fwd(k, l, "prem") * p                       # noqa: F821
+        if decrement:
+            p *= 1.0 - tariff_q_year(k + l, "prem")                  # noqa: F821
+    return s
+
+
+def rider_unit_pv(rider, j):
+    """The first-order present value at the start of policy year j of the benefit of one euro of the rider's amount, on the
+    basis ``prem`` at the age reached (footnote 120): the term rider's sum (``risk``) and the accident rider's share of it
+    (``accident``) on the deaths within the premium term, the death rate :func:`tariff_q_year` in the year of death; the
+    disability and the care annuity (``di``, ``care``) on the policies in force that fall into claim within the premium
+    term, at the incidence ``di_annuity_incidence`` and ``care_annuity_incidence`` (the care one from the attained age
+    ``care_annuity_min_age``), paid as the claim's annuity to the end of the policy, the claimed policy decrementing at the
+    death rate; and the survivors' annuity (``survivor``) on every death of the policy term, the annuity of the death
+    running on to its end. Zero under termfix for the death-based riders (footnote 74), and 0.0 for every other name.
+    The first-order approximation: the lapse and the joint mortality are not in it.
+    """
+    if rider not in ("risk", "accident", "di", "care", "survivor"):  # noqa: F821
+        return 0.0
+    if termfix() and rider in ("risk", "accident", "survivor"):      # noqa: F821
+        return 0.0
+    rem = max(0, prem_term() - j)                                    # noqa: F821
+    total = 0.0
+    p = 1.0
+    for i in range(max(0, policy_term() - j)):                       # noqa: F821
+        k = j + i
+        q = tariff_q_year(k, "prem")                                 # noqa: F821
+        if rider in ("risk", "accident"):
+            if i < rem:
+                share = accident_death_share() if rider == "accident" else 1.0   # noqa: F821
+                total += disc_factor_fwd(j, i + 1, "prem") * p * q * share      # noqa: F821
+        elif rider == "survivor":
+            total += disc_factor_fwd(j, i + 1, "prem") * p * q * rider_ann_claim(k + 1, False)   # noqa: F821
+        elif i < rem:
+            if rider == "di":
+                inc = float(param("di_annuity_incidence"))           # noqa: F821
+            else:
+                inc = 0.0
+                if age_y(k) >= float(param("care_annuity_min_age")):  # noqa: F821
+                    inc = float(param("care_annuity_incidence"))     # noqa: F821
+            total += disc_factor_fwd(j, i, "prem") * p * inc * rider_ann_claim(k, True)   # noqa: F821
+        p *= 1.0 - q
+    return total
+
+
+def rider_inc_prem_pp(rider, j):
+    """The annual premium per policy that the increase of the rider's amount in policy year j adds, by the equivalence principle
+    at the age reached over the remaining premium term (footnote 120): ``rider_sum_add_pp(j)`` times
+    :func:`rider_unit_pv` over ``ann_due_prem_fut(j)``, on the basis ``prem``. 0.0 where no increase of the rider falls in
+    year j. Raises ``ValueError`` where an increase has no premium term left to fall due in, as :func:`dyn_prem_add_pp` does.
+    """
+    s = rider_sum_add_pp(rider, j)
+    if s <= 0.0:
+        return 0.0
+    den = ann_due_prem_fut(j, "prem")                                # noqa: F821
+    if den <= 0.0:
+        raise ValueError("the premium of an increase of a rider has no premium term left to fall due in")
+    return s * rider_unit_pv(rider, j) / den
+
+
+def rider_inc_prem_annual_pp(rider, k):
+    """The annual premium per policy that the increases of the rider's amount up to policy year k add, the sum of
+    :func:`rider_inc_prem_pp` over the increases after the valuation's up to k; 0.0 for the riders without a premium of
+    their own and where no dynamic acts (footnote 120)."""
+    if rider not in ("risk", "accident", "di", "care", "survivor"):  # noqa: F821
+        return 0.0
+    if not dyn_active():                                             # noqa: F821
+        return 0.0
+    return sum((rider_inc_prem_pp(rider, j) for j in range(k_start() + 1, k + 1)), 0.0)   # noqa: F821
+
+
 # --- the premium pattern (premium_pattern_id, steigend_a and fallend_a) ----
 
 def premium_pattern():
@@ -5229,7 +5356,8 @@ def premiums(t):
     from the premium-paying count; both are zero where the rider does not insure the waiver. The premium of the accident
     rider (footnote 92), :func:`rider_premiums` for ``accident``, is collected beside it in the same way, and so is the
     premium of the term rider (footnote 93), :func:`rider_premiums` for ``risk``; the premium of the care rider
-    (footnote 95), :func:`rider_premiums` for ``care``, is collected beside it in the same way.
+    (footnote 95), :func:`rider_premiums` for ``care``, is collected beside it in the same way; the premium of the increases
+    of the riders' sums under the dynamic (footnote 120), :func:`rider_premiums` for ``survivor``, is too.
 
     Override reason: the waiver of premium (*Beitragsbefreiung*) is paid by the rider on the waived policies, and the
     rider's premium is collected beside the contract's, products/kapitallebensversicherung/product-spec.md, footnote 89;
@@ -5242,6 +5370,7 @@ def premiums(t):
             + rider_premiums(t, "accident")                                         # noqa: F821
             + rider_premiums(t, "risk")                                             # noqa: F821
             + rider_premiums(t, "care")                                             # noqa: F821
+            + rider_premiums(t, "survivor")                                         # noqa: F821
             + prem_inst_pp(t) * pols_waiver(t))                                     # noqa: F821
 
 
@@ -6180,8 +6309,10 @@ def accident_prem_rate():
     return param("accident_prem_rate")                               # noqa: F821
 
 
-def rider_prem_inst_pp(rider, t):
-    """The premium of the disability rider per paying policy at the start of month t, two charges added (footnote 89 and
+def rider_base_prem_inst_pp(rider, t):
+    """The base premium of the riders per paying policy at the start of month t, on the contractual sums and annuities (the
+    premium of the increases of the dynamic is :func:`rider_prem_inst_pp`, footnote 120). The premium of the disability rider,
+    two charges added (footnote 89 and
     footnote 91): the waiver of premium, 3 % of the contract's instalment where the model point insures it
     (``di_waiver`` 1); and the disability annuity, 4 % of the annual annuity ``di_rider_annuity`` a year, in the
     instalments of the contract (``instalments_mth``) in the months a premium instalment falls due and flows, on a regular
@@ -6225,6 +6356,22 @@ def rider_prem_inst_pp(rider, t):
     return p
 
 
+def rider_prem_inst_pp(rider, t):
+    """The premium of the rider per paying policy at the start of month t: the base premium of
+    :func:`rider_base_prem_inst_pp` (footnotes 89, 91 to 93 and 95), plus, where the dynamic raises the sums and annuities of
+    the riders, the premium that buys the increases, :func:`rider_inc_prem_annual_pp` (footnote 120). The increases are paid
+    in the instalments of a regular premium in the months they fall due and flow, as the base premium is; a single premium
+    carries none.
+
+    Override reason: the riders' sums and annuities rise with the sum of the contract, and each increase is paid for by its own
+    premium, products/kapitallebensversicherung/product-spec.md, footnote 120
+    """
+    p = rider_base_prem_inst_pp(rider, t)                            # noqa: F821
+    if prem_form() == "regular" and prem_due(t) and prem_flows(t):  # noqa: F821
+        p = p + rider_inc_prem_annual_pp(rider, duration(t)) / instalments_mth(t)   # noqa: F821
+    return p
+
+
 def rider_benefit_pp(rider, t):
     """The benefit of the rider per policy in force at the start of month t, two parts added: the premium the rider pays on
     the waived policies (footnote 89), the instalment times the share of the in-force that is waived; and the disability
@@ -6250,14 +6397,14 @@ def rider_benefit_pp(rider, t):
         # termfix no death is paid on death (footnote 74), so the rider pays nothing there either
         if termfix():                                                # noqa: F821
             return 0.0
-        return risk_rider_sum() * joint_mort_rate_mth(t)             # noqa: F821
+        return risk_rider_sum() * rider_sum_factor(duration(t)) * joint_mort_rate_mth(t)  # noqa: F821
     if rider == "accident":                                          # noqa: F821
         # the accident rider's sum on the accidental share of the deaths: the death rate of the joint mortality, the rate
         # that pols_death uses, times the sum and the share (footnote 92); under termfix no death is paid on death
         # (footnote 74), so the rider pays nothing there either, as pols_death is 0
         if termfix():                                                # noqa: F821
             return 0.0
-        return accident_rider_sum() * accident_death_share() * joint_mort_rate_mth(t)  # noqa: F821
+        return accident_rider_sum() * rider_sum_factor(duration(t)) * accident_death_share() * joint_mort_rate_mth(t)  # noqa: F821
     if rider == "ci":                                                # noqa: F821
         # the advance on a critical illness, net of the sums the claimed policies no longer receive (footnote 94)
         return ci_benefit_pp(t)                                      # noqa: F821
@@ -6266,14 +6413,14 @@ def rider_benefit_pp(rider, t):
         n = pols_if(t)                                               # noqa: F821
         if n <= 0.0 or care_rider_annuity() <= 0.0:                  # noqa: F821
             return 0.0
-        return care_rider_annuity() / 12.0 * pols_care_annuity(t) / n  # noqa: F821
+        return care_rider_annuity() * rider_sum_factor(duration(t)) / 12.0 * pols_care_annuity(t) / n  # noqa: F821
     if rider == "survivor":                                          # noqa: F821
         # the survivors' annuity: a twelfth of the annual annuity times the share of the in-force whose insured died
         # (footnote 96)
         n = pols_if(t)                                               # noqa: F821
         if n <= 0.0 or survivor_rider_annuity() <= 0.0:              # noqa: F821
             return 0.0
-        return survivor_rider_annuity() / 12.0 * pols_survivor_annuity(t) / n  # noqa: F821
+        return survivor_rider_annuity() * rider_sum_factor(duration(t)) / 12.0 * pols_survivor_annuity(t) / n  # noqa: F821
     if rider != "di":                                                # noqa: F821
         return 0.0
     n = pols_if(t)                                                   # noqa: F821
@@ -6283,7 +6430,7 @@ def rider_benefit_pp(rider, t):
     if di_waiver() == 1:                                             # noqa: F821
         b = prem_inst_pp(t) * pols_waiver(t) / n                     # noqa: F821
     if di_rider_annuity() > 0.0:                                     # noqa: F821
-        b = b + di_rider_annuity() / 12.0 * pols_dis_annuity(t) / n  # noqa: F821
+        b = b + di_rider_annuity() * rider_sum_factor(duration(t)) / 12.0 * pols_dis_annuity(t) / n  # noqa: F821
     return b
 
 

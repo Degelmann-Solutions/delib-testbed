@@ -3951,6 +3951,18 @@ to fail; this was not run, there is no shell.
 - **Neutral.** `dyn_rate` 0 gives `dyn_prem_factor(k)` 1.0, `dyn_prem_extra_pp(k)` 0.0, `dyn_sum_pp(k)` 0.0 and `dyn_res_pp(k, purpose)` 0.0, so no figure
   moves. The shipped points that move are 21 and 24, the only ones with a rate (the form `benefit`, see the head of this section).
 
+### The Bausteine of the dynamic (the riders follow the sum, footnote 120)
+
+**[std], task decision of 2026-11-27 (footnote 120).** Where the dynamic of the sum acts (`dyn_rate` above 0, `dyn_form` `premium` or `benefit`), the riders' contractual amounts rise in the ratio of the main sum. Only the amounts are the riders': `risk_rider_sum`, `accident_rider_sum`, `di_rider_annuity`, `care_rider_annuity` and `survivor_rider_annuity`. The advance `ci_share` is a share of the sum insured and already follows it.
+
+- **Factor.** `rider_sum_factor(k)` is `(sum_assured_pause() + dyn_sum_pp(k)) / sum_assured_pause()`, 1.0 where no dynamic acts or the sum is 0. Each rider's amount in policy year `k` is its contractual amount times this factor.
+- **Increase of a rider's amount.** `rider_sum_add_pp(rider, j)` is the contractual amount times `dyn_sum_add_pp(j) / sum_assured_pause()`. Its rise at each increase therefore equals the rise of the main sum, `sum_insured_pp(j)` over `sum_insured_pp(j - 1)`, under both forms.
+- **Premium of the increase.** `rider_inc_prem_pp(rider, j)` is `rider_sum_add_pp(rider, j) rider_unit_pv(rider, j) / ann_due_prem_fut(j, prem)`: the equivalence principle at the age reached, over the remaining premium term, on the basis `prem` of the contract, with no loading. The unit present values are first-order: `risk` and the accident share on the deaths within the premium term at `tariff_q_year`; `di` and `care` on the claims within the premium term at their incidences (the care one from `care_annuity_min_age`), each claim paid to the end of the policy and decrementing at the death rate (`rider_ann_claim`); `survivor` on every death of the term, the annuity of the death running on undiminished. Under termfix the death-based riders carry nothing (footnote 74).
+- **Collection.** `rider_prem_inst_pp(rider, t)` is the base premium `rider_base_prem_inst_pp` plus `rider_inc_prem_annual_pp(rider, duration(t))` over the instalments, in the months a regular premium falls due and flows. `premiums(t)` now takes `rider_premiums(t, "survivor")` beside the other riders, since the survivors' annuity has a premium only on its increases.
+- **Benefits.** `rider_benefit_pp` reads each amount times `rider_sum_factor(duration(t))`. The disability waiver's premium is a share of the contract's instalment and already follows the dynamic, so it is unchanged.
+- **Not changed.** The base premiums of the riders (struck on the contractual amounts), the reserves (the riders carry none), the premium of the contract and its equivalence (`check_equivalence`), and the check cells, which read the statement and the premium stream that now contain the increases.
+- **Neutral.** `dyn_rate` 0 gives factor 1.0 and no increase premium, so no figure moves. No shipped point insures a rider with an amount, so the shipped figures do not change.
+
 ### The cap on the premium pause (`pause_max_m`)
 
 Decision of 2026-11-26 [std], footnote 50 of `product-spec.md`. A contract may use at most `pause_max_m` = 24 months of premium

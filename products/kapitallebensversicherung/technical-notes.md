@@ -711,6 +711,7 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 | `stueck_infl_last_year` | 20, the last policy year in which the *Stückkosten* rise: the factor is flat from policy year 20 on, with no rise in policy year 21 or later | second order (`stueck_infl_factor`) | **[std]** decision of 2026-11-27 (task Stückkosten-Inflation); "The Stückkosten inflation" |
 | `sum_rebate_from` | 100 000 EUR, the *Versicherungssumme* from which the *Summenrabatt* applies, inclusive | first order (the premium equivalence, `sum_rebate_rate`) | **[std]** decision of 2026-11-27 (task Summenrabatt); "The Summenrabatt on the administration loadings" |
 | `sum_rebate_admin_share` | 5 %, the rebate on the premium's administration loadings beta and gamma at or above `sum_rebate_from`; 0 = none | first order (`load_admin_prem_eff`, `load_admin_sum_eff`) | **[std]** decision of 2026-11-27 (task Summenrabatt); "The Summenrabatt on the administration loadings" |
+| `comm_clawback_years` | 5, the Stornohaftung period in policy years: a surrender in its first 60 months repays `(60 - (t + 1)) / 60` of the Abschlussprovision, `t` the month from issue | second order (`comm_clawback`, the `commissions` line) | **[std]** decision of 2026-11-27 (task Stornohaftung); "The Stornohaftung (clawback of the initial commission)" |
 | `expense_claim_pp_once` | 120 EUR per death, maturity or surrender claim | second order | **[std]** |
 
 **No charge level of any kind was established for any German carrier** (gap 7). The levels are
@@ -2032,6 +2033,38 @@ to be read as `paid_up_si_init` of a part. No shipped model point carries a shar
 Note that the core's `docs/core.md` (the KLV paragraph) still describes the earlier behaviour, in which a contract
 paid-up at the valuation date without an election was valued as paying; that paragraph belongs to the core and is
 not changed here.
+
+### The Stornohaftung (clawback of the initial commission)
+
+Decision of 2026-11-27 (task Stornohaftung), product-spec.md footnote 104. On a surrender in the first five policy
+years the intermediary repays part of the *Abschlussprovision* pro rata: one sixtieth of it for each month of the
+five-year period still missing at the exit. The mechanics:
+
+- The base is the commission paid at conclusion, `comm_init_rate() x beitragssumme()`. It is the same base the
+  commission of `comm_init` uses, so the channel, the tariff tier and the net tariff act on it exactly as they act
+  on the commission: a direkt or net contract has a rate of 0 and carries no clawback; a `kollektiv` point carries one
+  half, as its commission does. The base is read on an in-force point too, whose commission was paid before the frame.
+- The exit is at the end of month `t`, counted from issue, so the contract has run `t + 1` months. The missing months
+  are `12 x comm_clawback_years - (t + 1)`, and the share repaid is that count over `12 x comm_clawback_years`:
+  `comm_clawback_frac(t)` = `(60 - (t + 1)) / 60` for the shipped five years. A surrender in month 59 (the sixtieth
+  month) repays nothing, a surrender in month 0 repays 59/60.
+- The clawback is the base times that share times `pols_lapse(t)`, the policies that leave by surrender in the month
+  (`comm_clawback(t)`). Only the exits that pay the *Rückkaufswert* carry it. A *Dauerabkürzung* exit pays the *Ablauf*
+  amount and is not a *Rückkauf*, so it is excluded. The calls of the *Abrufphase* and a failed
+  *Beitragsfreistellung* election are surrenders in the cash flow and are included.
+- The clawback is a line of the cash flow, not of the contract. `commissions(t)` is overridden to
+  `comm_init(t) + comm_renew(t) - comm_clawback(t)`, so the repayment reduces the commission outgo of the month and
+  `net_cf(t)` gains it as an income. The `commissions` column of the statement is that same net line, so
+  `check_net_cf` reconciles without a change.
+- Nothing else moves. The surrender value, the reserves, the premium and the pricing equivalence are unchanged: the
+  repayment is the intermediary's and not a deduction from the policyholder's *Rückkaufswert*, and the first-order
+  equivalence has never carried the commission (`check_equivalence` reads the premium loadings alpha, beta, gamma and
+  the surcharge only). No `check_` cell changes.
+- The renewal commission (*Bestandsprovision*) is not clawed back, and a death or a maturity in the period does not
+  trigger the clawback; only a surrender does.
+
+The worked-example and test figures of the surrender cash flow in the first five years move, since their net cash flow
+includes the commission line; they are not recomputed here (no shell), and the tests are not changed.
 
 ### The Stornoabzug on the risk capital (generations 1994 to 2007)
 

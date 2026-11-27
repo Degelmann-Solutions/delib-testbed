@@ -6852,6 +6852,72 @@ def comm_renew(t):
             if duration(t) > 0 else 0.0)
 
 
+# --- the Stornohaftung (clawback of the initial commission) -----------------
+
+def comm_clawback_years():
+    """The length of the Stornohaftung in whole policy years, the item ``comm_clawback_years``: 5.
+
+    product-spec.md footnote 104. The period in months is twelve times this item, the denominator
+    of :func:`comm_clawback_frac`.
+    """
+    return float(param("comm_clawback_years"))                       # noqa: F821
+
+
+def comm_clawback_frac(t):
+    """The share of the *Abschlussprovision* a surrender in month t repays: one sixtieth for each month
+    of the Stornohaftung period still missing at the exit.
+
+    The exit falls at the end of month t, which counts from issue, so the contract has run
+    ``t + 1`` months by then and ``12 x comm_clawback_years() - (t + 1)`` months of the period
+    are missing; the share is that count over the period, ``(60 - (t + 1)) / 60`` for the shipped
+    five years. Zero from the month the period is complete, and zero for an exit later than it.
+    """
+    months = 12.0 * comm_clawback_years()                            # noqa: F821
+    missing = months - (t + 1)
+    if missing <= 0.0:
+        return 0.0
+    return missing / months
+
+
+def comm_clawback(t):
+    """The Stornohaftung in month t: the *Abschlussprovision* the intermediaries repay on the exits of
+    month t, ``comm_init_rate() x beitragssumme() x comm_clawback_frac(t) x pols_lapse(t)`` (product-spec.md
+    footnote 104).
+
+    The base is the commission paid at conclusion, :func:`comm_init_rate` times the *Beitragssumme*,
+    so it follows the channel, the tariff tier and the net tariff exactly as the commission does; a
+    direkt or net contract carries none, since its rate is 0. The base is read whether or not the point is
+    new business, as the commission was paid before an in-force point's frame opens. The renewal
+    commission is not clawed back, since only the initial commission is repaid.
+
+    Only the exits that pay the *Rückkaufswert* carry it. A *Dauerabkürzung* exit (:func:`dauerabk_month`)
+    pays the *Ablauf* amount and is not a *Rückkauf*, so it does not. The calls of the *Abrufphase* and a
+    failed *Beitragsfreistellung* election are surrenders in the cash flow and carry it.
+
+    A cash-flow line only: the surrender value, the reserves and the premium are unchanged, since the
+    intermediary, not the policyholder, bears the repayment, and the pricing equivalence carries no commission.
+    """
+    rate = comm_init_rate()                                          # noqa: F821
+    if rate == 0.0 or dauerabk_month(t):                             # noqa: F821
+        return 0.0
+    return rate * beitragssumme() * comm_clawback_frac(t) * pols_lapse(t)   # noqa: F821
+
+
+def commissions(t):
+    """Commission outgo in month t, net of the Stornohaftung: ``comm_init(t) + comm_renew(t)`` less
+    :func:`comm_clawback` (product-spec.md footnote 104).
+
+    The clawback is a repayment by the intermediary, so it reduces the commission line of the statement
+    in the months of a surrender in the first five policy years. :func:`net_cf` subtracts this line once, so
+    the clawback is an income there, and :func:`check_net_cf` reconciles it, the statement carrying the
+    same ``commissions`` column.
+
+    Override reason: an initial commission is repaid pro rata on a surrender in the first five years,
+    products/kapitallebensversicherung/technical-notes.md, "The Stornohaftung"
+    """
+    return comm_init(t) + comm_renew(t) - comm_clawback(t)           # noqa: F821
+
+
 # --- output ----------------------------------------------------------------
 
 def check_net_cf_scale(t):

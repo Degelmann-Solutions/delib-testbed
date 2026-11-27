@@ -508,6 +508,13 @@ The *Summenrabatt* (decision of 2026-11-27, product-spec.md footnote 103): on a 
 `prem_equiv_gross_pp` and `check_equivalence_resid` (through `equiv_resid_at`) read these reduced loadings, so the check stays
 closed on the rebated premium. The acquisition loadings and the cash-flow *Stückkosten* are not reduced; a stated premium is not rebated.
 
+The *Stornohaftung* (decision of 2026-11-27, product-spec.md footnote 104): on a surrender at the end of month `t` in the first
+five policy years the intermediary repays `comm_clawback_frac(t)` = `(60 - (t + 1)) / 60` of the initial commission,
+`comm_init_rate() x beitragssumme()`, times the surrenders of the month (`pols_lapse`), via `comm_clawback(t)`. It is a
+cash-flow line only: `commissions(t)` is overridden to `comm_init(t) + comm_renew(t) - comm_clawback(t)`, so `net_cf` gains
+it as an income, and the surrender value, the reserves, the premium and `check_equivalence` are unchanged. A `Dauerabkürzung`
+exit is not a *Rückkauf* and carries none. The period is `comm_clawback_years` = 5 in `param_tariff_type.csv`.
+
 The same amount is what a suicide inside three years is paid. § 161 VVG makes the insurer
 *leistungsfrei* **and** obliges it to pay the *Rückkaufswert* including *Überschussanteile*
 under § 169 [R4], so the German rule is a benefit **substitution** and not a forfeiture —

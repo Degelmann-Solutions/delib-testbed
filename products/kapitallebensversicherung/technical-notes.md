@@ -115,8 +115,9 @@ keep their German form in prose.
 - **No account value in the unit-linked sense.** The house vocabulary's `prem_to_av_pp` has **no
   counterpart here** and is not published: a *Beitrag* funds the *Deckungskapital* through the tariff,
   not a policyholder account, and the only true account is the *Überschussguthaben*, which receives
-  surplus and never premium. `withdrawals` is likewise absent — a classic German endowment has no
-  partial-withdrawal right in any located wording.
+  surplus and never premium. A partial withdrawal (*Entnahme*, `wd_m` and `wd_amount`) is built only as an agreed
+  event that pays out of the *Deckungskapital* and lowers the sums and the premium proportionally (section "The Entnahme
+  (`wd_m`, `wd_amount`)"); no located German wording gives a classic endowment a withdrawal right, so it is an agreed option **[std]**.
 - **Currency, sign and rounding.** EUR throughout. `net_cf(t)` is **income-positive** (premiums +,
   claims, expenses and commission −), with the outgo-positive orientation published as
   `liability_cf(t) = −net_cf(t)`. Intermediate values at full precision; displayed cash flows to euro
@@ -263,8 +264,8 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase; 0 for never. Neutral value `0` on every point | none |
 | `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | none |
 | `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends. Neutral value `0` on every point | none |
-| `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | none |
-| `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | none |
+| `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Must open a policy year (`wd_m` - 1 a multiple of 12, `ValueError` otherwise). Neutral value `0` on every point | `wd_year()`, `wd_pp(t)` (section "The Entnahme") |
+| `wd_amount` | number ≥ 0 | The amount of the withdrawal per policy, paid out of the *Deckungskapital*. Neutral value `0.0` on every point; a withdrawal is omitted where the sum left would fall below `wd_min_sum` (2 500 EUR) | `wd_amount()`, `wd_pp(t)`, `wd_share()` (section "The Entnahme") |
 | `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called (the *Abrufphase*, section "The call phase (*Abrufphase*)"); 0 for never. Neutral value `0` on every point | `call_active(t)`, `call_share(t)`, `call_value_pp(t)`, `lapse_rate(t)` |
 | `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
@@ -3316,6 +3317,45 @@ rule acts only where `topup_m` > 0, `topup_amount` > 0 and the effect is `term`.
   *aufgelaufene Beitragssumme*; no renewal commission, no acquisition cost on it.
 - **Shipped points.** None carries a top-up with `topup_amount` above 0, the model point table is not changed, and no check cell is
   changed. Nothing was executed, because there is no shell.
+
+### The Entnahme (`wd_m`, `wd_amount`)
+
+Decision of 2026-11-27 [std], footnote 123 of `product-spec.md`. A partial withdrawal from the *Deckungskapital*. The neutral values
+(`wd_m` 0, `wd_amount` 0) are inert, and the rule acts only where `wd_m` > 0 and `wd_amount` > 0.
+
+- **Timing and guards.** `wd_year()` is the 0-based policy year `k_W = (wd_m - 1) / 12`. `wd_m - 1` must be a multiple of 12
+  (`ValueError`), `k_W` must lie inside the policy term (`ValueError`), and the contract must carry no *Beitragsfreistellung*
+  election (`bfz_year() > 0`) and no reinstatement (`reinstate_m() > 0`), both `ValueError`. A withdrawal before the valuation date
+  (`event_acts` false) is no withdrawal. The payment falls at the start of year `k_W`, as the top-ups of footnotes 121 and 122 do.
+- **The share.** `wd_share()` is `f = 1 - wd_amount() / V`, with `V` = `res_base_pp(k_W, "res")`, the *Deckungskapital* per policy at
+  the start of `k_W` before the payment (the *gezillmerte* reserve with the manual correction, without any share of this rule). The
+  payment is **omitted** (`f` = 1, no cash, no change) where `V` is not above 0 or not above `wd_amount()`, and where
+  `f × SI < wd_min_sum`, with `SI` = `sum_insured_base_pp(k_W)` the sum before the payment and `wd_min_sum` = 2 500 EUR (a row of
+  `param_tariff_type.csv`, separate from `bfz_min_sum`). `ValueError` where the contract is paid-up at `k_W` (`pu_share` above 0).
+  `V` and `SI` are read before the factor, so the share has no cycle.
+- **Factor.** `wd_factor(k)` is `f` for `k >= k_W` and 1 before. It multiplies:
+  - the sum insured: `sum_insured_pp(k)` = `wd_factor(k)` × `sum_insured_base_pp(k)`; the death, maturity, surrender, reinsurance and
+    risk-surplus cells read it, as they read the sum;
+  - the premium: `prem_annual_charge_pp(k)` carries `wd_factor(k)` next to `1 − pu_share(k)`, so the *Zahlbeitrag*, the instalments
+    and the commission read the reduced premium;
+  - the reserve: `res_pp(k, p)` = `wd_factor(k)` × `res_base_pp(k, p)`, for both `res` and `surr`; the § 169 value and the surrender
+    floor follow it.
+  The reserve is linear in the sum and the premium, so the reduced contract keeps the Fackler form: the premium credit
+  `prem_credit_pp(k)` in `res_pp_at(k, "AFT_PREM")` and in `res_prem_pp(t)` carries `wd_factor(k)` too.
+- **Closing reserve.** The payment lowers the reserve of the start of `k_W` from `V` to `V − wd_amount()`, which is `f × V` by
+  construction. `wd_close_pp(k)` is `wd_amount()` at `k = k_W − 1`; `res_pp_at(k, "AFT_INT")` subtracts it after the Fackler closing,
+  as `topup_close_pp` adds a top-up, so the closing value of year `k_W − 1` is the reserve after the payment and `check_res_roll_fwd`
+  closes at the junction. The surplus base reads `AFT_INT` and so follows the post-payment closing, as it does for a part payment.
+- **Month grid.** `res_prem_pp(t)` adds `wd_pp(t)` in the payment month: a reserve lowered by the amount, the sign opposite to the
+  top-up's, so `res_tariff_pp` at `12 k_W` stands on `res_pp(k_W, "res")`.
+- **Cash.** `wd_pp(t)` is `wd_amount()` in the month `event_falls(wd_m(), t)` where the payment is made (`wd_paid()`), and
+  `claims_partial(t)` adds `wd_pp(t) × pols_if(t)`, the contracts in force at the start of the month, as the *Barauszahlung* does. It
+  is a partial payout of the contract, so `net_cf` and `check_net_cf` carry it through `claims_partial`. No expense, no fee and no
+  commission is struck on it, since footnote 123 states none.
+- **Not followed.** The riders' amounts do not follow the withdrawal (`rider_sum_factor` reads the dynamic only, as for a top-up).
+  The premium equivalence (`check_equivalence_resid`) reads the tariff at inception and
+  is not changed, since the factor is 1 before `k_W`. The check cells are not changed.
+- **Shipped points.** None carries a withdrawal, the model point table is not changed. Nothing was executed, because there is no shell.
 
 ### The cap on the guaranteed insurability increases (*Grenze der Nachversicherung*)
 

@@ -1448,7 +1448,15 @@ def pu_share(k):
 
 
 def sum_insured_pp(k):
-    """SI(k): the guaranteed sum insured per policy at the start of policy year k, in euros:
+    """SI(k): the guaranteed sum insured per policy at the start of policy year k, in euros, after any
+    *Entnahme* (product-spec.md footnote 123): :func:`sum_insured_base_pp` times :func:`wd_factor`, which is 1
+    in every year where no withdrawal is paid. The sum the death, maturity and surrender cells read.
+    """
+    return wd_factor(k) * sum_insured_base_pp(k)                     # noqa: F821
+
+
+def sum_insured_base_pp(k):
+    """The guaranteed sum insured per policy at the start of policy year k before any withdrawal, in euros:
     ``(1 - pu_share(k)) x sum_assured() + pu_share(k) x bfz_si_pp()``.
 
     The sum the death, maturity and surrender-leg cells read in place of :func:`sum_assured`.
@@ -4214,7 +4222,17 @@ def res_pp(k, purpose):
     This is the model's contribution to the § 341f HGB *Deckungsrückstellung* line and is
     **not** floored at zero as the balance sheet would floor it, so the negative early
     *gezillmert* values stay visible.  ``av_sur_pp(k)`` is explicitly not part of it.
+
+    After a *Entnahme* (product-spec.md footnote 123) it is multiplied by :func:`wd_factor`, so the
+    reserve falls by the amount paid, as the sum and the premium do.
     """
+    return wd_factor(k) * res_base_pp(k, purpose)                    # noqa: F821
+
+
+def res_base_pp(k, purpose):
+    """The *Deckungskapital* per policy at the start of policy year k before any *Entnahme*, on the bases of
+    ``purpose``: the construction of :func:`res_pp` without :func:`wd_factor`. :func:`wd_share` reads it at
+    the year of the withdrawal, so it must not read :func:`wd_factor` itself."""
     s = pu_share(k)
     if s <= 0.0:
         base = res_zill_pp(k, purpose)
@@ -4278,7 +4296,7 @@ def res_pp_at(k, timing):
     if timing == "BEF_PREM":
         return res_pp(k, "res")
     if timing == "AFT_PREM":
-        prem = ((1.0 - pu_share(k)) * prem_credit_pp(k)              # noqa: F821
+        prem = ((1.0 - pu_share(k)) * prem_credit_pp(k) * wd_factor(k)   # noqa: F821
                 if k < prem_term() else 0.0)
         return res_pp(k, "res") + prem + bfz_uplift_pp(k)
     if timing == "AFT_INT":
@@ -4293,7 +4311,8 @@ def res_pp_at(k, timing):
         closing = ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate_yr(k, "res"))
                     - death) / (1.0 - q)
                    + buyout_close_pp(k)                              # noqa: F821
-                   + topup_close_pp(k))                              # noqa: F821
+                   + topup_close_pp(k)                               # noqa: F821
+                   - wd_close_pp(k))                                 # noqa: F821
         if not teil_years():                                         # noqa: F821
             return closing
         # under a part-payment plan the Fackler form gives the value before the part payment at the year's end, V(k+1) + A(k);
@@ -4326,10 +4345,11 @@ def res_prem_pp(t):
     if duration_mth(t) % 12 != 0 or k >= prem_term():
         prem = 0.0
     else:
-        prem = (1.0 - pu_share(k)) * prem_credit_pp(k)               # noqa: F821
+        prem = (1.0 - pu_share(k)) * prem_credit_pp(k) * wd_factor(k)   # noqa: F821
     # a prem_buyout top-up raises the reserve in its month, as the manual correction does at the valuation; a benefit
-    # top-up raises it by the reserve of its additional sum (topup_res_month_pp, product-spec.md footnote 121)
-    return prem - adj - topup_res_month_pp(t)                        # noqa: F821
+    # top-up raises it by the reserve of its additional sum (topup_res_month_pp, product-spec.md footnote 121);
+    # a withdrawal lowers it by the amount paid in its month (wd_pp, footnote 123)
+    return prem - adj - topup_res_month_pp(t) + wd_pp(t)             # noqa: F821
 
 
 def res_death_pp(t):
@@ -5329,7 +5349,8 @@ def claims_partial(t):
     of :func:`direct_paid_pp`, on the contracts in force at the start of the month, :func:`pols_if`; zero except
     under ``bar`` or in an anniversary month. Plus the part payment of the sum insured under a part-payment plan, :func:`teil_part_at`
     times :func:`sum_insured_pp`, on the policies that survive the month's deaths and lapses, as the
-    *Ablaufleistung* is weighted in :func:`pols_maturity` (product-spec.md footnote 75).
+    *Ablaufleistung* is weighted in :func:`pols_maturity` (product-spec.md footnote 75). Plus the *Entnahme* of
+    :func:`wd_pp` on the contracts in force at the start of the month, :func:`pols_if` (footnote 123).
 
     Override reason: the *Barauszahlung* of the declared surplus and the *Direktgutschrift* of a quarter of the
     interest surplus are partial payouts of the contract, which the core's ``claims_partial`` cell carries for a product that pays one
@@ -5339,7 +5360,108 @@ def claims_partial(t):
     return (surplus_paid_pp(t) * pols_if(t)                          # noqa: F821
             + direct_paid_pp(t) * pols_if(t)                         # noqa: F821
             + teil_part_at(t) * sum_insured_pp(duration(t))          # noqa: F821
-            * pols_if_at(t, "AFT_DEATH") * (1.0 - lapse_rate_mth(t)))  # noqa: F821
+            * pols_if_at(t, "AFT_DEATH") * (1.0 - lapse_rate_mth(t))  # noqa: F821
+            + wd_pp(t) * pols_if(t))                                 # noqa: F821
+
+
+# --- the Entnahme (partial withdrawal, wd_m and wd_amount; product-spec.md footnote 123) ---
+
+def wd_amount():
+    """The *Entnahme* per policy, in euros, from the model point's column ``wd_amount``: paid at the start of the
+    policy year its month ``wd_m`` opens (:func:`wd_year`), out of the *Deckungskapital*; 0 on every shipped point.
+
+    A negative value raises a ``ValueError``.
+    """
+    v = float(model_point()["wd_amount"])                            # noqa: F821
+    if v < 0.0:
+        raise ValueError("invalid wd_amount")
+    return v
+
+
+def wd_year():
+    """The 0-based policy year k_W at whose start the *Entnahme* is paid; -1 where none.
+
+    Set where ``wd_m`` is above 0, ``wd_amount`` is above 0 and the withdrawal is set and not past
+    (:func:`event_acts`). The payment falls at the start of a policy year, so ``wd_m - 1`` must be a multiple of 12
+    (``ValueError`` otherwise, **[std]**, as for :func:`topup_benefit_year`). The year must lie inside the policy term
+    (``ValueError`` otherwise), and the contract must carry no *Beitragsfreistellung* election and no reinstatement
+    (``ValueError``; these combinations are not built). A withdrawal before the valuation date is no withdrawal.
+    """
+    if wd_m() <= 0 or wd_amount() <= 0.0:                            # noqa: F821
+        return -1
+    if not event_acts(wd_m()):                                       # noqa: F821
+        return -1
+    m = wd_m()                                                       # noqa: F821
+    if (m - 1) % 12 != 0:
+        raise ValueError("withdrawal needs the withdrawal on an anniversary: wd_m - 1 divisible by 12")
+    kw = (m - 1) // 12
+    if kw >= policy_term():                                          # noqa: F821
+        raise ValueError("withdrawal after the policy term: no term left to pay it from")
+    if bfz_year() > 0 or reinstate_m() > 0:                          # noqa: F821
+        raise ValueError("withdrawal is not built beside a Beitragsfreistellung or a reinstatement")
+    return kw
+
+
+def wd_share():
+    """The share of the contract that remains after the *Entnahme*, from the policy year k_W on; 1 where no
+    withdrawal is paid.
+
+    With ``V`` the *Deckungskapital* per policy at the start of k_W before the payment, :func:`res_base_pp` at
+    ``k_W`` on the purpose ``res``, the share is ``1 - wd_amount() / V``. The payment is not made, the share is 1 and
+    nothing changes, where ``V`` is not above ``wd_amount()`` (the reserve cannot pay it), or where the sum insured
+    that stays, ``share x SI``, with ``SI`` the sum before the payment (:func:`sum_insured_base_pp` at ``k_W``), falls
+    below ``wd_min_sum`` (2 500 EUR, footnote 123). A contract paid-up at ``k_W`` raises ``ValueError``.
+
+    The share multiplies the sum, the premium and the reserve from ``k_W`` on (:func:`wd_factor`), so the reserve drops
+    by the amount, which :func:`wd_close_pp` takes out of the closing reserve of the year before.
+    """
+    kw = wd_year()                                                   # noqa: F821
+    if kw < 0:
+        return 1.0
+    if pu_share(kw) > 0.0:                                           # noqa: F821
+        raise ValueError("withdrawal needs a premium-paying contract at its anniversary")
+    amount = wd_amount()                                             # noqa: F821
+    v = res_base_pp(kw, "res")                                       # noqa: F821
+    if v <= 0.0 or amount >= v:
+        return 1.0
+    share = 1.0 - amount / v
+    if share * sum_insured_base_pp(kw) < param("wd_min_sum"):       # noqa: F821
+        return 1.0
+    return share
+
+
+def wd_factor(k):
+    """The factor on the sum insured, the premium and the reserve of policy year k: :func:`wd_share` from the
+    withdrawal year on, 1 before it and where no withdrawal is paid (product-spec.md footnote 123)."""
+    kw = wd_year()                                                   # noqa: F821
+    if kw < 0 or k < kw:
+        return 1.0
+    return wd_share()                                                # noqa: F821
+
+
+def wd_paid():
+    """Whether the *Entnahme* is paid in the frame: a withdrawal is set (:func:`wd_year` at or above 0) and its
+    share is below 1 (:func:`wd_share`)."""
+    return wd_year() >= 0 and wd_share() < 1.0                       # noqa: F821
+
+
+def wd_pp(t):
+    """The *Entnahme* per policy paid in month t, in euros: :func:`wd_amount` in the month :func:`event_falls`
+    names (``wd_m``), where it is paid (:func:`wd_paid`); zero otherwise. It is a partial payout, carried in
+    :func:`claims_partial` and, with the opposite sign, in the monthly reserve :func:`res_prem_pp`."""
+    if not event_falls(wd_m(), t) or not wd_paid():                  # noqa: F821
+        return 0.0
+    return wd_amount()                                               # noqa: F821
+
+
+def wd_close_pp(k):
+    """The *Entnahme* taken out of the closing reserve of policy year k, per policy: :func:`wd_amount` at
+    ``k = k_W - 1``, the year before the payment, where it is paid; zero otherwise. The closing value of
+    :func:`res_pp_at` ``AFT_INT`` then stands on the reserve after the payment, as :func:`topup_close_pp` does
+    for a top-up, so :func:`check_res_roll_fwd` closes at the junction."""
+    if wd_year() < 0 or k != wd_year() - 1 or not wd_paid():         # noqa: F821
+        return 0.0
+    return wd_amount()                                               # noqa: F821
 
 
 # --- Todesfallbonus --------------------------------------------------------
@@ -5442,7 +5564,7 @@ def prem_annual_charge_pp(k):
     if k < surcharge_years() and not reinstated(k):                  # noqa: F821
         premium += surcharge_pp()                                    # noqa: F821
     premium += rating_prem_pp(k)
-    return premium * (1.0 - pu_share(k))                             # noqa: F821
+    return premium * (1.0 - pu_share(k)) * wd_factor(k)              # noqa: F821
 
 
 def prem_owed_inst_pp(t):

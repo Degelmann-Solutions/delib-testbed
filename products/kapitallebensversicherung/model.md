@@ -495,6 +495,13 @@ once more, by the *Mindesttodesfallschutz* (product-spec.md footnote 100): while
 (`death_min_floor_pp`, `death_min_active`, `death_min_bsum_share`, `death_min_res_margin`). It is also a claim rule only,
 with the flat time profile of the task, and it is credited against the surplus balances in the same way.
 
+The derived annual *Bruttobeitrag* is rounded (decision of 2026-11-27, product-spec.md footnote 101): to the nearest
+ten cents for the generations before 2000 (`prem_round_to_gen` = 1999, step `prem_round_early` = 0,10), to the nearest
+cent for the later ones (`prem_round_late` = 0,01), halves upwards. `prem_gross_level_pp` returns the rounded value
+(`prem_round_step`, `prem_round_pp`), after the reduction of a woman of generation 1967; a stated premium is not rounded.
+The equivalence `prem_equiv_gross_pp` stays unrounded, and `check_equivalence` tests the rounded premium with a band of
+half a step times the slope of the residual (`equiv_resid_slope`) in addition to its tolerance. No shipped figure is recomputed here.
+
 The same amount is what a suicide inside three years is paid. § 161 VVG makes the insurer
 *leistungsfrei* **and** obliges it to pay the *Rückkaufswert* including *Überschussanteile*
 under § 169 [R4], so the German rule is a benefit **substitution** and not a forfeiture —
@@ -581,7 +588,7 @@ Three quantities, deliberately not two indexings of one:
   with no discount, the women's entries of `adst1960_proxy` being the men's numbers, and her derived
   *Bruttobeitrag* is reduced by `prem_female_reduction` = 0,015 (`prem_reduction_factor` and
   `prem_gross_level_pp` in `KLV_DE_S/Projection`); the equivalence `prem_equiv_gross_pp` and its check stay
-  on the premium before the reduction, and the reserve stays on the net premium.
+  on the premium before the reduction (the check on its rounded value, see the rounding below), and the reserve stays on the net premium.
 - **`mort_rate_base(t)`** is the table's rate on the policy's own sex (for a woman of generation 1942
   the discounted men's rate), and
   **`mort_rate(t) = mort_rate_base(t) × mort_be_factor`** with `mort_be_factor = 0.75`

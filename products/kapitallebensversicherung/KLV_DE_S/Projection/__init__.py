@@ -2533,6 +2533,29 @@ def prem_reduction_factor():
     return 1.0
 
 
+def prem_round_step():
+    """The rounding step of the derived annual *Bruttobeitrag* in euros: ``prem_round_early`` (0.10, ten
+    cents) for the generations up to ``prem_round_to_gen`` (1999), that is those before 2000, and
+    ``prem_round_late`` (0.01, one cent) for the later ones.
+
+    Override reason: the generations before 2000 round the annual premium to full ten cents, the later ones
+    to the cent, products/kapitallebensversicherung/product-spec.md footnote 101
+    """
+    if int(tariff_generation()) <= int(param("prem_round_to_gen")):  # noqa: F821
+        return float(param("prem_round_early"))                      # noqa: F821
+    return float(param("prem_round_late"))                           # noqa: F821
+
+
+def prem_round_pp(x):
+    """``x`` rounded to the nearest multiple of :func:`prem_round_step` (halves upwards), in euros.
+
+    Override reason: the annual *Bruttobeitrag* is rounded to the step of its generation,
+    products/kapitallebensversicherung/technical-notes.md, "The rounding of the premium"
+    """
+    step = prem_round_step()                                         # noqa: F821
+    return round(int(x / step + 0.5) * step, 2)
+
+
 def prem_equiv_gross_pp():
     """B before the reduction: the annual *Bruttobeitrag* per policy that the first-order
     equivalence principle strikes, before :func:`prem_reduction_factor`.
@@ -2591,7 +2614,9 @@ def prem_gross_level_pp():
     where that is 0, ``prem_current_pp``) is the *Bruttobeitrag* as it stands: the cell returns it,
     the flat reduction does not apply to it again, and the equivalence has nothing to assert there.
     Otherwise the derived premium :func:`prem_equiv_gross_pp` times :func:`prem_reduction_factor`,
-    which is 1 except for a woman of generation 1967, who pays 1,5 % less (decision of 2026-11-26).
+    which is 1 except for a woman of generation 1967, who pays 1,5 % less (decision of 2026-11-26),
+    rounded by :func:`prem_round_pp` to ten cents for the generations before 2000 and to the cent after
+    (product-spec.md footnote 101).
 
     No shipped point states the *Bruttobeitrag*: no German endowment premium rate table is
     public for any carrier, so a shipped rate would be an invention.  Both columns are 0 on every
@@ -2607,7 +2632,7 @@ def prem_gross_level_pp():
     stated = prem_stated_pp()                                       # noqa: F821
     if stated > 0.0:
         return stated
-    return prem_equiv_gross_pp() * prem_reduction_factor()
+    return prem_round_pp(prem_equiv_gross_pp() * prem_reduction_factor())  # noqa: F821
 
 
 def prem_zill_pp():
@@ -6988,9 +7013,11 @@ def check_equivalence_resid(t):
 
     ``B (1 - beta - delta) a_m + Z a_s - alpha B m - tariff_benefit_pv - gamma SE a_n``, with ``delta`` the
     direkt contract's running cost :func:`acq_run_prem_rate` (zero otherwise) and ``B`` the derived
-    premium of :func:`prem_equiv_gross_pp`, *before* the flat reduction of
+    premium of :func:`prem_equiv_gross_pp` rounded by :func:`prem_round_pp`, *before* the flat reduction of
     :func:`prem_reduction_factor`: the equivalence is struck on that premium, and the reduction is
-    a price concession on top of it, not a change of the tariff's loadings.  ``Z a_s`` is the present
+    a price concession on top of it, not a change of the tariff's loadings.  The rounding moves ``B``
+    by at most half a step, so the residual of the rounded premium is at most the rounding band that
+    :func:`check_equivalence` allows for it.  ``Z a_s`` is the present
     value of the makler's surcharge, zero for every other sales channel (:func:`surcharge_frac`).
     It does not depend on ``t`` - the equivalence is struck once, at issue - and it carries the argument only so
     that every ``check_*`` in this library has the same shape.  Zero where the model point
@@ -7000,17 +7027,37 @@ def check_equivalence_resid(t):
     Note that it charges ``alpha_rate() * B * m`` on the tariff's own *Beitragssumme* and **not**
     :func:`zillmer_amount`: the acquisition cost is in the premium whether or not the contract is
     zillmered, which is why a *gezillmerte* and a non-*gezillmerte* edition of one tariff cost the same.
+
+    Override reason: the premium the equivalence is tested on is the rounded one the contract charges,
+    products/kapitallebensversicherung/product-spec.md footnote 101
     """
     if prem_stated_pp() > 0.0:                                       # noqa: F821
         return 0.0
-    surcharge_pv = (surcharge_frac() * prem_equiv_gross_pp() * prem_term()
-                    * ann_surcharge("prem") / surcharge_years())
-    return (prem_equiv_gross_pp() * (1.0 - load_admin_prem_inst("prem") - acq_run_prem_rate())
-            * tariff_annuity("prem")
+    return equiv_resid_at(prem_round_pp(prem_equiv_gross_pp()))     # noqa: F821
+
+
+def equiv_resid_at(B):
+    """The first-order pricing equivalence residual at the annual premium ``B`` per policy, in euros:
+    the expression of :func:`check_equivalence_resid`, with ``B`` for ``prem_equiv_gross_pp()``.
+
+    The residual is linear in ``B``. Its slope is the present value of the premium per euro, the
+    :func:`equiv_resid_slope`, which :func:`check_equivalence` reads to size the rounding band.
+    """
+    surcharge_pv = (surcharge_frac() * B * prem_term()                # noqa: F821
+                    * ann_surcharge("prem") / surcharge_years())      # noqa: F821
+    return (B * (1.0 - load_admin_prem_inst("prem") - acq_run_prem_rate())  # noqa: F821
+            * tariff_annuity("prem")                                  # noqa: F821
             + surcharge_pv
-            - alpha_rate("prem") * prem_equiv_gross_pp() * prem_term()
-            - tariff_benefit_pv("prem")
-            - load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))
+            - alpha_rate("prem") * B * prem_term()                    # noqa: F821
+            - tariff_benefit_pv("prem")                               # noqa: F821
+            - load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))  # noqa: F821
+
+
+def equiv_resid_slope():
+    """The slope of :func:`equiv_resid_at` in ``B``: the residual per euro of annual premium, the
+    present value of the premium per policy less its loadings. Read by :func:`check_equivalence` for the
+    rounding band, ``abs(slope) * prem_round_step() / 2``, the largest residual the rounding can cause."""
+    return equiv_resid_at(1.0) - equiv_resid_at(0.0)                 # noqa: F821
 
 
 def check_equivalence():
@@ -7019,9 +7066,12 @@ def check_equivalence():
     No argument, one bool; :func:`check_equivalence_resid` gives the signed residual.  It is
     what makes :func:`prem_gross_level_pp` a derived quantity rather than an asserted one, and it is
     the only check that would fail if the *Beitragssumme* were formed on the loaded
-    *Zahlbeitrag* instead of on the *Bruttobeitrag*.
+    *Zahlbeitrag* instead of on the *Bruttobeitrag*.  The tolerance is the roll-forward tolerance plus
+    the rounding band of the premium (:func:`equiv_resid_slope`, half a :func:`prem_round_step`), since
+    the premium charged is the derived one rounded to its step.
     """
     tol = roll_fwd_tol() * max(sum_assured(), 1.0)                   # noqa: F821
+    tol += abs(equiv_resid_slope()) * prem_round_step() / 2.0        # noqa: F821
     return all(abs(check_equivalence_resid(t)) <= tol
                for t in range(t_start(), proj_len()))
 

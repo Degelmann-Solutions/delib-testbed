@@ -791,11 +791,23 @@ point except a woman of generation 1967, for whom it is `1 − prem_female_reduc
 2026-11-26; see the generation 1967 paragraph above):
 
 ```
-prem_gross_level_pp = prem_equiv_gross_pp · (1 − prem_female_reduction)    derived premium, woman of generation 1967
-prem_gross_level_pp = prem_equiv_gross_pp                                   every other derived premium
+prem_gross_level_pp = round_step( prem_equiv_gross_pp · (1 − prem_female_reduction) )   derived premium, woman of generation 1967
+prem_gross_level_pp = round_step( prem_equiv_gross_pp )                                  every other derived premium
 ```
 
-`check_equivalence()` asserts that identity closes, on every point that states no premium, as no shipped point does; a stated premium is the *Bruttobeitrag* as it stands, and the reduction does not apply to it again.
+`round_step` is `prem_round_pp` of "The rounding of the premium" below.
+
+`check_equivalence()` asserts that identity closes, on every point that states no premium, as no shipped point does; a stated premium is the *Bruttobeitrag* as it stands, and the reduction does not apply to it again. The identity is asserted on the rounded premium `round_step(prem_equiv_gross_pp)`, with the tolerance of "The rounding of the premium" (the check is not run here).
+
+**The rounding of the premium** (decision of 2026-11-27, product-spec.md footnote 101). The derived annual *Bruttobeitrag*, after the reduction, is rounded to the nearest multiple of a step, halves upwards:
+
+```
+prem_round_step()  = prem_round_early (0,10)   for tariff_generation <= prem_round_to_gen (1999)
+                   = prem_round_late  (0,01)   for every later generation
+prem_round_pp(x)   = round( floor(x / step + 0.5) · step, 2 )
+```
+
+The step is an item of `param_tariff_type.csv`, the generation limit `prem_round_to_gen` = 1999 the last generation before 2000. A stated premium (`prem_stated_pp() > 0`) is not rounded. The equivalence itself is struck on the unrounded `prem_equiv_gross_pp`, so the rounding moves `B` by at most `step / 2`, and the residual of the rounded premium, `check_equivalence_resid(t)` = `equiv_resid_at(round_step(prem_equiv_gross_pp))`, is the slope of the residual per euro (`equiv_resid_slope()`) times that move. `check_equivalence()` therefore accepts a residual up to `roll_fwd_tol · max(SA, 1) + |slope| · step / 2`. Not a loosening: the band is the largest residual a nearest-step rounding can cause, and a premium off by more than half a step, or formed on another base, still fails. Every premium cell (`prem_pp`, `prem_level_pp`, the surplus base, the reinstatement factor, the *Beitragssumme* through `prem_gross_level_pp`) reads the rounded premium, so the Zillmer base and the reserves move with it. The shipped points are not run, so the premiums of the shipped points before 2000 are not recomputed here.
 
 **The stated premium** (decision of 2026-11-27). A point states its premium in one of two columns, read by the cell `prem_stated_pp()`. The column `prem_gross_level_pp` comes first: where it is above zero, that is the *Bruttobeitrag*. Otherwise the column `prem_current_pp`, the premium of a year as currently paid, is the *Bruttobeitrag* where it is above zero, taken as it stands: no *Risikozuschlag* is applied to it, no reduction of a woman of generation 1967, and it is not multiplied by the rating factor. Where neither column is above zero the premium is derived by the equivalence, as above. `prem_gross_level_pp()` returns the stated value, and `check_equivalence_resid()` is zero on any point that states a premium in either column, since there is no equivalence to assert. Both columns are 0 on every shipped point, so the shipped figures do not move. Where both are stated, `prem_gross_level_pp` wins (the same order as the Berufsunfähigkeit model, `docs/vorbau.md` decision 110). The identity is asserted on `prem_equiv_gross_pp`, before the reduction, with `α · B_eq · m` on the tariff's own *Beitragssumme*. **Note that the acquisition cost `α · BS` is in
 the premium whether or not the contract is zillmered**: *Zillmerung* decides where the cost sits in the

@@ -4564,6 +4564,11 @@ def benefit_full_pp(t):
     The guaranteed leg carries no timing question at all: it is a **sum**, not a balance.  A
     *beitragsfrei* contract's is ``bfz_si_pp() * death_ratio()`` instead of ``sum_death()``.
 
+    The *Sockelbetrag* :func:`sockel_pp` is paid on death in every case, whatever ``bwr_rate`` says: no
+    entitlement to the participation is modelled on death, so the base amount is paid whole and is the
+    participation on death (footnote 73). It is added to the surplus and the bonus before the floor, as the
+    surplus is, so the floor credits it too.
+
     The floor of :func:`death_floor_active`: while a *laufender Beitrag* is paid, the death benefit
     is the larger of ``death_floor_ratio() * sum_assured()`` and the sum above, so the surplus
     balances are **credited against** the 120 % and do not add to it.  The floor is a rule of the
@@ -4574,7 +4579,7 @@ def benefit_full_pp(t):
     """
     si = sum_insured_pp(duration(t))                                 # noqa: F821
     benefit = (si * death_ratio() + death_surplus_pp(t)
-               + death_bonus_close_pp(t))                            # noqa: F821
+               + death_bonus_close_pp(t) + sockel_pp())                            # noqa: F821
     if death_floor_active(duration(t)):                              # noqa: F821
         benefit = max(benefit, death_floor_ratio() * sum_assured_pause() * (1.0 - pu_share(duration(t))))  # noqa: F821
     return benefit
@@ -4726,6 +4731,35 @@ def bwr_rate_eff():
     return param("bwr_rate")                                         # noqa: F821
 
 
+def sockel_pp():
+    """The *Sockelbetrag* per policy, in euros: the model point's column ``sockel_pp_init``, the base amount of the
+    *Beteiligung an den Bewertungsreserven* the contract holds at the valuation date, a constant per policy and not
+    accumulated with interest; the neutral value is 0. It is paid on the *Ablauf*, on death and on surrender
+    whatever ``bwr_rate`` and :func:`bwr_rate_eff` give, and it is credited against the participation, so it is
+    not paid twice (:func:`bwr_participation_pp`, footnote 73). A negative value raises a ``ValueError``.
+
+    Override reason: the base amount of the participation is paid on every exit and credited against the
+    participation, products/kapitallebensversicherung/product-spec.md, footnote 73
+    """
+    v = float(model_point()["sockel_pp_init"])                       # noqa: F821
+    if v < 0.0:
+        raise ValueError("invalid sockel_pp_init")
+    return v
+
+
+def bwr_participation_pp(t):
+    """The *Beteiligung an den Bewertungsreserven* per policy paid at the *Ablauf* in month t, in euros: the larger of
+    the entitlement :func:`bwr_rate_eff` times :func:`res_guar_close_pp` and the *Sockelbetrag* :func:`sockel_pp`.
+    The base amount is paid in full and is credited against the entitlement, so the entitlement is paid only where it
+    exceeds the base amount and the two are never added. With ``bwr_rate`` zero, as in the base run, the result is the
+    base amount alone (footnote 73).
+
+    Override reason: the participation paid at the Ablauf is not less than the base amount,
+    products/kapitallebensversicherung/product-spec.md, footnote 73
+    """
+    return max(bwr_rate_eff() * res_guar_close_pp(t), sockel_pp())   # noqa: F821
+
+
 def maturity_total_pp(t):
     """What the *Ablauf* pays per surviving policy before the *Verrentung*, at the end of the last projected month
     ``t = proj_len() - 1``, and at the anniversary at which a contract under ``dauerabkuerzung`` falls due early
@@ -4735,7 +4769,8 @@ def maturity_total_pp(t):
     pause deficit accrued to that month (:func:`pause_deficit_at`) and the set-off of the month of exit.
 
     The guaranteed *Erlebensfallleistung* plus the three surplus balances, plus the
-    *Beteiligung an den Bewertungsreserven* at ``bwr_rate`` on the guaranteed value, plus the
+    *Beteiligung an den Bewertungsreserven* at ``bwr_rate`` on the guaranteed value, but not less than the
+    *Sockelbetrag* :func:`sockel_pp`, which is credited against it (:func:`bwr_participation_pp`, footnote 73), plus the
     *Kulanzgutschrift* :func:`kulanz_pp` of the Sondervereinbarung ``sonder_b`` (footnote 56).  The last
     projected month **is** an anniversary month, so every closing balance here is the year's
     closing one and the *Ablauf* is unchanged by the conversion.
@@ -4762,7 +4797,7 @@ def maturity_total_pp(t):
     si = sum_insured_pp(duration(t))                                 # noqa: F821
     gross = (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
              + term_bonus_close_pp(t)
-             + bwr_rate_eff() * res_guar_close_pp(t)                # noqa: F821
+             + bwr_participation_pp(t)                # noqa: F821
              + kulanz_pp(t))                                         # noqa: F821
     return max(0.0, gross + deposit_bal_pp(t) - setoff_pp(t) - pause_deficit_at(t))  # noqa: F821
 
@@ -4827,6 +4862,10 @@ def surr_value_pp(t):
     the parameter is exposed rather than hard-coded because that choice would move surrender
     values most.
 
+    The *Sockelbetrag* :func:`sockel_pp` is part of the gated leg: it is paid on surrender like the other legs,
+    not deducted by the *Stornoabzug*, and the gate that holds the whole *Rückkaufswert* back for generations
+    1942, 1967 and 1987 holds it back too (footnote 73, a reading of "always paid" that keeps the gate).
+
     The premium deposit, :func:`deposit_bal_pp`, is added to the payable value after the gate and the
     Stornoabzug, and the deduction then applies to the total, floored at zero (decision of 2026-11-26,
     product-spec.md footnote 52).
@@ -4839,7 +4878,8 @@ def surr_value_pp(t):
     if surr_gate_open(t):
         gross = (res_guar_leg_pp(t)
                  + av_sur_close_pp(t)
-                 + param("term_surr_share") * term_bonus_close_pp(t))  # noqa: F821
+                 + param("term_surr_share") * term_bonus_close_pp(t)
+                 + sockel_pp())                                          # noqa: F821
     # The premium deposit stands outside the gate and the Stornoabzug: it is the policyholder's own
     # balance, paid out with the surrender value and set off in the same deduction (footnote 52).
     return max(0.0, gross + deposit_bal_pp(t) - acq_open_bal_pp(t) - setoff_pp(t))  # noqa: F821

@@ -1607,7 +1607,7 @@ contract is the reduced sum, so such a contract credits the reduced sum.
 ```
 maturity_total_pp(t), t = proj_len() − 1:   (benefit_maturity_pp before the Verrentung, "The annuitisation at the Ablauf")
     gross = sum_insured + av_sur_close + bonus_si_close + term_bonus_close
-            + bwr_rate_eff × res_guar_close + kulanz_pp(t)
+            + bwr_participation_pp(t) + kulanz_pp(t)     # = max(bwr_rate_eff × res_guar_close, sockel_pp)
     maturity_total_pp = max(0, gross + deposit_bal − setoff_pp − pause_deficit_end)
 ```
 
@@ -1624,6 +1624,32 @@ unchanged: the premium equivalence is struck on the tariff's loadings and guaran
 roll-forward `check_res_roll_fwd` is struck on the guaranteed reserve and is unchanged.
 
 Shipped points: none carries `sonder_b` (the model-point table is not changed). The rule is **[std]** (footnote 56).
+
+### The Sockelbeteiligung (`sockel_pp_init`)
+
+Footnote 73 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The column `sockel_pp_init` is read by
+`Projection.sockel_pp()` (`model_point()["sockel_pp_init"]`, negative raises), a constant per policy, not accumulated.
+It is paid in every case on three exits:
+
+- **Ablauf**: `Projection.bwr_participation_pp(t)` = `max(bwr_rate_eff() × res_guar_close_pp(t), sockel_pp())`, read by
+  `maturity_total_pp` in place of the bare entitlement. The base amount is credited against the entitlement, so the two
+  are never added: the entitlement is paid only above the base amount.
+- **Tod**: `benefit_full_pp(t)` adds `sockel_pp()` to the sum of the guaranteed leg, the surplus balances and the
+  *Todesfallbonus*, before the death floor of footnote 27, so the floor credits it. No entitlement to the participation is
+  modelled on death, so the base amount is the participation there, paid whole. `benefit_death_pp` reads it through
+  `benefit_full_pp`; the § 161 VVG suicide substitution reads it through `surr_value_pp`.
+- **Rückkauf**: `surr_value_pp(t)` adds `sockel_pp()` to the gated `gross` (after `surr_gate_open`), not deducted by the
+  *Stornoabzug*, before the premium deposit, the open acquisition cost and the set-off, floored at zero. The gate holds it
+  back for generations 1942, 1967 and 1987 as it holds back the rest of the value.
+
+`bwr_rate_eff()` is not consulted for the base amount, so the *Sicherungsbedarf* cap of footnote 72 does not reduce it
+("immer gezahlt"). Premium, reserves and `check_equivalence_resid` are unchanged, since the base amount enters none of
+them. The checks `check_surr_floor`, `check_surr_nonneg` and `check_res_roll_fwd` read the surrender value and the reserve
+and stay valid with a larger surrender value; no check was added. Shipped points: `sockel_pp_init` is meant to stay at the neutral value 0.0 (schema
+neutral value, row `sockel_pp_init` above); the table was not inspected row by row, so this is the intent, not a verified
+fact, and the next run of the tests must confirm that no shipped number moves. Test points that carry a base amount (for example point 19 in
+the schema tables of this file) are a test matter and were not run (no shell). The catalogue entries U-9 and U-10 that the
+task names are not in this repository; the crediting rule is the task's reading of them.
 
 ### The premium arrears (*Beitragsrückstand*)
 

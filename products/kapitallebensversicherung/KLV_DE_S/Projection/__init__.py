@@ -1454,11 +1454,13 @@ def sum_insured_pp(k):
     The sum the death, maturity and surrender-leg cells read in place of :func:`sum_assured`.
     Where the contract is not paid-up at all it is :func:`sum_assured`; where it is paid-up as a
     whole, :func:`bfz_si_pp`; under a partial election the premium-paying part keeps its share of
-    the contractual sum and the paid-up part its share of the paid-up sum (decision of 2026-11-26).
+    the contractual sum and the paid-up part its share of the paid-up sum (decision of 2026-11-26). Where the
+    premium dynamic acts the additional sums bought so far, :func:`dyn_sum_pp`, are part of the sum of a
+    premium-paying contract (product-spec.md footnote 119).
     """
     s = pu_share(k)
     if s <= 0.0:
-        return sum_assured_pause()                                   # noqa: F821
+        return sum_assured_pause() + dyn_sum_pp(k)                   # noqa: F821
     if s >= 1.0:
         return bfz_si_pp()                                           # noqa: F821
     return (1.0 - s) * sum_assured_pause() + s * bfz_si_pp()         # noqa: F821
@@ -2995,11 +2997,13 @@ def reinst_prem_net_pp(purpose):
 def prem_credit_pp(k):
     """The reserve premium credited in policy year k, per policy: the reinstated net premium
     :func:`reinst_prem_net_pp` ``("res")`` in a reinstated year, the Zillmer premium
-    :func:`prem_zill_pp` otherwise."""
+    :func:`prem_zill_pp` otherwise, plus the net premiums of the additional sums of a premium dynamic
+    (:func:`dyn_credit_pp`)."""
     if reinstated(k):                                                # noqa: F821
         return reinst_prem_net_pp("res")                             # noqa: F821
     return ((prem_zill_pp() - buyout_credit_cut_pp(k))               # noqa: F821
-            * (1.0 - pause_lost_frac(k)))                            # noqa: F821
+            * (1.0 - pause_lost_frac(k))                             # noqa: F821
+            + dyn_credit_pp(k))                                      # noqa: F821
 
 
 def reinst_prem_gross_pp():
@@ -3019,12 +3023,175 @@ def prem_level_pp(k):
     reinstated year, :func:`prem_gross_level_pp` less the premium a *prem_buyout* top-up buys out
     (:func:`buyout_prem_cut_pp`) from its year on, otherwise, and in the last case times the
     :func:`prem_pattern_factor` of the year (1 on ``level``, footnote 86). The premium every cash-flow
-    cell reads in place of ``prem_gross_level_pp()``."""
+    cell reads in place of ``prem_gross_level_pp()``. Where the premium dynamic acts
+    (:func:`dyn_active`) the level premium of the year is the premium of issue times
+    :func:`dyn_prem_factor`, 1 everywhere else."""
     if reinstated(k):                                                # noqa: F821
         return reinst_prem_gross_pp()                                # noqa: F821
     if topup_buyout_year() >= 0 and k >= topup_buyout_year():        # noqa: F821
         return prem_gross_level_pp() - buyout_prem_cut_pp()          # noqa: F821
-    return prem_gross_level_pp() * prem_pattern_factor(k)            # noqa: F821
+    return prem_gross_level_pp() * prem_pattern_factor(k) * dyn_prem_factor(k)   # noqa: F821
+
+
+# --- the dynamic of the premium (dyn_rate, dyn_form premium) ----------------
+
+def dyn_form():
+    """Where the indexation is set, from the model point's column ``dyn_form``, a value of the list of
+    the schema: ``premium`` (the neutral value) or ``benefit``. Only ``premium`` is built here; ``benefit`` raises
+    nothing yet and raises no error (product-spec.md footnote 119); the schema refuses a value outside its list. The read cell of the column,
+    since the core has none.
+    """
+    return str(model_point()["dyn_form"])                            # noqa: F821
+
+
+def dyn_active():
+    """Whether the premium dynamic acts on the contract: ``dyn_rate()`` above 0 and :func:`dyn_form`
+    ``premium``. False on every other point, whatever the other columns of the dynamic say, so that the
+    neutral value of either column changes nothing and no formula of the dynamic is asked.
+
+    Where it acts, the contract must stay premium-paying as issued: a *Beitragsfreistellung*, a reinstatement,
+    a *prem_buyout* top-up, a premium pattern other than ``level`` and a ``prem_status`` other than ``paying`` or
+    ``complete`` raise ``ValueError``, since the sums of an increase are not built beside them (**[std]**,
+    product-spec.md footnote 119).
+    """
+    if dyn_rate() <= 0.0 or dyn_form() != "premium":                 # noqa: F821
+        return False
+    if (bfz_year() > 0 or reinstate_m() > 0 or topup_buyout_year() >= 0   # noqa: F821
+            or premium_pattern() != "level"                          # noqa: F821
+            or prem_status() not in ("paying", "complete")):         # noqa: F821
+        raise ValueError("the premium dynamic is not built beside a paid-up, reinstated, paused, bought-out "
+                         "or patterned premium")
+    return True
+
+
+def dyn_increase_year(k):
+    """Whether the premium is raised at the start of policy year k: where :func:`dyn_active` holds, k lies after
+    the policy year of the valuation date (the anniversaries after the *Stichtag*, ``k > k_start()``) and a
+    premium falls due in the first month of the year (:func:`prem_due`), so not after the end of the premium term.
+    The cell the later rules of the dynamic (its end, a pause, a step of three years, the form ``benefit``) are
+    asked through; a bool.
+    """
+    if not dyn_active():
+        return False
+    return k > k_start() and prem_due(12 * k)                        # noqa: F821
+
+
+def dyn_rate_year(k):
+    """The rate of the increase of policy year k, against the premium of the year before: ``dyn_rate()`` where
+    :func:`dyn_increase_year` holds, 0.0 otherwise. The cell the later rules of the dynamic change the rate
+    through.
+    """
+    if not dyn_increase_year(k):
+        return 0.0
+    return float(dyn_rate())                                         # noqa: F821
+
+
+def dyn_prem_factor(k):
+    """The factor of the level premium of policy year k against the premium of issue, the product of
+    ``1 + dyn_rate_year(j)`` over the years ``j`` up to k; 1.0 where no increase has fallen yet."""
+    f = 1.0
+    if not dyn_active():
+        return f
+    for j in range(k_start() + 1, k + 1):                            # noqa: F821
+        f *= 1.0 + dyn_rate_year(j)
+    return f
+
+
+def dyn_prem_add_pp(j):
+    """The additional annual *Bruttobeitrag* per policy that the increase of policy year j adds, before the
+    *Ratenzahlungszuschlag*: the premium of the year before times :func:`dyn_rate_year`; 0.0 where there is none.
+    The level premium of year k is the premium of issue plus these amounts over the years to k.
+    """
+    r = dyn_rate_year(j)
+    if r <= 0.0:
+        return 0.0
+    return prem_gross_level_pp() * dyn_prem_factor(j - 1) * r        # noqa: F821
+
+
+def dyn_term_ann_fut(k, purpose):
+    """The first-order annuity-due factor over the **remaining policy term** from policy year k, on the bases of
+    ``purpose``: the base of the administration loading on the sum, which runs while there is a sum at risk, as
+    :func:`tariff_term_annuity` does from issue.
+    """
+    s = 0.0
+    p = 1.0
+    for i in range(max(0, policy_term() - k)):                       # noqa: F821
+        s += disc_factor_fwd(k, i, purpose) * p                      # noqa: F821
+        p *= 1.0 - tariff_q_year(k + i, purpose)
+    return s
+
+
+def dyn_sum_unit_pv(k, purpose):
+    """The first-order present value at the start of policy year k of one euro of sum insured over the
+    remaining term, ``pv_benefit_fut(k) / sum_assured()``, on the bases of ``purpose``: the death leg with
+    the death ratio, the maturity and the part payments of the contract."""
+    return pv_benefit_fut(k, purpose) / sum_assured()                # noqa: F821
+
+
+def dyn_sum_add_pp(j):
+    """The additional sum insured the increase of policy year j buys, per policy, by the equivalence principle
+    on the bases of the contract at the age reached, the remaining term and the remaining premium term:
+
+        dyn_prem_add_pp(j) (1 - beta - delta) ann_due_prem_fut(j) = S (unit_pv(j) + gamma dyn_term_ann_fut(j))
+
+    on the basis ``prem``, with the loadings of the premium :func:`load_admin_prem_eff`, :func:`acq_run_prem_rate`
+    and of the sum :func:`load_admin_sum_eff`, so the Mehrbeitrag is the premium of the extra sum as the premium
+    of issue is of the first. No acquisition cost and no surcharge of a channel is struck on an increase, since the
+    increase pays no *Abschlusskosten* of its own (**[std]**, product-spec.md footnote 119). 0.0 where there is no
+    increase in year j.
+    """
+    add = dyn_prem_add_pp(j)
+    if add <= 0.0:
+        return 0.0
+    num = (add * (1.0 - load_admin_prem_eff("prem") - acq_run_prem_rate())   # noqa: F821
+           * ann_due_prem_fut(j, "prem"))                            # noqa: F821
+    den = dyn_sum_unit_pv(j, "prem") + load_admin_sum_eff("prem") * dyn_term_ann_fut(j, "prem")  # noqa: F821
+    return num / den
+
+
+def dyn_sum_pp(k):
+    """The sum of all the additional sums in force in policy year k, per policy: the sum of
+    :func:`dyn_sum_add_pp` over the years after the valuation's up to k, 0.0 where no premium dynamic acts. The
+    sum insured of the year is the contractual sum plus this (:func:`sum_insured_pp`)."""
+    if not dyn_active():
+        return 0.0
+    return sum(dyn_sum_add_pp(j) for j in range(k_start() + 1, k + 1))   # noqa: F821
+
+
+def dyn_res_prem_pp(j, purpose):
+    """The net premium per policy that the increase of policy year j credits to the reserve of ``purpose``
+    every year of the premium term from j on: the net premium of the additional sum on the bases of
+    ``purpose``, ``dyn_sum_add_pp(j) unit_pv(j) / ann_due_prem_fut(j)``, so that the reserve of the slice is
+    zero at its start. 0.0 where there is no increase in year j."""
+    s = dyn_sum_add_pp(j)
+    if s <= 0.0:
+        return 0.0
+    return s * dyn_sum_unit_pv(j, purpose) / ann_due_prem_fut(j, purpose)   # noqa: F821
+
+
+def dyn_credit_pp(k):
+    """The reserve premium the increases credit in policy year k, per policy: the sum of
+    :func:`dyn_res_prem_pp` on the purpose ``res`` over the increases up to k. Read by :func:`prem_credit_pp`."""
+    if not dyn_active():
+        return 0.0
+    return sum(dyn_res_prem_pp(j, "res") for j in range(k_start() + 1, k + 1))   # noqa: F821
+
+
+def dyn_res_pp(k, purpose):
+    """The reserve the increases add per policy at the start of policy year k, on the bases of ``purpose``
+    (``res`` and ``surr``; 0.0 for the premium basis): the prospective reserve of every additional sum from its
+    year on, ``S_j unit_pv(k) - P_j ann_due_prem_fut(k)``, summed. Zero where no premium dynamic acts and in the
+    year an increase falls, since each slice starts at zero. Added to :func:`res_net_pp`, so the Zillmer and the
+    § 169 constructions carry it too."""
+    if purpose not in ("res", "surr") or not dyn_active():
+        return 0.0
+    total = 0.0
+    for j in range(k_start() + 1, k + 1):                            # noqa: F821
+        s = dyn_sum_add_pp(j)
+        if s > 0.0:
+            total += (s * dyn_sum_unit_pv(k, purpose)
+                      - dyn_res_prem_pp(j, purpose) * ann_due_prem_fut(k, purpose))   # noqa: F821
+    return total
 
 
 # --- the premium pattern (premium_pattern_id, steigend_a and fallend_a) ----
@@ -3462,7 +3629,8 @@ def res_net_pp(k, purpose):
     return (pause_si_factor() * pv_benefit_fut(k, purpose)           # noqa: F821
             - prem_net_level_pp(purpose) * ann_due_prem_pause(k, purpose)  # noqa: F821
             - pause_deficit_pv(k, purpose)                           # noqa: F821
-            + buyout_res_pp(k, purpose))                             # noqa: F821
+            + buyout_res_pp(k, purpose)                              # noqa: F821
+            + dyn_res_pp(k, purpose))                                # noqa: F821
 
 
 def res_zill_pp(k, purpose):
@@ -4087,7 +4255,7 @@ def risk_result_pp(k):
     """
     q_tariff = tariff_q_year(k, "prem")                              # noqa: F821
     q_best = mort_rate(12 * k)                                       # noqa: F821
-    at_risk = max(0.0, sum_death() - res_net_pp(k, "res"))           # noqa: F821
+    at_risk = max(0.0, sum_death() + dyn_sum_pp(k) * death_ratio() - res_net_pp(k, "res"))   # noqa: F821
     return max(0.0, q_tariff - q_best) * at_risk
 
 
@@ -6574,12 +6742,12 @@ def benefit_exclusion_share():
     """The share of the deaths that pay the *Rückkaufswert* instead of the death benefit under the agreed exclusion
     of benefits of the model point, ``benefit_exclusion_id``: the column ``death_surr_share`` of
     *benefit_exclusion_table.csv* at the point's key, 0 for ``none``, 0,10 for ``ausschluss_a`` and 0,25 for
-    ``ausschluss_b`` (product-spec.md footnote 118).
+    ``ausschluss_b`` (product-spec.md footnote 119).
 
     A key the table does not hold raises a ``ValueError``; a share outside the interval from 0 to 1 raises one too.
 
     Override reason: the agreed exclusion of benefits pays the *Rückkaufswert* on a fixed share of the deaths,
-    products/kapitallebensversicherung/product-spec.md, footnote 118
+    products/kapitallebensversicherung/product-spec.md, footnote 119
     """
     key = model_point()["benefit_exclusion_id"]                      # noqa: F821
     shares = data.benefit_exclusion_table_dict()["death_surr_share"]  # noqa: F821
@@ -6641,7 +6809,7 @@ def benefit_death_pp(t):
     else:
         base = death_leg_pp(t)                                       # noqa: F821
     # the agreed exclusion of benefits: a share benefit_exclusion_share() of the deaths pays the Rueckkaufswert
-    # instead, in every policy year (product-spec.md footnote 118); zero, the key none, leaves the benefit as it was
+    # instead, in every policy year (product-spec.md footnote 119); zero, the key none, leaves the benefit as it was
     excl = benefit_exclusion_share()                                 # noqa: F821
     if excl > 0.0:
         base = (1.0 - excl) * base + excl * surr_value_pp(t)         # noqa: F821
@@ -7714,7 +7882,7 @@ def reins_recovery_pp(t):
     share only in the first policy years (``1 - suicide_share`` where ``duration(t) < suicide_years``), since the
     suicide share is paid the surrender value, which the reinsurer does not cover. Likewise the war share of
     :func:`war_death_share` is not covered: the recovery is on the share ``1 - war_death_share()`` only. Likewise
-    the share :func:`benefit_exclusion_share` of an agreed exclusion of benefits (footnote 118) is not covered.
+    the share :func:`benefit_exclusion_share` of an agreed exclusion of benefits (footnote 119) is not covered.
 
     Override reason: the reinsurer pays the ceded part of the death claim, products/kapitallebensversicherung/product-spec.md, footnote 108
     """
@@ -7724,7 +7892,7 @@ def reins_recovery_pp(t):
     # the war death pays the Rückkaufswert, which the reinsurer does not cover either (footnote 115)
     share = share * (1.0 - war_death_share())                        # noqa: F821
     # the agreed exclusion pays the Rueckkaufswert on its share of the deaths, which the reinsurer does not cover
-    # either (product-spec.md footnote 118)
+    # either (product-spec.md footnote 119)
     share = share * (1.0 - benefit_exclusion_share())                # noqa: F821
     return share * min(reins_sum_pp(t), death_leg_pp(t))             # noqa: F821
 

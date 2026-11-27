@@ -24,6 +24,11 @@
   down from a larger table of points where it was false.
 - A premium pattern over a premium term no longer than its half-premium phase is refused in
   every year, a scratch point cut down from a larger table of points.
+- A premium dynamic (``dyn_rate`` above 0 with ``dyn_form`` ``premium``, set on a scratch copy of a shipped
+  point, since the shipped points that carry a rate state the form ``benefit``) raises the premium at every
+  anniversary after the valuation date by the rate against the premium of the year before, until the premium
+  term ends, buys an additional sum on each increase, and keeps the reserve rolling forward and the checks
+  true; with the rate 0 or the form ``benefit`` it changes nothing and raises no error.
 - Every shipped point carries the generation of its *Beginnjahr*: the youngest generation of
   ``deckrv_table.csv`` at or before its ``issue_year`` (decision of the owner, 2026-11-27), and
   keeps to the *Höchstrechnungszins* of that generation.
@@ -226,5 +231,61 @@ def test_a_premium_pattern_needs_a_second_phase(tmp_path):
         for k in (0, item.prem_term() - 1):
             with pytest.raises(Exception, match="longer than prem_pattern_years"):
                 item.prem_pattern_factor(k)
+    finally:
+        model.close()
+
+
+DYN_YEARS = range(0, 27)
+
+
+def test_a_premium_dynamic_raises_premium_and_sum_at_every_anniversary_after_the_valuation(tmp_path):
+    folder = product_copy(tmp_path, KLV)
+    edit_point(folder, 1, dyn_rate="0.03")
+    model = mx.read_model(folder / MODELS[KLV], name="DynPremiumProbe")
+    try:
+        item = model.Projection[1]
+        n = int(item.prem_term())
+        assert item.dyn_active()
+        assert [item.dyn_increase_year(k) for k in DYN_YEARS] == [0 < k < n for k in DYN_YEARS]
+        assert [item.dyn_rate_year(k) for k in DYN_YEARS] == [0.03 if 0 < k < n else 0.0 for k in DYN_YEARS]
+        level = item.prem_gross_level_pp()
+        for k in range(n):
+            assert item.prem_level_pp(k) == pytest.approx(level * 1.03 ** k), k
+            assert item.prem_pp(k) == pytest.approx(level * 1.03 ** k * item.prem_freq_load_mth(12 * k)), k
+        assert item.prem_pp(n) == 0.0
+        # each increase buys a sum; the sum insured is the contractual sum plus all of them
+        adds = [item.dyn_sum_add_pp(k) for k in range(n)]
+        assert adds[0] == 0.0 and all(a > 0.0 for a in adds[1:])
+        for k in range(n):
+            assert item.sum_insured_pp(k) == pytest.approx(item.sum_assured() + sum(adds[:k + 1])), k
+        # the extra premium is the premium of the extra sum: the first increase buys about the sum
+        # the premium of issue buys, in proportion to the premium and the shorter term
+        ratio = item.sum_assured() / level
+        assert adds[1] / item.dyn_prem_add_pp(1) == pytest.approx(ratio, rel=0.05)
+        assert adds[1] / item.dyn_prem_add_pp(1) < ratio
+        assert item.check_res_roll_fwd()
+        assert len(item.result_cf()) > 0
+    finally:
+        model.close()
+
+
+def test_the_premium_dynamic_acts_only_with_a_rate_and_the_form_premium(tmp_path, product_models):
+    shipped = product_models(KLV).Projection
+    folder = product_copy(tmp_path, KLV)
+    edit_point(folder, 1, dyn_form="benefit", dyn_rate="0.03")
+    edit_point(folder, 2, dyn_form="benefit")
+    model = mx.read_model(folder / MODELS[KLV], name="DynNeutralProbe")
+    try:
+        for point_id in (1, 2, 3):
+            item, base = model.Projection[point_id], shipped[point_id]
+            assert not item.dyn_active(), point_id
+            for k in DYN_YEARS:
+                assert item.dyn_increase_year(k) is False and item.dyn_rate_year(k) == 0.0, (point_id, k)
+                assert item.dyn_prem_factor(k) == 1.0 and item.dyn_sum_pp(k) == 0.0, (point_id, k)
+                assert item.prem_level_pp(k) == base.prem_level_pp(k), (point_id, k)
+                assert item.sum_insured_pp(k) == base.sum_insured_pp(k), (point_id, k)
+        # the shipped points that carry a rate carry the form benefit
+        for point_id in (21, 24):
+            assert shipped[point_id].dyn_rate() == 0.03 and not shipped[point_id].dyn_active()
     finally:
         model.close()

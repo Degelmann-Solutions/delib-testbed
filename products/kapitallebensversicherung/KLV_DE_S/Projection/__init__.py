@@ -1456,11 +1456,12 @@ def sum_insured_pp(k):
     whole, :func:`bfz_si_pp`; under a partial election the premium-paying part keeps its share of
     the contractual sum and the paid-up part its share of the paid-up sum (decision of 2026-11-26). Where the
     premium dynamic acts the additional sums bought so far, :func:`dyn_sum_pp`, are part of the sum of a
-    premium-paying contract (product-spec.md footnote 119).
+    premium-paying contract (product-spec.md footnote 119). A ``benefit`` top-up's additional sum,
+    :func:`topup_sum_pp`, is part of it from its anniversary on (product-spec.md footnote 121).
     """
     s = pu_share(k)
     if s <= 0.0:
-        return sum_assured_pause() + dyn_sum_pp(k)                   # noqa: F821
+        return sum_assured_pause() + dyn_sum_pp(k) + topup_sum_pp(k)   # noqa: F821
     if s >= 1.0:
         return bfz_si_pp()                                           # noqa: F821
     return (1.0 - s) * sum_assured_pause() + s * bfz_si_pp()         # noqa: F821
@@ -2794,10 +2795,12 @@ def prem_zill_pp():
 
 def topup_effect():
     """What the top-up of the model point raises or changes, from the column ``topup_effect``, a value
-    of the list of the schema (``term`` on every shipped point). Only ``prem_buyout`` is built: the
-    top-up buys out future premium from its policy year on (:func:`buyout_prem_cut_pp`), the sum insured
-    and the term stay. The other values are the core's list and no formula of this product reads them
-    yet, so their top-up is not paid here (decision of 2026-11-27, product-spec.md footnote 60).
+    of the list of the schema (``term`` on every shipped point). Two values are built: ``prem_buyout``, where the
+    top-up buys out future premium from its policy year on (:func:`buyout_prem_cut_pp`), the sum insured and the
+    term stay; and ``benefit``, where the top-up buys an additional sum insured at its anniversary
+    (:func:`topup_benefit_sum_pp`), the premium and the term stay (product-spec.md footnote 121). The other values
+    are the core's list and no formula of this product reads them yet, so their top-up is not paid here (decision
+    of 2026-11-27, product-spec.md footnote 60).
     """
     v = model_point()["topup_effect"]                                # noqa: F821
     if v not in ("term", "benefit", "fund", "new_slice", "prem_buyout",
@@ -2840,8 +2843,109 @@ def topup_buyout_year():
     return kb
 
 
+def topup_benefit_year():
+    """The 0-based policy year k_T at whose start a ``benefit`` top-up buys its additional sum insured; -1 where none.
+
+    Set where :func:`topup_effect` is ``benefit``, the amount is above zero and the top-up is set and not past
+    (:func:`event_acts`). The payment falls at the start of a policy year, so ``topup_m - 1`` must be a multiple of
+    12 (``ValueError`` otherwise, **[std]**, as for :func:`topup_buyout_year`). The year must lie inside the policy
+    term (``ValueError`` otherwise), and the contract must not carry a *Beitragsfreistellung* election or a
+    reinstatement (``ValueError``; these combinations are not built). A top-up before the valuation date is not
+    an error and is no top-up.
+    """
+    if topup_effect() != "benefit" or topup_amount() <= 0.0:         # noqa: F821
+        return -1
+    if not event_acts(topup_m()):                                    # noqa: F821
+        return -1
+    m = topup_m()                                                    # noqa: F821
+    if (m - 1) % 12 != 0:
+        raise ValueError("benefit top-up needs the top-up on an anniversary: topup_m - 1 divisible by 12")
+    kt = (m - 1) // 12
+    if kt >= policy_term():                                          # noqa: F821
+        raise ValueError("benefit top-up after the policy term: no term left to buy a sum over")
+    if bfz_year() > 0 or reinstate_m() > 0:                          # noqa: F821
+        raise ValueError("benefit top-up is not built beside a Beitragsfreistellung or a reinstatement")
+    return kt
+
+
+def topup_cost_rate():
+    """The acquisition cost of a ``benefit`` top-up as a share of its amount: the one-off cost of an *Einmalbeitrag*,
+    ``tier_cost_share()`` times ``acq_single_prem_rate`` (3 %), as :func:`alpha_rate` loads a single premium; 0 for a
+    net tariff (:func:`is_net_tariff`). It is booked in :func:`expenses_pp` in the top-up's month."""
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
+    return tier_cost_share() * param("acq_single_prem_rate")         # noqa: F821
+
+
+def topup_benefit_sum_pp():
+    """The additional sum insured per policy that a ``benefit`` top-up buys at its anniversary k_T, in euros.
+
+    By the equivalence principle on the first-order basis ``prem`` at the age reached, over the remaining term, with
+    the cost of the single premium and the sum-based administration loading of the contract:
+
+        topup_amount (1 - cost) = S (unit_pv(k_T) + gamma term_ann(k_T))
+
+    where ``cost`` is :func:`topup_cost_rate`, ``unit_pv`` :func:`dyn_sum_unit_pv`, ``gamma`` :func:`load_admin_sum_eff`
+    and ``term_ann`` :func:`dyn_term_ann_fut`, the same terms as an increase of the sum under the dynamic
+    (product-spec.md footnote 121). No premium of the contract changes. Zero where there is no top-up.
+    """
+    kt = topup_benefit_year()                                        # noqa: F821
+    if kt < 0:
+        return 0.0
+    den = dyn_sum_unit_pv(kt, "prem") + load_admin_sum_eff("prem") * dyn_term_ann_fut(kt, "prem")  # noqa: F821
+    if den <= 0.0:
+        raise ValueError("benefit top-up buys a sum over a remaining term with no value")
+    return topup_amount() * (1.0 - topup_cost_rate()) / den          # noqa: F821
+
+
+def topup_sum_pp(k):
+    """The additional sum insured of a ``benefit`` top-up in force in policy year k, per policy: the sum
+    :func:`topup_benefit_sum_pp` from its anniversary k_T on, zero before and where there is no such top-up.
+    Read by :func:`sum_insured_pp`, the death, maturity and surrender cells, and the risk surplus."""
+    kt = topup_benefit_year()                                        # noqa: F821
+    if kt < 0 or k < kt:
+        return 0.0
+    return topup_benefit_sum_pp()
+
+
+def topup_res_pp(k, purpose):
+    """The reserve the ``benefit`` top-up adds per policy at the start of policy year k, on the bases of ``purpose``
+    (``res`` and ``surr``; 0.0 for the premium basis): the prospective reserve of the additional sum,
+    ``topup_sum_pp(k) dyn_sum_unit_pv(k)``. It jumps at k_T by the sum's own present value, the cash less the costs
+    and the administration loading; the difference is the margin of the top-up. Added to :func:`res_net_pp`."""
+    if purpose not in ("res", "surr"):
+        return 0.0
+    s = topup_sum_pp(k)                                              # noqa: F821
+    if s <= 0.0:
+        return 0.0
+    return s * dyn_sum_unit_pv(k, purpose)                           # noqa: F821
+
+
+def topup_close_pp(k):
+    """The reserve of a ``benefit`` top-up added to the closing reserve of policy year k, per policy: the top-up's
+    reserve at its anniversary, ``topup_res_pp(k_T, "res")``, in the year before it, ``k = k_T - 1``; zero otherwise.
+    The reserve of the top-up paid at the start of k_T is the close of year k_T - 1, as :func:`buyout_close_pp` does
+    for ``prem_buyout``, so :func:`check_res_roll_fwd` closes at the junction."""
+    kt = topup_benefit_year()                                        # noqa: F821
+    if kt < 0 or k != kt - 1:
+        return 0.0
+    return topup_res_pp(kt, "res")                                   # noqa: F821
+
+
+def topup_res_month_pp(t):
+    """The reserve the top-up raises in month t, per policy, the amount :func:`res_prem_pp` subtracts: for
+    ``prem_buyout`` the top-up itself (:func:`topup_pp`), for ``benefit`` the reserve of the additional sum,
+    :func:`topup_res_pp`, in its month; zero otherwise."""
+    kt = topup_benefit_year()                                        # noqa: F821
+    if kt < 0:
+        return topup_pp(t)                                           # noqa: F821
+    if not event_falls(topup_m(), t):                                # noqa: F821
+        return 0.0
+    return topup_res_pp(kt, "res")                                   # noqa: F821
+
+
 def topup_pp(t):
-    """The *Zuzahlung* per policy paid in month t by a ``prem_buyout`` top-up, or zero.
+    """The *Zuzahlung* per policy paid in month t by a ``prem_buyout`` or a ``benefit`` top-up, or zero.
 
     The payment is the event's own: :func:`topup_amount` in the month :func:`event_falls` names
     (``topup_m``), zero in every other month and for every other ``topup_effect``. It is collected
@@ -2849,7 +2953,7 @@ def topup_pp(t):
     (:func:`prem_settled_pp`). It is not an instalment, so it is not in :func:`prem_inst_pp`, which the
     deposit reads, and it bears no renewal commission (:func:`comm_renew` reads the charged instalment).
     """
-    if topup_buyout_year() < 0 or not event_falls(topup_m(), t):    # noqa: F821
+    if (topup_buyout_year() < 0 and topup_benefit_year() < 0) or not event_falls(topup_m(), t):   # noqa: F821
         return 0.0
     return topup_amount()                                            # noqa: F821
 
@@ -3861,7 +3965,8 @@ def res_net_pp(k, purpose):
             - prem_net_level_pp(purpose) * ann_due_prem_pause(k, purpose)  # noqa: F821
             - pause_deficit_pv(k, purpose)                           # noqa: F821
             + buyout_res_pp(k, purpose)                              # noqa: F821
-            + dyn_res_pp(k, purpose))                                # noqa: F821
+            + dyn_res_pp(k, purpose)                                 # noqa: F821
+            + topup_res_pp(k, purpose))                              # noqa: F821
 
 
 def res_zill_pp(k, purpose):
@@ -4096,7 +4201,8 @@ def res_pp_at(k, timing):
             death = rating_factor_at(12 * k, "res") * q * si * death_ratio()   # noqa: F821
         closing = ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate_yr(k, "res"))
                     - death) / (1.0 - q)
-                   + buyout_close_pp(k))                             # noqa: F821
+                   + buyout_close_pp(k)                              # noqa: F821
+                   + topup_close_pp(k))                              # noqa: F821
         if not teil_years():                                         # noqa: F821
             return closing
         # under a part-payment plan the Fackler form gives the value before the part payment at the year's end, V(k+1) + A(k);
@@ -4130,8 +4236,9 @@ def res_prem_pp(t):
         prem = 0.0
     else:
         prem = (1.0 - pu_share(k)) * prem_credit_pp(k)               # noqa: F821
-    # a prem_buyout top-up raises the reserve in its month, as the manual correction does at the valuation
-    return prem - adj - topup_pp(t)                                  # noqa: F821
+    # a prem_buyout top-up raises the reserve in its month, as the manual correction does at the valuation; a benefit
+    # top-up raises it by the reserve of its additional sum (topup_res_month_pp, product-spec.md footnote 121)
+    return prem - adj - topup_res_month_pp(t)                        # noqa: F821
 
 
 def res_death_pp(t):
@@ -4486,7 +4593,7 @@ def risk_result_pp(k):
     """
     q_tariff = tariff_q_year(k, "prem")                              # noqa: F821
     q_best = mort_rate(12 * k)                                       # noqa: F821
-    at_risk = max(0.0, sum_death() + dyn_sum_pp(k) * death_ratio() - res_net_pp(k, "res"))   # noqa: F821
+    at_risk = max(0.0, sum_death() + (dyn_sum_pp(k) + topup_sum_pp(k)) * death_ratio() - res_net_pp(k, "res"))   # noqa: F821
     return max(0.0, q_tariff - q_best) * at_risk
 
 
@@ -7609,6 +7716,8 @@ def expenses_pp(t):
             acq = acq_single_pp()                                    # noqa: F821
         elif not is_direkt():                                        # noqa: F821
             acq = tier_cost_share() * param("expense_acq_pp_once")   # noqa: F821
+    if topup_benefit_year() >= 0 and event_falls(topup_m(), t):      # noqa: F821
+        acq += topup_cost_rate() * topup_amount()                    # noqa: F821
     return (acq + tier_cost_share() * param("expense_admin_pp_ann") / 12.0   # noqa: F821
             * stueck_infl_factor(t))
 

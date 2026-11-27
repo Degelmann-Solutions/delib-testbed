@@ -3235,6 +3235,46 @@ core's list and is **not** paid by this product, as before; points 21 and 24 car
   reasoning of the reserve and the closing reserve is the reading of the linear identity of `check_res_roll_fwd`; nothing was
   executed, because there is no shell.
 
+### The top-up that raises the benefit (`topup_effect` `benefit`)
+
+Decision of 2026-11-27 [std], footnote 121 of `product-spec.md`. The same *Zuzahlung* columns (`topup_m`, `topup_amount`), with
+`topup_effect` `benefit`: the top-up buys an additional sum insured instead of a premium reduction. The neutral value of
+`topup_effect` is `term`, so the rule is inert there; it acts only where `topup_m` > 0, `topup_amount` > 0 and the effect is `benefit`.
+
+- **Timing and guards.** `topup_benefit_year()` is the 0-based policy year `k_T = (topup_m - 1) / 12`; `topup_m - 1` must be a
+  multiple of 12 (`ValueError`), `k_T` must lie inside the policy term (`ValueError`), and the contract must carry no
+  *Beitragsfreistellung* election (`bfz_year() > 0`) and no reinstatement (`reinstate_m() > 0`), both `ValueError`. A top-up before
+  the valuation date (`event_acts` false) is no top-up.
+- **The sum.** `topup_benefit_sum_pp()` is the additional sum `S` per policy, struck by the equivalence principle on the first-order
+  basis `prem` at the age reached, over the remaining term:
+
+      topup_amount (1 - c) = S (unit_pv(k_T) + gamma term_ann(k_T))
+
+  with `c` = `topup_cost_rate()` = `tier_cost_share() * acq_single_prem_rate` (3 %, the single premium's cost as `alpha_rate` loads it;
+  0 on a net tariff), `unit_pv` = `dyn_sum_unit_pv`, `gamma` = `load_admin_sum_eff("prem")`, `term_ann` = `dyn_term_ann_fut`. `ValueError`
+  where the denominator is 0. No beta, no running cost and no makler surcharge, as for a single premium.
+- **Sum insured.** `topup_sum_pp(k)` is `S` for `k >= k_T`, and `sum_insured_pp(k)` adds it in the non-paid-up branch. So the death
+  benefit (`benefit_full_pp`, `res_death_pp`), the maturity (`maturity_total_pp`), the surrender and the *Dauerabkürzung* cells, the
+  reinsurance (`reins_sum_pp`) and the risk surplus (`risk_result_pp`, through `topup_sum_pp(k) * death_ratio()`) read it.
+  The riders do not follow it: `rider_sum_factor` reads the dynamic only, as the top-up is not a dynamic increase.
+- **Reserve.** `topup_res_pp(k, p)` = `S * dyn_sum_unit_pv(k, p)` for `p` in `res` and `surr` and `k >= k_T`, added to `res_net_pp`.
+  Its value at `k_T` is the prospective reserve of the sum, which is less than the cash by the cost and the administration loading.
+  `topup_close_pp(k)` adds `topup_res_pp(k_T, "res")` to the closing reserve of year `k_T - 1` in `res_pp_at(k, "AFT_INT")`, as
+  `buyout_close_pp` does for `prem_buyout`, so `check_res_roll_fwd` closes at the junction: the sum's reserve is the Fackler recursion
+  of its own death and survival terms, the same identity the dynamic's sums satisfy.
+- **Month grid.** `res_prem_pp(t)` subtracts `topup_res_month_pp(t)` instead of `topup_pp(t)`. For `prem_buyout` that is the cash, as
+  before; for `benefit` it is the reserve of the sum in the top-up's month, `topup_res_pp(k_T, "res")`, so that `res_tariff_pp` at
+  `12 k_T` equals `res_pp(k_T, "res")`.
+- **Cash.** `topup_pp(t)` is `topup_amount` in the month `event_falls(topup_m(), t)` for either effect, so `premiums(t)` and
+  `prem_settled_pp(t)` collect it and it counts in the *aufgelaufene Beitragssumme*; it is not in `prem_inst_pp`, and
+  `comm_renew` does not see it, so no renewal commission is due. No commission of the channel is struck on the top-up.
+- **Expense.** `expenses_pp(t)` adds `topup_cost_rate() * topup_amount()` in the top-up's month, the one-off cost of the single premium.
+- **Fees.** `fee_topup_pp` already charges the fee in `topup_m` whatever the effect, so nothing changes there.
+- **Check cells.** None is changed. `check_net_cf` reads the `premiums` and `expenses` columns, which carry the top-up's cash and cost;
+  `check_res_roll_fwd` and `check_surplus_roll_fwd` read the closing reserve and the surplus base, which carry the top-up as for
+  `prem_buyout`. Nothing was executed, because there is no shell.
+- **Shipped points.** None carries `benefit` with a top-up (points 21 and 24 carry `fund`), the model point table is not changed.
+
 ### The cap on the guaranteed insurability increases (*Grenze der Nachversicherung*)
 
 Decision of 2026-11-27 [std], task Grenze der Nachversicherung, footnote 61 of `product-spec.md`. All guaranteed insurability

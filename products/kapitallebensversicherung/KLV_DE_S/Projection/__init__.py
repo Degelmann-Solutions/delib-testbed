@@ -2868,10 +2868,15 @@ def reinstate_year():
     It is a reinstatement only where it does something: the year must lie in the frame
     (:func:`duration_init` or later) and before the end of the *Beitragszahlungsdauer*, it must be
     after the election year :func:`bfz_year` of a *Beitragsfreistellung*, and the contract must be
-    *beitragsfrei* in that year by its raw state (:func:`prem_status_raw`). A contract that pays in
+    *beitragsfrei* in that year by its raw state (:func:`prem_status_raw`). Without an election the
+    contract must hold the paid-up sum it was made *beitragsfrei* with, :func:`paid_up_at_valuation`:
+    the reinstated premium is struck on the reserve of that sum (:func:`reinst_prem_net_pp`), and a
+    contract paid-up by its state without a paid-up sum carries no such reserve, so a reinstatement
+    month there is no reinstatement. A contract that pays in
     the frame, such as a point with a reinstatement month and no election (point 21), is therefore
-    unaffected. The test reads the state and the election year only, never a reserve or a paid-up
-    sum, so the reserves of the reinstated contract do not depend on it.
+    unaffected. The test reads the state, the election year and the paid-up sum the model point
+    states, never a reserve or a computed paid-up sum, so the reserves of the reinstated contract do
+    not depend on it.
     """
     m = reinstate_m()                                                # noqa: F821
     if m <= 0:
@@ -2880,6 +2885,8 @@ def reinstate_year():
     if kr < duration_init() or kr >= prem_term():                    # noqa: F821
         return -1
     if bfz_year() > 0 and kr <= bfz_year():                          # noqa: F821
+        return -1
+    if bfz_year() <= 0 and not paid_up_at_valuation():               # noqa: F821
         return -1
     if prem_status_raw(12 * kr) != "paid_up":                        # noqa: F821
         return -1
@@ -3758,8 +3765,14 @@ def bfz_uplift_pp(k):
     than being switched off there, and the identity it then asserts is a real one: that
     ``bfz_si_pp() * pu_single_prem(bfz_year())`` really is ``res_guar_pp(bfz_year() - 1)``,
     i.e. that the paid-up purchase was made at the right price.
+
+    A contract that is already *beitragsfrei* in the election year, one paid-up at the valuation
+    date with its paid-up sum (:func:`paid_up_at_valuation`) and an election still to come, releases
+    no Zillmer reserve there: its reserve is the paid-up one already, and the uplift is zero.
     """
     if bfz_year() <= 0 or k != bfz_year() - 1:
+        return 0.0
+    if pu_share(k) >= 1.0:                                           # noqa: F821
         return 0.0
     s = pu_share(k + 1)                                              # noqa: F821
     if s <= 0.0:

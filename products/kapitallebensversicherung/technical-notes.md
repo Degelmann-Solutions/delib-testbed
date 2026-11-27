@@ -3117,8 +3117,12 @@ election, which is paying in the frame and is inert here; no shipped point reins
 - **Where it applies.** Only where it does something: `kr` lies in the frame (`kr >= duration_init()`), before the
   end of the *Beitragszahlungsdauer* (`kr < prem_term()`), after the paid-up start of an election (`kr > bfz_year()`
   where `bfz_year() > 0`), and the contract is paid up in year `kr` by its **raw** state (`prem_status_raw`, the state
-  without any reinstatement). The test reads the state and the election year only, never a reserve or a paid-up
-  sum, so it cannot recurse through `bfz_si_pp`. A reinstatement in the election year itself is no reinstatement.
+  without any reinstatement); without an election the contract must also hold the paid-up sum it states,
+  `paid_up_at_valuation()` (`paid_up_si_init` above 0), since `R0(p)` below is the reserve of that sum and a contract
+  paid up by its state without a paid-up sum carries none (2026-11-27; a point of a larger table with `reinstate_m`
+  and no paid-up sum broke `check_res_roll_fwd` in the reinstatement year). The test reads the state, the election
+  year and the column `paid_up_si_init`, never a reserve or a computed paid-up sum, so it cannot recurse through
+  `bfz_si_pp`. A reinstatement in the election year itself is no reinstatement.
 - **Sum insured.** `pu_share(k)` is 0 for `reinstated(k)`, so `sum_insured_pp(k)` is `sum_assured()` again, and
   every death, maturity and surrender cell that reads `sum_insured_pp` or `pu_share` follows. `is_paid_up(k)` is false
   there, so the *beitragsfreie* administration (`expenses_paid_up_pp`) stops and the premium-based costs resume.

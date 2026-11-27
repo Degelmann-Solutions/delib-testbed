@@ -18,6 +18,10 @@
   reaches on the tables of generation 1942, closes the reserve at the next year's, and an agreed
   *Beitragsfreistellung* that would fall after the *Ablauf* never falls; both scratch points
   are cut down from a larger table of points, where they raised a ``ZeroDivisionError``.
+- A reinstatement needs the paid-up sum its premium is struck on: a point paid-up by its state
+  without one is not reinstated, one with it is, and a point paid-up with its sum releases no
+  reserve at an election still to come; ``check_res_roll_fwd`` holds on each, scratch points cut
+  down from a larger table of points where it was false.
 - Every shipped point carries the generation of its *Beginnjahr*: the youngest generation of
   ``deckrv_table.csv`` at or before its ``issue_year`` (decision of the owner, 2026-11-27), and
   keeps to the *Höchstrechnungszins* of that generation.
@@ -166,6 +170,42 @@ def test_an_election_after_the_ablauf_never_falls(tmp_path):
         assert item.pup_m() == 144 and item.bfz_year() == 0 and item.bfz_si_pp() == 0.0
         assert not any(item.is_paid_up(k) for k in range(item.proj_len_y()))
         assert len(item.result_cf()) > 0
+        assert item.check_res_roll_fwd()
+    finally:
+        model.close()
+
+
+def test_a_reinstatement_needs_the_paid_up_sum_it_is_struck_on(tmp_path):
+    """Point 989 of the larger table cut down: paid-up by its state from issue, with a
+    reinstatement month and no paid-up sum, is not reinstated; with a paid-up sum it is, and the
+    reserve rolls forward over the reinstatement either way."""
+    folder = product_copy(tmp_path, KLV)
+    edit_point(folder, 1, prem_status="paid_up", reinstate_m="166")
+    edit_point(folder, 3, prem_status="paid_up", reinstate_m="166", paid_up_si_init="20000.0")
+    model = mx.read_model(folder / MODELS[KLV], name="ReinstateProbe")
+    try:
+        bare, held = model.Projection[1], model.Projection[3]
+        assert bare.paid_up_si_init() == 0.0 and bare.reinstate_year() == -1
+        assert held.paid_up_at_valuation() and held.reinstate_year() == 14
+        for item in (bare, held):
+            assert len(item.result_cf()) > 0
+            assert item.check_res_roll_fwd()
+    finally:
+        model.close()
+
+
+def test_a_point_paid_up_with_its_sum_releases_nothing_at_its_election(tmp_path):
+    """Point 1181 of the larger table cut down: paid-up at the valuation date with a paid-up sum
+    and an agreed election still to come."""
+    folder = product_copy(tmp_path, KLV)
+    edit_point(folder, 1, prem_status="paid_up", pup_m="61", paid_up_si_init="2000.0",
+               **TWO_YEARS_IN)
+    model = mx.read_model(folder / MODELS[KLV], name="PaidUpElectionProbe")
+    try:
+        item = model.Projection[1]
+        assert item.paid_up_at_valuation() and item.bfz_year() == 5
+        assert item.pu_share(item.bfz_year() - 1) == 1.0
+        assert item.bfz_uplift_pp(item.bfz_year() - 1) == 0.0
         assert item.check_res_roll_fwd()
     finally:
         model.close()

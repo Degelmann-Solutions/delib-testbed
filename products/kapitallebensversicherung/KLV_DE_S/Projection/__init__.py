@@ -2106,6 +2106,10 @@ def prem_freq_changes():
     **[std]**). ``change_m`` 0 is *never*, and a change whose month lies in the past is without effect
     (:func:`event_acts`). A single premium has no frequency to change. Raises ``ValueError`` where a change is
     agreed and ``prem_freq_next`` names no frequency of the table.
+
+    Override reason: the contract agrees a change of its Zahlweise in its columns ``change_m`` and
+    ``prem_freq_next``, effective from the next policy-year start, products/kapitallebensversicherung/product-spec.md,
+    footnote 64
     """
     m = int(model_point()["change_m"])                               # noqa: F821
     if prem_form() == "single" or not event_acts(m):                 # noqa: F821

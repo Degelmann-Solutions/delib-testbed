@@ -1017,6 +1017,20 @@ renewal commission, the collection loading, the sum-proportional administration 
 moves. The rule is **[std]**: no German wording located states the cost of a group tariff of an endowment. The technical notes
 give the mechanics ("The Kollektivtarif (`tariff_tier` = `kollektiv`)").
 
+## The exit from the group agreement: the individual Stückkosten and a re-struck premium
+
+Under `tariff_tier` = `kollektiv` with `collective_exit_m` above 0 (product-spec.md footnote 128, a task decision of 2026-11-27)
+the contract leaves its group agreement in that policy month. From that month the maintenance expense (the 45 EUR a year) is the
+individual tariff's in full, `maint_cost_share(t)` in `expenses_pp`. From the policy year the month opens, the premium is re-struck
+by the equivalence principle over the remaining terms, from the *Deckungskapital* of that year, the remaining sum and the remaining
+term, with the individual *Stückkosten* and the direkt running cost at full rate; the factor on the premium of issue is
+`collective_exit_factor()`, and the reserve follows it by the premium-adjustment machinery of footnote 125. The acquisition loading is
+not struck again, as that cost was paid at issue. The sum insured stays. The gate is `collective_exit_year()`: a non-anniversary exit,
+an exit at issue, an exit after the premium term, a makler contract and the paid-up or premium-pause states raise `ValueError`, where
+the trigger is set. On an `einzel` point, or on the neutral value 0, nothing changes and no error is raised. Point 21 carries
+`collective_exit_m` = 109 on an `einzel` tariff, so it is inert. The rule is **[std]**; the technical notes give the mechanics
+("The exit from the group agreement (`collective_exit_m`)").
+
 ## The coinsurance: the carrier's share of every flow and balance
 
 Under `coinsurance_share` below 1 (product-spec.md footnote 88, a task decision of 2026-11-27) the carrier holds that share of

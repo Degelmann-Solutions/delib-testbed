@@ -7989,7 +7989,8 @@ def expenses_pp(t):
     borne by the in-force of **each month** rather than of the anniversary, which is what makes
     a decrementing block cost less.  On a group tariff (:func:`is_kollektiv`) the 300 € and the 45 €
     are one half each (:func:`tier_cost_share`, footnote 85); an *Einmalbeitrag* carries its half
-    in :func:`acq_single_pp`. The 45 € inflate at :func:`stueck_infl_factor`, at most 3 % a year
+    in :func:`acq_single_pp`. From the month the group contract leaves its agreement (:func:`collective_exit_year`,
+    footnote 128) the 45 € are the individual tariff's in full (:func:`maint_cost_share`). The 45 € inflate at :func:`stueck_infl_factor`, at most 3 % a year
     and not after policy year 20 (product-spec.md footnote 102).
 
     The *Stückkosten* are charged once per contract: on a contract of several slices only the
@@ -8018,7 +8019,7 @@ def expenses_pp(t):
             acq = tier_cost_share() * param("expense_acq_pp_once")   # noqa: F821
     if topup_benefit_year() >= 0 and event_falls(topup_m(), t):      # noqa: F821
         acq += topup_cost_rate() * topup_amount()                    # noqa: F821
-    return (acq + tier_cost_share() * param("expense_admin_pp_ann") / 12.0   # noqa: F821
+    return (acq + maint_cost_share(t) * param("expense_admin_pp_ann") / 12.0   # noqa: F821
             * stueck_infl_factor(t))
 
 
@@ -9179,6 +9180,8 @@ def prem_adj_factor():
 
     A value not above zero raises a ``ValueError``; it is read only where an adjustment is set (:func:`prem_adj_year`).
     """
+    if collective_exit_year() >= 0:                                  # noqa: F821
+        return collective_exit_factor()                              # noqa: F821
     v = float(model_point()["prem_adj_factor"])                      # noqa: F821
     if v <= 0.0:
         raise ValueError("invalid prem_adj_factor")
@@ -9193,7 +9196,15 @@ def prem_adj_year():
     otherwise, as for the other top-ups). The year must lie before the end of the premium term (``ValueError``
     otherwise), and the contract must be premium-paying: no *Beitragsfreistellung* election, no reinstatement, no
     paid-up state at the valuation and no premium pause (``ValueError``; these combinations are not built).
+
+    The premium of a group contract that leaves its agreement is re-set by the same machinery at the exit year
+    :func:`collective_exit_year` (product-spec.md footnote 128); the two are not built together (``ValueError``).
     """
+    kx = collective_exit_year()                                      # noqa: F821
+    if kx >= 0:
+        if prem_adj_m() > 0 and event_acts(prem_adj_m()):            # noqa: F821
+            raise ValueError("a premium adjustment and a collective exit are not built together")
+        return kx
     m = prem_adj_m()                                                 # noqa: F821
     if m <= 0 or not event_acts(m):                                  # noqa: F821
         return -1
@@ -9272,7 +9283,7 @@ def prem_adj_close_pp(k):
 def prem_adj_res_month_pp(t):
     """The reserve change per policy the premium adjustment makes in month t, the amount :func:`res_prem_pp`
     subtracts: :func:`prem_adj_jump_pp` in the adjustment's month ``prem_adj_m`` (:func:`event_falls`), zero otherwise."""
-    if not event_falls(prem_adj_m(), t):                             # noqa: F821
+    if not event_falls(premium_change_m(), t):                       # noqa: F821
         return 0.0
     return prem_adj_jump_pp()                                        # noqa: F821
 
@@ -9414,6 +9425,152 @@ def net_cf_outgo_columns():
     return tuple("claims_" + kind.lower()                            # noqa: F821
                  for kind in claim_kinds()) + (                      # noqa: F821
                      "claims_partial", "claims_rider", "expenses", "commissions", "reins_prem")
+
+
+# --- the exit from the group agreement (Ausscheiden aus dem Kollektiv, collective_exit_m; product-spec.md footnote 128) ---
+
+def collective_exit_m():
+    """The policy month in which a group contract leaves its agreement, counted from 1; 0 = never.
+
+    From the model point's ``collective_exit_m`` column. It acts only on a group tariff (:func:`is_kollektiv`) and
+    only where the month lies in the future (:func:`event_acts`); on an individual tariff it changes nothing and
+    raises nothing, whatever its value.
+    """
+    return int(model_point()["collective_exit_m"])                   # noqa: F821
+
+
+def maint_cost_share(t):
+    """The share of the *Stückkosten* maintenance expense of month t: :func:`tier_cost_share`, and 1.0 from the
+    month the group contract leaves its agreement on (:func:`event_in_effect`), the individual tariff's cost.
+
+    The acquisition cost is not read here: it is paid at issue, before any exit, which is at a policy year of 1 or
+    later (:func:`collective_exit_year`). The renewal commission and the claim expense are not scaled.
+    """
+    m = collective_exit_m()                                          # noqa: F821
+    if m > 0 and is_kollektiv() and event_in_effect(m, t):           # noqa: F821
+        return 1.0
+    return tier_cost_share()                                         # noqa: F821
+
+
+def collective_exit_year():
+    """The 0-based policy year k_E at whose start a group contract leaves its agreement; -1 where none.
+
+    Set where the point is a group tariff (:func:`is_kollektiv`), :func:`collective_exit_m` is above 0 and the exit is
+    not past (:func:`event_acts`). The exit falls at the start of a policy year, so ``collective_exit_m - 1`` must be a
+    multiple of 12 (``ValueError`` otherwise: a mid-year exit is not built, the premium changing only at an anniversary,
+    as for the premium adjustment). The exit must come after issue (``ValueError`` at issue), before the end of the
+    premium term (``ValueError`` otherwise), and the contract must be premium-paying as issued, with no
+    *Beitragsfreistellung* election, reinstatement, paid-up state at the valuation or premium pause, and not a makler
+    contract, whose surcharge is not re-struck (each ``ValueError``).
+    """
+    m = collective_exit_m()                                          # noqa: F821
+    if m <= 0 or not is_kollektiv() or not event_acts(m):            # noqa: F821
+        return -1
+    if (m - 1) % 12 != 0:
+        raise ValueError("collective exit needs the exit on an anniversary: collective_exit_m - 1 divisible by 12")
+    ke = (m - 1) // 12
+    if ke < 1:
+        raise ValueError("collective exit at issue is not built: the group rate is struck at issue")
+    if ke >= prem_term():                                            # noqa: F821
+        raise ValueError("collective exit after the premium term: no premium left to re-set")
+    if (bfz_year() > 0 or reinstate_m() > 0 or paid_up_at_valuation()   # noqa: F821
+            or pause_m_left() > 0):                                  # noqa: F821
+        raise ValueError("collective exit is not built beside a Beitragsfreistellung, a reinstatement, "
+                         "a paid-up state or a premium pause")
+    if is_makler():                                                  # noqa: F821
+        raise ValueError("collective exit of a makler contract is not built: its surcharge is not re-struck")
+    return ke
+
+
+def ann_due_term_fut(k, purpose):
+    """The first-order annuity-due over the **remaining cover term** from policy year k, on the bases of ``purpose``:
+    ``sum over j = 0 .. policy_term - k - 1 of v^j p(k + j)``, the counterpart of :func:`ann_due_prem_fut` over the
+    term of the sum insured rather than the premium term. Zero at the end of the term."""
+    rem = policy_term() - k                                          # noqa: F821
+    if rem <= 0:
+        return 0.0
+    s = 0.0
+    p = 1.0
+    for j in range(rem):
+        s += disc_factor_fwd(k, j, purpose) * p                      # noqa: F821
+        p *= (1.0 - tariff_q_year(k + j, purpose))                   # noqa: F821
+    return s
+
+
+def collective_exit_run_rate():
+    """delta of the individual tariff after the exit: the running acquisition cost of a direkt contract,
+    ``acq_run_prem_direkt`` at full rate (:func:`acq_run_prem_rate` with :func:`tier_cost_share` equal to 1), a
+    share of each remaining premium; 0 otherwise. A makler contract is refused by :func:`collective_exit_year`."""
+    if is_net_tariff() or is_single():                               # noqa: F821
+        return 0.0
+    if is_direkt():                                                  # noqa: F821
+        return param("acq_run_prem_direkt")                          # noqa: F821
+    return 0.0
+
+
+def collective_exit_deckung_pp(k):
+    """The *Deckungskapital* per policy at the start of policy year k before the exit, on the contract's own bases:
+    the gezillmerte prospective reserve ``pv_benefit_fut(k, res) - prem_zill_pp() ann_due_prem_fut(k, res)``, which
+    is ``- zillmer_amount`` at issue and carries the unamortised acquisition cost in the early years.
+
+    It is built here from the closed form and not read from :func:`res_pp`, which carries the premium adjustment
+    this rule is itself struck to set, so reading it would be circular."""
+    return (pv_benefit_fut(k, "res")                                 # noqa: F821
+            - prem_zill_pp() * ann_due_prem_fut(k, "res"))           # noqa: F821
+
+
+def collective_exit_prem_pp():
+    """B': the annual *Bruttobeitrag* per policy from the exit on, struck by the equivalence principle over the
+    remaining terms, the *Deckungskapital* of the exit as the fund, and the individual tariff's costs that still fall
+    after the exit::
+
+        B' (1 - beta - delta) a_rem = pv_fut + (gamma + sigma / SE) SE a_term_rem - DK
+
+    with ``a_rem`` the premium annuity over the remaining premium term (:func:`ann_due_prem_fut`), ``a_term_rem`` the
+    annuity over the remaining cover term (:func:`ann_due_term_fut`), ``pv_fut`` the remaining benefits
+    (:func:`pv_benefit_fut`), ``DK`` :func:`collective_exit_deckung_pp`, ``beta`` and ``gamma`` the premium-basis
+    loadings (:func:`load_admin_prem_eff`, :func:`load_admin_sum_eff`), ``delta`` the direkt running cost
+    (:func:`collective_exit_run_rate`), and ``sigma`` the *Stückkosten* of the individual tariff, ``expense_admin_pp_ann``
+    at full rate, a flat sum per policy and year over the cover term. The acquisition loading ``alpha`` is not struck
+    again: the acquisition cost was paid at issue and is carried in the gezillmerte fund. The sum insured is not changed.
+    Raises ``ValueError`` where the premium struck is not positive.
+    """
+    k = collective_exit_year()                                       # noqa: F821
+    a_rem = ann_due_prem_fut(k, "prem")                              # noqa: F821
+    a_term = ann_due_term_fut(k, "prem")
+    num = (pv_benefit_fut(k, "prem")                                 # noqa: F821
+           - collective_exit_deckung_pp(k)
+           + (load_admin_sum_eff("prem") * sum_assured()             # noqa: F821
+              + param("expense_admin_pp_ann")) * a_term)             # noqa: F821
+    den = (1.0 - load_admin_prem_eff("prem") - collective_exit_run_rate()) * a_rem  # noqa: F821
+    if den <= 0.0:
+        raise ValueError("collective exit: the premium denominator is not positive")
+    b = num / den
+    if b <= 0.0:
+        raise ValueError("collective exit: the premium from the exit is not positive")
+    return b
+
+
+def collective_exit_factor():
+    """The factor of the premium from the exit, B' over the premium of issue, :func:`prem_gross_level_pp`.
+
+    Read as :func:`prem_adj_factor` where the exit acts (:func:`collective_exit_year`): the premium from its year on is
+    multiplied by it, the sum insured is not, and the reserve follows the premium as the premium adjustment's reserve
+    does (product-spec.md footnote 128).
+    """
+    b_old = prem_gross_level_pp()                                    # noqa: F821
+    if b_old <= 0.0:
+        raise ValueError("collective exit needs a positive premium of issue")
+    return collective_exit_prem_pp() / b_old
+
+
+def premium_change_m():
+    """The policy month of the premium change the reserve and the cash position read: the collective exit where it acts
+    (:func:`collective_exit_year`), else :func:`prem_adj_m`. Both fall on an anniversary, so the month is a multiple of 12
+    plus 1."""
+    if collective_exit_year() >= 0:                                  # noqa: F821
+        return collective_exit_m()                                   # noqa: F821
+    return prem_adj_m()                                              # noqa: F821
 
 
 # ---------------------------------------------------------------------------

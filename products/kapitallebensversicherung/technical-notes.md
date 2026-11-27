@@ -281,7 +281,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `va_m` | int ≥ 0 | Policy month of a pension-rights split on divorce; 0 for never. Neutral value `0` on every point | none |
 | `va_share` | number, 0 to 1 | The share split off. Neutral value `0.0` on every point | none |
 | `va_origin` | int, 0 to 1 | 1 where the contract arose from a pension-rights split, 0 otherwise. Neutral value `0` on every point | none |
-| `collective_exit_m` | int ≥ 0 | Policy month in which the contract leaves its group agreement; 0 for never. Neutral value `0` on every point | none |
+| `collective_exit_m` | int ≥ 0 | Policy month in which the contract leaves its group agreement; 0 for never. Acts only on a `kollektiv` point, from the month on: the individual tariff's maintenance cost and a premium re-struck at the exit year (product-spec.md footnote 128). Neutral value `0` on every point; an `einzel` point with a value is inert | `collective_exit_year()`, `maint_cost_share(t)`, `premium_change_m()` (section "The exit from the group agreement") |
 | `ret_age` | int ≥ 0 | The age at which the annuity starts, in years; 0 where the class has none. Neutral value `0` on every point | none |
 | `deferment_period_m` | int ≥ 0 | The agreed deferment period in months; 0 for none or not used. Neutral value `0` on every point | none |
 | `ret_month` | int, 1 to 12 | Calendar month in which the annuity starts. Neutral value `1` on every point | none |
@@ -1106,6 +1106,60 @@ of the initial commission and of the per-policy *Stückkosten*. The switch is th
 - **Shipped points.** None carries `kollektiv`, so no shipped point moves; the model point table is not changed. The
   rule is **[std]**: no German wording located states a group tariff's cost or commission for an endowment; the halving
   of each of the three items is the task's reading.
+
+### The exit from the group agreement (`collective_exit_m`)
+
+**[std], decision of 2026-11-27 (task Ausscheiden aus dem Kollektiv), footnote 128 of `product-spec.md`.** A group
+contract (`tariff_tier` = `kollektiv`) that leaves its agreement at the policy month `collective_exit_m` (counted from 1,
+0 for never) pays the individual tariff's cost from that month on, and its premium is re-struck at that month by the
+equivalence principle from the *Deckungskapital* at the exit, the sum insured and the remaining term. The sum insured
+stays. The rule acts only where `tariff_tier` is `kollektiv` and `collective_exit_m` is above 0 and in the future
+(`event_acts`); on an `einzel` point, or on the neutral 0, nothing changes and no error is raised.
+
+```
+collective_exit_year()    = k_E = (collective_exit_m - 1) / 12   if kollektiv, collective_exit_m > 0, event_acts
+                          = -1                                    otherwise
+maint_cost_share(t)       = 1.0            from t = collective_exit_m - 1 on (event_in_effect), tier_cost_share() before
+collective_exit_factor()  = f = B' / B                              the factor of the premium from k_E on
+collective_exit_prem_pp() = B' = (pv_fut - DK + (gamma SE + sigma) a_term_rem) / ((1 - beta - delta) a_rem)
+collective_exit_deckung_pp(k_E) = DK = pv_benefit_fut(k_E, res) - prem_zill_pp() ann_due_prem_fut(k_E, res)
+```
+
+- **Individual costs from the exit.** `maint_cost_share(t)` replaces `tier_cost_share()` in the maintenance expense of
+  :func:`expenses_pp` (the 45 EUR a year, one twelfth a month, inflated as before), so the Stückkosten of the individual
+  tariff are charged in full from the exit month on. The acquisition cost is paid at issue and is not re-charged; the
+  renewal commission and the claim expense are not scaled, as under the group rule.
+- **Premium, first order.** The new gross premium is struck on the remaining terms: the premium annuity over the
+  remaining premium term (`ann_due_prem_fut(k_E, prem)`, `m_rem` = `prem_term() - k_E` years, not needed in the formula
+  as the annuity already runs over it), the remaining benefits (`pv_benefit_fut(k_E, prem)`), the cover-term annuity of
+  the sum loading and of the *Stückkosten* (`ann_due_term_fut`), the premium loading `load_admin_prem_eff` as at issue,
+  the direkt running cost at full rate (`collective_exit_run_rate()`), and the *Stückkosten* of the individual tariff
+  (`expense_admin_pp_ann` at full rate, a flat 45 EUR a year, not inflated: a first-order approximation of the cash
+  line `expenses_pp`, which inflates it). The *Deckungskapital* at the exit, `DK`, is the contract's own gezillmerte
+  reserve in closed form; it is not read from `res_pp`, which carries the premium adjustment this rule sets (no
+  circularity). It is `- zillmer_amount` at issue and carries the unamortised acquisition cost in the early years.
+  The acquisition loading `alpha` is **not** struck again at the exit: that cost was paid at issue and is carried in
+  the gezillmerte fund, and re-charging it would count it twice. The individual tariff's acquisition cost therefore
+  enters only through the reserve the contract carries; the individual costs that still fall after the exit (the
+  *Stückkosten* and the direkt running cost) are the ones the premium re-prices. This is the [std] reading of the task.
+- **Factor and reserve.** The exit reuses the premium-adjustment machinery of section "The premium adjustment": the factor
+  `f` of `prem_adj_factor()` is `collective_exit_factor()` where the exit acts, `prem_adj_year()` is `k_E`, and
+  `premium_change_m()` is `collective_exit_m` (the month of the reserve jump and of the cash position `prem_adj_cf`).
+  The premium from `k_E` on is `f` times the premium of issue (`prem_annual_charge_pp`), the net reserve premium is scaled
+  with it, and the change of the reserve at the exit is shown as its own cash-flow position. The roll-forward checks
+  and the statement therefore close as they do for the premium adjustment; no check cell is changed.
+- **Guards** (`ValueError`, raised only where the trigger is set): the exit must fall on an anniversary
+  (`collective_exit_m - 1` a multiple of 12, so a mid-year exit is not built, the premium changing only there); not at
+  issue (`k_E` at least 1); before the end of the premium term; not beside a *Beitragsfreistellung* election, a
+  reinstatement, a paid-up state at the valuation or a premium pause; not for a makler contract, whose surcharge is not
+  re-struck; and a premium of issue and a new premium that are positive. An exit that is not in the future is past and
+  inert, as every event is.
+- **Not followed.** The riders' premiums do not follow the factor, and the premium equivalence `check_equivalence` reads
+  the tariff at issue and is not changed.
+- **Shipped points.** No shipped point carries `kollektiv`; point 21 carries `collective_exit_m` = 109 on an `einzel`
+  tariff, so it is inert and no shipped point moves. The rule is **[std]**: no German wording located states how a group
+  contract is re-priced on leaving its agreement; the equivalence on the remaining terms and the anniversary timing are the
+  task's reading. Nothing was executed, because there is no shell.
 
 ### The Mitversicherung (`coinsurance_share`)
 

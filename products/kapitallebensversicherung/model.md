@@ -489,6 +489,12 @@ For generations 1942, 1967 and 1987 the death benefit is first floored: while a 
 120 % and does not add to it. The floor is a claim rule only: `sum_death`, the tariff's and the reserve's death
 sum, is not raised, so the premium and the reserve are not priced on it (technical-notes, "The death floor").
 
+For generations from 2012 on (`death_min_from_gen` = 2012 in `param_tariff_type.csv`) the death benefit is floored
+once more, by the *Mindesttodesfallschutz* (product-spec.md footnote 100): while a *laufender Beitrag* is paid,
+`benefit_full_pp(t)` is at least the smaller of half the *Beitragssumme* and 110 % of the *Deckungskapital*
+(`death_min_floor_pp`, `death_min_active`, `death_min_bsum_share`, `death_min_res_margin`). It is also a claim rule only,
+with the flat time profile of the task, and it is credited against the surplus balances in the same way.
+
 The same amount is what a suicide inside three years is paid. § 161 VVG makes the insurer
 *leistungsfrei* **and** obliges it to pay the *Rückkaufswert* including *Überschussanteile*
 under § 169 [R4], so the German rule is a benefit **substitution** and not a forfeiture —

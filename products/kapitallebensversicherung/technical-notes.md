@@ -3367,6 +3367,30 @@ open whether a guaranteed 120 % should enter the premium and the reserve, and th
 `suicide_share` of the first three years still pays the surrender value (the substitution of § 161 VVG) and the floor does not
 touch it; the maturity benefit is not floored either.
 
+**The Mindesttodesfallschutz of generations from 2012 on [std] (task Mindesttodesfallschutz ab 2012, 2026-11-27).** For
+the generations from 2012 on (`death_min_from_gen` = 2012, the item of `param_tariff_type.csv`; 0 switches it off) the
+death benefit of a *laufender Beitrag* is at least the smaller of two amounts, one for each limb of § 20 Abs. 1 Nr. 6
+Satz 6 EStG (product-spec.md footnote 1 and footnote 100): half the *Beitragssumme* (`death_min_bsum_share` = 0,5 of
+`beitragssumme()`), and the *Deckungskapital* `res_pp(k, "res")` raised by `death_min_res_margin` = 0,10. A benefit that meets
+one limb meets the test, so the floor is the minimum of the two, not their maximum. The rule, in `death_min_active` (the
+generation test, `prem_term_m` ≠ 12 and `prem_pp(k)` > 0, the premium test of `death_floor_active`) and `death_min_floor_pp`,
+is applied in `benefit_full_pp`:
+
+```
+death_min_floor_pp(k) = min( 0,5 · beitragssumme(),  1,1 · res_pp(k, "res") )   while death_min_active(k)
+                      = 0                                                       otherwise
+benefit_full_pp(t)    = max( ..., death_min_floor_pp(duration(t)) )            after the 120 % floor
+```
+
+A negative *Deckungskapital* of the *gezillmerte* early years makes the second amount negative, so the floor is then inert,
+which is what the statute gives since the second limb is met. The floor is a rule of the claim only, like the death floor of
+generations 1942, 1967 and 1987: `sum_death`, the premium equivalence and the reserves (`res_pp`, `res_death_pp`) still read the
+guaranteed sum `sum_assured × death_ratio`, so a floored claim is not priced and not reserved. The time profile is flat, as the
+task states; the statute lets the second limb count only from the fifth policy year, with the margin falling to zero by the end
+of the term, and that is not modelled. The suicide substitution of § 161 VVG (`suicide_share`) and the maturity benefit are not
+floored. No check cell reads the floor; `check_net_cf` reconciles the claim through `benefit_death_pp` and is unchanged. Nothing
+was run (no shell), so the effect on the shipped points is not measured.
+
 **The risk surplus on the Risikoergebnis [std] (task Risikoüberschuss, 2026-11-27).** Every generation adds a
 *Risikoüberschuss* to the interest surplus: a share of the *Risikoergebnis* of the policy year. The share is
 75 % for the generations up to 2013 and 90 % for the later ones (`risk_surplus_share_early` = 0,75,

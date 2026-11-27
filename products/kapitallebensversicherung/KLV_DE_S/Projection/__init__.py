@@ -5803,6 +5803,59 @@ def death_floor_active(k):
             and prem_pp(k) > 0.0)                                    # noqa: F821
 
 
+def death_min_from_gen():
+    """The first tariff generation to which the *Mindesttodesfallschutz* of :func:`death_min_floor_pp` applies,
+    from the item ``death_min_from_gen`` of ``param_tariff_type.csv``: 2012, so every generation from 2012 on;
+    0 = no such rule.
+
+    Override reason: the death benefit of the generations from 2012 on is at least half the Beitragssumme or 10 %
+    above the Deckungskapital, products/kapitallebensversicherung/product-spec.md footnote 100
+    """
+    return int(param("death_min_from_gen"))                          # noqa: F821
+
+
+def death_min_active(k):
+    """Whether the *Mindesttodesfallschutz* applies in policy year k: the rule is on (``death_min_from_gen`` above 0),
+    the tariff generation is from that year on, the contract is on a *laufender Beitrag* (``prem_term_m`` is not 12,
+    so an *Einmalbeitrag* never qualifies), and a premium is charged in the year (:func:`prem_pp` is positive). The
+    same premium test as :func:`death_floor_active`, so a *Beitragsfreistellung* and the years after the premium term
+    pay the death benefit as they would without it.
+
+    Override reason: the death benefit of the generations from 2012 on is at least half the Beitragssumme or 10 %
+    above the Deckungskapital, products/kapitallebensversicherung/product-spec.md footnote 100
+    """
+    from_gen = death_min_from_gen()                                  # noqa: F821
+    return (from_gen > 0                                             # noqa: F821
+            and int(tariff_generation()) >= from_gen                 # noqa: F821
+            and prem_term_m() != 12                                  # noqa: F821
+            and prem_pp(k) > 0.0)                                    # noqa: F821
+
+
+def death_min_floor_pp(k):
+    """The *Mindesttodesfallschutz* per claim at the start of policy year k, per policy, in euros.
+
+    The death benefit must satisfy one of two limbs: it is at least ``death_min_bsum_share`` (one half) of the
+    *Beitragssumme* :func:`beitragssumme`, or it exceeds the *Deckungskapital* :func:`res_pp` (purpose ``res``) by
+    ``death_min_res_margin`` (10 %). A benefit meets at least one of them exactly when it is at least the smaller of
+    the two amounts, so the floor is ``min(share x BS, (1 + margin) x DK)``, where :func:`death_min_active` holds, and
+    zero elsewhere. Where the Deckungskapital is negative (the *gezillmerte* early years) the second amount is
+    negative and the floor is inert, which is the statutory outcome, since the second limb is then met.
+
+    The floor is a rule of the **claim** only, like the death floor of the generations 1942, 1967 and 1987: the
+    guaranteed death sum :func:`sum_death`, the premium and the reserve do not carry it. It is applied in
+    :func:`benefit_full_pp`, and its time profile is the flat one of the task (the statute lets the second limb
+    run from the fifth policy year, with the margin falling to zero by the end of the term).
+
+    Override reason: the death benefit of the generations from 2012 on is at least half the Beitragssumme or 10 %
+    above the Deckungskapital, products/kapitallebensversicherung/product-spec.md footnote 100
+    """
+    if not death_min_active(k):                                      # noqa: F821
+        return 0.0
+    share = float(param("death_min_bsum_share"))                     # noqa: F821
+    margin = float(param("death_min_res_margin"))                    # noqa: F821
+    return min(share * beitragssumme(), (1.0 + margin) * res_pp(k, "res"))  # noqa: F821
+
+
 def death_surplus_pp(t):
     """The surplus the death benefit carries at the end of month t, per policy, in euros:
     :func:`av_sur_close_pp`, :func:`bonus_si_close_pp` and :func:`term_bonus_close_pp`, the three
@@ -5855,6 +5908,10 @@ def benefit_full_pp(t):
     balances are **credited against** the 120 % and do not add to it.  The floor is a rule of the
     benefit only: :func:`sum_death`, the tariff's and the reserve's death sum, does not carry it.
 
+    The *Mindesttodesfallschutz* of :func:`death_min_floor_pp` (generations from 2012 on, product-spec.md
+    footnote 100) is a second floor of the same kind: the larger of the benefit and the smaller of half the
+    *Beitragssumme* and 110 % of the *Deckungskapital*, while :func:`death_min_active` holds.
+
     Override reason: the death benefit of generations 1942, 1967 and 1987 is at least 120 % of the
     Versicherungssumme while a laufender Beitrag is paid, products/kapitallebensversicherung/technical-notes.md, "The death floor of generations 1942, 1967 and 1987"
     """
@@ -5863,6 +5920,8 @@ def benefit_full_pp(t):
                + death_bonus_close_pp(t) + sockel_pp())                            # noqa: F821
     if death_floor_active(duration(t)):                              # noqa: F821
         benefit = max(benefit, death_floor_ratio() * sum_assured_pause() * (1.0 - pu_share(duration(t))))  # noqa: F821
+    # the Mindesttodesfallschutz of the generations from 2012 on, credited against the surplus like the 120 %
+    benefit = max(benefit, death_min_floor_pp(duration(t)))          # noqa: F821
     return benefit
 
 

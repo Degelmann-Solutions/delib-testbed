@@ -1352,7 +1352,10 @@ def bfz_year():
     ``y`` makes month ``12 y + 1`` the first paid-up one, so the year is
     ``(pup_m() - 1) // 12``.  A month inside a policy year is rounded down to the election
     at the end of the year before, and a month of the first policy year, 1 to 12, to 0:
-    this convention holds no election before the end of policy year 1.
+    this convention holds no election before the end of policy year 1. An election that would
+    fall after the end of the term, a year beyond :func:`policy_term`, never falls: the contract
+    has run off at its *Ablauf* before, and there is no remaining cover for the § 169 value to
+    buy, so the label is 0.
 
     Where ``pup_m`` is 0 and the contract is in arrears (:func:`arrears_paid_up_year`), the label
     is the one the arrears stand for: the contract becomes *beitragsfrei* two months after the
@@ -1369,7 +1372,8 @@ def bfz_year():
     """
     m = pup_m()
     if m > 0:
-        return (m - 1) // 12
+        year = (m - 1) // 12
+        return year if year <= policy_term() else 0                  # noqa: F821
     return arrears_paid_up_year() or pause_paid_up_year()            # noqa: F821
 
 
@@ -3469,7 +3473,8 @@ def manual_adj_res_pp(k):
     So the amount accrues at the *Rechnungszins* and is released to the survivors, exactly as the
     guaranteed reserve is, and :func:`check_res_roll_fwd` closes with it in the reserve. It is
     added to the reserve of the purpose ``res`` only (see :func:`res_pp`); the § 169 value does
-    not carry it.
+    not carry it. After a year whose first-order rate is a certainty, ``q(k)`` = 1, no policy
+    survives to carry it, and it is 0.
     """
     if k < k_start():                                                # noqa: F821
         return 0.0
@@ -3477,6 +3482,8 @@ def manual_adj_res_pp(k):
         return manual_adj_pp_init()                                  # noqa: F821
     j = k - 1
     q = tariff_q_year(j, "res")                                      # noqa: F821
+    if q >= 1.0:
+        return 0.0
     return manual_adj_res_pp(j) * (1.0 + int_rate_yr(j, "res")) / (1.0 - q)  # noqa: F821
 
 
@@ -3555,6 +3562,11 @@ def res_pp_at(k, timing):
         rate multiplies, and it is computed **retrospectively** here while
         :func:`res_pp` computes the same quantity prospectively - which is what gives
         :func:`check_res_roll_fwd` its teeth.
+
+        In a year whose first-order rate is a certainty, ``q1`` = 1, as the tables give at the
+        highest ages of the *Sterbegeld*'s term to age 100, no policy survives the year and the
+        roll-forward does not define a value per survivor; the closing reserve is then the
+        prospective one of the next year, ``res_pp(k + 1)``.
     """
     if timing == "BEF_PREM":
         return res_pp(k, "res")
@@ -3564,6 +3576,8 @@ def res_pp_at(k, timing):
         return res_pp(k, "res") + prem + bfz_uplift_pp(k)
     if timing == "AFT_INT":
         q = tariff_q_year(k, "res")
+        if q >= 1.0:
+            return res_pp(k + 1, "res")
         si = sum_insured_pp(k)
         if termfix():                                                # noqa: F821
             death = q * termfix_death_res(k + 1)                     # noqa: F821

@@ -14,6 +14,10 @@
   the paid-up sum is bought without asking for itself, and a reserve-carried pause at the
   valuation date of a point elected paid-up before it leaves the reserve that bought the paid-up
   sum alone. Both are scratch points cut down from a larger table of points.
+- A year whose first-order death rate is a certainty, which the *Sterbegeld*'s term to age 100
+  reaches on the tables of generation 1942, closes the reserve at the next year's, and an agreed
+  *Beitragsfreistellung* that would fall after the *Ablauf* never falls; both scratch points
+  are cut down from a larger table of points, where they raised a ``ZeroDivisionError``.
 - Every shipped point carries the generation of its *Beginnjahr*: the youngest generation of
   ``deckrv_table.csv`` at or before its ``issue_year`` (decision of the owner, 2026-11-27), and
   keeps to the *Höchstrechnungszins* of that generation.
@@ -128,3 +132,40 @@ def test_every_shipped_point_carries_the_generation_of_its_issue_year(product_mo
         expected = max(g for g in generations if g <= int(row[year]))
         assert row[generation] == str(expected), point_id
         assert projection[point_id].check_rechnungszins_cap(), point_id
+
+
+def test_a_sterbegeld_point_runs_through_its_year_of_certain_death(tmp_path):
+    """Point 62 of the larger table cut down: a *Sterbegeld* of generation 1942, whose term to
+    age 100 reaches the age at which the first-order rate is a certainty."""
+    folder = product_copy(tmp_path, KLV)
+    edit_point(folder, 1, tariff_id="sterbegeld", tariff_generation="1942", sex="F",
+               issue_age="40", birth_year="1987")
+    model = mx.read_model(folder / MODELS[KLV], name="SterbegeldProbe")
+    try:
+        item = model.Projection[1]
+        certain = [k for k in range(item.k_start(), item.proj_len_y())
+                   if item.tariff_q_year(k, "res") >= 1.0]
+        assert certain
+        for k in certain:
+            assert item.res_pp_at(k, "AFT_INT") == item.res_pp(k + 1, "res")
+        assert len(item.result_cf()) > 0
+        assert item.check_res_roll_fwd()
+    finally:
+        model.close()
+
+
+def test_an_election_after_the_ablauf_never_falls(tmp_path):
+    """Point 1774 of the larger table cut down: a single premium of a six-year term whose
+    agreed *Beitragsfreistellung* would fall in its twelfth policy year."""
+    folder = product_copy(tmp_path, KLV)
+    edit_point(folder, 1, prem_form="single", prem_term_m="12", policy_term_m="72",
+               pup_m="144")
+    model = mx.read_model(folder / MODELS[KLV], name="LateElectionProbe")
+    try:
+        item = model.Projection[1]
+        assert item.pup_m() == 144 and item.bfz_year() == 0 and item.bfz_si_pp() == 0.0
+        assert not any(item.is_paid_up(k) for k in range(item.proj_len_y()))
+        assert len(item.result_cf()) > 0
+        assert item.check_res_roll_fwd()
+    finally:
+        model.close()

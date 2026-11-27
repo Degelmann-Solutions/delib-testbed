@@ -666,10 +666,21 @@ Footnotes to **[std]** rows:
     before. The sum insured falls by the share of the premium annuity that the pause removes, so that premium and benefit are
     equivalent again after the pause: the sum is multiplied by the premium annuity that remains over the whole one (the first-order
     basis of the premium). The reduced sum applies to the death, maturity and surrender benefits, the surplus of the flat rates and the
-    reserves, and the reserves credit no premium for a pause year. A pause with another `pause_effect` (`term`, `fund`,
-    `premium`, `guarantee_new_basis`, `guarantee_unchanged`) is not built and raises an error. Neutral points carry `pause_m_left` 0 and
+    reserves, and the reserves credit no premium for a pause year. `pause_effect` `term` is built as footnote 48a. A pause with another
+    `pause_effect` (`fund`, `premium`, `guarantee_new_basis`, `guarantee_unchanged`) is not built and raises an error. Neutral points carry `pause_m_left` 0 and
     `pause_effect` `benefit`, and no shipped point is paused. The rule is **[std]**: no source states the pause's length, its
     effect on the sum or the repayment. The technical notes give the mechanics ("The premium pause (*Beitragspause*)").
+48a. **Premium pause with a longer term (`pause_effect` `term`). This is a product decision of 2026-11-26, not a finding.**
+    A contract whose `prem_status` is `paused` and whose `pause_effect` is `term` pays no premium for `pause_m_left` months from the valuation
+    date, as under footnote 48, counted within the cap of footnote 50 (the pause the frame runs). Nothing is repaid and the sum insured does not
+    change. Instead the policy term (*Versicherungsdauer*) and the premium term (*Beitragsdauer*) are each longer by the months of the pause, so
+    the *Ablauf* moves back by them, the premiums resume when the pause ends and run to the extended end of the premium term. The months not paid are lost premium: the
+    reserve credits no premium for them and carries the premium that is still paid, and the premium annuity of the reserve is the one of the
+    extended term less those months. Months beyond the cap of footnote 50 are a *Beitragsfreistellung* and do not extend the term. A premium
+    the model point states (`prem_gross_level_pp` or `prem_current_pp`) is kept; where the premium is derived by the equivalence, it is struck on
+    the extended term, as the equivalence strikes it on every term of the point. The rule is **[std]**: no source states how a pause of a term
+    policy is lengthened, nor whether the premium is recalculated. Neutral points carry `pause_effect` `benefit`, so nothing changes there. The
+    technical notes give the mechanics ("The premium pause with a longer term (`pause_effect` `term`)").
 49. **Premium pause carried by the *Deckungskapital* (`pause_effect` `reserve`). This is a product decision of 2026-11-26, not a finding.**
     A contract whose `prem_status` is `paused` and whose `pause_effect` is `reserve` pays no premium for `pause_m_left` months from the
     valuation date, as under footnote 48. The sum insured and the term are unchanged. The net premium stays credited to the reserve, as in

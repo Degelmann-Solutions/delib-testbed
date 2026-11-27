@@ -235,7 +235,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `deferral_instalments_left` | int ≥ 0 | Months of repayment of deferred premiums still to come, on top of the premium; 0 for repayment in one amount (see "The premium deferral (*Stundung*)"). Neutral value `0` on every point | `deferral_instalments_left()`, `deferral_repay_end_mth()`, `deferral_repay_pp(t)` |
 | `pause_m_left` | int ≥ 0 | Months the premium pause still runs. Neutral value `0` on every point | `pause_benefit_active()`, `pause_lost_by_year()` (see "The premium pause (*Beitragspause*)") |
 | `pause_m_used_init` | int ≥ 0 | Months of premium pause already used. Neutral value `0` on every point | `pause_m_run()`, `pause_m_excess()` (see "The cap on the premium pause") |
-| `pause_effect` | enum {benefit, term, reserve, fund, premium, guarantee_new_basis, guarantee_unchanged} | What a premium pause reduces or changes. Neutral value `benefit` on every point; `benefit` and `reserve` are built | `pause_effect()`, `pause_benefit_active()`, `pause_reserve_active()` |
+| `pause_effect` | enum {benefit, term, reserve, fund, premium, guarantee_new_basis, guarantee_unchanged} | What a premium pause reduces or changes. Neutral value `benefit` on every point; `benefit`, `reserve` and `term` are built | `pause_effect()`, `pause_benefit_active()`, `pause_reserve_active()`, `pause_term_active()` |
 | `loan_pp_init` | number ≥ 0 | The policy loan per policy at the valuation date. Neutral value `0.0` on every point | section "The policy loan" |
 | `loan_rate` | number ≥ 0 | The interest rate of the policy loan. Neutral value `0.0` on every point | section "The policy loan" |
 | `prem_deposit_pp_init` | number ≥ 0 | The premium deposit per policy at the valuation date (section "The premium deposit (*Beitragsdepot*)"). Neutral value `0.0` on every point; point 20 carries 1500 | `deposit_bal_pp(t)`, `deposit_draw_pp(t)` |
@@ -3857,9 +3857,36 @@ and from the end of the pause the premium is the one it was. What changes is the
 - **Not changed.** The premium `prem_gross_level_pp()`, the pricing equivalence (`prem_equiv_gross_pp`,
   `check_equivalence`), `pu_single_prem`, `bfz_si_pp()` and the § 169 floor `res_min_pp` (its Zillmer amount is a constant
   of the contract, not a function of the in-force premium). No check cell is changed.
-- **Other effects.** `pause_effect` values other than `benefit` and `reserve` (`term`, `fund`, `premium`,
+- **Other effects.** `pause_effect` values other than `benefit`, `reserve` and `term` (`fund`, `premium`,
   `guarantee_new_basis`, `guarantee_unchanged`) are not built: `pause_benefit_active()` raises `ValueError` where such a
   pause runs. The months used before the valuation date are read by the cap of the next section, `pause_m_used_init`.
+  The effect `term` is the next section.
+
+### The premium pause with a longer term (`pause_effect` `term`)
+
+Decision of 2026-11-26 [std], footnote 48a of `product-spec.md`. The pause runs as under `benefit` (`pause_running()`,
+`prem_status_raw(t)` ends it at `duration_m_init() + pause_m_run()`), but the sum insured stays: `pause_si_factor()` is 1 and
+`pause_benefit_active()` is False. The months are lengthened on the term instead.
+
+- **Extension.** `pause_term_ext_m() = pause_m_run()` where `pause_term_active()` (a running pause with `pause_effect` `term`) and
+  the model point's `prem_term_m` is not 12 (a single premium is not lengthened), else 0. `policy_term_m()` and `prem_term_m()` are
+  the model point's values plus this extension (the sterbegeld formulas are kept as their base). Only the months the frame runs
+  are added: the months beyond the cap of the section below are a *Beitragsfreistellung* and do not extend the term.
+- **Frame and *Ablauf*.** `proj_len()` ends with `policy_term_m()`, so the frame runs to the extended *Ablauf*; `horizon_age()` and
+  `horizon_rest_mth()` follow it, and the maturity, the survival and the discounting read the extended term.
+- **Premium due.** `prem_due(t)` ends the premium at `duration_mth(t) < prem_term_m()` where the extension is above 0. Without it
+  the whole-year reading `duration(t) < prem_term()` would drop the months of an extension that is no whole year. Elsewhere the
+  reading is unchanged.
+- **Lost premium.** `pause_lost_by_year()` counts the instalments due in the paused months also under `term`, so
+  `pause_lost_ann(k)` cuts the premium annuity and `prem_credit_pp(k)` is multiplied by `1 - pause_lost_frac(k)`. The reserve
+  therefore carries the premium still paid over the extended premium term; the Fackler recursion of the premium-paying years holds
+  with the lost credit, as under `benefit`, and the sum factor is not needed.
+- **Premium.** A premium the model point states (`prem_gross_level_pp`, `prem_current_pp`) is kept. A derived premium
+  (`prem_equiv_gross_pp()`) is struck by the equivalence on the extended term, since `tariff_annuity` and `prem_term()` read it.
+  This is the model's first-order derivation on the point's terms, not a premium recalculated at the pause; it is **[std]**.
+- **Riders.** The riders that end with the premium term (`rider_end_mth`) and the surplus terms that read `policy_term_m()` follow
+  the extended term.
+- **Neutral.** `pause_m_left` 0 or `pause_effect` `benefit` leave `pause_term_ext_m()` at 0; no shipped point is paused.
 
 ### The cap on the premium pause (`pause_max_m`)
 

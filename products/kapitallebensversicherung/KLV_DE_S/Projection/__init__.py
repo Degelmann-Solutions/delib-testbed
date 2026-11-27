@@ -3120,9 +3120,10 @@ def pause_effect():
     """What a premium pause reduces, from the model point's column ``pause_effect``, a value of the
     list of the schema. ``benefit`` and ``reserve`` are built: ``benefit`` lowers the sum insured so that
     premium and benefit are equivalent again after the pause (:func:`pause_si_factor`); ``reserve`` keeps
-    sum and term and carries the pause on the *Deckungskapital* (:func:`pause_reserve_active`). The other
-    values are the core's list and raise ``ValueError`` where a pause runs (decision of 2026-11-26,
-    product-spec.md footnotes 48 and 49).
+    sum and term and carries the pause on the *Deckungskapital* (:func:`pause_reserve_active`); ``term``
+    keeps the sum and lengthens the policy and the premium term by the months of the pause
+    (:func:`pause_term_active`). The other values are the core's list and raise ``ValueError`` where a
+    pause runs (decision of 2026-11-26, product-spec.md footnotes 48, 48a and 49).
     """
     v = model_point()["pause_effect"]                                # noqa: F821
     if v not in ("benefit", "term", "reserve", "fund", "premium",
@@ -3194,16 +3195,17 @@ def pause_running():
 
 def pause_benefit_active():
     """Whether a running premium pause reduces the sum insured, that is a running pause whose
-    ``pause_effect`` is ``benefit``. A ``reserve`` pause does not (:func:`pause_reserve_active`). A pause
-    with any other effect raises ``ValueError``, since that effect is not built (decision of 2026-11-26).
+    ``pause_effect`` is ``benefit``. A ``reserve`` pause does not (:func:`pause_reserve_active`), nor does a
+    ``term`` pause, which lengthens the term instead (:func:`pause_term_active`). A pause with any other
+    effect raises ``ValueError``, since that effect is not built (decision of 2026-11-26).
     """
     if not pause_running():                                          # noqa: F821
         return False
     e = pause_effect()                                               # noqa: F821
-    if e == "reserve":
+    if e in ("reserve", "term"):
         return False
     if e != "benefit":
-        raise ValueError("pause_effect other than benefit and reserve is not built")
+        raise ValueError("pause_effect other than benefit, term and reserve is not built")
     return True
 
 
@@ -3214,6 +3216,31 @@ def pause_reserve_active():
     the end (:func:`pause_deficit_end`). The net premium stays credited, as in a premium-paying year.
     """
     return pause_running() and pause_effect() == "reserve"           # noqa: F821
+
+
+def pause_term_active():
+    """Whether a running premium pause lengthens the term (``pause_effect`` ``term``): the premium is not
+    paid for :func:`pause_m_run` months, nothing is repaid and the sum insured stays, while the policy term and
+    the premium term are longer by the same months (:func:`pause_term_ext_m`). The months not paid are lost
+    premium (:func:`pause_lost_by_year`), so the reserve follows the premium that is actually paid
+    (decision of 2026-11-26, **[std]**; product-spec.md footnote 48a).
+    """
+    return pause_running() and pause_effect() == "term"              # noqa: F821
+
+
+def pause_term_ext_m():
+    """The months by which a term pause lengthens the policy term and the premium term, in months:
+    :func:`pause_m_run` where :func:`pause_term_active`, 0 otherwise. A single premium (model point
+    ``prem_term_m`` 12) is not lengthened. Read by :func:`policy_term_m` and :func:`prem_term_m`, so the frame,
+    :func:`proj_len`, runs to the extended *Ablauf* (decision of 2026-11-26, **[std]**; footnote 48a).
+
+    It reads the model point's ``prem_term_m`` directly, not :func:`prem_term_m`, which calls this cell.
+    """
+    if int(model_point()["prem_term_m"]) == 12:                      # noqa: F821
+        return 0
+    if not pause_term_active():                                      # noqa: F821
+        return 0
+    return pause_m_run()                                             # noqa: F821
 
 
 def pause_loading_inst_pp(t):
@@ -3284,10 +3311,11 @@ def pause_lost_by_year():
     """The premium the pause does not collect, per policy year, as a dict from the policy year ``k`` to
     the share of that year's annual premium that falls due in a month the contract is ``paused``
     (:func:`prem_status_mth`): each such instalment counts ``1 / instalments_mth(t)``. Nothing is repaid
-    (decision of 2026-11-26, **[std]**). Empty where no pause reduces the benefit.
+    (decision of 2026-11-26, **[std]**). Empty where no pause reduces the benefit or lengthens the term
+    (:func:`pause_term_active`); a ``reserve`` pause keeps the premium in the reserve, so it is empty too.
     """
     lost = {}
-    if not pause_benefit_active():                                   # noqa: F821
+    if not (pause_benefit_active() or pause_term_active()):          # noqa: F821
         return lost
     for t in range(t_start(), proj_len()):                           # noqa: F821
         if prem_due(t) and prem_status_mth(t) == "paused":           # noqa: F821
@@ -4867,8 +4895,16 @@ def prem_due(t):
     model ran on, both readings collected the same amount at the same instant and the whole
     distinction lived in a multiplier.  Here they differ in the frame: model points 4 and 5
     are the same monthly contract, and only the *Ratenzahlungszuschlag* separates them.
+
+    Where a term pause lengthens the premium term (:func:`pause_term_ext_m` above 0), the end is read in
+    months, ``duration_mth(t) < prem_term_m()``, so the months the extension adds that are no whole year
+    fall due too (decision of 2026-11-26, product-spec.md footnote 48a). Elsewhere the whole-year reading
+    of the term stands, as before.
     """
-    if duration(t) >= prem_term():
+    if pause_term_ext_m() > 0:                                       # noqa: F821
+        if duration_mth(t) >= prem_term_m():                         # noqa: F821
+            return False
+    elif duration(t) >= prem_term():
         return False
     return duration_mth(t) % prem_cycle_mth(t) == 0                  # noqa: F821
 
@@ -5610,11 +5646,15 @@ def policy_term_m():
     ``12 x (sterbegeld_age_ablauf - issue_age())``, the *Ablauf* at the attained age of 100 (product-spec.md footnote 79).
 
     Override reason: the lifelong death benefit of the tariff sterbegeld falls due at the age of 100, not at a term
-    the point states, products/kapitallebensversicherung/product-spec.md, footnote 79
+    the point states, products/kapitallebensversicherung/product-spec.md, footnote 79; a premium pause with
+    ``pause_effect`` term lengthens the term by its months, :func:`pause_term_ext_m`, so the *Ablauf* moves and the
+    frame runs to it, products/kapitallebensversicherung/product-spec.md, footnote 48a
     """
     if sterbegeld():                                                 # noqa: F821
-        return 12 * (int(param("sterbegeld_age_ablauf")) - sterbegeld_issue_age())  # noqa: F821
-    return int(model_point()["policy_term_m"])                       # noqa: F821
+        base = 12 * (int(param("sterbegeld_age_ablauf")) - sterbegeld_issue_age())  # noqa: F821
+    else:
+        base = int(model_point()["policy_term_m"])                   # noqa: F821
+    return base + pause_term_ext_m()                                 # noqa: F821
 
 
 def prem_term_m():
@@ -5623,11 +5663,15 @@ def prem_term_m():
     (product-spec.md footnote 79).
 
     Override reason: the premiums of the tariff sterbegeld end at the age of 85, not at a term the point states,
-    products/kapitallebensversicherung/product-spec.md, footnote 79
+    products/kapitallebensversicherung/product-spec.md, footnote 79; a premium pause with ``pause_effect`` term
+    lengthens the premium term by its months, :func:`pause_term_ext_m`, products/kapitallebensversicherung/product-spec.md,
+    footnote 48a
     """
     if sterbegeld():                                                 # noqa: F821
-        return 12 * (int(param("sterbegeld_age_praemie")) - sterbegeld_issue_age())  # noqa: F821
-    return int(model_point()["prem_term_m"])                         # noqa: F821
+        base = 12 * (int(param("sterbegeld_age_praemie")) - sterbegeld_issue_age())  # noqa: F821
+    else:
+        base = int(model_point()["prem_term_m"])                     # noqa: F821
+    return base + pause_term_ext_m()                                 # noqa: F821
 
 
 def pols_if_at(t, timing):

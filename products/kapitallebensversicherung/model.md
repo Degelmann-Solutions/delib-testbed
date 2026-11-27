@@ -380,8 +380,15 @@ riders (`rider_surplus_share`)", and footnote 97 of `product-spec.md`.
 is repaid, and the contract stays premium-paying. The sum insured is multiplied by `pause_si_factor()`, the premium annuity that
 remains after the pause over the whole one (`ann_due_prem_pause(k)` less the lost instalments, `pause_lost_ann(k)`), so that
 premium and benefit are equivalent again afterwards. The reserves read the reduced sum and credit no premium for a pause year
-(`prem_credit_pp(k)`). Other `pause_effect` values raise an error where a pause runs. No shipped point is paused. See
+(`prem_credit_pp(k)`). Other `pause_effect` values (except `term`, below) raise an error where a pause runs. No shipped point is paused. See
 `technical-notes.md`, "The premium pause (*Beitragspause*)", and footnote 48 of `product-spec.md`.
+
+**Premium pause with a longer term** (`pause_effect` `term`, decision of 2026-11-26). The same pause of `pause_m_run()` months without premium,
+but the sum insured stays and nothing is repaid. The policy term and the premium term are each longer by `pause_term_ext_m()`, which is
+`pause_m_run()` where `pause_term_active()`: `policy_term_m()` and `prem_term_m()` read it, so the frame `proj_len()` and the *Ablauf* move
+back by the months. The lost instalments (`pause_lost_by_year()`) cut the premium annuity and the credit of the reserve, and `prem_due(t)` reads the
+extended premium term in months where the extension is above 0. A stated premium is kept; a derived one is struck on the extended term. See
+`technical-notes.md`, "The premium pause with a longer term (`pause_effect` `term`)", and footnote 48a of `product-spec.md`.
 
 **Premium pause carried by the reserve** (`pause_effect` `reserve`, decision of 2026-11-26). The same pause of `pause_m_left` months
 without premium, but the sum insured and the term stay and the net premium stays credited to the reserve. The loadings of the instalments

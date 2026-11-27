@@ -72,6 +72,12 @@ CASES = {
                           "2012", 6, 1, {"recov_rates": [()]}, True),
     "bu-occupation": (BU, "occupation_table.csv", "occ_factor", 1.5, 0.0,
                       "2012", 6, 1, {"occ_factor": [()]}, True),
+    "pflege-incidence": (PFLEGE, "incidence_table.csv", "inc_rate", 1.5, 0.0,
+                         "2007", 11, 1, {"tar_inc_rate": [(50,), (60,)]}, True),
+    "pflege-care": (PFLEGE, "care_table.csv", "det_rate", 1.5, 0.0,
+                    "2007", 11, 1, {"det_rate": [(1,), (2,), (3,), (4,)]}, True),
+    "pflege-benefit-scale": (PFLEGE, "benefit_scale_table.csv", "benefit_pct", 0.8, 0.0,
+                             "2007", 11, 1, {"benefit_pct": [(2,), (3,), (4,), (5,)]}, True),
 }
 
 

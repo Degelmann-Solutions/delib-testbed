@@ -134,10 +134,11 @@ def benefit_scale_table():
     10 / 20 / 30 / 40 / 100 % minimum grid of § 127 SGB XI, the only *Leistungsstaffel*
     fixed by German statute; it is carried for comparison, since a *Pflegerente* written
     by a *Lebensversicherer* cannot be a *geförderter Tarif*.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / benefit_scale_file,                            # noqa: F821
-        index_col=["benefit_scale_id", "pflegegrad"])
+    return table_rows(benefit_scale_file, ("benefit_scale_id", "pflegegrad"), "-")   # noqa: F821
 
 
 def incidence_table():
@@ -146,9 +147,11 @@ def incidence_table():
     A **[std]** exponential proxy capped at ``inc_cap``.  It is the rate of leaving the
     active state for care; the grade actually entered is drawn from ``entry_share`` in
     *care_table.csv*, because entry is not uniformly at the lowest grade.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / incidence_file, index_col=["sex", "age"])      # noqa: F821
+    return table_rows(incidence_file, ("sex", "age"), "-")           # noqa: F821
 
 
 def care_table():
@@ -163,9 +166,11 @@ def care_table():
     ``entry_share`` is deliberately **not** the stock distribution of about
     9 / 44 / 27 / 14 / 6 %: entrants skew lower than the stock because deterioration moves
     people up over a spell, and using the stock as the entry mix is a listed pitfall.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / care_file, index_col="pflegegrad")             # noqa: F821
+    return table_rows(care_file, "pflegegrad", "-")                  # noqa: F821
 
 
 def surrender_table():
@@ -196,6 +201,17 @@ def benefit_scale_table_dict():
     return benefit_scale_table().to_dict()
 
 
+def benefit_scale_table_generations():
+    """The generations with rows of their own in ``benefit_scale_file``, ``table_generations``."""
+    return table_generations(benefit_scale_file, ("benefit_scale_id", "pflegegrad"))   # noqa: F821
+
+
+def benefit_scale_table_dict_of(generation):
+    """``benefit_scale_table_dict()`` of ``generation``, ``table_dict_of``: the rows of every
+    generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(benefit_scale_file, ("benefit_scale_id", "pflegegrad"), generation)   # noqa: F821
+
+
 def incidence_table_dict():
     """The incidence table as a dict by column: ``{column: {(sex, age): rate}}``.
 
@@ -205,6 +221,17 @@ def incidence_table_dict():
     return incidence_table().to_dict()
 
 
+def incidence_table_generations():
+    """The generations with rows of their own in ``incidence_file``, ``table_generations``."""
+    return table_generations(incidence_file, ("sex", "age"))         # noqa: F821
+
+
+def incidence_table_dict_of(generation):
+    """``incidence_table_dict()`` of ``generation``, ``table_dict_of``: the rows of every
+    generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(incidence_file, ("sex", "age"), generation)   # noqa: F821
+
+
 def care_table_dict():
     """The in-care basis as a dict by column: ``{column: {pflegegrad: value}}``.
 
@@ -212,6 +239,17 @@ def care_table_dict():
     ``rec_rate`` read its columns.
     """
     return care_table().to_dict()
+
+
+def care_table_generations():
+    """The generations with rows of their own in ``care_file``, ``table_generations``."""
+    return table_generations(care_file, "pflegegrad")                # noqa: F821
+
+
+def care_table_dict_of(generation):
+    """``care_table_dict()`` of ``generation``, ``table_dict_of``: the rows of every
+    generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(care_file, "pflegegrad", generation)        # noqa: F821
 
 
 def surrender_table_dict():
@@ -231,7 +269,7 @@ def surrender_table_generations():
 def surrender_table_dict_of(generation):
     """``surrender_table_dict()`` of ``generation``, ``table_dict_of``: the rows of
     every generation for ``-``, each replaced by the generation's own row of its key else."""
-    return table_dict_of(surrender_file, "policy_year", generation) # noqa: F821
+    return table_dict_of(surrender_file, "policy_year", generation)   # noqa: F821
 
 
 def surrender_table_last_year():

@@ -284,6 +284,7 @@ GENERATION_TABLES = {
     "berufsunfaehigkeit": ("inception_table", "claim_duration_table", "occupation_table"),
     "fondsgebundene_rentenversicherung": ("charge_table", "rentenfaktor_table"),
     "klassische_rentenversicherung": ("charge_table", "rentenfaktor_table", "decl_rate_table"),
+    "pflegerentenversicherung": ("incidence_table", "care_table", "benefit_scale_table"),
 }
 
 

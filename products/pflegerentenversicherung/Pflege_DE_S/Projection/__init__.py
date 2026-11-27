@@ -443,7 +443,9 @@ def benefit_pct(g):
     is far below 100 %, and two tariffs with the same top step and different middle steps
     differ by more than the headline suggests.
     """
-    return float(data.benefit_scale_table_dict()["benefit_pct"][     # noqa: F821
+    table = data.benefit_scale_table_dict_of(                        # noqa: F821
+        table_generation(data.benefit_scale_table_generations()))    # noqa: F821
+    return float(table["benefit_pct"][
         (benefit_scale_id(), g)])
 
 
@@ -565,7 +567,9 @@ def inc_rate(t):
     The *Wartezeit* is **not** applied here.  It gates the force, in :func:`inc_force`, so
     that this cells stays the tariff-comparable table rate at every age.
     """
-    return float(data.incidence_table_dict()["inc_rate"][            # noqa: F821
+    table = data.incidence_table_dict_of(                            # noqa: F821
+        table_generation(data.incidence_table_generations()))        # noqa: F821
+    return float(table["inc_rate"][
         (sex(), age(t))])
 
 
@@ -604,7 +608,9 @@ def inc_share(g):
     pitfall, and the model's own stock share at grades 4 and 5 over a whole projection
     exceeds the entry share, which is the arithmetic statement of the same thing.
     """
-    return float(data.care_table_dict()["entry_share"][g])           # noqa: F821
+    table = data.care_table_dict_of(                                 # noqa: F821
+        table_generation(data.care_table_generations()))             # noqa: F821
+    return float(table["entry_share"][g])
 
 
 def det_rate(g):
@@ -614,7 +620,9 @@ def det_rate(g):
     dominating recovery is one of the four properties a replacement table must preserve,
     and it is what makes the benefit grow over a spell.
     """
-    return float(data.care_table_dict()["det_rate"][g])              # noqa: F821
+    table = data.care_table_dict_of(                                 # noqa: F821
+        table_generation(data.care_table_generations()))             # noqa: F821
+    return float(table["det_rate"][g])
 
 
 def det_force(x, g):
@@ -664,7 +672,9 @@ def rec_rate(x, g):
     once per age and grade; :func:`rec_force` and :func:`tar_rec_rate` read it at the
     attained age.
     """
-    base = float(data.care_table_dict()["rec_rate"][g])              # noqa: F821
+    table = data.care_table_dict_of(                                 # noqa: F821
+        table_generation(data.care_table_generations()))             # noqa: F821
+    base = float(table["rec_rate"][g])
     return base * math.exp(-recov_age_decay() * max(0.0, x - recov_age_ref()))  # noqa: F821
 
 
@@ -1559,8 +1569,10 @@ def tar_inc_rate(x):
     """
     margin = inc_load_first()
     cap = inc_cap()
-    i_m = float(data.incidence_table_dict()["inc_rate"][("M", x)])   # noqa: F821
-    i_f = float(data.incidence_table_dict()["inc_rate"][("F", x)])   # noqa: F821
+    table = data.incidence_table_dict_of(                            # noqa: F821
+        table_generation(data.incidence_table_generations()))        # noqa: F821
+    i_m = float(table["inc_rate"][("M", x)])
+    i_f = float(table["inc_rate"][("F", x)])
     return min(margin * unisex_blend(i_m, i_f), cap)
 
 

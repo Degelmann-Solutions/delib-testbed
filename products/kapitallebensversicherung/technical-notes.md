@@ -1948,7 +1948,7 @@ Three rules ride on those four lines:
   is paid on surrender as on death, in the share `term_bonus_pay_share(t)` of section "The Schlussüberschussanteil on death and on
   surrender" (`product-spec.md`, footnote 111). The parameter stays a switch. It was 0 in the base run before that decision
   (`product-spec.md`, footnote 12).
-- **The *Mindestversicherungsleistung* test**: if `bfz_si_pp < bfz_min_sum` (**2,500 EUR [std]**, a row of `param_tariff_type.csv`) the
+- **The *Mindestversicherungsleistung* test**: if `bfz_si_pp < bfz_min_sum` (**5,000 EUR [std]**, task decision of 2026-11-27, in place of 2,500 EUR; a row of `param_tariff_type.csv`) the
   election is **not** a *Beitragsfreistellung* (lapse rate 1 in that year; 0 through the final policy year, whose end is the *Ablauf*) — § 165 VVG obliges the insurer to pay the § 169 value
   instead, so the model converts the point to a **surrender at the end of year `e = bfz_year − 1`**
   and the projection terminates there [R3] (pitfall 8). Model point 12 exercises that branch.

@@ -3686,7 +3686,7 @@ def bfz_si_pp():
     the sum bought is worth more than the reserve released - the difference being
     :func:`bfz_uplift_pp`.
 
-    Where the result falls below ``bfz_min_sum`` (2 500 € **[std]**) the election is **not** a
+    Where the result falls below ``bfz_min_sum`` (5 000 € **[std]**, task decision of 2026-11-27) the election is **not** a
     *Beitragsfreistellung* at all; see :func:`is_paid_up` and :func:`lapse_rate`.
 
     A contract that is *beitragsfrei* at the valuation date and holds a paid-up sum there

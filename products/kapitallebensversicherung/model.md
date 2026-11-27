@@ -419,7 +419,7 @@ cell is changed. See `technical-notes.md`, "The annuitisation at the Ablauf (*Ve
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as
 `claims(t, "LAPSE")` and every later row is zero. Model point 12 takes that branch — a
-897,49 € paid-up sum against `bfz_min_sum` = 2 500 € **[std]** — and terminates at the end of
+897,49 € paid-up sum against `bfz_min_sum` = 5 000 € **[std]** (task decision of 2026-11-27, in place of 2 500 €) — and terminates at the end of
 policy year 3, month `t` = 35.
 
 That year is the one place a rate of 1.0 must **not** be spread over twelve months.
@@ -1071,7 +1071,7 @@ quantitative parameter is either source-tagged or marked here.
 | `stornoabzug_rate` schedule | 10 / 7,5 / 5 / 2,5 % by duration band | Against **three** carrier schedules on three incompatible bases — 0–20 % of the *Deckungskapital* decaying to nil over the last ten years, under collective action and a BGH remittal [S3] [R22] [R30]; 50 € + 0,15 % of premiums × years remaining [S9]; 100 € + 0,2 % of (sum insured − reserve) [S18]. Three figures on three bases are not a market range; a declining percentage of the reserve matches one of the three and is the only shape the model's state variables express |
 | `lapse_rate` schedule | 5 / 3,5 / 2 / 6 / 2,5 %, and **0** in the final year | The **shape** follows the twelve-year tax threshold [R10] [REG-R45]; the **levels** are not sourced (gap 10). The final-year zero is what makes the survivors leave as a maturity |
 | `suicide_share` (a row of `param_tariff_type.csv`) | 0.02 | § 161 VVG's rule is sourced [R4]; **no source gives a suicide share of deaths at any age** |
-| `bfz_min_sum` (a row of `param_tariff_type.csv`) | 2 500 € | § 165 VVG's test is sourced [R3]; no carrier's *Mindestversicherungsleistung* was located |
+| `bfz_min_sum` (a row of `param_tariff_type.csv`) | 5 000 € (task decision of 2026-11-27, in place of 2 500 €) | § 165 VVG's test is sourced [R3]; no carrier's *Mindestversicherungsleistung* was located |
 | `pause_max_m` (a row of `param_tariff_type.csv`) | 24 months | Decision of 2026-11-26 **[std]**: the most months of premium pause a contract uses in all, `pause_m_used_init` counted in; the months beyond are a *Beitragsfreistellung* (`pause_m_excess()`, footnote 50) |
 | *Zinstreppe* `int_step_drop` 0,005, `int_step_a_years` 3, `int_step_max_term` 8 (rows of `param_tariff_type.csv`); `int_step_id` `treppe_a` / `treppe_b` | 0,5 pp lower for a single premium of up to 8 years | **[std]**, decision of 2026-11-26; the corpus holds no stepped rate for any carrier |
 | Steigender Beitrag `prem_pattern_share` 0,5, `prem_pattern_years` 5 (rows of `param_tariff_type.csv`); `premium_pattern_id` `steigend_a` (points 18 and 24) | half the level premium in policy years 0 to 4, then a constant factor `c` > 1 over the rest of the premium term, equal in present value to the level premium | **[std]**, decision of 2026-11-27 (product-spec.md footnote 86); the reserves stay on the level net premium |

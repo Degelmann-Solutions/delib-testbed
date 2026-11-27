@@ -824,7 +824,7 @@ Footnotes to **[std]** rows:
 | *Abrufphase* (`call_from_m`) | From the policy month `call_from_m`, one fifth of the contracts in force a year are called, paid the *Rückkaufswert* **without the *Stornoabzug*** with the *Schlussüberschussanteil* accrued so far; the surrender continues alongside, and the final policy year is not called | **[std]** (62); the amount is the surrender value of footnote 62 |
 | *Beitragsfreistellung* | Conversion into a *prämienfreie Versicherung* **at any time, with effect for the end of the current *Versicherungsperiode***, **provided the agreed *Mindestversicherungsleistung* is reached**, the reduction being available **in whole or in part** (partial: footnote 43). Below the minimum the insurer must instead **pay the *Rückkaufswert* including *Überschussanteile* under § 169** — the election **becomes a surrender**. Under `tariff_id` = `vl` the paid-up sum is at least half the premiums paid to the election (footnote 83) | [R3] [REG-R28]; partial [S7]; the vl floor **[std]** (83) |
 | *Beitragsfreie Versicherungssumme* | Computed by recognised actuarial rules, on the *Rechnungsgrundlagen der Prämienkalkulation*, **on the basis of the *Rückkaufswert* under § 169 Abs. 3 bis 5** — so it **inherits the five-year spreading floor** — and **stated in the contract for each *Versicherungsjahr***; *Prämienrückstände* are netted at the same date. For a contract already *beitragsfrei* at the valuation date, the sum in force is the Bestandswert `paid_up_si_init` (footnote 42), not one derived from the election | [R3] [REG-R28]; footnote 42 [std] |
-| *Mindestversicherungsleistung* level | 2,500 EUR | **not established**; **[std]** (22) |
+| *Mindestversicherungsleistung* level | 5,000 EUR | **not established**; **[std]** (22); the level is the task decision of 2026-11-27 (Mindestsumme), in place of 2,500 EUR |
 | Insurer termination for arrears | Where the insurer terminates, the insurance is **automatically converted to *prämienfrei***, and in the § 38 Abs. 2 premium-default case the insurer owes what it would have owed had the contract been paid-up at the claim date. German lapse is therefore a **three-way decrement** — surrender, *Beitragsfreistellung* and premium-default conversion — and the implementation models the first as a decrement, the second as a scheduled election and the third **not at all**, §§ 37 and 38 VVG never having been researched (gap 20) | [REG-R28] [REG-R30]; **not modeled** |
 | Not researched, and therefore not asserted | **§ 152 VVG** (the 30-day *Widerruf*) and **§§ 37/38 VVG** (arrears). **§ 168 VVG** (the *Kündigung* right and its timing) was read in the re-verification pass with the rest of VVG Kapitel 5, but nothing here is drawn from it. What the corpus does establish is that the value is struck **at the end of the current *Versicherungsperiode*** | gap 20, narrowed; [R2] |
 | Supervisory override | Guarantees sit under two write-down powers: a fund-level **5 %** cap under § 222 VAG and an uncapped reduction under § 314 VAG, which also lets the supervisor **temporarily prohibit the *Rückkauf*** | [REG-R12]; **not modeled** |
@@ -835,9 +835,11 @@ Footnotes to **[std]** rows:
     five-year premium-paying period. The composite takes the straight-line reading, which is what the
     words literally say; the difference is quantified in `technical-notes.md`, where it is a pitfall.
 22. Neither the *Mindestversicherungsleistung* itself nor any carrier's level was established. The
-    2,500 EUR figure is the lower of the two minimum sums the fused consumer summary reports, used only
-    as an order of magnitude — and footnote 3 records that those figures probably belong to a different
-    product. One model point is written so the test **fails** and the paid-up election converts into a
+    5,000 EUR level is a task decision of 2026-11-27 (Mindestsumme): a *Beitragsfreistellung* is granted
+    only where the *beitragsfreie Versicherungssumme* reaches 5,000 EUR, and below it the *Rückkaufswert*
+    is paid. It replaces the earlier 2,500 EUR, which was the lower of the two minimum sums the fused
+    consumer summary reports, used only as an order of magnitude — and footnote 3 records that those
+    figures probably belong to a different product. One model point is written so the test **fails** and the paid-up election converts into a
     surrender, because that branch of § 165 is the one an implementation forgets [R3].
 
 ---

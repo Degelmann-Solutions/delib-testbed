@@ -311,7 +311,7 @@ Footnotes to **[std]** rows:
 | Rating factors and the *Risikozuschlag* | Age, health status, smoking, dangerous hobbies, smoker differentiation being supported at table level by DAV 2008 T R / NR, which from generation 2008 on chooses the death table of the contract (`dav2008t_r_proxy` for a smoker, `dav2008t_nr_proxy` for a non-smoker, decision of 2026-11-26; the `rating_factor` is not linked to it); carried as `rating_factor`, a multiplier on the risk premium, 1.00 at standard rates. **No German carrier publishes a *Risikozuschlag* scale** | [S11] [S12] [S13] [S15] group; [R14] [REG-R48]; mechanics [R5]; level **[std]** (14) |
 | Sex | **Not a rating factor.** Unisex since 21 December 2012; § 20 Abs. 2 Satz 1 AGG, which allowed sex-differentiated pricing on actuarial data, was repealed. For the generations before 2013 the premium and the reserve are struck on the table of the insured's own sex (`mort_tariff_unisex` = 0, decision of 2026-11-26), which is not a rating factor either but a generation's basis. For the women of generation 1942 the death rate is a further 30 % below the men's (`mort_female_discount` = 0,30, decision of 2026-11-26), in the premium, the reserve and the projection alike **[std]**. The women of generation 1967 are priced and projected on the men's rate, the women's entries of the table being the men's numbers, so no discount applies to them; their *Bruttobeitrag* is reduced by a flat 1,5 % (`prem_female_reduction` = 0,015, decision of 2026-11-26), a price concession that does not reach the reserve **[std]** | [REG-R34] |
 | Additive *Risikozuschlag* (`rating_add_permille`) | An extra mortality of `rating_add_permille` ‰ of the *Versicherungssumme* a year, added to the second-order death rate, and a premium surcharge of the same ‰ of the *Versicherungssumme* a year, not loaded by the *Ratenzahlungszuschlag*; it ends after `rating_end_m` (0 for never), the surcharge pro rata to the rated months of its year. Zero on every shipped point | **[std]**, decision of 2026-11-26 (footnote 37) |
-| Age shift of a substandard risk (`rating_age_shift`) | The death rates of the life are read at the attained age plus `rating_age_shift` years, in the premium, the reserves and the projection alike; the premium follows by the equivalence. Holds for the whole term. Zero on every shipped point but one (3 years on point 18) | **[std]**, decision of 2026-11-26 (footnote 38) |
+| Age shift of a substandard risk (`rating_age_shift`) | The death rates of the life are read at the attained age plus `rating_age_shift` years, in the premium, the reserves and the projection alike; the premium follows by the equivalence. Holds for the whole term in the premium; in the reserves and the best estimate it ends with the rating after `rating_end_m` (0 for never). Zero on every shipped point but one (3 years on point 18) | **[std]**, decision of 2026-11-26 (footnote 38), end of the rating **[std]** (footnote 38) |
 | Underwriting is a precondition of the table | DAV 2008 T R and NR are **not suitable for policies written without a *Gesundheitsprüfung*** — a simplified- or guaranteed-issue endowment would need a different basis | [R14] |
 | Breach of the *vorvertragliche Anzeigepflicht* | The insurer may adjust the contract retrospectively — excluding the undisclosed risk or raising the premium by a *Risikozuschlag* — instead of refusing to perform; for negligent breach this is the usual outcome. The rights lapse **five years** after conclusion for negligence and **ten years** for intentional or *arglistig* breach | [R5] [REG-R30] |
 | Underwriting thresholds | **No age/amount grid was established for any German carrier** | **not modeled** |
@@ -535,16 +535,20 @@ Footnotes to **[std]** rows:
     *Ratenzahlungszuschlag*. The surcharge is not part of the first-order premium
     equivalence and the premium of a new contract is not raised by it; the reserves, the § 169 value and the surrender value
     are unchanged, the first-order tariff rates not being raised. The rating ends after policy month `rating_end_m`, where 0
-    means never; a premium year in which it ends part way is surcharged for its rated months only. Zero on every shipped point. The multiplier `rating_factor` of footnote 14 is not ended by `rating_end_m`
-    and stays for the whole term. The technical notes give the mechanics ("The additive Risikozuschlag").
+    means never; a premium year in which it ends part way is surcharged for its rated months only. Zero on every shipped point. The multiplier `rating_factor` of footnote 14 and the age shift of footnote 38 end with
+    the rating as well, under the rule of footnote 38. The technical notes give the mechanics ("The additive Risikozuschlag").
 38. **A substandard risk is priced, reserved and projected at an older age, the attained age plus `rating_age_shift` years.
     This is a product decision of 2026-11-26, not a finding.** The death rates of the life are read at that age in the
     first-order tariff rate, which prices and reserves, and in the best estimate, which drives the decrements and claims.
     The premium follows by the premium equivalence, so a rated contract pays more; no separate surcharge is added. The
-    reserves, the § 169 value and the surrender value follow the tariff's rates and so carry the shift. The age shift holds
-    for the whole term and is not ended by `rating_end_m`. It is combined with the multiplier `rating_factor` of footnote 14
-    and the additive rate of footnote 37, which stay as they are. Zero on every shipped point but one, point 18 (3 years).
-    The technical notes give the mechanics ("The age shift of a substandard risk").
+    reserves, the § 169 value and the surrender value follow the tariff's rates and so carry the shift while the rating holds.
+    **End of the rating** (task befristeter Risikozuschlag, a product decision): where `rating_end_m` is greater than 0, all
+    Risikozuschläge of the contract end after policy month `rating_end_m`. From then on the multiplier `rating_factor` reads
+    1, the age shift reads 0 and the additive rate `rating_add_permille` reads 0 in the reserves, the § 169 value, the
+    surrender value and the best estimate. The premium is not recalculated: the premium struck at issue on the rated factor
+    and shift stays as it is, and the premium's own surcharge of footnote 37 ends as it did before. Where `rating_end_m` is 0
+    (never ending) nothing changes. Zero on every shipped point but one, point 18 (3 years).
+    The technical notes give the mechanics ("The end of the Risikozuschlaege").
 39. **For generations 1994 to 2007 the *Stornoabzug* is 10 ‰ of the *riskierte Kapital*, not a percentage of the
     *Deckungskapital*. This is a product decision of 2026-11-26, not a finding.** The *riskierte Kapital* is the
     *Versicherungssumme* less the *Deckungskapital* standing at the surrender date, floored at zero, the *Deckungskapital*

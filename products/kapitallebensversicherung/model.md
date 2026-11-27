@@ -689,7 +689,9 @@ Three quantities, deliberately not two indexings of one:
   with it.
 - **`rating_factor`** is a third thing again: the *Risikozuschlag* [R5]. It multiplies the
   first-order rate in the **death leg of the pricing and the prospective reserve only** —
-  never the survivorship, never the benefit, never a best-estimate rate. On model point 14
+  never the survivorship, never the benefit, never a best-estimate rate. The pricing (the premium) reads it for the whole
+  term; the prospective reserve and the surrender value read it as `rating_factor_at(t, purpose)`, which is `1` after
+  `rating_end_m` (decision of 2026-11-27, see the end of the rating below). On model point 14
   it raises the *Bruttobeitrag* from 2 530,90 € to 2 611,45 € and leaves `mort_rate` and
   the death benefit untouched.
 - **`rating_add_permille`** is the additive *Risikozuschlag* of a substandard risk, in per mille of the sum a year
@@ -705,8 +707,19 @@ Three quantities, deliberately not two indexings of one:
   which prices and reserves, and the best estimate `mort_rate(t)`, which drives the decrements and claims, both
   through the table's access (`mort_table_access`, which carries the shift). The premium follows by the equivalence,
   with no surcharge added; the reserves stay on the tariff's rates, so `check_equivalence` and `check_res_roll_fwd`
-  are unchanged. It holds for the whole term and is not ended by `rating_end_m`. It is `0` on every point but point 18,
-  which carries 3 years. The technical notes give the mechanics ("The age shift of a substandard risk").
+  are unchanged. In the premium it holds for the whole term; in the reserves and the best estimate it is read through
+  `rating_shift_at(t, purpose)`, which is `0` after `rating_end_m` (decision of 2026-11-27, see below). It is `0` on every
+  point but point 18, which carries 3 years. The technical notes give the mechanics ("The age shift of a substandard risk",
+  "The end of the Risikozuschlaege").
+- **End of the rating** (decision of 2026-11-27, task befristeter Risikozuschlag). Where `rating_end_m` is greater than 0,
+  every Risikozuschlag of the contract ends after policy month `rating_end_m`: `rating_factor` reads `1`, `rating_age_shift`
+  reads `0` and `rating_add_permille` reads `0` in the prospective reserve, the § 169 value, the surrender value and the best
+  estimate. The premium is not recalculated: the level premium struck at issue on the rated factor and shift stays as it is,
+  and the additive premium surcharge `rating_prem_pp(k)` ends at `rating_end_m` as before. The tariff rates of a year are read
+  at its opening month (`rating_applies(12 k, purpose)`), so a year is rated or not as a whole for the annual reserve, and the
+  monthly best estimate reads the test at its own month. `rating_end_m` of 0 changes nothing. The check cells are not changed:
+  `check_equivalence` reads the premium's basis, `check_res_roll_fwd` reads the factor and the shift of each policy year on the
+  same basis in its two sides.
 
 The table itself is `dav2008t_proxy` of the core's table factory, the tariff's choice in the
 row `mort_table` of `param_tariff_type.csv`: a **[std]** Makeham-form proxy anchored at

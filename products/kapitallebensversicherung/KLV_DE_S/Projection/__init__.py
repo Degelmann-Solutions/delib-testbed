@@ -1658,7 +1658,20 @@ def tariff_q_year(k, purpose):
     """
     if joint_life():                                                 # noqa: F821
         return mort_rate_tariff(12 * k, purpose)                     # noqa: F821
-    return mort_rate_tariff_at_age(age_y(k), purpose)                # noqa: F821
+    return mort_rate_tariff_at_age(age_y(k) + rating_shift_at(12 * k, purpose), purpose)   # noqa: F821
+
+
+def mort_rate_tariff_base(t, purpose):
+    """The first-order base rate of ``purpose`` in month t: the rate at the attained age ``age(t)``, plus the
+    age shift :func:`rating_shift_at` read at the opening month of the policy year of t, so a tariff rate is
+    rated or not as a whole year (the rate of the premium always carries it, see :func:`rating_applies`).
+
+    Override reason: the tariff rate of a substandard risk reads the table at the shifted age, and the
+    shift ends with the rating on the reserve, products/kapitallebensversicherung/technical-notes.md,
+    "The end of the Risikozuschlaege"
+    """
+    year_open = 12 * (int(t) // 12)                                  # noqa: F821
+    return mort_rate_tariff_at_age(age(t) + rating_shift_at(year_open, purpose), purpose)   # noqa: F821
 
 
 def joint_mort_rate_mth(t):
@@ -1832,6 +1845,17 @@ def mort_rate_tariff_at_age(x, purpose):
                         mort_rate_sex_tariff("F", x, purpose))       # noqa: F821
 
 
+def mort_rate_base(t):
+    """The annual table death rate in month t before the best-estimate factor: the table rate at the
+    attained age ``age(t)`` plus :func:`rating_shift_at` on the best estimate (``be``), so that a
+    substandard risk's shift ends with its rating (``rating_end_m``).
+
+    Override reason: the best estimate reads the table at the shifted age while the rating holds,
+    products/kapitallebensversicherung/technical-notes.md, "The end of the Risikozuschlaege"
+    """
+    return mort_rate_at_age(age(t) + rating_shift_at(t, "be"))      # noqa: F821
+
+
 def mort_rate_at_age(x):
     """The table death rate at attained age x on the model point's own sex, the base of the best
     estimate :func:`mort_rate_base`: the core's table rate of the sex, or, for a woman of a
@@ -1923,17 +1947,61 @@ def rating_age_shift():
     """The age shift of a substandard risk in years, from the model point's ``rating_age_shift``
     column: the life's death rates are read at the attained age plus this shift.
 
-    :func:`mort_table_access` hands it to the table factory as the age shift of the life's
-    table, so the first-order tariff rate :func:`mort_rate_tariff_at_age` of the premium and the
-    reserves and the best estimate :func:`mort_rate_base` both read the table at
-    ``x + rating_age_shift()``. The premium follows by the equivalence, and the reserves with it.
-    It holds for the whole term: :func:`rating_add_active` and ``rating_end_m`` do not end it.
-    Zero on every point but point 18, which carries 3 years.
+    The reads of the life's table add it to the attained age through :func:`rating_shift_at`: the premium
+    (``prem``) reads the table at ``x + rating_age_shift()`` for the whole term, so the premium follows
+    by the equivalence; the reserves (``res``, ``surr``) and the best estimate :func:`mort_rate_base`
+    read it only while the rating holds, ``t < rating_end_m``, and at 0 after it. :func:`rating_add_active`
+    ends only the additive rate. Zero on every point but point 18, which carries 3 years.
 
     Override reason: a substandard risk is read at an older age in the table,
     products/kapitallebensversicherung/technical-notes.md, "The age shift of a substandard risk"
     """
     return int(model_point()["rating_age_shift"])                    # noqa: F821
+
+
+def rating_applies(t, purpose):
+    """Whether the Risikozuschlag of the factor and of the age shift holds in month t on the bases of ``purpose``.
+
+    The premium (``prem``) and the bonus basis (``bonus``) stand on the rated values for the whole
+    term: the premium the contract was struck with stays as it is, and a bonus sum keeps the price
+    it was bought at. The reserve (``res``), the surrender value (``surr``) and the best estimate
+    (``be``, the second-order rate of the projection) hold the rating while ``t < rating_end_m``, the
+    last policy month with it, 0 for never ending (docs/core.md, "The agreed events"), and read the
+    neutral values after it. A tariff rate is read at the opening month of its policy year, so a
+    year is rated or not as a whole, as the annual reserve and its roll-forward require.
+
+    Override reason: the rating of the model point ends with its column ``rating_end_m``,
+    products/kapitallebensversicherung/technical-notes.md, "The end of the Risikozuschlaege"
+    """
+    if purpose in ("prem", "bonus"):
+        return True
+    end = int(model_point()["rating_end_m"])                         # noqa: F821
+    return end == 0 or t < end
+
+
+def rating_factor_at(t, purpose):
+    """The Risikozuschlag factor :func:`rating_factor` where :func:`rating_applies` holds, and 1 after it has ended.
+
+    Override reason: the factor ends with the rating, products/kapitallebensversicherung/technical-notes.md,
+    "The end of the Risikozuschlaege"
+    """
+    if rating_applies(t, purpose):                                   # noqa: F821
+        return rating_factor()                                       # noqa: F821
+    return 1.0
+
+
+def rating_shift_at(t, purpose):
+    """The age shift :func:`rating_age_shift` where :func:`rating_applies` holds, and 0 after the rating has ended.
+
+    The shift is added to the attained age by the reads of the life's table (:func:`mort_rate_base`,
+    :func:`mort_rate_tariff_base`, :func:`tariff_q_year`), since the table access no longer carries it.
+
+    Override reason: the age shift ends with the rating, products/kapitallebensversicherung/technical-notes.md,
+    "The end of the Risikozuschlaege"
+    """
+    if rating_applies(t, purpose):                                   # noqa: F821
+        return rating_age_shift()                                    # noqa: F821
+    return 0
 
 
 def mort_table_access(sex_code):
@@ -1945,11 +2013,12 @@ def mort_table_access(sex_code):
     the item ``mort_r_table`` (``dav2008t_r_proxy`` of the core's table factory) and a non-smoker
     (``N``) on that of ``mort_nr_table`` (``dav2008t_nr_proxy``), both rows of
     *param_tariff_type.csv*, each at factor 1, for the tariff rate and the best estimate alike
-    (decision of 2026-11-26). Every access carries the age shift of the life,
-    :func:`rating_age_shift` (0 on every point but 18), so a substandard risk is read at its
-    older age in the premium, the reserves and the projection. A life of ``-`` in the smoker
+    (decision of 2026-11-26). The age shift of the life, :func:`rating_age_shift`, is no longer
+    carried by the access: the reads that price, reserve and project a life add :func:`rating_shift_at`
+    to the attained age, so the shift can end with the rating (``rating_end_m``) on the reserve and
+    the best estimate while the premium keeps it. The access therefore gives the shift 0. A life of ``-`` in the smoker
     status, and every generation before 2008, takes the table of the item ``mort_table`` as
-    before, which the core's :func:`mort_table_access` gives, at the same age shift. The access reads the model point's smoker status,
+    before, which the core's :func:`mort_table_access` gives. The access reads the model point's smoker status,
     :func:`smoker_key`, and not a row of ``param_table_keys.csv``: the loader refuses a keyed
     row of ``mort_table`` while ``param_keyed.csv`` holds that item for the generations 1942 to
     2007.
@@ -1957,14 +2026,13 @@ def mort_table_access(sex_code):
     Override reason: from generation 2008 on the smoker status chooses the death table,
     products/kapitallebensversicherung/technical-notes.md, "Generations from 2008"
     """
-    shift = rating_age_shift()                                       # noqa: F821
     if int(tariff_generation()) >= param("mort_smoker_from_gen"):    # noqa: F821
         status = smoker_key()                                        # noqa: F821
         if status == "R":
-            return (param("mort_r_table"), shift, 1.0)               # noqa: F821
+            return (param("mort_r_table"), 0, 1.0)                   # noqa: F821
         if status == "N":
-            return (param("mort_nr_table"), shift, 1.0)              # noqa: F821
-    return (mort_table_name(), shift, 1.0)                           # noqa: F821
+            return (param("mort_nr_table"), 0, 1.0)                  # noqa: F821
+    return (mort_table_name(), 0, 1.0)                               # noqa: F821
 
 
 def hoechstrechnungszins():
@@ -2396,6 +2464,9 @@ def tariff_death_sum():
 
 def tariff_death_load(y):
     """f: the *Risikozuschlag* :func:`rating_factor`, on the **claim rate in the death leg only**.
+
+    The premium's death leg: it is struck on the rated factor for the whole term, so the premium stays as
+    it is when the rating ends (``rating_end_m``); the reserve's death leg reads :func:`rating_factor_at`.
 
     Override reason: the Risikozuschlag loads the death leg only, never the survival leg,
     products/kapitallebensversicherung/technical-notes.md:662
@@ -3311,7 +3382,7 @@ def pv_benefit_fut(k, purpose):
     p = 1.0
     for j in range(rem):
         q = tariff_q_year(k + j, purpose)
-        death += disc_factor_fwd(k, j + 1, purpose) * p * rating_factor() * q
+        death += disc_factor_fwd(k, j + 1, purpose) * p * rating_factor_at(12 * (k + j), purpose) * q
         p *= (1.0 - q)
         if years:                                                    # noqa: F821
             # a part payment at the end of year k + j is paid to the policies that survive to it
@@ -3594,7 +3665,7 @@ def res_pp_at(k, timing):
         if termfix():                                                # noqa: F821
             death = q * termfix_death_res(k + 1)                     # noqa: F821
         else:
-            death = rating_factor() * q * si * death_ratio()         # noqa: F821
+            death = rating_factor_at(12 * k, "res") * q * si * death_ratio()   # noqa: F821
         closing = ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate_yr(k, "res"))
                     - death) / (1.0 - q)
                    + buyout_close_pp(k))                             # noqa: F821
@@ -3655,7 +3726,7 @@ def res_death_pp(t):
         return (sum_insured_pp(duration(t))                          # noqa: F821
                 * (1.0 + int_rate("res")) ** (-rem_m / 12.0))        # noqa: F821
     si = sum_insured_pp(duration(t))                                 # noqa: F821
-    return rating_factor() * si * death_ratio()
+    return rating_factor_at(12 * duration(t), "res") * si * death_ratio()   # noqa: F821
 
 
 def res_survival_pp(t):

@@ -198,8 +198,8 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `death_benefit_form` | enum {sum, premium_refund} | The form of the death benefit before the annuity starts. Neutral value `sum` on every point | none |
 | `risk_rider_sum` | number ≥ 0 | The sum insured of a term rider, paid on every death, at the tariff's death table as premium while the premium runs. Neutral value `0.0` on every point | `rider_prem_inst_pp()`, `rider_benefit_pp()`, `rider_end_mth()`, `premiums()` ("The Risikozusatz") |
 | `rating_add_permille` | number ≥ 0 | Additive extra mortality in per mille of the sum a year: added to the second-order death rate and charged as a premium surcharge, see "The additive Risikozuschlag". Neutral value `0.0` on every point | `rating_add_rate()`, `rating_add_active(t)`, `rating_prem_pp(k)`, `mort_rate(t)`, `prem_pp(k)` |
-| `rating_age_shift` | int | Age shift in years for a substandard risk: the death rates of the life, tariff and best estimate alike, are read at the attained age plus this shift, see "The age shift of a substandard risk". Neutral value `0` on every point but 18 (3 years) | `rating_age_shift()`, `mort_table_access(sex_code)` |
-| `rating_end_m` | int ≥ 0 | Last policy month with the rating; 0 for never ending. Neutral value `0` on every point | `rating_add_active(t)` |
+| `rating_age_shift` | int | Age shift in years for a substandard risk: the death rates of the life, tariff and best estimate alike, are read at the attained age plus this shift, see "The age shift of a substandard risk". Neutral value `0` on every point but 18 (3 years) | `rating_age_shift()`, `rating_shift_at(t, purpose)`, `mort_table_access(sex_code)` |
+| `rating_end_m` | int ≥ 0 | Last policy month with the rating; 0 for never ending. Ends the additive rate, and, where greater than 0, the factor `rating_factor` and the age shift `rating_age_shift` on the reserve, the surrender value and the best estimate (the premium stays rated), see "The end of the Risikozuschlaege". Neutral value `0` on every point | `rating_add_active(t)`, `rating_applies(t, purpose)`, `rating_factor_at(t, purpose)`, `rating_shift_at(t, purpose)` |
 | `rating_kind` | enum {none, medical, occupation, both, unknown} | The reason for the rating. Neutral value `none` on every point | none |
 | `accident_rider_sum` | number ≥ 0 | The sum insured of an accidental death rider. Neutral value `0.0` on every point | none |
 | `di_waiver` | int, 0 to 1 | 1 where a waiver of premium on disability is insured, 0 otherwise. Neutral value `0` on every point | `di_waiver()`, `pols_waiver()`, `rider_prem_inst_pp()`, `rider_benefit_pp()`, `rider_end_mth()` ("The Beitragsbefreiung") |
@@ -1636,8 +1636,8 @@ prem_pp(k)            = prem_gross_level_pp() · phi  [+ surcharge_pp()]  [+ rat
 - **Rating end.** `rating_end_m` is the last policy month with the rating, counted from 1 from issue, and 0 for never ending
   (`docs/core.md`, "The agreed events"). Month `t` is policy month `t + 1`, so the rating holds while `t < rating_end_m`; the
   same test gates the surcharge through `rating_prem_pp(k)`, which counts the rated months of policy year `k` (`m(k)`, above) and
-  so ends the surcharge at `rating_end_m` as well, not a whole year late. `rating_factor` is not ended by
-  `rating_end_m`: it is read by the death leg of the pricing and the reserve, which this rule does not touch.
+  so ends the surcharge at `rating_end_m` as well, not a whole year late. The factor and the age shift end with the rating
+  too, on the reserve and the best estimate, not on the premium: see "The end of the Risikozuschlaege".
 - **Zero on every point.** `rating_add_permille` is `0.0` on every point, so the rule is inert in the base run. The columns
   `rating_add_permille` and `rating_end_m` are read here but are not listed in `CARRIED_COLUMNS` of `tests/helpers.py` for this
   product; `tests/` is not changed by this rule, so that entry is still open.
@@ -1653,27 +1653,64 @@ q1(x)                = table rate at x + rating_age_shift()          tariff, by 
 q2(t)                = mort_rate_base(t) · mort_be_factor            best estimate, with mort_rate_base at age(t) + rating_age_shift()
 ```
 
-- **Where it acts.** The core's table access carries an age shift, and `mort_table_access` returns
-  `rating_age_shift()` as that shift in place of the 0 the core gives, in each of its three accesses (the smoker tables
-  from generation 2008 on and the table of `mort_table`). The core's `mort_rate_table_of` reads `tables.q` at
-  `x + age_shift`, so every rate of the life reads the table at the shifted age: the first-order tariff rate
-  `mort_rate_tariff_at_age` of the premium and the reserves, the female discount's men's rate included, and the best
-  estimate `mort_rate_base(t)` and `mort_rate(t)` that drives every decrement and claim.
+- **Where it acts.** The table access no longer carries the shift: `mort_table_access` gives 0 as the shift in each of its
+  three accesses (the smoker tables from generation 2008 on and the table of `mort_table`). The shift is added to the
+  attained age by the reads of the life, `rating_shift_at(t, purpose)` (see "The end of the Risikozuschlaege"): the
+  first-order tariff rate `mort_rate_tariff_base(t, purpose)` and `tariff_q_year(k, purpose)`, which the premium and the
+  reserves read, the female discount's men's rate included, and the best estimate `mort_rate_base(t)` and `mort_rate(t)`
+  that drives every decrement and claim. The core's `mort_rate_table_of` reads `tables.q` at `x + age_shift` as before,
+  with the shift now 0 in the access.
 - **Premium.** The premium follows by the equivalence: `prem_gross_level_pp()` is the premium of the tariff's
   first-order bases, which carry the shift, so a rated contract's premium rises with it. No surcharge is added. This is
   the difference from the additive `rating_add_permille` of the section above, which is a flat surcharge outside the
   equivalence.
-- **Reserves and checks.** The reserves are struck on the tariff rates, which carry the shift, so
-  `check_equivalence` and `check_res_roll_fwd` close as before. `check_pols_roll_fwd` and `check_decrement_closure`
-  read the same monthly rates, so they close too. No check cell is changed.
-- **Duration.** The shift holds for the whole term from issue. `rating_end_m` does not end it, since it ends only the
-  additive rate. The attained age `age(t)` steps on the anniversary, so the shifted age does too.
+- **Reserves and checks.** The reserves are struck on the tariff rates, which carry the shift while the rating holds, so
+  `check_equivalence` (the premium, on the rated basis for the whole term) and `check_res_roll_fwd` (the factor and the
+  shift of each policy year read on the same basis on both of its sides) close as before. `check_pols_roll_fwd` and
+  `check_decrement_closure` read the same monthly rates, so they close too. No check cell is changed.
+- **Duration.** In the premium the shift holds for the whole term from issue. In the reserves, the surrender value and the
+  best estimate it ends with the rating: `rating_end_m` ends it there, as "The end of the Risikozuschlaege" gives. The
+  attained age `age(t)` steps on the anniversary, so the shifted age does too.
 - **Combination.** The three loads stay distinct: the multiplicative `rating_factor` on the death leg of the pricing and
   the reserve only (product-spec footnote 14), the additive `rating_add_permille` on the best estimate and its surcharge
   (footnote 37), and this shift on the table. A substandard risk may carry all three.
 - **Not recomputed.** Point 18 carries the shift, so its premium and projection move against the figures these notes
   quote for that point; those figures are not recomputed here. The table is read at the shifted age as the table factory
   gives it; no check here limits a shifted age to the table's range.
+
+### The end of the Risikozuschlaege (`rating_end_m`)
+
+**[std], decision of 2026-11-27 (task befristeter Risikozuschlag, all forms).** Where `rating_end_m` is greater than 0, every
+Risikozuschlag of the contract ends after policy month `rating_end_m`: the factor, the age shift and the additive rate. The
+premium is not recalculated. Where `rating_end_m` is 0 the rating never ends and nothing changes.
+
+```
+rating_applies(t, purpose)  = True                                   purpose prem, bonus (the premium and the bonus price stay rated)
+                            = rating_end_m = 0  or  t < rating_end_m   purpose res, surr, be (reserve, surrender value, best estimate)
+rating_factor_at(t, p)      = rating_factor()   if rating_applies(t, p),  else 1
+rating_shift_at(t, p)       = rating_age_shift() if rating_applies(t, p), else 0
+rating_add_active(t)        = rating_add_rate() > 0  and  (rating_end_m = 0  or  t < rating_end_m)     (unchanged)
+```
+
+- **Premium stays.** `tariff_death_load(y)` (the factor on the death leg of the equivalence `tariff_death_pv("prem")`),
+  `mort_rate_tariff_base(t, "prem")` and `tariff_q_year(k, "prem")` (the age shift) read the rated values for the whole term,
+  so `prem_gross_level_pp()` and `check_equivalence` do not move. The premium the contract was struck with is the premium it pays.
+  The additive surcharge `rating_prem_pp(k)` keeps its own rule, the rated months of its year (see "The additive Risikozuschlag").
+- **Reserve and surrender value.** `pv_benefit_fut(k, "res")` and `res_pp(k, "surr")` read `rating_factor_at(12 (k + j), purpose)`
+  per policy year of the loop; `res_death_pp(t)` reads it at the year of `t`; `res_pp_at(k, "AFT_INT")` reads it at year `k`.
+  The age shift enters through `tariff_q_year(k + j, purpose)`, which reads it at the opening month of the year. A year is
+  rated or not as a whole on the annual reserve, and the prospective and the retrospective sides of `check_res_roll_fwd_resid`
+  use the same factor and the same rate in each year, so the Fackler identity closes year by year with the end inside the term.
+- **Best estimate.** `mort_rate_base(t)` reads the table at `age(t) + rating_shift_at(t, "be")`, monthly, so the best estimate
+  drops the shift in the first month after `rating_end_m`. `mort_rate(t)` carries it through `mort_rate_base(t)`, and the
+  additive rate of `mort_rate(t)` stops with `rating_add_active(t)` as before. `check_pols_roll_fwd` and `check_decrement_closure`
+  read these monthly rates on both sides and close as before.
+- **Bonus.** The bonus basis (`pv_bonus_basis`, `bonus_mort_rate_at_age`, `bonus_q_year`) keeps the rated factor and shift for the
+  whole term, as a price at which a bonus sum is bought; this is a deliberate reading, not an omission.
+- **Not changed.** No `check_` cell is changed, and `rating_age_shift()` and `rating_factor()` remain the column values. With
+  `rating_end_m` 0 every `rating_applies` is true, so each read gives the value it gave before the rule; a point with a
+  positive `rating_end_m` is the only one whose reserves, surrender values and best estimate move. Point 18 keeps its shift
+  of 3 years, and nothing here is recomputed for it.
 
 ### The open acquisition cost of an in-force contract
 

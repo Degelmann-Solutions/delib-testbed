@@ -1892,6 +1892,34 @@ The source the task names, [S15] (`sources.md`), does not state a refund rule; t
 
 No shipped model point carries `tariff_id` = `erleben_brg`, so no shipped point moves; the model point table is not changed.
 
+### The premium refund on death (`premium_refund`)
+
+Footnote 82 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The gate is `Projection.premium_refund()`, which
+reads the item `premium_refund` of `param_tariff_type.csv`: 1 for every tariff, 0 off, any other value a `ValueError`. The
+item is a tariff-level row, not a keyed one, so it applies to every tariff; it is 1 in the shipped table.
+
+With `B(t)` the death benefit of `benefit_full_pp(t)` (the guaranteed sum, the surplus balances, the *Todesfallbonus* and the
+death floor, as before), `P(t)` the premiums paid to date `prem_cum_pp(t)`, `D` the deposit balance and `A` the set-off
+(`setoff_pp(t)`), the full claim of a death outside the Wartezeit becomes:
+
+```
+claim_full(t) = max(0, max(B(t), P(t)) + D − A)      premium_refund = 1, every tariff not erleben_brg
+claim_full(t) = max(0, B(t) + D − A)                 premium_refund = 0, or erleben_brg (its leg is R, below)
+```
+
+Hence the premiums are refunded only where they exceed the benefit; where `B(t) ≥ P(t)` nothing changes. The Wartezeit of
+the tariff sterbegeld keeps its own leg (`death_leg_pp` mixes the accidental share of `claim_full(t)` with the refund
+`R = max(0, P + D − A)`, the refund not being raised by the rule); under erleben_brg the gate returns `R` before the rule is
+read. The § 161 VVG substitution of `benefit_death_pp(t)` stands on top, as in the other sections.
+
+Not changed: `sum_death()`, `tariff_death_sum()`, the premium equivalence (`check_equivalence_resid`), the reserves
+(`res_pp`, `res_death_pp`, `check_res_roll_fwd`) and the surplus ledger still read the full death sum. The refund is a claim
+rule on a full-sum premium, so the reserve is held against the sum and not against the refund that can exceed it. The death
+claim feeds `claims_death` and so `check_net_cf`, which reconciles it through `benefit_death_pp` without a change; no check
+cell is changed. Nothing under `tests/` or `tools/` was changed, and nothing was run (no shell), so the effect on the shipped
+points is not measured: on a `death_ratio` below 1 the refund bites in the later policy years, once the premiums paid exceed
+the sum, and on a shipped point where the premiums exceed the benefit earlier.
+
 ### The premium arrears (*Beitragsrückstand*)
 
 Decision of 2026-11-26 [std], footnote 44 of `product-spec.md`: the premium owed per policy at the valuation

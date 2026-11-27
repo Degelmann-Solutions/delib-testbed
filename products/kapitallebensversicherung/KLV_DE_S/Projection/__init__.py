@@ -211,7 +211,7 @@ l(t)                pols_if(t)                             In force at the start
                     pols_maturity(t)
 (none)              benefit_full_pp(t)                     Full death benefit before 161
 (none)              benefit_death_pp(t)                    What a death claim pays
-(none)              death_leg_pp(t)                        Death claim off the 161 share; premiums paid in the Wartezeit (sterbegeld) and on every death (erleben_brg)
+(none)              death_leg_pp(t)                        Death claim off the 161 share; premiums paid in the Wartezeit (sterbegeld) and on every death (erleben_brg); larger of benefit and premiums under premium_refund (every tariff)
 (none)              benefit_maturity_pp(t)                 What the Ablauf pays
 (none)              kulanz_rate(), kulanz_pp(t)            Kulanzgutschrift at the Ablauf under sonder_b: 1 % of the sum insured, in the Ablauf before the set-off
 (none)              arrears_bal_pp(t)                      Premium arrears set off at an exit in month t
@@ -4864,6 +4864,26 @@ def erleben_brg():
     return model_point()["tariff_id"] == "erleben_brg"               # noqa: F821
 
 
+def premium_refund():
+    """Whether the death benefit of the contract refunds the premiums paid to date where they exceed it, from the
+    item ``premium_refund`` of *param_tariff_type.csv*: 1 for every tariff, 0 switches the rule off. Any other value
+    raises a ``ValueError``.
+
+    On a death the claim is the larger of the *Todesfallleistung* of :func:`benefit_full_pp` (with its surplus
+    balances, its *Todesfallbonus* and any death floor) and the *aufgelaufene Beitragssumme* :func:`prem_cum_pp`;
+    the premiums are refunded only where they exceed the benefit. Read by :func:`death_leg_pp`, which applies it
+    to the full claim and not to the tariffs erleben_brg (which refunds the premiums in any case) and to the
+    Wartezeit refund of the tariff sterbegeld (product-spec.md footnote 82).
+
+    Override reason: the death benefit of every tariff is the larger of the sum and the premiums paid to date,
+    products/kapitallebensversicherung/product-spec.md, footnote 82
+    """
+    v = float(param("premium_refund"))                               # noqa: F821
+    if v not in (0.0, 1.0):
+        raise ValueError("invalid premium_refund")
+    return v == 1.0
+
+
 def sterbegeld_issue_age():
     """The age at issue of a point of the tariff ``sterbegeld``, from :func:`issue_age`, ``0`` to ``83``.
 
@@ -5153,9 +5173,14 @@ def death_leg_pp(t):
     Under the tariff erleben_brg (:func:`erleben_brg`) the leg is the premiums paid to date on every death, in every
     policy year, with no accident share and no full benefit (product-spec.md footnote 81).
 
+    Under :func:`premium_refund` (every tariff, footnote 82) the full benefit in the sum is the larger of the
+    *Todesfallleistung* and :func:`prem_cum_pp`, so the premiums are refunded only where they exceed the benefit;
+    the Wartezeit's refund is the premiums in any case and is not raised by it.
+
     Override reason: the tariff sterbegeld pays the premiums paid in its first three policy years on a death that is
     not an accident, products/kapitallebensversicherung/product-spec.md, footnote 80; the tariff erleben_brg pays the
-    premiums paid to date on every death, products/kapitallebensversicherung/product-spec.md, footnote 81
+    premiums paid to date on every death, products/kapitallebensversicherung/product-spec.md, footnote 81; every
+    tariff pays the larger of the benefit and the premiums paid to date, footnote 82
     """
     arr = setoff_pp(t)                                               # noqa: F821
     dep = deposit_bal_pp(t)                                          # noqa: F821
@@ -5163,7 +5188,11 @@ def death_leg_pp(t):
         # the tariff erleben_brg refunds the premiums paid to date on every death, in every policy year
         # (product-spec.md footnote 81); no sum, no surplus balance and no death floor is paid on it
         return max(0.0, prem_cum_pp(t) + dep - arr)                  # noqa: F821
-    full = max(0.0, benefit_full_pp(t) + dep - arr)                  # noqa: F821
+    sum_claim = benefit_full_pp(t)                                   # noqa: F821
+    if premium_refund():                                             # noqa: F821
+        # the premiums paid to date where they exceed the benefit (product-spec.md footnote 82)
+        sum_claim = max(sum_claim, prem_cum_pp(t))                   # noqa: F821
+    full = max(0.0, sum_claim + dep - arr)                           # noqa: F821
     if wait_years() > 0.0 and duration(t) < wait_years():            # noqa: F821
         refund = max(0.0, prem_cum_pp(t) + dep - arr)                # noqa: F821
         share = wait_accident_share()                                # noqa: F821

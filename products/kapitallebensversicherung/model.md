@@ -727,6 +727,18 @@ the refund is a claim rule on a full-sum tariff; the owner decides whether the p
 notes give the mechanics ("The tariff erleben_brg"). No shipped point carries the tariff, and the check cells are not
 changed.
 
+## The premium refund on death: every tariff pays the larger of the sum and the premiums paid
+
+Under every tariff (product-spec.md footnote 82, a task decision of 2026-11-27) a death pays the larger of the
+*Todesfallleistung* and the premiums paid to date, `prem_cum_pp(t)`: the premiums are refunded only where they exceed the
+benefit. The switch is the item `premium_refund` = 1 in `param_tariff_type.csv`, read by `Projection.premium_refund()`,
+so it is on for every tariff and off with 0. The tariff erleben_brg keeps its own refund (footnote 81), and the Wartezeit of
+the tariff sterbegeld keeps its refund in the window. The premium and the reserves stay on the full death sum, so the refund
+is a claim rule on a full-sum premium and the owner decides whether the premium should follow it. Unlike the tariffs of
+footnotes 79 to 81, this rule is on in the shipped table, so shipped points move wherever the premiums paid exceed the
+death benefit; the check cells are not changed, since `check_net_cf` reconciles the claims through the same leg. The
+technical notes give the mechanics ("The premium refund on death").
+
 ## Two lives: the tariff verbunden is joint in every rate, and off in the base run
 
 Under `tariff_id` = `verbunden` (product-spec.md footnotes 77 and 78, a task decision of 2026-11-27) the contract insures two lives

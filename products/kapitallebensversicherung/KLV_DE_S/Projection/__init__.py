@@ -554,10 +554,13 @@ def zillmer_on():
 
 
 def surplus_use():
-    """The *Überschussverwendung*: ``ansammlung``, ``bonus``, ``beitragsverrechnung``, ``bar`` or
-    ``todesfallbonus``.
+    """The *Überschussverwendung*: ``ansammlung``, ``bonus``, ``beitragsverrechnung``, ``bar``,
+    ``todesfallbonus`` or ``dauerabkuerzung``.
 
     *Verzinsliche Ansammlung* accumulates the credit in :func:`av_sur_pp` at ``ans_rate``; the
+    *Dauerabkürzung* accumulates it in the same way and in addition falls due early once the
+    *Deckungskapital* and the accumulated surplus together reach the sum insured
+    (:func:`dauerabk_due`, footnote 67); the
     *Bonussystem* buys paid-up sum insured in :func:`bonus_si_pp` at first-order rates; the
     *Beitragsverrechnung* carries the credit forward as next year's premium offset; the
     *Barauszahlung* pays the credit out in cash at the anniversary that closes its year
@@ -567,11 +570,12 @@ def surplus_use():
     ``ans_rate > rechnungszins``, the first pays more at maturity and the second more on an
     early death - the asymmetry the corpus records and pitfall 15 asserts.
 
-    Override reason: the product computes five uses of the class's list and refuses
+    Override reason: the product computes six uses of the class's list and refuses
     another, products/kapitallebensversicherung/technical-notes.md:145
     """
     v = model_point()["surplus_use"]
-    if v not in ("ansammlung", "bonus", "beitragsverrechnung", "bar", "todesfallbonus"):
+    if v not in ("ansammlung", "bonus", "beitragsverrechnung", "bar", "todesfallbonus",
+                 "dauerabkuerzung"):
         raise ValueError("invalid surplus_use")
     return v
 
@@ -2466,6 +2470,21 @@ def pause_deficit_end():
     return bal
 
 
+def pause_deficit_at(t):
+    """The *Fehlbetrag* of a reserve-carried pause accrued to the end of month t, per policy, in euros: the
+    same accrual as :func:`pause_deficit_end`, run over the months up to and including t. At the last projected
+    month it is :func:`pause_deficit_end`; it is the deduction of an early maturity under ``dauerabkuerzung``
+    (:func:`maturity_total_pp`, footnote 67). Zero where no reserve-carried pause runs.
+    """
+    if not pause_reserve_active():                                   # noqa: F821
+        return 0.0
+    g = (1.0 + int_rate("res")) ** (1.0 / 12.0)                      # noqa: F821
+    bal = 0.0
+    for s in range(t_start(), min(t, proj_len() - 1) + 1):           # noqa: F821
+        bal = bal * g + pause_loading_inst_pp(s)                     # noqa: F821
+    return bal
+
+
 def pause_deficit_pv(k, purpose):
     """The present value at the start of policy year k of the maturity reduction :func:`pause_deficit_end`,
     per policy, on the bases of ``purpose``: the deficit discounted over the remaining term ``policy_term() - k``
@@ -3336,10 +3355,10 @@ def av_sur_pp_at(k, timing):
         balance earns its own interest whatever the current *Überschussverwendung* is.
 
     ``"AFT_CREDIT"``
-        after this year's declared surplus has been added, which happens **only** under
-        ``ansammlung``.  This is the closing balance ``av_sur_pp(k + 1)``, and it is what a
-        death, maturity or surrender at the end of year k is paid on top of the
-        guaranteed benefit.
+        after this year's declared surplus has been added, which happens under ``ansammlung``
+        and under ``dauerabkuerzung``, the two systems that accumulate.  This is the closing
+        balance ``av_sur_pp(k + 1)``, and it is what a death, maturity or surrender at the end
+        of year k is paid on top of the guaranteed benefit.
     """
     if timing == "BEF_INT":
         return av_sur_pp(k)
@@ -3347,7 +3366,7 @@ def av_sur_pp_at(k, timing):
         return av_sur_pp(k) * (1.0 + ans_rate(k))
     if timing == "AFT_CREDIT":
         credit = (surplus_credit_pp(k)
-                  if surplus_use() == "ansammlung" else 0.0)
+                  if surplus_use() in ("ansammlung", "dauerabkuerzung") else 0.0)
         return av_sur_pp_at(k, "AFT_INT") + credit
     raise ValueError("invalid timing")
 
@@ -3715,6 +3734,10 @@ def lapse_rate(t):
     :func:`call_share`. The final policy year is excluded from the call as from the surrender, and
     the election year's 1.0 is not added to.
 
+    Under ``dauerabkuerzung`` the anniversary at which the contract falls due early
+    (:func:`dauerabk_month`, footnote 67) is 1.0 as well, in that month only: the whole cohort leaves
+    there, paying the *Ablauf* amount and not the surrender value (:func:`benefit_lapse_pp`).
+
     Override reason: § 165 VVG turns a *Beitragsfreistellung* election that fails the
     minimum-sum test into a surrender, a rate of 1 in that year, and the final year's end is
     the *Ablauf*, products/kapitallebensversicherung/technical-notes.md:738
@@ -3722,6 +3745,8 @@ def lapse_rate(t):
     if duration(t) >= proj_len_y() - 1:
         return 0.0
     if bfz_fails() and duration(t) == bfz_year() - 1:
+        return 1.0
+    if dauerabk_month(t):                                            # noqa: F821
         return 1.0
     if call_active(t):                                               # noqa: F821
         return 1.0 - (1.0 - lapse_rate_base(t)) * (1.0 - call_rate())  # noqa: F821
@@ -3813,6 +3838,51 @@ def call_value_pp(t):
              + term_bonus_close_pp(t))                               # noqa: F821
     return max(0.0, gross + deposit_bal_pp(t)                        # noqa: F821
                 - acq_open_bal_pp(t) - setoff_pp(t))                 # noqa: F821
+
+
+# --- the Dauerabkürzung (early maturity) -----------------------------------
+
+def dauerabk_gap_pp(k):
+    """The shortfall of the *Deckungskapital* and the accumulated surplus against the sum insured at the
+    close of policy year k, per policy, in euros: ``sum_insured_pp(k)`` less the *Deckungskapital* at that
+    close, ``res_pp(k + 1, "res")`` floored at zero, and the *Überschussguthaben* standing there,
+    ``av_sur_pp(k + 1)``.
+
+    Zero or less where the two together reach the sum insured. Both balances move once a year, so the
+    gap changes only at an anniversary and is read there alone (decision of 2026-11-27, product-spec.md
+    footnote 67).
+    """
+    return sum_insured_pp(k) - (max(res_pp(k + 1, "res"), 0.0) + av_sur_pp(k + 1))  # noqa: F821
+
+
+def dauerabk_due(k):
+    """Whether a contract under ``dauerabkuerzung`` falls due at the close of policy year k: the
+    *Überschussverwendung* is ``dauerabkuerzung``, the year is not the final one (whose close is the
+    *Ablauf* already), no *Beitragsfreistellung* election fails in it (:func:`bfz_fails`, which takes
+    precedence as a statutory surrender), and :func:`dauerabk_gap_pp` is closed.
+
+    The first such anniversary ends the contract: every policy in force leaves in that month, so no later
+    year is read for it (decision of 2026-11-27, product-spec.md footnote 67).
+    """
+    if surplus_use() != "dauerabkuerzung":                           # noqa: F821
+        return False
+    if k >= proj_len_y() - 1:                                        # noqa: F821
+        return False
+    if bfz_fails() and k == bfz_year() - 1:                          # noqa: F821
+        return False
+    return dauerabk_gap_pp(k) <= 0.0
+
+
+def dauerabk_month(t):
+    """Whether month t is the anniversary at which the contract falls due early under ``dauerabkuerzung``:
+    ``is_anniv(t)`` and :func:`dauerabk_due` of the policy year closing in it.
+
+    In that month :func:`lapse_rate` is 1, so the whole cohort in force leaves at its end
+    (:func:`lapse_rate_mth`), the survivors of the month's deaths; the exit is booked on the lapse
+    decrement, as the calls of the *Abrufphase* are (:func:`benefit_lapse_pp`), and pays the *Ablauf*
+    amount of :func:`benefit_maturity_pp` in place of the surrender value.
+    """
+    return is_anniv(t) and dauerabk_due(duration(t))                 # noqa: F821
 
 
 def stornoabzug_rate(k):
@@ -4274,9 +4344,10 @@ def annuity_capital_pp(t):
 
 def benefit_maturity_pp(t):
     """What the *Ablauf* pays **in cash** per surviving policy at the end of the last projected month
-    ``t = proj_len() - 1``; zero before it. It is :func:`maturity_total_pp` less :func:`annuity_capital_pp`,
-    the part of the *Ablaufleistung* not handed over to an annuity (footnote 63). With ``annuitize_share`` 0 it
-    is :func:`maturity_total_pp` exactly.
+    ``t = proj_len() - 1``, or at the anniversary of an early maturity under ``dauerabkuerzung``
+    (:func:`dauerabk_month`, footnote 67); zero in every other month. It is :func:`maturity_total_pp` less
+    :func:`annuity_capital_pp`, the part of the *Ablaufleistung* not handed over to an annuity (footnote 63).
+    With ``annuitize_share`` 0 it is :func:`maturity_total_pp` exactly.
 
     Override reason: the *Ablauf* pays the sum assured plus the surplus balances, less the premium arrears
     and the unpaid deferred premiums, net of the share handed over as an annuity,
@@ -4287,7 +4358,11 @@ def benefit_maturity_pp(t):
 
 def maturity_total_pp(t):
     """What the *Ablauf* pays per surviving policy before the *Verrentung*, at the end of the last projected month
-    ``t = proj_len() - 1``; zero before it.
+    ``t = proj_len() - 1``, and at the anniversary at which a contract under ``dauerabkuerzung`` falls due early
+    (:func:`dauerabk_month`, footnote 67); zero in every other month.
+
+    An early maturity pays what the *Ablauf* pays, on the balances standing at that anniversary, with the
+    pause deficit accrued to that month (:func:`pause_deficit_at`) and the set-off of the month of exit.
 
     The guaranteed *Erlebensfallleistung* plus the three surplus balances, plus the
     *Beteiligung an den Bewertungsreserven* at ``bwr_rate`` on the guaranteed value, plus the
@@ -4311,14 +4386,14 @@ def maturity_total_pp(t):
 
     The remainder of the premium deposit, :func:`deposit_bal_pp`, is added before the set-off (footnote 52).
     """
-    if t != proj_len() - 1:
+    if t != proj_len() - 1 and not dauerabk_month(t):                # noqa: F821
         return 0.0
     si = sum_insured_pp(duration(t))                                 # noqa: F821
     gross = (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
              + term_bonus_close_pp(t)
              + param("bwr_rate") * res_guar_close_pp(t)             # noqa: F821
              + kulanz_pp(t))                                         # noqa: F821
-    return max(0.0, gross + deposit_bal_pp(t) - setoff_pp(t) - pause_deficit_end())  # noqa: F821
+    return max(0.0, gross + deposit_bal_pp(t) - setoff_pp(t) - pause_deficit_at(t))  # noqa: F821
 
 
 def surr_gate_prem_years():
@@ -4423,6 +4498,8 @@ def benefit_lapse_pp(t):
     Override reason: a lapse pays the *Rückkaufswert*,
     products/kapitallebensversicherung/technical-notes.md:831
     """
+    if dauerabk_month(t):                                            # noqa: F821
+        return benefit_maturity_pp(t)
     s = call_share(t)                                                # noqa: F821
     if s <= 0.0:
         return surr_value_pp(t)
@@ -4885,7 +4962,8 @@ def check_res_roll_fwd():
 def check_surplus_roll_fwd_resid(k):
     """The active *Überschussverwendung* ledger's residual in **policy year** k; zero.
 
-    Under ``ansammlung``, ``av_sur_pp(k+1) - [av_sur_pp(k) (1 + a(k)) + C(k)]``; under
+    Under ``ansammlung`` and under ``dauerabkuerzung``, which accumulates in the same way,
+    ``av_sur_pp(k+1) - [av_sur_pp(k) (1 + a(k)) + C(k)]``; under
     ``bonus``, ``bonus_si_pp(k+1) - [bonus_si_pp(k) + C(k) / pu_single_prem(k+1)]``; under
     ``beitragsverrechnung``, ``prem_rebate_pp(k) - min(prem_pp(k), C(k-1))``; under ``bar``,
     ``B(12k+11) - C(k) + U(k) + U(k+1)``, the *Barauszahlung* of the year's anniversary less the
@@ -4899,7 +4977,7 @@ def check_surplus_roll_fwd_resid(k):
     paying it twice.  All four are **policy-year** ledgers and stay so: the declaration is an
     annual act and the finer grid does not subdivide it.
     """
-    if surplus_use() == "ansammlung":
+    if surplus_use() in ("ansammlung", "dauerabkuerzung"):
         return (av_sur_pp(k + 1)
                 - (av_sur_pp(k) * (1.0 + ans_rate(k)) + surplus_credit_pp(k)))
     if surplus_use() == "bonus":

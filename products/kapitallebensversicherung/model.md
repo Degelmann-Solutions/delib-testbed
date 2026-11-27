@@ -455,6 +455,7 @@ policy year while a premium is paid (`base_surplus_pp`, the same decision and ga
 | `beitragsverrechnung` (point 9) | `prem_rebate_pp(k) = min(prem_pp(k), C(k−1))` | 52 428,98 € | 50 085,64 € |
 | `bar` (no shipped point) | no ledger: `av_sur_pp` stays 0; `claims_partial(t) = C(k)·l(t)` at the anniversary `t = 12k+11`, paid out in cash (footnote 65) | guaranteed sum plus the terminal share, no year's surplus | the same |
 | `todesfallbonus` (no shipped point) | `D(k+1) = D(k) + G(k)`, `G(k) = risk_bonus_pct/100 · Versicherungssumme` while `C(k) > 0`; no balance (footnote 66) | guaranteed sum plus the terminal share, no death bonus | the guaranteed sum plus `D(k)` at the anniversary close |
+| `dauerabkuerzung` (no shipped point) | as `ansammlung`: `av_sur_pp(k+1) = av_sur_pp(k) (1 + a(k)) + C(k)`; the cohort falls due at the first anniversary `t = 12k+11` with `Versicherungssumme − (max(0, V(k+1)) + av_sur_pp(k+1)) ≤ 0` (footnote 67) | the *Ablauf* amount of that anniversary, paid on the lapse decrement (`claims(t, "LAPSE")`); the scheduled maturity is unchanged | the same as `ansammlung` until the trigger |
 
 `t` = 59 is the twelfth month of the fifth policy year, and the column is quoted there because
 that is where the monthly model reproduces the annual one exactly. Through months 48 to 58 the

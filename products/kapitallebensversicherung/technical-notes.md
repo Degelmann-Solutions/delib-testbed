@@ -143,7 +143,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `unterjaehrig_form` | enum {echt, unecht} | Whether the sub-annual premium is a genuine sub-annual *Versicherungsperiode* (**no** loading) or an instalment of an annual one (loaded) [R28] | 4 / 5 |
 | `rechnungszins` | rate | The contract's own guaranteed technical rate, fixed at conclusion [REG-R14] | 10 (1.75%) |
 | `zillmer_on` | 0/1 | Whether the *Deckungskapital* is *gezillmert*. **[std]** — § 4 DeckRV sets a ceiling, not a mandate [R7], and no retrieved carrier wording is un-zillmered | 13 (0) |
-| `surplus_use` | enum {ansammlung, bonus, beitragsverrechnung, bar, todesfallbonus} | *Überschussverwendung* [R28]; `bar` is the *Barauszahlung* of footnote 65; `todesfallbonus` is the *Todesfallbonus* of footnote 66 | 8, 9 |
+| `surplus_use` | enum {ansammlung, bonus, beitragsverrechnung, bar, todesfallbonus, dauerabkuerzung} | *Überschussverwendung* [R28]; `bar` is the *Barauszahlung* of footnote 65; `todesfallbonus` is the *Todesfallbonus* of footnote 66; `dauerabkuerzung` is the accumulating system with the early maturity of footnote 67 | 8, 9 |
 | `scenario_id` | str | Key into `surplus_rate_table.csv`: the declared-rate path | 3 (low), 14 (nil) |
 | `rating_factor` | float | *Risikozuschlag* multiplier on the risk premium; 1.00 at standard rates [R5] | 14 (1.50) |
 | `av_sur_pp_init` | EUR | *Überschussguthaben* carried at the valuation date | 10 |
@@ -2114,6 +2114,61 @@ The check is `check_surplus_roll_fwd_resid(k)`, for `todesfallbonus`: `D(k+1) - 
 av_sur_pp(k + 1)`, zero in every policy year. The first part closes the ledger; the balances must stay zero, as no
 balance is held under this system. `check_net_cf` reconciles the statement through `claims_death`, which carries the
 grant, so no change to the reconciliation is needed.
+
+### The Dauerabkürzung (early maturity)
+
+Decision of 2026-11-27 [std], task Dauerabkürzung, footnote 67 of `product-spec.md`. Under `surplus_use` =
+`dauerabkuerzung` the surplus accumulates exactly as under `ansammlung` (`av_sur_pp` at `ans_rate`, the credit
+`surplus_credit_pp(k)` added at the anniversary), and the contract falls due early once the *Deckungskapital* and the
+accumulated surplus together reach the *Versicherungssumme*.
+
+```
+dauerabk_gap_pp(k)  = sum_insured_pp(k) - ( max(0, res_pp(k + 1, "res")) + av_sur_pp(k + 1) )
+dauerabk_due(k)     = dauerabk_gap_pp(k) <= 0
+                      and surplus_use = dauerabkuerzung
+                      and k < proj_len_y() - 1                       (the final year's close is the Ablauf already)
+                      and not (bfz_fails() and k = bfz_year() - 1)   (a failed Beitragsfreistellung election is a surrender)
+dauerabk_month(t)   = is_anniv(t) and dauerabk_due(duration(t))
+```
+
+The test reads the closing balances of policy year k, that is the *Deckungskapital* at the start of year k + 1 and the
+*Überschussguthaben* after the year's credit. Both move only at an anniversary, so `dauerabk_month` is true only in an
+anniversary month, and the first such month ends the contract for the whole cohort. Where it is true:
+
+- `lapse_rate(t)` returns 1.0 in that month. `lapse_rate_mth` (core) then gives 1 in an anniversary month for a rate of
+  1, so `pols_lapse(t) = pols_if_at(t, "AFT_DEATH")`: the survivors of the month's deaths all leave, and `pols_if(t + 1)`
+  is zero. No premium, expense or commission falls after it.
+- `benefit_lapse_pp(t)` returns `benefit_maturity_pp(t)`, so `claims(t, "LAPSE")` carries the *Ablauf* amount, not the
+  surrender value. The `MATURITY` claim stays `benefit_maturity_pp(t) * pols_maturity(t)`, which is zero before the frame's
+  last month, since `pols_maturity` is the core's cell and is not overridden. The booking on the lapse decrement is the one
+  the calls of the *Abrufphase* use (`benefit_lapse_pp`), and it is a presentation choice: a reader of the `MATURITY` column
+  alone does not see an early maturity.
+- `maturity_total_pp(t)` pays in that month as it does in the last one: the sum insured `sum_insured_pp(duration(t))`, the
+  surplus balances, the accrued `term_bonus_close_pp`, the `bwr_rate` share, the *Kulanzgutschrift* and the deposit, less
+  `setoff_pp(t)` and `pause_deficit_at(t)`, floored at zero. `pause_deficit_at(t)` accrues the reserve-carried pause's
+  loadings to the month of exit; at the last month it equals `pause_deficit_end()`, so the *Ablauf* is unchanged.
+- `annuity_capital_pp(t)` (footnote 63) takes its share of the same amount, so the *Verrentung* applies to an early
+  maturity as it does to the *Ablauf*.
+
+In that month the cohort leaves by two exits: the deaths, paid the death benefit as usual, and the survivors, paid the
+*Ablauf* amount. No survivor is paid a surrender value. Before the trigger the contract is an *Ansammlung* contract, with
+its surrenders at the table rate, its calls in the *Abrufphase* and its deaths as before.
+
+Checks. `check_pols_roll_fwd_resid` and `check_decrement_closure` close unchanged, because the early exit is a lapse
+decrement and `pols_if` already subtracts it. `check_surplus_roll_fwd_resid(k)` takes the `ansammlung` branch under
+`dauerabkuerzung`, so `av_sur_pp(k + 1) - [av_sur_pp(k) (1 + a(k)) + C(k)]` is checked on this system too. No check
+was added for the trigger itself: the early maturity is a cash-flow rule, and the reserves and the premium equivalence it
+reads are policy-year quantities that do not move.
+
+Shipped points. `dauerabkuerzung` is accepted by `surplus_use()` and listed in `schema_values.csv`, but no shipped model
+point carries it, so no value of any shipped point moves. The model point table is not changed. A point can be run under
+this rule only by setting its `surplus_use` to `dauerabkuerzung` in a copy of the table, which was not done here: there is
+no shell, so nothing was run.
+
+Not modelled. The gap is tested on the closing *Deckungskapital* of the year (`res_pp(k + 1, "res")`, floored at zero) and
+the closing *Überschussguthaben* after the year's credit. The *Schlussüberschussanteil* is not part of the test, since the
+product's surplus rules put it into the maturity amount only. A German wording that tests the gap at another date or on
+another balance would move the trigger; none was located.
 
 ### The premium deferral (*Stundung*)
 

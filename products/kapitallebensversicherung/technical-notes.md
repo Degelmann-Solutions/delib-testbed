@@ -189,7 +189,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `prem_employer_share` | number, 0 to 1 | The share of the premiums the employer has financed. Neutral value `0.0` on every point | none |
 | `premium_pattern_id` | enum {level, steigend_a, fallend_a} | Key of the premium pattern over the term. Neutral value `level` on every point | none |
 | `int_step_id` | enum {none, treppe_a, treppe_b} | Key of a stepped technical interest rate: `treppe_a` 0,5 pp lower in the first three policy years, `treppe_b` over the whole term, on a single premium of up to eight years only, see "The stepped Rechnungszins". Neutral value `none` on every point | `int_step_active()` (points 18 and 24 carry `treppe_a` on a level premium, inert) |
-| `payout_plan_id` | enum {none, plan_a, plan_b} | Key of a plan of part payments by date and share. Neutral value `none` on every point | none |
+| `payout_plan_id` | enum {none, plan_a, plan_b} | Key of a plan of part payments by date and share. Neutral value `none` on every point. Read by the product only under `tariff_id` = `teilauszahlung` (`plan_a` implemented, footnote 75; `plan_b` raises) | none |
 | `benefit_schedule_id` | enum {konstant, linear_fallend, annuitaet_fallend_3pct} | Key of the schedule of the sum insured over the term. Neutral value `konstant` on every point | none |
 | `benefit_scale_id` | enum {none, all_or_nothing, delib_std, bahr} | Key of the scale that gives the share of the benefit by degree. Neutral value `none` on every point | none |
 | `death_benefit_form` | enum {sum, premium_refund} | The form of the death benefit before the annuity starts. Neutral value `sum` on every point | none |
@@ -1690,6 +1690,41 @@ overridden by this product, and the table of `tests/test_core.py` declares them 
 `test_a_unified_cell_is_derived_or_overridden` will fail for them. The tests were not changed (they are off-limits for this
 task); the table must be updated by the owner to `override` for these four, with the `Override reason:` line each already carries.
 `pols_lapse` and `pols_maturity` stay `derived`, as the table declares.
+
+### The Teilauszahlung (`tariff_id` = `teilauszahlung`, `payout_plan_id` = `plan_a`)
+
+Footnote 75 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The rule reads two model point columns through
+`Projection.teil_years()`: `tariff_id` must be `teilauszahlung` and `payout_plan_id` must not be `none`; `plan_a` is the only
+plan implemented, any other plan raises a `ValueError`. Points 18 (`gemischt`) and 24 (`termfix`) carry `plan_a` and do not
+read it; the model point table is not changed. The cells that branch on it:
+
+- **Dates and shares**: `teil_years()` gives `(Y1, Y2) = ((n+1)//2, (3n+3)//4)` in whole policy years, `n = policy_term()`,
+  raising unless `1 <= Y1 < Y2 < n`. `teil_part_share()` is 0.25. A part at time Y is the end of policy year Y-1: `teil_part_at(t)`
+  is `teil_part_due(duration(t)+1)` in the anniversary month (`is_anniv`), so it falls in the month `duration(t) = Y-1`, as the
+  *Barauszahlung* does in its month. `teil_remaining_share(T)` is `1 - sum(0.25 for Y < T)`: 0.5 at the *Ablauf*, and the
+  full sum for an early maturity at an anniversary before the first part.
+- **Cash flow**: `claims_partial(t)` adds `teil_part_at(t) * sum_insured_pp(duration(t)) * pols_if_at(t, "AFT_DEATH") *
+  (1 - lapse_rate_mth(t))`, the survivors of both decrements as `pols_maturity` counts them. `maturity_total_pp(t)` multiplies
+  its `sum_insured_pp` by `teil_remaining_share(duration(t)+1)`, so `benefit_maturity_pp` carries the rest only. The death
+  claim is unchanged: `sum_insured_pp` times `death_ratio`, full, whatever has been paid.
+- **Pricing**: `tariff_maturity_pv(purpose)` is `SE (0.25 v^Y1 p(Y1) + 0.25 v^Y2 p(Y2) + 0.5 v^n p(n))` under plan_a, with
+  `p` the tariff survivorship `pols_tariff`; `tariff_death_pv` is unchanged. `tariff_benefit_pv`, `prem_net_level_pp` and
+  `check_equivalence_resid` read it, so the derived premium rises with the parts and the equivalence closes as before.
+- **Reserve**: `pv_benefit_fut(k, purpose)` at `rem = n - k > 0` is `SD * death + SE * (part + rest)`, where `part` sums
+  `0.25 v^(y-k) p(k -> y)` over the part years `y > k` and `rest` is `0.5 v^(n-k) p(k -> n)`; at `rem = 0` it is `0.5 SE`.
+  The annual closing value `res_pp_at(k, "AFT_INT")` is the Fackler value less the part per policy at the year's end,
+  `teil_part_due(k+1) * sum_insured_pp(k)`: the Fackler form `(V+P)(1+i) = q SD + (1-q)(V(k+1) + A(k))` holds before the
+  part, so the closed value is `V(k+1)`, the reserve `res_pp(k+1)` reads. `check_res_roll_fwd_resid(k)` is therefore read
+  unchanged. The monthly `res_survival_pp(t)` carries the part in its month and the rest at the last month, which the
+  core's `res_flow_terms` roll back.
+- **Surplus**: the closing guaranteed reserve `res_guar_pp`, the surrender value and the surplus base (`surplus_base_pp`) read
+  `res_pp_at(k, "AFT_INT")` and so follow the post-part reserve. No surplus cell is changed.
+
+Not modelled: a claim expense for a part payment (`claim_expenses` counts deaths, maturities and surrenders only); a contract that
+has passed a part year at the valuation date is taken to have it still to come, since the model point states no paid part; and the
+part payments are not split by surplus pool. The check cells are not changed. Nothing was run (no shell): the derivation of the
+reserve identity and of the equivalence is on paper, and the per-policy survival of the monthly cash flow is the same
+`pols_if_at` the maturity uses, not confirmed by a run.
 
 ### The premium arrears (*Beitragsrückstand*)
 

@@ -2079,8 +2079,84 @@ def tariff_maturity_pv(purpose):
     """
     if termfix():                                                    # noqa: F821
         return tariff_maturity_sum() * disc_factor(policy_term(), purpose)  # noqa: F821
+    if teil_years() is not None:                                     # noqa: F821
+        # under plan_a the survival benefit is paid in part at Y1 and Y2 and the rest at the Ablauf, each
+        # payment to the policies in force at its date (product-spec.md footnote 75)
+        n = policy_term()                                            # noqa: F821
+        pv = sum(teil_part_share() * disc_factor(y, purpose) * pols_tariff(y, purpose)  # noqa: F821
+                 for y in teil_years())                              # noqa: F821
+        pv = pv + (teil_remaining_share(n) * disc_factor(n, purpose)  # noqa: F821
+                   * pols_tariff(n, purpose))                        # noqa: F821
+        return tariff_maturity_sum() * pv                            # noqa: F821
     return (tariff_maturity_sum() * disc_factor(policy_term(), purpose)  # noqa: F821
             * pols_tariff(policy_term(), purpose))                   # noqa: F821
+
+
+# --- Teilauszahlung (part payments of the sum insured, plan_a) -------------
+
+def teil_part_share():
+    """The share of the sum insured paid in each part payment of the plan ``plan_a``: one quarter.
+    """
+    return 0.25
+
+
+def teil_years():
+    """The two policy years whose end carries a part payment, ``(Y1, Y2)``, or ``None`` where the model point
+    carries none.
+
+    ``None`` unless the model point's ``tariff_id`` is ``teilauszahlung`` and its ``payout_plan_id`` is not ``none``.
+    Under ``plan_a`` the part payments fall at the first whole policy year at or after the half and at or after the
+    three quarters of the term, ``Y1 = ceil(n / 2)`` and ``Y2 = ceil(3 n / 4)``, the term ``n`` in whole years
+    (:func:`policy_term`). A payment at time Y is the end of policy year Y - 1, the month ``is_anniv`` in which
+    ``duration(t) = Y - 1``; the rest is paid at the *Ablauf*. Any other plan under ``teilauszahlung`` raises a
+    ``ValueError``, as does a term too short for two part payments before the *Ablauf* (``1 <= Y1 < Y2 < n``).
+    A part payment is not yet made at the valuation date for a contract that has passed it: the model point states
+    no paid part, so the rule takes the parts that fall in the frame as still to come.
+    """
+    if model_point()["tariff_id"] != "teilauszahlung":               # noqa: F821
+        return None
+    plan = str(model_point()["payout_plan_id"])                      # noqa: F821
+    if plan == "none":
+        return None
+    if plan != "plan_a":
+        raise ValueError("invalid payout_plan_id for tariff teilauszahlung")
+    n = policy_term()                                                # noqa: F821
+    y1 = (n + 1) // 2
+    y2 = (3 * n + 3) // 4
+    if not 1 <= y1 < y2 < n:
+        raise ValueError("term too short for the part payments of plan_a")
+    return (y1, y2)
+
+
+def teil_part_due(y):
+    """The share of the sum insured paid as a part payment at time y years after issue: :func:`teil_part_share`
+    where ``y`` is one of the two part years of :func:`teil_years`, else 0.
+    """
+    years = teil_years()                                             # noqa: F821
+    if years is None or y not in years:
+        return 0.0
+    return teil_part_share()                                         # noqa: F821
+
+
+def teil_part_at(t):
+    """The share of the sum insured paid as a part payment at the end of month t: :func:`teil_part_due` of the year
+    closing in it (:func:`is_anniv`), else 0.
+    """
+    if not is_anniv(t):                                              # noqa: F821
+        return 0.0
+    return teil_part_due(duration(t) + 1)                            # noqa: F821
+
+
+def teil_remaining_share(T):
+    """The share of the sum insured still due at time T years after issue, after the part payments made before T:
+    1 less the part shares of the part years Y < T. Read by the *Ablauf* (T = n, the rest 1/2 under plan_a), by an
+    early maturity at its anniversary (:func:`maturity_total_pp`) and by the reserve; 1 where the model point
+    carries no part payment.
+    """
+    years = teil_years()                                             # noqa: F821
+    if years is None:
+        return 1.0
+    return 1.0 - sum(teil_part_share() for y in years if y < T)      # noqa: F821
 
 
 def prem_female_reduction():
@@ -2686,17 +2762,26 @@ def pv_benefit_fut(k, purpose):
     if rem < 0:
         return 0.0
     if rem == 0:
-        return sum_assured()
+        return sum_assured() * teil_remaining_share(policy_term())   # noqa: F821
     if termfix():                                                    # noqa: F821
         return sum_assured() * disc_factor_fwd(k, rem, purpose)      # noqa: F821
     x = age_y(k)
+    years = teil_years()                                             # noqa: F821
     death = 0.0
+    part = 0.0
     p = 1.0
     for j in range(rem):
         q = mort_rate_tariff_at_age(x + j, purpose)
         death += disc_factor_fwd(k, j + 1, purpose) * p * rating_factor() * q
         p *= (1.0 - q)
-    return sum_death() * death + sum_assured() * disc_factor_fwd(k, rem, purpose) * p
+        if years is not None:                                        # noqa: F821
+            # a part payment at the end of year k + j is paid to the policies that survive to it
+            part += teil_part_due(k + j + 1) * disc_factor_fwd(k, j + 1, purpose) * p  # noqa: F821
+    if years is None:                                                # noqa: F821
+        return sum_death() * death + sum_assured() * disc_factor_fwd(k, rem, purpose) * p
+    # plan_a: the parts still to come and the rest at the Ablauf; the death leg stays the full sum (footnote 75)
+    rest = teil_remaining_share(policy_term()) * disc_factor_fwd(k, rem, purpose) * p  # noqa: F821
+    return sum_death() * death + sum_assured() * (part + rest)
 
 
 def ann_due_prem_fut(k, purpose):
@@ -2949,9 +3034,14 @@ def res_pp_at(k, timing):
             death = q * termfix_death_res(k + 1)                     # noqa: F821
         else:
             death = rating_factor() * q * si * death_ratio()         # noqa: F821
-        return ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate_yr(k, "res"))
-                 - death) / (1.0 - q)
-                + buyout_close_pp(k))                                # noqa: F821
+        closing = ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate_yr(k, "res"))
+                    - death) / (1.0 - q)
+                   + buyout_close_pp(k))                             # noqa: F821
+        if teil_years() is None:                                     # noqa: F821
+            return closing
+        # under plan_a the Fackler form gives the value before the part payment at the year's end, V(k+1) + A(k);
+        # the closing value here is the one after it, V(k+1), which check_res_roll_fwd reads (product-spec.md footnote 75)
+        return closing - teil_part_due(k + 1) * si                   # noqa: F821
     raise ValueError("invalid timing")
 
 
@@ -3008,14 +3098,15 @@ def res_death_pp(t):
 def res_survival_pp(t):
     """The guaranteed *Erlebensfallleistung* of the reserve, at the end of the last month of
     the term ``t = proj_len() - 1``, on the *beitragsfreie Versicherungssumme* once paid-up;
-    0.0 before it.
+    0.0 before it. Under plan_a the part payment of the year's end, :func:`teil_part_at`, is paid
+    in its month, and the Ablauf carries the rest (product-spec.md footnote 75).
 
     Override reason: the reserve pays the Erlebensfallleistung SE at maturity,
     products/kapitallebensversicherung/technical-notes.md:643
     """
-    if t != proj_len() - 1:
-        return 0.0
-    return sum_insured_pp(duration(t))                               # noqa: F821
+    if t == proj_len() - 1:
+        return sum_insured_pp(duration(t)) * teil_remaining_share(duration(t) + 1)  # noqa: F821
+    return teil_part_at(t) * sum_insured_pp(duration(t))             # noqa: F821
 
 
 def res_mort_mth(t):
@@ -3822,14 +3913,18 @@ def surplus_paid_pp(t):
 def claims_partial(t):
     """The partial payouts of month t: the *Barauszahlung* of :func:`surplus_paid_pp` on the
     contracts in force at the start of the month, :func:`pols_if`; zero except under ``bar``
-    in an anniversary month.
+    in an anniversary month. Plus the part payment of the sum insured under plan_a, :func:`teil_part_at`
+    times :func:`sum_insured_pp`, on the policies that survive the month's deaths and lapses, as the
+    *Ablaufleistung* is weighted in :func:`pols_maturity` (product-spec.md footnote 75).
 
     Override reason: the *Barauszahlung* of the declared surplus is a partial payout of the
     contract, which the core's ``claims_partial`` cell carries for a product that pays one
     (docs/core.md, "The cash flows"), products/kapitallebensversicherung/technical-notes.md,
     "The cash payout of surplus (Barauszahlung)"
     """
-    return surplus_paid_pp(t) * pols_if(t)                           # noqa: F821
+    return (surplus_paid_pp(t) * pols_if(t)                          # noqa: F821
+            + teil_part_at(t) * sum_insured_pp(duration(t))          # noqa: F821
+            * pols_if_at(t, "AFT_DEATH") * (1.0 - lapse_rate_mth(t)))  # noqa: F821
 
 
 # --- Todesfallbonus --------------------------------------------------------
@@ -4900,7 +4995,8 @@ def maturity_total_pp(t):
     """
     if t != proj_len() - 1 and not dauerabk_month(t):                # noqa: F821
         return 0.0
-    si = sum_insured_pp(duration(t))                                 # noqa: F821
+    # under plan_a the sum still due is the rest after the part payments made before this anniversary (footnote 75)
+    si = sum_insured_pp(duration(t)) * teil_remaining_share(duration(t) + 1)  # noqa: F821
     gross = (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
              + term_bonus_close_pp(t)
              + bwr_participation_pp(t)                # noqa: F821
@@ -5832,8 +5928,9 @@ def result_cf_added_columns():
 
     ``res_tariff``, ``zzr``, ``claims_partial``, ``claims_rider`` and ``loan_cf``, each the core's cell of its
     name. ``loan_cf`` is the policy loan's interest (:func:`loan_cf`) and enters :func:`net_cf` as an income
-    column (:func:`net_cf_income_columns`). ``claims_partial`` is the *Barauszahlung* of :func:`claims_partial`,
-    zero except under ``bar``; it enters :func:`net_cf` as an outgo (:func:`net_cf_outgo_columns`). The other
+    column (:func:`net_cf_income_columns`). ``claims_partial`` is the partial payout of :func:`claims_partial`, the
+    *Barauszahlung* under ``bar`` and the part payments of plan_a, zero otherwise; it enters :func:`net_cf` as an
+    outgo (:func:`net_cf_outgo_columns`). The other
     two are zero in every month, as no formula computes them yet, and do not enter ``net_cf`` or a check.
 
     Override reason: the tariff publishes five result columns of the schema behind the core's
@@ -5850,10 +5947,10 @@ def result_cf_added_columns():
 
 def net_cf(t):
     """The net liability cash flow of month t, **income positive**: the core's :func:`net_cf`, less
-    the *Barauszahlung* :func:`claims_partial` of the month.
+    the partial payout :func:`claims_partial` of the month (the *Barauszahlung*, the part payments of plan_a).
 
     The core's order, ``premiums(t) + income_other(t)``, less each of ``claims(t, kind)``, then
-    :func:`claims_partial` (zero except under ``bar``), then ``annuity_outgo(t)``, ``expenses(t)``
+    :func:`claims_partial` (zero except under ``bar`` and plan_a), then ``annuity_outgo(t)``, ``expenses(t)``
     and ``commissions(t)``; the zero term adds nothing, so the shipped points keep their bits.
 
     Override reason: the *Barauszahlung* of the declared surplus is an outgo of the statement

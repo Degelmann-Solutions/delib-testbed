@@ -143,7 +143,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `unterjaehrig_form` | enum {echt, unecht} | Whether the sub-annual premium is a genuine sub-annual *Versicherungsperiode* (**no** loading) or an instalment of an annual one (loaded) [R28] | 4 / 5 |
 | `rechnungszins` | rate | The contract's own guaranteed technical rate, fixed at conclusion [REG-R14] | 10 (1.75%) |
 | `zillmer_on` | 0/1 | Whether the *Deckungskapital* is *gezillmert*. **[std]** — § 4 DeckRV sets a ceiling, not a mandate [R7], and no retrieved carrier wording is un-zillmered | 13 (0) |
-| `surplus_use` | enum {ansammlung, bonus, beitragsverrechnung, bar, todesfallbonus, dauerabkuerzung} | *Überschussverwendung* [R28]; `bar` is the *Barauszahlung* of footnote 65; `todesfallbonus` is the *Todesfallbonus* of footnote 66; `dauerabkuerzung` is the accumulating system with the early maturity of footnote 67 | 8, 9 |
+| `surplus_use` | enum {ansammlung, bonus, beitragsverrechnung, bar, todesfallbonus, dauerabkuerzung, fonds} | *Überschussverwendung* [R28]; `bar` is the *Barauszahlung* of footnote 65; `todesfallbonus` is the *Todesfallbonus* of footnote 66; `dauerabkuerzung` is the accumulating system with the early maturity of footnote 67; `fonds` is the *Anlage in Fondsanteilen* of footnote 68 | 8, 9 |
 | `scenario_id` | str | Key into `surplus_rate_table.csv`: the declared-rate path | 3 (low), 14 (nil) |
 | `rating_factor` | float | *Risikozuschlag* multiplier on the risk premium; 1.00 at standard rates [R5] | 14 (1.50) |
 | `av_sur_pp_init` | EUR | *Überschussguthaben* carried at the valuation date | 10 |
@@ -2115,6 +2115,42 @@ av_sur_pp(k + 1)`, zero in every policy year. The first part closes the ledger; 
 balance is held under this system. `check_net_cf` reconciles the statement through `claims_death`, which carries the
 grant, so no change to the reconciliation is needed.
 
+### The Anlage in Fondsanteilen (`surplus_use` = `fonds`)
+
+Decision of 2026-11-27 [std], task Fondsanlage, footnote 68 of `product-spec.md`. Under `surplus_use` = `fonds` the declared
+surplus is invested in fund units instead of being credited to a balance at a declared rate. The units are bought at the
+unit price of the year, and the holding grows at a fixed rate a year, `fund_growth_rate` = 0,04 of `param_tariff_type.csv`.
+
+```
+P(k)            = unit_price_init * (1 + g) ** (k - k_start())        price at the start of policy year k
+U(k_start)      = surplus_units_init                                   the Bestand, in units
+U(k + 1)        = U(k) + C(k) / P(k + 1)                               the surplus of year k buys units at the next price
+av_sur_pp(k)    = U(k) * P(k)                                          the holding per policy at the start of year k
+av_sur_pp(k_start) = surplus_units_init * unit_price_init              the opening Bestand, in euros
+```
+
+The holding therefore grows as `av_sur_pp(k + 1) = av_sur_pp(k) (1 + g) + C(k)`: the growth applies to the holding at the
+start of the year and the year's credit is added at its end, exactly as the *Ansammlungszins* works under `ansammlung`. In
+the code `accum_rate(k)` returns `fund_growth_rate()` under `fonds` and `ans_rate(k)` otherwise, and
+`av_sur_pp_at(k, "AFT_INT")` and `"AFT_CREDIT"` read it; `C(k)` is `surplus_credit_pp(k)`, and the credit is added under
+`fonds` in `"AFT_CREDIT"` as under the two accumulating systems. The model point's `unit_price_init` is read through
+`fund_unit_price`, and `surplus_units_init` through `fund_units_pp`; neither is read under any other system.
+
+Consequences, all as under `ansammlung`. The holding is an *Überschussguthaben*: it is paid with the benefit on death, at the
+*Ablauf* and on surrender, carries the *Verwaltungskosten auf das Ansammlungsguthaben* (`load_admin_av_sur`), and is not part
+of the *Deckungsrückstellung* or the premium equivalence. No *Stornoabzug* or other charge reads the fund's price; the
+growth is a rate of the holding, not a market return on units, so no volatility is modelled.
+
+Opening balance. `av_sur_pp_init` must be zero under `fonds`, since the *Bestand* is the surplus units times their price;
+`fund_units_pp(k_start)` raises a `ValueError` otherwise. A point carrying a non-zero `av_sur_pp_init` is not a fund point.
+
+Checks. `check_surplus_roll_fwd_resid(k)` takes the accumulating branch under `fonds` with `accum_rate(k)`, so
+`av_sur_pp(k + 1) - [av_sur_pp(k) (1 + g) + C(k)]` is checked, and since `av_sur_pp(k)` is the units times the price, the
+check ties the unit recursion to the balance recursion. No check was added for the unit price itself.
+
+Shipped points. `fonds` is accepted by `surplus_use()` and listed in `schema_values.csv`; no shipped model point carries it,
+so no value of any shipped point moves. The model point table is not changed, and no test was run: there is no shell.
+
 ### The Dauerabkürzung (early maturity)
 
 Decision of 2026-11-27 [std], task Dauerabkürzung, footnote 67 of `product-spec.md`. Under `surplus_use` =
@@ -2552,7 +2588,7 @@ on every model point.
 | `check_pols_roll_fwd()` | `pols_if(t+1) == pols_if(t) − pols_death(t) − pols_lapse(t)` in every **month**, and at `t = 12n − 1` the survivors of that month's mortality are exactly `pols_maturity(12n − 1)` |
 | `check_decrement_closure()` | `Σ_t ( pols_death + pols_lapse + pols_maturity ) == pols_if_init()` |
 | `check_res_roll_fwd()` | The Fackler recursion on the guaranteed *Deckungskapital*, per **policy year**: `( res_pp(k) + prem_zill_charged(k) ) · (1 + i₁) + bfz_uplift_pp(k) == f · q₁(x(k)) · sum_death + (1 − q₁(x(k))) · res_pp(k+1)`, where `q₁` is the unisex tariff rate and the *Risikozuschlag* `f` loads the death term only. This is the strongest single check in the model: it proves the premium, the first-order mortality, the interest and the prospective formula are mutually consistent |
-| `check_surplus_roll_fwd()` | The active surplus vehicle's ledger closes, per **policy year**: `av_sur_pp(k+1) == av_sur_pp(k)·(1 + a(k)) + C(k)` under `ansammlung`, the bonus-purchase identity under `bonus`, and `prem_rebate_pp(k) == min(prem_pp(k), C(k−1))` under `beitragsverrechnung`, with `C(k−1)` read as zero at `k = k_start` |
+| `check_surplus_roll_fwd()` | The active surplus vehicle's ledger closes, per **policy year**: `av_sur_pp(k+1) == av_sur_pp(k)·(1 + a(k)) + C(k)` under `ansammlung`, `dauerabkuerzung` and `fonds` (with `a(k)` the fund's growth under `fonds`), the bonus-purchase identity under `bonus`, and `prem_rebate_pp(k) == min(prem_pp(k), C(k−1))` under `beitragsverrechnung`, with `C(k−1)` read as zero at `k = k_start` |
 | `check_surr_floor()` | § 169 Abs. 3, per **policy year**: `res_guar_pp(k) ≥ res_zill_pp(k+1)`, `≥ res_min_pp(k+1)` and `≥ 0`, and the *Rückkaufswert* at that year's anniversary `surr_value_pp(12k + 11) ≥ 0` |
 | `check_surr_nonneg()` | The *Rückkaufswert* is non-negative in **every month**. Added with the monthly grid, which quotes one in the eleven months of each policy year the annual grid never priced — months paid on the **last** anniversary's § 169 value, which is a different and smaller number |
 | `check_equivalence()` | The first-order pricing equivalence closes, on the derived premium before the generation 1967 women's reduction: `B_eq·(1 − β − δ)·tariff_annuity + Z·ä_s − α·B_eq·m == tariff_benefit_pv + γ·SE·tariff_term_annuity`, `B_eq` = `prem_equiv_gross_pp`, `δ` = `acq_run_prem_rate` (2,5 % for direkt, else 0), `Z·ä_s` the makler's surcharge (zero for every other channel); true without asserting anything where the point states its premium in `prem_gross_level_pp` |

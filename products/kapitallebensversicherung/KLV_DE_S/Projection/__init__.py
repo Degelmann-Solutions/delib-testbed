@@ -555,7 +555,11 @@ def zillmer_on():
 
 def surplus_use():
     """The *Überschussverwendung*: ``ansammlung``, ``bonus``, ``beitragsverrechnung``, ``bar``,
-    ``todesfallbonus`` or ``dauerabkuerzung``.
+    ``todesfallbonus``, ``dauerabkuerzung`` or ``fonds``.
+
+    The *Anlage in Fondsanteilen* (``fonds``, footnote 68) buys fund units with the declared surplus
+    at the unit price of the year and lets the balance grow at :func:`fund_growth_rate`; it is an
+    accumulating system like the *Ansammlung*, with the growth rate of the fund in place of ``ans_rate``.
 
     *Verzinsliche Ansammlung* accumulates the credit in :func:`av_sur_pp` at ``ans_rate``; the
     *Dauerabkürzung* accumulates it in the same way and in addition falls due early once the
@@ -570,12 +574,12 @@ def surplus_use():
     ``ans_rate > rechnungszins``, the first pays more at maturity and the second more on an
     early death - the asymmetry the corpus records and pitfall 15 asserts.
 
-    Override reason: the product computes six uses of the class's list and refuses
+    Override reason: the product computes seven uses of the class's list and refuses
     another, products/kapitallebensversicherung/technical-notes.md:145
     """
     v = model_point()["surplus_use"]
     if v not in ("ansammlung", "bonus", "beitragsverrechnung", "bar", "todesfallbonus",
-                 "dauerabkuerzung"):
+                 "dauerabkuerzung", "fonds"):
         raise ValueError("invalid surplus_use")
     return v
 
@@ -3339,6 +3343,8 @@ def av_sur_pp(k):
     It is explicitly **not** part of the *Deckungsrückstellung*: § 341f HGB forms that
     provision *excluding verzinslich angesammelte Überschussanteile*.
     """
+    if surplus_use() == "fonds":                                     # noqa: F821
+        return fund_units_pp(k) * fund_unit_price(k)                 # noqa: F821
     if k <= k_start():
         return av_sur_pp_init()
     return av_sur_pp_at(k - 1, "AFT_CREDIT")
@@ -3351,22 +3357,23 @@ def av_sur_pp_at(k, timing):
         the opening balance, ``av_sur_pp(k)``.
 
     ``"AFT_INT"``
-        after the year's *Ansammlungszins*, ``av_sur_pp(k) * (1 + ans_rate(k))``.  The
+        after the year's *Ansammlungszins*, ``av_sur_pp(k) * (1 + accum_rate(k))``, the
+        *Ansammlungszins* under ``ansammlung`` and the fund's growth under ``fonds``.  The
         balance earns its own interest whatever the current *Überschussverwendung* is.
 
     ``"AFT_CREDIT"``
-        after this year's declared surplus has been added, which happens under ``ansammlung``
-        and under ``dauerabkuerzung``, the two systems that accumulate.  This is the closing
-        balance ``av_sur_pp(k + 1)``, and it is what a death, maturity or surrender at the end
-        of year k is paid on top of the guaranteed benefit.
+        after this year's declared surplus has been added, which happens under ``ansammlung``,
+        under ``dauerabkuerzung`` and under ``fonds``, the systems that accumulate.  This is the
+        closing balance ``av_sur_pp(k + 1)``, and it is what a death, maturity or surrender at the
+        end of year k is paid on top of the guaranteed benefit.
     """
     if timing == "BEF_INT":
         return av_sur_pp(k)
     if timing == "AFT_INT":
-        return av_sur_pp(k) * (1.0 + ans_rate(k))
+        return av_sur_pp(k) * (1.0 + accum_rate(k))                  # noqa: F821
     if timing == "AFT_CREDIT":
         credit = (surplus_credit_pp(k)
-                  if surplus_use() in ("ansammlung", "dauerabkuerzung") else 0.0)
+                  if surplus_use() in ("ansammlung", "dauerabkuerzung", "fonds") else 0.0)
         return av_sur_pp_at(k, "AFT_INT") + credit
     raise ValueError("invalid timing")
 
@@ -3389,6 +3396,67 @@ def av_sur_at(k, timing):
     policy year k.  The timings are :func:`av_sur_pp_at`'s.
     """
     return av_sur_pp_at(k, timing) * pols_if(12 * k)
+
+
+# --- Anlage in Fondsanteilen -----------------------------------------------
+
+def fund_growth_rate():
+    """The *Wertzuwachs* of the fund units of the surplus, per policy year, as a share: the item
+    ``fund_growth_rate`` of ``param_tariff_type.csv``, 0.04 (4 % a year) for every generation.
+
+    It takes the place of :func:`ans_rate` under ``fonds`` only, in :func:`accum_rate`.
+
+    Override reason: the fund holding of the surplus grows at a fixed rate per year,
+    products/kapitallebensversicherung/product-spec.md, footnote 68
+    """
+    return float(param("fund_growth_rate"))                          # noqa: F821
+
+
+def accum_rate(k):
+    """The rate at which the surplus balance of policy year k grows before this year's credit:
+    :func:`fund_growth_rate` under ``fonds``, :func:`ans_rate` under every other system.
+
+    Override reason: under ``fonds`` the balance is a fund holding and grows at the fund's rate,
+    products/kapitallebensversicherung/product-spec.md, footnote 68
+    """
+    if surplus_use() == "fonds":                                     # noqa: F821
+        return fund_growth_rate()                                    # noqa: F821
+    return ans_rate(k)                                               # noqa: F821
+
+
+def fund_unit_price(k):
+    """P(k): the price of a fund unit at the start of policy year k, in euros.
+
+    ``unit_price_init`` at ``k_start()``, grown by :func:`fund_growth_rate` a year:
+    ``P(k) = unit_price_init * (1 + g) ** (k - k_start())``.  The units bought with the surplus
+    of year k - 1 are bought at this price, since the surplus is declared at the close of that year.
+
+    Override reason: the unit price of the surplus fund is the model point's ``unit_price_init``
+    grown at the fund's rate, products/kapitallebensversicherung/product-spec.md, footnote 68
+    """
+    return (float(model_point()["unit_price_init"])                   # noqa: F821
+            * (1.0 + fund_growth_rate()) ** (k - k_start()))         # noqa: F821
+
+
+def fund_units_pp(k):
+    """U(k): the fund units per policy that stem from surplus at the start of policy year k.
+
+    ``U(k_start()) = surplus_units_init``; ``U(k + 1) = U(k) + C(k) / P(k + 1)``, the declared
+    surplus of year k buying units at the unit price of the following year.  Under ``fonds``
+    the *Überschussguthaben* is ``U(k) * P(k)`` (:func:`av_sur_pp`), so its opening value is
+    ``surplus_units_init * unit_price_init``, the *Bestand*.  The opening balance ``av_sur_pp_init``
+    is not a fund holding and must be zero under ``fonds``; a value other than zero raises a
+    ``ValueError``.
+
+    Override reason: the surplus is held as fund units, bought at the unit price of the year,
+    products/kapitallebensversicherung/product-spec.md, footnote 68
+    """
+    if k <= k_start():                                               # noqa: F821
+        if av_sur_pp_init() != 0.0:                                  # noqa: F821
+            raise ValueError("av_sur_pp_init must be zero under fonds")
+        return float(model_point()["surplus_units_init"])            # noqa: F821
+    return (fund_units_pp(k - 1)
+            + surplus_credit_pp(k - 1) / fund_unit_price(k))         # noqa: F821
 
 
 def bonus_si_pp(k):
@@ -4962,8 +5030,9 @@ def check_res_roll_fwd():
 def check_surplus_roll_fwd_resid(k):
     """The active *Überschussverwendung* ledger's residual in **policy year** k; zero.
 
-    Under ``ansammlung`` and under ``dauerabkuerzung``, which accumulates in the same way,
-    ``av_sur_pp(k+1) - [av_sur_pp(k) (1 + a(k)) + C(k)]``; under
+    Under ``ansammlung``, under ``dauerabkuerzung`` and under ``fonds``, which accumulate in the
+    same way, ``av_sur_pp(k+1) - [av_sur_pp(k) (1 + a(k)) + C(k)]``, where ``a(k)`` is
+    :func:`accum_rate` (the fund's growth under ``fonds``, ``ans_rate`` otherwise); under
     ``bonus``, ``bonus_si_pp(k+1) - [bonus_si_pp(k) + C(k) / pu_single_prem(k+1)]``; under
     ``beitragsverrechnung``, ``prem_rebate_pp(k) - min(prem_pp(k), C(k-1))``; under ``bar``,
     ``B(12k+11) - C(k) + U(k) + U(k+1)``, the *Barauszahlung* of the year's anniversary less the
@@ -4977,9 +5046,9 @@ def check_surplus_roll_fwd_resid(k):
     paying it twice.  All four are **policy-year** ledgers and stay so: the declaration is an
     annual act and the finer grid does not subdivide it.
     """
-    if surplus_use() in ("ansammlung", "dauerabkuerzung"):
+    if surplus_use() in ("ansammlung", "dauerabkuerzung", "fonds"):
         return (av_sur_pp(k + 1)
-                - (av_sur_pp(k) * (1.0 + ans_rate(k)) + surplus_credit_pp(k)))
+                - (av_sur_pp(k) * (1.0 + accum_rate(k)) + surplus_credit_pp(k)))  # noqa: F821
     if surplus_use() == "bonus":
         return (bonus_si_pp(k + 1)
                 - (bonus_si_pp(k)

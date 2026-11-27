@@ -419,8 +419,9 @@ age reached, over the remaining premium term, unless the attained age exceeds `n
 See `technical-notes.md`, "The cap on the guaranteed insurability increases" and "The guaranteed insurability increase (*Nachversicherung*)",
 and footnotes 61 and 124 of `product-spec.md`.
 
-**Call phase** (*Abrufphase*, decision of 2026-11-27). From the policy month `call_from_m` of the model point (0 = never) one fifth of the
-contracts still in force, `call_rate()` = 0,20 (`call_rate_pa`), is called each policy year, the final policy year excepted. The call is part
+**Call phase** (*Abrufphase*, decision of 2026-11-27). From the policy month `call_from_m` of the model point (0 = never), or from the
+Stichtag (the valuation date) where the model point's `claim_status` is `call_phase`, one fifth of the contracts still in force,
+`call_rate()` = 0,20 (`call_rate_pa`), is called each policy year, the final policy year excepted. The call is part
 of the lapse decrement, not a decrement of its own: `lapse_rate(t)` becomes `1 - (1 - w)(1 - c)` in a call-active month, so `pols_lapse`,
 `pols_if` and `claims(t, "LAPSE")` carry it. Its outgo is the blend `benefit_lapse_pp(t)` of the surrender value and `call_value_pp(t)`, the
 call's value being the *Rückkaufswert* without the *Stornoabzug* and with the *Schlussüberschussanteil* accrued so far, by `call_share(t)`.

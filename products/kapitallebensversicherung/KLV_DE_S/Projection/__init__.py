@@ -5873,8 +5873,14 @@ def call_rate():
 
 
 def call_active(t):
-    """Whether the *Abrufphase* calls contracts in month t: the phase holds (:func:`event_in_effect`
-    of :func:`call_from_m`) and the month lies before the final policy year.
+    """Whether the *Abrufphase* calls contracts in month t: the phase holds and the month lies before the
+    final policy year.
+
+    The phase holds either by the agreed event of :func:`call_from_m` (:func:`event_in_effect`), or by the
+    contract's phase :func:`claim_status_mth` being ``call_phase``, from the valuation date (the Stichtag,
+    the start of the frame, :func:`t_start`) on to the end of the frame. The two are alternatives: a contract
+    with ``call_from_m`` 0 and ``claim_status`` ``call_phase`` is called from the Stichtag on, one fifth a
+    year as the agreed phase is, and the neutral ``claim_status`` ``none`` changes nothing.
 
     The final policy year is left out as the surrender is (:func:`lapse_rate`): its end is the
     *Ablauf*, and the survivors leave as maturities. A call at the *Ablauf* would pay the surplus
@@ -5884,6 +5890,8 @@ def call_active(t):
         return False
     if duration(t) >= proj_len_y() - 1:                              # noqa: F821
         return False
+    if claim_status_mth(t) == "call_phase":                          # noqa: F821
+        return True
     return event_in_effect(call_from_m(), t)                         # noqa: F821
 
 

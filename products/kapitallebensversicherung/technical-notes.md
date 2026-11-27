@@ -217,7 +217,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
 | `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
 | `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which `is_paid_up` and `prem_pp` ask (`docs/core.md`, "The status and the phases"). Here `paying` on every point | all, derived |
-| `claim_status` | enum {none, call_phase} | The benefit side of the contract's status, the phases included. Neutral value `none` on every point | none |
+| `claim_status` | enum {none, call_phase} | The benefit side of the contract's status, the phases included. Neutral value `none` on every point | `call_active(t)` (`claim_status_mth(t)` = `call_phase` from the Stichtag on) |
 | `av_pp_init` | number ≥ 0 | The account value or reserve per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `res_tariff_pp_init` | number | The reserve on the tariff basis per policy at the valuation date; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
 | `res_claim_pp_init` | number ≥ 0 | The reserve of a benefit in payment per policy; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
@@ -3423,8 +3423,14 @@ Decision of 2026-11-27 [std], task Abrufphase, footnote 62 of `product-spec.md`.
 point (counted from 1, 0 for never, an agreed event read through `event_in_effect`) one fifth of the contracts still in force is
 called in each policy year. The rate is the item `call_rate_pa` = 0,20 of `param_tariff_type.csv`, read by `call_rate()`.
 
+The phase has a second start. Where the model point's `claim_status` is `call_phase`, the phase holds from the Stichtag, the
+valuation date, which is the start of the frame (`t_start()`): `claim_status_mth(t)` carries the state of the valuation date over
+the month grid, so the phase holds in every month of the frame. The call then runs by the same mechanic from that date, one fifth a
+year, with no change to the amount. The two starts are alternatives (`call_from_m` 0 and `claim_status` `none` is the neutral case,
+which changes nothing and raises no error).
+
 ```
-call_active(t)      = event_in_effect(call_from_m(), t)  and  duration(t) < proj_len_y() - 1
+call_active(t)      = (claim_status_mth(t) = call_phase  or  event_in_effect(call_from_m(), t))  and  duration(t) < proj_len_y() - 1
 w                   = lapse_rate_base(t)                 the table's annual surrender rate, unchanged
 c                   = call_rate()                        0,20 a year
 lapse_rate(t)       = 1 - (1 - w) (1 - c)                in a call-active month; the table rate otherwise
@@ -3464,7 +3470,9 @@ res_surr_pp(t)      = (1 - call_share(t)) res_guar_leg_pp(t) + call_share(t) res
 - **Open.** (1) `call_from_m` is not in `CARRIED_COLUMNS` of `tests/helpers.py` for this product, and the product now reads it. The
   tests that hold a schema point's new columns to neutral (`tests/test_schema_second_run.py`) and the descent of the schema points
   (`tests/test_schema_points.py`) may therefore see a change; not verified here. (2) `claim_status` = `call_phase`, which points 20
-  and 24 carry in the shipped table, is not read: the phase is `call_from_m` alone. (3) The calls are not a claim kind of their own
+  and 24 carry in the shipped table, now starts the call phase from the Stichtag (see above). The surrender's Stornoabzug waiver
+  (`stornoabzug_free`) still reads `call_from_m` alone, so a `call_phase` contract takes its Stornoabzug on a surrender; that is
+  open for decision. (3) The calls are not a claim kind of their own
   in the cash flow statement. (4) `call_rate_pa` and the sequential split are a product decision, not a finding.
 
 ### The annuitisation at the Ablauf (*Verrentung*)

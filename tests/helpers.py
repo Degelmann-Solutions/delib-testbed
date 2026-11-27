@@ -376,7 +376,8 @@ CARRIED_COLUMNS = {
         "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
         "prem_gross_level_pp", "prem_freq", "prem_term_m", "av_pp_init", "lockin_pp_init",
         "prem_cum_pp_init", "guar_level", "rechnungszins", "payoff_form", "index_id", "elect_id",
-        "death_min_rate", "ann_option", "surr_charge_on", "issue_year", "prem_status"),
+        "death_min_rate", "ann_option", "surr_charge_on", "issue_year", "prem_status",
+        "tariff_generation"),
     "kapitallebensversicherung": (
         "sex", "smoker", "issue_year", "issue_age", "duration_m_init", "pols_if_init",
         "policy_term_m", "prem_term_m", "sum_assured", "death_ratio", "prem_freq",

@@ -118,6 +118,7 @@ final `provenance` column**, one tag per row — delib's second ruling, asserted
 | `election_table.csv` | `elect_id`, `t` | `w` — the fraction of the year's surplus directed to the index arm; `provenance` |
 | `lapse_table.csv` | `t` | `lapse_rate` (the base rate before the terminal-year override); `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments` (a year, not read); `prem_freq_load` (the *Ratenzahlungszuschlag* multiplier); `provenance` |
+| `generation_table.csv` | `tariff_generation` | `first_issue_year`, `last_issue_year`, `rechnungszins` — the tariff generations with the window of issue years and the *Rechnungszins* of each (decision of the owner, 2026-11-27; "The tariff generations"), read by no cell; `provenance` |
 
 Three index paths are shipped, all **[std]**, and their construction is stated so that a reader can
 rebuild them exactly rather than take them on trust:
@@ -183,7 +184,7 @@ from its base value, so that no column is carried without being tested.
 | `ann_option` | enum {annuity, cash} | whether the terminal capital is reported as an annuity or as a *Kapitalabfindung* | 7 |
 | `surr_charge_on` | int {0, 1} | whether the contractual *Stornoabzug* applies | 13 |
 | `tariff_id` | enum {index_select, index_tranche, index_turbo, index_garantiewerte} | The tariff within the product class. Neutral value `index_select` on every point | none |
-| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2025` on every point | none |
+| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2017` on points 8 and 21 (issue 2019), `2022` on point 13 (issue 2023); a schema point carries it from the point it descends from | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
@@ -404,7 +405,7 @@ points, four *Rechnungszins* cohorts and four *Garantieniveaus*.
 | 11 | M 40 → 67, `elect_id = always_safe` — the *sichere Verzinsung* comparator, which reduces the contract to a *klassische Rentenversicherung* |
 | 12 | F 30 → 67 (**37 years**, the longest), 1 800,00 € a year, 60 % guarantee, `elect_id = half_half` — a partial election |
 | 13 | **In-force, boundary.** M 45 → 67 at `duration_m_init = 48`, `prem_term_m = 144` so premiums stop after policy year 12 (`k = 11`), `rechnungszins = 0,25 %` **equal to the reserve charge**, `death_min_rate = 0`, `surr_charge_on = 0` |
-| 14 | **Schema point: keys.** Descends from point 1 and is still computed as point 1: no formula reads the columns it sets; as 1 with `policy_id` = `DE-IDX-0014`, `tariff_id` = `index_tranche`, `tariff_generation` = `2017`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
+| 14 | **Schema point: keys.** Its `tariff_generation` is the generation of its *Beginnjahr*, as on the point it descends from (it carried `2017` until 2026-11-27). Descends from point 1 and is still computed as point 1: no formula reads the columns it sets; as 1 with `policy_id` = `DE-IDX-0014`, `tariff_id` = `index_tranche`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
 | 15 | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: no formula reads the columns it sets; as 2 with `policy_id` = `DE-IDX-0015`, `contract_id` = `DE-IDX-0002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `DE-IDX-0002`, `coinsurance_share` = `0.5` |
 | 16 | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets; as 3 with `policy_id` = `DE-IDX-0016`, `issue_month` = `7`, `birth_year` = `1986`, `birth_month` = `9`, `main_due_month` = `7`, `contract_date_offset_m` = `6`, `tax_start_year` = `2026`, `smoker` = `N`, `lives` = `2`, `issue_age2` = `40`, `birth_year2` = `1985`, `birth_month2` = `3`, `sex2` = `M`, `smoker2` = `N`, `joint_form` = `last`, `life2_alive_init` = `0`, `occupation_class` = `BG2` |
 | 17 | **Schema point: benefit and premium.** Descends from point 4 and is still computed as point 4: no formula reads the columns it sets; as 4 with `policy_id` = `DE-IDX-0017`, `sum_assured` = `25000.0`, `policy_term_m` = `240`, `prem_current_pp` = `1260.0`, `prem_employer_share` = `0.5`, `premium_pattern_id` = `steigend_a`, `int_step_id` = `treppe_a`, `payout_plan_id` = `plan_a`, `benefit_schedule_id` = `linear_fallend`, `benefit_scale_id` = `delib_std`, `death_benefit_form` = `none`, `risk_rider_sum` = `10000.0`, `rating_factor` = `1.25`, `rating_add_permille` = `2.5`, `rating_age_shift` = `3`, `rating_end_m` = `60`, `rating_kind` = `medical`, `accident_rider_sum` = `20000.0`, `di_waiver` = `1`, `di_rider_annuity` = `6000.0`, `ci_share` = `0.5`, `care_rider_annuity` = `3000.0`, `survivor_rider_annuity` = `2400.0` |
@@ -454,6 +455,31 @@ insurer's current discretionary scale, redetermined annually; **(c)** is the mod
 experience. On this product classes (b) and (c) carry almost the whole result, and **every entry in
 both is [std]** — not because retrieval established nothing, but because no shipped level was
 changed on the strength of what it established; `model.md` records each comparison.
+
+### The tariff generations
+
+`generation_table.csv` lists the generations of the tariff, each a value of the shared list
+`tariff_generation`, with the window of issue years it was sold in (`first_issue_year` to
+`last_issue_year`) and its *Rechnungszins* (`rechnungszins`), every row with the provenance
+`decision of the owner, 2026-11-27`. The windows follow one another without a gap or an overlap,
+and a generation's rate is at or below the *Höchstrechnungszins* of every issue year of its window;
+the generations start with the market start of the class, and a tariff runs on until a falling
+*Höchstrechnungszins*, a change of law or a change of table forces a new one. The class is sold from about 2007, so its first generation is `2007`.
+
+| Generation | Issue years | *Rechnungszins* |
+|---|---|---|
+| `2007` | 2007–2011 | 2,25 % |
+| `2012` | 2012 | 1,75 % |
+| `2013` | 2013–2014 | 1,75 % |
+| `2015` | 2015–2016 | 1,25 % |
+| `2017` | 2017–2021 | 0,90 % |
+| `2022` | 2022–2024 | 0,25 % |
+| `2025` | 2025–2027 | 1,00 % |
+
+Every shipped point carries the generation whose window holds its `issue_year`, and its own
+`rechnungszins` is at or below the rate of that generation. The point's rate stays a column of its
+own, which need not follow from the year of issue. No cell reads the table or the column
+`tariff_generation` yet.
 
 ### (a) Contractual / guaranteed elements (cited)
 

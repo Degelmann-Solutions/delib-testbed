@@ -422,7 +422,7 @@ CARRIED_COLUMNS = {
         "issue_age", "sex", "smoker", "sum_assured", "policy_term_m", "prem_term_m", "prem_form",
         "prem_freq", "benefit_schedule_id", "nvg_schedule_id", "surplus_use", "lives", "issue_age2",
         "smoker2", "rating_factor", "duration_m_init", "issue_date", "rechnungszins",
-        "pols_if_init", "issue_year", "prem_gross_level_pp", "prem_status"),
+        "pols_if_init", "issue_year", "prem_gross_level_pp", "prem_status", "tariff_generation"),
     "sofortrente": (
         "prem_form", "prem_gross_level_pp", "issue_age", "issue_year", "birth_year", "sex",
         "deferment_period_m", "guarantee_period_m", "annuity_death_form", "survivor_share",

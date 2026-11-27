@@ -46,8 +46,16 @@ from helpers import CORE_MODEL, MODELS, PRODUCTS_DIR, edit_point, product_copy, 
 RLV = "risikolebensversicherung"
 KEYED_HEADER = "tariff_id,tariff_generation,item,value,basis,provenance\n"
 # Two shipped points of RLV: point 1 of the neutral tariff and generation, and schema
-# point 15, the point of the keys group, of another tariff and generation.
+# point 15, the point of the keys group, of another tariff. Both carry the generation of
+# their issue year, the neutral 2025 (decision of the owner, 2026-11-27); a scratch copy
+# that needs a point of another generation gives point 15 the generation 2017.
 NEUTRAL_POINT, OTHER_POINT = 1, 15
+OTHER_GENERATION = "2017"
+
+
+def give_other_point_another_generation(folder) -> None:
+    """Give ``OTHER_POINT`` of a scratch copy the generation ``OTHER_GENERATION``."""
+    edit_point(folder, OTHER_POINT, tariff_generation=OTHER_GENERATION)
 
 
 def write_keyed(folder, *rows: str, header: str = KEYED_HEADER) -> None:
@@ -102,7 +110,7 @@ def test_the_shipped_keys_of_the_two_points():
                     rows[point][columns.index("tariff_generation")])
             for point in (NEUTRAL_POINT, OTHER_POINT)}
     assert keys == {NEUTRAL_POINT: ("risiko_konstant", "2025"),
-                    OTHER_POINT: ("risiko_linear", "2017")}
+                    OTHER_POINT: ("risiko_linear", "2025")}
 
 
 @pytest.mark.parametrize("rows, other", [
@@ -116,6 +124,7 @@ def test_the_shipped_keys_of_the_two_points():
 def test_a_row_gives_its_value_to_the_points_it_names(tmp_path, product_models, rows, other):
     shipped = product_models(RLV).Data.param("unisex_mix_male")
     folder = product_copy(tmp_path, RLV)
+    give_other_point_another_generation(folder)
     write_keyed(folder, *rows)
     copy = mx.read_model(folder / MODELS[RLV], name="KeyedProbe")
     try:
@@ -213,6 +222,7 @@ def add_generation_rows(path, own: list[list[str]]) -> None:
 def test_a_generation_has_its_own_lapse_rates(tmp_path, product_models):
     shipped = product_models(RLV)
     folder = product_copy(tmp_path, RLV)
+    give_other_point_another_generation(folder)
     add_generation_rows(folder / "lapse_table.csv",
                         [["2017", "1", "0.5", "fixture"], ["2017", "3", "0.25", "fixture"]])
     copy = mx.read_model(folder / MODELS[RLV], name="GenerationLapseProbe")
@@ -279,9 +289,7 @@ def test_a_generation_has_its_own_hoechstrechnungszins(tmp_path, product_models)
     sofort = "sofortrente"
     shipped = product_models(sofort)
     folder = product_copy(tmp_path, sofort)
-    # the shipped point 15 carries the generation of its issue year, the neutral 2025
-    # (decision of the owner, 2026-11-27); the scratch copy gives it generation 2017
-    edit_point(folder, OTHER_POINT, tariff_generation="2017")
+    give_other_point_another_generation(folder)
     add_generation_rows(folder / "hoechstrechnungszins_table.csv",
                         [["2017", "2025", "9999", "0.005", "fixture"]])
     copy = mx.read_model(folder / MODELS[sofort], name="GenerationBandProbe")

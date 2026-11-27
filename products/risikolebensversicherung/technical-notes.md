@@ -142,6 +142,7 @@ carries a per-row `provenance` column**, which is delib's second ruling and is m
 | `nvg_schedule.csv` | `nvg_id`, `policy_year` | `sum_uplift` (cumulative multiplier on the sum insured) | per row |
 | `lapse_table.csv` | `policy_year` | `lapse_rate` | per row |
 | `prem_freq_table.csv` | `prem_freq` | `instalments`, `prem_freq_load` | per row |
+| `generation_table.csv` | `tariff_generation` | `first_issue_year`, `last_issue_year`, `rechnungszins`: the tariff generations with the window of issue years and the *Rechnungszins* of each (decision of the owner, 2026-11-27; "The tariff generations"), read by no cell and not among the six | per row |
 
 Six files, no orphans: the conventions suite asserts that every CSV beside the model backs a
 filename Reference in `Data` and that the set read by a full sweep is exactly the set registered in
@@ -177,7 +178,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `pols_if_init` | float | Policy count the model point stands for, the opening value of `pols_if`; 1.0 on every shipped point, a per-policy projection. A model-point column since phase 3, where the count was the literal 1.0 | all |
 | `issue_date` | date | Reporting only; the model runs on integer durations | none |
 | `tariff_id` | enum {risiko_konstant, risiko_linear, risiko_tilgungsplan, risiko_jaehrlich, risiko_brg, restschuld} | The tariff within the product class. Neutral value `risiko_konstant` on every point | none |
-| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2025` on every point | none |
+| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2013` on points 8 and 22 (issue 2014); a schema point carries it from the point it descends from | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
@@ -413,7 +414,7 @@ anchor cell.**
 | 12 | 36 F N, 300 000 € `konstant`, 25/25 y, `surplus_use = none` | The § 153-excluded tariff: `prem_rebate_inst_pp ≡ 0`, billed = guaranteed |
 | 13 | 60 M N, 50 000 € `konstant`, 5/5 y | **Boundary.** Oldest entry, shortest term; the § 161 window covers three of five years |
 | 14 | 18 M N, 100 000 € `konstant`, 40/40 y | **Boundary.** Youngest entry, longest term; cumulative lapse at its largest |
-| 15 | as 1 with `policy_id` = `RLV-000015`, `tariff_id` = `risiko_linear`, `tariff_generation` = `2017`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` | **Schema point: keys.** Descends from point 1 and is still computed as point 1: no formula reads the columns it sets |
+| 15 | as 1 with `policy_id` = `RLV-000015`, `tariff_id` = `risiko_linear`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` | **Schema point: keys.** Its `tariff_generation` is the generation of its *Beginnjahr*, as on the point it descends from (it carried `2017` until 2026-11-27). Descends from point 1 and is still computed as point 1: no formula reads the columns it sets |
 | 16 | as 2 with `policy_id` = `RLV-000016`, `contract_id` = `RLV-000002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `RLV-000002`, `coinsurance_share` = `0.5` | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: no formula reads the columns it sets |
 | 17 | as 3 with `policy_id` = `RLV-000017`, `issue_month` = `7`, `birth_year` = `1990`, `birth_month` = `9`, `main_due_month` = `7`, `contract_date_offset_m` = `6`, `tax_start_year` = `2025`, `birth_year2` = `1985`, `birth_month2` = `3`, `sex2` = `F`, `joint_form` = `last`, `life2_alive_init` = `0`, `occupation_class` = `BG2` | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets |
 | 18 | as 4 with `policy_id` = `RLV-000018`, `prem_current_pp` = `1260.0`, `prem_employer_share` = `0.5`, `premium_pattern_id` = `steigend_a`, `int_step_id` = `treppe_a`, `payout_plan_id` = `plan_a`, `benefit_scale_id` = `delib_std`, `death_benefit_form` = `premium_refund`, `risk_rider_sum` = `10000.0`, `rating_add_permille` = `2.5`, `rating_age_shift` = `3`, `rating_end_m` = `60`, `rating_kind` = `medical`, `accident_rider_sum` = `20000.0`, `di_waiver` = `1`, `di_rider_annuity` = `6000.0`, `ci_share` = `0.5`, `care_rider_annuity` = `3000.0`, `survivor_rider_annuity` = `2400.0` | **Schema point: benefit and premium.** Descends from point 4 and is still computed as point 4: no formula reads the columns it sets |
@@ -470,6 +471,36 @@ paid-up state. That is a statutory fact about the product, not a modelling simpl
 ---
 
 ## Assumption inputs
+
+### The tariff generations
+
+`generation_table.csv` lists the generations of the tariff, each a value of the shared list
+`tariff_generation`, with the window of issue years it was sold in (`first_issue_year` to
+`last_issue_year`) and its *Rechnungszins* (`rechnungszins`), every row with the provenance
+`decision of the owner, 2026-11-27`. The windows follow one another without a gap or an overlap,
+and a generation's rate is at or below the *Höchstrechnungszins* of every issue year of its window;
+the generations start with the market start of the class, and a tariff runs on until a falling
+*Höchstrechnungszins*, a change of law or a change of table forces a new one. The death tables of the generations are those of the class: Sterbetafel 1986 for `1987`, DAV 1994 T from `1994`, DAV 2008 T with smoker and non-smoker rates from `2009` and the unisex blend from `2013`; the tables stay with the later rules that give the generations their meaning.
+
+| Generation | Issue years | *Rechnungszins* |
+|---|---|---|
+| `1987` | 1987–1993 | 3,50 % |
+| `1994` | 1994–1999 | 4,00 % |
+| `2000` | 2000–2003 | 3,25 % |
+| `2004` | 2004–2006 | 2,75 % |
+| `2007` | 2007–2008 | 2,25 % |
+| `2009` | 2009–2011 | 2,25 % |
+| `2012` | 2012 | 1,75 % |
+| `2013` | 2013–2014 | 1,75 % |
+| `2015` | 2015–2016 | 1,25 % |
+| `2017` | 2017–2021 | 0,90 % |
+| `2022` | 2022–2024 | 0,25 % |
+| `2025` | 2025–2027 | 1,00 % |
+
+Every shipped point carries the generation whose window holds its `issue_year`, and its own
+`rechnungszins` is at or below the rate of that generation. The point's rate stays a column of its
+own, which need not follow from the year of issue. No cell reads the table or the column
+`tariff_generation` yet.
 
 ### (a) Contractual / guaranteed elements (cited)
 

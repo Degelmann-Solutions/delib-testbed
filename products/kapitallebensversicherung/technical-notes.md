@@ -2270,6 +2270,41 @@ res_guar_leg_pp(t):
 - **The reserves and the checks.** No reserve reads the Stornoabzug, and no premium or equivalence reads the surrender value. The
   checks `check_surr_floor` and `check_surr_nonneg` read `surr_value_pp` only for its sign, which the rule cannot break, since the
   surrender value rises. No check cell names the Stornoabzug or the leg, so no check was changed. Nothing was executed (no shell).
+
+### The reinsurance of the sum above 250 000 EUR
+
+Task decision of 2026-11-27 [std], footnote 108 of `product-spec.md`. The guaranteed death sum above the retention is ceded to a
+reinsurer, which pays it on a death, and the reinsurer charges a premium of 110 % of the risk premium of the ceded part. The
+items are `reins_retention` = 250000 and `reins_loading` = 1.10 of `param_tariff_type.csv`; the cells are `reins_retention()`,
+`reins_loading()`, `reins_sum_pp(t)`, `reins_recovery_pp(t)`, `reins_recovery(t)` and `reins_prem(t)` of `KLV_DE_S.Projection`.
+
+```
+reins_sum_pp(t)      = 0 under termfix, else max(0, sum_insured_pp(k) x death_ratio() - reins_retention()),  k = duration(t)
+reins_recovery_pp(t) = s_t x min(reins_sum_pp(t), death_leg_pp(t)),   s_t = 1 - suicide_share where duration(t) < suicide_years, else 1
+reins_recovery(t)    = pols_death(t) x reins_recovery_pp(t)            income of the statement, column reins_recovery
+reins_prem(t)        = reins_loading() x pols_death(t) x reins_sum_pp(t)   outgo of the statement, column reins_prem
+```
+
+- **The ceded sum.** `sum_insured_pp(k)` is the guaranteed sum of the policy year, so a paid-up contract cedes the part of its paid-up
+  sum above the retention. Only the guaranteed sum is ceded: the surplus balances, the bonus sum and the terminal bonus that
+  `benefit_full_pp` adds stay with the insurer, and the reinsurer's payment is capped at the death leg, which carries them. This is an
+  excess-of-sum form, not a quota share: the ceded part is a euro amount per policy, not a fraction of every claim.
+- **The recovery.** `pols_death(t)` is the count the claim `claims(t, "DEATH")` takes, so the recovery is on the same count. In the
+  first three policy years the suicide share `suicide_share` of the death leg is paid the surrender value under § 161 VVG, and the
+  reinsurer covers only the rest of the death leg (`s_t`). `claims(t, "DEATH")` and `benefit_death_pp(t)` are unchanged: the gross
+  claim is what the policyholder is owed, and the recovery is a separate income line.
+- **The premium.** The risk premium of the ceded part is the expected deaths of the month times the ceded sum, on the death rate
+  the contract's exits use (`joint_mort_rate_mth`, i.e. `mort_rate_mth` for a single life), loaded to 110 %. It is charged on
+  `pols_if` through `pols_death`, so it runs on the in-force whatever the premium status and stops only with the contract. It is
+  not in `prem_gross_level_pp`, the first-order equivalence or any reserve: the policyholder's premium and reserves are those of the
+  direct business, and the reinsurance is a cost of the insurer.
+- **The statement.** `net_cf_income_columns()` gains `reins_recovery` and `net_cf_outgo_columns()` gains `reins_prem` (last),
+  both added to the frame by `result_cf_added_columns()`. `net_cf(t)` adds `reins_recovery(t)` beside the fees and subtracts
+  `reins_prem(t)` after the commission, so `check_net_cf` reconciles the two columns through the frame as it does the others. The
+  checks `check_net_cf`, `check_equivalence`, the reserve and surplus roll-forwards read no reinsurance cell and were not changed.
+- **Inert on the shipped points.** The largest sum insured of the model points is 50 000 EUR, so `reins_sum_pp` is zero on every
+  shipped point, the zero terms add nothing, and the shipped figures keep their bits. Nothing was executed (no shell), so this is
+  argued, not measured.
 - **Not changed.** The Stornohaftung and the Provisionsprüfung of footnotes 104 and 105 are commission rules and are not
   Stornoabzug; the `stornoabzug_*` cells of the lapse table and the euro rules stay as they are for every other year.
 - **Shipped points.** Not measured, since no point has been run. The points with a surrender after `proj_len_y() - 5` and points
@@ -3698,8 +3733,8 @@ expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and 
 commissions(t) = comm_init_rate · beitragssumme · 1{t = t_start and duration_init = 0}
                  + comm_renew · prem_charged_inst_pp(t) · pols_if(t)   for k ≥ 1
                  (comm_init_rate = comm_acq_bsum_makler, comm_renew = comm_renew_makler for a makler; 0 for a direkt; 0 for both for a net tariff; else comm_acq_bsum_once, comm_renew_prem_inst)
-net_cf(t)      = premiums(t) − claims(t,"DEATH") − claims(t,"MATURITY") − claims(t,"LAPSE") − claims_partial(t)
-                 − expenses(t) − commissions(t) liability_cf(t)= − net_cf(t)
+net_cf(t)      = premiums(t) + reins_recovery(t) − claims(t,"DEATH") − claims(t,"MATURITY") − claims(t,"LAPSE") − claims_partial(t)
+                 − expenses(t) − commissions(t) − reins_prem(t) liability_cf(t)= − net_cf(t)   (reinsurance, "The reinsurance of the sum above 250 000 EUR")
 ```
 
 Four orientations worth naming. **`sum_death` is `sum_assured × death_ratio` and the surplus is added

@@ -7074,6 +7074,80 @@ def fees_cf(t):
     return fees_pp(t) * pols_if(t)                                   # noqa: F821
 
 
+# --- the reinsurance of the sum above the retention ------------------------
+
+def reins_retention():
+    """The retention of the reinsurance in euros, from the item ``reins_retention`` of *param_tariff_type.csv*:
+    250 000 EUR. The part of the guaranteed death sum above it is ceded to the reinsurer (product-spec.md
+    footnote 108). A retention at or above every sum insured leaves the reinsurance inert.
+
+    Override reason: the sum above 250 000 EUR is reinsured, products/kapitallebensversicherung/product-spec.md, footnote 108
+    """
+    return float(param("reins_retention"))                           # noqa: F821
+
+
+def reins_loading():
+    """The reinsurance premium as a multiple of the risk premium of the ceded part, from the item ``reins_loading``:
+    1.10, 110 percent (product-spec.md footnote 108).
+
+    Override reason: the reinsurance premium is 110 percent of the risk premium of the ceded part,
+    products/kapitallebensversicherung/product-spec.md, footnote 108
+    """
+    return float(param("reins_loading"))                             # noqa: F821
+
+
+def reins_sum_pp(t):
+    """RS(t): the ceded part of the guaranteed death sum per policy in month t, in euros:
+    ``max(0, SI(k) x death_ratio() - reins_retention())`` with ``k = duration(t)``, where ``SI(k)`` is
+    :func:`sum_insured_pp`, so a paid-up contract cedes the part of its paid-up sum above the retention.
+    The guaranteed sum only: the surplus balances of :func:`benefit_full_pp` are not ceded. Zero under termfix.
+
+    Override reason: the sum above the retention is ceded, products/kapitallebensversicherung/product-spec.md, footnote 108
+    """
+    if termfix():                                                    # noqa: F821
+        return 0.0
+    death_sum = sum_insured_pp(duration(t)) * death_ratio()          # noqa: F821
+    return max(0.0, death_sum - reins_retention())
+
+
+def reins_prem(t):
+    """The reinsurance premium of month t, in euros, outgo positive: ``reins_loading() x pols_death(t) x
+    reins_sum_pp(t)``, the risk premium of the ceded part, the expected deaths of the month times the ceded sum, at
+    the death rate the contract's exits are taken at (:func:`joint_mort_rate_mth`), loaded to 110 percent.
+    It is charged on the policies in force, whether or not a premium is paid, and it enters :func:`net_cf` as an
+    outgo, the column ``reins_prem`` of the statement (product-spec.md footnote 108). It is not in the premium
+    equivalence: the policyholder's premium and reserves are the direct business's.
+
+    Override reason: the reinsurance premium is an outgo of the statement, products/kapitallebensversicherung/product-spec.md, footnote 108
+    """
+    return reins_loading() * pols_death(t) * reins_sum_pp(t)         # noqa: F821
+
+
+def reins_recovery_pp(t):
+    """The recovery of the reinsurance per death claim in month t, per policy, in euros: the ceded part paid by the
+    reinsurer, ``reins_sum_pp(t)``, capped at the death leg :func:`death_leg_pp` of the claim, and on the non-suicide
+    share only in the first policy years (``1 - suicide_share`` where ``duration(t) < suicide_years``), since the
+    suicide share is paid the surrender value, which the reinsurer does not cover.
+
+    Override reason: the reinsurer pays the ceded part of the death claim, products/kapitallebensversicherung/product-spec.md, footnote 108
+    """
+    share = 1.0
+    if duration(t) < param("suicide_years"):                         # noqa: F821
+        share = 1.0 - param("suicide_share")                         # noqa: F821
+    return share * min(reins_sum_pp(t), death_leg_pp(t))             # noqa: F821
+
+
+def reins_recovery(t):
+    """The reinsurance recovery of month t, in euros, income positive: ``pols_death(t) x reins_recovery_pp(t)``,
+    the death claims of the month times the recovery per claim, the same count the column ``claims_death`` takes.
+    It enters :func:`net_cf` as an income, the column ``reins_recovery`` of the statement (product-spec.md footnote 108),
+    and it leaves the gross death claims of :func:`claims` unchanged.
+
+    Override reason: the reinsurance recovery is an income of the statement, products/kapitallebensversicherung/product-spec.md, footnote 108
+    """
+    return pols_death(t) * reins_recovery_pp(t)                      # noqa: F821
+
+
 # --- output ----------------------------------------------------------------
 
 def check_net_cf_scale(t):
@@ -7592,7 +7666,8 @@ def income_other(t):
 
 
 def net_cf_income_columns():
-    """The income columns :func:`check_net_cf_resid` adds from the frame: ``premiums``, ``loan_cf`` and ``fees_cf``.
+    """The income columns :func:`check_net_cf_resid` adds from the frame: ``premiums``, ``loan_cf``, ``fees_cf`` and
+    ``reins_recovery`` (footnote 108, the reinsurer's payment on a death).
 
     The core's default is ``premiums`` alone; the policy loan's interest enters :func:`net_cf` through
     :func:`income_other`, so the frame's own ``loan_cf`` column is added beside the premium (decision of
@@ -7602,7 +7677,7 @@ def net_cf_income_columns():
     Override reason: the policy loan's interest and the fees of the events are income columns of the statement,
     products/kapitallebensversicherung/technical-notes.md, "Published identities"
     """
-    return ("premiums", "loan_cf", "fees_cf")
+    return ("premiums", "loan_cf", "fees_cf", "reins_recovery")
 
 
 def result_cf_added_columns():
@@ -7613,7 +7688,9 @@ def result_cf_added_columns():
     ``fees_cf`` the fees of the events (:func:`fees_cf`, footnote 106); both enter :func:`net_cf` as income
     columns (:func:`net_cf_income_columns`). ``claims_partial`` is the partial payout of :func:`claims_partial`, the
     *Barauszahlung* under ``bar`` and the part payments of the plan, zero otherwise; it enters :func:`net_cf` as an
-    outgo (:func:`net_cf_outgo_columns`). The other
+    outgo (:func:`net_cf_outgo_columns`). ``reins_recovery`` is the reinsurer's payment on a death (:func:`reins_recovery`)
+    and enters :func:`net_cf` as an income column, ``reins_prem`` the reinsurance premium (:func:`reins_prem`) and enters
+    as an outgo (footnote 108). The other
     two are zero in every month, as no formula computes them yet, and do not enter ``net_cf`` or a check.
 
     Override reason: the tariff publishes five result columns of the schema behind the core's
@@ -7626,6 +7703,8 @@ def result_cf_added_columns():
         ("claims_rider", claims_rider),                              # noqa: F821
         ("loan_cf", loan_cf),                                        # noqa: F821
         ("fees_cf", fees_cf),                                        # noqa: F821
+        ("reins_recovery", reins_recovery),                          # noqa: F821
+        ("reins_prem", reins_prem),                                  # noqa: F821
     )
 
 
@@ -7634,19 +7713,19 @@ def net_cf(t):
     the partial payout :func:`claims_partial` of the month (the *Barauszahlung*, the part payments of the plan).
 
     The core's order, ``premiums(t) + income_other(t) + fees_cf(t)``, the fees of the events (footnote 106)
-    beside the loan interest, less each of ``claims(t, kind)``, then
-    :func:`claims_partial` (zero except under ``bar`` and a part-payment plan), then ``annuity_outgo(t)``, ``expenses(t)``
-    and ``commissions(t)``; the zero term adds nothing, so the shipped points keep their bits.
+    beside the loan interest, plus the reinsurer's payment :func:`reins_recovery` (footnote 108), less each of ``claims(t, kind)``, then
+    :func:`claims_partial` (zero except under ``bar`` and a part-payment plan), then ``annuity_outgo(t)``, ``expenses(t)``,
+    ``commissions(t)`` and the reinsurance premium :func:`reins_prem`; the zero terms add nothing, so the shipped points keep their bits.
 
     Override reason: the *Barauszahlung* of the declared surplus is an outgo of the statement
     beside the claims, products/kapitallebensversicherung/product-spec.md, footnote 65
     """
-    out = premiums(t) + income_other(t) + fees_cf(t)                 # noqa: F821
+    out = premiums(t) + income_other(t) + fees_cf(t) + reins_recovery(t)  # noqa: F821
     for kind in claim_kinds():                                       # noqa: F821
         out = out - claims(t, kind)                                  # noqa: F821
     out = out - claims_partial(t)                                    # noqa: F821
     out = out - claims_rider(t)                                      # noqa: F821
-    return out - annuity_outgo(t) - expenses(t) - commissions(t)     # noqa: F821
+    return out - annuity_outgo(t) - expenses(t) - commissions(t) - reins_prem(t)  # noqa: F821
 
 
 def net_cf_outgo_columns():
@@ -7657,11 +7736,11 @@ def net_cf_outgo_columns():
     Override reason: the *Barauszahlung* is an outgo column of the statement, so the rebuilt cash
     flow of :func:`check_net_cf_resid` must subtract it as :func:`net_cf` does,
     products/kapitallebensversicherung/product-spec.md, footnote 65; the rider's benefit is an outgo of the statement too,
-    footnote 91
+    footnote 91; the reinsurance premium is the last outgo (footnote 108)
     """
     return tuple("claims_" + kind.lower()                            # noqa: F821
                  for kind in claim_kinds()) + (                      # noqa: F821
-                     "claims_partial", "claims_rider", "expenses", "commissions")
+                     "claims_partial", "claims_rider", "expenses", "commissions", "reins_prem")
 
 
 # ---------------------------------------------------------------------------

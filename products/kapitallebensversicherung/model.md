@@ -537,6 +537,15 @@ their sum and `fees_cf(t)` = `fees_pp(t)` × `pols_if(t)` is an income column of
 `net_cf_income_columns()` names it, and `check_net_cf` reconciles it. No premium, reserve or *Rückkaufswert* changes, and the
 core's `fees_event` is not overridden. Point 21 earns one fee (its *Zuzahlung* in month 61); point 24's events are past.
 
+The reinsurance of the sum above 250 000 EUR (decision of 2026-11-27, product-spec.md footnote 108). The guaranteed death sum
+`sum_insured_pp(duration(t)) x death_ratio()` above `reins_retention` (250000) is ceded; `reins_sum_pp(t)` is that excess per policy.
+The reinsurer pays on a death its part of the death leg, `reins_recovery_pp(t)`, which is the column `reins_recovery` of the statement,
+an income that `net_cf` adds beside the fees. The reinsurance premium `reins_prem(t)` = `reins_loading` (1.10) × `pols_death(t)` ×
+`reins_sum_pp(t)` is the column `reins_prem`, an outgo that `net_cf` subtracts after the commission and that `net_cf_outgo_columns()`
+names last. The items `reins_retention` and `reins_loading` are rows of `param_tariff_type.csv`. The gross claims `claims(t, "DEATH")`,
+the premium and the reserves do not change, and no `check_` cell is changed. No shipped point has a sum above 250 000 EUR (the largest
+is 50 000 EUR), so the reinsurance is inert on them. See `technical-notes.md`, "The reinsurance of the sum above 250 000 EUR".
+
 The same amount is what a suicide inside three years is paid. § 161 VVG makes the insurer
 *leistungsfrei* **and** obliges it to pay the *Rückkaufswert* including *Überschussanteile*
 under § 169 [R4], so the German rule is a benefit **substitution** and not a forfeiture —

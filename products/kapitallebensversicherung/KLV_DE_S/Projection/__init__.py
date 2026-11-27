@@ -555,7 +555,11 @@ def zillmer_on():
 
 def surplus_use():
     """The *Überschussverwendung*: ``ansammlung``, ``bonus``, ``beitragsverrechnung``, ``bar``,
-    ``todesfallbonus``, ``dauerabkuerzung`` or ``fonds``.
+    ``todesfallbonus``, ``dauerabkuerzung``, ``fonds`` or ``erlebensbonus``.
+
+    The *Erlebensfallbonus* (``erlebensbonus``, footnote 69) accumulates the declared surplus as the
+    *verzinsliche Ansammlung* does, but the balance raises the *Ablaufleistung* only: the death benefit
+    carries none of the surplus balances (:func:`death_surplus_pp`).  Surrender is as under ``ansammlung``.
 
     The *Anlage in Fondsanteilen* (``fonds``, footnote 68) buys fund units with the declared surplus
     at the unit price of the year and lets the balance grow at :func:`fund_growth_rate`; it is an
@@ -579,7 +583,7 @@ def surplus_use():
     """
     v = model_point()["surplus_use"]
     if v not in ("ansammlung", "bonus", "beitragsverrechnung", "bar", "todesfallbonus",
-                 "dauerabkuerzung", "fonds"):
+                 "dauerabkuerzung", "fonds", "erlebensbonus"):
         raise ValueError("invalid surplus_use")
     return v
 
@@ -3363,9 +3367,10 @@ def av_sur_pp_at(k, timing):
 
     ``"AFT_CREDIT"``
         after this year's declared surplus has been added, which happens under ``ansammlung``,
-        under ``dauerabkuerzung`` and under ``fonds``, the systems that accumulate.  This is the
-        closing balance ``av_sur_pp(k + 1)``, and it is what a death, maturity or surrender at the
-        end of year k is paid on top of the guaranteed benefit.
+        under ``dauerabkuerzung``, under ``fonds`` and under ``erlebensbonus``, the systems that
+        accumulate.  This is the closing balance ``av_sur_pp(k + 1)``, and it is what a death,
+        maturity or surrender at the end of year k is paid on top of the guaranteed benefit, save
+        that under ``erlebensbonus`` a death pays none of it (:func:`death_surplus_pp`).
     """
     if timing == "BEF_INT":
         return av_sur_pp(k)
@@ -3373,7 +3378,8 @@ def av_sur_pp_at(k, timing):
         return av_sur_pp(k) * (1.0 + accum_rate(k))                  # noqa: F821
     if timing == "AFT_CREDIT":
         credit = (surplus_credit_pp(k)
-                  if surplus_use() in ("ansammlung", "dauerabkuerzung", "fonds") else 0.0)
+                  if surplus_use() in ("ansammlung", "dauerabkuerzung", "fonds", "erlebensbonus")
+                  else 0.0)
         return av_sur_pp_at(k, "AFT_INT") + credit
     raise ValueError("invalid timing")
 
@@ -4265,12 +4271,31 @@ def death_floor_active(k):
             and prem_pp(k) > 0.0)                                    # noqa: F821
 
 
+def death_surplus_pp(t):
+    """The surplus the death benefit carries at the end of month t, per policy, in euros:
+    :func:`av_sur_close_pp`, :func:`bonus_si_close_pp` and :func:`term_bonus_close_pp`, the three
+    legs :func:`benefit_full_pp` adds to the guaranteed leg.
+
+    Under ``erlebensbonus`` it is zero: the declared surplus accumulates and is paid at the *Ablauf*
+    only (footnote 69), so the death benefit is the guaranteed leg and the *Todesfallbonus* alone.
+    This cell only leaves the balances out of the death benefit; the balances themselves are
+    unchanged, and :func:`maturity_total_pp` and :func:`surr_value_pp` still read them.
+
+    Override reason: under ``erlebensbonus`` the surplus raises the *Ablaufleistung* and not the
+    *Todesfallleistung*, products/kapitallebensversicherung/product-spec.md, footnote 69
+    """
+    if surplus_use() == "erlebensbonus":                             # noqa: F821
+        return 0.0
+    return av_sur_close_pp(t) + bonus_si_close_pp(t) + term_bonus_close_pp(t)
+
+
 def benefit_full_pp(t):
     """The full death benefit per claim in month t, before the § 161 VVG substitution.
 
     The guaranteed *Todesfallleistung* plus **the three surplus balances standing at the end
     of the month**: the *Überschussguthaben*, the bonus sum insured and the accrued
-    *Schlussüberschussanteil*, each through the closing rule of :func:`av_sur_close_pp`, and the
+    *Schlussüberschussanteil*, each through the closing rule of :func:`av_sur_close_pp`, which
+    :func:`death_surplus_pp` carries (zero under ``erlebensbonus``, footnote 69), and the
     *Todesfallbonus* of :func:`death_bonus_close_pp` (footnote 66), which is zero unless
     ``surplus_use`` = ``todesfallbonus``.  The
     surplus is added to the death benefit whole - the two benefits of a *gemischte
@@ -4288,8 +4313,7 @@ def benefit_full_pp(t):
     Versicherungssumme while a laufender Beitrag is paid, products/kapitallebensversicherung/technical-notes.md, "The death floor of generations 1942, 1967 and 1987"
     """
     si = sum_insured_pp(duration(t))                                 # noqa: F821
-    benefit = (si * death_ratio() + av_sur_close_pp(t)
-               + bonus_si_close_pp(t) + term_bonus_close_pp(t)
+    benefit = (si * death_ratio() + death_surplus_pp(t)
                + death_bonus_close_pp(t))                            # noqa: F821
     if death_floor_active(duration(t)):                              # noqa: F821
         benefit = max(benefit, death_floor_ratio() * sum_assured_pause() * (1.0 - pu_share(duration(t))))  # noqa: F821
@@ -5030,8 +5054,8 @@ def check_res_roll_fwd():
 def check_surplus_roll_fwd_resid(k):
     """The active *Überschussverwendung* ledger's residual in **policy year** k; zero.
 
-    Under ``ansammlung``, under ``dauerabkuerzung`` and under ``fonds``, which accumulate in the
-    same way, ``av_sur_pp(k+1) - [av_sur_pp(k) (1 + a(k)) + C(k)]``, where ``a(k)`` is
+    Under ``ansammlung``, under ``dauerabkuerzung``, under ``fonds`` and under ``erlebensbonus``, which
+    accumulate in the same way, ``av_sur_pp(k+1) - [av_sur_pp(k) (1 + a(k)) + C(k)]``, where ``a(k)`` is
     :func:`accum_rate` (the fund's growth under ``fonds``, ``ans_rate`` otherwise); under
     ``bonus``, ``bonus_si_pp(k+1) - [bonus_si_pp(k) + C(k) / pu_single_prem(k+1)]``; under
     ``beitragsverrechnung``, ``prem_rebate_pp(k) - min(prem_pp(k), C(k-1))``; under ``bar``,
@@ -5046,7 +5070,7 @@ def check_surplus_roll_fwd_resid(k):
     paying it twice.  All four are **policy-year** ledgers and stay so: the declaration is an
     annual act and the finer grid does not subdivide it.
     """
-    if surplus_use() in ("ansammlung", "dauerabkuerzung", "fonds"):
+    if surplus_use() in ("ansammlung", "dauerabkuerzung", "fonds", "erlebensbonus"):
         return (av_sur_pp(k + 1)
                 - (av_sur_pp(k) * (1.0 + accum_rate(k)) + surplus_credit_pp(k)))  # noqa: F821
     if surplus_use() == "bonus":

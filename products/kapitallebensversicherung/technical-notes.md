@@ -143,7 +143,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `unterjaehrig_form` | enum {echt, unecht} | Whether the sub-annual premium is a genuine sub-annual *Versicherungsperiode* (**no** loading) or an instalment of an annual one (loaded) [R28] | 4 / 5 |
 | `rechnungszins` | rate | The contract's own guaranteed technical rate, fixed at conclusion [REG-R14] | 10 (1.75%) |
 | `zillmer_on` | 0/1 | Whether the *Deckungskapital* is *gezillmert*. **[std]** — § 4 DeckRV sets a ceiling, not a mandate [R7], and no retrieved carrier wording is un-zillmered | 13 (0) |
-| `surplus_use` | enum {ansammlung, bonus, beitragsverrechnung, bar, todesfallbonus, dauerabkuerzung, fonds} | *Überschussverwendung* [R28]; `bar` is the *Barauszahlung* of footnote 65; `todesfallbonus` is the *Todesfallbonus* of footnote 66; `dauerabkuerzung` is the accumulating system with the early maturity of footnote 67; `fonds` is the *Anlage in Fondsanteilen* of footnote 68 | 8, 9 |
+| `surplus_use` | enum {ansammlung, bonus, beitragsverrechnung, bar, todesfallbonus, dauerabkuerzung, fonds, erlebensbonus} | *Überschussverwendung* [R28]; `bar` is the *Barauszahlung* of footnote 65; `todesfallbonus` is the *Todesfallbonus* of footnote 66; `dauerabkuerzung` is the accumulating system with the early maturity of footnote 67; `fonds` is the *Anlage in Fondsanteilen* of footnote 68; `erlebensbonus` is the accumulating system whose balance raises the *Ablauf* only, of footnote 69 | 8, 9 |
 | `scenario_id` | str | Key into `surplus_rate_table.csv`: the declared-rate path | 3 (low), 14 (nil) |
 | `rating_factor` | float | *Risikozuschlag* multiplier on the risk premium; 1.00 at standard rates [R5] | 14 (1.50) |
 | `av_sur_pp_init` | EUR | *Überschussguthaben* carried at the valuation date | 10 |
@@ -2206,6 +2206,49 @@ the closing *Überschussguthaben* after the year's credit. The *Schlussüberschu
 product's surplus rules put it into the maturity amount only. A German wording that tests the gap at another date or on
 another balance would move the trigger; none was located.
 
+### The Erlebensfallbonus (`surplus_use` = `erlebensbonus`)
+
+Decision of 2026-11-27 [std], task Erlebensfallbonus, footnote 69 of `product-spec.md`. Under `surplus_use` = `erlebensbonus`
+the declared surplus accumulates exactly as under `ansammlung` (`av_sur_pp` at `ans_rate`, the credit added at the
+anniversary), but the death benefit does not carry the surplus balances. They are paid at the *Ablauf* only.
+
+```
+av_sur_pp(k+1)  = av_sur_pp(k) (1 + ans_rate(k)) + C(k)       as under ansammlung, C(k) = surplus_credit_pp(k)
+death_surplus_pp(t) = 0                                       if surplus_use = erlebensbonus
+                    = av_sur_close_pp(t) + bonus_si_close_pp(t) + term_bonus_close_pp(t)   otherwise
+benefit_full_pp(t)  = sum_insured_pp * death_ratio + death_surplus_pp(t) + death_bonus_close_pp(t),
+                      then the 120 % floor of footnote 27 where it is active
+maturity_total_pp(t) unchanged: sum insured + av_sur_close + bonus_si_close + term_bonus_close + ...
+```
+
+- `surplus_use()` accepts `erlebensbonus`, and `av_sur_pp_at(k, "AFT_CREDIT")` adds `C(k)` under it, so the balance is
+  the accumulating one. `accum_rate(k)` is `ans_rate(k)`, the rate of the *Ansammlung*.
+- The death benefit excludes all three surplus legs, `av_sur`, the bonus sum and the *Schlussüberschussanteil*, because
+  the decision reads "the surplus raises the maturity benefit only". The *Schlussüberschussanteil* accrues under every
+  system and is paid on death in the base run, so this is the one place where the rule departs from the base case. The
+  death benefit is then the guaranteed leg, with the *Todesfallbonus* term (zero, since `death_bonus_grant_pp` is gated on
+  `todesfallbonus` alone) and the 120 % floor of footnote 27, which now applies to the guaranteed leg alone.
+- The maturity benefit `maturity_total_pp` reads the same balances as under `ansammlung`: the sum insured, the balance,
+  the bonus sum, the accrued *Schlussüberschussanteil*, the *Beteiligung an den Bewertungsreserven* at `bwr_rate` (zero in
+  the base run) and the *Kulanzgutschrift*. Nothing there is gated on the system.
+- **Surrender is unchanged.** `surr_value_pp` reads `av_sur_close_pp` and the `term_surr_share` leg exactly as under
+  `ansammlung`, so the accumulated balance is paid on surrender. This is kept on purpose: the *Überschussguthaben* is part of
+  the § 169 VVG surrender value, and a rule that drops it on surrender would be a legal question, not a model choice. A
+  lapse therefore pays the balance, while a death does not. The gap is recorded in footnote 69.
+- The *Verwaltungskosten auf das Ansammlungsguthaben* (`load_admin_av_sur`) read the balance as under `ansammlung`.
+- The § 161 VVG substitution in the first three years (`benefit_death_pp`) pays `benefit_full_pp` on the non-suicide
+  share, so it carries no balance there, and `surr_value_pp` on the suicide share, so it carries the balance as a
+  surrender does. Both follow from the rules above.
+
+The check is `check_surplus_roll_fwd_resid(k)`, which takes the accumulating branch under `erlebensbonus`:
+`av_sur_pp(k+1) - [av_sur_pp(k)(1 + a(k)) + C(k)]`, zero in every policy year. No check was added for the death benefit
+itself: the exclusion is a rule of `death_surplus_pp`, and `check_net_cf` reconciles the statement through `claims_death`,
+which carries the benefit as it is computed.
+
+Shipped points. `erlebensbonus` is accepted by `surplus_use()` and listed in `schema_values.csv`; no shipped model point
+carries it, so no value of any shipped point moves. The model point table is not changed, and no test was run: there is
+no shell.
+
 ### The premium deferral (*Stundung*)
 
 Decision of 2026-11-26 [std], footnote 47 of `product-spec.md`. A contract whose `prem_status` is `deferred` pays no
@@ -2588,7 +2631,7 @@ on every model point.
 | `check_pols_roll_fwd()` | `pols_if(t+1) == pols_if(t) − pols_death(t) − pols_lapse(t)` in every **month**, and at `t = 12n − 1` the survivors of that month's mortality are exactly `pols_maturity(12n − 1)` |
 | `check_decrement_closure()` | `Σ_t ( pols_death + pols_lapse + pols_maturity ) == pols_if_init()` |
 | `check_res_roll_fwd()` | The Fackler recursion on the guaranteed *Deckungskapital*, per **policy year**: `( res_pp(k) + prem_zill_charged(k) ) · (1 + i₁) + bfz_uplift_pp(k) == f · q₁(x(k)) · sum_death + (1 − q₁(x(k))) · res_pp(k+1)`, where `q₁` is the unisex tariff rate and the *Risikozuschlag* `f` loads the death term only. This is the strongest single check in the model: it proves the premium, the first-order mortality, the interest and the prospective formula are mutually consistent |
-| `check_surplus_roll_fwd()` | The active surplus vehicle's ledger closes, per **policy year**: `av_sur_pp(k+1) == av_sur_pp(k)·(1 + a(k)) + C(k)` under `ansammlung`, `dauerabkuerzung` and `fonds` (with `a(k)` the fund's growth under `fonds`), the bonus-purchase identity under `bonus`, and `prem_rebate_pp(k) == min(prem_pp(k), C(k−1))` under `beitragsverrechnung`, with `C(k−1)` read as zero at `k = k_start` |
+| `check_surplus_roll_fwd()` | The active surplus vehicle's ledger closes, per **policy year**: `av_sur_pp(k+1) == av_sur_pp(k)·(1 + a(k)) + C(k)` under `ansammlung`, `dauerabkuerzung`, `fonds` and `erlebensbonus` (with `a(k)` the fund's growth under `fonds`), the bonus-purchase identity under `bonus`, and `prem_rebate_pp(k) == min(prem_pp(k), C(k−1))` under `beitragsverrechnung`, with `C(k−1)` read as zero at `k = k_start` |
 | `check_surr_floor()` | § 169 Abs. 3, per **policy year**: `res_guar_pp(k) ≥ res_zill_pp(k+1)`, `≥ res_min_pp(k+1)` and `≥ 0`, and the *Rückkaufswert* at that year's anniversary `surr_value_pp(12k + 11) ≥ 0` |
 | `check_surr_nonneg()` | The *Rückkaufswert* is non-negative in **every month**. Added with the monthly grid, which quotes one in the eleven months of each policy year the annual grid never priced — months paid on the **last** anniversary's § 169 value, which is a different and smaller number |
 | `check_equivalence()` | The first-order pricing equivalence closes, on the derived premium before the generation 1967 women's reduction: `B_eq·(1 − β − δ)·tariff_annuity + Z·ä_s − α·B_eq·m == tariff_benefit_pv + γ·SE·tariff_term_annuity`, `B_eq` = `prem_equiv_gross_pp`, `δ` = `acq_run_prem_rate` (2,5 % for direkt, else 0), `Z·ä_s` the makler's surcharge (zero for every other channel); true without asserting anything where the point states its premium in `prem_gross_level_pp` |

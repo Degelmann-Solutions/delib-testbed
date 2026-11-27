@@ -550,6 +550,21 @@ def prem_cycle_mth(t):
     return 12 // instalments_mth(t)                                  # noqa: F821
 
 
+def prem_freq_load_mth(t):
+    """phi in month t: the *Ratenzahlungszuschlag* of ``prem_freq_mth(t)``, from
+    *prem_freq_table.csv*; ``prem_freq_load()`` where no change of the frequency is agreed.
+
+    1.0 for a single premium, ``prem_form() == "single"``, as :func:`prem_freq_load`.  The
+    cell of the month a premium of a year reads at the month the year's premium is struck
+    in, so that an agreed change of the frequency brings its own loading; a product that
+    overrides :func:`prem_freq_load` overrides this cell alike.
+    """
+    if prem_form() == "single":                                      # noqa: F821
+        return 1.0
+    return float(data.prem_freq_table_dict()[                        # noqa: F821
+        "prem_freq_load"][prem_freq_mth(t)])                         # noqa: F821
+
+
 def prem_form():
     """The premium form: ``regular`` (*laufender Beitrag*) or ``single`` (*Einmalbeitrag*).
 

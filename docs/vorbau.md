@@ -2421,3 +2421,22 @@ Asked for: the roles a product reads in cells of its own (`docs/core.md`, "The k
 - Pflege's unisex blend of the incidence rates in `tar_inc_rate` does not ask `mort_tariff_unisex()`.
 - RLV's `mort_rate_mth`, which the core's `prob_alive1` reads, is the first-death rate of its two lives, not the first life's (`docs/core.md`, "The second life", "What stays open").
 - A keyed table of BU's lives in claim is a select table, and a keyed table of Sofort's role a table whose end age stops its table cell; Sofort's horizon stays `omega_age()`.
+
+### Block 17: premium, sum and conversions on the form of the agreed events
+
+Asked for: the products connected to the agreed events of block 8 (`docs/core.md`, "The agreed events"), where they read the premium, the sum insured and the payment frequency as constants or converted an event month in cells of their own: RV in two commits, its premium and frequency from the cells of the month, then a *Beitragsfreistellung* before the valuation date or `prem_status` = `paid_up` at it as a state that reads no account before the valuation date; Basis, its premium and *Beitragssumme* from `prem_gross_level_pp_mth` at the start of the policy year and its frequency from `prem_freq_mth`; FRV, its *Beitragsfreistellung*, *Zuzahlung* and *Teilentnahme* through `event_t` and `event_in_effect`, policy month 1 an event month like any other, and its own premium taking changes from an event month on from the form; RLV, its sum, premium and frequency through the cells of the month, the annual tariff reading them at the start of the year, and read cells of `schedule_change_m`, `smoker_change_m` and `convert_m`. Only the form is built; no shipped point has an event in policy month 1 or a *Beitragsfreistellung* before the valuation date, and the comparison with the parent commit was run before and after every commit, for all ten products.
+
+**What is built** (`docs/core.md`, "The agreed events", "Who reads the cells of the month")
+
+- **The loading of the month in the core:** `prem_freq_load_mth(t)`, the *Ratenzahlungszuschlag* of `prem_freq_mth(t)`, 1.0 on the `single` form; KLV's cell of that name, which reads its `echt` form, overrides it with its reason.
+- **RV's premium:** the schedule `prem_pp_sched(k)` reads `prem_gross_level_pp_mth` and `prem_freq_load_mth` at the due month of its year, `prem_due_mth(k)`, where it read the column and `prem_freq_load()`; the *Beitragssumme* sums the schedule.
+- **Tests:** `tests/test_event_form.py`, in the `--ignore` list of the slim set in `README.md`, the oracle the task names: per case a scratch copy of the core and the product with an event, a hook of the premium put into the product's `Projection` for one shipped point or a shipped point changed, run beside the product as shipped; the frame of no other point changes, the quantity of the case is the shipped one in every month before the event's and another one in it, and a copy whose hook agrees no change writes the shipped file. `CORE_CELLS` in `tests/test_core.py` lists the new core cells.
+
+**Decisions**
+
+1. *The loading of a changed frequency is a cell of the core.* RV, Basis and RLV load the year's premium for the frequency; read at the month the premium is struck in, the loading follows the frequency in force there, so it stands beside `instalments_mth` and `prem_cycle_mth` as `prem_freq_load_mth`, and KLV's cell of the name, built before by a rule, is its override.
+2. *A year's premium at the month it is struck in.* RV reads the cells at the due month of the year, so a change acts from the first premium due at or after its event month; the *Beitragssumme*, the sum of the schedule as written, takes the agreed changes, and before the event's month no premium changes.
+
+**What stays open**
+
+- The products of the classes not named (KLV beside its own rules, Riester, Index, BU, Pflege, Sofort) read the constants of the premium and the frequency.

@@ -334,6 +334,8 @@ CORE_CELLS = {
         "prem_freq_mth": dict.fromkeys(MODELS, "derived"),
         "instalments_mth": dict.fromkeys(MODELS, "derived"),
         "prem_cycle_mth": dict.fromkeys(MODELS, "derived"),
+        "prem_freq_load_mth": {**dict.fromkeys(MODELS, "derived"),
+                               "kapitallebensversicherung": "override"},
         "prem_form": {"basisrente": "derived",
                       "fondsgebundene_rentenversicherung": "derived",
                       "indexpolice": "derived",

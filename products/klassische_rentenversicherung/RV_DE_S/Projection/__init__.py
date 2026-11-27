@@ -171,7 +171,8 @@ P(k)                        prem_pp(k)                      Gross premium in pol
 P_sched(k)                  prem_pp_sched(k)                The premium as written at issue
 (none)                      prem_inst_pp(t)                 P(k) in a due month, else 0
 (none)                      prem_due(t)                     Whether P falls due in month t
-phi                         prem_freq_load()                Ratenzahlungszuschlag
+phi                         prem_freq_load_mth(t)           Ratenzahlungszuschlag in month t
+(none)                      prem_gross_level_pp_mth(t)      Annual premium in month t
 (sum of P_sched)            beitragssumme()                 Zillmer base
 alpha_total                 zillmer_amount(purpose)         Total acquisition charge
 alpha(k)                    charge_acq_pp(k)                Zillmered acquisition charge
@@ -511,22 +512,27 @@ def prem_pp_sched(k):
 
     Zero in a year in whose due month, :func:`prem_due_mth`, :func:`prem_due` makes no
     premium payable: after the *Rentenbeginn*, after the paying term and after a single
-    premium's one payment; the *Einmalbeitrag*, the column ``prem_gross_level_pp``, on the
-    ``single`` form; otherwise that column's annual premium loaded for the payment frequency
-    and grown by the *Dynamik*.
+    premium's one payment; the *Einmalbeitrag*, the core's premium of the month
+    ``prem_gross_level_pp_mth``, on the ``single`` form; otherwise that annual premium
+    loaded for the payment frequency, ``prem_freq_load_mth``, and grown by the *Dynamik*.
+    Both are read at the due month of the year, :func:`prem_due_mth`, so that a change of
+    the premium or of the frequency agreed from an event month on (the core's hooks
+    ``prem_gross_level_pp_changes`` and ``prem_freq_changes``) acts from the first year
+    whose premium falls due at or after it; the column ``prem_gross_level_pp`` and the
+    frequency ``prem_freq`` where none is agreed.
 
     It ignores any later *Beitragsfreistellung* on purpose.  The § 4 DeckRV zillmer base is
     the sum of all premiums payable under the contract **as written**, and a later election
     does not retrospectively shrink that base — which is why :func:`beitragssumme` sums
     this cells and not :func:`prem_pp`.
     """
-    if not prem_due(prem_due_mth(k)):
+    due = prem_due_mth(k)
+    if not prem_due(due):
         return 0.0
-    mp = model_point()
     if prem_form() == "single":
-        return float(mp["prem_gross_level_pp"])
-    return (float(mp["prem_gross_level_pp"]) * prem_freq_load()
-            * (1.0 + float(mp["dyn_rate"])) ** k)
+        return prem_gross_level_pp_mth(due)                          # noqa: F821
+    return (prem_gross_level_pp_mth(due) * prem_freq_load_mth(due)   # noqa: F821
+            * (1.0 + float(model_point()["dyn_rate"])) ** k)
 
 
 def prem_pp(k):

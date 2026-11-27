@@ -265,7 +265,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called (the *Abrufphase*, section "The call phase (*Abrufphase*)"); 0 for never. Neutral value `0` on every point | `call_active(t)`, `call_share(t)`, `call_value_pp(t)`, `lapse_rate(t)` |
 | `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
-| `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Neutral value `0.0` on every point | none |
+| `annuitize_share` | number, 0 to 1 | The share of the *Ablaufleistung* handed over as *Verrentungskapital* and not paid (section "The annuitisation at the Ablauf (*Verrentung*)"). Neutral value `0.0` on every point | `annuity_capital_pp(t)`, hence `benefit_maturity_pp(t)` |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | none |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | none |
 | `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | none |
@@ -1605,10 +1605,10 @@ where it holds and 0 otherwise. The base is the sum insured of the policy year, 
 contract is the reduced sum, so such a contract credits the reduced sum.
 
 ```
-benefit_maturity_pp(t), t = proj_len() − 1:
+maturity_total_pp(t), t = proj_len() − 1:   (benefit_maturity_pp before the Verrentung, "The annuitisation at the Ablauf")
     gross = sum_insured + av_sur_close + bonus_si_close + term_bonus_close
             + bwr_rate × res_guar_close + kulanz_pp(t)
-    benefit_maturity_pp = max(0, gross + deposit_bal − setoff_pp − pause_deficit_end)
+    maturity_total_pp = max(0, gross + deposit_bal − setoff_pp − pause_deficit_end)
 ```
 
 The credit sits inside `gross`, before the set-off, so the arrears, the deferred stock and the loan are set off against it
@@ -1978,6 +1978,42 @@ res_surr_pp(t)      = (1 - call_share(t)) res_guar_leg_pp(t) + call_share(t) res
   and 24 carry in the shipped table, is not read: the phase is `call_from_m` alone. (3) The calls are not a claim kind of their own
   in the cash flow statement. (4) `call_rate_pa` and the sequential split are a product decision, not a finding.
 
+### The annuitisation at the Ablauf (*Verrentung*)
+
+Decision of 2026-11-27 [std], task Verrentung bei Ablauf, footnote 63 of `product-spec.md`. The model point's column
+`annuitize_share`, a number from 0 to 1, is the share of the *Ablaufleistung* handed over as *Verrentungskapital* and not
+paid. `Projection.annuitize_share()` reads it and raises a `ValueError` for any other value. It is 0 on every shipped point,
+so the *Ablauf* is paid in full, as before.
+
+```
+maturity_total_pp(t)     = max(0, gross − setoff_pp(t) − pause_deficit_end())     t = proj_len() − 1, else 0
+                           (the former benefit_maturity_pp; its parts are in "The special terms (Sondervereinbarung sonder_b)" and "The premium pause carried by the Deckungskapital")
+annuity_capital_pp(t)    = annuitize_share · maturity_total_pp(t)                  the Verrentungskapital handed over
+benefit_maturity_pp(t)   = maturity_total_pp(t) − annuity_capital_pp(t)            the cash part; claims(t, "MATURITY") = pols_maturity(t) · benefit_maturity_pp(t)
+```
+
+- **The share is of the net payout.** It is taken of the total after the set-off, so the premium arrears, the deferred
+  stock, the pause deficit and the policy loan are settled first, whatever the form of the payout. The premium deposit balance
+  and the *Kulanzgutschrift* sit in the total, so the share is taken of them too, as of the rest.
+- **Not a claim of the cash flow.** `annuity_capital_pp` is in no `claims(t, kind)`: `claim_kinds()` is not overridden, and
+  `claims(t, "MATURITY")` carries the cash part alone. `net_cf`, `check_net_cf` and the statement therefore reconcile on the
+  cash part. The capital is handed to an annuity, whose payments and reserve lie beyond the projection, which ends at the
+  *Ablauf*; the liability the annuity creates is not in `net_cf`. That is the limit of the rule, stated rather than hidden.
+- **No annuity and no Rentenfaktor.** No *Rentenfaktor* is applied, since none for an endowment was established, so the
+  amount is the capital itself. No annuity payment, no `annuity_outgo` and no annuity reserve is built.
+- **Reserves, premium and checks unchanged.** `benefit_maturity_pp` is read by `claims(t, "MATURITY")` alone, and
+  `maturity_total_pp` by `benefit_maturity_pp` and `annuity_capital_pp` alone. The reserves are struck on the guaranteed
+  *Erlebensfallleistung* (`tariff_maturity_sum`, `res_survival_pp`), not on the payout, and the premium equivalence on the
+  tariff's benefit, so `check_equivalence`, `check_res_roll_fwd`, `check_surr_floor`, the in-force and decrement checks and
+  `check_net_cf` are unchanged. No check cell is changed.
+- **Neutral.** With `annuitize_share` 0.0, `annuity_capital_pp` is `0.0 × maturity_total_pp` and `benefit_maturity_pp` is
+  `maturity_total_pp` less 0.0, the same float, so the shipped values do not move.
+- **Open.** (1) `annuitize_share` is not in `CARRIED_COLUMNS` of `tests/helpers.py` for this product, and the product now reads
+  it; a schema point does not take it from its point of descent. The shipped value is neutral on every point, so no shipped
+  value moves; the tests that hold a schema point's new columns to neutral may still flag it, not verified here. (2) The annuity
+  that the share buys is not projected. (3) The share is a per-point assumption, not a finding. (4) Nothing was executed,
+  because there is no shell.
+
 ### The premium deferral (*Stundung*)
 
 Decision of 2026-11-26 [std], footnote 47 of `product-spec.md`. A contract whose `prem_status` is `deferred` pays no
@@ -2103,7 +2139,7 @@ Zillmer credit and `ann_due_prem_pause` is `ann_due_prem_fut`. The net premium s
 - **Reserves.** `res_net_pp(k, p)` subtracts `pause_deficit_pv(k, p)`, so `res_zill_pp`, `res_min_pp`, `res_pp` and the
   surrender leg carry the reduced maturity. The closing reserve is `sum_assured() - pause_deficit_end()` and the Fackler
   identity of `check_res_roll_fwd` closes unchanged, as the deficit enters only the maturity leg.
-- **Maturity.** `benefit_maturity_pp(t)` is `max(0, gross - setoff_pp(t) - pause_deficit_end())` at the last month.
+- **Maturity.** `maturity_total_pp(t)` is `max(0, gross - setoff_pp(t) - pause_deficit_end())` at the last month, and `benefit_maturity_pp(t)` is that total less the share handed over as an annuity (section "The annuitisation at the Ablauf (*Verrentung*)").
 - **Not changed.** The death benefit (`benefit_full_pp`, the death floor), `sum_insured_pp`, the premium, the pricing
   equivalence and `pu_single_prem`. The draws are not a cash flow: `net_cf` and the `premiums` column read no draw, so
   `check_net_cf` is unchanged. No check cell is changed.
@@ -2276,7 +2312,7 @@ surr_value_pp(t)       = 1{surr_gate_open(t)} · max(0, [ res_guar_leg_pp(t)
                          until three annual premiums are paid; see "The surrender gate")
 
 claims(t, "DEATH")    = pols_death(t)    · benefit_death_pp(t)
-claims(t, "MATURITY") = pols_maturity(t) · benefit_maturity_pp(t)
+claims(t, "MATURITY") = pols_maturity(t) · benefit_maturity_pp(t)     (benefit_maturity_pp = maturity_total_pp less the Verrentung, "The annuitisation at the Ablauf")
 claims(t, "LAPSE")    = pols_lapse(t)    · surr_value_pp(t)
 
 expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and sales_channel ≠ direkt and net_tariff = 0 and prem_term_m ≠ 12 and slice_no = 1}

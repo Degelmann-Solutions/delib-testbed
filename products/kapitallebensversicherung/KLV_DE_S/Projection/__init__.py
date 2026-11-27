@@ -4090,8 +4090,53 @@ def kulanz_pp(t):
     return kulanz_rate() * sum_insured_pp(duration(t))               # noqa: F821
 
 
+def annuitize_share():
+    """The share of the *Ablaufleistung* that is handed over as *Verrentungskapital* and not paid, from the
+    model point's column ``annuitize_share`` (a number from 0 to 1); 0 on every shipped point, so the
+    *Ablauf* is paid in full. A value outside 0 to 1 raises a ``ValueError``.
+
+    Read by :func:`annuity_capital_pp` and through it by :func:`benefit_maturity_pp` only.
+
+    Override reason: part of the *Ablauf* may be taken as an annuity instead of being paid,
+    products/kapitallebensversicherung/product-spec.md, footnote 63
+    """
+    v = float(model_point()["annuitize_share"])                      # noqa: F821
+    if not 0.0 <= v <= 1.0:
+        raise ValueError("invalid annuitize_share")
+    return v
+
+
+def annuity_capital_pp(t):
+    """The *Verrentungskapital* handed over at the *Ablauf* per surviving policy, in euros: :func:`annuitize_share`
+    times :func:`maturity_total_pp`, in the last projected month ``t = proj_len() - 1``; zero before it.
+
+    The share is taken of the *Ablaufleistung* **after** the set-off of :func:`maturity_total_pp` (the premium
+    arrears, the deferred premiums, the policy loan and the pause deficit), since those are owed whatever the form
+    of the payout. The capital is not paid to the policyholder and is not a claim of the cash flow. It is handed to
+    an annuity, whose payments and reserve lie beyond the projection, which ends at the *Ablauf*. No *Rentenfaktor*
+    is applied, since none for an endowment was established (footnote 63), so the amount is the capital itself.
+
+    Override reason: the annuitised share of the *Ablauf* leaves the cash flow as capital handed to an annuity,
+    products/kapitallebensversicherung/product-spec.md, footnote 63
+    """
+    return annuitize_share() * maturity_total_pp(t)                  # noqa: F821
+
+
 def benefit_maturity_pp(t):
-    """What the *Ablauf* pays per surviving policy at the end of the last projected month
+    """What the *Ablauf* pays **in cash** per surviving policy at the end of the last projected month
+    ``t = proj_len() - 1``; zero before it. It is :func:`maturity_total_pp` less :func:`annuity_capital_pp`,
+    the part of the *Ablaufleistung* not handed over to an annuity (footnote 63). With ``annuitize_share`` 0 it
+    is :func:`maturity_total_pp` exactly.
+
+    Override reason: the *Ablauf* pays the sum assured plus the surplus balances, less the premium arrears
+    and the unpaid deferred premiums, net of the share handed over as an annuity,
+    products/kapitallebensversicherung/technical-notes.md:824 and footnote 63
+    """
+    return maturity_total_pp(t) - annuity_capital_pp(t)              # noqa: F821
+
+
+def maturity_total_pp(t):
+    """What the *Ablauf* pays per surviving policy before the *Verrentung*, at the end of the last projected month
     ``t = proj_len() - 1``; zero before it.
 
     The guaranteed *Erlebensfallleistung* plus the three surplus balances, plus the

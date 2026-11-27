@@ -327,6 +327,12 @@ call's value being the *Rückkaufswert* without the *Stornoabzug* and with the *
 No check cell is changed; the in-force and decrement checks close on the combined rate. See `technical-notes.md`, "The call phase
 (*Abrufphase*)", and footnote 62 of `product-spec.md`.
 
+**Verrentung bei Ablauf** (decision of 2026-11-27). The model point's `annuitize_share`, a number from 0 to 1 and 0 on every shipped point,
+is the share of the *Ablaufleistung* handed over as *Verrentungskapital* instead of being paid. `annuity_capital_pp(t)` is that share of
+`maturity_total_pp(t)`, the *Ablaufleistung* after the set-off; `benefit_maturity_pp(t)` is the rest, the cash part that `claims(t, "MATURITY")`
+carries. The annuity itself is not projected and no *Rentenfaktor* is applied, so its payments and reserve lie beyond the projection. No check
+cell is changed. See `technical-notes.md`, "The annuitisation at the Ablauf (*Verrentung*)", and footnote 63 of `product-spec.md`.
+
 **Unless the resulting sum falls below the agreed *Mindestversicherungsleistung*.** Then
 the statute obliges the insurer to pay the § 169 value instead and the election **becomes
 a surrender** [R3]: `lapse_rate` returns 1.0 in that year, the whole cohort leaves as

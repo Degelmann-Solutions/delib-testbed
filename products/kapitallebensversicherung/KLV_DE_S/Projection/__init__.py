@@ -1530,8 +1530,9 @@ def mort_table_access2(sex_code):
     ``(table, age_shift, factor)``.
 
     The second life takes the table of its smoker status ``smoker2`` from generation 2008 on, as the
-    first life does in :func:`mort_table_access`: ``dav2008t_r_proxy`` for a smoker, ``dav2008t_nr_proxy``
-    for a non-smoker, at age shift 0 and factor 1. Every other generation and status takes the table of
+    first life does in :func:`mort_table_access`: the table of the item ``mort_r_table``
+    (``dav2008t_r_proxy``) for a smoker, of ``mort_nr_table`` (``dav2008t_nr_proxy``) for a non-smoker, both
+    rows of *param_tariff_type.csv*, at age shift 0 and factor 1. Every other generation and status takes the table of
     the item ``mort_table``, which is also what the core gives where ``param_table_keys.csv`` names no row,
     and this product holds no such file.
 
@@ -1541,9 +1542,9 @@ def mort_table_access2(sex_code):
     if int(tariff_generation()) >= 2008:                             # noqa: F821
         status = smoker_key2()                                       # noqa: F821
         if status == "R":
-            return ("dav2008t_r_proxy", 0, 1.0)
+            return (param("mort_r_table"), 0, 1.0)                   # noqa: F821
         if status == "N":
-            return ("dav2008t_nr_proxy", 0, 1.0)
+            return (param("mort_nr_table"), 0, 1.0)                  # noqa: F821
     return (mort_table_name(), 0, 1.0)                               # noqa: F821
 
 
@@ -1679,14 +1680,14 @@ def joint_mort_rate_mth(t):
 def bonus_mort_rate_at_age2(x):
     """q_B2(x): the first-order death rate of the bonus basis of the second life at attained age x, generation
     2025, as :func:`bonus_mort_rate_at_age` for the first life: the table of the second life's smoker status
-    (``dav2008t_r_proxy``, ``dav2008t_nr_proxy``, otherwise ``mort_table``), at factor 1, and the unisex blend
+    (the items ``mort_r_table``, ``mort_nr_table``, otherwise ``mort_table``), at factor 1, and the unisex blend
     of the two sexes. No age shift, the rating being the first life's.
     """
     status = smoker_key2()                                           # noqa: F821
     if status == "R":
-        table = "dav2008t_r_proxy"
+        table = param("mort_r_table")                                # noqa: F821
     elif status == "N":
-        table = "dav2008t_nr_proxy"
+        table = param("mort_nr_table")                               # noqa: F821
     else:
         table = mort_table_name()                                    # noqa: F821
     q_m = mort_rate_table_of2(table, "M", x, 0, 1.0)                 # noqa: F821
@@ -1935,9 +1936,10 @@ def mort_table_access(sex_code):
     """The access of the main mortality role for the insured life of ``sex_code``:
     ``(table, age_shift, factor)``, the table of the life's smoker status from generation 2008 on.
 
-    From generation 2008 on a smoker (``R``) is priced, reserved and projected on the table
-    ``dav2008t_r_proxy`` of the core's table factory and a non-smoker (``N``) on
-    ``dav2008t_nr_proxy``, each at factor 1, for the tariff rate and the best estimate alike
+    From generation 2008 on a smoker (``R``) is priced, reserved and projected on the table of
+    the item ``mort_r_table`` (``dav2008t_r_proxy`` of the core's table factory) and a non-smoker
+    (``N``) on that of ``mort_nr_table`` (``dav2008t_nr_proxy``), both rows of
+    *param_tariff_type.csv*, each at factor 1, for the tariff rate and the best estimate alike
     (decision of 2026-11-26). Every access carries the age shift of the life,
     :func:`rating_age_shift` (0 on every point but 18), so a substandard risk is read at its
     older age in the premium, the reserves and the projection. A life of ``-`` in the smoker
@@ -1954,9 +1956,9 @@ def mort_table_access(sex_code):
     if int(tariff_generation()) >= 2008:                             # noqa: F821
         status = smoker_key()                                        # noqa: F821
         if status == "R":
-            return ("dav2008t_r_proxy", shift, 1.0)
+            return (param("mort_r_table"), shift, 1.0)               # noqa: F821
         if status == "N":
-            return ("dav2008t_nr_proxy", shift, 1.0)
+            return (param("mort_nr_table"), shift, 1.0)              # noqa: F821
     return (mort_table_name(), shift, 1.0)                           # noqa: F821
 
 
@@ -4435,7 +4437,7 @@ def bonus_mort_rate_at_age(x):
     """q_B(x): the first-order death rate of the bonus basis at attained age x, generation 2025.
 
     The table of the life's smoker status as :func:`mort_table_access` gives it from generation
-    2008 on (``dav2008t_r_proxy`` for a smoker, ``dav2008t_nr_proxy`` for a non-smoker, otherwise
+    2008 on (the item ``mort_r_table`` for a smoker, ``mort_nr_table`` for a non-smoker, otherwise
     ``mort_table``), at the age shift :func:`rating_age_shift` and factor 1, and the unisex blend
     of the two sexes, since generation 2025 prices unisex and carries no female discount. The base
     is the tariff table, without the best-estimate factor of :func:`mort_be_factor`.
@@ -4443,9 +4445,9 @@ def bonus_mort_rate_at_age(x):
     shift = rating_age_shift()                                       # noqa: F821
     status = smoker_key()                                            # noqa: F821
     if status == "R":
-        table = "dav2008t_r_proxy"
+        table = param("mort_r_table")                                # noqa: F821
     elif status == "N":
-        table = "dav2008t_nr_proxy"
+        table = param("mort_nr_table")                               # noqa: F821
     else:
         table = mort_table_name()                                    # noqa: F821
     q_m = mort_rate_table_of(table, "M", x, shift, 1.0)              # noqa: F821

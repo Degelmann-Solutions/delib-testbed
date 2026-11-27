@@ -408,7 +408,7 @@ per row: delib's second ruling, machine-checked.
 | File | Index columns | Value columns |
 |---|---|---|
 | `model_point_table.csv` | `point_id` | the 204 further columns of the table above, the tariff's 22 attributes and the common columns of the schema (exempt from `provenance`) |
-| (no file) the table `dav2008t_proxy` of the core's table factory, chosen by `mort_table` in `param_tariff_type.csv`, from generation 2008 on `dav2008t_r_proxy` for a smoker and `dav2008t_nr_proxy` for a non-smoker, chosen by the Projection's `mort_table_access`; the table `adst1924_proxy` for generation 1942, `adst1960_proxy` for generation 1967, `st1986_proxy` for generation 1987 and `dav1994t_proxy` for generations 1994, 2000, 2004 and 2007, chosen by `mort_table` in `param_keyed.csv` | `sex`, attained age | the first-order death rate, `tables.q`, read at the attained age plus the model point's `rating_age_shift` (0 but for point 18); the parameters and their `provenance` are rows of `core/Core/Data/param_tables.csv` |
+| (no file) the table `dav2008t_proxy` of the core's table factory, chosen by `mort_table` in `param_tariff_type.csv`, from generation 2008 on `dav2008t_r_proxy` for a smoker and `dav2008t_nr_proxy` for a non-smoker, chosen by `mort_r_table` and `mort_nr_table` in `param_tariff_type.csv` and read by the Projection's `mort_table_access`; the table `adst1924_proxy` for generation 1942, `adst1960_proxy` for generation 1967, `st1986_proxy` for generation 1987 and `dav1994t_proxy` for generations 1994, 2000, 2004 and 2007, chosen by `mort_table` in `param_keyed.csv` | `sex`, attained age | the first-order death rate, `tables.q`, read at the attained age plus the model point's `rating_age_shift` (0 but for point 18); the parameters and their `provenance` are rows of `core/Core/Data/param_tables.csv` |
 | `lapse_table.csv` | `policy_year` (**1-based label**, read as `policy_year(t) = t + 1`) | `lapse_rate`, `stornoabzug_rate`, `provenance` |
 | `surplus_rate_table.csv` | `scenario_id`, `policy_year` (**1-based label**, read as `t + 1`) | `decl_rate`, `term_rate`, `ans_rate`, `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments`, `prem_freq_load`, `provenance` |
@@ -598,7 +598,8 @@ applies to the table of the contract unchanged.
 
 **Generations from 2008 split by smoker status.** From generation 2008 on the death table of a life depends on
 its smoker status, in the tariff rate and in the best estimate alike (decision of 2026-11-26). A smoker (`R`) is
-priced, reserved and projected on `dav2008t_r_proxy`, a non-smoker (`N`) on `dav2008t_nr_proxy`, both tables of
+priced, reserved and projected on `dav2008t_r_proxy`, a non-smoker (`N`) on `dav2008t_nr_proxy`, chosen by the
+items `mort_r_table` and `mort_nr_table` of `param_tariff_type.csv`, both tables of
 the core's table factory, the parameters rows of `core/Core/Data/param_tables.csv`:
 
 ```

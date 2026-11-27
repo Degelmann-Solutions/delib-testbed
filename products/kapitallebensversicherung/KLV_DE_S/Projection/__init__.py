@@ -211,7 +211,7 @@ l(t)                pols_if(t)                             In force at the start
                     pols_maturity(t)
 (none)              benefit_full_pp(t)                     Full death benefit before 161
 (none)              benefit_death_pp(t)                    What a death claim pays
-(none)              death_leg_pp(t)                        Death claim off the 161 share; premiums paid in the Wartezeit (sterbegeld)
+(none)              death_leg_pp(t)                        Death claim off the 161 share; premiums paid in the Wartezeit (sterbegeld) and on every death (erleben_brg)
 (none)              benefit_maturity_pp(t)                 What the Ablauf pays
 (none)              kulanz_rate(), kulanz_pp(t)            Kulanzgutschrift at the Ablauf under sonder_b: 1 % of the sum insured, in the Ablauf before the set-off
 (none)              arrears_bal_pp(t)                      Premium arrears set off at an exit in month t
@@ -4853,6 +4853,17 @@ def sterbegeld():
     return model_point()["tariff_id"] == "sterbegeld"                # noqa: F821
 
 
+def erleben_brg():
+    """Whether the model point is of the tariff ``erleben_brg`` (the *Erlebensfallversicherung mit
+    Beitragsrückgewähr*), the model point's ``tariff_id`` column.
+
+    The sum insured is paid only at the *Ablauf* if the insured is then alive; on a death before it the
+    premiums paid to date are refunded, :func:`prem_cum_pp`, and no sum is paid (product-spec.md footnote 81).
+    Read by :func:`death_leg_pp`.
+    """
+    return model_point()["tariff_id"] == "erleben_brg"               # noqa: F821
+
+
 def sterbegeld_issue_age():
     """The age at issue of a point of the tariff ``sterbegeld``, from :func:`issue_age`, ``0`` to ``83``.
 
@@ -5139,11 +5150,19 @@ def death_leg_pp(t):
     The § 161 VVG substitution of :func:`benefit_death_pp` stands on top of this leg, so the suicide share of the
     window is still paid the surrender value and the rest of the window's deaths the leg here.
 
+    Under the tariff erleben_brg (:func:`erleben_brg`) the leg is the premiums paid to date on every death, in every
+    policy year, with no accident share and no full benefit (product-spec.md footnote 81).
+
     Override reason: the tariff sterbegeld pays the premiums paid in its first three policy years on a death that is
-    not an accident, products/kapitallebensversicherung/product-spec.md, footnote 80
+    not an accident, products/kapitallebensversicherung/product-spec.md, footnote 80; the tariff erleben_brg pays the
+    premiums paid to date on every death, products/kapitallebensversicherung/product-spec.md, footnote 81
     """
     arr = setoff_pp(t)                                               # noqa: F821
     dep = deposit_bal_pp(t)                                          # noqa: F821
+    if erleben_brg():                                                # noqa: F821
+        # the tariff erleben_brg refunds the premiums paid to date on every death, in every policy year
+        # (product-spec.md footnote 81); no sum, no surplus balance and no death floor is paid on it
+        return max(0.0, prem_cum_pp(t) + dep - arr)                  # noqa: F821
     full = max(0.0, benefit_full_pp(t) + dep - arr)                  # noqa: F821
     if wait_years() > 0.0 and duration(t) < wait_years():            # noqa: F821
         refund = max(0.0, prem_cum_pp(t) + dep - arr)                # noqa: F821

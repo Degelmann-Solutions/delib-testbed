@@ -716,6 +716,17 @@ keyed rows of `param_keyed.csv` (`sterbegeld_wait_years` = 3, `sterbegeld_accide
 reserves stay on the full sum insured, so the refund is a claim rule on a full-sum tariff; the owner decides whether the
 premium should follow it. The technical notes give the mechanics ("The Wartezeit of the tariff sterbegeld").
 
+## The refund on death: the tariff erleben_brg pays only on survival
+
+Under `tariff_id` = `erleben_brg` (product-spec.md footnote 81, a task decision of 2026-11-27) the endowment pays the
+*Erlebensfallleistung* at the *Ablauf* to a survivor, and a death before it pays no sum but the premiums paid to date,
+`prem_cum_pp(t)`, in every policy year. The gate is `Projection.erleben_brg()`; no keyed item is needed, and the term and
+premium term are the model point's columns as on the endowment. In the first three years the § 161 VVG substitution of
+the suicide share stands as before. The premium and the reserves stay on the full death sum, as for the Wartezeit, so
+the refund is a claim rule on a full-sum tariff; the owner decides whether the premium should follow it. The technical
+notes give the mechanics ("The tariff erleben_brg"). No shipped point carries the tariff, and the check cells are not
+changed.
+
 ## Two lives: the tariff verbunden is joint in every rate, and off in the base run
 
 Under `tariff_id` = `verbunden` (product-spec.md footnotes 77 and 78, a task decision of 2026-11-27) the contract insures two lives

@@ -1861,6 +1861,37 @@ death benefit against the tariff. Nothing under `tests/` was changed, and nothin
 
 No shipped model point carries `tariff_id` = `sterbegeld`, so no shipped point moves; the model point table is not changed.
 
+### The tariff erleben_brg (`tariff_id` = `erleben_brg`)
+
+Footnote 81 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The gate is `Projection.erleben_brg()`
+(`model_point()["tariff_id"] == "erleben_brg"`). The tariff is the endowment with a Beitragsrückgewähr on death: the
+*Erlebensfallleistung* `sum_assured` is paid at the *Ablauf* to a survivor, and a death before it pays the premiums
+paid to date. The term and the premium term are the model point's `policy_term_m` and `prem_term_m`, as on the endowment;
+no age rule of section "The tariff sterbegeld" applies.
+
+The non-suicide leg of a death is `death_leg_pp(t)`, which under the gate is the refund in every policy year, with `A`,
+`D` and `R` as in section "The Wartezeit of the tariff sterbegeld":
+
+```
+death_leg_pp(t) = R = max(0, prem_cum_pp(t) + D − A)      erleben_brg, every duration(t)
+```
+
+No sum, no `death_surplus_pp` and no `death_bonus_close_pp` enter the leg, and `death_floor_ratio` is not reached, since
+`benefit_full_pp(t)` is not read on this tariff. The § 161 VVG substitution of `benefit_death_pp(t)` is unchanged and
+applies in years 1 to 3 (`suicide_share` pays `surr_value_pp(t)`); from year 4 `benefit_death_pp(t) = death_leg_pp(t)`.
+
+Not changed, and an open point for the owner: `sum_death()`, `tariff_death_sum()`, the premium equivalence, the
+reserves (`res_pp`, `res_death_pp`) and `check_equivalence` still read the full death sum `sum_assured × death_ratio`.
+The premium is struck as if the death paid the sum, so the refund is a saving against that basis and the reserve
+is held against a larger death claim than the one paid; the matching premium is not modelled. The surplus balances of
+a dead policy are not paid on the death. No check cell
+is changed, since none reads the death benefit against the tariff. Nothing under `tests/` was changed, and nothing was
+run (no shell).
+
+The source the task names, [S15] (`sources.md`), does not state a refund rule; the rule is the task's reading and `[std]`.
+
+No shipped model point carries `tariff_id` = `erleben_brg`, so no shipped point moves; the model point table is not changed.
+
 ### The premium arrears (*Beitragsrückstand*)
 
 Decision of 2026-11-26 [std], footnote 44 of `product-spec.md`: the premium owed per policy at the valuation

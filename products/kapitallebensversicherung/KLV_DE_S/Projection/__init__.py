@@ -3066,17 +3066,36 @@ def dyn_active():
     return True
 
 
+def dyn_end_m():
+    """The last policy month with the indexation, from the model point's column ``dyn_end_m``, counted from 1, and
+    0 for never ending (the same reading as ``rating_end_m``, docs/core.md, "The agreed events"). Month ``t`` is
+    policy month ``t + 1``, so an increase at the start of month ``t`` falls in it while ``t < dyn_end_m``.
+    """
+    return int(model_point()["dyn_end_m"])                           # noqa: F821
+
+
 def dyn_increase_year(k):
     """Whether the premium is raised at the start of policy year k: where :func:`dyn_active` holds, k lies after
     the policy year of the valuation date (the anniversaries after the *Stichtag*, ``k > k_start()``) and a
     premium falls due in the first month of the year (:func:`prem_due`), so not after the end of the premium term.
+    Further, the rise is not made after the policy month :func:`dyn_end_m` (the anniversary month ``12 k`` must lie
+    before it, where that column is not 0), and not at an anniversary after which fewer than 60 months of premium
+    payment remain (``prem_term_m() - 12 k < 60``), the decision of 2026-11-27 (product-spec.md footnote 119).
     Both forms are raised in the same years: the premium under ``premium``, the sum under ``benefit``, where the
-    premium that buys the rise must still fall due. The cell the later rules of the dynamic (its end, a pause, a
-    step of three years) are asked through; a bool.
+    premium that buys the rise must still fall due. The cell the later rules of the dynamic (a pause, a step of
+    three years) are asked through; a bool.
     """
     if not dyn_active():
         return False
-    return k > k_start() and prem_due(12 * k)                        # noqa: F821
+    t = 12 * k
+    if k <= k_start() or not prem_due(t):                            # noqa: F821
+        return False
+    end = dyn_end_m()
+    if end > 0 and not t < end:
+        return False
+    if prem_term_m() - t < 60:                                       # noqa: F821
+        return False
+    return True
 
 
 def dyn_rate_year(k):

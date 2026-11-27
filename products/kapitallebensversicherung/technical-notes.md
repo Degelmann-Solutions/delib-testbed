@@ -1206,6 +1206,44 @@ Product-spec.md footnote 91.
 - **Shipped points.** None moves; the model point table is not changed. The rule is **[std]**: no German wording located
   states the price or the incidence of a disability annuity of an endowment; the task's 4 % and 0,3 % are the figures.
 
+### The Unfalltod (`accident_rider_sum`)
+
+**[std], decision of 2026-11-27 (task Unfalltod).** Where `accident_rider_sum` is above 0 the contract insures the rider
+`accident`: on an accidental death the rider pays that sum, 5 % of the deaths, and its premium is 0,8 per mille of the sum
+a year, while the premium runs. Product-spec.md footnote 92.
+
+- **The benefit.** `rider_benefit_pp("accident", t)` is `accident_rider_sum() x accident_death_share() x joint_mort_rate_mth(t)`,
+  the sum times the accidental share (`accident_death_share`, 0,05, an item of `param_tariff_type.csv`) times the death rate
+  the model uses for the contract's own deaths. `rider_claims` multiplies it by `pols_if(t)` and so `claims_rider(t)` is the
+  sum times 5 % of `pols_death(t)`, paid at the start of the month as the other benefits are. Under termfix the benefit is 0,
+  as `pols_death` is 0 there (no death is paid on death, footnote 74).
+- **The end.** `rider_end_mth("accident")` is `prem_term_m()` on a `regular` premium and 0 on a single premium (the rider never
+  stands). The rider stands in the state `paying` (`rider_prem_states`, the core's default), so it ends with the premium
+  term, where the state of a contract with no *Beitragsfreistellung* would otherwise run on to the *Ablauf*, and it ends with
+  a *Beitragsfreistellung* as `paid_up` does. A waiver of premium (`prem_status` `waiver`) runs as `paying`, so the rider
+  stands in it to the end of the premium term.
+- **The premium.** `rider_prem_inst_pp("accident", t)` is `accident_prem_rate() x accident_rider_sum() / instalments_mth(t)` in
+  the months a premium instalment falls due and flows (`prem_due(t)`, `prem_flows(t)`), on a `regular` premium only.
+  `rider_premiums(t, "accident")` is that per policy times `pols_prem(t)`, where the rider stands, and `premiums(t)` carries it
+  beside the contract's premium and the other rider's premium. Since `prem_due` is false from the end of the premium term, the
+  premium stops there too.
+- **The statement.** `claims_rider` already is an outgo of `net_cf` (footnote 91), so the accidental sum is subtracted there and
+  `check_net_cf` rebuilds it from the frame without a change. The premium is income of `premiums`, as the other riders' premiums
+  are.
+- **Checks.** No `check_` cell is changed. `check_pols_roll_fwd`, `check_decrement_closure` and the reserve checks read the
+  contract's own counts, which the rider does not change.
+- **Not modelled.** The sum is an additional payment beside the contract's death benefit, not a substitute for it, and it is
+  paid on the deaths of the joint mortality whether or not the death falls in the *Wartezeit* of the tariff sterbegeld
+  (footnote 80), which the rider does not have. The reserves and the premium equivalence do not include the rider or its
+  premium.
+- **Open.** (1) `CARRIED_COLUMNS` of `tests/helpers.py` and `CORE_CELLS` of `tests/test_core.py` must list the new overrides
+  (`accident_death_share`, `accident_prem_rate`, `rider_prem_inst_pp`, `rider_benefit_pp`, `rider_end_mth`, `premiums`) and the
+  column `accident_rider_sum` for this product; the tests are not changed here (instructed), so the list is open for the owner.
+  (2) Nothing was run: the change is written without a shell.
+- **Shipped points.** None moves; the model point table is not changed. The rule is **[std]**: no German wording located
+  states the price or the accidental share of an accidental death rider of an endowment; the task's 0,8 per mille and 5 % are
+  the figures.
+
 ### The waiver already granted (`prem_status` = `waiver`)
 
 **[std], decision of 2026-11-27 (task Schon befreit).** A model point with `prem_status` `waiver` has its premium waived

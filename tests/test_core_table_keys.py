@@ -259,8 +259,6 @@ def test_without_the_file_the_main_role_reads_its_table_unshifted(product, produ
             if access._is_derived():
                 assert item.mort_table_access(sex) == (model.Data.param("mort_table"), 0, 1.0)
                 assert item.mort_table_access(sex) == (item.mort_table_name(), 0, 1.0)
-        if product == "sofortrente":
-            continue   # two lives through a hook of its own, no core read of the table
         x = item.issue_age()
         for sex in ("M", "F"):
             table, shift, factor = item.mort_table_access(sex)
@@ -312,14 +310,17 @@ def test_the_usage_scan_counts_the_rows_of_the_main_role(tmp_path):
     assert "dav2004r_proxy" not in param_usage.unchosen_tables([usage])
 
 
-def test_the_usage_scan_reports_rows_of_a_role_no_cell_reads_keyed(tmp_path):
-    """Sofort reads its main role through a hook of its own for two lives, not through the
-    core's keyed access."""
+def test_the_usage_scan_counts_the_rows_of_soforts_two_lives(tmp_path):
+    """Sofort reads its main role for two lives through the core's accesses of the first and
+    the second life."""
     folder = product_copy(tmp_path, "sofortrente")
-    write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,-2,1.1")
-    usage, _items = _scan(folder, "TableKeysSofortScan")
-    assert len(usage.problems) == 1, usage.problems
-    assert "'mort_table'" in usage.problems[0] and "read by no reachable cell" in usage.problems[0]
+    write_keys(folder, "mort_table,-,F,-,dav2008t_proxy,-2,1.1")
+    usage, items = _scan(folder, "TableKeysSofortScan")
+    assert usage.problems == []
+    assert usage.key_reads == {"mort_table": {"mort_table_access", "mort_table_access2"}}
+    assert all(usage.reads[item] == {"mort_table_access", "mort_table_access2"}
+               for item in items["dav2008t_proxy"])
+    assert "dav2008t_proxy" not in param_usage.unchosen_tables([usage])
 
 
 TARIFF_PRODUCTS = ("berufsunfaehigkeit", "fondsgebundene_rentenversicherung",

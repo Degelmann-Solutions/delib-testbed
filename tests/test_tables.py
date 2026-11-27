@@ -516,12 +516,13 @@ def choice_readers(product: str, item: str) -> set[str]:
 
 
 # The main role's table is read for a purpose too, by the core's ``mort_table_basis``, where a
-# formula reads the core's first-order rate on the table: BU, FRV, KLV and RV; RLV's smoker
+# formula reads the core's first-order rate on the table: BU, FRV, KLV and RV, and Sofort's
+# first-order surface of a life, ``mort_table_access_basis``; RLV's smoker
 # roles by the access of a life's role in the set of a purpose, ``mort_table_access_smoker_basis``.
 BASIS_CHOICE_READERS = {
     **{product: {"mort_table": {"mort_table_basis"}} for product in (
         "berufsunfaehigkeit", "fondsgebundene_rentenversicherung", "kapitallebensversicherung",
-        "klassische_rentenversicherung")},
+        "klassische_rentenversicherung", "sofortrente")},
     RLV: {item: {"mort_table_access_smoker_basis"} for item in ("mort_nr_table", "mort_r_table")}}
 
 
@@ -3697,7 +3698,7 @@ def test_sofort_best_estimate_is_the_tables_rate_times_its_factor_and_trend_term
                 if x >= 121:
                     continue
                 rate = r_rate(sex, x, cohort)
-                assert item.mort_rate_gen(x, sex, cohort) == rate, (point_id, life, t)
+                assert item.mort_rate_gen(x, sex, life) == rate, (point_id, life, t)
                 expected = (1.0 if rate >= 1.0
                             else min(1.0, 1.2 * sofort_trend_term(sex, x, cohort) * rate))
                 assert item.mort_rate(t, life) == expected, (point_id, life, t)
@@ -3711,8 +3712,9 @@ def test_sofort_best_estimate_is_the_tables_rate_times_its_factor_and_trend_term
     assert ("M", 120) in certain and ("F", 120) in certain
     # a woman's table rate is 0.6 of a man's at equal age and birth year
     item = projection[1]
-    assert item.mort_rate_gen(65, "F", 1962) == pytest.approx(
-        0.6 * item.mort_rate_gen(65, "M", 1962), rel=1e-8)
+    assert item.birth_year() == 1962
+    assert item.mort_rate_gen(65, "F", 1) == pytest.approx(
+        0.6 * item.mort_rate_gen(65, "M", 1), rel=1e-8)
 
 
 @pytest.mark.parametrize("x", [65, 80, 95])
@@ -3730,7 +3732,7 @@ def test_sofort_trend_term_is_0_8_of_the_tables_trend(product_models, x):
     # the best estimate improves more slowly than the table, so after the base year the
     # term lifts the table rate: above 1, and the more the further the calendar year
     assert expected > 1.0
-    assert item.mort_be_trend(t) * item.mort_rate_gen(x, "M", 1962) == pytest.approx(
+    assert item.mort_be_trend(t) * item.mort_rate_gen(x, "M", 1) == pytest.approx(
         SHIPPED_LAYER[f"{DAV2004R}_m_b"] * 1.11 ** x * (1.0 - 0.8 * tr) ** (1962 + x - 2005),
         rel=1e-12)
 
@@ -3797,8 +3799,8 @@ def test_sofort_reads_no_rate_past_the_end_age_of_a_joint_life_frame(product_mod
     # the table itself raises there, and nothing clamps it
     line = raised_line(lambda: tables.q(DAV2004R, "M", 121, 1962))
     assert line == "ValueError: table 'dav2004r_proxy': x 121 is outside its ages 0 to 120"
-    assert projection[4].mort_rate_gen(121, "M", 1962) == 1.0
-    assert projection[4].mort_rate_gen(121, "U", 1962) == 1.0
+    assert projection[4].mort_rate_gen(121, "M", 1) == 1.0
+    assert projection[4].mort_rate_gen(121, "U", 1) == 1.0
 
 
 def test_sofort_second_life_without_a_survivors_annuity_reads_nothing(product_models):
@@ -3849,7 +3851,9 @@ def test_sofort_holds_no_mortality_file_item_reference_or_formula(product_models
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if ("mort" in name or "improve" in name) and cell._is_defined())
     assert own == ["mort_be_factor", "mort_be_trend", "mort_rate", "mort_rate2", "mort_rate_gen",
-                   "mort_rate_mth", "mort_rate_mth2", "mort_rate_tariff", "mort_rate_tariff_mth"]
+                   "mort_rate_gen_at", "mort_rate_gen_basis", "mort_rate_mth", "mort_rate_mth2",
+                   "mort_rate_tariff", "mort_rate_tariff_mth", "mort_table_access_basis",
+                   "mort_table_access_life", "mort_tariff_sex"]
     assert not [name for name, cell in model.Data.cells.items()
                 if ("mort" in name or "improve" in name) and cell._is_defined()]
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & set(model.Data.cells)
@@ -3869,15 +3873,18 @@ def test_sofort_holds_no_mortality_file_item_reference_or_formula(product_models
                      "mort_table_index", "mort_table_ages", "improve_rate", "\"FIRST\"",
                      "\"SECOND\""):
             assert name not in source, (space, name)
-    # its reads of the factory: the rate in its hook, the trend and the base year in its
-    # trend term; the end age through the core's ``omega_age``
+    # its reads of the factory: the end age of the table a life reads in its table cell,
+    # whose rate is the core's ``mort_rate_table_of`` or ``mort_rate_table_of2``, the kind of
+    # table, the trend and the base year in its trend term; the horizon's end age through
+    # the core's ``omega_age``
     cells = dict(formula_cells(folder / MODELS[SOFORT] / "Projection" / "__init__.py"))
     reads = {name: sorted(ast.unparse(node) for node in ast.walk(cell)
                           if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
                           and node.value.id == "tables")
              for name, cell in cells.items()}
     assert {name: found for name, found in reads.items() if found} == {
-        "mort_rate_gen": ["tables.q"], "mort_be_trend": ["tables.base_year", "tables.trend"]}
+        "mort_rate_gen_at": ["tables.end_age"],
+        "mort_be_trend": ["tables.base_year", "tables.definition", "tables.trend"]}
     item = model.Projection[1]
     item.result_cf()
     assert len(model.CoreTables.q) > 0

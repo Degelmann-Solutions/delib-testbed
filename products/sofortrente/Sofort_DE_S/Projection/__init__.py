@@ -81,7 +81,7 @@ gamma(t)         certain_floor(t)                      1 inside the guarantee, e
 (none)           is_payment_mth(t)                     Whether an instalment falls at t
 delta            survivor_share()                      Hinterbliebenenrente percentage
 (none)           omega_age()                           End age of the table, 121
-q(x, s, g)       mort_rate_gen(x, s, g)                Table rate; s = M, F or U
+q(x, s, g)       mort_rate_gen(x, s, life)             Table rate; s = M, F or U
 (none)           mort_be_factor()                      Best-estimate factor, 1.2
 T(t)             mort_be_trend(t, life)                Best-estimate trend term
 q2(t)            mort_rate(t, life)                    Annual second-order rate
@@ -515,45 +515,121 @@ def mort_be_factor():
 def mort_be_trend(t, life=1):
     """T: the best-estimate trend term on the table rate of a life in month ``t``.
 
-    ``((1 - k tr) / (1 - tr)) ** (g + x - base_year)``, with ``tr`` the table's trend at
-    the life's sex and attained age ``x``, ``g`` its birth year, ``base_year`` the table's
-    2005 and ``k = mort_be_trend_factor`` 0.8.  On the table rate
-    ``q_base (1 - tr)^(g + x - base_year)`` it leaves ``q_base (1 - k tr)^(g + x -
-    base_year)``: the best estimate improves at 0.8 of the table's trend, the margin of an
+    ``((1 - k tr) / (1 - tr)) ** (g + x - base_year)``, with ``tr`` the trend of the table
+    the life reads at its keyed access (:func:`mort_table_access_life`) at the life's sex and
+    the age ``x`` that table is read at, its attained age plus the access's age shift, ``g``
+    its birth year, ``base_year`` the table's 2005 and ``k = mort_be_trend_factor`` 0.8.  On
+    the table rate ``q_base (1 - tr)^(g + x - base_year)`` it leaves ``q_base (1 - k tr)^(g +
+    x - base_year)``: the best estimate improves at 0.8 of the table's trend, the margin of an
     annuity table reaching the trend as well as the level.  Above 1 wherever the calendar
     year ``g + x`` lies after the base year and the trend is positive, and exactly 1 from
-    age 120, where the trend is 0.
+    age 120, where the trend is 0.  1 where the access reads a period table, which has no
+    trend.  Without a file of keys the table is that of ``mort_table`` at age shift 0.
 
     Override reason: the best estimate improves at 0.8 of its table's trend, read for each
     life, the argument ``life``, docs/core.md, section "The decrement rates"
     """
-    table = mort_table_name()
-    x = age(t, life)
+    table, age_shift, _factor = mort_table_access_life(sex(life), life)
+    if tables.definition(table)[1] is None:                          # noqa: F821
+        return 1.0
+    x = age(t, life) + age_shift
     tr = tables.trend(table, sex(life), x)                           # noqa: F821
     k = param("mort_be_trend_factor")                                # noqa: F821
     return ((1.0 - k * tr) / (1.0 - tr)) ** (
         birth_year(life) + x - tables.base_year(table))              # noqa: F821
 
 
-def mort_rate_gen(x, table_sex, cohort):
-    """The generational surface: the table's rate at age ``x`` and birth year ``cohort``.
+def mort_table_access_life(sex_code, life):
+    """The access of the table of ``life`` for its sex ``sex_code``: ``(table, age_shift,
+    factor)``.
 
-    ``tables.q(mort_table_name(), table_sex, x, cohort)``, the factory's rate of the
-    calendar year ``cohort + x``.  ``table_sex`` is ``M``, ``F`` or ``U``; ``U`` is the
-    core's :func:`unisex_blend` of the two sexes at ``unisex_mix_male``, never a table of
-    its own, because the unisex tariff is a blend an insurer strikes on an assumed
-    portfolio mix, not a published table.
-
-    From the end age on the rate is 1 without reading the table: the life is dead, and on a
-    joint-life point the frame runs to the younger life's horizon, so the older life's
-    attained age passes 120 while its survival is already zero, where ``q`` would raise.
-    No age is clamped below; the table holds every age from 0.
+    The core's keyed access of the role ``mort_table``: ``mort_table_access(sex_code)`` for
+    the annuitant, ``table_access("mort_table", sex_code)``, and ``mort_table_access2(sex_code)``
+    for the second life, ``table_access_of("mort_table", sex_code, smoker_key2())``, each the
+    row of the product's ``param_table_keys.csv`` for the point's generation, the sex and the
+    life's smoker status, else the table of the item at age shift 0 and factor 1, as on every
+    shipped point.
     """
-    if x >= omega_age():
+    if life == 1:
+        return mort_table_access(sex_code)                           # noqa: F821
+    if life == 2:
+        return mort_table_access2(sex_code)                          # noqa: F821
+    raise ValueError("invalid life")
+
+
+def mort_table_access_basis(sex_code, life, purpose):
+    """The access of the table of ``life`` for its sex ``sex_code`` in the set of calculation
+    bases of ``purpose``: ``(table, age_shift, factor)``.
+
+    The table the set of the purpose chooses (a row ``<purpose>,mort_table,<table>`` of the
+    product's ``param_basis.csv``), the core's ``mort_table_basis(purpose)``, at age shift 0
+    and factor 1, for both lives; else the life's keyed access,
+    :func:`mort_table_access_life`.  The loader refuses keyed rows of a choice a set holds.
+    """
+    if "mort_table" in basis_set(purpose):                           # noqa: F821
+        return (mort_table_basis(purpose), 0, 1.0)                   # noqa: F821
+    return mort_table_access_life(sex_code, life)
+
+
+def mort_rate_gen_at(x, sex_code, life, table, age_shift, factor):
+    """The table cell of a life: the rate of the table ``table`` for ``sex_code`` at
+    attained age ``x``, read at ``x + age_shift`` and times ``factor``.
+
+    The core's ``mort_rate_table_of`` for the annuitant and ``mort_rate_table_of2`` for the
+    second life: the factory's rate at the life's birth year where the table is
+    generational, the calendar year ``cohort + x + age_shift``, times the factor, capped at
+    1, a rate of 1 passing through.
+
+    From the table's end age on the rate is 1 without reading the table: the life is dead,
+    and on a joint-life point the frame runs to the younger life's horizon, so the older
+    life's attained age passes 120 while its survival is already zero, where ``q`` would
+    raise.  No age is clamped below; the table holds every age from 0.
+    """
+    if x + age_shift >= tables.end_age(table):                       # noqa: F821
         return 1.0
+    if life == 2:
+        return mort_rate_table_of2(table, sex_code, x, age_shift, factor)   # noqa: F821
+    return mort_rate_table_of(table, sex_code, x, age_shift, factor)        # noqa: F821
+
+
+def mort_rate_gen(x, table_sex, life):
+    """The generational surface of a life: its table's rate at age ``x`` and its birth year.
+
+    :func:`mort_rate_gen_at` at the life's keyed access for ``table_sex``,
+    :func:`mort_table_access_life`, the factory's rate of the calendar year ``cohort + x``
+    where the access is that of the tariff type.  ``table_sex`` is ``M``, ``F`` or ``U``;
+    ``U`` is the core's :func:`unisex_blend` of the two sexes at ``unisex_mix_male``, each at
+    its access, never a table of its own, because the unisex tariff is a blend an insurer
+    strikes on an assumed portfolio mix, not a published table.  The best estimate reads it.
+    """
     if table_sex == "U":
-        return unisex_blend(mort_rate_gen(x, "M", cohort), mort_rate_gen(x, "F", cohort))
-    return tables.q(mort_table_name(), table_sex, x, cohort)         # noqa: F821
+        return unisex_blend(mort_rate_gen(x, "M", life), mort_rate_gen(x, "F", life))
+    table, age_shift, factor = mort_table_access_life(table_sex, life)
+    return mort_rate_gen_at(x, table_sex, life, table, age_shift, factor)
+
+
+def mort_rate_gen_basis(x, table_sex, life, purpose):
+    """The first-order surface of a life for ``purpose``: :func:`mort_rate_gen` at the access
+    of the purpose's set, :func:`mort_table_access_basis`.
+
+    ``table_sex`` is ``M``, ``F`` or ``U``, the unisex blend of the two sexes; the table a
+    set of the purpose chooses, at age shift 0 and factor 1, reaches the table cell of both
+    lives, and where the set chooses none the life's keyed access holds.
+    """
+    if table_sex == "U":
+        return unisex_blend(mort_rate_gen_basis(x, "M", life, purpose),
+                            mort_rate_gen_basis(x, "F", life, purpose))
+    table, age_shift, factor = mort_table_access_basis(table_sex, life, purpose)
+    return mort_rate_gen_at(x, table_sex, life, table, age_shift, factor)
+
+
+def mort_tariff_sex(life):
+    """The sex the tariff rate of ``life`` is read at: ``U``, the unisex blend, where the
+    tariff's ``mort_tariff_unisex()`` is 1, as in every shipped tariff, and the life's own
+    sex where it is 0 (``docs/core.md``, "The keyed table access", rule 4)."""
+    if mort_tariff_unisex():                                         # noqa: F821
+        return "U"
+    return sex(life)
 
 
 def mort_rate(t, life=1):
@@ -575,7 +651,7 @@ def mort_rate(t, life=1):
     """
     if life == 2 and survivor_share() == 0.0:
         return 0.0
-    q = mort_rate_gen(age(t, life), sex(life), birth_year(life))
+    q = mort_rate_gen(age(t, life), sex(life), life)
     if q >= 1.0:
         return 1.0
     return min(1.0, mort_be_factor() * mort_be_trend(t, life) * q)
@@ -624,10 +700,10 @@ def mort_rate_mth2(t):
 def mort_rate_tariff(t, purpose, life=1):
     """The **annual** first-order rate on the **unisex** blend, used only for pricing.
 
-    The generational surface of the table the tariff type chooses, for every purpose: the
-    table of a purpose's set (``mort_table_basis``) does not reach :func:`mort_rate_gen`,
-    which the best estimate reads too (``docs/core.md``, "The calculation bases per
-    purpose").
+    The generational surface of the life at the access of the purpose's set,
+    :func:`mort_rate_gen_basis`: the table a set of the purpose chooses
+    (``mort_table_basis``), else the life's keyed access (``docs/core.md``, "The calculation
+    bases per purpose", "The keyed table access").
 
     Two things separate it from :func:`mort_rate` and both are deliberate.  It is
     **first order** — the table rate itself, with no best-estimate factor or trend term,
@@ -635,14 +711,15 @@ def mort_rate_tariff(t, purpose, life=1):
     annuity value and lowers the annuity a given *Einmalbeitrag* buys.  And it is
     **unisex**, read at ``table_sex = "U"`` rather than at the model point's own sex,
     because a German tariff written since 21 December 2012 may not differentiate.  Letting
-    ``sex()`` in here reproduces an unlawful tariff and is a listed pitfall.
+    ``sex()`` in here reproduces an unlawful tariff and is a listed pitfall; only a tariff
+    whose ``mort_tariff_unisex()`` is 0 reads the own sex (:func:`mort_tariff_sex`).
 
     Override reason: the tariff rate is generational and unisex, read at each life's birth
     cohort with the argument ``life`` for the second life, products/sofortrente/model.md:213
     """
     if life == 2 and survivor_share() == 0.0:
         return 0.0
-    return mort_rate_gen(age(t, life), "U", birth_year(life))
+    return mort_rate_gen_basis(age(t, life), mort_tariff_sex(life), life, purpose)
 
 
 def mort_rate_tariff_mth(t, life=1):

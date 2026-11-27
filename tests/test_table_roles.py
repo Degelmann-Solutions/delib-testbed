@@ -18,8 +18,8 @@ run, never against a stored number:
   every one of them gives what it gives as shipped.
 
 A case of a role writes one row into ``param_table_keys.csv`` for the generation of a
-shipped point, an age shift or a factor on the table the role chooses; the case of RLV's
-second life gives the couple of two men, point 10, a woman as its second life. The changes
+shipped point, an age shift or a factor on the table the role chooses, or for a sex; the
+case of RLV's second life gives the couple of two men, point 10, a woman as its second life. The changes
 are settings of this test. The copies project shipped points only.
 """
 from __future__ import annotations
@@ -36,6 +36,7 @@ from test_schema_second_run import differing, frames
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 RLV = "risikolebensversicherung"
+SOFORT = "sofortrente"
 KEYS_HEADER = "item,tariff_generation,sex,smoker,value,age_shift,factor,basis,provenance\n"
 
 
@@ -85,6 +86,25 @@ CASES = {
                   "mort_rate_tariff_smoker2": [(36, "prem"), (50, "res")],
                   "mort_rate_blend": [(0, "prem"), (12, "res")],
                   "mort_rate_tariff": [(0, "prem")], "prem_gross_level_pp": [()]}),
+    # Sofort's one role, read for each of two lives: a factor for the generation 2012 of its
+    # points in force moves their best estimate and their tariff surface, not the trend term
+    "sofort-generation": (SOFORT, keys("mort_table,2012,-,-,dav2004r_proxy,0,1.1"), "2012",
+                          10, 1,
+                          {"mort_rate_gen": [(70, "M", 1), (80, "F", 1)],
+                           "mort_rate_gen_basis": [(70, "U", 1, "prem"), (80, "M", 1, "res")],
+                           "mort_rate": [(0, 1), (12, 1)]},
+                          {"mort_be_trend": [(0, 1), (12, 1)]}),
+    # a row for the women of the generation 2025: on the couple of point 4, a man with a
+    # woman as his second life, the second life's rates move and the annuitant's best
+    # estimate stays; his tariff surface, the unisex blend, moves with the women's rates in
+    # it, as that of every point of the generation does
+    "sofort-second-life": (SOFORT, keys("mort_table,2025,F,-,dav2004r_proxy,-1,1.0"),
+                           "2025", 4, 10,
+                           {"mort_rate_gen": [(70, "F", 2), (80, "F", 1)],
+                            "mort_rate": [(0, 2), (12, 2)],
+                            "mort_rate_tariff": [(0, "prem", 2), (0, "prem", 1)]},
+                           {"mort_rate_gen": [(70, "M", 2), (80, "M", 1)],
+                            "mort_rate": [(0, 1), (12, 1)]}),
 }
 
 
@@ -126,6 +146,12 @@ def test_the_case_names_a_point_it_reaches_and_one_it_does_not(name):
     assert point in found
     assert other is None or other not in found
     assert changes and set(changes) | set(stays)
+
+
+def test_soforts_couple_of_point_4_is_a_man_with_a_woman(product_models):
+    item = product_models(SOFORT).Projection[4]
+    assert (item.sex(1), item.sex(2), item.survivor_share() > 0.0) == ("M", "F", True)
+    assert item.tariff_generation() == "2025"
 
 
 def test_the_couple_of_rlv_insures_two_men(product_models):

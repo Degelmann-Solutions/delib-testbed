@@ -879,6 +879,17 @@ reserves before the election, so the insurer carries the difference. No shipped 
 `check_` cell is changed: the uplift is struck on the larger purchase, which keeps `check_res_roll_fwd` closed where the floor
 binds. The technical notes give the mechanics ("The tariff vl (`tariff_id` = `vl`)").
 
+## The Wartezeit of the surplus: the tariff vl declares no surplus in its first two policy years
+
+Under `tariff_id` = `vl` (product-spec.md footnote 109, a task decision of 2026-11-27) no surplus is declared in the policy years
+up to `surplus_wait_years` = 2 (`param_keyed.csv`; 0 in `param_tariff_type.csv` for every other tariff). The gate is
+`Projection.surplus_waiting(k)`, read in `surplus_credit_pp(k)`, which is then zero, and in `term_bonus_pp(k)`, where no
+*Schlussüberschussanteil* accrues for the year; `surplus_wait_years()` reads the item and is 0 on a `tariff_tier` = `kollektiv`
+point whatever its tariff. The surplus is credited from the third policy year, the year the risk and basic surplus already run.
+No `check_` cell is changed: the surplus ledger reads the same `surplus_credit_pp`, zero in the wait. No shipped point carries
+`tariff_id` = `vl` or `tariff_tier` = `kollektiv`, so no shipped point moves. The technical notes give the mechanics ("The
+Wartezeit der Überschussbeteiligung (`surplus_wait_years`)").
+
 ## No mortality in the premium and the reserve: the tariff kapitalisierung pays its Guthaben on death
 
 Under `tariff_id` = `kapitalisierung` (product-spec.md footnote 84, a task decision of 2026-11-27) the first-order death rate of

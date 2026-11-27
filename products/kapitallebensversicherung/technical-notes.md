@@ -2310,6 +2310,39 @@ reins_prem(t)        = reins_loading() x pols_death(t) x reins_sum_pp(t)   outgo
 - **Shipped points.** Not measured, since no point has been run. The points with a surrender after `proj_len_y() - 5` and points
   with a `call_from_m` that acts are the ones that move.
 
+### The Wartezeit der Überschussbeteiligung (`surplus_wait_years`)
+
+Task decision of 2026-11-27 [std], footnote 109 of `product-spec.md`. In the tariff `vl` no surplus is declared in the first two
+policy years, and the surplus is credited from the third one; a `kollektiv` point has no Wartezeit whatever its tariff. The item is
+`surplus_wait_years` of `param_tariff_type.csv` (0) and of `param_keyed.csv` (2 for `tariff_id` = `vl`). The cells are
+`surplus_wait_years()`, `surplus_waiting(k)` (the same gate as the wait of the sterbegeld, `wait_years()`, but on the surplus) and the
+two that read it, `surplus_credit_pp(k)` and `term_bonus_pp(k)` of `KLV_DE_S.Projection`.
+
+```
+surplus_wait_years()  = 0 on a kollektiv point, else sterbegeld-style item surplus_wait_years (2 for vl, 0 elsewhere)
+surplus_waiting(k)    = policy_year_y(k) <= surplus_wait_years()          contractual policy year 1-based, so years 1 and 2 for vl
+surplus_credit_pp(k)  = 0                                                  where surplus_waiting(k)   (else unchanged)
+term_bonus_pp(k)      = term_bonus_pp(k-1)                                 where surplus_waiting(k-1) (accrual of year k-1 suppressed)
+```
+
+- **The declared surplus.** `surplus_credit_pp(k)` is the amount declared for the year, `C(k)`, and every reader takes it from there:
+  the balances `av_sur_pp`, the bonus sum `bonus_si_pp`, the *Barauszahlung* `surplus_paid_pp`, the *Todesfallbonus* and the
+  *Beitragsverrechnung* `prem_rebate_pp`. Zeroing it in the Wartezeit therefore zeroes the year's credit in every use at once. The
+  interest surplus, the risk surplus, the basic surplus and the rider surplus are all inside it, so the wait covers all four.
+- **The Schlussüberschussanteil.** `term_bonus_pp` accrues `term_rate(k-1) x surplus_base_pp(k-1)` (or the 3 ‰ of the
+  *Versicherungssumme* of generations 1942, 1967 and 1987) on the reserve, not on the credit, so the accrual is suppressed explicitly
+  for a year in the Wartezeit. The accrual is the terminal share's, which the declared surplus of the year would otherwise have led
+  to; it is not a separate entitlement.
+- **Not changed.** `surplus_base_pp(k)` itself is not gated: it is the base of the interest surplus and it feeds `bonus_res_pp`, which
+  is a reserve of the bonus sum and not a credit. The guaranteed reserve `res_pp`, the premium and the first-order equivalence, the
+  *Rückkaufswert* and the death and maturity benefits read no gated cell beyond these.
+- **The checks.** `check_surplus_roll_fwd_resid` reads `surplus_credit_pp(k)` as its `C(k)` and `surplus_paid_pp`, both zero in the
+  Wartezeit, so every leg closes as it did; no `check_` cell is changed. The wait is outside `check_res_roll_fwd`, which reads the
+  guaranteed reserve only.
+- **Shipped points.** No shipped point carries `tariff_id` = `vl` or `tariff_tier` = `kollektiv`, and the item is 0 on every other
+  tariff, so the gate is inert on them and the shipped figures keep their bits. Nothing was executed (no shell), so this is argued, not
+  measured.
+
 ### The special terms (Sondervereinbarung `sonder_b`): a Kulanzgutschrift at the Ablauf
 
 Decision of 2026-11-27 [std], footnote 56 of `product-spec.md`. The same column `special_terms_id` as for `sonder_a`

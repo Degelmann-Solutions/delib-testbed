@@ -4010,8 +4010,37 @@ def base_surplus_pp(k):
     return base_surplus_ssum_rate() * (1.0 - pu_share(k)) * sum_assured_pause() if base_surplus_active(k) else 0.0  # noqa: F821
 
 
+def surplus_wait_years():
+    """The *Wartezeit* of the *Überschussbeteiligung* in whole policy years, from the item ``surplus_wait_years``
+    of the product's tables: 2 for the tariff ``vl`` (``param_keyed.csv``), 0 for every other tariff.
+
+    A *Kollektivtarif* (:func:`is_kollektiv`) has no Wartezeit whatever its tariff, so the item is read as 0 there.
+
+    Override reason: the tariff vl credits its surplus only after two policy years, and the group tariff has no
+    Wartezeit, products/kapitallebensversicherung/product-spec.md, footnote 109
+    """
+    if is_kollektiv():                                               # noqa: F821
+        return 0
+    return int(param("surplus_wait_years"))                          # noqa: F821
+
+
+def surplus_waiting(k):
+    """Whether policy year k lies in the *Wartezeit* of the surplus: the contractual policy year, :func:`policy_year_y`,
+    is no later than :func:`surplus_wait_years`. In such a year no surplus is declared (:func:`surplus_credit_pp` is
+    zero) and no *Schlussüberschussanteil* accrues for it (:func:`term_bonus_pp`). Always False where the item is 0,
+    since every policy year is at least the first.
+
+    Override reason: the surplus of the tariff vl starts in its third policy year,
+    products/kapitallebensversicherung/product-spec.md, footnote 109
+    """
+    return policy_year_y(k) <= surplus_wait_years()                  # noqa: F821
+
+
 def surplus_credit_pp(k):
     """C(k): the surplus allocated to the contract for policy year k, per policy.
+
+    Zero in the *Wartezeit* of the surplus, :func:`surplus_waiting` (the tariff vl, footnote 109); the rest of this
+    paragraph describes the year after the Wartezeit.
 
     The core's :func:`surplus_total_pp`, the interest, the risk and the cost surplus of the
     year, plus the *Grundüberschuss* :func:`base_surplus_pp` of generations 1942, 1967 and 1987;
@@ -4028,6 +4057,8 @@ def surplus_credit_pp(k):
     amount declared, and the three systems differ in what they do with it.
     """
     if k < k_start():
+        return 0.0
+    if surplus_waiting(k):                                           # noqa: F821
         return 0.0
     return surplus_total_pp(k) + base_surplus_pp(k) + rider_surplus_pp(k)  # noqa: F821
 
@@ -4056,13 +4087,17 @@ def term_bonus_pp(k):
     completed policy year is that rate times the *Versicherungssumme* instead:
     ``S(k+1) = S(k) + term_bonus_ssum_rate() * sum_assured()``, 3 ‰ a year, and the
     *Deckungskapital* plays no part in it.  The Versicherungssumme is the contractual sum, which
-    stays the base after a *Beitragsfreistellung* [std].  It is paid at the *Ablauf* and on death
+    stays the base after a *Beitragsfreistellung* [std].  No accrual is made for a policy year in the
+    *Wartezeit* of the surplus, :func:`surplus_waiting` (the tariff vl, footnote 109), so the share stays
+    at its value of the Wartezeit's end.  It is paid at the *Ablauf* and on death
     and **not** on surrender in the base run, ``term_surr_share`` being zero - the choice that
     does not invent an entitlement the sources do not describe.  It accrues but never
     compounds: no source describes interest on an accrued terminal share.
     """
     if k <= k_start():
         return term_bonus_pp_init()
+    if surplus_waiting(k - 1):                                       # noqa: F821
+        return term_bonus_pp(k - 1)
     if term_bonus_ssum_rate() > 0.0:
         return term_bonus_pp(k - 1) + term_bonus_ssum_rate() * sum_assured_pause()  # noqa: F821
     return term_bonus_pp(k - 1) + term_rate(k - 1) * surplus_base_pp(k - 1)

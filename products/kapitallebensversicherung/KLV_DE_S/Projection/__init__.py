@@ -3897,7 +3897,8 @@ def surplus_credit_pp(k):
     the interest surplus is ``zins_ueberschuss_rate(k) * surplus_base_pp(k)``, the risk
     surplus is :func:`surplus_risk_rate` times :func:`surplus_risk_base_pp` (zero except for
     generations 1942, 1967 and 1987 from their third policy year, while the premium is paid),
-    the basic surplus is 1 ‰ of the Versicherungssumme on the same gate, and the cost surplus is 0.
+    the basic surplus is 1 ‰ of the Versicherungssumme on the same gate, the cost surplus is 0, and the
+    surplus of the riders is :func:`rider_surplus_pp` (product-spec.md footnote 97), which is 0 on every shipped point.
     Zero before the frame opens - a
     defensive floor only: no cells reads it there, because :func:`prem_rebate_pp` returns zero
     in the first projected year instead of reaching for a predecessor outside the frame.
@@ -3907,7 +3908,7 @@ def surplus_credit_pp(k):
     """
     if k < k_start():
         return 0.0
-    return surplus_total_pp(k) + base_surplus_pp(k)                  # noqa: F821
+    return surplus_total_pp(k) + base_surplus_pp(k) + rider_surplus_pp(k)  # noqa: F821
 
 
 def term_bonus_ssum_rate():
@@ -5628,6 +5629,37 @@ def ci_benefit_pp(t):
     q_d = 0.0 if termfix() else joint_mort_rate_mth(t)               # noqa: F821
     m = pols_maturity(t) / n                                         # noqa: F821
     return ci_share() * (s * new / n - f * (s * death_ratio() * q_d + s * m))  # noqa: F821
+
+
+def rider_surplus_share():
+    """The share of the premium income of all riders of a policy year that is declared as surplus of the main contract,
+    from the item ``rider_surplus_share`` of ``param_tariff_type.csv``; 0 where the task sets none (product-spec.md
+    footnote 97), so that no shipped point moves."""
+    return float(param("rider_surplus_share"))                       # noqa: F821
+
+
+def rider_surplus_pp(k):
+    """The surplus the riders of policy year k add to the contract's surplus, per policy, in euros (product-spec.md
+    footnote 97): :func:`rider_surplus_share` times the premium income of all riders in the year, the twelve months of
+    :func:`rider_premiums`, divided by the policies in force at the start of the year (:func:`pols_if` at ``12 k``).
+    The division undoes the weight of the year's balance, as :func:`av_sur` multiplies it back by that count, so that
+    the year's aggregate is the share of the rider premium income. Zero where the share is 0, before the frame opens and
+    where no policy is in force at the start of the year.
+
+    It enters :func:`surplus_credit_pp` beside the contract's own surplus, so it is applied by the contract's
+    :func:`surplus_use`: under ``ansammlung`` it accrues to the *Ueberschussguthaben* of the main contract, under the other
+    uses it is allocated as their surplus is. The surplus ledger :func:`check_surplus_roll_fwd` reads it through
+    :func:`surplus_credit_pp`, so it is not a new leg of that check.
+    """
+    share = rider_surplus_share()                                    # noqa: F821
+    if share <= 0.0 or k < k_start():                                # noqa: F821
+        return 0.0
+    n = pols_if(12 * k)                                              # noqa: F821
+    if n <= 0.0:                                                     # noqa: F821
+        return 0.0
+    prem = sum((rider_premiums(t) for t in range(max(t_start(), 12 * k), min(12 * k + 12, proj_len()))),  # noqa: F821
+               0.0)
+    return share * prem / n
 
 
 # --- benefits --------------------------------------------------------------

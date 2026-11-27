@@ -1398,6 +1398,32 @@ premium, so the rider has none. Product-spec.md footnote 96.
   owner. (3) Nothing was run: the change is written without a shell.
 - **Shipped points.** None moves; the model point table is not changed. No parameter item is added.
 
+### The surplus of the riders (`rider_surplus_share`)
+
+**[std], decision of 2026-11-27 (task Überschuss der Bausteine).** The surplus share of a rider flows into the surplus of the
+main contract, after the riders' group of footnotes 89 to 96. Product-spec.md footnote 97.
+
+- **The base.** `rider_premiums(t)` (the core's total over `riders()`) summed over the twelve months of policy year k, months
+  `max(t_start(), 12k)` to `min(12k + 12, proj_len())`. The premium income of the riders is the base; the survivors' annuity and the
+  advance carry none.
+- **The rate.** `rider_surplus_share()` reads `rider_surplus_share` of `param_tariff_type.csv`. It is 0.0 in the shipped table, since
+  the task sets no level and no German source gives one; the mechanism is off until a share is entered.
+- **The amount per policy.** `rider_surplus_pp(k) = rider_surplus_share() x (sum of rider_premiums over the year) / pols_if(12k)`,
+  zero where the share is 0, before `k_start()`, or where `pols_if(12k)` is 0. The division by `pols_if(12k)` matches the weight
+  of `av_sur(k) = av_sur_pp(k) x pols_if(12k)`, so the year's aggregate balance is the share of the rider premium income.
+- **The entry.** `surplus_credit_pp(k) = surplus_total_pp(k) + base_surplus_pp(k) + rider_surplus_pp(k)`. The rider part is therefore
+  allocated by `surplus_use_of(k)` like the other streams: under `ansammlung` (and the accumulating uses) it goes to the pool
+  `pool_credit_pp`, under `bonus`, `bar`, `todesfallbonus` and `beitragsverrechnung` it is applied as their surplus is. The task asks
+  for the Guthaben; the base run's `ansammlung` gives exactly that, and the other uses are the contract's existing rules, not new ones.
+- **Checks.** No `check_` cell is changed. `check_surplus_roll_fwd_resid` reads `surplus_credit_pp(k)` as its credit `C(k)` in every
+  leg, so the ledger closes with the rider part in it. `check_net_cf` is unaffected: the surplus is not an outgo of `net_cf` in the
+  projected statement (the balance is paid through the benefits, as before).
+- **Circularity.** `rider_premiums` reads `pols_prem` and `rider_in_force`, which read the premium state and the decrements. Not
+  verified by a run: a reader should confirm that none of them reaches `surplus_credit_pp`, which would make it a cycle.
+- **Open.** (1) The level of `rider_surplus_share`. (2) Whether the rider surplus should be struck on the rider premium or on the
+  rider's own expected margin; the task names the surplus share only. (3) Nothing was run: the change is written without a shell.
+- **Shipped points.** None moves: the share is 0 and no rider is insured on a shipped point.
+
 ### The waiver already granted (`prem_status` = `waiver`)
 
 **[std], decision of 2026-11-27 (task Schon befreit).** A model point with `prem_status` `waiver` has its premium waived

@@ -354,6 +354,13 @@ claim of its own (`pols_survivor_annuity`), which has no decrement. The annuity 
 task sets none, so it is unpriced. Under termfix no death is paid, so no claim arises. See `technical-notes.md`, "The
 Hinterbliebenenzusatz (`survivor_rider_annuity`)", and footnote 96 of `product-spec.md`.
 
+**Überschuss der Bausteine** (surplus of the riders, task of 2026-11-27, `rider_surplus_share` above 0). The riders' premium income of
+a policy year, `rider_premiums` over its twelve months, times `rider_surplus_share` (an item of `param_tariff_type.csv`, 0 in the
+shipped table) is declared as surplus of the main contract, per policy, in `rider_surplus_pp`. It enters `surplus_credit_pp` beside the
+contract's own surplus and so follows the contract's `surplus_use`: under `ansammlung` it accrues to the *Überschussguthaben* of the
+main contract. The surplus ledger check reads `surplus_credit_pp` and is not changed. See `technical-notes.md`, "The surplus of the
+riders (`rider_surplus_share`)", and footnote 97 of `product-spec.md`.
+
 **Premium pause with a reduced benefit** (*Beitragspause*, decision of 2026-11-26). A contract with `prem_status` `paused` and
 `pause_effect` `benefit` pays no premium for `pause_m_left` months from the valuation date, as the core already reads it; nothing
 is repaid, and the contract stays premium-paying. The sum insured is multiplied by `pause_si_factor()`, the premium annuity that

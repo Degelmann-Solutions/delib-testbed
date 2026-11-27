@@ -2614,13 +2614,43 @@ maturity_total_pp  : gross += bwr_key_part_pp(t)                        # next t
   policy year k, by the *Deckungskapital* `res_pp(k, "res")` of that anniversary. The anniversary of month t counts in the key of
   month t. The sum is a loop over the policy years, not a recursion over the months. The Deckungskapital is floored at 0 (choice,
   where the task is silent: the early *gezillmerte* values are negative and must not lower a key). The key is per policy.
-- **The participation** `bwr_key_part_pp(t)` takes the month of exit as its argument and is the only place the two rows are read, so a
-  later rule for death and surrender reads the same cell. Today `maturity_total_pp(t)` adds it to the gross *Ablauf*, before the
-  set-off, so it reaches the claims, `net_cf` and `check_net_cf` like the rest.
+- **The participation** `bwr_key_part_pp(t)` takes the month of exit as its argument and is the only place the two rows are read.
+  `maturity_total_pp(t)` adds it to the gross *Ablauf*, before the set-off, so it reaches the claims, `net_cf` and `check_net_cf`
+  like the rest. The same cell is read on death and on exit (section "The Bewertungsreserven on a key on death and surrender").
 - **Choices where the task is silent.** It is paid in addition to `bwr_participation_pp` (the entitlement at `bwr_rate_eff` and the
   *Sockelbetrag*) and is not credited against the base amount; the *Sicherungsbedarf* cap of footnote 72 does not reduce it.
 - **Shipped points.** Points 19 and 24 carry `bwr_key_init` = 150.0, so their *Ablauf* rises by 0.5 · 0.02 · key; all other shipped
   points are at 0.0 and unchanged. The reserve, the premium and every check cell are not changed.
+
+### The Bewertungsreserven on a key on death and surrender
+
+Decision of 2026-11-27 [std], task Bewertungsreserven bei Tod und Rückkauf, footnote 127 of `product-spec.md`. The same cell
+`bwr_key_part_pp(t)` is read with the month of the exit `t`, so the key is the key of that month. Zero where `bwr_key_init` is 0.
+
+```
+benefit_full_pp(t)        : ... max(benefit, death_min_floor_pp) + bwr_key_part_pp(t)      # death, after the floors, not credited
+kapital_guthaben_pp(t)    : ... + sockel_pp() + bwr_key_part_pp(t)                         # tariff kapitalisierung, death
+surr_value_uncapped_pp(t) : gross (inside the gate) += bwr_key_part_pp(t)                  # next to sockel_pp, no Stornoabzug
+call_value_pp(t)          : gross += bwr_key_part_pp(t)                                    # call, before the set-off
+```
+
+- **Where it flows.** `death_leg_pp` takes `benefit_full_pp` and so the Wartezeit's accidental share, the premium refund
+  (`premium_refund`, the larger of the benefit and the premiums paid, which is unchanged where the premiums are larger) and the
+  suicide share. `benefit_death_pp` substitutes `surr_value_pp`, so the § 161 suicide share, the exclusion of benefits and the
+  Kriegsklausel pay the participation through the surrender value. `surr_death_cap_pp` caps the surrender value and the call at
+  `death_leg_pp`, which now carries the participation, so the cap is taken on the same amount. The reinsurance recovery
+  `reins_recovery_pp` is capped at `death_leg_pp` as well.
+- **Not carried** under erleben_brg (the death pays the premiums paid to date alone, as it does not carry the *Sockelbetrag*, the
+  surplus or the death floor). Under the Wartezeit the premium refund branch, `prem_cum_pp`, does not carry it.
+- **Set-off and deposit.** As for the *Ablauf*, the participation enters the gross before the premium deposit and the set-off, so
+  the arrears, deferred premiums, loan and pause deficit are set off against it where they are set off against the claim.
+- **Choices where the task is silent.** The participation is not credited against the floors (120 %, Mindesttodesfallschutz) nor
+  against the *Sockelbetrag*, the cap of footnote 72 does not reduce it, and the call carries it because a call is a surrender
+  without the *Stornoabzug* (footnote 62). The *Stornoabzug* does not touch it (footnote 107 is unchanged).
+- **Checks.** No check cell is changed. `check_surr_floor` and `check_surr_nonneg` assert only that the payable value is
+  non-negative, which the rule preserves; `check_net_cf` reads the claims and reconciles them through the statement.
+- **Shipped points.** Points 19 and 24 carry `bwr_key_init` = 150.0; their death and surrender claims rise by 0.5 · 0.02 · key.
+  All other shipped points are at 0.0 and unchanged. Not run (no shell).
 
 ### The Termfixversicherung (`tariff_id` = `termfix`)
 

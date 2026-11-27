@@ -5933,7 +5933,9 @@ def call_value_pp(t):
     gross = (surr_guar_close_pp(t)                                   # noqa: F821
              + av_sur_close_pp(t)                                    # noqa: F821
              + term_bonus_paid_pp(t)                                 # noqa: F821
+             + bwr_key_part_pp(t)                                    # noqa: F821, footnote 127
              + surplus_prorata_pp(t))                                # noqa: F821, footnote 113
+    gross = gross + bwr_key_part_pp(t)                               # noqa: F821, footnote 127
     value = max(0.0, gross + deposit_bal_pp(t)                       # noqa: F821
                 - acq_open_bal_pp(t) - setoff_pp(t))                 # noqa: F821
     # the call's value is capped at the death claim as the surrender value is (footnote 114)
@@ -6340,7 +6342,8 @@ def kapital_guthaben_pp(t):
     products/kapitallebensversicherung/product-spec.md, footnote 84
     """
     return (res_guar_close_pp(t) + death_surplus_pp(t)               # noqa: F821
-            + death_bonus_close_pp(t) + sockel_pp())                 # noqa: F821
+            + death_bonus_close_pp(t) + sockel_pp()                  # noqa: F821
+            + bwr_key_part_pp(t))                                    # noqa: F821, footnote 127
 
 
 def premium_refund():
@@ -7249,6 +7252,9 @@ def benefit_full_pp(t):
     participation on death (footnote 73). It is added to the surplus and the bonus before the floor, as the
     surplus is, so the floor credits it too.
 
+    The *Beteiligung an den Bewertungsreserven* from the key, :func:`bwr_key_part_pp` of the month of death, is
+    added after the floors, in addition to everything else and not credited against them (footnote 127).
+
     The floor of :func:`death_floor_active`: while a *laufender Beitrag* is paid, the death benefit
     is the larger of ``death_floor_ratio() * sum_assured()`` and the sum above, so the surplus
     balances are **credited against** the 120 % and do not add to it.  The floor is a rule of the
@@ -7268,7 +7274,9 @@ def benefit_full_pp(t):
         benefit = max(benefit, death_floor_ratio() * sum_assured_pause() * (1.0 - pu_share(duration(t))))  # noqa: F821
     # the Mindesttodesfallschutz of the generations from 2012 on, credited against the surplus like the 120 %
     benefit = max(benefit, death_min_floor_pp(duration(t)))          # noqa: F821
-    return benefit
+    # the Beteiligung an den Bewertungsreserven from the key, paid in addition on a death in month t, with the key of
+    # that month (product-spec.md footnote 127); zero where bwr_key_init is 0, and not credited against the floors
+    return benefit + bwr_key_part_pp(t)                              # noqa: F821
 
 
 def wait_years():
@@ -7606,9 +7614,10 @@ def bwr_key_part_pp(t):
     ``bwr_key_share`` (one half) of ``bwr_key_rate`` (2 %) of :func:`bwr_key` of month t, both rows of
     *param_tariff_type.csv*. Zero where ``bwr_key_init`` is 0.
 
-    The argument is the month of the exit, so that a later rule can read the participation on death and on surrender as
-    the *Ablauf* does; only :func:`maturity_total_pp` reads it today (footnote 126). It is paid in addition to
-    :func:`bwr_participation_pp`, and the *Sicherungsbedarf* cap :func:`bwr_rate_eff` does not reduce it.
+    The argument is the month of the exit: :func:`maturity_total_pp` reads it at the *Ablauf* (footnote 126), and
+    :func:`benefit_full_pp`, :func:`kapital_guthaben_pp`, :func:`surr_value_uncapped_pp` and :func:`call_value_pp`
+    read it on a death, a surrender and a call, with the key of their own month (footnote 127). It is paid in
+    addition to :func:`bwr_participation_pp`, and the *Sicherungsbedarf* cap :func:`bwr_rate_eff` does not reduce it.
     """
     if bwr_key_init() <= 0.0:                                        # noqa: F821
         return 0.0
@@ -7840,6 +7849,8 @@ def surr_value_uncapped_pp(t):
     The *Sockelbetrag* :func:`sockel_pp` is part of the gated leg: it is paid on surrender like the other legs,
     not deducted by the *Stornoabzug*, and the gate that holds the whole *Rückkaufswert* back for generations
     1942, 1967 and 1987 holds it back too (footnote 73, a reading of "always paid" that keeps the gate).
+    The *Beteiligung an den Bewertungsreserven* from the key, :func:`bwr_key_part_pp` of the month of exit, is
+    paid in the same way: inside the gate, not deducted by the *Stornoabzug* (footnote 127).
 
     The premium deposit, :func:`deposit_bal_pp`, is added to the payable value after the gate and the
     Stornoabzug, and the deduction then applies to the total, floored at zero (decision of 2026-11-26,
@@ -7860,6 +7871,7 @@ def surr_value_uncapped_pp(t):
                  + av_sur_close_pp(t)
                  + param("term_surr_share") * term_bonus_paid_pp(t)
                  + sockel_pp()                                           # noqa: F821
+                 + bwr_key_part_pp(t)                                    # noqa: F821, footnote 127
                  + surplus_prorata_pp(t))                                # noqa: F821, footnote 113
     # The premium deposit stands outside the gate and the Stornoabzug: it is the policyholder's own
     # balance, paid out with the surrender value and set off in the same deduction (footnote 52).

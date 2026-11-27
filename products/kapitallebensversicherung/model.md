@@ -299,6 +299,12 @@ premium paid for the waived policies, and `claims_rider` carries that premium as
 with the premium payment (`rider_end_mth`, `prem_term_m`) and with a *Beitragsfreistellung*. No shipped point insures it. See
 `technical-notes.md`, "The Beitragsbefreiung (waiver of premium of the disability rider, `di_waiver`)", and footnote 89 of `product-spec.md`.
 
+**Waiver already granted** (`prem_status` `waiver`, task of 2026-11-27, needs `di_waiver` = 1, else a `ValueError`). The premium is
+waived from the valuation date: the rider pays the premium of the whole premium-paying cohort (`pols_waiver` = `pols_prem_base`),
+so `pols_prem` and the customer's premium are zero, and the rider's premium is not charged. The state runs as `paying`
+(`prem_status_raw`), so the rider stands to the end of the premium term and the contract is as premium-paying otherwise. No shipped
+point carries it. See `technical-notes.md`, "The waiver already granted (`prem_status` = `waiver`)", and footnote 90 of `product-spec.md`.
+
 **Premium pause with a reduced benefit** (*Beitragspause*, decision of 2026-11-26). A contract with `prem_status` `paused` and
 `pause_effect` `benefit` pays no premium for `pause_m_left` months from the valuation date, as the core already reads it; nothing
 is repaid, and the contract stays premium-paying. The sum insured is multiplied by `pause_si_factor()`, the premium annuity that

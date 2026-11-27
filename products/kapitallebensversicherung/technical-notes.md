@@ -1160,6 +1160,35 @@ the contract (`rider_prem_states` is `paying` only). Product-spec.md footnote 89
   states the premium waiver of the disability rider of an endowment or its incidence of 0,3 %; the 3 % and the 0,3 % are
   the task's figures, and the expected cost of the waiver is not established.
 
+### The waiver already granted (`prem_status` = `waiver`)
+
+**[std], decision of 2026-11-27 (task Schon befreit).** A model point with `prem_status` `waiver` has its premium waived
+already: from the valuation date the disability rider pays the premium, and the customer pays nothing. The contract runs
+as premium-paying (`paying`), product-spec.md footnote 90.
+
+- **Switch.** The status needs `di_waiver` = 1 (the rider's waiver of premium insured, footnote 89), as `docs/vorbau.md`
+  states; `pols_waiver` raises a `ValueError` otherwise, so the premium cannot be left without a payer.
+- **The state.** `prem_status_raw` maps `waiver` to `paying` in every month, before any pause, deferral or arrears
+  (none of which the model point can carry with it). The core's `is_prem_waived` is therefore `False` on this product;
+  no rule reads that question. An agreed *Beitragsfreistellung* (`pup_m`) still turns the state `paid_up` as for a paying
+  contract. Because the state is `paying`, `prem_flows`, the reserves and the benefits are those of a premium-paying
+  contract, and `rider_in_force("di", t)` holds, so the rider stands to the end of the premium term.
+- **The waived count.** `pols_waiver(t)` is `pols_prem_base(t)` for every `t` from `t_start()` to the frame's end, the whole
+  premium-paying cohort waived at once. The incidence `di_waiver_inc_m` is not applied and the recursion of footnote 89
+  is not read. Under termfix the cohort is the premium cohort (footnote 74), so the count is taken from it, not from
+  `pols_if`, and `pols_prem` cannot go negative.
+- **The premium.** `pols_prem(t)` is `pols_prem_base(t) - pols_waiver(t)`, zero, so the customer's premium
+  (`prem_inst_pp(t) pols_prem(t)`) and the rider's 3 % (`rider_premiums`, on `pols_prem`) are zero. The premium of the
+  waived policies, `prem_inst_pp(t) pols_waiver(t)`, is the rider's payment and income of the company in `premiums`, the
+  same statement as footnote 89; `rider_benefit_pp("di", t)` is then the instalment per policy in force.
+- **Shipped points.** None moves: every shipped point carries `paying`. The model point table is not changed.
+- **Open.** (1) The status is the task's reading; whether the rider's 3 % should be charged on a waived contract, and
+  whether the rider's own reserve carries a cost, is the owner's question, as in footnote 89. (2) `CARRIED_COLUMNS` and
+  `CORE_CELLS` in `tests/` are not updated (tests may not be changed), so the overrides `pols_waiver` and
+  `prem_status_raw` are open for the owner. (3) Nothing was run: the change is written without a shell. The checks are
+  not changed: `check_net_cf` rebuilds from `premiums`, `check_pols_roll_fwd` and `check_decrement_closure` read `pols_if`,
+  none of which the status changes in its form.
+
 ### The per-contract Stückkosten
 
 **[std], decision of 2026-11-27 (task Stückkosten einmal je Vertrag).** The per-policy *Stückkosten* of

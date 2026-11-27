@@ -942,9 +942,12 @@ def prem_status_raw(t):
     agreed election of :func:`pup_start_mth` are as the core reads them, except that a pause ends at :func:`pause_m_run`,
     the cap of :func:`pause_m_cap` applied, and goes to ``paid_up`` where a :func:`pause_m_excess` runs (decision of 2026-11-26).
 
+    A contract with the status ``waiver`` (the disability rider's waiver of premium, footnote 90) runs as ``paying``:
+    the rider pays its premium from the valuation date, and the contract's own premium count is nil (:func:`pols_prem`).
+
     Override reason: the arrears of a contract run out after two months (three for layer ``direct``) and make it
     *beitragsfrei*, which the core's state does not, products/kapitallebensversicherung/product-spec.md,
-    footnote 45
+    footnote 45; the waiver runs as premium-paying, products/kapitallebensversicherung/product-spec.md, footnote 90
     """
     s = prem_status()                                                # noqa: F821
     m = duration_mth(t)                                              # noqa: F821
@@ -962,6 +965,8 @@ def prem_status_raw(t):
         if m >= duration_m_init() + arrears_m_to_paid_up():          # noqa: F821
             return "paid_up"
         return "arrears"
+    elif s == "waiver":
+        s = "paying"
     if s == "paying":
         start = pup_start_mth()                                      # noqa: F821
         if start >= 0 and m >= start:
@@ -5229,17 +5234,28 @@ def di_waiver_inc_m():
 def pols_waiver(t):
     """The waived policies at the start of month t: policies in force whose premium the disability rider pays
     (*Beitragsbefreiung*, product-spec.md footnote 89). Zero where the model point does not insure the waiver
-    (``di_waiver`` 0), before the frame opens and at the valuation date.
+    (``di_waiver`` 0), before the frame opens and, unless the contract is already waived, at the valuation date.
 
-    Each month, the rider stands (:func:`rider_in_force`), a fraction :func:`di_waiver_inc_m` of the policies still
-    paying (:func:`pols_prem_base` less the waived) becomes waived, and the waived ones leave with the decrements of
+    With ``prem_status`` ``waiver`` (footnote 90) the contract is waived from the valuation date on: the rider pays
+    the premium of the whole premium-paying cohort, :func:`pols_prem_base`, in every month of the frame, and no
+    incidence is applied. That state needs the waiver insured (``di_waiver`` 1); without it a ``ValueError``.
+
+    Otherwise, each month, the rider stands (:func:`rider_in_force`), a fraction :func:`di_waiver_inc_m` of the policies
+    still paying (:func:`pols_prem_base` less the waived) becomes waived, and the waived ones leave with the decrements of
     the in-force count (joint mortality where it applies, the termfix mortality on the premium cohort, and the lapse).
     The waived policies stay in :func:`pols_if`; only the premium count :func:`pols_prem` leaves them out.
 
     Override reason: the waiver of premium acts on a share of the in-force that is ledgered, not on the contract, so the
-    premium count is reduced by a ledger of its own, products/kapitallebensversicherung/product-spec.md, footnote 89
+    premium count is reduced by a ledger of its own, products/kapitallebensversicherung/product-spec.md, footnote 89;
+    a contract with the status ``waiver`` is waived as a whole from the valuation date, footnote 90
     """
-    if di_waiver() != 1 or t <= t_start() or t > proj_len():         # noqa: F821
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if prem_status() == "waiver":                                    # noqa: F821
+        if di_waiver() != 1:                                         # noqa: F821
+            raise ValueError("prem_status waiver needs di_waiver = 1 (the waiver of premium insured)")
+        return pols_prem_base(t)                                     # noqa: F821
+    if di_waiver() != 1 or t <= t_start():                           # noqa: F821
         return 0.0
     prev = t - 1
     new = 0.0

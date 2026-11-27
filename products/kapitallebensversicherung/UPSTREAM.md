@@ -65,6 +65,7 @@ Phase 3 changes these files and adds these symlinks to take shared cells from th
 | `schema_values.csv` | added: with the schema build (`docs/vorbau.md`), the value lists of the model point columns whose values the schema gives per class, columns `list`, `value` and `provenance`; the core's check of the model points reads it by this name, and the lists of the product's own columns `unterjaehrig_form` |
 | `schema_neutral.csv` | added: with the schema build, the neutral value of the class for each common column whose neutral value the core's `schema_columns.csv` does not give or gives otherwise, columns `column`, `neutral` and `provenance`; a description, read by no cell |
 | `schema_columns.csv` | added: with the schema build, the description of the model point columns of the product's own, in the columns of the core's `schema_columns.csv`: `death_ratio`, `unterjaehrig_form`, `zillmer_on`, `scenario_id`; the core's check of the model points reads it by this name |
+| `benefit_exclusion_table.csv` | added: the share of deaths for which a benefit exclusion pays the surrender value instead of the sum, per `benefit_exclusion_id` |
 | `KLV_DE_S/CoreData` | added: symlink to the core space folder `core/Core/Data` |
 | `KLV_DE_S/CoreProjection` | added: symlink to the core space folder `core/Core/Projection` |
 | `KLV_DE_S/CoreTables` | added: symlink to the core space folder `core/Core/Tables`, the table factory; listed in `_spaces`, a base of no space, read through the Reference `tables` of `Projection` |

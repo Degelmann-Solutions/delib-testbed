@@ -554,21 +554,24 @@ def zillmer_on():
 
 
 def surplus_use():
-    """The *Überschussverwendung*: ``ansammlung``, ``bonus``, ``beitragsverrechnung`` or ``bar``.
+    """The *Überschussverwendung*: ``ansammlung``, ``bonus``, ``beitragsverrechnung``, ``bar`` or
+    ``todesfallbonus``.
 
     *Verzinsliche Ansammlung* accumulates the credit in :func:`av_sur_pp` at ``ans_rate``; the
     *Bonussystem* buys paid-up sum insured in :func:`bonus_si_pp` at first-order rates; the
     *Beitragsverrechnung* carries the credit forward as next year's premium offset; the
     *Barauszahlung* pays the credit out in cash at the anniversary that closes its year
-    (:func:`surplus_paid_pp`) and builds no balance at all.  Because
+    (:func:`surplus_paid_pp`) and builds no balance at all; the *Todesfallbonus* builds no balance
+    either, and grants a death benefit of ``risk_bonus_pct`` per cent of the sum insured instead
+    (:func:`death_bonus_grant_pp`).  Because
     ``ans_rate > rechnungszins``, the first pays more at maturity and the second more on an
     early death - the asymmetry the corpus records and pitfall 15 asserts.
 
-    Override reason: the product computes four uses of the class's list and refuses
+    Override reason: the product computes five uses of the class's list and refuses
     another, products/kapitallebensversicherung/technical-notes.md:145
     """
     v = model_point()["surplus_use"]
-    if v not in ("ansammlung", "bonus", "beitragsverrechnung", "bar"):
+    if v not in ("ansammlung", "bonus", "beitragsverrechnung", "bar", "todesfallbonus"):
         raise ValueError("invalid surplus_use")
     return v
 
@@ -3445,6 +3448,68 @@ def claims_partial(t):
     return surplus_paid_pp(t) * pols_if(t)                           # noqa: F821
 
 
+# --- Todesfallbonus --------------------------------------------------------
+
+def death_bonus_rate():
+    """The *Todesfallbonus* granted per declared policy year as a share of the *Versicherungssumme*:
+    the model point's column ``risk_bonus_pct`` in per cent, divided by 100; 0 on every shipped point.
+
+    A negative value raises a ``ValueError``.
+
+    Override reason: the bonus on the risk benefit is a percentage of the sum insured,
+    products/kapitallebensversicherung/product-spec.md, footnote 66
+    """
+    v = float(model_point()["risk_bonus_pct"])                       # noqa: F821
+    if v < 0.0:
+        raise ValueError("invalid risk_bonus_pct")
+    return v / 100.0
+
+
+def death_bonus_grant_pp(k):
+    """G(k): the *Todesfallbonus* granted at the close of policy year k, per policy, in euros.
+
+    Under ``todesfallbonus`` the surplus declared for the year, :func:`surplus_credit_pp` at ``k``,
+    is not credited to a balance; it is converted into a death benefit of :func:`death_bonus_rate`
+    times :func:`sum_assured_pause`, granted once in each policy year whose declared surplus is
+    positive.  The grant does not depend on the size of the surplus beyond that gate: it is a fixed
+    share of the sum, as the model point states it.  Zero before the frame opens and under every
+    other system.
+
+    Override reason: the *Todesfallbonus* is a death benefit granted per declared year, a share of
+    the sum insured, products/kapitallebensversicherung/product-spec.md, footnote 66
+    """
+    if surplus_use() != "todesfallbonus" or k < k_start():           # noqa: F821
+        return 0.0
+    if surplus_credit_pp(k) <= 0.0:                                  # noqa: F821
+        return 0.0
+    return death_bonus_rate() * sum_assured_pause()                  # noqa: F821
+
+
+def death_bonus_pp(k):
+    """D(k): the *Todesfallbonus* per policy at the start of policy year k, in euros.
+
+    ``D(k+1) = D(k) + G(k)``, opening at zero: the model point carries no opening value for it,
+    so no shipped point starts with one.  It accrues without interest and is paid on death only,
+    through :func:`benefit_full_pp`; it is not a reserve and not in the premium equivalence.
+
+    Override reason: the granted death benefit accumulates per policy year without interest,
+    products/kapitallebensversicherung/product-spec.md, footnote 66
+    """
+    if k <= k_start():                                               # noqa: F821
+        return 0.0
+    return death_bonus_pp(k - 1) + death_bonus_grant_pp(k - 1)       # noqa: F821
+
+
+def death_bonus_close_pp(t):
+    """The *Todesfallbonus* per policy standing at the end of month t, in euros.
+
+    ``death_bonus_pp(duration(t) + 1)`` in an anniversary month and ``death_bonus_pp(duration(t))``
+    otherwise, on the closing rule of :func:`bonus_si_close_pp`: the grant falls at the anniversary.
+    """
+    k = duration(t)                                                  # noqa: F821
+    return death_bonus_pp(k + 1) if is_anniv(t) else death_bonus_pp(k)  # noqa: F821
+
+
 # --- premium ---------------------------------------------------------------
 
 def prem_pp(k):
@@ -4067,7 +4132,9 @@ def benefit_full_pp(t):
 
     The guaranteed *Todesfallleistung* plus **the three surplus balances standing at the end
     of the month**: the *Überschussguthaben*, the bonus sum insured and the accrued
-    *Schlussüberschussanteil*, each through the closing rule of :func:`av_sur_close_pp`.  The
+    *Schlussüberschussanteil*, each through the closing rule of :func:`av_sur_close_pp`, and the
+    *Todesfallbonus* of :func:`death_bonus_close_pp` (footnote 66), which is zero unless
+    ``surplus_use`` = ``todesfallbonus``.  The
     surplus is added to the death benefit whole - the two benefits of a *gemischte
     Versicherung* differ only in their guaranteed leg.
 
@@ -4084,7 +4151,8 @@ def benefit_full_pp(t):
     """
     si = sum_insured_pp(duration(t))                                 # noqa: F821
     benefit = (si * death_ratio() + av_sur_close_pp(t)
-               + bonus_si_close_pp(t) + term_bonus_close_pp(t))
+               + bonus_si_close_pp(t) + term_bonus_close_pp(t)
+               + death_bonus_close_pp(t))                            # noqa: F821
     if death_floor_active(duration(t)):                              # noqa: F821
         benefit = max(benefit, death_floor_ratio() * sum_assured_pause() * (1.0 - pu_share(duration(t))))  # noqa: F821
     return benefit
@@ -4822,9 +4890,11 @@ def check_surplus_roll_fwd_resid(k):
     ``beitragsverrechnung``, ``prem_rebate_pp(k) - min(prem_pp(k), C(k-1))``; under ``bar``,
     ``B(12k+11) - C(k) + U(k) + U(k+1)``, the *Barauszahlung* of the year's anniversary less the
     declared credit, plus the two balances of the year, which must both be zero: no balance is
-    held under ``bar``, so an opening balance that is not zero fails here.
+    held under ``bar``, so an opening balance that is not zero fails here.  Under ``todesfallbonus``,
+    ``D(k+1) - [D(k) + G(k)] + U(k) + U(k+1)``: the *Todesfallbonus* ledger closes and no balance is
+    held, as the grant is a death benefit and not a credit.
 
-    One check for four ledgers, because exactly one of them is live on any model point - and
+    One check for five ledgers, because exactly one of them is live on any model point - and
     a model that credits the same surplus to two of them fails here rather than quietly
     paying it twice.  All four are **policy-year** ledgers and stay so: the declaration is an
     annual act and the finer grid does not subdivide it.
@@ -4838,6 +4908,9 @@ def check_surplus_roll_fwd_resid(k):
                    + surplus_credit_pp(k) / pu_single_prem(k + 1, "bonus")))
     if surplus_use() == "bar":
         return (surplus_paid_pp(12 * k + 11) - surplus_credit_pp(k)  # noqa: F821
+                + av_sur_pp(k) + av_sur_pp(k + 1))
+    if surplus_use() == "todesfallbonus":
+        return (death_bonus_pp(k + 1) - (death_bonus_pp(k) + death_bonus_grant_pp(k))  # noqa: F821
                 + av_sur_pp(k) + av_sur_pp(k + 1))
     return prem_rebate_pp(k) - min(
         prem_pp(k),

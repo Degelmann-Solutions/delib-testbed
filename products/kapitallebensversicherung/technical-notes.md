@@ -143,7 +143,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `unterjaehrig_form` | enum {echt, unecht} | Whether the sub-annual premium is a genuine sub-annual *Versicherungsperiode* (**no** loading) or an instalment of an annual one (loaded) [R28] | 4 / 5 |
 | `rechnungszins` | rate | The contract's own guaranteed technical rate, fixed at conclusion [REG-R14] | 10 (1.75%) |
 | `zillmer_on` | 0/1 | Whether the *Deckungskapital* is *gezillmert*. **[std]** — § 4 DeckRV sets a ceiling, not a mandate [R7], and no retrieved carrier wording is un-zillmered | 13 (0) |
-| `surplus_use` | enum {ansammlung, bonus, beitragsverrechnung, bar} | *Überschussverwendung* [R28]; `bar` is the *Barauszahlung* of footnote 65 | 8, 9 |
+| `surplus_use` | enum {ansammlung, bonus, beitragsverrechnung, bar, todesfallbonus} | *Überschussverwendung* [R28]; `bar` is the *Barauszahlung* of footnote 65; `todesfallbonus` is the *Todesfallbonus* of footnote 66 | 8, 9 |
 | `scenario_id` | str | Key into `surplus_rate_table.csv`: the declared-rate path | 3 (low), 14 (nil) |
 | `rating_factor` | float | *Risikozuschlag* multiplier on the risk premium; 1.00 at standard rates [R5] | 14 (1.50) |
 | `av_sur_pp_init` | EUR | *Überschussguthaben* carried at the valuation date | 10 |
@@ -209,7 +209,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `surplus_use_payout` | enum {none} | How the surplus is used while a benefit is paid. Neutral value `none` on every point | none |
 | `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
-| `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
+| `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent of the sum insured per policy year, granted under `surplus_use` = `todesfallbonus` (footnote 66). Neutral value `0.0` on every point | footnote 66 |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
 | `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
 | `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which `is_paid_up` and `prem_pp` ask (`docs/core.md`, "The status and the phases"). Here `paying` on every point | all, derived |
@@ -2079,6 +2079,41 @@ av_sur_pp(k) + av_sur_pp(k + 1)`, zero in every policy year. It reads the payout
 any balance held under `bar`. `check_net_cf` reconciles the statement, since `claims_partial` is in its outgo columns
 (`net_cf_outgo_columns`) for every system; the shipped points are unchanged, the payout being zero on every
 `ansammlung`, `bonus` and `beitragsverrechnung` point.
+
+### The death bonus (*Todesfallbonus*)
+
+Decision of 2026-11-27 [std], task Todesfallbonus, footnote 66 of `product-spec.md`. Under `surplus_use` = `todesfallbonus`
+the surplus declared for a policy year is not credited to a balance. It grants a death benefit of `risk_bonus_pct` per cent
+of the *Versicherungssumme*, once per policy year whose declared surplus is positive, and the grants accumulate.
+
+```
+death_bonus_rate()        = risk_bonus_pct / 100                       (a negative value raises ValueError)
+G(k)  (grant at year k)   = death_bonus_rate() * sum_assured_pause()   if surplus_use = todesfallbonus and C(k) > 0
+                          = 0                                          otherwise
+D(k+1)                    = D(k) + G(k),   D(k) = 0 for k <= k_start()
+death_bonus_close_pp(t)   = D(duration(t) + 1)  if is_anniv(t)
+                          = D(duration(t))      otherwise
+benefit_full_pp(t)        = sum_insured_pp * death_ratio + av_sur_close + bonus_si_close + term_bonus_close
+                            + death_bonus_close_pp(t), then the 120 % floor of footnote 27 where it is active
+```
+
+`C(k)` is `surplus_credit_pp(k)`, the declared surplus of the year. The grant is gated on it and on nothing else: its size
+is the fixed share of the sum, as the model point states it, not the declared amount. Under `todesfallbonus` the balances
+`av_sur_pp`, `bonus_si_pp` and `prem_rebate_pp` stay at zero, as each reads its own system alone, and `surplus_paid_pp` is
+zero (it reads `bar` alone). The grant is not a reserve and enters neither `sum_death`, the tariff's death sum, nor the
+premium equivalence; the reserve, the premium and the *Stornoabzug* therefore do not move. It is paid on death only:
+`benefit_maturity_pp` and the surrender value do not read it, and the death benefit it raises is what `claims_death`
+carries into `net_cf`.
+
+- The death of a policy in the anniversary month is paid the grant of that year, as the bonus sum insured is under the
+  *Bonussystem* (the closing rule of `bonus_si_close_pp`).
+- The grant is zero on every shipped point, since `risk_bonus_pct` is 0.0 on every point and the gate needs the system.
+- The opening `D(k_start)` is zero: the model point has no column for an opening value of the death bonus.
+
+The check is `check_surplus_roll_fwd_resid(k)`, for `todesfallbonus`: `D(k+1) - [D(k) + G(k)] + av_sur_pp(k) +
+av_sur_pp(k + 1)`, zero in every policy year. The first part closes the ledger; the balances must stay zero, as no
+balance is held under this system. `check_net_cf` reconciles the statement through `claims_death`, which carries the
+grant, so no change to the reconciliation is needed.
 
 ### The premium deferral (*Stundung*)
 

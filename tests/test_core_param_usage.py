@@ -29,6 +29,11 @@ from helpers import (CORE_ITEMS, MODELS, add_layer_rows, drop_layer_rows, param_
                      product_copy)
 
 
+# The cells of RLV that read its smoker roles: the role of a status for the tariff type, and
+# the access of the role in the set of a purpose.
+RLV_ROLE_READERS = {"mort_table_smoker", "mort_table_access_smoker_basis"}
+
+
 def _usage_copy(tmp_path, name: str, edit=None):
     """The scan of a scratch RLV copy, after ``edit(folder)`` changed its files, and the copy;
     the caller closes it."""
@@ -308,7 +313,7 @@ def test_the_usage_scan_counts_the_tables_a_keyed_choice_names(tmp_path):
     finally:
         copy.close()
     assert usage.problems == []
-    assert all(usage.reads[item] == {"mort_table_smoker"} for item in items)
+    assert all(usage.reads[item] == RLV_ROLE_READERS for item in items)
     assert "dav2008t_proxy" not in param_usage.unchosen_tables([usage])
 
 
@@ -386,7 +391,7 @@ def test_the_usage_scan_counts_the_tables_a_choice_of_a_purpose_names(tmp_path):
     finally:
         copy.close()
     assert usage.problems == []
-    assert all(usage.reads[item] == {"mort_table_smoker"} for item in items)
+    assert all(usage.reads[item] == RLV_ROLE_READERS for item in items)
     assert "dav2008t_proxy" not in param_usage.unchosen_tables([usage])
 
 

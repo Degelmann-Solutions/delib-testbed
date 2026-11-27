@@ -2384,3 +2384,22 @@ Asked for: the premium due date, the end of the premium term, what falls at conc
 - BU's pricing run counts the premium monthly from inception, whatever the main due date; a period from the conclusion that a BU rule adds reads `contract_duration_mth(t)`.
 - Pflege's premiums paid to date (`prem_cum_max_pp`, `prem_units_at`) count the instalments from issue, also where the main due date moves them (`docs/core.md`, "The due dates on the month clock", "What stays open").
 - RLV's annual tariff on a term that is no whole year: the tariff and the reserve count whole years and price neither the months of a premium term begun nor the months from conclusion to a main due date off the anniversary (`docs/core.md`, "The due dates on the month clock", "What stays open").
+
+### Block 16: the table roles of the products on the keyed access
+
+Asked for: the roles a product reads in cells of its own (`docs/core.md`, "The keyed table access", rules 3 and 4) connected to the keyed table access, one commit each: RLV's non-smoker and smoker tables through `table_access_of`, their unisex blend asking `mort_tariff_unisex()`, the table of a purpose reaching the role; RLV's second life on its own sex `sex2` and smoker status `smoker2` through the same access, with the *Risikozuschlag* and the selective-lapse factor of the first; Sofort's two lives and their blend through `table_access_of`, its tariff by sex through `mort_tariff_unisex()`, the table of a purpose down to the table cell of both lives; BU's table of the lives in claim through `table_access`, its blend asking `mort_tariff_unisex()`, the first-order loads on incidence and reactivation through `param_basis("prem", …)`; Pflege's tables of the care grades through `table_access`, the blends of the tariff and of the grades asking `mort_tariff_unisex()`. Only the form is built; no product ships a file of keys or a set of a purpose, and the comparison with the parent commit was run before and after every commit, for all ten products.
+
+**What is built** (`docs/core.md`, "The keyed table access", "The roles of the products' own cells")
+
+- **RLV's smoker roles:** `mort_table_access_smoker(sex_code, smoker_code)`, the keyed access of `mort_nr_table` or `mort_r_table`, else the role's table at age shift 0 and factor 1; `mort_rate_at_age` reads the core's `mort_rate_table_of` there; `mort_table_access_smoker_basis` and `mort_rate_smoker_basis` give the first order the table a purpose's set chooses for the role; `mort_rate_tariff_smoker` blends the sexes where `mort_tariff_unisex()` is 1 and reads the own sex where it is 0; `mort_rate_blend(t, purpose)` and `mort_rate_tariff_base(t, purpose)` take the purpose.
+- **Tests:** `tests/test_table_roles.py`, in the `--ignore` list of the slim set in `README.md`, the oracle the task names: per role a scratch copy of the core and the product with one row in `param_table_keys.csv`, a factor or an age shift for the generation of a shipped point, run beside the product as shipped; the frames of the points of other generations stay, the point of the case moves, and the rates of the role change while those of the other roles stay. The pins of `tests/test_tables.py`, `tests/test_core_param_usage.py` and `tests/test_core_table_keys.py` name the cells that read the roles now.
+
+**Decisions**
+
+1. *The core's arithmetic.* A role reads its rate through the core's `mort_rate_table_of` (`mort_rate_table_of2` for a second life), not through `tables.q` in a cell of its own, so that the shifted age, the factor, the cap and a generational table read at the cohort are one procedure; at age shift 0 and factor 1 it gives the table's rate bit for bit.
+2. *The status of a life is the key.* RLV's access passes the life's own smoker status to `table_access_of`, so a row that names a status holds for the life of that status, the second life's as the first's.
+3. *A purpose's table at age shift 0 and factor 1,* as the core's `mort_rate_table_basis` reads the main role's; the access holds where the set chooses no table of the role.
+
+**What stays open**
+
+- Riester's annuitant table reads no keyed access.

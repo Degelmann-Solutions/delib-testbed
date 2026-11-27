@@ -74,8 +74,9 @@ param_file                data.param()                       param_tariff_type.c
 ========================  =================================  ==========================
 
 The death rates are no file of the product: :func:`mort_rate_at_age` reads them from the
-model-wide table factory through the ``tables`` Reference, at the table the smoker status
-of a life selects (:func:`mort_table_smoker`).
+model-wide table factory through the core's ``mort_rate_table_of``, at the keyed access of
+the table the smoker status of a life selects (:func:`mort_table_access_smoker`,
+:func:`mort_table_smoker`).
 
 .. rubric:: Naming
 
@@ -106,7 +107,7 @@ B(t)                       benefit_pp(t)                   Versicherungssumme in
 sigma(t)                   suicide_factor(t)               Para 161 benefit switch
 q(x) tilde                 mort_rate_at_age(s, r, x)       First-order table rate
 Q(t) tilde                 mort_rate_base(t)               Own-sex rate, first death
-(unisex blend)             mort_rate_blend(t)              50/50 blend, first death
+(unisex blend)             mort_rate_blend(t, purpose)     50/50 blend, first death
 q2(t)                      mort_rate(t)                    Second-order annual rate
 q2m(t)                     mort_rate_mth(t)                The same, applied in month t
 q1(t)                      mort_rate_tariff(t, purpose)    First-order tariff rate
@@ -114,6 +115,7 @@ rf                         mort_load_tariff(t, purpose)    Loading of the tariff
 (unisex blend)             mort_rate_tariff_base(t, p)     Base of the tariff rate
 rf                         rating_factor()                 Risikozuschlag multiplier
 (none)                     mort_table_smoker(r)            Death table of a smoker status
+(none)                     mort_table_access_smoker(s, r)  Keyed access of that table
 kappa                      mort_be_factor()                Best estimate / first order
 w(t)                       lapse_rate(t)                   Annual lapse rate of the year
 wm(t)                      lapse_rate_mth(t)               The same, applied in month t
@@ -517,22 +519,93 @@ def term_end_age():
 # Mortality: the shipped table, and the two orders built from it
 
 
+def mort_table_access_smoker(sex_code, smoker_code):
+    """The access of the death table of a life of ``sex_code`` and ``smoker_code``:
+    ``(table, age_shift, factor)``.
+
+    The keyed access of the role of the smoker status, ``table_access_of("mort_nr_table",
+    sex_code, smoker_code)`` for ``N`` and ``table_access_of("mort_r_table", sex_code,
+    smoker_code)`` for ``R``, the row of the product's ``param_table_keys.csv`` for the
+    point's generation, the sex and the status; where no row holds, the table of the role,
+    :func:`mort_table_smoker`, at age shift 0 and factor 1, as on every shipped point
+    (``docs/core.md``, "The keyed table access", rule 3).  Any other code raises in
+    :func:`mort_table_smoker`.
+    """
+    access = ()
+    if smoker_code == "N":
+        access = table_access_of("mort_nr_table", sex_code, smoker_code)  # noqa: F821
+    if smoker_code == "R":
+        access = table_access_of("mort_r_table", sex_code, smoker_code)   # noqa: F821
+    if not access:
+        return (mort_table_smoker(smoker_code), 0, 1.0)
+    return access
+
+
 def mort_rate_at_age(sex_code, smoker_code, x):
     """q(x) tilde: the first-order table rate for one life at one attained age.
 
-    ``tables.q`` at the table of the life's smoker status, :func:`mort_table_smoker`, for
-    ``sex_code`` at the attained age ``x``, and nothing else — no factor, no rating, no
-    combination across lives.  Both orders and both lives are built from this one cell,
-    the product's one read of the table factory.  The tables are **[std]** proxies of
-    DAV 2008 T NR and DAV 2008 T R, period tables without selection over the ages 0 to
-    120; the age is not clamped, and an age outside them raises in the factory.
+    The core's ``mort_rate_table_of`` at the access of the life's smoker status,
+    :func:`mort_table_access_smoker`, for ``sex_code`` at the attained age ``x``: the
+    factory's rate of the role's table at ``x`` plus the access's age shift, times its
+    factor, capped at 1, a rate of 1 passing through; at age shift 0 and factor 1, on every
+    shipped point, the table's rate itself.  No rating and no combination across lives.
+    The best estimate of both lives is built from this one cell, and the first order from
+    it where the set of the purpose chooses no table of the role
+    (:func:`mort_rate_smoker_basis`).  The tables are **[std]** proxies of DAV 2008 T NR and
+    DAV 2008 T R, period tables without selection over the ages 0 to 120; the age is not
+    clamped, and an age outside them raises in the factory.
 
     Override reason: the table depends on the life, the smoker status of each of up to two
     lives selecting one of two tables, so the rate takes the sex and the status of a life
     where the core reads one table on the model point's sex, docs/core.md, section "The
     table factory"
     """
-    return tables.q(mort_table_smoker(smoker_code), sex_code, x)     # noqa: F821
+    table, age_shift, factor = mort_table_access_smoker(sex_code, smoker_code)
+    return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
+
+
+def mort_table_access_smoker_basis(sex_code, smoker_code, purpose):
+    """The access of the death table of a life of ``sex_code`` and ``smoker_code`` in the set
+    of calculation bases of ``purpose``: ``(table, age_shift, factor)``.
+
+    Where the set of the purpose chooses a table of the life's role (a row
+    ``<purpose>,mort_nr_table,<table>`` or ``<purpose>,mort_r_table,<table>`` of the
+    product's ``param_basis.csv``), that table, ``param_basis(purpose, "<item>")``, at age
+    shift 0 and factor 1; else the life's keyed access, :func:`mort_table_access_smoker`.
+    The loader refuses keyed rows of a choice a set holds.  No product ships a set, so it is
+    the keyed access on every shipped point.
+    """
+    if smoker_code == "N" and "mort_nr_table" in basis_set(purpose):  # noqa: F821
+        return (param_basis(purpose, "mort_nr_table"), 0, 1.0)       # noqa: F821
+    if smoker_code == "R" and "mort_r_table" in basis_set(purpose):  # noqa: F821
+        return (param_basis(purpose, "mort_r_table"), 0, 1.0)        # noqa: F821
+    return mort_table_access_smoker(sex_code, smoker_code)
+
+
+def mort_rate_smoker_basis(sex_code, smoker_code, x, purpose):
+    """The first-order table rate of the first life, of ``sex_code`` and ``smoker_code``, at
+    attained age ``x`` in the set of calculation bases of ``purpose``.
+
+    The core's ``mort_rate_table_of`` at :func:`mort_table_access_smoker_basis`: the table
+    the set of the purpose chooses for the life's role at age shift 0 and factor 1, else the
+    rate of the life's keyed access, :func:`mort_rate_at_age` on every shipped point.
+    """
+    table, age_shift, factor = mort_table_access_smoker_basis(sex_code, smoker_code, purpose)
+    return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
+
+
+def mort_rate_tariff_smoker(smoker_code, x, purpose):
+    """The first-order rate of a life of ``smoker_code`` at attained age ``x`` for
+    ``purpose``: the unisex blend or the rate of the own sex.
+
+    ``unisex_blend`` of :func:`mort_rate_smoker_basis` for both sexes where the tariff's
+    ``mort_tariff_unisex()`` is 1, as in every shipped tariff, and the rate of the insured's
+    own sex, ``sex()``, where it is 0 (``docs/core.md``, "The keyed table access", rule 4).
+    """
+    if not mort_tariff_unisex():                                     # noqa: F821
+        return mort_rate_smoker_basis(sex(), smoker_code, x, purpose)  # noqa: F821
+    return unisex_blend(mort_rate_smoker_basis("M", smoker_code, x, purpose),  # noqa: F821
+                        mort_rate_smoker_basis("F", smoker_code, x, purpose))
 
 
 def mort_be_factor():
@@ -577,23 +650,23 @@ def mort_rate_base(t):
     return q_a + q_b - q_a * q_b
 
 
-def mort_rate_blend(t):
-    """The unisex 50/50 blend of the sex-distinct table rates — the **tariff's** life.
+def mort_rate_blend(t, purpose):
+    """The first-order rate of the tariff's life for ``purpose``, first death.
 
-    The core's ``unisex_blend`` weights the male table by ``unisex_mix_male()`` and the
-    female one by its complement, each life at the table of its own smoker status, and for
-    ``lives = 2`` the two blends are combined by the same first-death rule as
+    :func:`mort_rate_tariff_smoker` of each life at the table of its own smoker status: the
+    core's ``unisex_blend``, which weights the male table by ``unisex_mix_male()`` and the
+    female one by its complement, where the tariff's ``mort_tariff_unisex()`` is 1, each
+    sex at the life's keyed access or the table the set of the purpose chooses for its
+    role; and for ``lives = 2`` the two lives are combined by the same first-death rule as
     :func:`mort_rate_base`, again **before** any loading.  This is what a German tariff is
     priced on, because sex may not enter the premium while the underlying tables remain
     sex-distinct.  The mixing ratio is proprietary at every carrier and the 50/50 here is
     **[std]**.
     """
-    q_a = unisex_blend(mort_rate_at_age("M", smoker(), age(t)),
-                       mort_rate_at_age("F", smoker(), age(t)))
+    q_a = mort_rate_tariff_smoker(smoker(), age(t), purpose)
     if lives() == 1:
         return q_a
-    q_b = unisex_blend(mort_rate_at_age("M", smoker2(), age2(t)),
-                       mort_rate_at_age("F", smoker2(), age2(t)))
+    q_b = mort_rate_tariff_smoker(smoker2(), age2(t), purpose)
     if q_a >= 1.0 or q_b >= 1.0:
         return 1.0
     return q_a + q_b - q_a * q_b
@@ -670,17 +743,19 @@ def mort_load_tariff(t, purpose):
 
 
 def mort_rate_tariff_base(t, purpose):
-    """The base of the first-order tariff rate: the unisex blend, :func:`mort_rate_blend`.
+    """The base of the first-order tariff rate: the blend of ``purpose``,
+    :func:`mort_rate_blend`.
 
-    The blend of the smoker tables the tariff type chooses, for every purpose: the tables of
-    a purpose's set (``param_basis``) do not reach :func:`mort_table_smoker`, which the best
-    estimate reads too (``docs/core.md``, "The calculation bases per purpose").
+    The blend of the smoker tables at the keyed access of each life, or of the table the set
+    of the purpose chooses for a life's role (``param_basis``,
+    :func:`mort_table_access_smoker_basis`;
+    ``docs/core.md``, "The calculation bases per purpose").
 
     Override reason: the tariff rate is the unisex blend combined over two lives by the
     first-death rule, not one table read at the attained age,
     products/risikolebensversicherung/technical-notes.md:445
     """
-    return mort_rate_blend(t)
+    return mort_rate_blend(t, purpose)
 
 
 # ==========================================================================

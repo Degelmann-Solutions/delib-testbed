@@ -40,6 +40,7 @@ from helpers import MODELS, param_usage, product_copy
 
 KLV = "kapitallebensversicherung"
 RLV = "risikolebensversicherung"
+RIESTER = "riester_rente"
 # The product whose scratch copies take the rows of a file of keys: its main role is read
 # through the core's keyed access and its first-order rate is the core's, and it keys no
 # choice in another file. KLV keys its main role per generation in ``param_keyed.csv`` and
@@ -196,27 +197,30 @@ def _scan(folder, name: str, source: str | None = None):
 
 
 def test_the_usage_scan_counts_a_keyed_read_and_the_tables_its_rows_name(tmp_path):
+    """RLV reads the keyed access of its smoker roles in its own access of a life."""
     folder = product_copy(tmp_path, RLV)
     write_keys(folder, "mort_nr_table,-,F,-,dav2004r_proxy,0,1.0")
-    usage, items = _scan(folder, "TableKeysScan",
-                         'def probe_access():\n    return table_access("mort_nr_table", "F")\n')
+    usage, items = _scan(folder, "TableKeysScan")
     assert usage.problems == []
     assert usage.table_keys == {"mort_nr_table": {("-", "F", "-"): ("dav2004r_proxy", 0, 1.0)}}
-    assert usage.key_reads == {"mort_nr_table": {"probe_access"}}
-    assert usage.reads["mort_nr_table"] == {"mort_table_smoker"}
-    assert all(usage.reads[item] == {"probe_access"} for item in items["dav2004r_proxy"])
+    assert usage.key_reads == {item: {"mort_table_access_smoker"}
+                               for item in ("mort_nr_table", "mort_r_table")}
+    assert usage.reads["mort_nr_table"] == {"mort_table_smoker", "mort_table_access_smoker_basis"}
+    assert all(usage.reads[item] == {"mort_table_access_smoker"}
+               for item in items["dav2004r_proxy"])
     assert "dav2004r_proxy" not in param_usage.unchosen_tables([usage])
 
 
 def test_the_usage_scan_reports_an_item_of_the_file_no_cell_reads_so(tmp_path):
-    folder = product_copy(tmp_path, RLV)
-    write_keys(folder, "mort_nr_table,-,F,-,dav2004r_proxy,0,1.0")
+    """Riester reads its annuitant table in a hook of its own that reads no keyed access."""
+    folder = product_copy(tmp_path, RIESTER)
+    write_keys(folder, "annuity_mort_table,-,F,-,dav2008t_nr_proxy,0,1.0")
     usage, _items = _scan(folder, "TableKeysUnread")
     assert len(usage.problems) == 1, usage.problems
-    assert "'mort_nr_table'" in usage.problems[0]
+    assert "'annuity_mort_table'" in usage.problems[0]
     assert "param_table_keys.csv" in usage.problems[0]
     assert "read by no reachable cell" in usage.problems[0]
-    assert "dav2004r_proxy" in param_usage.unchosen_tables([usage])
+    assert "dav2008t_nr_proxy" in param_usage.unchosen_tables([usage])
 
 
 def test_the_usage_scan_reports_a_row_of_an_unknown_table(tmp_path):

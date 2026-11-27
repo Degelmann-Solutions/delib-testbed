@@ -516,10 +516,13 @@ def choice_readers(product: str, item: str) -> set[str]:
 
 
 # The main role's table is read for a purpose too, by the core's ``mort_table_basis``, where a
-# formula reads the core's first-order rate on the table: BU, FRV, KLV and RV.
-BASIS_CHOICE_READERS = {product: {"mort_table": {"mort_table_basis"}} for product in (
-    "berufsunfaehigkeit", "fondsgebundene_rentenversicherung", "kapitallebensversicherung",
-    "klassische_rentenversicherung")}
+# formula reads the core's first-order rate on the table: BU, FRV, KLV and RV; RLV's smoker
+# roles by the access of a life's role in the set of a purpose, ``mort_table_access_smoker_basis``.
+BASIS_CHOICE_READERS = {
+    **{product: {"mort_table": {"mort_table_basis"}} for product in (
+        "berufsunfaehigkeit", "fondsgebundene_rentenversicherung", "kapitallebensversicherung",
+        "klassische_rentenversicherung")},
+    RLV: {item: {"mort_table_access_smoker_basis"} for item in ("mort_nr_table", "mort_r_table")}}
 
 
 def tables_file(folder: Path, product: str = RLV) -> Path:
@@ -2817,7 +2820,9 @@ RLV_ROLES = {"N": NR, "R": R}
 # beside its mortality cells, the hook of the core's reserve, which reads the core's annual
 # tariff
 RLV_OWN_MORT_CELLS = ["mort_be_factor", "mort_load_tariff", "mort_rate", "mort_rate_at_age",
-                      "mort_rate_base", "mort_rate_blend", "mort_rate_tariff_base",
+                      "mort_rate_base", "mort_rate_blend", "mort_rate_smoker_basis",
+                      "mort_rate_tariff_base", "mort_rate_tariff_smoker",
+                      "mort_table_access_smoker", "mort_table_access_smoker_basis",
                       "mort_table_smoker", "res_mort_mth"]
 
 
@@ -2940,7 +2945,7 @@ def test_rlv_tariff_rate_is_the_rating_factor_on_the_unisex_blend(product_models
             x = item.age(t)
             mixed = blend(makeham_rate("M", x, table), makeham_rate("F", x, table))
             assert mixed == blend(tables.q(table, "M", x), tables.q(table, "F", x)) < 1.0
-            assert item.mort_rate_blend(t) == mixed == item.mort_rate_tariff_base(t, "prem")
+            assert item.mort_rate_blend(t, "prem") == mixed == item.mort_rate_tariff_base(t, "prem")
             # the rating factor alone: no further load on the first-order table
             assert item.mort_load_tariff(t, "prem") == factor
             assert item.mort_rate_tariff(t, "prem") == factor * mixed, (item.point_id, t)
@@ -2978,7 +2983,7 @@ def test_rlv_combines_two_lives_by_the_first_death_rule_before_any_factor(produc
         # the tariff rate: the blends of the two lives
         b_a = blend(tables.q(NR, "M", x), tables.q(NR, "F", x))
         b_b = blend(tables.q(NR, "M", x2), tables.q(NR, "F", x2))
-        assert item.mort_rate_blend(t) == b_a + b_b - b_a * b_b
+        assert item.mort_rate_blend(t, "prem") == b_a + b_b - b_a * b_b
         assert item.mort_rate_tariff(t, "prem") == 1.0 * (b_a + b_b - b_a * b_b)
     assert f"{item.mort_rate_base(0):.10f}" == "0.0019262044"
 
@@ -3072,13 +3077,13 @@ def test_rlv_passes_a_table_rate_of_1_through_its_factors(tmp_path):
             last = item.proj_len() - 1
             assert (item.lives(), item.age(last), item.mort_be_factor()) == (lives, 59, 0.75)
             assert item.mort_rate_base(last) == 1.0 == item.mort_rate(last)
-            assert item.mort_rate_blend(last) == 1.0 == item.mort_rate_tariff(last, "prem")
+            assert item.mort_rate_blend(last, "prem") == 1.0 == item.mort_rate_tariff(last, "prem")
             assert item.mort_rate_mth(last) == 1.0 and item.mort_rate_mth(last - 1) == 0.0
             # the year before, the factor acts on the table rate
             before = last - 12
             assert item.age(before) == 58
             assert item.mort_rate(before) == 0.75 * item.mort_rate_base(before) < 0.75
-            assert item.mort_rate_tariff(before, "prem") == item.mort_rate_blend(before) < 1.0
+            assert item.mort_rate_tariff(before, "prem") == item.mort_rate_blend(before, "prem") < 1.0
         couple = model.Projection[10]
         last = couple.proj_len() - 1
         # the second life is 57 there, below its table's end: the combined rate is set to 1
@@ -3149,12 +3154,15 @@ def test_rlv_holds_no_mortality_file_column_item_reference_or_formula(product_mo
         for name in ("mort_table.csv", "mort_file", "mort_table_dict", "mort_table()",
                      "mort_table_id", "mort_load_first"):
             assert name not in source, (space, name)
-    # one read of the factory, through ``q``, in the product's hook
+    # no read of the factory of its own: the product's hook reads the table at the access of
+    # a life through the core's ``mort_rate_table_of``
     cells = dict(formula_cells(folder / MODELS[RLV] / "Projection" / "__init__.py"))
     reads = {name: ast.unparse(node) for name, cell in cells.items() for node in ast.walk(cell)
              if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
              and node.value.id == "tables"}
-    assert reads == {"mort_rate_at_age": "tables.q"}
+    assert reads == {}
+    assert "mort_rate_table_of" in {node.id for node in ast.walk(cells["mort_rate_at_age"])
+                                    if isinstance(node, ast.Name)}
     # every death rate of a run comes through the factory's one lookup, unclamped
     item = model.Projection[1]
     item.result_cf()

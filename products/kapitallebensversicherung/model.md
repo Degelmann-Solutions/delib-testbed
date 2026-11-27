@@ -515,6 +515,13 @@ cash-flow line only: `commissions(t)` is overridden to `comm_init(t) + comm_rene
 it as an income, and the surrender value, the reserves, the premium and `check_equivalence` are unchanged. A `Dauerabkürzung`
 exit is not a *Rückkauf* and carries none. The period is `comm_clawback_years` = 5 in `param_tariff_type.csv`.
 
+The *Provisionsprüfung* (decision of 2026-11-27, product-spec.md footnote 105): the *Abschlussprovision* still held after the
+Stornohaftung, `comm_init_rate() x beitragssumme() x (1 - comm_clawback_frac(t))`, is cut by the part that, with the
+*Rückkaufswert* `surr_value_pp(t)`, would exceed the premiums paid `prem_cum_pp(t)`. The cut per policy is
+`comm_cap_cut_pp(t)` = retained commission less `max(0, prem_cum_pp(t) - surr_value_pp(t))`, floored at zero; `comm_cap_cut(t)`
+= `comm_cap_cut_pp(t) x pols_lapse(t)`. `commissions(t)` now also subtracts `comm_cap_cut(t)`. Same exclusions as the
+Stornohaftung (rate 0, `Dauerabkürzung`); cash-flow line only, no parameter, no `check_` cell changed.
+
 The same amount is what a suicide inside three years is paid. § 161 VVG makes the insurer
 *leistungsfrei* **and** obliges it to pay the *Rückkaufswert* including *Überschussanteile*
 under § 169 [R4], so the German rule is a benefit **substitution** and not a forfeiture —

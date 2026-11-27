@@ -6903,19 +6903,52 @@ def comm_clawback(t):
     return rate * beitragssumme() * comm_clawback_frac(t) * pols_lapse(t)   # noqa: F821
 
 
-def commissions(t):
-    """Commission outgo in month t, net of the Stornohaftung: ``comm_init(t) + comm_renew(t)`` less
-    :func:`comm_clawback` (product-spec.md footnote 104).
+def comm_cap_cut_pp(t):
+    """The Provisionsprüfung cut per policy in month t: the part of the *Abschlussprovision* still held
+    after the Stornohaftung that would lift the *Abschlussprovision* plus the *Rückkaufswert* above the
+    *gezahlte Beiträge*, in euros (product-spec.md footnote 105).
 
-    The clawback is a repayment by the intermediary, so it reduces the commission line of the statement
-    in the months of a surrender in the first five policy years. :func:`net_cf` subtracts this line once, so
-    the clawback is an income there, and :func:`check_net_cf` reconciles it, the statement carrying the
-    same ``commissions`` column.
+    The commission retained after the Stornohaftung is ``comm_init_rate() x beitragssumme() x (1 - comm_clawback_frac(t))``.
+    The room left under the premiums paid is ``prem_cum_pp(t) - surr_value_pp(t)``, floored at zero. The cut is
+    what the retained commission exceeds that room by, floored at zero, so that the commission kept plus the
+    *Rückkaufswert* do not exceed the premiums paid. The Stornohaftung and the cut together repay at most the
+    commission paid at conclusion.
 
-    Override reason: an initial commission is repaid pro rata on a surrender in the first five years,
-    products/kapitallebensversicherung/technical-notes.md, "The Stornohaftung"
+    Only the exits that pay the *Rückkaufswert* carry it, as with the Stornohaftung: zero where the commission
+    rate is zero (direkt, net) and at a *Dauerabkürzung* exit (:func:`dauerabk_month`), which pays the *Ablauf* amount.
     """
-    return comm_init(t) + comm_renew(t) - comm_clawback(t)           # noqa: F821
+    rate = comm_init_rate()                                          # noqa: F821
+    if rate == 0.0 or dauerabk_month(t):                             # noqa: F821
+        return 0.0
+    retained = rate * beitragssumme() * (1.0 - comm_clawback_frac(t))   # noqa: F821
+    room = max(0.0, prem_cum_pp(t) - surr_value_pp(t))               # noqa: F821
+    return max(0.0, retained - room)
+
+
+def comm_cap_cut(t):
+    """The Provisionsprüfung repayment in month t: :func:`comm_cap_cut_pp` on the surrenders of month t,
+    ``comm_cap_cut_pp(t) x pols_lapse(t)`` (product-spec.md footnote 105).
+
+    A cash-flow line only, like :func:`comm_clawback`: the surrender value, the reserves, the premium and the
+    pricing equivalence are unchanged, since the cut is borne by the intermediary.
+    """
+    return comm_cap_cut_pp(t) * pols_lapse(t)                        # noqa: F821
+
+
+def commissions(t):
+    """Commission outgo in month t, net of the Stornohaftung and of the Provisionsprüfung:
+    ``comm_init(t) + comm_renew(t)`` less :func:`comm_clawback` less :func:`comm_cap_cut` (product-spec.md
+    footnotes 104 and 105).
+
+    The clawback and the cut are repayments by the intermediary, so they reduce the commission line of the
+    statement in the months of a surrender. :func:`net_cf` subtracts this line once, so they are an income
+    there, and :func:`check_net_cf` reconciles them, the statement carrying the same ``commissions`` column.
+
+    Override reason: an initial commission is repaid pro rata on a surrender in the first five years, and
+    the commission is cut where it would lift the Abschlussprovision plus the Rückkaufswert above the premiums
+    paid, products/kapitallebensversicherung/technical-notes.md, "The Stornohaftung" and "The Provisionsprüfung"
+    """
+    return comm_init(t) + comm_renew(t) - comm_clawback(t) - comm_cap_cut(t)   # noqa: F821
 
 
 # --- output ----------------------------------------------------------------

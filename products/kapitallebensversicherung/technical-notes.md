@@ -2066,6 +2066,28 @@ five-year period still missing at the exit. The mechanics:
 The worked-example and test figures of the surrender cash flow in the first five years move, since their net cash flow
 includes the commission line; they are not recomputed here (no shell), and the tests are not changed.
 
+### The Provisionsprüfung (the commission cut above the premiums paid)
+
+Decision of 2026-11-27 (task Provisionsprüfung), product-spec.md footnote 105. On a surrender the *Abschlussprovision*
+and the *Rückkaufswert* together are at most the premiums paid; where they would exceed them, the commission is cut.
+The mechanics:
+
+- The commission still held after the Stornohaftung is `comm_init_rate() x beitragssumme() x (1 - comm_clawback_frac(t))`.
+- The room under the premiums paid is `max(0, prem_cum_pp(t) - surr_value_pp(t))`, per policy at the end of month `t`.
+- The cut per policy is `comm_cap_cut_pp(t)` = the retained commission less the room, floored at zero. The cut in the month
+  is `comm_cap_cut(t)` = `comm_cap_cut_pp(t) x pols_lapse(t)`.
+- Afterwards the commission kept plus the *Rückkaufswert* do not exceed the premiums paid, unless the *Rückkaufswert* alone
+  does, when the commission kept is zero. The Stornohaftung and the cut together repay at most the commission paid at conclusion.
+- The exclusions are those of the Stornohaftung: a rate of 0 (direkt, net) carries nothing, and a *Dauerabkürzung* exit
+  (`dauerabk_month`) carries nothing. The renewal commission is not cut.
+- `commissions(t)` is overridden to `comm_init(t) + comm_renew(t) - comm_clawback(t) - comm_cap_cut(t)`. The cut is a line of
+  the cash flow, not of the contract: the surrender value, the reserves, the premium and the pricing equivalence are unchanged,
+  and no `check_` cell changes. `check_net_cf` reconciles it through the same `commissions` column.
+- The cut needs no parameter: the cap is the premiums paid and the period is `comm_clawback_years`.
+
+The worked-example and test figures of the surrender cash flow move where the cut bites; they are not recomputed here
+(no shell), and the tests are not changed.
+
 ### The Stornoabzug on the risk capital (generations 1994 to 2007)
 
 Decision of 2026-11-26 [std]: for the generations 1994, 2000, 2002, 2004, 2005, 2006 and 2007 the

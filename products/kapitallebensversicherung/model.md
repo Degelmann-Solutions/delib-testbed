@@ -696,6 +696,16 @@ likewise), no dynamic *Beitragsfreistellung* take-up — the election is a deter
 point column because the corpus gives **no take-up rate at all** [R3] [R20] — no management
 action on the declared rate, and no *Zusatzversicherung*, *Kapitalwahlrecht* or *Dynamik*.
 
+## Two lives: the tariff verbunden is joint in every rate, and off in the base run
+
+Under `tariff_id` = `verbunden` (product-spec.md footnote 77, a task decision of 2026-11-27) the contract insures two lives
+and pays on the first death of them. The one rate that carries it is the joint annual and monthly death rate
+`q1 + q2 - q1 q2`, read by the first-order tariff (`mort_rate_tariff`), the best estimate of the in-force (`joint_mort_rate_mth`)
+and the bonus basis (`bonus_q_year`), so the premium, the reserve and the projection stand on the same survivorship of both
+lives. The second life's rates come from the core's second decrement order (`age2`, `mort_rate2`) with its own table access.
+No shipped point carries the tariff, so every base-run number is unchanged. The checks are not changed; they read the joint
+cells through the same functions. Nothing was run (no shell).
+
 ## Sign convention
 
 `net_cf` is **income positive** — *Beiträge* in, claims, the *Barauszahlung* (`claims_partial`, zero unless `surplus_use` = `bar`), expenses and commission out —

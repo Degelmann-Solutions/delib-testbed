@@ -1396,6 +1396,192 @@ def res_paid_up_pp(k):
     return s * bfz_si_pp() * pu_single_prem(k, "res")                # noqa: F821
 
 
+# --- the tariff verbunden: the second life and the joint first death ------
+
+def joint_life():
+    """Whether the model point is of the tariff ``verbunden`` (*verbundene Leben*): a contract on two
+    lives that pays the sum insured on the first death of them, and at the *Ablauf* if both are then alive
+    (product-spec.md footnote 77). The first-order and the best-estimate survivorship then stand on both
+    lives, which die independently, so the joint death rate of a year is ``q1 + q2 - q1 q2`` of the two
+    lives' rates, and the premium, the reserve and the projection are struck on it.
+
+    False for every other tariff, which keeps every other point on its single life. Raises ``ValueError``
+    where the tariff is ``verbunden`` but the point is not two lives with ``joint_form`` ``first`` and the
+    second life alive at the valuation date: no other form is implemented, and a contract on two lives that
+    has already lost one of them has no in-force to project.
+    """
+    if model_point()["tariff_id"] != "verbunden":                    # noqa: F821
+        return False
+    if lives() != 2 or joint_form() != "first" or life2_alive_init() != 1:  # noqa: F821
+        raise ValueError("tariff verbunden needs two lives, joint_form first and the second life alive")
+    return True
+
+
+def mort_table_access2(sex_code):
+    """The access of the main mortality role for the second life of ``sex_code``:
+    ``(table, age_shift, factor)``.
+
+    The second life takes the table of its smoker status ``smoker2`` from generation 2008 on, as the
+    first life does in :func:`mort_table_access`: ``dav2008t_r_proxy`` for a smoker, ``dav2008t_nr_proxy``
+    for a non-smoker, at age shift 0 and factor 1. Every other generation and status takes the table of
+    the item ``mort_table``, which is also what the core gives where ``param_table_keys.csv`` names no row,
+    and this product holds no such file.
+
+    Override reason: from generation 2008 on the second life's smoker status chooses its death table,
+    products/kapitallebensversicherung/technical-notes.md, "The tariff verbunden"
+    """
+    if int(tariff_generation()) >= 2008:                             # noqa: F821
+        status = smoker_key2()                                       # noqa: F821
+        if status == "R":
+            return ("dav2008t_r_proxy", 0, 1.0)
+        if status == "N":
+            return ("dav2008t_nr_proxy", 0, 1.0)
+    return (mort_table_name(), 0, 1.0)                               # noqa: F821
+
+
+def mort_rate_at_age2(x):
+    """The table death rate of the second life at attained age x on its own sex, the base of its best
+    estimate :func:`mort_rate2`: the core's table rate of the second life, or for a woman of a generation
+    with a discount the men's table rate less it (:func:`mort_female_rate`), as :func:`mort_rate_at_age`
+    does for the first life.
+
+    Override reason: the second life of a woman of generation 1942 stands on the same discount as the
+    first life, products/kapitallebensversicherung/technical-notes.md, "The tariff verbunden"
+    """
+    if sex2() == "F" and mort_female_discount() > 0.0:               # noqa: F821
+        return mort_female_rate(mort_rate_table2("M", x))            # noqa: F821
+    return mort_rate_table2(sex2(), x)                               # noqa: F821
+
+
+def mort_rate_table_basis2(sex_code, x, purpose):
+    """The rate of the main role's table for the second life of ``sex_code`` in the set of calculation
+    bases of ``purpose``: the table a basis set of the purpose chooses, else :func:`mort_table_access2`.
+    The second life's counterpart of the core's ``mort_rate_table_basis``, and the base of its first-order
+    rate :func:`mort_rate_sex_tariff2`.
+    """
+    if "mort_table" in basis_set(purpose):                           # noqa: F821
+        return mort_rate_table_of2(mort_table_basis(purpose), sex_code, x, 0, 1.0)  # noqa: F821
+    table, age_shift, factor = mort_table_access2(sex_code)          # noqa: F821
+    return mort_rate_table_of2(table, sex_code, x, age_shift, factor)  # noqa: F821
+
+
+def mort_rate_sex_tariff2(sex_code, x, purpose):
+    """The first-order rate of ``purpose`` of the second life's ``sex_code`` at attained age x, before the
+    unisex blend: the table rate of the sex, or for a woman of a generation with a discount the men's rate
+    less it. As :func:`mort_rate_sex_tariff`, for the second life.
+    """
+    if sex_code == "F" and mort_female_discount() > 0.0:             # noqa: F821
+        return mort_female_rate(mort_rate_table_basis2("M", x, purpose))  # noqa: F821
+    return mort_rate_table_basis2(sex_code, x, purpose)              # noqa: F821
+
+
+def mort_rate_tariff_at_age2(x, purpose):
+    """The first-order base rate of ``purpose`` of the second life at attained age x: the unisex blend
+    of the two sexes where :func:`mort_tariff_unisex` is 1, else the rate of the second life's own sex.
+    As :func:`mort_rate_tariff_at_age` for the first life, with ``sex2()``.
+    """
+    if not mort_tariff_unisex():                                     # noqa: F821
+        return mort_rate_sex_tariff2(sex2(), x, purpose)             # noqa: F821
+    return unisex_blend(mort_rate_sex_tariff2("M", x, purpose),      # noqa: F821
+                        mort_rate_sex_tariff2("F", x, purpose))      # noqa: F821
+
+
+def mort_rate_tariff_life(t, purpose):
+    """The first-order annual death rate of the first life in month t, ``mort_rate_tariff_base(t)``
+    with the loading of :func:`mort_load_tariff`, 1 where the base is 1: the rate :func:`mort_rate_tariff`
+    reads on every single-life tariff.
+    """
+    q = mort_rate_tariff_base(t, purpose)                            # noqa: F821
+    if q >= 1.0:
+        return 1.0
+    return mort_load_tariff(t, purpose) * q                          # noqa: F821
+
+
+def mort_rate_tariff_life2(t, purpose):
+    """The first-order annual death rate of the second life in month t, the second life's base at its
+    attained age :func:`age2` with the same loading of :func:`mort_load_tariff` as the first life's.
+    """
+    q = mort_rate_tariff_at_age2(age2(t), purpose)                   # noqa: F821
+    if q >= 1.0:
+        return 1.0
+    return mort_load_tariff(t, purpose) * q                          # noqa: F821
+
+
+def mort_rate_tariff(t, purpose):
+    """The first-order (tariff) annual death rate of ``purpose`` in month t of the contract's death leg.
+
+    On every tariff but ``verbunden`` the first life's rate :func:`mort_rate_tariff_life`. On the tariff
+    verbunden the joint rate of the two lives, ``q1 + q2 - q1 q2`` of :func:`mort_rate_tariff_life` and
+    :func:`mort_rate_tariff_life2`, capped at 1: the first death of the two ends the contract, so the core's
+    survivorship :func:`pols_tariff` is the survivorship of both lives and the death leg of
+    :func:`tariff_death_pv` is the first death (product-spec.md footnote 77).
+
+    Override reason: the death rate of a contract on two lives is the rate of the first death of them,
+    products/kapitallebensversicherung/product-spec.md, footnote 77
+    """
+    q1 = mort_rate_tariff_life(t, purpose)                           # noqa: F821
+    if not joint_life():                                             # noqa: F821
+        return q1
+    q2 = mort_rate_tariff_life2(t, purpose)                          # noqa: F821
+    return min(1.0, q1 + q2 - q1 * q2)
+
+
+def tariff_q_year(k, purpose):
+    """The annual first-order death rate of policy year k on the bases of ``purpose``, the rate the
+    survival and the Fackler terms of the premium and the reserve read: the first life's rate at
+    ``age_y(k)`` on every single-life tariff, as before, and on the tariff verbunden the joint rate of the
+    two lives at month ``12 k`` (:func:`mort_rate_tariff`). Where the single life read ``age_y(k) + j`` in a
+    loop over j, the loop reads ``tariff_q_year(k + j)``, the same rate.
+    """
+    if joint_life():                                                 # noqa: F821
+        return mort_rate_tariff(12 * k, purpose)                     # noqa: F821
+    return mort_rate_tariff_at_age(age_y(k), purpose)                # noqa: F821
+
+
+def joint_mort_rate_mth(t):
+    """The monthly death rate of the contract's in-force in month t: :func:`mort_rate_mth` on every tariff
+    but ``verbunden``, and on the tariff verbunden the joint monthly rate of the two lives,
+    ``q1 + q2 - q1 q2`` of :func:`mort_rate_mth` and :func:`mort_rate_mth2`, the first death ending the
+    contract (product-spec.md footnote 77). The monthly rates compound back to the annual joint rate, so the
+    in-force is the survivors of both lives.
+    """
+    if not joint_life():                                             # noqa: F821
+        return mort_rate_mth(t)                                      # noqa: F821
+    q1 = mort_rate_mth(t)                                            # noqa: F821
+    q2 = mort_rate_mth2(t)                                           # noqa: F821
+    return min(1.0, q1 + q2 - q1 * q2)
+
+
+def bonus_mort_rate_at_age2(x):
+    """q_B2(x): the first-order death rate of the bonus basis of the second life at attained age x, generation
+    2025, as :func:`bonus_mort_rate_at_age` for the first life: the table of the second life's smoker status
+    (``dav2008t_r_proxy``, ``dav2008t_nr_proxy``, otherwise ``mort_table``), at factor 1, and the unisex blend
+    of the two sexes. No age shift, the rating being the first life's.
+    """
+    status = smoker_key2()                                           # noqa: F821
+    if status == "R":
+        table = "dav2008t_r_proxy"
+    elif status == "N":
+        table = "dav2008t_nr_proxy"
+    else:
+        table = mort_table_name()                                    # noqa: F821
+    q_m = mort_rate_table_of2(table, "M", x, 0, 1.0)                 # noqa: F821
+    q_f = mort_rate_table_of2(table, "F", x, 0, 1.0)                 # noqa: F821
+    return unisex_blend(q_m, q_f)                                    # noqa: F821
+
+
+def bonus_q_year(y):
+    """The annual death rate of the bonus basis in policy year y: :func:`bonus_mort_rate_at_age` of the first
+    life at ``age_y(y)``, and on the tariff verbunden the joint rate with :func:`bonus_mort_rate_at_age2` of the
+    second life at ``age2(12 y)``, ``q1 + q2 - q1 q2``, capped at 1 (product-spec.md footnote 77).
+    """
+    q1 = bonus_mort_rate_at_age(age_y(y))                            # noqa: F821
+    if not joint_life():                                             # noqa: F821
+        return q1
+    q2 = bonus_mort_rate_at_age2(age2(12 * y))                       # noqa: F821
+    return min(1.0, q1 + q2 - q1 * q2)
+
+
 # --- the projection frame --------------------------------------------------
 
 # --- the bases -------------------------------------------------------------
@@ -2682,10 +2868,9 @@ def pause_deficit_pv(k, purpose):
     rem = policy_term() - k                                          # noqa: F821
     if d == 0.0 or rem < 0:
         return 0.0
-    x = age_y(k)                                                     # noqa: F821
     p = 1.0
     for j in range(rem):
-        p *= (1.0 - mort_rate_tariff_at_age(x + j, purpose))         # noqa: F821
+        p *= (1.0 - tariff_q_year(k + j, purpose))                   # noqa: F821
     return d * disc_factor_fwd(k, rem, purpose) * p                  # noqa: F821
 
 
@@ -2722,12 +2907,11 @@ def pause_lost_ann(k, purpose):
     later = [y for y in lost if y >= k]
     if not later:
         return 0.0
-    x = age_y(k)                                                     # noqa: F821
     p = 1.0
     total = 0.0
     for j in range(max(later) - k + 1):
         total += lost.get(k + j, 0.0) * disc_factor_fwd(k, j, purpose) * p   # noqa: F821
-        p *= (1.0 - mort_rate_tariff_at_age(x + j, purpose))         # noqa: F821
+        p *= (1.0 - tariff_q_year(k + j, purpose))                   # noqa: F821
     return total
 
 
@@ -2787,13 +2971,12 @@ def pv_benefit_fut(k, purpose):
         return sum_assured() * teil_remaining_share(policy_term())   # noqa: F821
     if termfix():                                                    # noqa: F821
         return sum_assured() * disc_factor_fwd(k, rem, purpose)      # noqa: F821
-    x = age_y(k)
     years = teil_years()                                             # noqa: F821
     death = 0.0
     part = 0.0
     p = 1.0
     for j in range(rem):
-        q = mort_rate_tariff_at_age(x + j, purpose)
+        q = tariff_q_year(k + j, purpose)
         death += disc_factor_fwd(k, j + 1, purpose) * p * rating_factor() * q
         p *= (1.0 - q)
         if years is not None:                                        # noqa: F821
@@ -2818,12 +3001,11 @@ def ann_due_prem_fut(k, purpose):
     rem = max(0, prem_term() - k)
     if rem <= 0:
         return 0.0
-    x = age_y(k)
     s = 0.0
     p = 1.0
     for j in range(rem):
         s += disc_factor_fwd(k, j, purpose) * p
-        p *= (1.0 - mort_rate_tariff_at_age(x + j, purpose))
+        p *= (1.0 - tariff_q_year(k + j, purpose))
     return s
 
 
@@ -2967,7 +3149,7 @@ def manual_adj_res_pp(k):
     if k == k_start():                                               # noqa: F821
         return manual_adj_pp_init()                                  # noqa: F821
     j = k - 1
-    q = mort_rate_tariff_at_age(age_y(j), "res")                     # noqa: F821
+    q = tariff_q_year(j, "res")                                      # noqa: F821
     return manual_adj_res_pp(j) * (1.0 + int_rate_yr(j, "res")) / (1.0 - q)  # noqa: F821
 
 
@@ -3050,7 +3232,7 @@ def res_pp_at(k, timing):
                 if k < prem_term() else 0.0)
         return res_pp(k, "res") + prem + bfz_uplift_pp(k)
     if timing == "AFT_INT":
-        q = mort_rate_tariff_at_age(age_y(k), "res")
+        q = tariff_q_year(k, "res")
         si = sum_insured_pp(k)
         if termfix():                                                # noqa: F821
             death = q * termfix_death_res(k + 1)                     # noqa: F821
@@ -3234,7 +3416,7 @@ def bfz_uplift_pp(k):
     if s <= 0.0:
         return 0.0
     return (s * (res_guar_pp(k) - res_zill_pp(k + 1, "res"))         # noqa: F821
-            * (1.0 - mort_rate_tariff_at_age(age_y(k), "res")) / (1.0 + int_rate_yr(k, "res")))
+            * (1.0 - tariff_q_year(k, "res")) / (1.0 + int_rate_yr(k, "res")))
 
 
 def res_guar_pp(k):
@@ -3827,11 +4009,10 @@ def pv_bonus_basis(k):
     if rem == 0:
         return sum_assured()                                         # noqa: F821
     i = bonus_basis_rate()
-    x = age_y(k)                                                     # noqa: F821
     death = 0.0
     p = 1.0
     for j in range(rem):
-        q = bonus_mort_rate_at_age(x + j)
+        q = bonus_q_year(k + j)
         death += (1.0 + i) ** -(j + 1) * p * rating_factor() * q     # noqa: F821
         p *= 1.0 - q
     return sum_death() * death + sum_assured() * (1.0 + i) ** -rem * p   # noqa: F821
@@ -4606,14 +4787,15 @@ def pols_if_at(t, timing):
     if timing == "AFT_DEATH":
         if termfix():                                                # noqa: F821
             return pols_if(t)                                        # noqa: F821
-        return pols_if(t) * (1.0 - mort_rate_mth(t))                 # noqa: F821
+        return pols_if(t) * (1.0 - joint_mort_rate_mth(t))           # noqa: F821
     if timing == "AFT_DECR":
         return pols_if(t + 1)                                        # noqa: F821
     raise ValueError("invalid timing")
 
 
 def pols_death(t):
-    """l(t) q^m(t): the expected deaths in month t, the core's :func:`pols_death` for every tariff but termfix.
+    """l(t) q^m(t): the expected deaths in month t, the core's :func:`pols_death` for every tariff but termfix,
+    on the rate :func:`joint_mort_rate_mth`, the first death of the two lives, under the tariff verbunden.
     Under termfix a death is no exit from the in-force, since the sum is paid at the *Ablauf* to every policy
     in force, so the count is 0 (product-spec.md footnote 74); the death ends the premium instead, see
     :func:`pols_prem`.
@@ -4622,7 +4804,7 @@ def pols_death(t):
     """
     if termfix():                                                    # noqa: F821
         return 0.0
-    return pols_if(t) * mort_rate_mth(t)                             # noqa: F821
+    return pols_if(t) * joint_mort_rate_mth(t)                       # noqa: F821
 
 
 def pols_prem(t):

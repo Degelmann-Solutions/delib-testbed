@@ -37,6 +37,7 @@ lapse_file                lapse_table()                 lapse_table.csv
 surplus_rate_file         surplus_rate_table()          surplus_rate_table.csv
 prem_freq_file            prem_freq_table()             prem_freq_table.csv
 deckrv_file               deckrv_table()                deckrv_table.csv
+benefit_exclusion_file    benefit_exclusion_table()     benefit_exclusion_table.csv
 param_file                param()                       param_tariff_type.csv
 ========================  ============================  ==========================
 
@@ -210,6 +211,25 @@ def deckrv_table():
     return table_rows(deckrv_file, "generation", "-")               # noqa: F821
 
 
+def benefit_exclusion_table():
+    """The shares of the deaths paid the *Rückkaufswert* per agreed exclusion of benefits, from
+    *benefit_exclusion_table.csv*, keyed by ``benefit_exclusion_id`` (the model point's key, footnote 118).
+
+    One row per key of the list ``benefit_exclusion_id``, ``none`` included (share 0). Keyed by the key
+    alone, so ``table_rows`` returns every row (the file has no column ``tariff_generation``).
+    """
+    return table_rows(benefit_exclusion_file, "benefit_exclusion_id", "-")   # noqa: F821
+
+
+def benefit_exclusion_table_dict():
+    """The exclusion shares as a dict by column: ``{column: {benefit_exclusion_id: value}}``.
+
+    Built from ``benefit_exclusion_table()``; ``Projection.benefit_exclusion_share`` reads the column
+    ``death_surr_share`` at the model point's key.
+    """
+    return benefit_exclusion_table().to_dict()
+
+
 def surplus_rate_table_dict():
     """The surplus rates as a dict by column: ``{column: {(scenario_id, policy_year): rate}}``.
 
@@ -265,6 +285,8 @@ surplus_rate_file = "surplus_rate_table.csv"
 prem_freq_file = "prem_freq_table.csv"
 
 deckrv_file = "deckrv_table.csv"
+
+benefit_exclusion_file = "benefit_exclusion_table.csv"
 
 param_file = "param_tariff_type.csv"
 

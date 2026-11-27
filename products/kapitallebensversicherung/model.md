@@ -587,6 +587,13 @@ footnote 114, so it never exceeds the death claim. The count of deaths is unchan
 `reins_recovery_pp` is reduced by the factor `1 - war_death_share`. See `technical-notes.md`, "The Kriegsklausel
 (`war_death_share`)".
 
+**Leistungsausschluss** (decision of 2026-11-27, product-spec.md footnote 118). The model point's `benefit_exclusion_id`
+selects an agreed exclusion: `none` (neutral), `ausschluss_a` (10 % of the deaths) or `ausschluss_b` (25 %). The share
+`benefit_exclusion_share()` is the column `death_surr_share` of `benefit_exclusion_table.csv` at that key; in every policy
+year the share pays `surr_value_pp(t)` in place of the death benefit, `base(t)` becoming `(1 - benefit_exclusion_share) × base(t)
++ benefit_exclusion_share × surr_value_pp(t)` before the Kriegsklausel is applied. `reins_recovery_pp` is reduced by the factor
+`1 - benefit_exclusion_share`. See `technical-notes.md`, "The agreed exclusion of benefits (`benefit_exclusion_id`)".
+
 Unlike a *Risikolebensversicherung*, a lapse here is a real and often large outflow —
 9 112,99 € over the anchor projection against 33 365,26 € of premium — and in the final
 policy year the difference between a surrender and a maturity decides a payment rather than
@@ -819,6 +826,7 @@ model shows logic changes only, and an input can be swapped in place with no for
 | `surplus_rate_file` | `surplus_rate_table()` | `surplus_rate_table.csv` | `decl_rate`, `term_rate` by scenario and policy year (`ans_rate` is no longer read, footnote 110); `base`, `low`, `nil`. The 2,70 % declared rate is [S11]; held level, and the other two paths, **[std]** |
 | `prem_freq_file` | `prem_freq_table()` | `prem_freq_table.csv` | `instalments` and the *Ratenzahlungszuschlag* by frequency. The 2 / 3 / 5 % market convention [R28]; the single values **[std]** |
 | `deckrv_file` | `deckrv_table()` | `deckrv_table.csv` | Both DeckRV ceilings by `generation` (the tariff generation) — § 2's *Höchstrechnungszins* and § 4's *Höchstzillmersatz* — because both are fixed at conclusion for the **generation** of the contract and travel with it [REG-R14] [REG-R15] [REG-R16] |
+| `benefit_exclusion_file` | `benefit_exclusion_table()` | `benefit_exclusion_table.csv` | The share of the deaths that pay the *Rückkaufswert* instead of the death benefit by `benefit_exclusion_id` (`none` 0, `ausschluss_a` 10 %, `ausschluss_b` 25 %), footnote 118 [std] |
 | `param_file` | `param()` | `param_tariff_type.csv` | The tariff-type parameters by `item`, each with its `value`, `basis` and `provenance`: `mort_table`, the tariff's choice of its death table, `dav2008t_proxy`; `mort_be_factor` 0.75, the step from the first-order table to the best estimate, and `unisex_mix_male` 0.65, the male share of the unisex tariff blend (0.6 plus a 5-point Sicherheitszuschlag, by the task of 2026-11-26), are **[std]**; the first-order tariff loadings and the second-order expense basis, `load_*`, `expense_*` and `comm_*`, stand **on the same level** as rows of this file, because the difference between them *is* the *Kostenüberschuss*: the tariff has one cost row, so it has no cost table (ceilings cited [R7] [REG-R16] [R29]; every level **[std]**); the house-wide, technical and statutory items, the check tolerance `check_tol` (a float comparison tolerance, not an actuarial assumption), the § 169 Abs. 3 spread `surr_spread_years` and the § 161 window `suicide_years` among them, are in the core file `core/Core/Data/param_core.csv`, read by the same `param()`; `uv run python tools/params.py kapitallebensversicherung` lists every item the tariff reads with its value, layer, basis and provenance |
 
 Every file but the model point table carries a per-row `provenance` column, which is this

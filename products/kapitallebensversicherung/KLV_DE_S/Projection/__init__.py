@@ -84,6 +84,7 @@ lapse_file                data.lapse_table()                 lapse_table.csv
 surplus_rate_file         data.surplus_rate_table()          surplus_rate_table.csv
 prem_freq_file            data.prem_freq_table()             prem_freq_table.csv
 deckrv_file               data.deckrv_table()                deckrv_table.csv
+benefit_exclusion_file    data.benefit_exclusion_table()     benefit_exclusion_table.csv
 param_file                data.param()                       param_tariff_type.csv
 ========================  =================================  ==========================
 
@@ -6525,6 +6526,27 @@ def death_leg_pp(t):
     return full
 
 
+def benefit_exclusion_share():
+    """The share of the deaths that pay the *Rückkaufswert* instead of the death benefit under the agreed exclusion
+    of benefits of the model point, ``benefit_exclusion_id``: the column ``death_surr_share`` of
+    *benefit_exclusion_table.csv* at the point's key, 0 for ``none``, 0,10 for ``ausschluss_a`` and 0,25 for
+    ``ausschluss_b`` (product-spec.md footnote 118).
+
+    A key the table does not hold raises a ``ValueError``; a share outside the interval from 0 to 1 raises one too.
+
+    Override reason: the agreed exclusion of benefits pays the *Rückkaufswert* on a fixed share of the deaths,
+    products/kapitallebensversicherung/product-spec.md, footnote 118
+    """
+    key = model_point()["benefit_exclusion_id"]                      # noqa: F821
+    shares = data.benefit_exclusion_table_dict()["death_surr_share"]  # noqa: F821
+    if key not in shares:
+        raise ValueError("benefit_exclusion_id " + str(key) + " is not modelled in this product")
+    v = float(shares[key])
+    if v < 0.0 or v > 1.0:
+        raise ValueError("invalid death_surr_share")
+    return v
+
+
 def benefit_death_pp(t):
     """What a death claim in month t actually pays, per claim, in euros.
 
@@ -6574,6 +6596,11 @@ def benefit_death_pp(t):
                 + param("suicide_share") * surr_value_pp(t))         # noqa: F821
     else:
         base = death_leg_pp(t)                                       # noqa: F821
+    # the agreed exclusion of benefits: a share benefit_exclusion_share() of the deaths pays the Rueckkaufswert
+    # instead, in every policy year (product-spec.md footnote 118); zero, the key none, leaves the benefit as it was
+    excl = benefit_exclusion_share()                                 # noqa: F821
+    if excl > 0.0:
+        base = (1.0 - excl) * base + excl * surr_value_pp(t)         # noqa: F821
     # the Kriegsklausel: a share war_death_share() of the deaths pays the Rueckkaufswert instead, in every policy year
     # (product-spec.md footnote 115); zero leaves the benefit as it was
     war = war_death_share()                                          # noqa: F821
@@ -7642,7 +7669,8 @@ def reins_recovery_pp(t):
     reinsurer, ``reins_sum_pp(t)``, capped at the death leg :func:`death_leg_pp` of the claim, and on the non-suicide
     share only in the first policy years (``1 - suicide_share`` where ``duration(t) < suicide_years``), since the
     suicide share is paid the surrender value, which the reinsurer does not cover. Likewise the war share of
-    :func:`war_death_share` is not covered: the recovery is on the share ``1 - war_death_share()`` only.
+    :func:`war_death_share` is not covered: the recovery is on the share ``1 - war_death_share()`` only. Likewise
+    the share :func:`benefit_exclusion_share` of an agreed exclusion of benefits (footnote 118) is not covered.
 
     Override reason: the reinsurer pays the ceded part of the death claim, products/kapitallebensversicherung/product-spec.md, footnote 108
     """
@@ -7651,6 +7679,9 @@ def reins_recovery_pp(t):
         share = 1.0 - param("suicide_share")                         # noqa: F821
     # the war death pays the Rückkaufswert, which the reinsurer does not cover either (footnote 115)
     share = share * (1.0 - war_death_share())                        # noqa: F821
+    # the agreed exclusion pays the Rueckkaufswert on its share of the deaths, which the reinsurer does not cover
+    # either (product-spec.md footnote 118)
+    share = share * (1.0 - benefit_exclusion_share())                # noqa: F821
     return share * min(reins_sum_pp(t), death_leg_pp(t))             # noqa: F821
 
 

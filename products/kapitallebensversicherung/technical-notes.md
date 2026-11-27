@@ -164,7 +164,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
 | `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
 | `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. `sonder_a` waives the Stornoabzug on a surrender (section "The special terms (Sondervereinbarung `sonder_a`)"); `sonder_b` grants the *Kulanzgutschrift* at the *Ablauf* (section "The special terms (Sondervereinbarung `sonder_b`)"); any other value is refused. Neutral value `none` on every point but 15 and 24 | none |
-| `benefit_exclusion_id` | enum {none, ausschluss_a, ausschluss_b} | Key of an agreed exclusion of benefits. Neutral value `none` on every point | none |
+| `benefit_exclusion_id` | enum {none, ausschluss_a, ausschluss_b} | Key of an agreed exclusion of benefits: a share of the deaths pays the *Rückkaufswert* instead of the death benefit, 10 % and 25 % (section "The agreed exclusion of benefits", `benefit_exclusion_table.csv`); any other value is refused. Neutral value `none` on every point but 15 and 24 | none |
 | `contract_id` | str | The contract the slice belongs to; the policy reference where the contract has one slice. Here the point's `policy_id` | all, derived |
 | `slice_no` | int ≥ 1 | Number of the slice within the contract, from 1. Neutral value `1` on every point | none |
 | `slice_kind` | enum {stamm, dynamik, zuzahlung, nachversicherung, beitragserhoehung, uebertragung, versorgungsausgleich, zulage, verlaengerung, verrentung, entnahme_ausgleich, auffuellung, bonus} | What gave rise to the slice. Neutral value `stamm` on every point | none |
@@ -3536,6 +3536,38 @@ reins_recovery_pp(t) = share(t) (1 - war_death_share) min(reins_sum_pp(t), death
 - No check cell is changed. `check_surr_floor` and `check_surr_nonneg` read the surrender value, not the death benefit. The
   closure of `check_net_cf` and of the ledgers on a war death is argued by analogy to the suicide substitution, which takes the
   same path; it is not run, since there is no shell, and it is not verified here. No shipped point has been run.
+
+### The agreed exclusion of benefits (`benefit_exclusion_id`)
+
+Decision of 2026-11-27 [std], task Leistungsausschluss, footnote 118 of `product-spec.md`. The model point's
+`benefit_exclusion_id` (`schema_columns.csv`, the list `none`, `ausschluss_a`, `ausschluss_b`) selects an agreed exclusion of
+benefits. A fixed share of the deaths of the contract pays the *Rückkaufswert* in place of the death benefit: 10 % for
+`ausschluss_a`, 25 % for `ausschluss_b`, 0 for `none`.
+
+The shares are the rows of `benefit_exclusion_table.csv` (`benefit_exclusion_id`, `death_surr_share`, `provenance`), one row per
+key, `none` with 0. The table is read by `Data.benefit_exclusion_table()` (its reader, keyed by the key alone, no column
+`tariff_generation`) and `Data.benefit_exclusion_table_dict()`. `Projection.benefit_exclusion_share()` reads the column at the
+point's key; a key the table does not hold raises `ValueError`, and so does a share outside 0 to 1.
+
+```
+base(t)              = as above (suicide substitution, death_leg_pp), then
+base(t)              = (1 - benefit_exclusion_share) base(t) + benefit_exclusion_share surr_value_pp(t)    all policy years
+benefit_death_pp(t)  = (1 - war_death_share) base(t) + war_death_share surr_value_pp(t)                    as before
+reins_recovery_pp(t) = share(t) (1 - war_death_share) (1 - benefit_exclusion_share) min(reins_sum_pp(t), death_leg_pp(t))
+```
+
+- The exclusion sits before the Kriegsklausel, so the two substitutions compose; both pay `surr_value_pp(t)`, capped at the death
+  claim (footnote 114). Under `termfix` the death pays nothing, as before.
+- The count of deaths is not changed (the weighting of the claim, as for the war share): the decrements, the reserves, the
+  premium and the first-order equivalence stay on the full benefit, and `claims_death` carries the weighted benefit into
+  `net_cf`, so `check_net_cf` reconciles without a change. No check cell is changed.
+- The reinsurer does not cover the value paid on an excluded death, so its recovery is reduced by `1 - benefit_exclusion_share`,
+  as for the war share. The reinsurance premium is unchanged.
+- At `none` the share is 0 and the branch is not taken; the benefit is the former one.
+- Shipped points: points 15 and 24 carry `ausschluss_a` (schema points, 15 descending from point 1, 24 from point 10); every
+  other point carries `none` and is unchanged. Because a formula now reads `benefit_exclusion_id`, the column belongs in
+  `CARRIED_COLUMNS` of `tests/helpers.py` for this product, as `special_terms_id` does (section "The special terms"); that file is
+  outside this change and is not yet updated.
 
 ### The death bonus (*Todesfallbonus*)
 

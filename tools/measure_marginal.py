@@ -106,8 +106,8 @@ products under ``products/``, ten today; the per-product lines keep ``P``)::
 
 with ``f_p = fixed(W)``, ``t_p = t_marginal(W)`` and the sums over the measured products
 only (``--all`` gives the roadmap's formula exactly), in hours against the 10 h night. The
-counts ``M_CORE`` and ``M_PRODUCT`` are what the roadmap's command prints on the code they
-ship with, held here as constants and updated by every commit that changes them; ``--mutants``
+counts ``M_CORE`` and ``M_PRODUCT`` are what the roadmap's command prints on the code of
+``36612df``, where they were recorded, held here as constants; ``--mutants``
 defaults to their sum ``M_NEW``, and any other value scales ``M_core`` and every ``M_p`` by
 ``M / M_NEW``. The coverage filter is ignored. If a measured product is not ``ok`` at a
 ``W``, that ``W`` gets no combined forecast. The combined line never changes the exit status.
@@ -139,10 +139,12 @@ NIGHT_HOURS = 10.0
 DEFAULT_WORKERS = (1, 4, 8, 12, 16, 24)
 
 # The new M, counted by where each mutant sits: the counts the command of docs/roadmap.md,
-# section "The new M", prints on this code (the roadmap records them at 790706b, the merge of
-# PR #38). M_CORE counts the cells of the core's Projection and of its table factory Tables.
-# Every commit that moves a literal out of O6 updates them; recounting is the roadmap's
-# command, not this tool's, and tests/test_measure_marginal.py runs it against these constants.
+# section "The new M", prints on the code of commit 36612df, the last commit of the core's
+# blocks of phase B, where they were recorded (the roadmap's own table stays at 790706b, the
+# merge of PR #38). M_CORE counts the cells of the core's Projection and of its table factory
+# Tables. The rules of the products after 36612df add mutants of their own, which these
+# constants do not follow; recounting is the roadmap's command, not this tool's, and
+# tests/test_measure_marginal.py runs it on 36612df, read from git, against these constants.
 M_CORE = 635
 M_PRODUCT = {
     "basisrente": 614,

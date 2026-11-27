@@ -187,7 +187,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `prem_gross_level_pp` | number ≥ 0 | The agreed level premium of a year per policy. `0.0` on every point: the premium follows from the benefit by the equivalence. A point that states a premium is computed on it, `prem_gross_level_pp()` returning it, and `check_equivalence()` has nothing to assert there. Read first by `prem_stated_pp()` | none |
 | `prem_current_pp` | number ≥ 0 | The premium of a year as currently paid; 0 for the premium the model derives. Neutral value `0.0` on every point. Where `prem_gross_level_pp` is 0 and this is above zero, it is the *Bruttobeitrag* as it stands, in place of the equivalence (`prem_stated_pp()`, "The stated premium") | `prem_stated_pp()` |
 | `prem_employer_share` | number, 0 to 1 | The share of the premiums the employer has financed. Neutral value `0.0` on every point | none |
-| `premium_pattern_id` | enum {level, steigend_a, fallend_a} | Key of the premium pattern over the term. Neutral value `level` on every point | none |
+| `premium_pattern_id` | enum {level, steigend_a, fallend_a} | Key of the premium pattern over the term. Neutral value `level` on every point but 18 and 24; `steigend_a` is half the level premium in the first five policy years, then a constant higher factor, see "The rising premium"; `fallend_a` is not built | `premium_pattern()` (points 18 and 24 carry `steigend_a`, the only points that move) |
 | `int_step_id` | enum {none, treppe_a, treppe_b} | Key of a stepped technical interest rate: `treppe_a` 0,5 pp lower in the first three policy years, `treppe_b` over the whole term, on a single premium of up to eight years only, see "The stepped Rechnungszins". Neutral value `none` on every point | `int_step_active()` (points 18 and 24 carry `treppe_a` on a level premium, inert) |
 | `payout_plan_id` | enum {none, plan_a, plan_b} | Key of a plan of part payments by date and share. Neutral value `none` on every point. Read by the product only under `tariff_id` = `teilauszahlung` (`plan_a` implemented, footnote 75; `plan_b` implemented, footnote 76; no shipped point carries `plan_b`) | none |
 | `benefit_schedule_id` | enum {konstant, linear_fallend, annuitaet_fallend_3pct} | Key of the schedule of the sum insured over the term. Neutral value `konstant` on every point | none |
@@ -1276,6 +1276,50 @@ which the step does not change; a stepped rate is below it, so the § 2 DeckRV c
 **Exercised by.** No shipped point. Points 18 and 24 carry `treppe_a`, but on a level premium over 25 and 30
 years, so `int_step_active()` is false there, and every point of the table computes as before; the table has no
 single premium of up to eight years, and it is not changed to add one.
+
+### The rising premium (`premium_pattern_id` = `steigend_a`)
+
+Footnote 86 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The gate is the model point's column
+`premium_pattern_id`, read by `Projection.premium_pattern()`: `level` (the neutral value) leaves every premium as it is,
+`steigend_a` shapes the premium, and `fallend_a` raises `ValueError` (not built). The shape is applied in
+`prem_level_pp(k)`, the annual *Bruttobeitrag* every cash-flow cell reads, as a factor on the level premium
+`B = prem_gross_level_pp()` (stated, or derived by `prem_equiv_gross_pp()`):
+
+```
+f(k) = prem_pattern_share  = 0,5                      k < prem_pattern_years (= 5)
+f(k) = c                                              k >= prem_pattern_years, up to the end of prem_term()
+c    = (a_m - share a_N) / (a_m - a_N)
+```
+
+`a_m` is `tariff_annuity("prem")`, the premium annuity-due over the premium term on the `prem` basis (with survivorship and
+the discount of the stepped rate, if any), and `a_N = prem_pattern_ann(5)` is the same sum over the first five years.
+The two phases together carry the present value of the level premium: `share a_N + c (a_m - a_N) = a_m`. Since
+`share < 1`, `c > 1`; the second phase is a constant higher premium. The factor is applied to the premium only, so the
+charges that are not premium-based stay as they are: the *Stückkosten*, the makler surcharge `surcharge_pp()` and the
+*Risikozuschlag* `rating_prem_pp()` remain level and are added in `prem_annual_charge_pp(k)` after the factor.
+
+**What does not move.** The derived premium `B`, its equivalence (`check_equivalence`, `prem_equiv_gross_pp`), the
+*Zillmer* premium `prem_zill_pp()` and the reserves, which roll forward on the level net premium, as `check_res_roll_fwd`
+requires; the loadings that are struck on `B` (the *Abschlusskosten* `alpha_rate` and the acquisition charge
+`alpha * B * m` of the equivalence) stay on the level premium, so the equivalence closes unchanged. The
+loadings that are proportional to the cash premium follow the pattern, and their present value is the same, since the
+pattern has the present value of the level premium.
+
+**Check.** `check_prem_pattern_resid(t)` is `sum v^y p1(y) f(y) - a_m` over the premium term on the `prem` basis, the
+same value at every `t`; `check_prem_pattern()` is true when it is within `roll_fwd_tol()`. It is zero on `level`.
+
+**Not built with the pattern.** A reinstatement of the contract (`reinstate_year()`) and a *prem_buyout* top-up
+(`topup_buyout_year()`) raise `ValueError` on `steigend_a`, as the buyout cut is a level amount that the pattern
+would misplace, and the reinstatement premium is struck on the level premium. A premium term not longer than
+`prem_pattern_years` has no second phase and raises `ValueError`.
+
+**Exercised by.** Points 18 and 24 carry `premium_pattern_id` = `steigend_a`; they are the only shipped points that
+move. Point 18 is a new contract (`duration_m_init` 0). Point 24 is in force from policy year 15 (`duration_m_init` 180)
+and carries `prem_current_pp` = 1260 as its premium of the year as currently paid (`prem_stated_pp`). With the pattern this
+number is read as the level premium `B`, so from its policy year 15 onwards the contract pays `c` times 1260 rather than
+1260: a change of the premium that is in force at the valuation date. This is an **open point for the owner**: whether the
+stated 1260 is the level premium or the second-phase premium already paid (in which case `B` would be 1260 / c). The
+model follows the first reading, the one that the column name `prem_current_pp` does not settle.
 
 ### The Deckungskapital
 

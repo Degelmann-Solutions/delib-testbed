@@ -2821,13 +2821,84 @@ def reinst_prem_gross_pp():
 def prem_level_pp(k):
     """The annual *Bruttobeitrag* per policy in policy year k: :func:`reinst_prem_gross_pp` in a
     reinstated year, :func:`prem_gross_level_pp` less the premium a *prem_buyout* top-up buys out
-    (:func:`buyout_prem_cut_pp`) from its year on, otherwise. The premium every cash-flow cell reads
-    in place of ``prem_gross_level_pp()``."""
+    (:func:`buyout_prem_cut_pp`) from its year on, otherwise, and in the last case times the
+    :func:`prem_pattern_factor` of the year (1 on ``level``, footnote 86). The premium every cash-flow
+    cell reads in place of ``prem_gross_level_pp()``."""
     if reinstated(k):                                                # noqa: F821
         return reinst_prem_gross_pp()                                # noqa: F821
     if topup_buyout_year() >= 0 and k >= topup_buyout_year():        # noqa: F821
         return prem_gross_level_pp() - buyout_prem_cut_pp()          # noqa: F821
-    return prem_gross_level_pp()                                     # noqa: F821
+    return prem_gross_level_pp() * prem_pattern_factor(k)            # noqa: F821
+
+
+# --- the premium pattern (premium_pattern_id, steigend_a) ------------------
+
+def premium_pattern():
+    """The premium pattern of the model point, from the column ``premium_pattern_id``: ``level`` (the
+    level premium, the neutral value) or ``steigend_a`` (rising, footnote 86). ``fallend_a`` is the core's
+    list and no formula of this product builds it, so its use raises ``ValueError``.
+    """
+    v = model_point()["premium_pattern_id"]                          # noqa: F821
+    if v not in ("level", "steigend_a", "fallend_a"):
+        raise ValueError("invalid premium_pattern_id")
+    if v == "fallend_a":
+        raise ValueError("premium_pattern_id fallend_a is not built")
+    return v
+
+
+def prem_pattern_years():
+    """The number of the first policy years of the first phase of ``steigend_a``, the item
+    ``prem_pattern_years`` of *param_tariff_type.csv*: 5."""
+    return int(param("prem_pattern_years"))                          # noqa: F821
+
+
+def prem_pattern_share():
+    """The share of the level premium paid in the first phase of ``steigend_a``, the item
+    ``prem_pattern_share`` of *param_tariff_type.csv*: 0.5, half."""
+    return float(param("prem_pattern_share"))                        # noqa: F821
+
+
+def prem_pattern_ann(n):
+    """The premium annuity-due of the first ``n`` policy years on the ``prem`` basis, from issue:
+    ``sum v^y p1(y)`` for ``y < n``, the partial sum of :func:`tariff_annuity`."""
+    return sum(disc_factor(y, "prem") * pols_tariff(y, "prem")       # noqa: F821
+               for y in range(n))
+
+
+def prem_pattern_second_factor():
+    """The factor on the level premium from policy year ``prem_pattern_years()`` to the end of the
+    premium term under ``steigend_a``, the constant ``c`` that makes the two phases together equal the
+    level premium in present value (footnote 86)::
+
+        share * a_N + c (a_m - a_N) = a_m     so     c = (a_m - share * a_N) / (a_m - a_N)
+
+    with ``a_m`` = :func:`tariff_annuity` ``("prem")`` over the premium term and ``a_N`` =
+    :func:`prem_pattern_ann` over the first phase. A premium term not longer than the first phase has no
+    second phase and raises ``ValueError``.
+    """
+    n = prem_pattern_years()                                         # noqa: F821
+    if prem_term() <= n:                                             # noqa: F821
+        raise ValueError("steigend_a needs a premium term longer than prem_pattern_years")
+    a_m = tariff_annuity("prem")                                     # noqa: F821
+    a_n = prem_pattern_ann(n)
+    return (a_m - prem_pattern_share() * a_n) / (a_m - a_n)
+
+
+def prem_pattern_factor(k):
+    """The factor on the level *Bruttobeitrag* in policy year k, from the premium pattern of the point:
+    1 on ``level``; on ``steigend_a`` :func:`prem_pattern_share` (one half) in the policy years below
+    :func:`prem_pattern_years` and :func:`prem_pattern_second_factor` from there on. Only the premium is
+    shaped: the reserve rolls forward on the level net premium (:func:`prem_zill_pp`), and the equivalence
+    :func:`prem_equiv_gross_pp` is struck on the level premium. The pattern is not built with a
+    reinstatement or a *prem_buyout* top-up of the same contract, which raises ``ValueError``.
+    """
+    if premium_pattern() == "level":                                 # noqa: F821
+        return 1.0
+    if reinstate_year() >= 0 or topup_buyout_year() >= 0:           # noqa: F821
+        raise ValueError("premium_pattern_id steigend_a with a reinstatement or a prem_buyout top-up is not built")
+    if k < prem_pattern_years():                                     # noqa: F821
+        return prem_pattern_share()                                  # noqa: F821
+    return prem_pattern_second_factor()                              # noqa: F821
 
 
 # --- the premium pause (Beitragspause) -------------------------------------
@@ -6283,6 +6354,32 @@ def check_equivalence():
     tol = roll_fwd_tol() * max(sum_assured(), 1.0)                   # noqa: F821
     return all(abs(check_equivalence_resid(t)) <= tol
                for t in range(t_start(), proj_len()))
+
+
+def check_prem_pattern_resid(t):
+    """The premium pattern's present-value residual; the same value at every month t, zero on ``level``.
+
+    ``sum v^y p1(y) prem_pattern_factor(y)`` over the premium term, less :func:`tariff_annuity` ``("prem")``:
+    the premiums of the pattern, discounted on the premium basis with survivorship, carry the same present
+    value as the level premium they shape (footnote 86). The pattern is struck once, at issue, so the
+    residual does not depend on ``t``; it carries the argument so that every ``check_*`` has the same shape.
+    Zero on ``level``, since the factor is then 1 in every year.
+    """
+    if premium_pattern() == "level":                                 # noqa: F821
+        return 0.0
+    pattern_pv = sum(disc_factor(y, "prem") * pols_tariff(y, "prem")  # noqa: F821
+                     * prem_pattern_factor(y)                         # noqa: F821
+                     for y in range(prem_term()))                     # noqa: F821
+    return pattern_pv - tariff_annuity("prem")                        # noqa: F821
+
+
+def check_prem_pattern():
+    """True when the premium pattern carries the present value of the level premium.
+
+    No argument, one bool; :func:`check_prem_pattern_resid` gives the signed residual. True on ``level``.
+    """
+    tol = roll_fwd_tol() * max(tariff_annuity("prem"), 1.0)          # noqa: F821
+    return abs(check_prem_pattern_resid(t_start())) <= tol           # noqa: F821
 
 
 def check_rechnungszins_cap_resid(t):

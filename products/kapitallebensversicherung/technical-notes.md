@@ -1966,7 +1966,7 @@ prem_pp(k)              = (the premium of the year, as before) · (1 - pu_share(
 res_paid_up_pp(k)       = pu_share(k) · bfz_si_pp() · pu_single_prem(k, "res")
 expenses_paid_up_pp(t)  = admin_paid_up_rate · max(res_paid_up_pp(k), 0) / 12,  zero where pu_share(k) = 0
 base_surplus_pp(k)      = ... · (1 - pu_share(k)) · sum_assured()
-surplus_risk_base_pp(k) = prem_gross_level_pp() · (1 - pu_share(k))
+surplus_risk_base_pp(k) = risk_result_pp(k) · (1 - pu_share(k))      (the Risikoergebnis, the section "The risk surplus on the Risikoergebnis")
 death floor             = death_floor_ratio() · sum_assured() · (1 - pu_share(t))
 stornoabzug_risk_pp(t)  reads sum_insured_pp in place of the sum insured
 bfz_fails()             = bfz_year() > 0 and bfz_share() > 0 and pu_share(bfz_year()) <= 0
@@ -3367,29 +3367,39 @@ open whether a guaranteed 120 % should enter the premium and the reserve, and th
 `suicide_share` of the first three years still pays the surrender value (the substitution of § 161 VVG) and the floor does not
 touch it; the maturity benefit is not floored either.
 
-**The risk surplus of generations 1942, 1967 and 1987 [std] (task Risikoüberschuss, 2026-11-26).** These
-generations add a *Risikoüberschuss* to the interest surplus, a flat share of the annual *Bruttobeitrag*
-(`risk_surplus_pct` = 0,01, the item of `param_keyed.csv`; 0 for every other generation in
-`param_tariff_type.csv`), credited from the third policy year (`risk_surplus_from_year` = 3, the contractual
-label):
+**The risk surplus on the Risikoergebnis [std] (task Risikoüberschuss, 2026-11-27).** Every generation adds a
+*Risikoüberschuss* to the interest surplus: a share of the *Risikoergebnis* of the policy year. The share is
+75 % for the generations up to 2013 and 90 % for the later ones (`risk_surplus_share_early` = 0,75,
+`risk_surplus_share_late` = 0,90 and `risk_surplus_share_to_gen` = 2013, the items of `param_tariff_type.csv`,
+read by `risk_surplus_share()`). It replaces the flat 1,0 % of premium that generations 1942, 1967 and 1987
+carried under the decision of 2026-11-26: the core has one risk stream, `surplus_risk_pp(k) = surplus_risk_rate(k)
+· surplus_risk_base_pp(k)`, and the two cannot both stand. The credit starts in the third policy year
+(`risk_surplus_from_year` = 3, unchanged) and is struck on the premium-paying years only.
 
 ```
-risk_surplus_pct · prem_gross_level_pp     for policy years k ≥ 2 (third policy year on), while a premium
-                                           is paid and the contract is on a laufender Beitrag
-                                           (prem_term_m ≠ 12; an Einmalbeitrag never qualifies)
-surplus_credit_pp(k) = zins_ueberschuss_rate(k) · surplus_base_pp(k) + the line above (0 otherwise)
+RR(k)  = max(0, q_T(k) − q(k)) · max(0, SD − V^n(k))      the Risikoergebnis per policy, year k (risk_result_pp)
+q_T(k) = tariff_q_year(k, "prem")                          the first-order death rate of the premium's bases
+q(k)   = mort_rate(12 k)                                   the best-estimate death rate of the year, with the rating
+SD     = sum_death()                                       the guaranteed Todesfallleistung
+V^n(k) = res_net_pp(k, "res")                              the net reserve at the start of the year, no Zillmer
+
+surplus_risk_pp(k) = share(gen) · RR(k) · (1 − pu_share(k))    for k ≥ 3 while a premium is paid
+                     (share(gen) = 0,75 up to generation 2013, 0,90 after; 0 otherwise)
+surplus_credit_pp(k) = zins_ueberschuss_rate(k) · surplus_base_pp(k) + surplus_risk_pp(k)
                        + the Grundüberschuss of the next subsection (0 otherwise)
 ```
 
-The base is the annual *Bruttobeitrag* per policy before the *Ratenzahlungszuschlag*: the sub-annual
-loading is not part of it, and the per-policy *Stückkosten* are not either, since the tariff premium
-carries only the percentage loadings. Nothing is credited in a *beitragsfrei* year nor after the
-*Beitragszahlungsdauer*. The credit is a surplus like any other: it is applied by the contract's
-*Überschussverwendung* (accumulated at `ans_rate` under *Ansammlung*, bought as paid-up sum insured under
-*Bonussystem*, set off under *Beitragsverrechnung*) and it is included in `surplus_credit_pp` and so in the
-ledgers `check_surplus_roll_fwd` reads. It does not enter `term_bonus_pp`. No source gives a
-*Risikoüberschuss* rate for an endowment, so the 1,0 % is a product decision and not a finding; it is not
-a release of the *Sicherheitszuschlag* of the first-order table, which the model still does not compute.
+The wedge `q_T − q` is the margin the first-order table carries over the best estimate (the *Sicherheitszuschlag*
+of `mort_be_factor` = 0,75, on the tariff's own sex or the unisex blend), reduced where the best estimate's
+*Risikozuschlag* of `rating_add_rate` is above it. The net sum at risk is taken with the unzillmerte reserve, since the
+Zillmer part is an acquisition cost and not a risk of the death. The year is one value: the annual rates and the
+reserve at the start of the year, not the monthly path. A negative wedge or a negative sum at risk gives no credit (the floor
+is on the result, not on the share). A contract on two lives is not credited, since the result reads the first life's
+rates only. The credit is a surplus like any other: it is applied by the contract's *Überschussverwendung* (accumulated
+at `ans_rate` under *Ansammlung*, bought as paid-up sum insured under *Bonussystem*, set off under
+*Beitragsverrechnung*) and it is included in `surplus_credit_pp` and so in the ledgers `check_surplus_roll_fwd`
+reads. It does not enter `term_bonus_pp`, and it is not the MindZV's minimum allocation itself: the statute sets the
+allocation from the provision, and the 75 % and 90 % are the model's choice of the level of the share.
 
 **The basic surplus (Grundüberschuss) of generations 1942, 1967 and 1987 [std] (task Grundueberschuss, 2026-11-26).**
 These generations add a flat *Grundüberschuss* of 1 ‰ of the *Versicherungssumme* per completed policy year
@@ -4257,8 +4267,7 @@ In rough order of leverage on this product.
    unsourced, and the same table serves a death leg and a survival leg whose directions of prudence
    are opposite [REG-R47] [REG-R48]. The survival leg dominates a twenty-five-year endowment's
    reserve, so a level error matters less than on a term cover — but `mort_be_factor` moves the
-   *Risikoüberschuss* the model does **not** compute from the margin (the flat 1,0 % of premium of generations 1942, 1967 and 1987 is a product decision, not a release of it), so the sensitivity is understated by
-   construction, and the proxy carries **no selection**, which overstates early deaths on newly
+   *Risikoüberschuss*, which the model now computes as 75 % or 90 % of the *Risikoergebnis* (the wedge of the first-order table over the best estimate on the net sum at risk), so a change of the margin moves the surplus through that wedge, and the proxy carries **no selection**, which overstates early deaths on newly
    written business.
 4. **The lapse shape.** Cumulative surrender over twenty-five years removes a large part of the
    cohort before the *Ablauf*, and on an endowment the late years are the profitable ones, so the

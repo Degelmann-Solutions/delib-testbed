@@ -96,11 +96,12 @@ a real one — stated rather than corrected by a second unsourced factor.
 The best-estimate basis is this same table scaled: ``mort_rate(t) = mort_rate_base(t) *
 mort_be_factor`` with ``mort_be_factor = 0.75``, so the first-order table carries a 33 %
 safety loading. That wedge is the *Sicherheitszuschlag*, and its systematic release **is**
-the *Risikoüberschuss*. The model does not compute that release from the *Sicherheitszuschlag*;
-the one risk surplus it credits is the flat 1,0 % of the annual premium of generations 1942, 1967
-and 1987 (the items ``risk_surplus_pct`` in ``param_keyed.csv`` and ``risk_surplus_from_year`` in
-``param_tariff_type.csv``, decision of 2026-11-26), read by ``Projection.surplus_risk_rate``, a
-product decision and not a release of the margin. Generations 1942, 1967 and 1987 also credit a
+the *Risikoüberschuss*. The model credits that release as a share of the *Risikoergebnis*: the wedge of the
+first-order rate over the best-estimate rate on the net sum at risk (``Projection.risk_result_pp``), 75 % of it for the
+generations up to 2013 and 90 % for the later ones (the items ``risk_surplus_share_early``, ``risk_surplus_share_late``
+and ``risk_surplus_share_to_gen`` in ``param_tariff_type.csv``, decision of 2026-11-27, read by
+``Projection.risk_surplus_share``), from the third policy year on (``risk_surplus_from_year`` in ``param_tariff_type.csv``).
+The shares are a product decision; the wedge is the model's computed result, not a release it was given. Generations 1942, 1967 and 1987 also credit a
 *Grundüberschuss* of 1 ‰ of the *Versicherungssumme* per year from the third policy year while a premium is
 paid (the items ``base_surplus_ssum_rate`` in ``param_keyed.csv`` and ``base_surplus_from_year`` in
 ``param_tariff_type.csv``, read by ``Projection.base_surplus_pp``), a product decision as well. The two bases must not be crossed: ``mort_rate_tariff_at_age``, the unisex blend of the table (for the

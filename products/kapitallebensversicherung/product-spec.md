@@ -266,7 +266,7 @@ Footnotes to **[std]** rows:
 | *Erlebensfallleistung* | The agreed *Versicherungssumme* at the *Ablauftermin* named in the *Versicherungsschein*, **plus** the accumulated *Überschussbeteiligung*; the contract ends with the payment | [S7] § 3 I (3); [S1] § 1 (1); surplus [R1]; reported as a guaranteed part plus a *Schlussüberschuss* and a *Bewertungsreserven* share on the annual *Standmitteilung* [S2] [REG-R25]; a Sondervereinbarung `sonder_b` adds a *Kulanzgutschrift* of 1 % of the *Versicherungssumme*, paid with it (footnote 56); a share of it may be handed over as *Verrentungskapital* instead of being paid (footnote 63); under `surplus_use` = `dauerabkuerzung` the same amount falls due earlier, at the first anniversary at which the *Deckungskapital* and the accumulated surplus together reach the sum insured (footnote 67) |
 | *Todesfallleistung* | The agreed death sum on death before the *Ablauf*, **plus** the accumulated *Überschussbeteiligung*, **plus** under `surplus_use` = `todesfallbonus` the *Todesfallbonus* of `risk_bonus_pct` per cent of the sum per year granted from the surplus (footnote 66); the contract ends with the payment, so no further premium falls due; under `tariff_id` = `sterbegeld` in the first three policy years only the premiums paid to date, except on an accidental death (5 %), which pays the full benefit (footnote 80); in every tariff the claim is the larger of this benefit and the premiums paid to date, so the premiums are refunded where they exceed it (`premium_refund` = 1, footnote 82) | [S7] § 3 I (5); [S1] § 1 (1); [S11]; the refund **[std]** (footnote 82). **Premium cessation is expressly stipulated only in the *Termfixversicherung*** — "Bei Tod der versicherten Person vor dem Ablauftermin werden keine Beiträge mehr fällig" [S7] § 3 II — where the benefit falls due at the fixed date irrespective of survival and the contract does not end on death |
 | *Schlussüberschussanteil* | Accrued over the term and paid at the *Ablauf*; treated as payable on death and **not** on surrender in the base run. **Generations 1942, 1967 and 1987 [std] (decision of 2026-11-26):** accrued at 3 ‰ of the *Versicherungssumme* per completed *Versicherungsjahr* (footnote 25), not at a rate on the *Deckungskapital* | mechanism [S16] [S3]; **no rate of any kind was established** — level and payability **[std]** (12) |
-| *Risikoüberschuss* (generations 1942, 1967 and 1987 only) | 1,0 % of the annual *Bruttobeitrag* per *Versicherungsjahr* from the third one, credited while a premium is paid on a *laufender Beitrag*, added to the interest surplus and allocated by the *Überschussverwendung* like it; nothing in a *beitragsfreie* year | **[std]** (26) — no rate was established; the margin release is not modelled |
+| *Risikoüberschuss* (all generations) | 75 % of the *Risikoergebnis* of the *Versicherungsjahr* for generations up to 2013, 90 % for later ones, from the third one, credited while a premium is paid on a *laufender Beitrag*, added to the interest surplus and allocated by the *Überschussverwendung* like it; nothing in a *beitragsfreie* year | **[std]** (26) — the shares are a product decision; the *Risikoergebnis* is the wedge of the first-order over the best-estimate death rate on the net sum at risk |
 | *Grundüberschuss* (generations 1942, 1967 and 1987 only) | 1 ‰ of the *Versicherungssumme* per *Versicherungsjahr* from the third one, credited while a premium is paid on a *laufender Beitrag*, added to the year's surplus and allocated by the *Überschussverwendung* like it; nothing in a *beitragsfreie* year | **[std]** (28) — no level was established |
 | *Beteiligung an den Bewertungsreserven* | On termination, half of the amount then determined, allocated by a causation-oriented procedure — **but only to the extent the *Bewertungsreserven* exceed the *Sicherungsbedarf*** from contracts with an interest guarantee | [R1] [R8] [REG-R24] [REG-R9]; **set to zero in the base run** **[std]** (13); **zero for a contract whose *Rechnungszins* is above 2,0 %, whatever the rate** **[std]** (72); the *Sockelbetrag* `sockel_pp_init` is paid on the *Ablauf*, on death and on surrender in every case and credited against it **[std]** (73) |
 | *Selbsttötung* | The insurer is *leistungsfrei* where the *versicherte Person* intentionally takes her own life **within three years of conclusion**, unless the act was done in a state excluding free determination of the will caused by a *krankhafte Störung der Geistestätigkeit*; the period may be **extended** by agreement. **The insurer must nevertheless pay the *Rückkaufswert* including *Überschussanteile* under § 169** | [R4] [REG-R26] |
@@ -414,17 +414,21 @@ Footnotes to **[std]** rows:
     rather than the sum in force after a *Beitragsfreistellung* are **[std]** (`param_keyed.csv`,
     `term_bonus_ssum_rate` = 0,003); the payability is unchanged: paid at the *Ablauf* and on death, not on
     surrender. No shipped model point carries these generations.
-26. **The risk surplus of generations 1942, 1967 and 1987 is a product decision of 2026-11-26, not a
-    finding.** No retrieved source gives a *Risikoüberschuss* rate for an endowment, so these generations
-    credit a flat **1,0 %** of the annual *Bruttobeitrag* as a *Risikoüberschuss*, from the third
-    *Versicherungsjahr* on, while a premium is paid on a *laufender Beitrag* (not an *Einmalbeitrag*, and
-    not after a *Beitragsfreistellung* or the end of the *Beitragszahlungsdauer*). The base is the premium
-    before the *Ratenzahlungszuschlag*, without the per-policy *Stückkosten*, which the tariff premium does
-    not carry. It is an addition to the interest surplus, allocated like it by the contract's
-    *Überschussverwendung*; it is not a release of the *Sicherheitszuschlag* and is not the MindZV's
-    *Risikoergebnis* minimum. The rate and the base are **[std]** (`param_keyed.csv`, `risk_surplus_pct` =
-    0,01; `param_tariff_type.csv`, `risk_surplus_from_year` = 3). No shipped model point carries these
-    generations.
+26. **The risk surplus is a share of the *Risikoergebnis*, a product decision of 2026-11-27, not a finding.**
+    The *Risikoergebnis* of a *Versicherungsjahr* is the first-order death rate of the tariff less the
+    best-estimate rate, times the net sum at risk (the *Deckungskapital* without *Zillmerung* deducted from the
+    *Todesfallleistung*), floored at zero. Every generation credits a share of it as *Risikoüberschuss*: **75 %**
+    for the generations up to 2013 and **90 %** for the later ones (`param_tariff_type.csv`,
+    `risk_surplus_share_early` = 0,75, `risk_surplus_share_late` = 0,90, `risk_surplus_share_to_gen` = 2013),
+    from the third *Versicherungsjahr* on (`risk_surplus_from_year` = 3), while a premium is paid on a
+    *laufender Beitrag* (not an *Einmalbeitrag*, and not after a *Beitragsfreistellung* or the end of the
+    *Beitragszahlungsdauer*). It is an addition to the interest surplus, allocated like it by the contract's
+    *Überschussverwendung*. This replaces the flat 1,0 % of the annual *Bruttobeitrag* that generations 1942,
+    1967 and 1987 carried under the decision of 2026-11-26: the core has one risk stream, so the two could not
+    stand together, and the old items `risk_surplus_pct` are removed. The shares follow the
+    statutory minimum of the *Risikoergebnis* as the table above states it (75 % before the LVRG of 7 August 2014,
+    90 % after), but the cut is the task's: generations up to 2013 take 75 %, the later ones 90 %, and the shares and
+    the cut are **[std]**.
 27. **The death floor of generations 1942, 1967 and 1987 is a product decision of 2026-11-26, not a
     finding.** While a premium is paid on a *laufender Beitrag* (not an *Einmalbeitrag*, and not after a
     *Beitragsfreistellung* or the end of the *Beitragszahlungsdauer*), the *Todesfallleistung* is at least

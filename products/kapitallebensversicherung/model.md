@@ -95,6 +95,10 @@ at the **last** anniversary — `av_sur_close_pp`, `bonus_si_close_pp`, `term_bo
 contract that makes the guaranteed leg of a surrender exactly **zero through the whole first policy
 year**, which is the consumer fact this product is best known for and one the annual grid could not
 express: it had to pay a month-0 surrender the value the coming anniversary would close at.
+The one exception is the guaranteed leg of a surrender of a **monthly payer** (task decision of 2026-11-27, footnote 116
+of `product-spec.md`): `surr_guar_close_pp` interpolates it linearly between the two anniversaries, in the months run,
+and reaches the closing value at the anniversary; a switch of `param_tariff_type.csv` turns that off. The balances stay
+on the step.
 On top of those balances, a leaver is paid the pro rata share of the year's declared surplus for the
 months of the year that have run, `surplus_prorata_pp` (task decision of 2026-11-27, footnote 113); the
 balances themselves are not accrued pro rata.
@@ -444,10 +448,13 @@ surr_value_pp(t) = 1{surr_gate_open(t)} * max(0, [ res_guar_leg_pp(t)
                    + term_surr_share * term_bonus_paid_pp(t) ]
                    - acq_open_bal_pp(t))
 
-res_guar_leg_pp(t) = max(0, res_guar_close_pp(t) - stornoabzug_fix_pp)              tariff sterbegeld, every generation
-                   = max(0, res_guar_close_pp(t) - stornoabzug_risk_pp(t))          generations 1994 to 2007
-                   = max(0, res_guar_close_pp(t) - stornoabzug_prem_pp(t))          generations 1942, 1967, 1987
-                   = res_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t)))     for most generations
+res_guar_leg_pp(t) = max(0, surr_guar_close_pp(t) - stornoabzug_fix_pp)              tariff sterbegeld, every generation
+                   = max(0, surr_guar_close_pp(t) - stornoabzug_risk_pp(t))          generations 1994 to 2007
+                   = max(0, surr_guar_close_pp(t) - stornoabzug_prem_pp(t))          generations 1942, 1967, 1987
+                   = surr_guar_close_pp(t) * (1 - stornoabzug_rate(duration(t)))     for most generations
+surr_guar_close_pp(t) = G(k-1) + (G(k) - G(k-1)) * m/12, k = duration(t), m = duration_mth(t) % 12 + 1,
+                       for a monthly payer (instalments_mth 12) with surr_month_interp = 1; res_guar_close_pp(t) otherwise
+                       (decision of 2026-11-27, footnote 116)
 stornoabzug_fix_pp = 50 per policy, euros, flat                                     (decision of 2026-11-26)
 stornoabzug_risk_pp(t) = stornoabzug_risk_rate * max(0, SI - res_pp(k, "res"))      (decision of 2026-11-26)
 stornoabzug_prem_pp(t) = stornoabzug_prem_rate * sum over s > t of prem_charged_inst_pp(s)   (decision of 2026-11-26)

@@ -97,7 +97,7 @@ keep their German form in prose.
   on a monthly-paying contract the statute would strike it monthly. **The model does not, and says so
   rather than interpolating**: a monthly § 169 value needs a monthly *Deckungskapital*, and the tariff
   defines the *Rechnungsgrundlagen der Prämienkalkulation* on an annual *Rechnungszins* and an annual
-  first-order table. The value standing between two anniversaries is the one struck at the last.
+  first-order table. The value standing between two anniversaries is the one struck at the last for the *Deckungskapital* as a whole; for the guaranteed leg of a surrender of a **monthly payer** it is interpolated linearly between the anniversaries instead (section "The monthly Rückkaufswert of a monthly payer", footnote 116 of `product-spec.md`).
 - **The Bilanzstichtag becomes the policy anniversary [std].** The sources put the allocation at the
   *Bilanzstichtag*, 31 December [S9]; on a policy-year grid that falls inside a policy year for every
   contract not written on 1 January, so the model allocates at the **policy-year end**. The effect is a
@@ -1895,6 +1895,37 @@ when the column is non-zero and `t_start() % 12 != 0`. A zero value is accepted 
 Shipped points: points 20 and 24 carry `manual_adj_pp_init` = `-50.0` in `model_point_table.csv`, with `duration_m_init` 0 and 180, so
 both are valued on an anniversary and the guard passes. The earlier statement that the column is neutral on every point was wrong, and
 this change makes the value live; the table was not changed here. The rule is **[std]** (footnote 57).
+
+### The monthly Rückkaufswert of a monthly payer
+
+Decision of 2026-11-27 [std], task Monatlicher Rückkaufswert bei monatlicher Zahlweise, footnote 116 of `product-spec.md`.
+The switch is `surr_month_interp` = 1 in `param_tariff_type.csv`; the functions are `surr_month_interp_active(t)` and
+`surr_guar_close_pp(t)`, the latter read by `res_guar_leg_pp(t)`, `call_value_pp(t)` and `res_surr_pp(t)`.
+
+For a contract with `instalments_mth(t)` = 12 the guaranteed leg of a surrender at the end of month `t` is no longer the
+value of the last anniversary alone. With `k = duration(t)` and `m = duration_mth(t) % 12 + 1` (the months of the policy
+year run by the end of the month, 1 to 12), `G` the § 169 value of `res_guar_pp`:
+
+```
+surr_guar_close_pp(t) = G(k-1) + (G(k) - G(k-1)) · m / 12      monthly payer, switch on
+                      = res_guar_close_pp(t)                    otherwise
+```
+
+In an anniversary month (`m` = 12) this is `G(k)`, the same as `res_guar_close_pp(t)`, so the value reaches the closing
+figure at the anniversary without a jump. In the first month of a policy year it is `G(k-1)` plus one twelfth of the
+year's accrual. Everything else is as before: the Stornoabzug is taken from this leg (`res_guar_leg_pp`), the call pays it
+without the Stornoabzug, and `res_surr_pp` mixes it with the call by `call_share`. The balances (`av_sur_close_pp`,
+`bonus_si_close_pp`, `term_bonus_close_pp`), the pro rata share of the surplus (`surplus_prorata_pp`), the gate, the § 169
+floor of the surrender (`surr_half_net_floor_pp`), the reserves, the premium and the paid-up sum stay as they were.
+The death and maturity benefits, the *Guthaben* of the tariff kapitalisierung and the reinsurance are not touched; they keep
+reading `res_guar_close_pp` where they read it.
+
+The consequence is stated, not hidden: on a *gezillmert* contract a monthly payer who surrenders in the first policy year
+receives a part of that year's accrual of the guaranteed value, where the annual payer receives none through the whole
+year (section "What a mid-year exit is paid"). The checks: `check_surr_floor` reads `surr_value_pp(12k + 11)`, an
+anniversary month, where the interpolation equals the closing value, so it is unchanged; `check_surr_nonneg` asserts
+only that the payable value is non-negative, which the floor of `surr_value_pp` still ensures. No check cell is changed,
+and no shipped point has been run (no shell).
 
 ### Rückkaufswert, Beitragsfreistellung and the paid-up sum
 

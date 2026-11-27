@@ -163,6 +163,7 @@ V(k)                res_pp(k, purpose)                     Deckungskapital at st
 (none)              manual_adj_res_pp(k)                   The same carried in the reserve (purpose res) at the start of year k
 G(k)                res_guar_pp(k)                         Section 169 value at end of year k
 (closing)           res_guar_close_pp(t)                   The same, standing at end of month t
+(surr closing)      surr_guar_close_pp(t)                  The same for a surrender: interpolated between the anniversaries for a monthly payer (footnote 116)
 RK(t)               surr_value_pp(t)                       Rueckkaufswert payable in month t
 (open cost)         acq_open_bal_pp(t)                     Open acquisition cost standing at end of t, deducted from RK(t)
 (unit paid-up)      pu_single_prem(k, p)                   Single premium for one unit
@@ -3654,7 +3655,7 @@ def res_surr_pp(t):
     s = call_share(t)                                                # noqa: F821
     if s <= 0.0:
         return res_guar_leg_pp(t)
-    return (1.0 - s) * res_guar_leg_pp(t) + s * res_guar_close_pp(t)  # noqa: F821
+    return (1.0 - s) * res_guar_leg_pp(t) + s * surr_guar_close_pp(t)  # noqa: F821
 
 
 def pu_single_prem(k, purpose):
@@ -4971,7 +4972,7 @@ def call_value_pp(t):
     """
     if not surr_gate_open(t):                                        # noqa: F821
         return 0.0
-    gross = (res_guar_close_pp(t)                                    # noqa: F821
+    gross = (surr_guar_close_pp(t)                                   # noqa: F821
              + av_sur_close_pp(t)                                    # noqa: F821
              + term_bonus_paid_pp(t)                                 # noqa: F821
              + surplus_prorata_pp(t))                                # noqa: F821, footnote 113
@@ -5212,7 +5213,8 @@ def premiums_outstanding_pp(t):
 
 def res_guar_leg_pp(t):
     """The guaranteed leg of :func:`surr_value_pp` at the end of month t: the § 169 value
-    :func:`res_guar_close_pp` less the *Stornoabzug*.
+    :func:`surr_guar_close_pp` less the *Stornoabzug* (the value of the last anniversary, interpolated
+    between the anniversaries for a monthly payer, footnote 116).
 
     Where :func:`stornoabzug_fix_pp` is above 0 (the tariff sterbegeld) the deduction is that fixed
     euro amount, and it is taken first, whatever the generation. Else where :func:`stornoabzug_risk_rate`
@@ -5228,14 +5230,14 @@ def res_guar_leg_pp(t):
     leg, products/kapitallebensversicherung/technical-notes.md
     """
     if stornoabzug_waived() or stornoabzug_free(t):                  # noqa: F821
-        return res_guar_close_pp(t)                                  # noqa: F821
+        return surr_guar_close_pp(t)                                 # noqa: F821
     if stornoabzug_fix_pp() > 0.0:                                   # noqa: F821
-        return max(0.0, res_guar_close_pp(t) - stornoabzug_fix_pp())  # noqa: F821
+        return max(0.0, surr_guar_close_pp(t) - stornoabzug_fix_pp())  # noqa: F821
     if stornoabzug_risk_rate() > 0.0:                                # noqa: F821
-        return max(0.0, res_guar_close_pp(t) - stornoabzug_risk_pp(t))  # noqa: F821
+        return max(0.0, surr_guar_close_pp(t) - stornoabzug_risk_pp(t))  # noqa: F821
     if stornoabzug_prem_rate() > 0.0:                                # noqa: F821
-        return max(0.0, res_guar_close_pp(t) - stornoabzug_prem_pp(t))  # noqa: F821
-    return res_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))  # noqa: F821
+        return max(0.0, surr_guar_close_pp(t) - stornoabzug_prem_pp(t))  # noqa: F821
+    return surr_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))  # noqa: F821
 
 
 def coinsurance_share():
@@ -6067,10 +6069,11 @@ def res_guar_close_pp(t):
 
     § 169 Abs. 3 VVG strikes the value "zum Schluss der laufenden Versicherungsperiode", and
     § 12 VVG makes that period follow the *Zahlweise*, so on a monthly-paying contract the
-    statute would strike it monthly.  **The model does not, and says so rather than
-    interpolating**: a monthly § 169 value needs a monthly *Deckungskapital*, and the tariff
-    defines the *Rechnungsgrundlagen der Prämienkalkulation* on an annual *Rechnungszins* and
-    an annual first-order table.  What the monthly grid does remove is the opposite and worse
+    statute would strike it monthly.  **This function does not strike it monthly, and says so**: a monthly § 169
+    value needs a monthly *Deckungskapital*, and the tariff defines the *Rechnungsgrundlagen der Prämienkalkulation*
+    on an annual *Rechnungszins* and an annual first-order table.  The surrender leg of a **monthly payer** reads
+    the linear interpolation between the two anniversaries instead, :func:`surr_guar_close_pp` (product-spec.md
+    footnote 116); here it is the value of the last anniversary.  What the monthly grid does remove is the opposite and worse
     error, which the annual grid had to make — paying a surrender in the first month of a
     policy year the value that year will close at.
 
@@ -6081,6 +6084,39 @@ def res_guar_close_pp(t):
     """
     k = duration(t)
     return res_guar_pp(k) if is_anniv(t) else res_guar_pp(k - 1)
+
+
+def surr_month_interp_active(t):
+    """Whether the guaranteed leg of the *Rückkaufswert* in month t is interpolated between the two anniversaries:
+    true where the item ``surr_month_interp`` of ``param_tariff_type.csv`` is 1 and the contract pays its premium
+    monthly in month t, ``instalments_mth(t) == 12``.
+
+    Override reason: a monthly payer's *Rückkaufswert* between two anniversaries is the § 169 value interpolated
+    linearly in the months run, products/kapitallebensversicherung/product-spec.md, footnote 116
+    """
+    return float(param("surr_month_interp")) > 0.5 and instalments_mth(t) == 12  # noqa: F821
+
+
+def surr_guar_close_pp(t):
+    """The guaranteed § 169 value of a surrender or a call standing at the end of month t, per policy, in euros.
+
+    Where :func:`surr_month_interp_active` does not hold, :func:`res_guar_close_pp`, the value of the last
+    anniversary. Otherwise, with ``k = duration(t)`` and ``m = duration_mth(t) % 12 + 1`` the months of the policy
+    year that have run by the end of month t, the value is the linear interpolation
+    ``G(k - 1) + (G(k) - G(k - 1)) * m / 12`` with ``G`` = :func:`res_guar_pp`. It is one twelfth of the year's
+    accrual above ``G(k - 1)`` in the first month of the year and ``G(k)`` in the anniversary month (``m`` = 12), so
+    it reaches the closing value at the anniversary without a jump. Only the guaranteed leg is interpolated; the balances stay at the last
+    anniversary (:func:`av_sur_close_pp`).
+
+    Override reason: a monthly payer's guaranteed *Rückkaufswert* in a month between two anniversaries is the § 169
+    value interpolated linearly in the months run, products/kapitallebensversicherung/product-spec.md, footnote 116
+    """
+    if not surr_month_interp_active(t):                              # noqa: F821
+        return res_guar_close_pp(t)                                  # noqa: F821
+    k = duration(t)                                                  # noqa: F821
+    lo = res_guar_pp(k - 1)                                          # noqa: F821
+    hi = res_guar_pp(k)                                              # noqa: F821
+    return lo + (hi - lo) * (duration_mth(t) % 12 + 1) / 12.0        # noqa: F821
 
 
 def death_floor_ratio():
@@ -7657,8 +7693,11 @@ def check_surr_nonneg_resid(t):
     Zero everywhere, and it exists because the monthly grid quotes a surrender value in the
     eleven months of each policy year the annual grid never priced.  Those months are paid on
     the **last** anniversary's § 169 value (:func:`res_guar_close_pp`), which is a different
-    and smaller number than the one the annual model used — and in the first eleven months of
-    a *gezillmert* contract it is exactly zero.  A model that reached for the coming
+    and smaller number than the one the annual model used — for a monthly payer interpolated
+    between the anniversaries (:func:`surr_guar_close_pp`, footnote 116), so the guaranteed leg
+    rises by a twelfth of the year's accrual a month. In the first eleven months of a *gezillmert*
+    contract an annual payer's guaranteed leg is exactly zero; a monthly payer's is the linear
+    accrual of the first year, which the residual does not bound from above.  A model that reached for the coming
     anniversary's value instead would pay a forward-looking amount; a model that subtracted a
     *Stornoabzug* from a zero guaranteed value and forgot the *Überschussguthaben* could go
     negative.  This says it does not.

@@ -4546,17 +4546,20 @@ def premiums(t):
     is paid by the rider and is income of the same kind, and the rider's own premium, :func:`rider_premiums`, is collected
     from the premium-paying count; both are zero where the rider does not insure the waiver. The premium of the accident
     rider (footnote 92), :func:`rider_premiums` for ``accident``, is collected beside it in the same way, and so is the
-    premium of the term rider (footnote 93), :func:`rider_premiums` for ``risk``.
+    premium of the term rider (footnote 93), :func:`rider_premiums` for ``risk``; the premium of the care rider
+    (footnote 95), :func:`rider_premiums` for ``care``, is collected beside it in the same way.
 
     Override reason: the waiver of premium (*Beitragsbefreiung*) is paid by the rider on the waived policies, and the
     rider's premium is collected beside the contract's, products/kapitallebensversicherung/product-spec.md, footnote 89;
-    the accident rider's premium is collected beside the contract's too, footnote 92; the term rider's premium likewise, footnote 93
+    the accident rider's premium is collected beside the contract's too, footnote 92; the term rider's premium likewise, footnote 93;
+    the care rider's premium likewise, footnote 95
     """
     return ((prem_inst_pp(t) + deferral_repay_pp(t) - deposit_draw_pp(t)            # noqa: F821
              + topup_pp(t)) * pols_prem(t)                                          # noqa: F821
             + rider_premiums(t, "di")                                               # noqa: F821
             + rider_premiums(t, "accident")                                         # noqa: F821
             + rider_premiums(t, "risk")                                             # noqa: F821
+            + rider_premiums(t, "care")                                             # noqa: F821
             + prem_inst_pp(t) * pols_waiver(t))                                     # noqa: F821
 
 
@@ -5314,6 +5317,51 @@ def pols_waiver(t):
     return (pols_waiver(prev) + new) * surv * (1.0 - lapse_rate_mth(prev))  # noqa: F821
 
 
+def care_annuity_prem_share():
+    """The premium of the care rider's annuity as a share of the annual annuity ``care_rider_annuity``, 2 %: an item of
+    ``param_tariff_type.csv``, read by :func:`rider_prem_inst_pp` for the rider ``care`` (product-spec.md footnote 95)."""
+    return param("care_annuity_prem_share")                          # noqa: F821
+
+
+def care_annuity_inc_m(t):
+    """The monthly rate at which a policy in force becomes care-dependent and so receives the care annuity, in month t
+    (product-spec.md footnote 95): zero where the attained age :func:`age` of month t is below ``care_annuity_min_age``
+    (60, an item of ``param_tariff_type.csv``); from that age the geometric twelfth of the annual incidence
+    ``care_annuity_incidence`` (0,2 %) of ``param_tariff_type.csv``. Read by :func:`pols_care_annuity`.
+    """
+    if age(t) < float(param("care_annuity_min_age")):                # noqa: F821
+        return 0.0
+    q = param("care_annuity_incidence")                              # noqa: F821
+    return 1.0 - (1.0 - q) ** (1.0 / 12.0)
+
+
+def pols_care_annuity(t):
+    """The policies in claim for the care annuity at the start of month t (product-spec.md footnote 95): the policies in
+    force that became care-dependent while the rider stood in the premium term. Zero where the model point's
+    ``care_rider_annuity`` is 0, before the frame opens and at the valuation date.
+
+    Each month t - 1 of the premium term, while the rider stands (:func:`rider_in_force`), a fraction
+    :func:`care_annuity_inc_m` of the policies in force that are not yet in claim becomes care-dependent. The claimed
+    policies leave with the decrements of the in-force count (the joint mortality, the termfix mortality under termfix,
+    and the lapse), as :func:`pols_dis_annuity` does. A claim is not ended by the premium term.
+
+    Override reason: the care annuity is paid on a claim ledger of its own, products/kapitallebensversicherung/product-spec.md, footnote 95
+    """
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if care_rider_annuity() <= 0.0 or t <= t_start():                # noqa: F821
+        return 0.0
+    prev = t - 1
+    new = 0.0
+    if duration_mth(prev) < prem_term_m() and rider_in_force("care", prev):  # noqa: F821
+        new = (pols_if(prev) - pols_care_annuity(prev)) * care_annuity_inc_m(prev)  # noqa: F821
+    if termfix():                                                    # noqa: F821
+        surv = 1.0 - mort_rate_mth(prev)                             # noqa: F821
+    else:
+        surv = 1.0 - joint_mort_rate_mth(prev)                       # noqa: F821
+    return (pols_care_annuity(prev) + new) * surv * (1.0 - lapse_rate_mth(prev))  # noqa: F821
+
+
 def accident_death_share():
     """The share of the deaths that are accidental deaths and pay the accident rider's sum (*Unfalltod*), 5 %: an item of
     ``param_tariff_type.csv``, read by :func:`rider_benefit_pp` for the rider ``accident`` (product-spec.md footnote 92)."""
@@ -5341,9 +5389,13 @@ def rider_prem_inst_pp(rider, t):
     the attained age of month t (:func:`mort_rate_tariff`, purpose ``prem``) times its sum ``risk_rider_sum`` a year, in
     the same instalments and on a regular premium only.
 
+    The rider ``care`` (footnote 95) has the premium of its annuity: 2 % of the annual annuity ``care_rider_annuity`` a year,
+    in the same instalments and on a regular premium only.
+
     Override reason: the waiver of premium and the annuity are priced by the disability rider's own premium, products/kapitallebensversicherung/product-spec.md, footnotes 89 and 91;
     the accidental death rider has its own premium, products/kapitallebensversicherung/product-spec.md, footnote 92;
-    the term rider is priced on the tariff's table, products/kapitallebensversicherung/product-spec.md, footnote 93
+    the term rider is priced on the tariff's table, products/kapitallebensversicherung/product-spec.md, footnote 93;
+    the care rider's annuity is priced by its own premium, products/kapitallebensversicherung/product-spec.md, footnote 95
     """
     if rider == "risk":                                              # noqa: F821
         if prem_form() == "regular" and prem_due(t) and prem_flows(t):  # noqa: F821
@@ -5352,6 +5404,10 @@ def rider_prem_inst_pp(rider, t):
     if rider == "accident":                                          # noqa: F821
         if prem_form() == "regular" and prem_due(t) and prem_flows(t):  # noqa: F821
             return accident_prem_rate() * accident_rider_sum() / instalments_mth(t)  # noqa: F821
+        return 0.0
+    if rider == "care":                                              # noqa: F821
+        if care_rider_annuity() > 0.0 and prem_form() == "regular" and prem_due(t) and prem_flows(t):  # noqa: F821
+            return care_annuity_prem_share() * care_rider_annuity() / instalments_mth(t)  # noqa: F821
         return 0.0
     if rider != "di":                                                # noqa: F821
         return 0.0
@@ -5370,13 +5426,16 @@ def rider_benefit_pp(rider, t):
     (:func:`pols_dis_annuity`). The rider ``accident`` pays its sum on the accidental share of the deaths, the death rate of
     :func:`joint_mort_rate_mth` times the sum and :func:`accident_death_share` (footnote 92). The rider ``risk`` pays its
     sum on every death, the death rate of :func:`joint_mort_rate_mth` times ``risk_rider_sum`` (footnote 93). The advance
-    on a critical illness ``ci`` is :func:`ci_benefit_pp` (footnote 94). Zero for every other rider.
+    on a critical illness ``ci`` is :func:`ci_benefit_pp` (footnote 94). The rider ``care`` pays a twelfth of
+    ``care_rider_annuity`` times the share of the in-force in claim, :func:`pols_care_annuity` (footnote 95). Zero for
+    every other rider.
     Multiplied by the in-force count it is the column ``claims_rider``; the waiver's part is the premium in premiums, the
     annuity's part is an outgo of ``net_cf``, the accidental death's sum and the term sum are an outgo of ``net_cf`` as well.
 
     Override reason: the rider's benefit is the premium it pays on the waived policies and the annuity of the claims, products/kapitallebensversicherung/product-spec.md, footnotes 89 and 91;
     the accidental death rider pays its sum on the accidental deaths, products/kapitallebensversicherung/product-spec.md, footnote 92;
-    the term rider pays its sum on the deaths, products/kapitallebensversicherung/product-spec.md, footnote 93
+    the term rider pays its sum on the deaths, products/kapitallebensversicherung/product-spec.md, footnote 93;
+    the care rider pays its annuity on the claims of care-dependency, products/kapitallebensversicherung/product-spec.md, footnote 95
     """
     if rider == "risk":                                              # noqa: F821
         # the term rider's sum on every death: the death rate of the joint mortality, as the contract's own deaths; under
@@ -5394,6 +5453,12 @@ def rider_benefit_pp(rider, t):
     if rider == "ci":                                                # noqa: F821
         # the advance on a critical illness, net of the sums the claimed policies no longer receive (footnote 94)
         return ci_benefit_pp(t)                                      # noqa: F821
+    if rider == "care":                                              # noqa: F821
+        # the care annuity: a twelfth of the annual annuity times the share of the in-force in claim (footnote 95)
+        n = pols_if(t)                                               # noqa: F821
+        if n <= 0.0 or care_rider_annuity() <= 0.0:                  # noqa: F821
+            return 0.0
+        return care_rider_annuity() / 12.0 * pols_care_annuity(t) / n  # noqa: F821
     if rider != "di":                                                # noqa: F821
         return 0.0
     n = pols_if(t)                                                   # noqa: F821

@@ -203,7 +203,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `di_waiver` | int, 0 to 1 | 1 where a waiver of premium on disability is insured, 0 otherwise. Neutral value `0` on every point | `di_waiver()`, `pols_waiver()`, `rider_prem_inst_pp()`, `rider_benefit_pp()`, `rider_end_mth()` ("The Beitragsbefreiung") |
 | `di_rider_annuity` | number ≥ 0 | The annual annuity of a disability rider, paid on a claim to the end of the policy at 4 % of the annual annuity a year as premium. Neutral value `0.0` on every point | `pols_dis_annuity()`, `rider_prem_inst_pp()`, `rider_benefit_pp()`, `rider_end_mth()`, `net_cf()` ("The Berufsunfähigkeitsrente") |
 | `ci_share` | number, 0 to 1 | The share of the sum paid early on a critical illness. Neutral value `0.0` on every point | `ci_benefit_pp()`, `pols_ci()`, `rider_agreed_other()`, `rider_prem_states()`, `riders()` ("Schwere Krankheit") |
-| `care_rider_annuity` | number ≥ 0 | The annual annuity of a long-term care rider. Neutral value `0.0` on every point | none |
+| `care_rider_annuity` | number ≥ 0 | The annual annuity of a long-term care rider, paid on a care-dependency from attained age 60 at 2 % of the annual annuity a year as premium. Neutral value `0.0` on every point | `pols_care_annuity()`, `care_annuity_inc_m()`, `rider_prem_inst_pp()`, `rider_benefit_pp()`, `premiums()` ("The Pflege-Zusatz") |
 | `survivor_rider_annuity` | number ≥ 0 | The annual annuity of a survivors' rider. Neutral value `0.0` on every point | none |
 | `surplus_use_next` | enum {ansammlung, bonus, beitragsverrechnung, bar, todesfallbonus, dauerabkuerzung, fonds, erlebensbonus}, or `-` for empty | The use of surplus from the switch month on. Neutral value `-` on every point | none |
 | `surplus_switch_m` | int ≥ 0 | Policy month from which the use of surplus changes; 0 for never. Neutral value `0` on every point | none |
@@ -1321,6 +1321,49 @@ critical illness: that share of the sum is paid early, and the sum falls by the 
   column `ci_share` for this product; the tests are not changed here (instructed), so the list is open for the owner. (2) The
   reserve of a claimed policy is not released by the advance and the reserves do not read the reduced sum (see "Not modelled").
   (3) Nothing was run: the change is written without a shell.
+
+### The Pflege-Zusatz (`care_rider_annuity`)
+
+**[std], decision of 2026-11-27 (task Pflege-Zusatz).** Where `care_rider_annuity` is above 0 the contract insures the rider
+`care`: it pays that annual annuity on a care-dependency to the end of the policy, and its premium is 2 % of the annual
+annuity a year, while the premium runs. The incidence is 0,2 % a year from the attained age of 60, and none before it.
+Product-spec.md footnote 95.
+
+- **The claim ledger.** `pols_care_annuity(t)` is the count of policies in claim at the start of month t: zero where
+  `care_rider_annuity` is 0, before `t_start()` and at it. Each month `t - 1` of the premium term
+  (`duration_mth(t - 1) < prem_term_m()`) on which the rider stands (`rider_in_force("care", t - 1)`), a share
+  `care_annuity_inc_m(t - 1)` of the policies in force not yet in claim (`pols_if(t - 1) - pols_care_annuity(t - 1)`)
+  becomes care-dependent. The claimed ones and the new ones leave with the decrements of the month, the joint mortality
+  `joint_mort_rate_mth` (the termfix mortality `mort_rate_mth` under termfix) and the lapse `lapse_rate_mth`, as
+  `pols_dis_annuity` does. Recursion: `pols_care_annuity(t) = (pols_care_annuity(t-1) + new(t-1)) (1 - q(t-1)) (1 - w(t-1))`.
+- **The age gate.** `care_annuity_inc_m(t)` is 0 where the attained age `age(t)` is below `care_annuity_min_age` (60, an item
+  of `param_tariff_type.csv`); from that age it is the geometric twelfth of `care_annuity_incidence` (0,002 a year). The gate
+  reads the age of the month the incidence is struck in (`t - 1`), so a policy that reaches 60 in a month is exposed from
+  the next month on. A claim made before the gate stays in claim after it.
+- **The benefit.** `rider_benefit_pp("care", t)` is `care_rider_annuity() / 12 x pols_care_annuity(t) / pols_if(t)`, so
+  `claims_rider(t)` is a twelfth of the annuity times the claimed policies, paid at the start of the month as the other
+  benefits are. The rider stands in the state `paying` and `rider_end_mth("care")` is -1, so the annuity runs to the frame's
+  end (the *Ablauf*) and not only to the end of the premium term, as the disability annuity does.
+- **The premium.** `rider_prem_inst_pp("care", t)` is `care_annuity_prem_share() x care_rider_annuity() / instalments_mth(t)`
+  in the months a premium instalment falls due and flows (`prem_due(t)`, `prem_flows(t)`), on a `regular` premium only; a
+  single premium carries no rider premium. `rider_premiums(t, "care")` is that per policy times `pols_prem(t)`, where the
+  rider stands, and `premiums(t)` carries it beside the contract's premium. Since `prem_due` is false from the end of the
+  premium term, the premium stops there.
+- **The statement.** `claims_rider` is an outgo of `net_cf` (`net_cf_outgo_columns()` names it), so `check_net_cf_resid`
+  rebuilds the statement with the annuity and `check_net_cf` closes without a change.
+- **Checks.** No `check_` cell is changed. `check_pols_roll_fwd` and `check_decrement_closure` read `pols_if`, which the
+  claims do not change; `check_net_cf` reads the premium and the outgo through the frame.
+- **Not modelled.** The reserves and the first-order premium equivalence do not include the annuity or its premium, so the
+  expected cost of the rider and the 2 % are not checked against a price. A *Beitragsfreistellung* ends the rider's
+  standing (`rider_prem_states` is `paying` only), so an annuity in payment ends with it; whether it should continue is
+  open for the owner, as for the disability annuity (footnote 91).
+- **Open.** (1) `CARRIED_COLUMNS` of `tests/helpers.py` and `CORE_CELLS` of `tests/test_core.py` must list the new overrides
+  (`pols_care_annuity`, `care_annuity_inc_m`, `rider_prem_inst_pp`, `rider_benefit_pp`, `premiums`) and the column
+  `care_rider_annuity` for this product; the tests are not changed here (instructed), so the list is open for the owner.
+  (2) Nothing was run: the change is written without a shell.
+- **Shipped points.** None moves; the model point table is not changed. The rule is **[std]**: no German wording located
+  states the price, the incidence or the age limit of a long-term care rider of an endowment; the task's 2 %, 0,2 % and
+  age 60 are the figures.
 
 ### The waiver already granted (`prem_status` = `waiver`)
 

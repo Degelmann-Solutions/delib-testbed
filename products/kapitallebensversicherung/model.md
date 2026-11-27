@@ -338,6 +338,15 @@ death and maturity sums are reduced by the same share in the same rider column. 
 values still read the full sum (cash-flow correction only). Not in the premium equivalence. No shipped point carries it. See
 `technical-notes.md`, "The Schwere Krankheit (`ci_share`)", and footnote 94 of `product-spec.md`.
 
+**Pflege-Zusatz** (long-term care rider, task of 2026-11-27, `care_rider_annuity` above 0). The contract pays that annual annuity
+on a care-dependency to the end of the policy. Each year 0,2 % of the policies in force become care-dependent, from the attained
+age of 60 on (`care_annuity_incidence`, `care_annuity_min_age`, `care_annuity_inc_m`); the claimed policies are a ledger of their
+own (`pols_care_annuity`) that leaves with the decrements, as the disability annuity's does. The annuity is an outgo of `net_cf`
+through `claims_rider` (`rider_benefit_pp`). The premium is 2 % of the annual annuity a year (`care_annuity_prem_share`,
+`rider_prem_inst_pp`), in the instalments of a regular premium while the premium runs, collected beside the contract's premium
+(`premiums`). Not in the reserves or the premium equivalence. No shipped point insures it. See `technical-notes.md`,
+"The Pflege-Zusatz (`care_rider_annuity`)", and footnote 95 of `product-spec.md`.
+
 **Premium pause with a reduced benefit** (*Beitragspause*, decision of 2026-11-26). A contract with `prem_status` `paused` and
 `pause_effect` `benefit` pays no premium for `pause_m_left` months from the valuation date, as the core already reads it; nothing
 is repaid, and the contract stays premium-paying. The sum insured is multiplied by `pause_si_factor()`, the premium annuity that

@@ -243,7 +243,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `res_topup_pp_init` | number ≥ 0 | The strengthening of the reserve per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `acq_open_pp_init` | number ≥ 0 | The acquisition cost per policy not yet amortised; 0 for the amount derived from the duration. Neutral value `0.0` on every point but 20 and 24 (400 EUR) | 20, 24 (the open balance of "The open acquisition cost") |
 | `acq_m_left_init` | int ≥ 0 | Months over which the open acquisition cost is still amortised. Neutral value `0` on every point but 20 and 24 (36 months) | 20, 24 |
-| `dyn_objections_init` | int ≥ 0 | Number of indexation steps declined up to the valuation date. Neutral value `0` on every point | none |
+| `dyn_objections_init` | int ≥ 0 | Number of indexation steps declined up to the valuation date. From 3 on no rise is made at any anniversary. Neutral value `0` on every point | `dyn_objections_init()`, `dyn_increase_year(k)` (section "The dynamic of the premium and of the sum") |
 | `nv_count_init` | int ≥ 0 | Number of guaranteed insurability increases already taken. Neutral value `0` on every point | none |
 | `nv_sum_used_init` | number ≥ 0 | The sum of guaranteed insurability increases already taken. Neutral value `0.0` on every point | none |
 | `claims_count_init` | int ≥ 0 | Number of claims up to the valuation date. Neutral value `0` on every point | none |
@@ -3910,6 +3910,13 @@ to fail; this was not run, there is no shell.
   and `prem_term_m() - 12 k >= 60` (at least 60 months of premium payment remain from the anniversary on; decision of 2026-11-27, [std]),
   and under `dyn_step_form` `triennial` only where `k` is a multiple of 3 (the anniversaries of months 36, 72, ..., which begin the policy
   years 4, 7, ... counted from 1; `annual` changes nothing). The 60 months have no column of their own and act wherever the dynamic acts.
+  Rest and end (decision of 2026-11-27, the same task, [std]): no rise at an anniversary `12 k` on which the contract is deferred, paused,
+  waived or paid up, the states of the month from the core (`is_prem_deferred(12 k)`, `is_prem_paused(12 k)`, `is_prem_waived(12 k)`,
+  `is_prem_paid_up(12 k)`), and no rise at all where `dyn_objections_init()` is 3 or more (`dyn_objections_init()`, the read cell of the
+  column). The gates sit after `prem_due(12 k)` and change nothing where the state is `paying` and the count 0. Honest limit: `dyn_active()`
+  already raises for a `prem_status` of `deferred`, `paused` or `waiver`, for a `bfz_year()` or a reinstatement, so the state gates
+  are reached on no point the dynamic acts on, and they stay as the cells a later rule can rely on. The KLV override carries `waiver`
+  as `paying` (footnote 90), so `is_prem_waived` is never true here.
   `dyn_rate_year(k)` (float): the rate of that year, 0.0 where `dyn_increase_year(k)` does not hold, otherwise `dyn_rate()`, and under
   `triennial` `(1 + dyn_rate())^3 - 1`. Everything else reads these two cells and never `dyn_rate()` itself, so a later rule (a pause) joins them. Under `benefit` the increase of the
   sum falls in the same years, and the premium that buys it must still fall due, so the premium term bounds it there too.

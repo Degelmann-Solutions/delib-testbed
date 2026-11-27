@@ -3083,6 +3083,14 @@ def dyn_end_m():
     return int(model_point()["dyn_end_m"])                           # noqa: F821
 
 
+def dyn_objections_init():
+    """The number of indexation steps the policyholder has declined up to the valuation date, from the model point's
+    column ``dyn_objections_init`` (int, 0 on every point). From 3 on the dynamic has ended: no rise is made at any
+    later anniversary (:func:`dyn_increase_year`). The read cell of the column, since the core has none.
+    """
+    return int(model_point()["dyn_objections_init"])                 # noqa: F821
+
+
 def dyn_increase_year(k):
     """Whether the premium is raised at the start of policy year k: where :func:`dyn_active` holds, k lies after
     the policy year of the valuation date (the anniversaries after the *Stichtag*, ``k > k_start()``) and a
@@ -3093,13 +3101,22 @@ def dyn_increase_year(k):
     Both forms are raised in the same years: the premium under ``premium``, the sum under ``benefit``, where the
     premium that buys the rise must still fall due. Under ``dyn_step_form`` ``triennial`` a rise is made only at
     every third anniversary, the month ``12 k`` with k a multiple of 3 (months 36, 72, ..., which begin the policy
-    years 4, 7, ... counted from 1), so the other anniversaries carry no rise. The cell the later rules of the
+    years 4, 7, ... counted from 1), so the other anniversaries carry no rise.
+
+    The dynamic rests at an anniversary on which the contract is deferred, paused, waived or paid up, the state of
+    the month ``12 k`` from the core (:func:`is_prem_deferred`, :func:`is_prem_paused`, :func:`is_prem_waived`,
+    :func:`is_prem_paid_up`), and it has ended where :func:`dyn_objections_init` is 3 or more: no rise at all. Both
+    gates are inert on the neutral values, the state ``paying`` and the count 0. The cell the later rules of the
     dynamic (a pause) are asked through; a bool.
     """
     if not dyn_active():
         return False
     t = 12 * k
     if k <= k_start() or not prem_due(t):                            # noqa: F821
+        return False
+    if dyn_objections_init() >= 3:                                   # noqa: F821
+        return False
+    if is_prem_deferred(t) or is_prem_paused(t) or is_prem_waived(t) or is_prem_paid_up(t):   # noqa: F821
         return False
     if dyn_step_form() == "triennial" and k % 3 != 0:                # noqa: F821
         return False

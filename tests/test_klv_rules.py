@@ -22,6 +22,8 @@
   without one is not reinstated, one with it is, and a point paid-up with its sum releases no
   reserve at an election still to come; ``check_res_roll_fwd`` holds on each, scratch points cut
   down from a larger table of points where it was false.
+- A premium pattern over a premium term no longer than its half-premium phase is refused in
+  every year, a scratch point cut down from a larger table of points.
 - Every shipped point carries the generation of its *Beginnjahr*: the youngest generation of
   ``deckrv_table.csv`` at or before its ``issue_year`` (decision of the owner, 2026-11-27), and
   keeps to the *Höchstrechnungszins* of that generation.
@@ -33,6 +35,7 @@ from __future__ import annotations
 import csv
 
 import modelx as mx
+import pytest
 
 from helpers import MODELS, PRODUCTS_DIR, edit_point, product_copy, read_points
 
@@ -207,5 +210,21 @@ def test_a_point_paid_up_with_its_sum_releases_nothing_at_its_election(tmp_path)
         assert item.pu_share(item.bfz_year() - 1) == 1.0
         assert item.bfz_uplift_pp(item.bfz_year() - 1) == 0.0
         assert item.check_res_roll_fwd()
+    finally:
+        model.close()
+
+
+def test_a_premium_pattern_needs_a_second_phase(tmp_path):
+    """Point 468 of the larger table cut down: a rising premium over a premium term no longer
+    than its half-premium phase is refused, not paid at half the level premium throughout."""
+    folder = product_copy(tmp_path, KLV)
+    edit_point(folder, 1, premium_pattern_id="steigend_a", prem_term_m="60")
+    model = mx.read_model(folder / MODELS[KLV], name="PatternProbe")
+    try:
+        item = model.Projection[1]
+        assert item.prem_term() == item.prem_pattern_years() == 5
+        for k in (0, item.prem_term() - 1):
+            with pytest.raises(Exception, match="longer than prem_pattern_years"):
+                item.prem_pattern_factor(k)
     finally:
         model.close()

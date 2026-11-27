@@ -3026,15 +3026,18 @@ def prem_pattern_factor(k):
     in the other phase. Only the premium is shaped: the reserve rolls forward on the level net premium
     (:func:`prem_zill_pp`), and the equivalence :func:`prem_equiv_gross_pp` is struck on the level
     premium. The pattern is not built with a reinstatement or a *prem_buyout* top-up of the same
-    contract, which raises ``ValueError``.
+    contract, which raises ``ValueError``, nor on a premium term not longer than the half-premium
+    phase, which has no second phase to carry the rest of the level premium and raises the
+    ``ValueError`` of :func:`prem_pattern_second_factor` in every year, the years of the phase too.
     """
     if premium_pattern() == "level":                                 # noqa: F821
         return 1.0
     if reinstate_year() >= 0 or topup_buyout_year() >= 0:           # noqa: F821
         raise ValueError("premium_pattern_id steigend_a or fallend_a with a reinstatement or a prem_buyout top-up is not built")
+    second = prem_pattern_second_factor()                            # noqa: F821
     if prem_pattern_in_share_phase(k):                               # noqa: F821
         return prem_pattern_share()                                  # noqa: F821
-    return prem_pattern_second_factor()                              # noqa: F821
+    return second
 
 
 # --- the premium pause (Beitragspause) -------------------------------------

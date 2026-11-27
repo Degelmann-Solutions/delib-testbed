@@ -1781,7 +1781,9 @@ same value at every `t`; `check_prem_pattern()` is true when it is within `roll_
 **Not built with the pattern.** A reinstatement of the contract (`reinstate_year()`) and a *prem_buyout* top-up
 (`topup_buyout_year()`) raise `ValueError` on `steigend_a` and `fallend_a`, as the buyout cut is a level amount that the pattern
 would misplace, and the reinstatement premium is struck on the level premium. A premium term not longer than
-`prem_pattern_years` has no second phase and raises `ValueError`.
+`prem_pattern_years` has no second phase and raises `ValueError` in every year of the premium term (2026-11-27: before, the
+years of the half-premium phase were read without the second phase, so such a point paid half the level premium
+throughout and `check_prem_pattern` was false, as on two points of a larger table).
 
 **Exercised by.** Points 18 and 24 carry `premium_pattern_id` = `steigend_a`; they are the only shipped points that
 move. Point 18 is a new contract (`duration_m_init` 0). Point 24 is in force from policy year 15 (`duration_m_init` 180)

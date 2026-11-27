@@ -18,8 +18,9 @@ run, never against a stored number:
   every one of them gives what it gives as shipped.
 
 A case of a role writes one row into ``param_table_keys.csv`` for the generation of a
-shipped point, an age shift or a factor on the table the role chooses; the changes are
-settings of this test. The copies project shipped points only.
+shipped point, an age shift or a factor on the table the role chooses; the case of RLV's
+second life gives the couple of two men, point 10, a woman as its second life. The changes
+are settings of this test. The copies project shipped points only.
 """
 from __future__ import annotations
 
@@ -28,8 +29,8 @@ from concurrent.futures import ThreadPoolExecutor
 import modelx as mx
 import pytest
 
-from helpers import (MODELS, PRODUCTS_DIR, ROOT, TOOLS_DIR, load_tool, parse_output, product_copy,
-                     read_points)
+from helpers import (MODELS, PRODUCTS_DIR, ROOT, TOOLS_DIR, edit_point, load_tool, parse_output,
+                     product_copy, read_points)
 from test_schema_second_run import differing, frames
 
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
@@ -47,9 +48,16 @@ def keys(*rows: str):
     return edit
 
 
-# name: (product, edit of the copy, the generation the edit reaches or None for every one,
-# the point of the case, a point the edit does not reach or None, {cell: [argument tuples]}
-# that change on the point, {cell: [argument tuples]} that stay).
+def point(point_id: int, **changes: str):
+    """The edit of a scratch copy that changes columns of one shipped point."""
+    def edit(folder):
+        edit_point(folder, point_id, **changes)
+    return edit
+
+
+# name: (product, edit of the copy, what the edit reaches: the generation of its row, or the
+# points it changes, the point of the case, a point the edit does not reach or None,
+# {cell: [argument tuples]} that change on the point, {cell: [argument tuples]} that stay).
 CASES = {
     "rlv-nr": (RLV, keys("mort_nr_table,2013,-,-,dav2008t_nr_proxy,0,1.1"), "2013", 8, 1,
                {"mort_rate_at_age": [("F", "N", 40), ("M", "N", 60)],
@@ -65,6 +73,18 @@ CASES = {
               {"mort_rate_at_age": [("M", "N", 40), ("F", "N", 60)],
                "mort_rate_smoker_basis": [("M", "N", 40, "prem")],
                "mort_rate_tariff_smoker": [("N", 40, "prem")]}),
+    # the couple of two men, point 10, with a woman as its second life: the rates of the
+    # second life change, and the first-death rate of the two built from them; the first
+    # life's rates and the unisex tariff stay
+    "rlv-sex2": (RLV, point(10, sex2="F"), (10,), 10, None,
+                 {"mort_rate_at_age2": [(36,), (50,)], "mort_rate_base2": [(0,), (12,)],
+                  "mort_rate2": [(0,), (12,)], "mort_rate_base": [(0,), (12,)],
+                  "mort_rate": [(0,), (12,)]},
+                 {"mort_rate_at_age": [("M", "N", 38), ("M", "N", 50)],
+                  "mort_rate_tariff_smoker": [("N", 38, "prem")],
+                  "mort_rate_tariff_smoker2": [(36, "prem"), (50, "res")],
+                  "mort_rate_blend": [(0, "prem"), (12, "res")],
+                  "mort_rate_tariff": [(0, "prem")], "prem_gross_level_pp": [()]}),
 }
 
 
@@ -89,13 +109,14 @@ def role_runs(tmp_path_factory):
     return results
 
 
-def reached(folder, generation) -> set[int]:
-    """The points of a scratch copy the edit of a case reaches: those of its generation, or
-    every point."""
+def reached(folder, reach) -> set[int]:
+    """The points of a scratch copy the edit of a case reaches: those of the generation of its
+    row, or the points it changes."""
+    if not isinstance(reach, str):
+        return set(reach)
     columns, rows = read_points(folder)
     at = columns.index("tariff_generation")
-    return {point_id for point_id, fields in rows.items()
-            if generation is None or fields[at] == generation}
+    return {point_id for point_id, fields in rows.items() if fields[at] == reach}
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
@@ -105,6 +126,12 @@ def test_the_case_names_a_point_it_reaches_and_one_it_does_not(name):
     assert point in found
     assert other is None or other not in found
     assert changes and set(changes) | set(stays)
+
+
+def test_the_couple_of_rlv_insures_two_men(product_models):
+    item = product_models(RLV).Projection[10]
+    assert (item.lives(), item.sex(), item.sex2(), item.smoker(), item.smoker2()) == (
+        2, "M", "M", "N", "N")
 
 
 @pytest.mark.parametrize("name", sorted(CASES))

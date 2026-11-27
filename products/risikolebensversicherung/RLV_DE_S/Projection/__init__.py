@@ -594,8 +594,47 @@ def mort_rate_smoker_basis(sex_code, smoker_code, x, purpose):
     return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
 
 
+def mort_table_access2(sex_code):
+    """The access of the death table of the second life of ``sex_code``:
+    ``(table, age_shift, factor)``.
+
+    :func:`mort_table_access_smoker` at the second life's smoker status, :func:`smoker2`:
+    the keyed access of the role of that status, else the role's table at age shift 0 and
+    factor 1.  The core's ``mort_rate_table2`` and ``mort_rate_at_age2`` read the second
+    life's table rate there, on its own sex ``sex2()`` and at ``birth_year2()`` where the
+    table is generational.
+
+    Override reason: the product has no main mortality role ``mort_table``; the smoker
+    status of the second life selects its table, docs/core.md, section "The second life"
+    """
+    return mort_table_access_smoker(sex_code, smoker2())
+
+
+def mort_rate_smoker_basis2(sex_code, x, purpose):
+    """The first-order table rate of the second life of ``sex_code`` at attained age ``x`` in
+    the set of calculation bases of ``purpose``.
+
+    The core's ``mort_rate_table_of2`` at :func:`mort_table_access_smoker_basis` of the
+    second life's smoker status, :func:`smoker2`: the table the set of the purpose chooses
+    for the role at age shift 0 and factor 1, else the life's keyed access.
+    """
+    table, age_shift, factor = mort_table_access_smoker_basis(sex_code, smoker2(), purpose)
+    return mort_rate_table_of2(table, sex_code, x, age_shift, factor)  # noqa: F821
+
+
+def mort_rate_tariff_smoker2(x, purpose):
+    """The first-order rate of the second life at attained age ``x`` for ``purpose``: the
+    unisex blend of :func:`mort_rate_smoker_basis2` for both sexes where the tariff's
+    ``mort_tariff_unisex()`` is 1, and the rate of the second life's own sex, ``sex2()``,
+    where it is 0."""
+    if not mort_tariff_unisex():                                     # noqa: F821
+        return mort_rate_smoker_basis2(sex2(), x, purpose)           # noqa: F821
+    return unisex_blend(mort_rate_smoker_basis2("M", x, purpose),    # noqa: F821
+                        mort_rate_smoker_basis2("F", x, purpose))
+
+
 def mort_rate_tariff_smoker(smoker_code, x, purpose):
-    """The first-order rate of a life of ``smoker_code`` at attained age ``x`` for
+    """The first-order rate of the first life, of ``smoker_code``, at attained age ``x`` for
     ``purpose``: the unisex blend or the rate of the own sex.
 
     ``unisex_blend`` of :func:`mort_rate_smoker_basis` for both sexes where the tariff's
@@ -625,8 +664,11 @@ def mort_be_factor():
 def mort_rate_base(t):
     """Q(t) tilde: the table rate on the policy's **own** sex, before loading or rating.
 
-    For ``lives = 2`` the two lives are combined **at table level, before any loading**,
-    on an independence assumption **[std]**::
+    The first life reads :func:`mort_rate_at_age` on its sex and smoker status, the second
+    the core's ``mort_rate_at_age2``, the table of its own smoker status ``smoker2()`` on its
+    own sex ``sex2()`` at its keyed access (:func:`mort_table_access2`).  For ``lives = 2``
+    the two lives are combined **at table level, before any loading**, on an independence
+    assumption **[std]**::
 
         Q = q_A + q_B - q_A q_B
 
@@ -644,7 +686,7 @@ def mort_rate_base(t):
     q_a = mort_rate_at_age(sex(), smoker(), age(t))
     if lives() == 1:
         return q_a
-    q_b = mort_rate_at_age(sex(), smoker2(), age2(t))
+    q_b = mort_rate_at_age2(age2(t))                                 # noqa: F821
     if q_a >= 1.0 or q_b >= 1.0:
         return 1.0
     return q_a + q_b - q_a * q_b
@@ -653,7 +695,8 @@ def mort_rate_base(t):
 def mort_rate_blend(t, purpose):
     """The first-order rate of the tariff's life for ``purpose``, first death.
 
-    :func:`mort_rate_tariff_smoker` of each life at the table of its own smoker status: the
+    :func:`mort_rate_tariff_smoker` of the first life and :func:`mort_rate_tariff_smoker2`
+    of the second, each at the table of its own smoker status: the
     core's ``unisex_blend``, which weights the male table by ``unisex_mix_male()`` and the
     female one by its complement, where the tariff's ``mort_tariff_unisex()`` is 1, each
     sex at the life's keyed access or the table the set of the purpose chooses for its
@@ -666,7 +709,7 @@ def mort_rate_blend(t, purpose):
     q_a = mort_rate_tariff_smoker(smoker(), age(t), purpose)
     if lives() == 1:
         return q_a
-    q_b = mort_rate_tariff_smoker(smoker2(), age2(t), purpose)
+    q_b = mort_rate_tariff_smoker2(age2(t), purpose)
     if q_a >= 1.0 or q_b >= 1.0:
         return 1.0
     return q_a + q_b - q_a * q_b
@@ -714,6 +757,26 @@ def mort_rate(t):
     products/risikolebensversicherung/model.md:498
     """
     q = mort_rate_base(t)
+    if q >= 1.0:
+        return 1.0
+    return min(1.0, mort_be_factor() * rating_factor() * q * sel_lapse_factor(t))
+
+
+def mort_rate2(t):
+    """The **second-order** annual death rate of the second life in month ``t``.
+
+    ``min(1, mort_be_factor x rating_factor x mort_rate_base2(t) x sel_lapse_factor(t))``:
+    the second life's own table rate, the core's ``mort_rate_base2``, with the
+    *Risikozuschlag* and the selective-lapse loading of the first life's :func:`mort_rate`,
+    and 1 where the table rate is 1.  It is the rate the core's probabilities of the lives
+    read (``prob_alive2``); the contract's count runs on :func:`mort_rate`, the first-death
+    rate of the two lives combined before loading.
+
+    Override reason: the second-order rate of a life carries the *Risikozuschlag* and the
+    selective-lapse loading beside the best-estimate factor,
+    products/risikolebensversicherung/model.md:498
+    """
+    q = mort_rate_base2(t)                                           # noqa: F821
     if q >= 1.0:
         return 1.0
     return min(1.0, mort_be_factor() * rating_factor() * q * sel_lapse_factor(t))

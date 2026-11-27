@@ -2819,9 +2819,11 @@ RLV_TARIFF_PACKAGE_RATES = {
 RLV_ROLES = {"N": NR, "R": R}
 # beside its mortality cells, the hook of the core's reserve, which reads the core's annual
 # tariff
-RLV_OWN_MORT_CELLS = ["mort_be_factor", "mort_load_tariff", "mort_rate", "mort_rate_at_age",
-                      "mort_rate_base", "mort_rate_blend", "mort_rate_smoker_basis",
+RLV_OWN_MORT_CELLS = ["mort_be_factor", "mort_load_tariff", "mort_rate", "mort_rate2",
+                      "mort_rate_at_age", "mort_rate_base", "mort_rate_blend",
+                      "mort_rate_smoker_basis", "mort_rate_smoker_basis2",
                       "mort_rate_tariff_base", "mort_rate_tariff_smoker",
+                      "mort_rate_tariff_smoker2", "mort_table_access2",
                       "mort_table_access_smoker", "mort_table_access_smoker_basis",
                       "mort_table_smoker", "res_mort_mth"]
 

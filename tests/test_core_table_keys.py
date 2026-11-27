@@ -4,7 +4,7 @@
   point ``table_access`` and ``table_access_of`` give ``()`` for every table choice and both
   sexes, and read neither the generation nor the smoker status of the point;
   ``smoker_key()`` is the point's ``smoker`` as text.
-- In a scratch copy of KLV the rows of the file give a life the access of the row that holds
+- In a scratch copy of FRV the rows of the file give a life the access of the row that holds
   for its generation, sex and smoker status and names the most keys; the generation and the
   smoker status of the point are read only where a row names one.
 - The loader refuses a file with other columns, an item that is no table choice, an item of
@@ -12,16 +12,17 @@
   purpose, a key outside its list, a row of every key, a table name, an age shift or a
   factor it would refuse, a key twice and two rows that can hold for one life without the
   row of both, each with a ``ValueError`` naming the file.
-- The main mortality role reads its keyed access: without the file ``mort_table_access``
-  gives every shipped point of every product with a role ``mort_table`` the table of the
-  item at age shift 0 and factor 1, and ``mort_rate_table`` the table's rate; in a scratch
-  copy of KLV a row for women gives the best estimate and the first-order rate of a woman
+- The main mortality role reads its keyed access: without the file the core's
+  ``mort_table_access`` gives every shipped point of every product with a role
+  ``mort_table`` the table of the item at age shift 0 and factor 1, a product's own access
+  (KLV's) states its reason, and ``mort_rate_table`` is the rate of the access's table at its
+  shifted age; in a scratch copy of FRV a row for women gives the best estimate and the first-order rate of a woman
   the rate of its table at the shifted age times its factor, capped at 1, a rate of 1
   passing through, and leaves the rates of a man as shipped.
 - The tariff's choice of the unisex blend: ``mort_tariff_unisex()`` is 1 in every product
   whose first-order rate is the core's, which reads the unisex blend on every shipped point
   but the KLV points of a generation before 2013, which read the rate of their own sex;
-  a scratch copy of KLV that overrides it with 0 reads the rate of the own sex, at the keyed
+  a scratch copy of FRV that overrides it with 0 reads the rate of the own sex, at the keyed
   access of the life where it has one.
 - The usage scan counts a literal ``table_access("<item>", ...)`` as a keyed read, the
   items of a table a row names as read by it and the table as chosen, and reports an item of
@@ -39,6 +40,11 @@ from helpers import MODELS, param_usage, product_copy
 
 KLV = "kapitallebensversicherung"
 RLV = "risikolebensversicherung"
+# The product whose scratch copies take the rows of a file of keys: its main role is read
+# through the core's keyed access and its first-order rate is the core's, and it keys no
+# choice in another file. KLV keys its main role per generation in ``param_keyed.csv`` and
+# reads its smoker roles in an access of its own, so the loader refuses it rows of the item.
+KEYED = "fondsgebundene_rentenversicherung"
 KEYS_HEADER = "item,tariff_generation,sex,smoker,value,age_shift,factor,basis,provenance\n"
 POINT = 1
 
@@ -69,11 +75,11 @@ def test_without_the_file_no_life_has_a_keyed_access(product, product_models):
 
 
 def test_a_life_reads_the_row_that_names_the_most_of_its_keys(tmp_path, product_models):
-    shipped = product_models(KLV).Projection[POINT]
+    shipped = product_models(KEYED).Projection[POINT]
     generation = shipped.tariff_generation()
     smoker = shipped.smoker_key()
-    assert (generation, smoker) == ("2025", "N")
-    folder = product_copy(tmp_path, KLV)
+    assert (generation, smoker) == ("2025", "-")
+    folder = product_copy(tmp_path, KEYED)
     write_keys(folder,
                "mort_table,-,F,-,dav2004r_proxy,-2,1.0",
                f"mort_table,{generation},-,-,dav2008t_nr_proxy,0,0.9",
@@ -82,7 +88,7 @@ def test_a_life_reads_the_row_that_names_the_most_of_its_keys(tmp_path, product_
                f"mort_table,{generation},-,R,dav2008t_r_proxy,0,1.3",
                "mort_table,-,F,R,dav2008t_r_proxy,0,1.4",
                f"mort_table,{generation},F,R,dav2008t_r_proxy,3,1.2")
-    copy = mx.read_model(folder / "KLV_DE_S", name="TableKeysProbe")
+    copy = mx.read_model(folder / MODELS[KEYED], name="TableKeysProbe")
     try:
         keys = copy.Data.param_table_keys()
         assert keys["mort_table"][("-", "F", "-")] == ("dav2004r_proxy", -2, 1.0)
@@ -99,9 +105,9 @@ def test_a_life_reads_the_row_that_names_the_most_of_its_keys(tmp_path, product_
 
 
 def test_the_keys_of_the_point_are_read_only_where_a_row_names_one(tmp_path):
-    folder = product_copy(tmp_path, KLV)
+    folder = product_copy(tmp_path, KEYED)
     write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,-2,1.0")
-    copy = mx.read_model(folder / "KLV_DE_S", name="TableKeysLazy")
+    copy = mx.read_model(folder / MODELS[KEYED], name="TableKeysLazy")
     try:
         item = copy.Projection[POINT]
         assert item.table_access("mort_table", "M") == ()
@@ -110,9 +116,9 @@ def test_the_keys_of_the_point_are_read_only_where_a_row_names_one(tmp_path):
         assert len(item.cells["smoker_key"]) == 0
     finally:
         copy.close()
-    folder = product_copy(tmp_path, KLV, name="keyed_smoker")
+    folder = product_copy(tmp_path, KEYED, name="keyed_smoker")
     write_keys(folder, "mort_table,2025,-,R,dav2008t_r_proxy,0,1.0")
-    copy = mx.read_model(folder / "KLV_DE_S", name="TableKeysRead")
+    copy = mx.read_model(folder / MODELS[KEYED], name="TableKeysRead")
     try:
         item = copy.Projection[POINT]
         assert item.table_access("mort_table", "M") == ()
@@ -146,9 +152,9 @@ def test_the_keys_of_the_point_are_read_only_where_a_row_names_one(tmp_path):
         "every_key", "table_name", "age_shift", "factor_negative", "factor_nan",
         "factor_no_number", "twice", "no_join"])
 def test_the_loader_refuses_a_broken_file(tmp_path, rows, header, words):
-    folder = product_copy(tmp_path, KLV)
+    folder = product_copy(tmp_path, KEYED)
     write_keys(folder, *rows, header=header)
-    copy = mx.read_model(folder / "KLV_DE_S", name="TableKeysBroken")
+    copy = mx.read_model(folder / MODELS[KEYED], name="TableKeysBroken")
     try:
         with pytest.raises(Exception) as raised:
             copy.Data.param_table_keys()
@@ -164,10 +170,10 @@ def test_the_loader_refuses_a_broken_file(tmp_path, rows, header, words):
                         "res,mort_table,dav2004r_proxy,Setzung,[std] test fixture\n"),
 ], ids=["keyed", "basis"])
 def test_the_loader_refuses_a_choice_keyed_in_another_file(tmp_path, file, text):
-    folder = product_copy(tmp_path, KLV)
+    folder = product_copy(tmp_path, KEYED)
     (folder / file).write_text(text, encoding="utf-8")
     write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,0,1.0")
-    copy = mx.read_model(folder / "KLV_DE_S", name="TableKeysOther")
+    copy = mx.read_model(folder / MODELS[KEYED], name="TableKeysOther")
     try:
         with pytest.raises(Exception) as raised:
             copy.Data.param_table_keys()
@@ -238,26 +244,33 @@ def test_without_the_file_the_main_role_reads_its_table_unshifted(product, produ
         assert product == RLV
         return
     tables = model.CoreTables
-    table = model.Data.param("mort_table")
-    generational = tables.definition(table)[1] is not None
+    access = model.Projection.cells["mort_table_access"]
+    if not access._is_derived():
+        # a product's own access (KLV's smoker roles and age shift) states its reason; the
+        # core's read of the table follows whatever access it gives
+        assert "Override reason:" in access.formula.source
     for point_id in model.Data.model_point_table().index.tolist():
         item = model.Projection[point_id]
         for sex in ("M", "F"):
-            assert item.mort_table_access(sex) == (table, 0, 1.0)
-            assert item.mort_table_access(sex) == (item.mort_table_name(), 0, 1.0)
+            if access._is_derived():
+                assert item.mort_table_access(sex) == (model.Data.param("mort_table"), 0, 1.0)
+                assert item.mort_table_access(sex) == (item.mort_table_name(), 0, 1.0)
         if product == "sofortrente":
             continue   # two lives through a hook of its own, no core read of the table
         x = item.issue_age()
-        cohort = (item.birth_year(),) if generational else ()
         for sex in ("M", "F"):
-            assert item.mort_rate_table(sex, x) == tables.q(table, sex, x, *cohort)
+            table, shift, factor = item.mort_table_access(sex)
+            assert table in tables.definitions() and factor == 1.0
+            generational = tables.definition(table)[1] is not None
+            cohort = (item.birth_year(),) if generational else ()
+            assert item.mort_rate_table(sex, x) == tables.q(table, sex, x + shift, *cohort)
 
 
 def test_a_keyed_access_acts_on_the_rates_of_the_lives_it_names(tmp_path, product_models):
-    shipped = product_models(KLV)
-    folder = product_copy(tmp_path, KLV)
+    shipped = product_models(KEYED)
+    folder = product_copy(tmp_path, KEYED)
     write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,-2,1.1")
-    copy = mx.read_model(folder / "KLV_DE_S", name="TableKeysRates")
+    copy = mx.read_model(folder / MODELS[KEYED], name="TableKeysRates")
     try:
         tables = copy.CoreTables
         man, woman = copy.Projection[POINT], copy.Projection[7]
@@ -285,7 +298,7 @@ def test_a_keyed_access_acts_on_the_rates_of_the_lives_it_names(tmp_path, produc
 
 
 def test_the_usage_scan_counts_the_rows_of_the_main_role(tmp_path):
-    folder = product_copy(tmp_path, KLV)
+    folder = product_copy(tmp_path, KEYED)
     write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,-2,1.1")
     usage, items = _scan(folder, "TableKeysMainScan")
     assert usage.problems == []
@@ -327,10 +340,10 @@ def test_the_tariff_reads_the_unisex_blend_on_every_shipped_point(product, produ
 
 
 def test_a_tariff_of_the_own_sex_reads_the_table_of_the_insured(tmp_path, product_models):
-    shipped = product_models(KLV)
-    folder = product_copy(tmp_path, KLV)
+    shipped = product_models(KEYED)
+    folder = product_copy(tmp_path, KEYED)
     write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,-2,1.1")
-    path = folder / "KLV_DE_S" / "Projection" / "__init__.py"
+    path = folder / MODELS[KEYED] / "Projection" / "__init__.py"
     text = path.read_text(encoding="utf-8")
     assert text.count(MARKER) == 1
     path.write_text(text.replace(MARKER, (
@@ -338,7 +351,7 @@ def test_a_tariff_of_the_own_sex_reads_the_table_of_the_insured(tmp_path, produc
         '    """The own sex.\n\n'
         '    Override reason: test fixture, tests/test_core_table_keys.py\n    """\n'
         '    return 0\n\n\n') + MARKER), encoding="utf-8")
-    copy = mx.read_model(folder / "KLV_DE_S", name="TableKeysOwnSex")
+    copy = mx.read_model(folder / MODELS[KEYED], name="TableKeysOwnSex")
     try:
         tables = copy.CoreTables
         man, woman = copy.Projection[POINT], copy.Projection[7]

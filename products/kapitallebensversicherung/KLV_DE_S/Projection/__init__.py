@@ -188,6 +188,7 @@ U(k)                av_sur_pp(k)                           Ueberschussguthaben p
 (aggregate)         av_sur(k), av_sur_at(k, timing)        The same, times pols_if(12k)
 Z(k)                bonus_si_pp(k)                         Bonus sum insured
 (closing)           bonus_si_close_pp(t)                   The same, standing at end of month t
+BR(k)               bonus_res_pp(k)                        Own reserve of the bonus sum (generation 2025 basis)
 (offset)            prem_rebate_pp(k)                      Beitragsverrechnung offset
 B phi               prem_pp(k)                             Annual Zahlbeitrag before the offset
 (none)              prem_paid_pp(k)                        Annual Zahlbeitrag after it
@@ -3116,9 +3117,12 @@ def ans_rate(k):
 def surplus_base_pp(k):
     """The *Deckungskapital* the year-k surplus rates are applied to, per policy.
 
-    ``max(res_pp_at(k, "AFT_INT"), 0)``: the **closing** guaranteed reserve of the year,
-    after that year's interest and mortality and before this year's surplus - the reserve
-    "calculated at the allocation date", which the sources put at the *Bilanzstichtag*.
+    ``max(res_pp_at(k, "AFT_INT"), 0) + bonus_res_pp(k + 1)``: the **closing** guaranteed reserve
+    of the year, after that year's interest and mortality and before this year's surplus - the
+    reserve "calculated at the allocation date", which the sources put at the *Bilanzstichtag* -
+    plus the **closing own reserve of the bonus sum**, ``BR(k) (1 + i_B)``, since the bonus sum is
+    itself entitled to surplus (footnote 70). The bonus part is zero wherever ``bonus_res_pp_init``
+    is zero, which is every shipped point but schema point 19.
 
     The ``max`` is load-bearing wherever the base is negative, and a *gezillmerte
     Deckungskapital* is negative at issue.  A positive rate on a negative base credits a
@@ -3134,7 +3138,7 @@ def surplus_base_pp(k):
     inert at the pre-2015 40 ‰ ceiling, and it is the kind of guard whose absence is invisible
     until the parameter that needs it arrives.
     """
-    return max(res_pp_at(k, "AFT_INT"), 0.0)
+    return max(res_pp_at(k, "AFT_INT"), 0.0) + bonus_res_pp(k + 1)
 
 
 def surplus_int_rate(k):
@@ -3465,20 +3469,117 @@ def fund_units_pp(k):
             + surplus_credit_pp(k - 1) / fund_unit_price(k))         # noqa: F821
 
 
+# --- Bonus mit eigenen Grundlagen ------------------------------------------
+
+def bonus_basis_generation():
+    """The tariff generation on whose basis the bonus sum and its own reserve are priced, as text:
+    ``"2025"``, whatever generation the contract was concluded under.
+
+    Literal, as :func:`increase_generation` gives ``"2025"`` for ``current``; it is not a parameter,
+    products/kapitallebensversicherung/product-spec.md, footnote 70
+    """
+    return "2025"
+
+
+def bonus_basis_rate():
+    """i_B: the *Rechnungszins* of the bonus basis, the *Höchstrechnungszins* of generation
+    :func:`bonus_basis_generation` from *deckrv_table.csv*, 1,00 % a year.
+
+    Read from the generation's row and not from the contract's :func:`rechnungszins`, so a contract
+    concluded at a higher rate has its bonus sum priced at the 2025 rate. The *Zinstreppe* does not
+    reach the bonus basis, products/kapitallebensversicherung/product-spec.md, footnote 70
+    """
+    return float(data.deckrv_table_dict()["hoechstrechnungszins"][int(bonus_basis_generation())])   # noqa: F821
+
+
+def bonus_mort_rate_at_age(x):
+    """q_B(x): the first-order death rate of the bonus basis at attained age x, generation 2025.
+
+    The table of the life's smoker status as :func:`mort_table_access` gives it from generation
+    2008 on (``dav2008t_r_proxy`` for a smoker, ``dav2008t_nr_proxy`` for a non-smoker, otherwise
+    ``mort_table``), at the age shift :func:`rating_age_shift` and factor 1, and the unisex blend
+    of the two sexes, since generation 2025 prices unisex and carries no female discount. The base
+    is the tariff table, without the best-estimate factor of :func:`mort_be_factor`.
+    """
+    shift = rating_age_shift()                                       # noqa: F821
+    status = smoker_key()                                            # noqa: F821
+    if status == "R":
+        table = "dav2008t_r_proxy"
+    elif status == "N":
+        table = "dav2008t_nr_proxy"
+    else:
+        table = mort_table_name()                                    # noqa: F821
+    q_m = mort_rate_table_of(table, "M", x, shift, 1.0)              # noqa: F821
+    q_f = mort_rate_table_of(table, "F", x, shift, 1.0)              # noqa: F821
+    return unisex_blend(q_m, q_f)                                    # noqa: F821
+
+
+def pv_bonus_basis(k):
+    """The first-order present value of the bonus sum's benefits at the start of policy year k on
+    the bonus basis: the analogue of :func:`pv_benefit_fut` on :func:`bonus_basis_rate` and
+    :func:`bonus_mort_rate_at_age`, with the *Risikozuschlag* on the death leg only, ``sum_death()``
+    on death and ``sum_assured()`` at maturity, ``sum_assured()`` itself at the end of the term.
+    """
+    rem = policy_term() - k                                          # noqa: F821
+    if rem < 0:
+        return 0.0
+    if rem == 0:
+        return sum_assured()                                         # noqa: F821
+    i = bonus_basis_rate()
+    x = age_y(k)                                                     # noqa: F821
+    death = 0.0
+    p = 1.0
+    for j in range(rem):
+        q = bonus_mort_rate_at_age(x + j)
+        death += (1.0 + i) ** -(j + 1) * p * rating_factor() * q     # noqa: F821
+        p *= 1.0 - q
+    return sum_death() * death + sum_assured() * (1.0 + i) ** -rem * p   # noqa: F821
+
+
+def bonus_pu_single_prem(k):
+    """The first-order single premium at the start of policy year k for one unit of bonus sum, on the
+    bonus basis: ``pv_bonus_basis(k) / sum_assured()``. It is the price at which :func:`bonus_si_pp`
+    buys bonus sum insured under the *Bonussystem*, and it is 1 at ``k = proj_len_y()``.
+    """
+    return pv_bonus_basis(k) / sum_assured()                         # noqa: F821
+
+
+def bonus_res_pp_init():
+    """The reserve of the bonus sum per policy at ``t_start()``, in euros: the column
+    ``bonus_res_pp_init``. Zero on every point that opens at issue.
+    """
+    return float(model_point()["bonus_res_pp_init"])                 # noqa: F821
+
+
+def bonus_res_pp(k):
+    """BR(k): the reserve of the bonus sum per policy at the start of policy year k, in euros.
+
+    ``BR(k_start) = bonus_res_pp_init()`` and ``BR(k + 1) = BR(k) * (1 + i_B)`` with
+    :func:`bonus_basis_rate`. It accrues interest on the bonus basis and nothing else: no premium,
+    no decrement and no death benefit are charged to it. The surplus declared on it is the
+    contract's surplus under its *Überschussverwendung*, like all surplus, and it enters the surplus
+    base only through :func:`surplus_base_pp`, products/kapitallebensversicherung/product-spec.md, footnote 70
+    """
+    if k <= k_start():                                               # noqa: F821
+        return bonus_res_pp_init()
+    return bonus_res_pp(k - 1) * (1.0 + bonus_basis_rate())
+
+
 def bonus_si_pp(k):
     """Z(k): the bonus sum insured bought out of surplus, per policy, at the start of year k.
 
-    ``Z(k+1) = Z(k) + surplus_credit_pp(k) / pu_single_prem(k+1)`` under the *Bonussystem*,
-    and frozen at :func:`bonus_si_init` under the other two systems.
+    ``Z(k+1) = Z(k) + surplus_credit_pp(k) / bonus_pu_single_prem(k+1)`` under the *Bonussystem*,
+    and frozen at :func:`bonus_si_init` under the other two systems. The price is on the bonus
+    basis of generation 2025, :func:`bonus_pu_single_prem`, not on the contract's own basis.
 
     The bonus sum is **paid-up insurance**: it raises the death benefit immediately by its
-    full face amount, which is why the *Bonussystem* pays more on an early death - but it
-    accumulates only at :func:`rechnungszins`, which is why the *verzinsliche Ansammlung*
-    pays more at the *Ablauf*.
+    full face amount, which is why the *Bonussystem* pays more on an early death. Its own reserve
+    :func:`bonus_res_pp` accumulates at :func:`bonus_basis_rate`, and the surplus is declared on it
+    as on the guaranteed reserve.
     """
     if k <= k_start():
         return bonus_si_init()
-    add = (surplus_credit_pp(k - 1) / pu_single_prem(k, "bonus")
+    add = (surplus_credit_pp(k - 1) / bonus_pu_single_prem(k)
            if surplus_use() == "bonus" else 0.0)
     return bonus_si_pp(k - 1) + add
 
@@ -5057,7 +5158,7 @@ def check_surplus_roll_fwd_resid(k):
     Under ``ansammlung``, under ``dauerabkuerzung``, under ``fonds`` and under ``erlebensbonus``, which
     accumulate in the same way, ``av_sur_pp(k+1) - [av_sur_pp(k) (1 + a(k)) + C(k)]``, where ``a(k)`` is
     :func:`accum_rate` (the fund's growth under ``fonds``, ``ans_rate`` otherwise); under
-    ``bonus``, ``bonus_si_pp(k+1) - [bonus_si_pp(k) + C(k) / pu_single_prem(k+1)]``; under
+    ``bonus``, ``bonus_si_pp(k+1) - [bonus_si_pp(k) + C(k) / bonus_pu_single_prem(k+1)]``, the price on the bonus basis of generation 2025 (footnote 70); under
     ``beitragsverrechnung``, ``prem_rebate_pp(k) - min(prem_pp(k), C(k-1))``; under ``bar``,
     ``B(12k+11) - C(k) + U(k) + U(k+1)``, the *Barauszahlung* of the year's anniversary less the
     declared credit, plus the two balances of the year, which must both be zero: no balance is
@@ -5076,7 +5177,7 @@ def check_surplus_roll_fwd_resid(k):
     if surplus_use() == "bonus":
         return (bonus_si_pp(k + 1)
                 - (bonus_si_pp(k)
-                   + surplus_credit_pp(k) / pu_single_prem(k + 1, "bonus")))
+                   + surplus_credit_pp(k) / bonus_pu_single_prem(k + 1)))
     if surplus_use() == "bar":
         return (surplus_paid_pp(12 * k + 11) - surplus_credit_pp(k)  # noqa: F821
                 + av_sur_pp(k) + av_sur_pp(k + 1))

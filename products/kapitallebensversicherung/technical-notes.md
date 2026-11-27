@@ -2249,6 +2249,35 @@ Shipped points. `erlebensbonus` is accepted by `surplus_use()` and listed in `sc
 carries it, so no value of any shipped point moves. The model point table is not changed, and no test was run: there is
 no shell.
 
+### Bonus mit eigenen Grundlagen (the bonus sum on the 2025 basis, its own reserve, its surplus)
+
+Decision of 2026-11-27 [std], task Bonus mit eigenen Grundlagen, footnote 70 of `product-spec.md`. Three things hold for the bonus
+sum, and each is a cell of `Projection/__init__.py`:
+
+- **Basis.** `bonus_pu_single_prem(k)` prices one unit of paid-up cover on the basis of generation `bonus_basis_generation()` = `2025`,
+  whatever the contract's generation. `bonus_basis_rate()` is `deckrv_table.csv`'s *Höchstrechnungszins* of 2025, 1,00 %, not
+  `rechnungszins()`. `bonus_mort_rate_at_age(x)` takes the smoker table of the generations from 2008 on (`dav2008t_r_proxy`,
+  `dav2008t_nr_proxy`, else `mort_table`) at `rating_age_shift()`, unisex-blended with no female discount. `pv_bonus_basis(k)`
+  is :func:`pv_benefit_fut` on those bases: the death leg carries `rating_factor()`, the maturity leg `sum_assured()`.
+  The *Zinstreppe* is not applied to this basis. `bonus_si_pp(k+1) = bonus_si_pp(k) + C(k) / bonus_pu_single_prem(k+1)`
+  under `bonus`, as before but on this price.
+- **Own reserve.** `bonus_res_pp(k)`: `bonus_res_pp_init()` at `k_start()` (the column `bonus_res_pp_init`), then
+  `bonus_res_pp(k+1) = bonus_res_pp(k) (1 + i_B)`. It is interest only: no premium, no decrement and no death benefit are
+  charged to it, so it is a simplification [std] of a bonus reserve, not the full prospective reserve of the paid-up sum.
+- **Surplus.** `surplus_base_pp(k) = max(res_pp_at(k, "AFT_INT"), 0) + bonus_res_pp(k+1)`, the closing own reserve of the year
+  added to the closing guaranteed reserve. The interest surplus `zins_ueberschuss_rate(k) * surplus_base_pp(k)` and the
+  terminal accrual `term_rate(k) * surplus_base_pp(k)` both run on it, so the bonus sum is entitled to the declared rate.
+  The surplus declared is applied by the contract's `surplus_use` as before; the own reserve holds no balance of its own.
+
+Checks. `check_surplus_roll_fwd_resid(k)` under `bonus` uses `bonus_pu_single_prem(k+1)`, the price of the ledger. No check of
+the own reserve was added: its recurrence is the definition above, and a new `check_` cell was not introduced.
+
+Shipped points. The own reserve is zero wherever `bonus_res_pp_init` is zero, so the surplus base is unchanged on every shipped
+point except schema point 19, whose `bonus_res_pp_init` is 400 EUR. Point 19 is documented as computed as point 5, with no formula
+reading the columns it sets; with this change it reads `bonus_res_pp_init` and its values differ from point 5. That divergence is
+the change, and the schema test that holds point 19 to point 5 is expected to fail; this was not run, there is no shell. The
+bonus pricing moves on every `bonus` point with a generation other than 2025 (no shipped `bonus` point has one other than 2025).
+
 ### The premium deferral (*Stundung*)
 
 Decision of 2026-11-26 [std], footnote 47 of `product-spec.md`. A contract whose `prem_status` is `deferred` pays no

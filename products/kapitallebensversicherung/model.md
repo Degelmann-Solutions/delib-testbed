@@ -459,6 +459,8 @@ policy year while a premium is paid (`base_surplus_pp`, the same decision and ga
 | `fonds` (no shipped point) | as `ansammlung` with the fund's growth: `av_sur_pp(k+1) = av_sur_pp(k) (1 + g) + C(k)`, `g` = `fund_growth_rate` = 0,04; `av_sur_pp(k) = U(k) · P(k)` with `U(k+1) = U(k) + C(k)/P(k+1)`, `P(k) = unit_price_init (1+g)^(k−k_start)`, `av_sur_pp(k_start) = surplus_units_init · unit_price_init` (footnote 68) | the *Überschussguthaben* with the benefit, as `ansammlung` | the same as `ansammlung` |
 | `erlebensbonus` (no shipped point) | as `ansammlung`: `av_sur_pp(k+1) = av_sur_pp(k) (1 + a(k)) + C(k)`, `a(k)` = `ans_rate` (footnote 69) | the guaranteed sum plus the balance, the bonus sum and the terminal share, as `ansammlung` | the guaranteed sum only: no balance, bonus sum or terminal share is paid on death (footnote 69) |
 
+**Bonus mit eigenen Grundlagen (footnote 70, every system).** The bonus sum `Z(k)` under `bonus` is bought at `bonus_pu_single_prem(k)` on the basis of generation 2025: interest `i_B` = 1,00 % from `deckrv_table.csv`, the 2025 unisex smoker table, the *Risikozuschlag* on the death leg. Its own reserve is `BR(k_start) = bonus_res_pp_init`, `BR(k+1) = BR(k)(1 + i_B)`, and the surplus base is `surplus_base_pp(k) = max(res_pp_at(k, "AFT_INT"), 0) + BR(k+1)`, so `zins_ueberschuss_rate(k)` and `term_rate(k)` run on the bonus reserve too. Shipped points are unchanged except schema point 19 (`bonus_res_pp_init` 400 EUR, not zero).
+
 `t` = 59 is the twelfth month of the fifth policy year, and the column is quoted there because
 that is where the monthly model reproduces the annual one exactly. Through months 48 to 58 the
 same three benefits are 50 286,07 €, 50 334,46 € and 50 053,54 € — the year's declaration has not

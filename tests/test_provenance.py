@@ -7,7 +7,8 @@ upstream bytes; these tests compare the files with that list.
 
 Phase 3 changes product files and adds symlinks to the common core (``docs/core.md``). A
 product's ``UPSTREAM.md`` names every such path in its section ``## Changed in phase 3``,
-one row each stating the file's end state against upstream, the import commit ``c23e22e``
+one row each, the path alone in its first cell and no path twice, stating the file's end
+state against upstream, the import commit ``c23e22e``
 (the history stays in git; ``docs/core.md``, section "Changed files in ``UPSTREAM.md``");
 the hash check skips the listed files, which stay in the hash table with upstream's hash,
 and every symlink in a product folder must be listed and resolve to a core space folder.
@@ -153,6 +154,24 @@ def test_changed_in_phase_3_lists_hashed_files_and_core_symlinks_only(product):
             assert name not in recorded, f"{product}/{name} is listed as added but in the hash table"
             continue
         assert name in recorded, f"{product}/{name} is listed as changed but not in the hash table"
+
+
+@pytest.mark.parametrize("product", sorted(PRODUCTS))
+def test_changed_in_phase_3_has_one_row_per_path(product):
+    """Every row of the table names one path in backticks and nothing beside it, and no path
+    twice: a commit that changes a listed file rewrites its row (``docs/core.md``, "Changed
+    files in ``UPSTREAM.md``")."""
+    text = (PRODUCTS_DIR / product / "UPSTREAM.md").read_text(encoding="utf-8")
+    _, found, section = text.partition("\n## Changed in phase 3\n")
+    if not found:
+        return
+    section = section.split("\n## ", 1)[0]
+    rows = [line for line in section.splitlines()
+            if line.startswith("| ") and line not in ("| Path | Change |",)]
+    paths = [line.split(" | ", 1)[0][2:] for line in rows]
+    assert [path for path in paths if not re.fullmatch(r"`[^`]+`", path)] == []
+    assert len(set(paths)) == len(paths)
+    assert len(changed_in_phase_3(product)) == len(paths)
 
 
 @pytest.mark.parametrize("product", sorted(PRODUCTS))

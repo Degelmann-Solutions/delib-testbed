@@ -2795,10 +2795,12 @@ def prem_zill_pp():
 
 def topup_effect():
     """What the top-up of the model point raises or changes, from the column ``topup_effect``, a value
-    of the list of the schema (``term`` on every shipped point). Two values are built: ``prem_buyout``, where the
+    of the list of the schema (``term`` on every shipped point). Three values are built: ``prem_buyout``, where the
     top-up buys out future premium from its policy year on (:func:`buyout_prem_cut_pp`), the sum insured and the
-    term stay; and ``benefit``, where the top-up buys an additional sum insured at its anniversary
-    (:func:`topup_benefit_sum_pp`), the premium and the term stay (product-spec.md footnote 121). The other values
+    term stay; ``benefit``, where the top-up buys an additional sum insured at its anniversary
+    (:func:`topup_benefit_sum_pp`), the premium and the term stay (product-spec.md footnote 121); and ``term``,
+    where the top-up raises the *Deckungskapital* and shortens the policy term and the premium term by whole years
+    (:func:`topup_term_cut_m`), the sum insured and the premium stay (product-spec.md footnote 122). The other values
     are the core's list and no formula of this product reads them yet, so their top-up is not paid here (decision
     of 2026-11-27, product-spec.md footnote 60).
     """
@@ -2813,6 +2815,67 @@ def topup_amount():
     """The *Zuzahlung* per policy, in euros, from the model point's column ``topup_amount``, paid in the
     month the agreed top-up falls (:func:`topup_m`); 0 on every shipped point."""
     return float(model_point()["topup_amount"])                      # noqa: F821
+
+
+def topup_term_year():
+    """The 0-based policy year k_T at whose start a ``term`` top-up is paid; -1 where none.
+
+    Set where :func:`topup_effect` is ``term``, :func:`topup_m` is above 0, the amount is above zero and the top-up
+    is set and not past (:func:`event_acts`). The payment falls at the start of a policy year, so ``topup_m - 1``
+    must be a multiple of 12 (``ValueError`` otherwise, **[std]**, as for the other top-ups). The year must lie
+    inside the policy term and before the end of the premium term, as the shortening needs a term and a premium
+    left to shorten (``ValueError`` otherwise). It reads the issued terms, :func:`policy_term_m_issued` and
+    :func:`prem_term_m_issued`, never :func:`policy_term_m`, which calls this cell through :func:`topup_term_cut_m`.
+    """
+    if topup_effect() != "term" or topup_m() <= 0 or topup_amount() <= 0.0:  # noqa: F821
+        return -1
+    if not event_acts(topup_m()):                                    # noqa: F821
+        return -1
+    m = topup_m()                                                    # noqa: F821
+    if (m - 1) % 12 != 0:
+        raise ValueError("term top-up needs the top-up on an anniversary: topup_m - 1 divisible by 12")
+    kt = (m - 1) // 12
+    if kt >= policy_term_m_issued() // 12:                           # noqa: F821
+        raise ValueError("term top-up after the policy term: no term left to shorten")
+    if kt >= prem_term_m_issued() // 12:                             # noqa: F821
+        raise ValueError("term top-up after the premium term: no premium left to shorten")
+    return kt
+
+
+def topup_term_check():
+    """The contract a ``term`` top-up shortens must be premium-paying: no *Beitragsfreistellung* election, no
+    reinstatement, no paid-up state at the valuation and no premium pause (``ValueError``; these combinations
+    are not built, as for :func:`topup_buyout_year`). Read where the top-up is paid (:func:`topup_pp`), not in
+    the term itself, since the election reads the term."""
+    if (bfz_year() > 0 or reinstate_m() > 0                          # noqa: F821
+            or paid_up_at_valuation() or pause_m_left() > 0):        # noqa: F821
+        raise ValueError("term top-up is not built beside a Beitragsfreistellung, a reinstatement, "
+                         "a paid-up state or a premium pause")
+
+
+def topup_term_cut_m():
+    """The months by which a ``term`` top-up shortens the policy term and the premium term, in months; 0 where
+    there is no such top-up.
+
+    Whole years: ``N`` is the number of full annual premiums the amount holds, ``topup_amount() //
+    prem_stated_pp()`` (rounded down), capped so that the term and the premium term do not end before one year
+    after the month of the top-up, ``N <= n - (k_T + 1)`` for each of the two terms of whole years ``n``. The
+    annual premium is the one the point states (:func:`prem_stated_pp`), because a derived premium is struck on
+    the premium term and would move with the cut; a point that states none and has a top-up raises ``ValueError``.
+    It is subtracted in :func:`policy_term_m` and :func:`prem_term_m`, so the frame, :func:`proj_len`, runs to the
+    shortened *Ablauf* (product-spec.md footnote 122).
+    """
+    kt = topup_term_year()                                           # noqa: F821
+    if kt < 0:
+        return 0
+    p = prem_stated_pp()                                             # noqa: F821
+    if p <= 0.0:
+        raise ValueError("term top-up needs a stated premium: the full annual premiums are counted on it")
+    full = int(topup_amount() // p)                                  # noqa: F821
+    years_pol = policy_term_m_issued() // 12                         # noqa: F821
+    years_prem = prem_term_m_issued() // 12                          # noqa: F821
+    n = min(full, years_pol - (kt + 1), years_prem - (kt + 1))
+    return 12 * max(0, n)
 
 
 def topup_buyout_year():
@@ -2921,21 +2984,44 @@ def topup_res_pp(k, purpose):
     return s * dyn_sum_unit_pv(k, purpose)                           # noqa: F821
 
 
+def topup_term_res_pp(k, purpose):
+    """The reserve a ``term`` top-up adds per policy in policy year k, on the bases of ``purpose`` (``res`` and
+    ``surr``; 0.0 for the premium basis): the amount paid at the start of k_T, carried forward on the recursion of
+    the reserve, ``topup_amount() * prod (1 + i_j) / (1 - q_j)`` over the years j from k_T to k - 1. A fund of the
+    contract that earns the *Rechnungszins* and is not paid on death, since the sum insured stays; so the closing of
+    year k_T - 1 (:func:`topup_close_pp`) and the prospective reserve of k_T agree, and the reserve rolls forward
+    with the decrements. Added to :func:`res_net_pp`; zero before k_T and where there is no such top-up."""
+    kt = topup_term_year()                                           # noqa: F821
+    if kt < 0 or k < kt or purpose not in ("res", "surr"):
+        return 0.0
+    f = topup_amount()                                               # noqa: F821
+    for j in range(kt, k):
+        q = tariff_q_year(j, purpose)                                # noqa: F821
+        if q >= 1.0:
+            break
+        f *= (1.0 + int_rate_yr(j, purpose)) / (1.0 - q)             # noqa: F821
+    return f
+
+
 def topup_close_pp(k):
-    """The reserve of a ``benefit`` top-up added to the closing reserve of policy year k, per policy: the top-up's
-    reserve at its anniversary, ``topup_res_pp(k_T, "res")``, in the year before it, ``k = k_T - 1``; zero otherwise.
+    """The reserve of a ``benefit`` or ``term`` top-up added to the closing reserve of policy year k, per policy: the
+    top-up's reserve at its anniversary, ``topup_res_pp(k_T, "res")`` for ``benefit`` and the amount itself for
+    ``term`` (:func:`topup_term_res_pp` at k_T), in the year before it, ``k = k_T - 1``; zero otherwise.
     The reserve of the top-up paid at the start of k_T is the close of year k_T - 1, as :func:`buyout_close_pp` does
     for ``prem_buyout``, so :func:`check_res_roll_fwd` closes at the junction."""
     kt = topup_benefit_year()                                        # noqa: F821
-    if kt < 0 or k != kt - 1:
-        return 0.0
-    return topup_res_pp(kt, "res")                                   # noqa: F821
+    if kt >= 0 and k == kt - 1:
+        return topup_res_pp(kt, "res")                               # noqa: F821
+    kt = topup_term_year()                                           # noqa: F821
+    if kt >= 0 and k == kt - 1:
+        return topup_term_res_pp(kt, "res")                          # noqa: F821
+    return 0.0
 
 
 def topup_res_month_pp(t):
     """The reserve the top-up raises in month t, per policy, the amount :func:`res_prem_pp` subtracts: for
-    ``prem_buyout`` the top-up itself (:func:`topup_pp`), for ``benefit`` the reserve of the additional sum,
-    :func:`topup_res_pp`, in its month; zero otherwise."""
+    ``prem_buyout`` and ``term`` the top-up itself (:func:`topup_pp`), for ``benefit`` the reserve of the additional
+    sum, :func:`topup_res_pp`, in its month; zero otherwise."""
     kt = topup_benefit_year()                                        # noqa: F821
     if kt < 0:
         return topup_pp(t)                                           # noqa: F821
@@ -2945,16 +3031,20 @@ def topup_res_month_pp(t):
 
 
 def topup_pp(t):
-    """The *Zuzahlung* per policy paid in month t by a ``prem_buyout`` or a ``benefit`` top-up, or zero.
+    """The *Zuzahlung* per policy paid in month t by a ``prem_buyout``, a ``benefit`` or a ``term`` top-up, or zero.
 
     The payment is the event's own: :func:`topup_amount` in the month :func:`event_falls` names
     (``topup_m``), zero in every other month and for every other ``topup_effect``. It is collected
     with the premium (:func:`premiums`) and counts in the *aufgelaufene Beitragssumme*
     (:func:`prem_settled_pp`). It is not an instalment, so it is not in :func:`prem_inst_pp`, which the
     deposit reads, and it bears no renewal commission (:func:`comm_renew` reads the charged instalment).
+    A ``term`` top-up is checked by :func:`topup_term_check` where it is paid.
     """
-    if (topup_buyout_year() < 0 and topup_benefit_year() < 0) or not event_falls(topup_m(), t):   # noqa: F821
+    kt_term = topup_term_year()                                      # noqa: F821
+    if (topup_buyout_year() < 0 and topup_benefit_year() < 0 and kt_term < 0) or not event_falls(topup_m(), t):   # noqa: F821
         return 0.0
+    if kt_term >= 0:
+        topup_term_check()                                           # noqa: F821
     return topup_amount()                                            # noqa: F821
 
 
@@ -3966,7 +4056,8 @@ def res_net_pp(k, purpose):
             - pause_deficit_pv(k, purpose)                           # noqa: F821
             + buyout_res_pp(k, purpose)                              # noqa: F821
             + dyn_res_pp(k, purpose)                                 # noqa: F821
-            + topup_res_pp(k, purpose))                              # noqa: F821
+            + topup_res_pp(k, purpose)                               # noqa: F821
+            + topup_term_res_pp(k, purpose))                         # noqa: F821
 
 
 def res_zill_pp(k, purpose):
@@ -6149,37 +6240,54 @@ def sterbegeld_issue_age():
     return x
 
 
+def policy_term_m_issued():
+    """The policy term in months as issued, before the premium pause and the top-up that shortens it: from the
+    model point's ``policy_term_m`` column; under the tariff ``sterbegeld`` it is ``12 x (sterbegeld_age_ablauf -
+    issue_age())``, the *Ablauf* at the attained age of 100 (product-spec.md footnote 79). Read by
+    :func:`topup_term_year` and :func:`topup_term_cut_m`, which :func:`policy_term_m` calls, so it must not call them."""
+    if sterbegeld():                                                 # noqa: F821
+        return 12 * (int(param("sterbegeld_age_ablauf")) - sterbegeld_issue_age())  # noqa: F821
+    return int(model_point()["policy_term_m"])                       # noqa: F821
+
+
+def prem_term_m_issued():
+    """The premium payment term in months as issued, before the premium pause and the top-up that shortens it: from
+    the model point's ``prem_term_m`` column; under the tariff ``sterbegeld`` it is ``12 x (sterbegeld_age_praemie -
+    issue_age())``, the premium paid up to the attained age of 85 (product-spec.md footnote 79). Read by
+    :func:`topup_term_year` and :func:`topup_term_cut_m`, which :func:`prem_term_m` calls, so it must not call them."""
+    if sterbegeld():                                                 # noqa: F821
+        return 12 * (int(param("sterbegeld_age_praemie")) - sterbegeld_issue_age())  # noqa: F821
+    return int(model_point()["prem_term_m"])                         # noqa: F821
+
+
 def policy_term_m():
     """The policy term in months, from the model point's ``policy_term_m`` column; under the tariff ``sterbegeld`` it is
     ``12 x (sterbegeld_age_ablauf - issue_age())``, the *Ablauf* at the attained age of 100 (product-spec.md footnote 79).
+    A premium pause with ``pause_effect`` term lengthens it by its months, and a ``term`` top-up shortens it by the whole
+    years of :func:`topup_term_cut_m` (product-spec.md footnote 122).
 
     Override reason: the lifelong death benefit of the tariff sterbegeld falls due at the age of 100, not at a term
     the point states, products/kapitallebensversicherung/product-spec.md, footnote 79; a premium pause with
     ``pause_effect`` term lengthens the term by its months, :func:`pause_term_ext_m`, so the *Ablauf* moves and the
-    frame runs to it, products/kapitallebensversicherung/product-spec.md, footnote 48a
+    frame runs to it, products/kapitallebensversicherung/product-spec.md, footnote 48a; a ``term`` top-up shortens the
+    term by whole years, :func:`topup_term_cut_m`, so the frame runs to the shortened *Ablauf*, products/kapitallebensversicherung/product-spec.md, footnote 122
     """
-    if sterbegeld():                                                 # noqa: F821
-        base = 12 * (int(param("sterbegeld_age_ablauf")) - sterbegeld_issue_age())  # noqa: F821
-    else:
-        base = int(model_point()["policy_term_m"])                   # noqa: F821
-    return base + pause_term_ext_m()                                 # noqa: F821
+    return policy_term_m_issued() + pause_term_ext_m() - topup_term_cut_m()  # noqa: F821
 
 
 def prem_term_m():
     """The premium payment term in months, from the model point's ``prem_term_m`` column; under the tariff ``sterbegeld``
     it is ``12 x (sterbegeld_age_praemie - issue_age())``, the premium paid up to the attained age of 85
-    (product-spec.md footnote 79).
+    (product-spec.md footnote 79). A premium pause with ``pause_effect`` term lengthens it by its months, and a ``term``
+    top-up shortens it by the same whole years as the policy term (:func:`topup_term_cut_m`, footnote 122).
 
     Override reason: the premiums of the tariff sterbegeld end at the age of 85, not at a term the point states,
     products/kapitallebensversicherung/product-spec.md, footnote 79; a premium pause with ``pause_effect`` term
     lengthens the premium term by its months, :func:`pause_term_ext_m`, products/kapitallebensversicherung/product-spec.md,
-    footnote 48a
+    footnote 48a; a ``term`` top-up shortens the premium term by the whole years of :func:`topup_term_cut_m`,
+    products/kapitallebensversicherung/product-spec.md, footnote 122
     """
-    if sterbegeld():                                                 # noqa: F821
-        base = 12 * (int(param("sterbegeld_age_praemie")) - sterbegeld_issue_age())  # noqa: F821
-    else:
-        base = int(model_point()["prem_term_m"])                     # noqa: F821
-    return base + pause_term_ext_m()                                 # noqa: F821
+    return prem_term_m_issued() + pause_term_ext_m() - topup_term_cut_m()  # noqa: F821
 
 
 def pols_if_at(t, timing):

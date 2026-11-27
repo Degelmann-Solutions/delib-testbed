@@ -3275,6 +3275,48 @@ Decision of 2026-11-27 [std], footnote 121 of `product-spec.md`. The same *Zuzah
   `prem_buyout`. Nothing was executed, because there is no shell.
 - **Shipped points.** None carries `benefit` with a top-up (points 21 and 24 carry `fund`), the model point table is not changed.
 
+### The top-up that shortens the term (`topup_effect` `term`)
+
+Decision of 2026-11-27 [std], footnote 122 of `product-spec.md`. The same *Zuzahlung* columns (`topup_m`, `topup_amount`), with
+`topup_effect` `term`: the top-up raises the *Deckungskapital* by its amount, and the *Ablauf* and the end of the premium term move
+forward by whole years. The sum insured and the premium stay. The neutral values (`topup_m` 0, `topup_amount` 0) are inert, and the
+rule acts only where `topup_m` > 0, `topup_amount` > 0 and the effect is `term`.
+
+- **Timing and guards.** `topup_term_year()` is the 0-based policy year `k_T = (topup_m - 1) / 12`. `topup_m - 1` must be a multiple
+  of 12 (`ValueError`). `k_T` must lie inside the policy term and before the end of the premium term (`ValueError` both, read on the
+  issued terms `policy_term_m_issued()` and `prem_term_m_issued()`). `topup_term_check()` is `ValueError` where the contract carries a
+  *Beitragsfreistellung* election (`bfz_year() > 0`), a reinstatement (`reinstate_m() > 0`), a paid-up start (`paid_up_at_valuation()`)
+  or a premium pause (`pause_m_left() > 0`); it is read where the top-up is paid, not in the term, since `bfz_year()` reads the term.
+  A top-up before the valuation date is no top-up (`event_acts` false).
+- **The shortening.** `topup_term_cut_m()` is `12 N` months, with `N` the full annual premiums the amount holds, rounded down,
+
+      N = min( topup_amount // P,  n_pol - (k_T + 1),  n_prem - (k_T + 1) ),  floored at 0
+
+  where `P` = `prem_stated_pp()`, the *Bruttobeitrag* the point states, and `n_pol`, `n_prem` the whole years of
+  `policy_term_m_issued()` and `prem_term_m_issued()`. The cap keeps both ends at least one year after the month of the top-up.
+  `ValueError` where the top-up is set and `P` is 0: a derived premium is struck by `prem_equiv_gross_pp()` on `prem_term()`, which
+  would move with the cut and make the count circular, so the count reads only the stated premium (no shipped point states one).
+- **Frame.** `policy_term_m()` is `policy_term_m_issued() + pause_term_ext_m() - topup_term_cut_m()`, and `prem_term_m()` is
+  `prem_term_m_issued() + pause_term_ext_m() - topup_term_cut_m()`. The frame `proj_len()` runs to the shortened *Ablauf*, as it does
+  for a term pause. The `_issued` cells read the model point (and the tariff `sterbegeld`), never the shortened terms, so the count
+  has no cycle.
+- **Premium.** The premium is unchanged: `prem_gross_level_pp()` returns the stated premium and does not call the equivalence, and
+  `prem_due` stops the premium at the shortened `prem_term()`. The gross premium does not change; the first-order net premium
+  and the Zillmer premium are struck on the shortened premium term, as they are for a term pause.
+- **Sum insured.** Unchanged; `topup_sum_pp` is zero, since only `benefit` adds a sum.
+- **Reserve.** `topup_term_res_pp(k, p)` = `topup_amount` at `k = k_T` and then `topup_amount * prod_{j=k_T}^{k-1} (1 + i_j) / (1 - q_j)`,
+  on the purpose `res` and `surr` (`int_rate_yr`, `tariff_q_year`), added to `res_net_pp`. This is a fund per surviving policy that earns
+  the *Rechnungszins* and is not paid on death, since the sum stays. It satisfies the Fackler recursion of the closing reserve and
+  jumps by the top-up at `k_T`.
+- **Closing reserve.** `topup_close_pp(k)` adds `topup_amount` at `k = k_T - 1`, so `res_pp_at(k, "AFT_INT")` closes at the junction,
+  and `res_pp(k_T)` already holds it. `check_res_roll_fwd` closes as for `prem_buyout` and `benefit`.
+- **Month grid.** `res_prem_pp(t)` subtracts `topup_res_month_pp(t)`, which for `term` is `topup_pp(t)`, the full amount in the top-up's
+  month, as for `prem_buyout`.
+- **Cash.** `topup_pp(t)` is `topup_amount` in the month `event_falls(topup_m(), t)`, collected with the premium and counted in the
+  *aufgelaufene Beitragssumme*; no renewal commission, no acquisition cost on it.
+- **Shipped points.** None carries a top-up with `topup_amount` above 0, the model point table is not changed, and no check cell is
+  changed. Nothing was executed, because there is no shell.
+
 ### The cap on the guaranteed insurability increases (*Grenze der Nachversicherung*)
 
 Decision of 2026-11-27 [std], task Grenze der Nachversicherung, footnote 61 of `product-spec.md`. All guaranteed insurability

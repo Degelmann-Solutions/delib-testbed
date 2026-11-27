@@ -212,6 +212,8 @@ l(t)                pols_if(t)                             In force at the start
 (none)              benefit_full_pp(t)                     Full death benefit before 161
 (none)              benefit_death_pp(t)                    What a death claim pays
 (none)              death_leg_pp(t)                        Death claim off the 161 share; premiums paid in the Wartezeit (sterbegeld) and on every death (erleben_brg); larger of benefit and premiums under premium_refund (every tariff)
+(none)              tariff_vl(), vl_prem_floor_pp(t),      Tariff vl: Rückkaufswert at least vl_prem_floor_share of the premiums paid to date (surr_value_pp); beitragsfreie Summe at least that share (bfz_si_pp, bfz_uplift_pp); footnote 83
+                    vl_paid_up_floor_pp()
 (none)              benefit_maturity_pp(t)                 What the Ablauf pays
 (none)              kulanz_rate(), kulanz_pp(t)            Kulanzgutschrift at the Ablauf under sonder_b: 1 % of the sum insured, in the Ablauf before the set-off
 (none)              arrears_bal_pp(t)                      Premium arrears set off at an exit in month t
@@ -3459,7 +3461,9 @@ def bfz_si_pp():
     if bfz_year() <= 0:
         return 0.0
     e = bfz_year() - 1
-    return res_guar_pp(e) / pu_single_prem(e + 1, "prem")
+    # The tariff vl floors the paid-up sum at a share of the premiums paid to date (footnote 83); elsewhere 0.
+    return max(res_guar_pp(e) / pu_single_prem(e + 1, "prem"),
+               vl_paid_up_floor_pp())                                    # noqa: F821
 
 
 def bfz_uplift_pp(k):
@@ -3482,7 +3486,10 @@ def bfz_uplift_pp(k):
     s = pu_share(k + 1)                                              # noqa: F821
     if s <= 0.0:
         return 0.0
-    return (s * (res_guar_pp(k) - res_zill_pp(k + 1, "res"))         # noqa: F821
+    # The purchase is struck on the paid-up sum actually bought, which is res_guar_pp(k) unless the tariff vl's
+    # floor (footnote 83) binds; the uplift then closes the roll on the larger purchase.
+    purchase = max(res_guar_pp(k), vl_paid_up_floor_pp() * pu_single_prem(k + 1, "prem"))  # noqa: F821
+    return (s * (purchase - res_zill_pp(k + 1, "res"))               # noqa: F821
             * (1.0 - tariff_q_year(k, "res")) / (1.0 + int_rate_yr(k, "res")))
 
 
@@ -4864,6 +4871,44 @@ def erleben_brg():
     return model_point()["tariff_id"] == "erleben_brg"               # noqa: F821
 
 
+def tariff_vl():
+    """Whether the model point is of the tariff ``vl``, the model point's ``tariff_id`` column.
+
+    The tariff carries no *Zusatzbausteine*: no rider is modelled for any tariff of this product (model.md).
+    Its one rule of its own is that the *Rückkaufswert* and the *beitragsfreie Versicherungssumme* are at least a
+    share of the premiums paid to date, from the start of the contract (product-spec.md footnote 83). Read by
+    :func:`vl_prem_floor_pp` and :func:`vl_paid_up_floor_pp`.
+    """
+    return model_point()["tariff_id"] == "vl"                        # noqa: F821
+
+
+def vl_prem_floor_pp(t):
+    """The floor of the *Rückkaufswert* per policy at the end of month t, in euros: the item
+    ``vl_prem_floor_share`` (0.5) of the *aufgelaufene Beitragssumme* :func:`prem_cum_pp` standing then.
+
+    Zero on every tariff but ``vl``. On ``vl`` it is zero before the first premium and rises with the premiums
+    paid, so the payable value is at least that share of the premiums from the start. :func:`surr_value_pp`
+    pays the larger of its own value and this floor.
+    """
+    if not tariff_vl():                                              # noqa: F821
+        return 0.0
+    return float(param("vl_prem_floor_share")) * prem_cum_pp(t)      # noqa: F821
+
+
+def vl_paid_up_floor_pp():
+    """The floor of the *beitragsfreie Versicherungssumme* per policy, in euros: the item ``vl_prem_floor_share``
+    of the *aufgelaufene Beitragssumme* at the end of the month before the first paid-up month, that is at the end
+    of the election year (``12 x bfz_year() - 1``).
+
+    Zero on every tariff but ``vl``, and zero where no election is made. :func:`bfz_si_pp` takes the larger of the
+    sum the § 169 value buys and this floor. The premiums read here are those of the premium-paying years before
+    the election, so the floor does not depend on the paid-up sum itself.
+    """
+    if not tariff_vl() or bfz_year() <= 0:                           # noqa: F821
+        return 0.0
+    return float(param("vl_prem_floor_share")) * prem_cum_pp(12 * bfz_year() - 1)   # noqa: F821
+
+
 def premium_refund():
     """Whether the death benefit of the contract refunds the premiums paid to date where they exceed it, from the
     item ``premium_refund`` of *param_tariff_type.csv*: 1 for every tariff, 0 switches the rule off. Any other value
@@ -5502,7 +5547,9 @@ def surr_value_pp(t):
                  + sockel_pp())                                          # noqa: F821
     # The premium deposit stands outside the gate and the Stornoabzug: it is the policyholder's own
     # balance, paid out with the surrender value and set off in the same deduction (footnote 52).
-    return max(0.0, gross + deposit_bal_pp(t) - acq_open_bal_pp(t) - setoff_pp(t))  # noqa: F821
+    payable = max(0.0, gross + deposit_bal_pp(t) - acq_open_bal_pp(t) - setoff_pp(t))  # noqa: F821
+    # The tariff vl pays at least a share of the premiums paid to date, from the start (footnote 83); 0 elsewhere.
+    return max(payable, vl_prem_floor_pp(t))                         # noqa: F821
 
 
 def claim_kinds():

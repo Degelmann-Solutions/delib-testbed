@@ -1920,6 +1920,42 @@ cell is changed. Nothing under `tests/` or `tools/` was changed, and nothing was
 points is not measured: on a `death_ratio` below 1 the refund bites in the later policy years, once the premiums paid exceed
 the sum, and on a shipped point where the premiums exceed the benefit earlier.
 
+### The tariff vl (`tariff_id` = `vl`): the floor of half the premiums
+
+Footnote 83 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The gate is `Projection.tariff_vl()`, the model point's
+`tariff_id` = `vl`; the share is the item `vl_prem_floor_share` = 0,5 of `param_tariff_type.csv`, read by
+`vl_prem_floor_pp(t)` and `vl_paid_up_floor_pp()`. No *Zusatzbausteine* are modelled, for this tariff or any other.
+
+With `P(t) = prem_cum_pp(t)` the premiums paid to date per policy and `s` the share:
+
+```
+RK(t)  = max(payable(t), s P(t))                  surr_value_pp(t), every tariff; the floor is 0 off vl
+BSS    = max(bfz_si_pp_old, s P(12 bfz_year − 1))   bfz_si_pp(), the paid-up sum; the floor is 0 off vl or without election
+```
+
+`payable(t)` is the value of `surr_value_pp` as before (the gate, the § 169 legs, the *Stornoabzug*, the deposit, the acquisition
+balance and the set-off), floored at zero. The floor is taken after the set-off and the deposit, so it is the amount paid at a
+surrender, and it is zero before the first premium, since `P(0) = 0`: the value is at least half the premiums from the start.
+
+The paid-up floor is struck on the premiums paid up to the end of the election year, `prem_cum_pp(12 bfz_year − 1)`, the month
+before the first paid-up month `pup_start_mth()`. The premium-paying months read there are before the election, so `pu_share`
+and `is_paid_up` return before they reach `bfz_si_pp()` for them: no cycle is introduced, though it is an argument, not a proof,
+and it was not run.
+
+The reserve roll-forward has to close on the larger purchase. `bfz_uplift_pp(k)` used `res_guar_pp(k)` as the value bought in
+the election year; it now uses `max(res_guar_pp(k), s P · pu_single_prem(k+1, "prem"))`, which is `res_guar_pp(k)` exactly
+where the floor does not bind (and on every tariff but vl, where the floor term is 0). Where it binds, the uplift credits the
+extra purchase, so `check_res_roll_fwd` still holds by construction. The former identity "`bfz_si_pp() × pu_single_prem = res_guar_pp`"
+of the docstrings is now the statement "`= max(res_guar_pp, floor)`". No `check_` cell is changed: `check_surr_floor_resid` tests
+the § 169 floor and the *Rückkaufswert* only for non-negativity, and the vl floor is above it, so it is not affected; the vl floor
+holds by the `max` in `surr_value_pp` and `bfz_si_pp`, which makes a separate check tautological and it was not added.
+
+Not changed: the premium, the first-order tariff, the reserves before the election and the pricing equivalence. The floor
+is not in the premium, so the insurer funds it from its own margin where it binds. The rule was not run (no shell); nothing under
+`tests/` or `tools/` was changed, and no shipped model point carries `tariff_id` = `vl`, so no shipped point moves. A partial
+election (`bfz_share` below 1) takes the same floor on the paid-up part as bought, and an election year before the frame opened
+reads the valuation-date `prem_cum_pp_init` as the premiums paid, an approximation that should be checked by the owner.
+
 ### The premium arrears (*Beitragsrückstand*)
 
 Decision of 2026-11-26 [std], footnote 44 of `product-spec.md`: the premium owed per policy at the valuation

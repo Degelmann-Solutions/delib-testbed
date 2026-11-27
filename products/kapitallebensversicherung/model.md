@@ -739,6 +739,18 @@ footnotes 79 to 81, this rule is on in the shipped table, so shipped points move
 death benefit; the check cells are not changed, since `check_net_cf` reconciles the claims through the same leg. The
 technical notes give the mechanics ("The premium refund on death").
 
+## The floor of half the premiums: the tariff vl pays at least that share on surrender and on a paid-up sum
+
+Under `tariff_id` = `vl` (product-spec.md footnote 83, a task decision of 2026-11-27) the *Rückkaufswert* payable is at
+least `vl_prem_floor_share` (0,5, `param_tariff_type.csv`) of the premiums paid to date, `prem_cum_pp(t)`, from the start
+of the contract, and the *beitragsfreie Versicherungssumme* bought on a *Beitragsfreistellung* is at least the same share of
+the premiums paid to the election. The gate is `Projection.tariff_vl()`; the functions are `vl_prem_floor_pp(t)`, read by
+`surr_value_pp`, and `vl_paid_up_floor_pp()`, read by `bfz_si_pp` and, through the purchase, by `bfz_uplift_pp`. The tariff
+carries no *Zusatzbausteine*: no rider is modelled for any tariff of the product. The floor is not in the premium or the
+reserves before the election, so the insurer carries the difference. No shipped point carries `tariff_id` = `vl`, and no
+`check_` cell is changed: the uplift is struck on the larger purchase, which keeps `check_res_roll_fwd` closed where the floor
+binds. The technical notes give the mechanics ("The tariff vl (`tariff_id` = `vl`)").
+
 ## Two lives: the tariff verbunden is joint in every rate, and off in the base run
 
 Under `tariff_id` = `verbunden` (product-spec.md footnotes 77 and 78, a task decision of 2026-11-27) the contract insures two lives

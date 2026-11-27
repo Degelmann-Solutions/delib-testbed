@@ -1956,6 +1956,46 @@ is not in the premium, so the insurer funds it from its own margin where it bind
 election (`bfz_share` below 1) takes the same floor on the paid-up part as bought, and an election year before the frame opened
 reads the valuation-date `prem_cum_pp_init` as the premiums paid, an approximation that should be checked by the owner.
 
+### The tariff kapitalisierung (`tariff_id` = `kapitalisierung`): no mortality in the premium and the reserve
+
+Footnote 84 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The gate is `Projection.kapitalisierung()`, the model
+point's `tariff_id` = `kapitalisierung`; no keyed item and no row of `param_tariff_type.csv` is needed.
+
+The first-order rate `mort_rate_tariff_at_age(x, purpose)` returns 0 under the gate for every purpose but `bonus`:
+
+```
+q1(x, prem) = q1(x, res) = q1(x, surr) = 0        kapitalisierung
+q1(x, bonus) = the table's rate, as before        the bonus basis is neither the premium nor the reserve
+```
+
+Every first-order cell reads this rate through `tariff_q_year`, `pols_tariff` and `mort_rate_tariff`, so the premium annuity
+(`ann_due_prem_fut`), the death leg of `pv_benefit_fut` (which is then 0), the pure endowment premium and the reserves
+(`res_pp_at`, `res_net_pp`, `res_zill_pp`, the § 169 value) are the pure endowment's on the same zero. `check_equivalence_resid`
+and `check_res_roll_fwd_resid` hold by the same algebra as before: the Fackler terms `f q1 SD` and `q1 si D` of
+`res_pp_at(k, "AFT_INT")` vanish, so `(V + P)(1 + i) = V(k+1)`.
+
+The best estimate is not changed: `mort_rate(t)` still drives the decrement `pols_death` and the death claim. On a death in
+month `t` the non-suicide share is `death_leg_pp(t)`, which under the gate is
+
+```
+claim_death(t) = max(0, G(t) + D − A)          G(t) = kapital_guthaben_pp(t)
+G(t) = res_guar_close_pp(t) + death_surplus_pp(t) + death_bonus_close_pp(t) + sockel_pp()
+```
+
+with `D` the deposit balance and `A` the set-off, as on every death. `res_guar_close_pp` is the guaranteed § 169 value at the
+last anniversary, the pure endowment's `V` in the reserve; the surplus balances the death benefit already carries come on top.
+No `Stornoabzug` and no open acquisition cost is deducted, since those are surrender deductions. The sum (`sum_death`,
+`benefit_full_pp`), the death floor, the premium refund of `premium_refund` and the Risikozuschlag on the death leg are not
+read, the gate returning before them. The § 161 VVG substitution of `benefit_death_pp(t)` stays on top in the first three
+policy years: the suicide share pays `surr_value_pp(t)`, as before.
+
+The aggregate reserve falls by about `V` per death through the decrement of `pols_if`, and the death pays `G`, which is `V`
+plus the balances; so the reserve is released per death at the pure endowment's value, and the balances are carried by the
+surplus ledger as on every tariff. The per-policy identity is not asserted by a check cell. No `check_` cell is changed:
+`check_net_cf` reconciles the claim through `benefit_death_pp`, and `check_decrement_closure` and `check_pols_roll_fwd` run on
+the best estimate, which is unchanged. Nothing under `tests/` or `tools/` was changed and nothing was run (no shell); no shipped
+model point carries `tariff_id` = `kapitalisierung`, so no shipped point moves.
+
 ### The premium arrears (*Beitragsrückstand*)
 
 Decision of 2026-11-26 [std], footnote 44 of `product-spec.md`: the premium owed per policy at the valuation

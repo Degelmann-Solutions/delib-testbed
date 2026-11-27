@@ -1737,10 +1737,16 @@ def mort_rate_tariff_at_age(x, purpose):
     the two sexes; each sex's rate is :func:`mort_rate_sex_tariff`, so the female discount of a
     generation enters the premium and the reserve.
 
+    Under the tariff kapitalisierung (:func:`kapitalisierung`) the rate is 0 on the purposes ``prem``, ``res``
+    and ``surr``: the premium and the reserves stand on no mortality (product-spec.md footnote 84). The purpose
+    ``bonus`` keeps its table, as the bonus basis is not the premium or the reserve.
+
     Override reason: the tariff of generations before 2013 reads the own sex, and the women of
     generation 1942 take the men's rate less 30 %,
     products/kapitallebensversicherung/technical-notes.md
     """
+    if kapitalisierung() and purpose != "bonus":                     # noqa: F821
+        return 0.0
     if not mort_tariff_unisex():                                     # noqa: F821
         return mort_rate_sex_tariff(sex(), x, purpose)               # noqa: F821
     return unisex_blend(mort_rate_sex_tariff("M", x, purpose),       # noqa: F821
@@ -4909,6 +4915,31 @@ def vl_paid_up_floor_pp():
     return float(param("vl_prem_floor_share")) * prem_cum_pp(12 * bfz_year() - 1)   # noqa: F821
 
 
+def kapitalisierung():
+    """Whether the model point is of the tariff ``kapitalisierung`` (the *Kapitalisierungsgeschäft*), the model point's
+    ``tariff_id`` column.
+
+    The premium and the reserves stand on no mortality: :func:`mort_rate_tariff_at_age` is 0 on the purposes ``prem``,
+    ``res`` and ``surr``, so the premium is that of a pure endowment and the reserves are the pure endowment's. On a
+    death before the *Ablauf* the *Guthaben* of :func:`kapital_guthaben_pp` is paid, in place of the sum
+    (product-spec.md footnote 84). Read by :func:`mort_rate_tariff_at_age` and :func:`death_leg_pp`.
+    """
+    return model_point()["tariff_id"] == "kapitalisierung"          # noqa: F821
+
+
+def kapital_guthaben_pp(t):
+    """The *Guthaben* a death in month t pays per policy, in euros: the guaranteed *§ 169 value*
+    :func:`res_guar_close_pp` standing at the end of month t, with the surplus balances the death benefit carries
+    (:func:`death_surplus_pp`), the *Todesfallbonus* (:func:`death_bonus_close_pp`) and the *Sockelbetrag*
+    (:func:`sockel_pp`). No *Stornoabzug* and no open acquisition cost is taken on a death, as on the death benefit.
+
+    Override reason: the tariff kapitalisierung pays its *Guthaben* on death, not a sum,
+    products/kapitallebensversicherung/product-spec.md, footnote 84
+    """
+    return (res_guar_close_pp(t) + death_surplus_pp(t)               # noqa: F821
+            + death_bonus_close_pp(t) + sockel_pp())                 # noqa: F821
+
+
 def premium_refund():
     """Whether the death benefit of the contract refunds the premiums paid to date where they exceed it, from the
     item ``premium_refund`` of *param_tariff_type.csv*: 1 for every tariff, 0 switches the rule off. Any other value
@@ -5218,6 +5249,9 @@ def death_leg_pp(t):
     Under the tariff erleben_brg (:func:`erleben_brg`) the leg is the premiums paid to date on every death, in every
     policy year, with no accident share and no full benefit (product-spec.md footnote 81).
 
+    Under the tariff kapitalisierung (:func:`kapitalisierung`) the leg is the *Guthaben* :func:`kapital_guthaben_pp` on
+    every death, in place of the sum and of the premium refund (product-spec.md footnote 84).
+
     Under :func:`premium_refund` (every tariff, footnote 82) the full benefit in the sum is the larger of the
     *Todesfallleistung* and :func:`prem_cum_pp`, so the premiums are refunded only where they exceed the benefit;
     the Wartezeit's refund is the premiums in any case and is not raised by it.
@@ -5229,6 +5263,10 @@ def death_leg_pp(t):
     """
     arr = setoff_pp(t)                                               # noqa: F821
     dep = deposit_bal_pp(t)                                          # noqa: F821
+    if kapitalisierung():                                            # noqa: F821
+        # the tariff kapitalisierung pays its Guthaben on every death, no sum and no premium refund
+        # (product-spec.md footnote 84)
+        return max(0.0, kapital_guthaben_pp(t) + dep - arr)          # noqa: F821
     if erleben_brg():                                                # noqa: F821
         # the tariff erleben_brg refunds the premiums paid to date on every death, in every policy year
         # (product-spec.md footnote 81); no sum, no surplus balance and no death floor is paid on it

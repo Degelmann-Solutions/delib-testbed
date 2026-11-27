@@ -751,6 +751,18 @@ reserves before the election, so the insurer carries the difference. No shipped 
 `check_` cell is changed: the uplift is struck on the larger purchase, which keeps `check_res_roll_fwd` closed where the floor
 binds. The technical notes give the mechanics ("The tariff vl (`tariff_id` = `vl`)").
 
+## No mortality in the premium and the reserve: the tariff kapitalisierung pays its Guthaben on death
+
+Under `tariff_id` = `kapitalisierung` (product-spec.md footnote 84, a task decision of 2026-11-27) the first-order death rate of
+the premium, the reserve and the surrender value is zero: `mort_rate_tariff_at_age` returns 0 on the purposes `prem`, `res` and
+`surr`, and the premium is that of a pure endowment. The bonus basis (`bonus`) keeps the table's rate. The best estimate of the
+projection is unchanged, so deaths still occur at `mort_rate`, and on a death the claim is the *Guthaben* `kapital_guthaben_pp(t)`
+(the guaranteed § 169 value with the surplus balances, the *Todesfallbonus* and the *Sockelbetrag*), plus the deposit and less the
+set-off, in place of the sum. The gate is `Projection.kapitalisierung()`; the sum, the death floor, the premium refund and the
+erleben_brg refund are not read on this tariff. The reserve roll-forward closes on the zero rate by the same algebra as before, and
+no `check_` cell is changed. The rule is **[std]**: no German wording located states such a death benefit without mortality in the
+premium. No shipped point carries the tariff. The technical notes give the mechanics ("The tariff kapitalisierung").
+
 ## Two lives: the tariff verbunden is joint in every rate, and off in the base run
 
 Under `tariff_id` = `verbunden` (product-spec.md footnotes 77 and 78, a task decision of 2026-11-27) the contract insures two lives

@@ -1465,11 +1465,12 @@ def sum_insured_base_pp(k):
     the contractual sum and the paid-up part its share of the paid-up sum (decision of 2026-11-26). Where the
     premium dynamic acts the additional sums bought so far, :func:`dyn_sum_pp`, are part of the sum of a
     premium-paying contract (product-spec.md footnote 119). A ``benefit`` top-up's additional sum,
-    :func:`topup_sum_pp`, is part of it from its anniversary on (product-spec.md footnote 121).
+    :func:`topup_sum_pp`, is part of it from its anniversary on (product-spec.md footnote 121). The granted
+    guaranteed increase, :func:`nv_sum_pp`, is part of it from its anniversary on (footnote 124).
     """
     s = pu_share(k)
     if s <= 0.0:
-        return sum_assured_pause() + dyn_sum_pp(k) + topup_sum_pp(k)   # noqa: F821
+        return sum_assured_pause() + dyn_sum_pp(k) + topup_sum_pp(k) + nv_sum_pp(k)   # noqa: F821
     if s >= 1.0:
         return bfz_si_pp()                                           # noqa: F821
     return (1.0 - s) * sum_assured_pause() + s * bfz_si_pp()         # noqa: F821
@@ -3205,7 +3206,8 @@ def prem_credit_pp(k):
         return reinst_prem_net_pp("res")                             # noqa: F821
     return ((prem_zill_pp() - buyout_credit_cut_pp(k))               # noqa: F821
             * (1.0 - pause_lost_frac(k))                             # noqa: F821
-            + dyn_credit_pp(k))                                      # noqa: F821
+            + dyn_credit_pp(k)
+            + nv_credit_pp(k))                                       # noqa: F821
 
 
 def reinst_prem_gross_pp():
@@ -3234,7 +3236,8 @@ def prem_level_pp(k):
     if topup_buyout_year() >= 0 and k >= topup_buyout_year():        # noqa: F821
         return prem_gross_level_pp() - buyout_prem_cut_pp()          # noqa: F821
     return (prem_gross_level_pp() * prem_pattern_factor(k) * dyn_prem_factor(k)   # noqa: F821
-            + dyn_prem_extra_pp(k))                                  # noqa: F821
+            + dyn_prem_extra_pp(k)
+            + nv_prem_extra_pp(k))                                   # noqa: F821
 
 
 # --- the dynamic of the premium and of the sum (dyn_rate, dyn_form premium or benefit) ----
@@ -4065,7 +4068,8 @@ def res_net_pp(k, purpose):
             + buyout_res_pp(k, purpose)                              # noqa: F821
             + dyn_res_pp(k, purpose)                                 # noqa: F821
             + topup_res_pp(k, purpose)                               # noqa: F821
-            + topup_term_res_pp(k, purpose))                         # noqa: F821
+            + topup_term_res_pp(k, purpose)
+            + nv_res_pp(k, purpose))                                 # noqa: F821
 
 
 def res_zill_pp(k, purpose):
@@ -4704,7 +4708,7 @@ def risk_result_pp(k):
     """
     q_tariff = tariff_q_year(k, "prem")                              # noqa: F821
     q_best = mort_rate(12 * k)                                       # noqa: F821
-    at_risk = max(0.0, sum_death() + (dyn_sum_pp(k) + topup_sum_pp(k)) * death_ratio() - res_net_pp(k, "res"))   # noqa: F821
+    at_risk = max(0.0, sum_death() + (dyn_sum_pp(k) + topup_sum_pp(k) + nv_sum_pp(k)) * death_ratio() - res_net_pp(k, "res"))   # noqa: F821
     return max(0.0, q_tariff - q_best) * at_risk
 
 
@@ -8969,6 +8973,127 @@ def check_nv_sum_cap():
     return (run >= 0 and exc >= -tol
             and abs(run + exc - float(model_point()["nv_sum"])) <= tol  # noqa: F821
             and nv_sum_used_init() + run <= sum_assured() + tol)     # noqa: F821
+
+
+def nv_year():
+    """The 0-based policy year k_N at whose start the guaranteed insurability increase (*Nachversicherung*) is
+    granted, or -1 where none.
+
+    Set where the model point's ``nv_m`` is above 0, the granted part :func:`nv_sum_run` is above 0 and the
+    increase is set and not past (:func:`event_acts`). The increase falls at the start of a policy year, so
+    ``nv_m - 1`` must be a multiple of 12 (``ValueError`` otherwise, **[std]**, as for the other top-ups). The year
+    must lie inside the policy term and before the end of the premium term (``ValueError`` otherwise), and the
+    contract must be premium-paying as issued: no *Beitragsfreistellung*, reinstatement, paid-up state at the
+    valuation, premium pause, *prem_buyout* top-up or premium pattern other than ``level`` (``ValueError``; these
+    combinations are not built). No increase is granted where the attained age :func:`age` of month ``nv_m - 1``
+    is above ``nv_end_age`` (product-spec.md footnote 124).
+    """
+    m = int(model_point()["nv_m"])                                   # noqa: F821
+    if m <= 0 or not event_acts(m) or nv_sum_run() <= 0.0:          # noqa: F821
+        return -1
+    if (m - 1) % 12 != 0:
+        raise ValueError("guaranteed increase needs the increase on an anniversary: nv_m - 1 divisible by 12")
+    kn = (m - 1) // 12
+    if kn >= policy_term() or kn >= prem_term():                     # noqa: F821
+        raise ValueError("guaranteed increase after the policy term or the premium term: nothing left to buy over")
+    if (bfz_year() > 0 or reinstate_m() > 0 or paid_up_at_valuation()   # noqa: F821
+            or pause_m_left() > 0 or topup_buyout_year() >= 0          # noqa: F821
+            or premium_pattern() != "level"                            # noqa: F821
+            or prem_status() not in ("paying", "complete")):           # noqa: F821
+        raise ValueError("guaranteed increase is not built beside a paid-up, reinstated, paused, bought-out "
+                         "or patterned premium")
+    if age(m - 1) > int(model_point()["nv_end_age"]):                # noqa: F821
+        return -1
+    return kn
+
+
+def nv_sum_add_pp():
+    """The additional sum insured the guaranteed increase adds per policy, in euros: the granted part
+    :func:`nv_sum_run` where the increase is granted (:func:`nv_year` at or above 0), otherwise 0.0. The increase
+    carries no *Risikozuschlag* of its own and no acquisition cost (product-spec.md footnote 124).
+    """
+    if nv_year() < 0:                                                # noqa: F821
+        return 0.0
+    return nv_sum_run()                                              # noqa: F821
+
+
+def nv_sum_pp(k):
+    """The additional sum insured of the guaranteed increase in force in policy year k, per policy: the sum
+    :func:`nv_sum_add_pp` from its anniversary k_N on, zero before and where there is no increase. Read by
+    :func:`sum_insured_base_pp` and the risk surplus."""
+    kn = nv_year()                                                   # noqa: F821
+    if kn < 0 or k < kn:
+        return 0.0
+    return nv_sum_add_pp()                                           # noqa: F821
+
+
+def nv_prem_add_pp():
+    """The additional annual *Bruttobeitrag* per policy that the guaranteed increase adds, before the
+    *Ratenzahlungszuschlag*; 0.0 where there is no increase.
+
+    By the equivalence principle on the first-order basis ``prem`` of the contract at the age reached, over the
+    remaining premium term, with the loadings of the premium and of the sum and no acquisition cost, as the premium
+    of an increase of the sum under the dynamic (:func:`dyn_prem_add_pp`):
+
+        P (1 - beta - delta) ann_due_prem_fut(k_N) = S (unit_pv(k_N) + gamma dyn_term_ann_fut(k_N))
+
+    (product-spec.md footnote 124).
+    """
+    kn = nv_year()                                                   # noqa: F821
+    if kn < 0:
+        return 0.0
+    s = nv_sum_add_pp()                                              # noqa: F821
+    den = (1.0 - load_admin_prem_eff("prem") - acq_run_prem_rate()) * ann_due_prem_fut(kn, "prem")  # noqa: F821
+    if den <= 0.0:
+        raise ValueError("the guaranteed increase has no premium term left to fall due in")
+    num = s * (dyn_sum_unit_pv(kn, "prem") + load_admin_sum_eff("prem") * dyn_term_ann_fut(kn, "prem"))  # noqa: F821
+    return num / den
+
+
+def nv_prem_extra_pp(k):
+    """The premium the guaranteed increase adds to the level premium of policy year k, per policy: the premium
+    :func:`nv_prem_add_pp` from its anniversary k_N on, zero before and where there is no increase. Read by
+    :func:`prem_level_pp`."""
+    kn = nv_year()                                                   # noqa: F821
+    if kn < 0 or k < kn:
+        return 0.0
+    return nv_prem_add_pp()                                          # noqa: F821
+
+
+def nv_res_prem_pp(purpose):
+    """The net premium per policy the guaranteed increase carries on the bases of ``purpose`` every year of the
+    premium term from k_N on: ``nv_sum_add_pp() unit_pv(k_N) / ann_due_prem_fut(k_N)``, so that its reserve is zero
+    at its start, as :func:`dyn_res_prem_pp`. 0.0 where there is no increase."""
+    kn = nv_year()                                                   # noqa: F821
+    if kn < 0:
+        return 0.0
+    den = ann_due_prem_fut(kn, purpose)                              # noqa: F821
+    if den <= 0.0:
+        raise ValueError("the guaranteed increase has no premium term left to fall due in")
+    return nv_sum_add_pp() * dyn_sum_unit_pv(kn, purpose) / den      # noqa: F821
+
+
+def nv_credit_pp(k):
+    """The reserve premium the guaranteed increase credits in policy year k, per policy: :func:`nv_res_prem_pp` on
+    the purpose ``res`` from k_N on, zero before. Read by :func:`prem_credit_pp`."""
+    kn = nv_year()                                                   # noqa: F821
+    if kn < 0 or k < kn:
+        return 0.0
+    return nv_res_prem_pp("res")                                     # noqa: F821
+
+
+def nv_res_pp(k, purpose):
+    """The reserve the guaranteed increase adds per policy at the start of policy year k, on the bases of ``purpose``
+    (``res`` and ``surr``; 0.0 for the premium basis): the prospective reserve of the additional sum from k_N on,
+    ``nv_sum_add_pp() unit_pv(k) - nv_res_prem_pp(purpose) ann_due_prem_fut(k)``, zero at k_N. Added to
+    :func:`res_net_pp`."""
+    if purpose not in ("res", "surr"):
+        return 0.0
+    kn = nv_year()                                                   # noqa: F821
+    if kn < 0 or k < kn:
+        return 0.0
+    return (nv_sum_add_pp() * dyn_sum_unit_pv(k, purpose)            # noqa: F821
+            - nv_res_prem_pp(purpose) * ann_due_prem_fut(k, purpose))  # noqa: F821
 
 
 def result_surplus():

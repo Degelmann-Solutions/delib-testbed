@@ -261,9 +261,9 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `topup_amount` | number ≥ 0 | The amount of the top-up. Neutral value `0.0` on every point | none |
 | `topup_effect` | enum {term, benefit, fund, new_slice, prem_buyout, guarantee_new_basis, guarantee_unchanged} | What the top-up raises or changes. Neutral value `term` on every point | none |
-| `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase; 0 for never. Neutral value `0` on every point | none |
-| `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | none |
-| `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends. Neutral value `0` on every point | none |
+| `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase, counted from 1; 0 for never. Must open a policy year (`nv_m` - 1 a multiple of 12, `ValueError` otherwise). Neutral value `0` on every point | `nv_year()`, `nv_sum_pp(k)`, `nv_prem_extra_pp(k)` (section "The guaranteed insurability increase (*Nachversicherung*)") |
+| `nv_sum` | number ≥ 0 | The sum of the increase, granted up to `nv_sum_run()`. Neutral value `0.0` on every point | `nv_sum_add_pp()`, `nv_sum_run()` (section "The guaranteed insurability increase (*Nachversicherung*)") |
+| `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends: no increase where the attained age at `nv_m` is above it. Neutral value `0` on every point | `nv_year()` (section "The guaranteed insurability increase (*Nachversicherung*)") |
 | `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Must open a policy year (`wd_m` - 1 a multiple of 12, `ValueError` otherwise). Neutral value `0` on every point | `wd_year()`, `wd_pp(t)` (section "The Entnahme") |
 | `wd_amount` | number ≥ 0 | The amount of the withdrawal per policy, paid out of the *Deckungskapital*. Neutral value `0.0` on every point; a withdrawal is omitted where the sum left would fall below `wd_min_sum` (2 500 EUR) | `wd_amount()`, `wd_pp(t)`, `wd_share()` (section "The Entnahme") |
 | `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called (the *Abrufphase*, section "The call phase (*Abrufphase*)"); 0 for never. Neutral value `0` on every point | `call_active(t)`, `call_share(t)`, `call_value_pp(t)`, `lapse_rate(t)` |
@@ -3374,13 +3374,48 @@ nv_sum_excess()   = nv_sum − nv_sum_run()                       the part beyon
   negative, and `nv_sum_used_init()` plus the part granted stays within `sum_assured()` (to `roll_fwd_tol()` times
   `max(sum_assured(), 1)`). A used sum above the sum insured makes the check false, which flags a data error rather than
   granting anything.
-- **Not in the frame.** The product has no formula of an increase, and `sum_assured_changes()` is not overridden, so the
-  increase does not change `sum_assured_mth(t)`, the sum insured, the premium, the reserves or any benefit. Nothing reads
-  `nv_sum_run()` yet; the increase's own formula will read the granted part, not `nv_sum`. This is the same position as the
-  basis of an increase (section "The basis of an increase").
+- **The increase reads the granted part.** The increase of section "The guaranteed insurability increase (*Nachversicherung*)"
+  adds `nv_sum_run()`, not `nv_sum`, so the cap binds the sum that is actually granted. The excess is not added anywhere.
 - **Shipped points.** `nv_sum_used_init` and `nv_sum` are `0.0` on the shipped points, so `nv_sum_cap()` is `sum_assured()`,
   `nv_sum_run()` is 0 and the check holds on every point. The model point table is not changed; `tests/helpers.py` does not
-  list the two columns in `CARRIED_COLUMNS`, which is open and outside this task. Nothing was executed, because there is no shell.
+  list the two columns in `CARRIED_COLUMNS`, which is open and outside this task.
+
+### The guaranteed insurability increase (*Nachversicherung*)
+
+Decision of 2026-11-27 [std], task Nachversicherung, footnote 124 of `product-spec.md`. In the policy month `nv_m` of the model
+point (counted from 1, 0 for never) the sum insured rises by the granted part `nv_sum_run()`, without a *Risikozuschlag* of the
+increase itself, and the premium rises by the premium that buys it on the contract's bases.
+
+```
+nv_year()        = k_N = (nv_m - 1) / 12   if nv_m > 0, nv_sum_run() > 0 and the increase is set and not past (event_acts)
+                 = -1                      otherwise, and also where age(nv_m - 1) > nv_end_age
+nv_sum_add_pp()  = nv_sum_run()            from k_N on
+nv_prem_add_pp() = nv_sum_add_pp() · dyn_sum_unit_pv(k_N, prem) + gamma · dyn_term_ann_fut(k_N, prem)
+                   ----------------------------------------------------------------------------------
+                   (1 - beta - delta) · ann_due_prem_fut(k_N, prem)
+nv_res_prem_pp(p)= nv_sum_add_pp() · dyn_sum_unit_pv(k_N, p) / ann_due_prem_fut(k_N, p)
+nv_res_pp(k, p)  = nv_sum_add_pp() · dyn_sum_unit_pv(k, p) - nv_res_prem_pp(p) · ann_due_prem_fut(k, p)     for k >= k_N, p in {res, surr}
+```
+
+- **Timing.** The increase falls at the start of policy year k_N, the month `nv_m`, so `nv_m` - 1 must be a multiple of 12
+  (`ValueError` otherwise, as for the other top-ups). It must lie inside the policy term and before the end of the premium term.
+  Where it is set, the contract must be premium-paying as issued (`ValueError` otherwise): no *Beitragsfreistellung* election, no
+  reinstatement, no paid-up state at the valuation, no premium pause, no `prem_buyout` top-up and a premium pattern `level`.
+- **Age gate.** The attained age in month `nv_m` - 1 is `age(nv_m - 1)` (`issue_age()` plus the policy years run). No increase is
+  granted where it is above `nv_end_age`. The rule is read as stated, literally: with `nv_end_age` 0, the neutral value, any
+  set increase is above it and is not granted. Where `nv_end_age` is not stated, the increase therefore does not act.
+- **Premium.** The premium is struck on the `prem` basis of the contract, as the premium of an increase of the sum under the
+  dynamic (`dyn_prem_add_pp`, benefit form), so the contract's own rating and its age shift enter the `prem` basis as they enter
+  the premium of issue. No additional *Risikozuschlag* is added for the increase, and no acquisition cost or channel surcharge
+  is struck on it. The premium `nv_prem_extra_pp(k)` is added to `prem_level_pp(k)` from k_N on, every year of the premium term.
+- **Sum and reserve.** `nv_sum_pp(k)` is added to `sum_insured_base_pp(k)` (the death, maturity and surrender benefits and the
+  reserves that read `sum_insured_pp`) and to the at-risk sum of `risk_result_pp`. The reserve of the increase starts at zero at
+  k_N (`nv_res_pp`, added to `res_net_pp`) and its net premium `nv_credit_pp(k)` is credited every year from k_N on, in
+  `prem_credit_pp`, as the additional sums of the dynamic are, so the reserves roll forward as before.
+- **Not followed.** The riders do not follow the increase (`rider_sum_factor` reads the dynamic only, as for a top-up), and the
+  premium equivalence `check_equivalence_resid` reads the tariff at inception and is not changed. The check cells are not changed.
+- **Shipped points.** `nv_m` and `nv_sum` are 0 on every shipped point, so `nv_year()` is -1 and every figure stays as it was.
+  Nothing was executed, because there is no shell.
 
 ### The call phase (*Abrufphase*)
 

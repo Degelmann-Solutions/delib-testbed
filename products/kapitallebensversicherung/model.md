@@ -413,8 +413,11 @@ the § 165 election, subject to `bfz_min_sum`. `check_pause_cap()` asserts the s
 **Cap on the guaranteed insurability increases** (*Grenze der Nachversicherung*, decision of 2026-11-27). All increases of a contract
 together reach at most the original sum insured `sum_assured()`, counting `nv_sum_used_init`. The part of a requested increase
 `nv_sum` that the cap leaves is `nv_sum_run()`, the rest `nv_sum_excess()`, which is not granted. `check_nv_sum_cap()` asserts the
-split. No shipped point carries an increase, and no formula reads the granted part yet, since the product has no increase formula.
-See `technical-notes.md`, "The cap on the guaranteed insurability increases", and footnote 61 of `product-spec.md`.
+split. The granted part is what the increase adds: at the anniversary `nv_m` (a policy year's start, `nv_year()`) the sum insured rises
+by `nv_sum_run()`, and the premium rises by the premium that buys it by the equivalence principle on the contract's `prem` basis at the
+age reached, over the remaining premium term, unless the attained age exceeds `nv_end_age`. No shipped point carries an increase.
+See `technical-notes.md`, "The cap on the guaranteed insurability increases" and "The guaranteed insurability increase (*Nachversicherung*)",
+and footnotes 61 and 124 of `product-spec.md`.
 
 **Call phase** (*Abrufphase*, decision of 2026-11-27). From the policy month `call_from_m` of the model point (0 = never) one fifth of the
 contracts still in force, `call_rate()` = 0,20 (`call_rate_pa`), is called each policy year, the final policy year excepted. The call is part

@@ -28,8 +28,9 @@
   the month of issue is another.
 - The contract date: ``contract_duration_mth(t)`` is the completed policy months less the
   offset the point states, on every shipped point of every product, the schema points
-  whose contract date follows the technical start among them, and on a scratch point of
-  RLV whose contract date precedes it.
+  whose contract date follows the technical start among them where the product does not
+  carry the column (a product that carries it states the offset of the point a schema
+  point descends from, 0), and on a scratch point of RLV whose contract date precedes it.
 - New business is a point without an elapsed month, ``is_new_business()``, on every shipped
   point of every product; the initial commission falls on new business alone: a scratch
   point of KLV a few months in force pays none in the frame's first month, where the
@@ -43,7 +44,7 @@ from __future__ import annotations
 import modelx as mx
 import pytest
 
-from helpers import MODELS, PRODUCTS_DIR, edit_point, product_copy, read_points
+from helpers import CARRIED_COLUMNS, MODELS, PRODUCTS_DIR, edit_point, product_copy, read_points
 
 RLV = "risikolebensversicherung"
 BASIS = "basisrente"
@@ -254,7 +255,7 @@ def test_the_contract_clock_counts_from_the_contract_date(product, product_model
         assert item.contract_date_offset_m() == offset
         for t in (item.t_start(), item.t_start() + 7):
             assert item.contract_duration_mth(t) == item.duration_mth(t) - offset
-    assert len(offsets) > 1
+    assert len(offsets) > 1 or "contract_date_offset_m" in CARRIED_COLUMNS[product]
 
 
 def test_a_contract_date_before_the_technical_start(tmp_path):

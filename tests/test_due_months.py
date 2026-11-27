@@ -39,6 +39,7 @@ RV = "klassische_rentenversicherung"
 FRV = "fondsgebundene_rentenversicherung"
 RLV = "risikolebensversicherung"
 BU = "berufsunfaehigkeit"
+PFLEGE = "pflegerentenversicherung"
 
 
 def yearly(first: int, count: int, step: int = 12) -> list[int]:
@@ -68,6 +69,13 @@ RUN_CASES = {
     # BU's point 4, annual to the Endalter, 42 premium years: the premium on the main due
     # date in April.
     "bu-main-due": (BU, 4, {"main_due_month": "4"}, yearly(0, 42), yearly(3, 42)),
+    # Pflege's point 3, quarterly to its premium end age, 220 instalments: counted from the
+    # main due date in March, two months after each quarter of the policy year.
+    "pflege-main-due-quarterly": (PFLEGE, 3, {"main_due_month": "3"}, yearly(0, 220, 3),
+                                  yearly(2, 220, 3)),
+    # Pflege's point 6, a single premium, 24 months in force: the Einmalbeitrag paid at
+    # conclusion does not fall in the frame.
+    "pflege-single-in-force": (PFLEGE, 6, {"duration_m_init": "24"}, [0], []),
 }
 
 # case -> (product, point, changes, cell, month, what the copy's value is): the cell, not 0
@@ -87,6 +95,12 @@ CELL_CASES = {
     # BU's expenses hold the acquisition loading beside the administration, which a point in
     # force pays as new business does.
     "bu-in-force-expense": (BU, 1, {"duration_m_init": "5"}, "expenses", None, "less"),
+    # Pflege's expenses hold the Zillmerung beside the administration.
+    "pflege-in-force-expense": (PFLEGE, 1, {"duration_m_init": "5"}, "expenses", None, "less"),
+    # Pflege's point 7, a Wartezeit of 36 months, with its contract date six months after the
+    # technical start: no incidence in month 38, inside the Wartezeit from the contract date,
+    # where the point as shipped has it.
+    "pflege-wartezeit": (PFLEGE, 7, {"contract_date_offset_m": "6"}, "inc_force", 38, "none"),
 }
 
 

@@ -1286,8 +1286,7 @@ def contract_duration_mth(t):
     The completed policy months less the months by which the contract date follows the
     technical start; negative in a month before the contract date.  The clock of a period
     that counts from the conclusion of the contract rather than from the technical start, a
-    waiting period among them; on the neutral offset 0 it is ``duration_mth(t)``.  No
-    formula reads it yet.
+    waiting period among them; on the neutral offset 0 it is ``duration_mth(t)``.
     """
     return duration_mth(t) - contract_date_offset_m()                # noqa: F821
 

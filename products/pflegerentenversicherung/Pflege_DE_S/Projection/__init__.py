@@ -132,7 +132,7 @@ premiums(t)                 premiums(t)                     Beitrag income
 (none)                      brg_pp(t)                       Beitragsrueckgewaehr per policy
 claims_annuity, _lapse,     claims(t, kind)                 Benefit outgo by kind
 _death
-alpha x Beitragssumme       zillmer_amount(purpose)         Acquisition charge at t = 0
+alpha x Beitragssumme       zillmer_amount(purpose)         Acquisition charge at conclusion
 (none)                      beitragssumme()                 The Zillmerung base
 t / 12                      inflation_years(t)              Years of expense inflation
 (1 + f)^(t/12)              inflation_factor(t)             Expense inflation factor
@@ -350,12 +350,14 @@ def premium_mth():
 
 
 def wartezeit_m():
-    """The *Wartezeit* from inception, in months; ``0`` in the base run.
+    """The *Wartezeit* from the conclusion of the contract, in months; ``0`` in the base run.
 
-    Care beginning inside it is not covered, so :func:`inc_force` is zero while
-    ``t < wartezeit_m()``.  The underwritten mainstream product usually has none — the
-    *Gesundheitsprüfung* does the screening the *Wartezeit* does in the subsidised
-    *Pflege-Bahr* product, where the statutory maximum is five years.  The pairing is near
+    Care beginning inside it is not covered, so :func:`inc_force` is zero while the months
+    since the contract date, the core's ``contract_duration_mth(t)``, are below it; on the
+    neutral contract date, the technical start, that is ``t < wartezeit_m()``.  The
+    underwritten mainstream product usually has none — the *Gesundheitsprüfung* does the
+    screening the *Wartezeit* does in the subsidised *Pflege-Bahr* product, where the
+    statutory maximum is five years.  The pairing is near
     deterministic: no underwriting implies a long *Wartezeit*, underwriting implies none.
     Model point 7 carries 36 months.
     """
@@ -576,11 +578,11 @@ def inc_rate(t):
 def inc_force(t):
     """iota(t): the force of incidence into care, **zero inside the *Wartezeit***.
 
-    ``-ln(1 - inc_rate(t))`` once ``t >= wartezeit_m()``, and exactly zero before
-    that: care beginning inside the *Wartezeit* is not covered at all.  It is also zero at
+    ``-ln(1 - inc_rate(t))`` once ``contract_duration_mth(t) >= wartezeit_m()``, the
+    months since the contract date, and exactly zero before that: care beginning inside the *Wartezeit* is not covered at all.  It is also zero at
     the limiting age, so every exit there is death and the allocation stays well defined.
     """
-    if duration_mth(t) < wartezeit_m():
+    if contract_duration_mth(t) < wartezeit_m():                     # noqa: F821
         return 0.0
     return inc_force_age(age(t))
 
@@ -793,7 +795,7 @@ def pols_ledger(t):
     act0, pg0, esc0, kar0, _, _ = pols_ledger(t - 1)
     x = age(t - 1)
     p = tuple(p_pg_age(x, g) for g in range(1, n + 1))
-    pa = p_act_age(age(t - 1), duration_mth(t - 1) < wartezeit_m())
+    pa = p_act_age(age(t - 1), contract_duration_mth(t - 1) < wartezeit_m())  # noqa: F821
     care = act0 * pa[2]
     entry = tuple(care * inc_share(g) for g in range(1, n + 1))
     if k <= 0:
@@ -1087,7 +1089,7 @@ def pols_death(t):
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     state = pols_ledger(t)
-    total = state[0] * p_act_age(age(t), duration_mth(t) < wartezeit_m())[1]
+    total = state[0] * p_act_age(age(t), contract_duration_mth(t) < wartezeit_m())[1]  # noqa: F821
     for g in range(1, n + 1):
         in_grade = state[1][g - 1]
         for z in range(1, karenz_m() + 1):
@@ -1111,7 +1113,8 @@ def pols_lapse(t):
     insured decrements together with the month's reactivations,
     products/pflegerentenversicherung/technical-notes.md:715
     """
-    survivors = (pols_ledger(t)[0] * p_act_age(age(t), duration_mth(t) < wartezeit_m())[0]
+    waiting = contract_duration_mth(t) < wartezeit_m()               # noqa: F821
+    survivors = (pols_ledger(t)[0] * p_act_age(age(t), waiting)[0]
                  + pols_reactiv(t))
     return survivors * lapse_rate_mth(t)
 
@@ -1137,10 +1140,14 @@ def pols_lapse_cum(t):
 def prem_due(t):
     """Whether an instalment falls due at the start of month ``t``.
 
-    ``t % prem_cycle() == 0`` inside the premium term, and for the *Einmalbeitrag*
-    only at ``t = 0``.  The instalment months key off **issue**, not off the frame's first
-    row, so an in-force quarterly point opening at ``t = 240`` still pays in the months the
-    contract always paid in.
+    The core's ``is_instalment_due(t)``, every ``prem_cycle()`` months counted from the main
+    due date (*Hauptfälligkeit*), inside the premium term, and for the *Einmalbeitrag* only
+    at conclusion, the first policy month, ``duration_mth(t) == 0``: the contract's schedule,
+    which the tariff's equivalence reads from inception on; whether the *Einmalbeitrag*
+    falls in the frame is :func:`prem_charged_inst_pp`'s.  The instalment months key off the
+    main due date, the anniversary of **issue** where it is the month of issue, not off the
+    frame's first row, so an in-force quarterly point opening at ``t = 240`` still pays in
+    the months the contract always paid in.
 
     A waiver that begins between two due dates therefore takes effect **at the next due
     date**, which is the German convention for a *Beitragsbefreiung* on a fractionated
@@ -1150,8 +1157,8 @@ def prem_due(t):
     if age(t) >= prem_end_age():
         return False
     if prem_form() == "single":
-        return t == 0
-    return t % prem_cycle() == 0 and prem_flows(t)                   # noqa: F821
+        return duration_mth(t) == 0                                  # noqa: F821
+    return is_instalment_due(t) and prem_flows(t)                    # noqa: F821
 
 
 def prem_flows(t):
@@ -1177,8 +1184,10 @@ def prem_charged_inst_pp(t):
     ``premium_mth_pp() x prem_cycle()`` on a due month and zero otherwise, so a
     quarterly contract pays three months' worth three times a year rather than a twelfth of
     the annual amount every month.  For the *Einmalbeitrag*, ``prem_form() == "single"``,
-    it is the whole *Einmalbeitrag*, once, at ``t = 0``, and ``prem_freq`` is not read: the
-    premium cells test the form before the frequency.
+    it is the whole *Einmalbeitrag*, once, in the first projected month of new business,
+    the core's ``is_new_business()``, and ``prem_freq`` is not read: the premium cells test
+    the form before the frequency.  An in-force point paid it at conclusion, before the
+    frame.
 
     The model charges **no separate** *Ratenzahlungszuschlag*: the instalment loading is
     folded into ``load_admin_prem_inst``, which is a percentage of the premium collected and so
@@ -1190,6 +1199,8 @@ def prem_charged_inst_pp(t):
     if not prem_due(t):
         return 0.0
     if prem_form() == "single":
+        if t != t_start() or not is_new_business():                  # noqa: F821
+            return 0.0
         return premium_mth_pp()
     return premium_mth_pp() * prem_cycle()
 
@@ -1369,7 +1380,8 @@ def inflation_years(t):
 def expenses(t):
     """Acquisition and administration expense in month ``t``, at the start of the month.
 
-    Three components: the acquisition charge at ``t = 0`` only; a per-policy administration
+    Three components: the acquisition charge in the first projected month of new business
+    only, the core's ``is_new_business()``; a per-policy administration
     cost on every policy in force, inflated; and a percentage of the *Beitrag* just
     collected, which is where the instalment loading the model does not charge separately
     lives.  Claims-handling cost is **not** here — it is a per-event cost and is published
@@ -1378,7 +1390,7 @@ def expenses(t):
     The loadings it pays out are the premium's, read on the costs of the premium,
     ``param_basis("prem", ...)``, and so is the zillmered amount.
 
-    Override reason: the acquisition expense is the *Zillmerung* allowance at ``t = 0``,
+    Override reason: the acquisition expense is the *Zillmerung* allowance at conclusion,
     products/pflegerentenversicherung/technical-notes.md:817, added after the two
     administration terms, an order the core's sum of its terms would reassociate
     """
@@ -1386,7 +1398,7 @@ def expenses(t):
     admin_pct = param_basis("prem", "load_admin_prem_inst")          # noqa: F821
     total = admin_pp * inflation_factor(t) * pols_if(t)
     total += admin_pct * premiums(t)
-    if t == 0:
+    if t == t_start() and is_new_business():                         # noqa: F821
         total += zillmer_amount("prem")
     return total
 
@@ -1607,7 +1619,7 @@ def tar_p_act(t):
     for no gain.
     """
     mu_a = -math.log(1.0 - min(mort_rate_tariff(t, "prem"), 1.0 - param("rate_cap_eps")))       # noqa: F821
-    if duration_mth(t) < wartezeit_m() or age(t) >= omega_age() - 1:
+    if contract_duration_mth(t) < wartezeit_m() or age(t) >= omega_age() - 1:  # noqa: F821
         mu_i = 0.0
     else:
         mu_i = -math.log(1.0 - min(tar_inc_rate(age(t)),             # noqa: F821

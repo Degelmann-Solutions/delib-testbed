@@ -426,7 +426,8 @@ materially unlike art. L. 132-7 of the French code, where the cover is of no eff
 first year and there is no surrender value to fall back on. `benefit_death_pp(t)` is
 `0.98 * benefit_full_pp(t) + 0.02 * surr_value_pp(t)` for `duration(t) < 3` — policy years 1 to
 3, which are the months `t` = 0 to 35 — and `benefit_full_pp(t)`
-thereafter, on `suicide_share = 0.02` **[std]**. The three-year window is a term of the
+thereafter, on `suicide_share = 0.02` **[std]**. Under the tariff `sterbegeld` the non-suicide share in the same window is
+the premiums paid to date rather than the benefit, except on an accidental death (footnote 80; `death_leg_pp`). The three-year window is a term of the
 contract and so ends on the third anniversary, not at a month the monthly grid happens to
 make convenient; what the monthly grid adds is that a death inside it is now paid the
 *Rückkaufswert* of the anniversary it follows, which through the whole first policy year is
@@ -707,6 +708,13 @@ columns `policy_term_m` and `prem_term_m` are not read for this tariff, and the 
 rest of the endowment stands: a death ends the contract and the premium, the survivors receive the sum at the *Ablauf*, and
 the surrender deducts the fixed 50 euro. The check cells are not changed. No shipped point carries the tariff; the
 technical notes give the mechanics ("The tariff sterbegeld").
+
+Under the same tariff a *Wartezeit* of three policy years applies to the death benefit (product-spec.md footnote 80, a task
+decision of 2026-11-27): in the first three years a death that is not an accident pays the premiums paid to date,
+`prem_cum_pp(t)`, and an accidental death, 5 % of the deaths in the window, pays the full benefit. The two items are
+keyed rows of `param_keyed.csv` (`sterbegeld_wait_years` = 3, `sterbegeld_accident_share` = 0.05). The premium and the
+reserves stay on the full sum insured, so the refund is a claim rule on a full-sum tariff; the owner decides whether the
+premium should follow it. The technical notes give the mechanics ("The Wartezeit of the tariff sterbegeld").
 
 ## Two lives: the tariff verbunden is joint in every rate, and off in the base run
 

@@ -211,6 +211,7 @@ l(t)                pols_if(t)                             In force at the start
                     pols_maturity(t)
 (none)              benefit_full_pp(t)                     Full death benefit before 161
 (none)              benefit_death_pp(t)                    What a death claim pays
+(none)              death_leg_pp(t)                        Death claim off the 161 share; premiums paid in the Wartezeit (sterbegeld)
 (none)              benefit_maturity_pp(t)                 What the Ablauf pays
 (none)              kulanz_rate(), kulanz_pp(t)            Kulanzgutschrift at the Ablauf under sonder_b: 1 % of the sum insured, in the Ablauf before the set-off
 (none)              arrears_bal_pp(t)                      Premium arrears set off at an exit in month t
@@ -5105,6 +5106,52 @@ def benefit_full_pp(t):
     return benefit
 
 
+def wait_years():
+    """The *Wartezeit* in whole policy years, from the item ``sterbegeld_wait_years`` of the product's
+    tables: 3 for the tariff ``sterbegeld`` (``param_keyed.csv``), 0 for every other tariff, 0 = no Wartezeit.
+
+    Override reason: the tariff sterbegeld pays only the premiums paid on a death in its first three policy years,
+    products/kapitallebensversicherung/product-spec.md, footnote 80
+    """
+    return float(param("sterbegeld_wait_years"))                     # noqa: F821
+
+
+def wait_accident_share():
+    """The share of the deaths in the *Wartezeit* that are accidental deaths and pay the full benefit, from the item
+    ``sterbegeld_accident_share``: 0.05 for the tariff ``sterbegeld`` (``param_keyed.csv``), 0 elsewhere.
+
+    Override reason: an accidental death in the first three years of the tariff sterbegeld pays the full benefit,
+    products/kapitallebensversicherung/product-spec.md, footnote 80
+    """
+    return float(param("sterbegeld_accident_share"))                 # noqa: F821
+
+
+def death_leg_pp(t):
+    """The death claim per claim in month t on the non-suicide share, per policy, in euros, after the set-off.
+
+    Outside the *Wartezeit* this is the full death benefit, ``max(0, benefit_full_pp(t) + deposit_bal_pp(t) -
+    setoff_pp(t))``, as it has always been. Inside it (``duration(t) < wait_years()``, a tariff with a Wartezeit) a
+    death pays **the premiums paid to date** instead: ``max(0, prem_cum_pp(t) + deposit_bal_pp(t) - setoff_pp(t))``,
+    the *aufgelaufene Beitragssumme* of :func:`prem_cum_pp` with the same deposit and the same set-off, except that
+    an accidental death, a share ``wait_accident_share()`` of the deaths in the window, pays the full benefit above.
+    The leg is the weighted sum of the two, with the weights ``wait_accident_share()`` and one minus it.
+
+    The § 161 VVG substitution of :func:`benefit_death_pp` stands on top of this leg, so the suicide share of the
+    window is still paid the surrender value and the rest of the window's deaths the leg here.
+
+    Override reason: the tariff sterbegeld pays the premiums paid in its first three policy years on a death that is
+    not an accident, products/kapitallebensversicherung/product-spec.md, footnote 80
+    """
+    arr = setoff_pp(t)                                               # noqa: F821
+    dep = deposit_bal_pp(t)                                          # noqa: F821
+    full = max(0.0, benefit_full_pp(t) + dep - arr)                  # noqa: F821
+    if wait_years() > 0.0 and duration(t) < wait_years():            # noqa: F821
+        refund = max(0.0, prem_cum_pp(t) + dep - arr)                # noqa: F821
+        share = wait_accident_share()                                # noqa: F821
+        return share * full + (1.0 - share) * refund
+    return full
+
+
 def benefit_death_pp(t):
     """What a death claim in month t actually pays, per claim, in euros.
 
@@ -5127,6 +5174,10 @@ def benefit_death_pp(t):
     Override reason: a death pays the full benefit, with the *Rückkaufswert* on the suicide
     share in the first three years, products/kapitallebensversicherung/technical-notes.md:821
 
+    The non-suicide share of a death is :func:`death_leg_pp`. Under the tariff sterbegeld, in the *Wartezeit* of
+    :func:`wait_years` (three policy years), it is the premiums paid to date, :func:`prem_cum_pp`, except for the
+    accidental deaths of :func:`wait_accident_share` (5 %), which pay the full benefit; product-spec.md footnote 80.
+
     The premium owed and the policy loan (:func:`setoff_pp`: the premium arrears, :func:`arrears_bal_pp`, the
     deferred premiums still unpaid, :func:`deferred_prem_bal_pp`, and the loan, :func:`loan_bal_pp`) is set off
     against the death benefit, floored at zero; the *Rückkaufswert* on the suicide share is already net of it
@@ -5140,12 +5191,10 @@ def benefit_death_pp(t):
     """
     if termfix():                                                    # noqa: F821
         return 0.0
-    arr = setoff_pp(t)                                               # noqa: F821
-    dep = deposit_bal_pp(t)                                          # noqa: F821
     if duration(t) < param("suicide_years"):                         # noqa: F821
-        return ((1.0 - param("suicide_share")) * max(0.0, benefit_full_pp(t) + dep - arr)  # noqa: F821
+        return ((1.0 - param("suicide_share")) * death_leg_pp(t)     # noqa: F821
                 + param("suicide_share") * surr_value_pp(t))         # noqa: F821
-    return max(0.0, benefit_full_pp(t) + dep - arr)
+    return death_leg_pp(t)
 
 
 def kulanz_rate():

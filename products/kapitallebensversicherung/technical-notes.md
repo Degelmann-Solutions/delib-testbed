@@ -1822,6 +1822,45 @@ The overrides `policy_term_m` and `prem_term_m` are declared `derived` for this 
 updates that table to `override`; the tests were not changed. Nothing was run (no shell): the consequences for the
 frame and the premium are on paper, not confirmed by a run.
 
+### The Wartezeit of the tariff sterbegeld (`sterbegeld_wait_years`, `sterbegeld_accident_share`)
+
+Footnote 80 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The rule is a claim rule and reads only
+the death benefit. Two keyed items of `param_keyed.csv` carry it on the tariff `sterbegeld` (generation `-`):
+`sterbegeld_wait_years` = 3 and `sterbegeld_accident_share` = 0.05; `param_tariff_type.csv` holds both at 0 for
+every other tariff, so the window is empty there and nothing moves. The Projection reads them through
+`wait_years()` and `wait_accident_share()`.
+
+The non-suicide leg of a death is `death_leg_pp(t)`. With `A` the set-off of `setoff_pp(t)`, `D` the deposit
+balance `deposit_bal_pp(t)`, `F` the full benefit `max(0, benefit_full_pp(t) + D − A)` and `R` the refund
+`max(0, prem_cum_pp(t) + D − A)`, `a` the accident share and `w` the window in years:
+
+```
+death_leg_pp(t) = F                                   duration(t) >= w  (and every tariff but sterbegeld)
+death_leg_pp(t) = a · F + (1 − a) · R                 duration(t) <  w  (sterbegeld)
+```
+
+`prem_cum_pp(t)` is the *aufgelaufene Beitragssumme* of section "The aufgelaufene Beitragssumme", the premiums paid per
+policy to the end of month `t` (footnote 54), so the refund is the premium that has actually been settled, arrears and
+deferred instalments excluded. `benefit_death_pp(t)` is then unchanged in form:
+
+```
+benefit_death_pp(t) = (1 − suicide_share) · death_leg_pp(t) + suicide_share · surr_value_pp(t)   duration(t) < 3
+benefit_death_pp(t) = death_leg_pp(t)                                                             duration(t) >= 3
+```
+
+The § 161 VVG substitution therefore still applies in the window; the suicide share pays the *Rückkaufswert* and the
+rest pays the leg above. For every tariff but sterbegeld `death_leg_pp(t)` equals `max(0, benefit_full_pp(t) + D − A)`,
+so the expression reduces to the one of the section "The premium arrears" and the baseline is unchanged.
+
+Not changed, and an open point for the owner: `sum_death()`, `tariff_death_sum()`, the premium equivalence, the reserves
+(`res_pp`, `res_death_pp`) and `check_equivalence` still read the full death sum in every year. The premium is therefore
+struck as if the window paid the full sum, and the refund paid in the window is a saving against that basis. A *Wartezeit*
+product would carry a premium on the refund basis; this is not modelled. No check cell is changed, since none reads the
+death benefit against the tariff. Nothing under `tests/` was changed, and nothing was run (no shell): a test that asserts the § 161 formula of section
+"The premium arrears" for the window, if one exists, is not checked here.
+
+No shipped model point carries `tariff_id` = `sterbegeld`, so no shipped point moves; the model point table is not changed.
+
 ### The premium arrears (*Beitragsrückstand*)
 
 Decision of 2026-11-26 [std], footnote 44 of `product-spec.md`: the premium owed per policy at the valuation

@@ -6,8 +6,10 @@
   in its docstring.
 - RLV takes ``model_point`` from the core, and the traced modelx model shows it.
 - Every product has the core spaces as bases, and every cell unified into the core
-  (``CORE_CELLS``) is defined in the core and, in each product that has it, either derived
-  from the core or overridden (with the reason the override test requires).
+  (``CORE_CELLS``) is defined in the core and, in every product, either derived from the
+  core, with the core's formula, or overridden with the reason the override test requires;
+  which of the two a product does is its own, so a rule that overrides a core cell needs its
+  reason and no entry here.
 - Every product's core layer holds the items of ``CORE_ITEMS`` (``tests/helpers.py``) with
   their types, among them ``rate_cap_eps``, 1e-12 as a ``float``.
 - Every model point opens at the valuation date, the core item ``valuation_year``, but
@@ -125,10 +127,11 @@ def test_data_and_projection_have_the_core_spaces_as_bases(product, product_mode
     assert model.Projection.bases == [model.CoreProjection]
 
 
-# Cells unified into the core: space -> cell -> {product: "derived" or "override"}. The core
-# defines each cell once; a product derives it or overrides it, an override with its reason
-# (test_every_override_of_a_core_cell_has_a_reason). A product not named did not have the
-# cell before; it inherits the core cell unused, so it must not define it either.
+# Cells unified into the core: space -> cell -> {product: "derived" or "override"}, how each
+# product took the cell when phase 3 unified it; a product not named did not have the cell
+# then. The core defines each cell once; the test holds every product to the convention, not
+# to these kinds: a product derives the cell with the core's formula or overrides it with its
+# reason (test_every_override_of_a_core_cell_has_a_reason), and a later rule may do either.
 CORE_CELLS = {
     "Data": {
         "input_dir": dict.fromkeys(MODELS, "derived"),
@@ -1183,10 +1186,10 @@ CORE_CELLS = {
 
 
 def core_cell_cases():
-    return [(space, cell, product, kind)
+    return [(space, cell, product)
             for space, cells in CORE_CELLS.items()
-            for cell, products in cells.items()
-            for product, kind in ((p, products.get(p, "absent")) for p in sorted(MODELS))]
+            for cell in cells
+            for product in sorted(MODELS)]
 
 
 def test_every_unified_cell_is_defined_in_the_core():
@@ -1199,17 +1202,17 @@ def test_every_unified_cell_is_defined_in_the_core():
         model.close()
 
 
-@pytest.mark.parametrize("space, cell, product, kind", core_cell_cases())
-def test_a_unified_cell_is_derived_or_overridden(space, cell, product, kind, product_models):
+@pytest.mark.parametrize("space, cell, product", core_cell_cases())
+def test_a_unified_cell_is_derived_or_overridden(space, cell, product, product_models):
     model = product_models(product)
     product_cell = model.spaces[space].cells[cell]
     core_cell = model.spaces["Core" + space].cells[cell]
-    if kind in ("derived", "absent"):
-        assert product_cell._is_derived(), f"{product}: {space}.{cell} is not derived"
-        assert product_cell.formula is core_cell.formula
+    if product_cell._is_derived():
+        assert product_cell.formula is core_cell.formula, f"{product}: {space}.{cell}"
     else:
-        assert product_cell._is_defined(), f"{product}: {space}.{cell} is not overridden"
-        assert OVERRIDE_REASON_RE.search(product_cell.doc or "")
+        assert product_cell._is_defined(), f"{product}: {space}.{cell} is neither derived nor defined"
+        assert OVERRIDE_REASON_RE.search(product_cell.doc or ""), (
+            f"{product}: {space}.{cell} overrides the core without 'Override reason:'")
 
 
 def _core_cell():

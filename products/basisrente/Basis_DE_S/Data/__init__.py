@@ -5,7 +5,7 @@
 
 """Input data shared by every by-policy projection.
 
-The eight input CSVs are read here, **once per model**, and referenced from
+The nine input CSVs are read here, **once per model**, and referenced from
 :mod:`~.Basis_DE_S.Projection` as ``data``. The schema files of the model points beside
 them, ``schema_columns.csv`` and ``schema_values.csv``, are read here as well, by cells
 inherited from the core, by their fixed names and without a filename Reference;
@@ -42,6 +42,7 @@ behaviour_file             behaviour_table()               behaviour_table.csv
 option_file                option_table()                  option_table.csv
 prem_freq_file             prem_freq_table()               prem_freq_table.csv
 param_file                 param()                         param_tariff_type.csv
+generation_file            generation_table()              generation_table.csv
 =========================  ==============================  ==========================
 
 Beside each reader stands a dict cell ``<reader>_dict()``, the same table as plain Python
@@ -50,7 +51,9 @@ dicts by column, built once per model, which the projection's lookups read inste
 ``rentenfaktor_table``, ``charge_table`` and ``prem_freq_table``, this space's
 ``behaviour_table_dict`` and ``option_table_dict``, with ``behaviour_table_durs`` and
 ``surplus_table_years``, the last row of each behaviour table and surplus scenario the
-lookups clamp to.
+lookups clamp to. ``generation_table_dict`` holds the tariff generations by generation,
+whose ``rechnungszins`` ``Projection.generation_rechnungszins`` reads at the point's
+generation.
 
 **Every file but ``model_point_table.csv`` carries a final ``provenance`` column**, one
 tag per row — delib's second ruling, asserted by the conventions suite. A model point is
@@ -213,6 +216,31 @@ def option_table_dict():
     return option_table().to_dict()
 
 
+def generation_table():
+    """The tariff generations of the class, from *generation_table.csv*.
+
+    Indexed by ``tariff_generation``, read as text, the form of the core's
+    ``tariff_generation()``: one row per generation of the class, ``2005`` to ``2025``, with
+    the window of issue years it was sold in, ``first_issue_year`` to ``last_issue_year``,
+    and its *Rechnungszins*, ``rechnungszins`` (decision of the owner, 2026-11-27).  A table
+    keyed by the generation itself, read with ``pd.read_csv`` and not with ``table_rows``,
+    whose column ``tariff_generation`` would select rows of a generation.
+    """
+    return pd.read_csv(                                              # noqa: F821
+        input_dir() / generation_file,                               # noqa: F821
+        index_col="tariff_generation", dtype={"tariff_generation": str})
+
+
+def generation_table_dict():
+    """The tariff generations as a dict by column: ``{column: {tariff_generation: value}}``.
+
+    Built once per model from ``generation_table()``, the keys in the file's order;
+    ``Projection.generation_rechnungszins`` reads the column ``rechnungszins`` at the
+    point's generation.
+    """
+    return generation_table().to_dict()
+
+
 def surplus_table_years():
     """The last projection year of each surplus scenario: ``{scenario_id: last_t}``.
 
@@ -241,5 +269,7 @@ option_file = "option_table.csv"
 prem_freq_file = "prem_freq_table.csv"
 
 param_file = "param_tariff_type.csv"
+
+generation_file = "generation_table.csv"
 
 pd = ("Module", "pandas")

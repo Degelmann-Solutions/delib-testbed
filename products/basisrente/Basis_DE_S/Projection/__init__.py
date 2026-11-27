@@ -86,6 +86,7 @@ behaviour_file             data.behaviour_table()               behaviour_table.
 option_file                data.option_table()                  option_table.csv
 prem_freq_file             data.prem_freq_table()               prem_freq_table.csv
 param_file                 data.param()                         param_tariff_type.csv
+generation_file            data.generation_table()              generation_table.csv
 =========================  ===================================  ==========================
 
 .. rubric:: Naming
@@ -144,6 +145,7 @@ A(k, .)                    av_at(k, timing)                Whole Deckungskapital
 A(k)                       av(k)                           Its start-of-year value
 (declared)                 decl_rate(k)                    Declared laufende Verzinsung
 i(k)                       cred_rate(k)                    max(rechnungszins, decl_rate(k))
+(generation)               generation_rechnungszins()      Rechnungszins of the generation
 g                          birth_year()                    Year of birth the table is read at
 q^t(x)                     mort_rate_at_age(x)             First-order table rate, own sex
 (table)                    mort_rate_base(t)               Table rate of the year of month t
@@ -1092,6 +1094,21 @@ def cred_rate(k):
     inside the same crediting step, in :func:`av_pp_at` and :func:`av_pu_at`.
     """
     return max(int_rate("res"), decl_rate(k))
+
+
+def generation_rechnungszins():
+    """The *Rechnungszins* of the point's tariff generation, from *generation_table.csv*.
+
+    The column ``rechnungszins`` of ``data.generation_table_dict()`` at the core's
+    ``tariff_generation()``: 2,75 % for ``2005`` down to 0,25 % for ``2022`` and 1,00 % for
+    the neutral ``2025`` (decision of the owner, 2026-11-27; technical-notes.md, "The tariff
+    generations").  The rate a point of the generation is given and the ceiling of the
+    point's own ``rechnungszins``, kept as a cell for the later rules of the generations;
+    **no formula reads it yet**, so the results do not depend on it.  The contract's own
+    rate stays the column ``rechnungszins``, read by :func:`cred_rate` through ``int_rate``.
+    A generation outside the table raises ``KeyError``.
+    """
+    return float(data.generation_table_dict()["rechnungszins"][tariff_generation()])   # noqa: F821
 
 
 def av_pp(k):

@@ -146,7 +146,7 @@ ruling, asserted by the conventions suite.
 | `prem_freq_table.csv` | `prem_freq` | `instalments`, `prem_freq_load` | The premium payment frequencies: the instalments a year and the *Ratenzahlungszuschlag* on the *laufender Beitrag* |
 | `option_table.csv` | `option_id`, `option_key` | `factor` | One multiplicative factor per contractual option: `guarantee_period` and `survivor` → the reduction in the *Rentenfaktor* |
 | `param_tariff_type.csv` | `item` | `value`, `basis`, `provenance` | The tariff-type parameters, read by the common core's loader; the house-wide and technical items, `check_tol` among them, are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py basisrente` lists every item the tariff reads with its value, layer, basis and provenance |
-| `generation_table.csv` | `tariff_generation` | `first_issue_year`, `last_issue_year`, `rechnungszins` | The tariff generations, each with its window of issue years and its *Rechnungszins* (decision of the owner, 2026-11-27; "The tariff generations" below); read by no cell |
+| `generation_table.csv` | `tariff_generation` | `first_issue_year`, `last_issue_year`, `rechnungszins` | The tariff generations, each with its window of issue years and its *Rechnungszins* (decision of the owner, 2026-11-27; "The tariff generations" below); read by `Data.generation_table()`, and the rate of the point's generation by the cell `generation_rechnungszins()`, which no formula reads |
 
 **No mortality file.** The death rates come from the core's table factory: the row `mort_table` of
 `param_tariff_type.csv` chooses `dav2004r_proxy`, a **[std]** generational **first-order** proxy of
@@ -192,7 +192,7 @@ basis and provenance.
 | `scenario_id` | str | Key into `surplus_table.csv` | all |
 | `rf_scenario_id` | str | Key into `rentenfaktor_table.csv` | 13 (`low`) |
 | `tariff_id` | enum {basis_klassisch, basis_hinterbliebene, basis_sofort, basis_fonds, basis_hybrid, basis_fonds_mindestrente, basis_index, basis_em, basis_ohne_rf} | The tariff within the product class. Neutral value `basis_klassisch` on every point | none |
-| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2007` on points 6, 14 and 20 (issue 2009), `2013` on points 7 and 21 (issue 2014), `2005` on points 8 and 22 (issue 2006); a schema point carries it from the point it descends from | none |
+| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; read only by the cell `generation_rechnungszins()`, which no formula reads. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2007` on points 6, 14 and 20 (issue 2009), `2013` on points 7 and 21 (issue 2014), `2005` on points 8 and 22 (issue 2006); a schema point carries it from the point it descends from | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
@@ -531,8 +531,10 @@ the generations start with the market start of the class, and a tariff runs on u
 
 Every shipped point carries the generation whose window holds its `issue_year`, and its own
 `rechnungszins` is at or below the rate of that generation. The point's rate stays a column of its
-own, which need not follow from the year of issue. No cell reads the table or the column
-`tariff_generation` yet.
+own, which need not follow from the year of issue. The cell `generation_rechnungszins()` reads
+the rate of the point's generation from the table (`Data.generation_table_dict()`), the rate a
+point of the generation is given and the ceiling of its own rate, kept for the later rules of the
+generations; no formula reads it yet, so the results do not depend on the table.
 
 ### (a) Contractual / guaranteed elements (cited)
 

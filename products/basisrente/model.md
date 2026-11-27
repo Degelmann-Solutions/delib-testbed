@@ -356,14 +356,14 @@ still zero.
 
 ## Inputs are external files
 
-The eight input CSVs live **in this directory**, beside `run.py`, and beside them the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, the first two read by the core by their fixed names, the third read by no cell (`docs/core.md`, "The schema of the model points"); `Basis_DE_S/` holds only
+The nine input CSVs live **in this directory**, beside `run.py`, and beside them the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, the first two read by the core by their fixed names, the third read by no cell (`docs/core.md`, "The schema of the model points"); `Basis_DE_S/` holds only
 formulas:
 
 ```
 products/basisrente/
   model_point_table.csv  surplus_table.csv  rentenfaktor_table.csv    <- inputs live here
   charge_table.csv  behaviour_table.csv  option_table.csv
-  prem_freq_table.csv  param_tariff_type.csv
+  prem_freq_table.csv  param_tariff_type.csv  generation_table.csv
   run.py  model.md  product-spec.md  technical-notes.md  sources.md
   Basis_DE_S/  <- formulas only: __init__.py  _system.json  Data/  Projection/
 ```
@@ -398,7 +398,7 @@ and what you gain is that a diff shows logic changes only and an input can be sw
 delib's second ruling, asserted by the conventions suite; a model point is a *configuration*
 rather than an assumption, and that is the only exemption.
 
-**Two of the eight carry a time-like key, and they are keyed differently.** `surplus_table.csv`
+**Two of the nine carry a time-like key, and they are keyed differently.** `surplus_table.csv`
 is keyed on `t` itself — the model's projection index, read as the projection **year** `k`, the
 grid the declared rate is quoted on — so it is **0-based** like the frame and its first row is
 `t = 0`; `behaviour_table.csv` is keyed on `dur`, the contractual **policy year**
@@ -421,6 +421,7 @@ policy-year count `zuzahlung_end_dur() = zuzahlung_end_m // 12`; both counts of 
 | `prem_freq_table.csv` | The instalments a year and the *Ratenzahlungszuschlag* by payment frequency: 1,000 / 1,020 / 1,030 / 1,050 | **[std]** — the *Ratenzahlungszuschlag* on the *laufender Beitrag* alone; German market convention, no tariff sheet was reached |
 | `option_table.csv` | One multiplicative factor per option key | **[std]** — the *Rentenfaktor* reductions for a *Rentengarantiezeit* and a survivor's annuity, anchored on a Schicht-3 illustration that is [unverified] and expressly not transferable |
 | `param_tariff_type.csv` | The tariff-type parameters by `item`, each with its `value`, `basis` and `provenance`; the house-wide and technical items, the check tolerance `check_tol` among them, are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py basisrente` lists every item the tariff reads with its value, layer, basis and provenance | `mort_table` `dav2004r_proxy`: the table choice, the proxy of DAV 2004 R of the core's table factory, read at the model point's sex and birth year, its parameters rows of `core/Core/Data/param_tables.csv`; `mort_be_factor` 1.15: a Setzung, the step from the first-order annuitant table up to a best estimate, as RV's [R17] [REG-R47]; every other row with its basis tags in its provenance |
+| `generation_table.csv` | The tariff generations of the class by `tariff_generation`, `2005` to `2025`, each with its window of issue years, `first_issue_year` to `last_issue_year`, and its *Rechnungszins*; read by `Data.generation_table()`, the rate of the point's generation by `generation_rechnungszins()`, which no formula reads | Decision of the owner, 2026-11-27, on every row |
 
 ## The published checks
 

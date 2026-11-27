@@ -711,18 +711,20 @@ def dynamik_factor(t):
 def prem_due(t):
     """Whether a premium instalment falls due in month t.
 
-    On a recurring-premium contract ``(t - t_start()) % prem_cycle() == 0`` inside the
-    premium term, ``t < 12 x prem_term_y()``; on a single-premium contract the frame's
-    first month ``t_start()`` alone, where the whole *Einmalbeitrag* falls.  This cell is
-    the only source of a zero for the end of the premium term: :func:`prem_charged_inst_pp`
+    On a recurring-premium contract ``duration_mth(t) % prem_cycle() == 0``, in the rhythm
+    of the policy months from issue, inside the premium term, the core's
+    ``in_prem_term(t)``; on a single-premium contract the frame's first month ``t_start()``
+    of new business alone, the core's ``is_new_business()``, where the whole *Einmalbeitrag*
+    falls: an in-force point paid it at conclusion, before the frame.  This cell is the
+    only source of a zero for the end of the premium term: :func:`prem_charged_inst_pp`
     reads it and tests neither the term nor the single payment itself.  A
     *Beitragsfreistellung* is no end of the term and stays there.
     """
     if prem_form() == "single":
-        return t == t_start()
-    if t >= 12 * prem_term_y():
+        return t == t_start() and is_new_business()                  # noqa: F821
+    if not in_prem_term(t):                                          # noqa: F821
         return False
-    return (t - t_start()) % prem_cycle() == 0
+    return duration_mth(t) % prem_cycle() == 0                       # noqa: F821
 
 
 def prem_charged_inst_pp(t):
@@ -731,8 +733,8 @@ def prem_charged_inst_pp(t):
     A premium falls where :func:`prem_due` makes one payable — the frequency says so and
     the premium term has not expired — and where it flows, the core's ``prem_flows(t)``:
     the contract is not yet *beitragsfrei* nor in another state that stops the premium.  On a
-    single-premium contract the whole *Einmalbeitrag* falls at ``t_start()`` and nothing
-    after it.
+    single-premium contract the whole *Einmalbeitrag* falls at ``t_start()`` of new
+    business and nothing after it.
 
     The amount is :func:`prem_charged_inst_level_pp` times the *Beitragsdynamik* factor and
     nothing else: the stated instalment already contains any *Ratenzahlungszuschlag*, so
@@ -822,11 +824,13 @@ def charge_acq_pp(t):
     it is the reason this model runs monthly.
 
     An in-force model point opening after the window sees zero at every projected month,
-    which is correct: the charge and the commission it funded are both behind it.
+    which is correct: the charge and the commission it funded are both behind it.  On a
+    single-premium contract the whole charge is withheld from the *Einmalbeitrag*, where it
+    falls, in the first projected month of new business, the core's ``is_new_business()``.
     """
     reg = 0.0
     if prem_form() == "single":
-        if t == t_start():
+        if t == t_start() and is_new_business():                     # noqa: F821
             reg = zillmer_amount("res")
     elif t < acq_window_months() and prem_charged_inst_pp(t) > 0.0:
         reg = zillmer_amount("res") / acq_instalments()
@@ -1515,23 +1519,26 @@ def death_strain(t):
 
 
 def expense_acq_pp(t):
-    """The issue expense per policy issued, at t = 0: ``expense_acq_pp_once``, 200,00 EUR.
+    """The issue expense per policy issued, in the first projected month of new business:
+    ``expense_acq_pp_once``, 200,00 EUR.
 
     The insurer's own acquisition cost **excluding the commission**, which is
     :func:`comm_acq_pp` — the split :func:`expenses` and :func:`commissions` publish
     separately, and which is why this cells is not the whole 2 000,00 EUR of acquisition
     cash that leaves at inception.
 
-    It falls at ``t = 0``, the inception month, and only there, so an in-force model point
-    whose frame opens at ``t = 96`` never incurs it.
+    It falls in the frame's first month ``t_start()`` on new business, the core's
+    ``is_new_business()``, the inception month ``t = 0``, and only there, so an in-force
+    model point, also one a few months in force, never incurs it.
     """
-    if t != 0:
+    if t != t_start() or not is_new_business():                      # noqa: F821
         return 0.0
     return param("expense_acq_pp_once")                              # noqa: F821
 
 
 def comm_acq_pp(t):
-    """The *Abschlussprovision* per policy issued, at t = 0: ``comm_acq_bsum_once x S``.
+    """The *Abschlussprovision* per policy issued, in the first projected month of new
+    business: ``comm_acq_bsum_once x S``.
 
     On the anchor cell 2.50 % of a 72 000,00 EUR *Beitragssumme* = **1 800,00 EUR**, and
     zero at every other month.
@@ -1552,10 +1559,11 @@ def comm_acq_pp(t):
     alternative is a second unsourced commission scale, and it is said here rather than
     left to be discovered in a negative ``net_cf`` total.
 
-    It falls at ``t = 0``, the inception month, and only there, so an in-force model point
-    whose frame opens at ``t = 96`` never incurs it.
+    It falls in the frame's first month ``t_start()`` on new business, the core's
+    ``is_new_business()``, the inception month ``t = 0``, and only there, so an in-force
+    model point, also one a few months in force, never incurs it.
     """
-    if t != 0:
+    if t != t_start() or not is_new_business():                      # noqa: F821
         return 0.0
     return param("comm_acq_bsum_once") * beitragssumme()             # noqa: F821
 
@@ -1957,15 +1965,20 @@ def check_acq_charge_resid(t):
     At ``t = proj_len() - 1`` on a new-business cell it says that the whole acquisition
     charge has been collected and no more: ``charge_acq_bsum_once x beitragssumme()``
     exactly, which on the anchor is 1 800,00 EUR.
+
+    The instalment dates are counted in the rhythm of :func:`prem_due`, from the first
+    projected month whose policy months are a multiple of ``prem_cycle()``, ``first``; on a
+    single-premium contract the one charge of the *Einmalbeitrag* on new business alone.
     """
     if prem_form() == "single":
-        elapsed = 1 if t >= t_start() else 0
+        elapsed = 1 if t >= t_start() and is_new_business() else 0  # noqa: F821
     else:
         hi = min(t, acq_window_months() - 1)
         if pup_month() > 0:
             hi = min(hi, pup_month() - 1)
-        elapsed = 0 if hi < t_start() else (
-            (hi - t_start()) // prem_cycle() + 1)
+        first = t_start() + (-duration_mth(t_start())) % prem_cycle()  # noqa: F821
+        elapsed = 0 if hi < first else (
+            (hi - first) // prem_cycle() + 1)
     instalment = (zillmer_amount("res") / acq_instalments()
                   if acq_instalments() else 0.0)
     topups = (topup_amount()

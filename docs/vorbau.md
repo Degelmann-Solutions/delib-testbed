@@ -2358,6 +2358,7 @@ Asked for: the premium due date, the end of the premium term, what falls at conc
 
 - **The rhythm from the main due date in the core:** `main_due_offset_m()`, the months from an anniversary to the main due date after it, and `is_instalment_due(t)`, the instalments of the elected frequency counted from the main due date, `is_main_due(t)` on an annual payer.
 - **RV:** `prem_due` on `is_main_due(t)` and `in_prem_term(t)`, the single premium at conclusion; the schedule `prem_pp_sched(k)` reads it at the due month of its year, `prem_due_mth(k)`; the acquisition expense on `is_new_business()`. `issue_month` and `main_due_month` are carried, and the schema point 17 states the values of point 3, 1 and 1.
+- **FRV:** `prem_due` in the rhythm of the policy months, `duration_mth(t) % prem_cycle() == 0`, inside `in_prem_term(t)`; the single premium, its acquisition charge, the issue expense and the *Abschlussprovision* on `is_new_business()` in the first projected month, so a single premium in force does not fall again at the valuation date; `check_acq_charge_resid` counts in the same rhythm.
 - **Tests:** `tests/test_due_months.py`, in the `--ignore` list of the slim set in `README.md`, the oracle the task names: per case a scratch copy of the core and the product with one shipped point changed, run beside the product as shipped (the frame of no other point changes, the premium falls in the months the case expects) or read as a model (a cell acts in the month the case names). `CORE_CELLS` in `tests/test_core.py` lists the new core cells.
 
 **Decisions**
@@ -2365,8 +2366,11 @@ Asked for: the premium due date, the end of the premium term, what falls at conc
 1. *The rhythm is a core cell.* Four of the five products pay instalments of a frequency; counting them from the main due date is one procedure, so it stands in the core, `is_instalment_due(t)`, beside `is_main_due(t)`, and the months to the main due date, which the cells of a year read, as `main_due_offset_m()`.
 2. *The first premium on the first main due date.* The months from conclusion to the first main due date pay nothing in the form; what a tariff charges for them is a rule (`docs/core.md`, "The policy year begun", rule 6).
 3. *A year's amount at its due month.* Where a product's annual amount asked `prem_due` at the first month of its year (RV's `prem_pp_sched`), it asks at the due month of its year, `12 k + main_due_offset_m()`, so that a main due date off the anniversary keeps the year's premium.
-4. *The carried columns.* A product whose formulas now read `issue_month`, `main_due_month` or `contract_date_offset_m` carries them (`tests/helpers.py`, `CARRIED_COLUMNS`), and its schema point of the group persons, ages and dates states the value of the point it descends from in them, as the rule of the schema points asks.
+4. *A check that counts the old rhythm follows the new one.* FRV's `check_acq_charge_resid` counted the instalment dates from the valuation month and the single charge in every frame; on a point a few months in force it failed against the new rhythm, so it counts as `prem_due` does. On a shipped point it counts what it counted.
+5. *FRV's acquisition charge on a single premium.* The task names the single premium, the acquisition expense and the commission; the charge withheld from the single premium falls with it, on new business alone, since the premium it is withheld from does not fall on a point in force.
+6. *The carried columns.* A product whose formulas now read `issue_month`, `main_due_month` or `contract_date_offset_m` carries them (`tests/helpers.py`, `CARRIED_COLUMNS`), and its schema point of the group persons, ages and dates states the value of the point it descends from in them, as the rule of the schema points asks.
 
 **What stays open**
 
 - RV's annual accounts take the year's premium at the anniversary also where the cash flow falls on a later main due date (`docs/core.md`, "The due dates on the month clock", "What stays open").
+- FRV's instalments keep the rhythm from issue: a main due date off the anniversary moves none of them.

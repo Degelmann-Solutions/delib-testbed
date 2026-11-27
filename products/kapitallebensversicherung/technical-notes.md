@@ -1859,6 +1859,50 @@ election, which is paying in the frame and is inert here; no shipped point reins
   `prem_equiv_gross_pp` only, the original premium, and is unchanged. No check cell is changed. Nothing was executed,
   because there is no shell.
 
+### The top-up that buys out premium (`topup_effect` `prem_buyout`)
+
+Decision of 2026-11-27 [std], footnote 60 of `product-spec.md`. The model point's *Zuzahlung* is `topup_amount` per policy in
+the month `topup_m` (policy month from 1, the core's `topup_m()`), and `topup_effect` says what it changes. Only `prem_buyout` is
+built: the top-up reduces the premium from its policy year on, and the sum insured and the term stay. Every other value is the
+core's list and is **not** paid by this product, as before; points 21 and 24 carry `fund`, and their top-up is not paid here.
+
+- **Timing.** `topup_buyout_year()` is the 0-based policy year `k_B = (topup_m - 1) / 12`. `topup_m - 1` must be a multiple of
+  12, since the reserve is struck at the start of a policy year (`ValueError` otherwise, as for `manual_adj_pp_init`). The top-up
+  is paid at the start of `k_B` (`topup_pp(t)`, `event_falls(topup_m(), t)`), which is the close of year `k_B - 1`.
+- **Guards.** `ValueError` where the top-up falls after the premium term (`k_B >= prem_term()`), where the contract carries a
+  *Beitragsfreistellung* election (`bfz_year() > 0`), a reinstatement (`reinstate_m() > 0`), a paid-up start
+  (`paid_up_at_valuation()`) or a premium pause (`pause_m_left() > 0`). A top-up before the valuation date is **not** an error:
+  `event_acts` is false for it, the past state is the model point's, and nothing is changed. A top-up of 0 is no top-up.
+- **Premium reduction.** For `k >= k_B` the gross premium is `prem_gross_level_pp() - buyout_prem_cut_pp()` in `prem_level_pp(k)`,
+  so `prem_pp`, the instalments, the collection loading, the makler surcharge, the risk surplus base and the premium-based costs
+  all follow it. The cut is
+
+      Δ_B = topup_amount / ä_{k_B}(prem)           ä = ann_due_prem_pause, first-order premium basis
+
+  and it is `ValueError` where `Δ_B` exceeds the premium. The *Beitragssumme* of the equivalence (`beitragssumme_prem()`), the
+  *Zillmerung* and the acquisition cost stay those of the contract as issued, so `check_equivalence` is unchanged.
+- **Reserve.** The reserve premium is reduced on the basis `res` by `Δ_R = topup_amount / ä_{k_B}(res)`
+  (`buyout_res_cut_pp`), and `res_net_pp(k, p)` adds `Δ_R(p) · ä_k(p)` from `k_B` on, for the purposes `res` and `surr` only
+  (`buyout_res_pp`); the premium basis is pricing and stays untouched. The prospective reserve then jumps by exactly the top-up
+  at `k_B`, `Δ_R · ä_{k_B} = topup_amount`, and it satisfies the Fackler recursion
+  `D(k+1) = (D(k) − Δ_R)(1 + i)/(1 − q)` with `D(k_B) = topup_amount`, so `D(k) = Δ_R · ä_k`. The Zillmer part is unchanged.
+  `prem_credit_pp(k)` is the Zillmer premium less `Δ_R` from `k_B` on, the credit that `check_res_roll_fwd` reads through
+  `res_pp_at`.
+- **Closing reserve.** The top-up is in the closing reserve of year `k_B - 1`: `res_pp_at(k, "AFT_INT")` adds `topup_amount`
+  at `k = k_B - 1` (`buyout_close_pp`), since `res_pp(k_B)` already holds it. So `check_res_roll_fwd_resid(k)` closes at the
+  junction, and the surplus base of year `k_B - 1` (`surplus_base_pp`) includes the top-up, paid at the allocation date (**[std]**).
+- **Month grid.** `res_prem_pp(t)` subtracts `topup_pp(t)` in the top-up's month, a negative reserve premium of the same amount,
+  as the manual correction does at the valuation (`res_flow_terms` gives the start flow `− res_prem_pp`). So the core's
+  `res_tariff_pp` at `12 k_B` equals `res_pp(k_B, "res")`, which holds the top-up.
+- **Cash.** `premiums(t)` adds `topup_pp(t)` to the instalment, the repayment of the deferred premiums and minus the deposit
+  draw, times `pols_prem(t)`; `prem_settled_pp(t)` adds it, so the top-up counts in the *aufgelaufene Beitragssumme*
+  (`prem_cum_pp`). It is not in `prem_inst_pp(t)`, since the premium deposit reads that. `comm_renew` reads
+  `prem_charged_inst_pp`, so no renewal commission is due on the top-up. `check_net_cf` reads the `premiums` column and closes
+  with it.
+- **Shipped points.** None carries `prem_buyout`, the model point table is not changed, and no check cell is changed. The
+  reasoning of the reserve and the closing reserve is the reading of the linear identity of `check_res_roll_fwd`; nothing was
+  executed, because there is no shell.
+
 ### The premium deferral (*Stundung*)
 
 Decision of 2026-11-26 [std], footnote 47 of `product-spec.md`. A contract whose `prem_status` is `deferred` pays no

@@ -2057,6 +2057,138 @@ def prem_zill_pp():
     return prem_net_level_pp("res") + zillmer_amount("res") / tariff_annuity("res")
 
 
+# --- the top-up that buys out premium (Zuzahlung, topup_effect prem_buyout) --
+
+def topup_effect():
+    """What the top-up of the model point raises or changes, from the column ``topup_effect``, a value
+    of the list of the schema (``term`` on every shipped point). Only ``prem_buyout`` is built: the
+    top-up buys out future premium from its policy year on (:func:`buyout_prem_cut_pp`), the sum insured
+    and the term stay. The other values are the core's list and no formula of this product reads them
+    yet, so their top-up is not paid here (decision of 2026-11-27, product-spec.md footnote 60).
+    """
+    v = model_point()["topup_effect"]                                # noqa: F821
+    if v not in ("term", "benefit", "fund", "new_slice", "prem_buyout",
+                 "guarantee_new_basis", "guarantee_unchanged"):
+        raise ValueError("invalid topup_effect")
+    return v
+
+
+def topup_amount():
+    """The *Zuzahlung* per policy, in euros, from the model point's column ``topup_amount``, paid in the
+    month the agreed top-up falls (:func:`topup_m`); 0 on every shipped point."""
+    return float(model_point()["topup_amount"])                      # noqa: F821
+
+
+def topup_buyout_year():
+    """The 0-based policy year from which a ``prem_buyout`` top-up reduces the premium; -1 where none.
+
+    Set where :func:`topup_effect` is ``prem_buyout``, the amount is above zero and the top-up is
+    set and not past (:func:`event_acts`). The top-up falls at the start of a policy year, so
+    ``topup_m - 1`` must be a multiple of 12 (``ValueError`` otherwise, **[std]**, as for the manual
+    correction). The year must lie before the end of the *Beitragszahlungsdauer*, since otherwise there
+    is no premium left to buy out (``ValueError``), and the contract must stay premium-paying: no
+    *Beitragsfreistellung* election, no reinstatement and no premium pause (``ValueError``; these
+    combinations are not built).
+    """
+    if topup_effect() != "prem_buyout" or topup_amount() <= 0.0:    # noqa: F821
+        return -1
+    if not event_acts(topup_m()):                                    # noqa: F821
+        return -1
+    m = topup_m()                                                    # noqa: F821
+    if (m - 1) % 12 != 0:
+        raise ValueError("prem_buyout needs the top-up on an anniversary: topup_m - 1 divisible by 12")
+    kb = (m - 1) // 12
+    if kb >= prem_term():                                            # noqa: F821
+        raise ValueError("prem_buyout after the premium term: no premium left to buy out")
+    if (bfz_year() > 0 or reinstate_m() > 0                          # noqa: F821
+            or paid_up_at_valuation() or pause_m_left() > 0):        # noqa: F821
+        raise ValueError("prem_buyout is built for a premium-paying contract without election, "
+                         "reinstatement or premium pause")
+    return kb
+
+
+def topup_pp(t):
+    """The *Zuzahlung* per policy paid in month t by a ``prem_buyout`` top-up, or zero.
+
+    The payment is the event's own: :func:`topup_amount` in the month :func:`event_falls` names
+    (``topup_m``), zero in every other month and for every other ``topup_effect``. It is collected
+    with the premium (:func:`premiums`) and counts in the *aufgelaufene Beitragssumme*
+    (:func:`prem_settled_pp`). It is not an instalment, so it is not in :func:`prem_inst_pp`, which the
+    deposit reads, and it bears no renewal commission (:func:`comm_renew` reads the charged instalment).
+    """
+    if topup_buyout_year() < 0 or not event_falls(topup_m(), t):    # noqa: F821
+        return 0.0
+    return topup_amount()                                            # noqa: F821
+
+
+def buyout_prem_cut_pp():
+    """The gross *Bruttobeitrag* per policy that a ``prem_buyout`` top-up removes from every premium
+    from its policy year on, before the *Ratenzahlungszuschlag*; zero where there is no top-up.
+
+    ``topup_amount() / ann_due_prem_pause(k_B, "prem")``: the top-up is the present value, on the
+    first-order premium basis, of the premium it removes. The reduction is struck on the gross premium
+    at its face value, without a loading, and the acquisition cost and the *Beitragssumme* of the
+    equivalence stay those of the contract as issued. ``ValueError`` where the top-up would remove more
+    than the whole premium (**[std]**).
+    """
+    kb = topup_buyout_year()                                         # noqa: F821
+    if kb < 0:
+        return 0.0
+    cut = topup_amount() / ann_due_prem_pause(kb, "prem")            # noqa: F821
+    if cut > prem_gross_level_pp():                                  # noqa: F821
+        raise ValueError("prem_buyout buys out more premium than the contract pays")
+    return cut
+
+
+def buyout_res_cut_pp(purpose):
+    """The reserve premium per policy that a ``prem_buyout`` top-up removes from the reserve premium
+    of ``purpose`` from its policy year on: ``topup_amount() / ann_due_prem_pause(k_B, purpose)``, so
+    the top-up adds exactly ``topup_amount()`` to the reserve at the start of its policy year on that
+    purpose; zero where there is no top-up."""
+    kb = topup_buyout_year()                                         # noqa: F821
+    if kb < 0:
+        return 0.0
+    return topup_amount() / ann_due_prem_pause(kb, purpose)          # noqa: F821
+
+
+def buyout_res_pp(k, purpose):
+    """The reserve a ``prem_buyout`` top-up adds per policy at the start of policy year k, on the bases
+    of ``purpose``: ``buyout_res_cut_pp(purpose) * ann_due_prem_pause(k, purpose)`` from the top-up's
+    year k_B on, which is the prospective reserve of the reduced premium less the original one. It is
+    added to :func:`res_net_pp`, so the Zillmer and the § 169 constructions carry it too. Zero before
+    k_B and where there is no top-up."""
+    kb = topup_buyout_year()                                         # noqa: F821
+    if kb < 0 or k < kb or purpose not in ("res", "surr"):
+        return 0.0                                                   # the premium basis is pricing, not reserve
+    return buyout_res_cut_pp(purpose) * ann_due_prem_pause(k, purpose)  # noqa: F821
+
+
+def buyout_credit_cut_pp(k):
+    """The reduction of the reserve premium credited in policy year k by a ``prem_buyout`` top-up, per
+    policy: :func:`buyout_res_cut_pp` on the purpose ``res`` from k_B on, zero before; read by
+    :func:`prem_credit_pp`, so that :func:`check_res_roll_fwd` closes with the reduced premium."""
+    kb = topup_buyout_year()                                         # noqa: F821
+    if kb < 0 or k < kb:
+        return 0.0
+    return buyout_res_cut_pp("res")                                  # noqa: F821
+
+
+def buyout_close_pp(k):
+    """The top-up a ``prem_buyout`` top-up adds to the closing reserve of policy year k, per policy: the
+    top-up itself in the year before its own, ``k = k_B - 1``, and zero otherwise.
+
+    The top-up is paid at the start of policy year k_B, which is the close of year k_B - 1, so the
+    closing *Deckungskapital* of that year (:func:`res_pp_at`, ``AFT_INT``) includes it, and so does the
+    opening reserve of k_B (:func:`res_pp`), with no jump in between. :func:`check_res_roll_fwd` reads
+    the closing reserve; the surplus base reads it too, so the top-up earns the declared surplus from
+    the allocation date on (**[std]**).
+    """
+    kb = topup_buyout_year()                                         # noqa: F821
+    if kb < 0 or k != kb - 1:
+        return 0.0
+    return topup_amount()                                            # noqa: F821
+
+
 # --- the reinstatement (Wiederinkraftsetzung) -------------------------------
 
 def reinstate_m():
@@ -2128,7 +2260,8 @@ def prem_credit_pp(k):
     :func:`prem_zill_pp` otherwise."""
     if reinstated(k):                                                # noqa: F821
         return reinst_prem_net_pp("res")                             # noqa: F821
-    return prem_zill_pp() * (1.0 - pause_lost_frac(k))               # noqa: F821
+    return ((prem_zill_pp() - buyout_credit_cut_pp(k))               # noqa: F821
+            * (1.0 - pause_lost_frac(k)))                            # noqa: F821
 
 
 def reinst_prem_gross_pp():
@@ -2145,10 +2278,13 @@ def reinst_prem_gross_pp():
 
 def prem_level_pp(k):
     """The annual *Bruttobeitrag* per policy in policy year k: :func:`reinst_prem_gross_pp` in a
-    reinstated year, :func:`prem_gross_level_pp` otherwise. The premium every cash-flow cell reads
+    reinstated year, :func:`prem_gross_level_pp` less the premium a *prem_buyout* top-up buys out
+    (:func:`buyout_prem_cut_pp`) from its year on, otherwise. The premium every cash-flow cell reads
     in place of ``prem_gross_level_pp()``."""
     if reinstated(k):                                                # noqa: F821
         return reinst_prem_gross_pp()                                # noqa: F821
+    if topup_buyout_year() >= 0 and k >= topup_buyout_year():        # noqa: F821
+        return prem_gross_level_pp() - buyout_prem_cut_pp()          # noqa: F821
     return prem_gross_level_pp()                                     # noqa: F821
 
 
@@ -2445,7 +2581,8 @@ def res_net_pp(k, purpose):
                 - reinst_prem_net_pp(purpose) * ann_due_prem_fut(k, purpose))  # noqa: F821
     return (pause_si_factor() * pv_benefit_fut(k, purpose)           # noqa: F821
             - prem_net_level_pp(purpose) * ann_due_prem_pause(k, purpose)  # noqa: F821
-            - pause_deficit_pv(k, purpose))                          # noqa: F821
+            - pause_deficit_pv(k, purpose)                           # noqa: F821
+            + buyout_res_pp(k, purpose))                             # noqa: F821
 
 
 def res_zill_pp(k, purpose):
@@ -2640,7 +2777,8 @@ def res_pp_at(k, timing):
         q = mort_rate_tariff_at_age(age_y(k), "res")
         si = sum_insured_pp(k)
         return ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate_yr(k, "res"))
-                 - rating_factor() * q * si * death_ratio()) / (1.0 - q))
+                 - rating_factor() * q * si * death_ratio()) / (1.0 - q)
+                + buyout_close_pp(k))                                # noqa: F821
     raise ValueError("invalid timing")
 
 
@@ -2654,7 +2792,9 @@ def res_prem_pp(t):
     The manual correction :func:`manual_adj_pp_init` enters in the valuation month ``t_start()``
     as a negative reserve premium, so the reserve on the month grid is raised by it there, as
     :func:`manual_adj_res_pp` raises the annual reserve; 0.0 in every other month without it
-    (product-spec.md footnote 57).
+    (product-spec.md footnote 57). A ``prem_buyout`` top-up enters in its own month, :func:`topup_pp`,
+    as a negative reserve premium of the same amount, since the reserve is raised by it there
+    (product-spec.md footnote 60).
 
     Override reason: the gezillmerte Deckungskapital stands on the Zillmer premium, due at the
     start of each premium-paying policy year, products/kapitallebensversicherung/technical-notes.md:642;
@@ -2664,9 +2804,11 @@ def res_prem_pp(t):
     adj = manual_adj_pp_init() if t == t_start() else 0.0            # noqa: F821
     k = duration(t)
     if duration_mth(t) % 12 != 0 or k >= prem_term():
-        return -adj if adj != 0.0 else 0.0                           # noqa: F821
-    prem = (1.0 - pu_share(k)) * prem_credit_pp(k)                   # noqa: F821
-    return prem - adj if adj != 0.0 else prem                        # noqa: F821
+        prem = 0.0
+    else:
+        prem = (1.0 - pu_share(k)) * prem_credit_pp(k)               # noqa: F821
+    # a prem_buyout top-up raises the reserve in its month, as the manual correction does at the valuation
+    return prem - adj - topup_pp(t)                                  # noqa: F821
 
 
 def res_death_pp(t):
@@ -3349,9 +3491,11 @@ def premiums(t):
 
     Override reason: the repayment of the deferred premiums (*Stundung*) is collected with the premium,
     products/kapitallebensversicherung/product-spec.md, footnote 47; the premium deposit (*Beitragsdepot*) pays
-    part of the instalment, products/kapitallebensversicherung/product-spec.md, footnote 52
+    part of the instalment, products/kapitallebensversicherung/product-spec.md, footnote 52; the
+    *Zuzahlung* of a *prem_buyout* top-up is collected with it, products/kapitallebensversicherung/product-spec.md, footnote 60
     """
-    return (prem_inst_pp(t) + deferral_repay_pp(t) - deposit_draw_pp(t)) * pols_prem(t)   # noqa: F821
+    return (prem_inst_pp(t) + deferral_repay_pp(t) - deposit_draw_pp(t)            # noqa: F821
+            + topup_pp(t)) * pols_prem(t)                                          # noqa: F821
 
 
 def prem_settled_pp(t):
@@ -3366,7 +3510,7 @@ def prem_settled_pp(t):
     :func:`deferral_inst_pp`). Per policy, not weighted by :func:`pols_if`, as the cumulative sum is a
     per-policy amount (product-spec.md footnote 54).
     """
-    return prem_inst_pp(t) + deferral_repay_pp(t)                    # noqa: F821
+    return prem_inst_pp(t) + deferral_repay_pp(t) + topup_pp(t)      # noqa: F821
 
 
 def prem_cum_pp(t):

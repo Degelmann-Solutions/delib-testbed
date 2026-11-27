@@ -108,7 +108,7 @@ repeated in prose.
 | `sex2` | enum {M, F} | Second life's sex, decrement only | 4, 5 |
 | `annuity_freq` | enum {monthly, quarterly, half_yearly, annual}, a key of `ann_freq_table.csv` | Payment frequency of the annuity; its instalments per year, `m` = `ann_freq()`, 12, 4, 2 or 1, are the table's `instalments` | 7 (quarterly), 8 (annual), 11 (half_yearly) |
 | `annuity_timing` | enum {advance, arrears} | *vorschüssig* / *nachschüssig* **[std]** | 9 |
-| `rechnungszins` | float | The tariff *Rechnungszins* `i`, at or below the vintage cap | 10, 13 |
+| `rechnungszins` | float | The tariff *Rechnungszins* `i`, a column of its own that need not follow from the year of issue, up to 4 % whatever `issue_year` (decision of the owner, 2026-11-27; no cell checks it against the vintage cap) | 10, 13 |
 | `surplus_use_payout` | enum {none, konstant, teildynamisch, volldynamisch} | *Überschussverwendung* | 5, 8, 11, 13 (konstant); 6, 12 (voll); 14 (none) |
 | `annuity_pp_init` | EUR a year | Guaranteed annuity of a year carried on an in-force point, its instalment times the instalments a year; **0 = derive by equivalence**. The model counts in the instalment, `annuity_inst_pp_init() = annuity_pp_init / ann_freq()` | 10 |
 | `duration_m_init` | int | Months already elapsed at the valuation date; the frame's first `t` | 10 |
@@ -421,7 +421,7 @@ minimum [REG-R18] [REG-R24]; class (c) is the modeller's view of experience.
 | *Nettoeinmalbeitrag* | `SP × (1 − α)`; the AVB charge clause is "Bei Verträgen gegen Einmalbeitrag werden von uns die Abschluss- und Vertriebskosten vollständig zu Vertragsbeginn mit diesem verrechnet" | [S4]; α **[std]**, class (c) |
 | Equivalence | `SP_net = R × ä × (1 + β) + PV(refund)` on the **first-order** basis at the tariff `i` | [S2] [S4] [R10] |
 | Mortality basis, pricing | A first-order annuitant table, generational, unisex tariff: DAV 2004R (Aggregattafel) at one carrier [S2] [S3], "NÜRNBERGER Tafel 2013 R" at another [S4]. DAV 2004 R is the profession's reference, not a mandate | [S2] [S4] [R10] [REG-R34] [REG-R49] |
-| Tariff *Rechnungszins* | Model-point attribute; **1,00 %** for 2025–2027 business, at or below the vintage cap. Every retrieved tariff prices **at** its vintage's cap; no below-cap pricing was observed | [S2] [S3] [S4] [S6]; [REG-R14] [REG-R15] |
+| Tariff *Rechnungszins* | Model-point attribute; **1,00 %** for 2025–2027 business; the shipped points are at or below the vintage cap, which no cell checks. Every retrieved tariff prices **at** its vintage's cap; no below-cap pricing was observed | [S2] [S3] [S4] [S6]; [REG-R14] [REG-R15] |
 | Guarantee | The *garantierte Rente* is immutable for life; § 163 VVG is the only channel and it is narrow — and narrower here, Abs. 1 re-setting a *premium* this product does not have | [R4] [REG-R27] |
 | Payment frequency and timing | Monthly, *vorschüssig*, first instalment at inception. Frequencies read at four sources; **timing contradicted — two AVB pay in arrears**, and the model's convention is retained in this pass | [S1] [S2] [S6] [S7]; timing **[std]**, contradicted by [S4] [S6] |
 | *Rentengarantiezeit* | `guar_years × ann_freq` instalments payable **regardless of survival** from *Rentenbeginn*: "Stirbt die versicherte Person während der Rentengarantiezeit, so wird die monatliche Rente bis zum Ablauf der Rentengarantiezeit weiter gezahlt" | [S4]; also [S1] [S5] [S6] [S8] [R23] |
@@ -582,7 +582,10 @@ without the other silently changes the modelled profit rather than the modelled 
 and a generation's rate is at or below the *Höchstrechnungszins* of every issue year of its window;
 the generations start with the market start of the class, and a tariff runs on until a falling
 *Höchstrechnungszins*, a change of law or a change of table forces a new one. The immediate
-annuity and the classic deferred annuity are one tariff family and share these generations.
+annuity and the classic deferred annuity are one tariff family and share these generations, so
+the class takes points issued from 1987; no cell refuses an earlier year of issue than 2012, and
+since the check `check_tariff_int_rate` was removed (decision of the owner, 2026-11-27) no cell
+compares the point's rate with its year of issue.
 
 | Generation | Issue years | *Rechnungszins* |
 |---|---|---|
@@ -778,11 +781,13 @@ options and the tariff interest rate, and on nothing that depends on the path. I
 not priced into the guarantee (pitfall 1's neighbour), so `annuity_pp_derived()` is invariant to
 `surplus_use_payout` and `check_equivalence()` closes on every derived point regardless of it.
 
-`check_tariff_int_rate()` asserts `rechnungszins() ≤ hoechstrechnungszins() + roll_fwd_tol`, the cap
-being read from `hoechstrechnungszins_table.csv` at `issue_year()` [REG-R14] [REG-R15]. The cap binds
-the *reserving* rate and, through § 138 Abs. 1 VAG, the rate a new tariff may be priced at [REG-R8];
-a carrier may price below it and one is observed doing so [S6], which is why the check is an
-inequality.
+No cell checks `rechnungszins()` against the *Höchstrechnungszins*. The cap binds the *reserving*
+rate and, through § 138 Abs. 1 VAG, the rate a new tariff may be priced at [REG-R8] [REG-R14]
+[REG-R15], but the point's rate is a column of its own that need not follow from its year of issue:
+the check `check_tariff_int_rate()` was removed (decision of the owner, 2026-11-27), so a point may
+carry a rate of up to 4 % whatever its `issue_year`, and points issued from 1987 are taken. The
+core's `hoechstrechnungszins()` still reads the cap of `issue_year()` from
+`hoechstrechnungszins_table.csv`; no formula reads it, and the hand-run `run.py` prints it.
 
 ### The *Kapitalrückgewähr* and its implicit equation
 
@@ -906,7 +911,7 @@ outgo-positive orientation; both are published as columns rather than one standi
 
 ### Published `check_*` identities
 
-Nine, each returning a `bool` over all `t` and, where a per-period residual exists, publishing it at
+Eight, each returning a `bool` over all `t` and, where a per-period residual exists, publishing it at
 `check_*_resid(t)`. The library's first ruling makes `check_net_cf()` mandatory; the rest are this
 product's own roll-forward and pricing identities.
 
@@ -920,14 +925,12 @@ product's own roll-forward and pricing identities.
 | `check_guarantee_certain` | `payment_factor(t) == 1.0` at every payment month with `t < guar_end_mth()`, whatever `δ` — the instalment is certain inside the *Rentengarantiezeit* [R23] |
 | `check_equivalence` | `net_single_prem() == annuity_pp_derived()·ä·(1 + β) + refund_pv()` to `roll_fwd_tol` scaled by `net_single_prem()` — the identity is an equality between euro amounts of the order of 10⁵ and the refund solve converges on `R` rather than on the residual. Returns `True` where `annuity_inst_pp_init() > 0`, the annuity having been struck on a basis this model does not reproduce; the notes say so rather than letting it pass silently |
 | `check_death_option_xor` | `annuity_death_form() == "none"` **or** (`guar_years() == 0` **and** `survivor_share() == 0`) — the **[std]** exclusivity of research gap 10, asserted rather than assumed |
-| `check_tariff_int_rate` | `rechnungszins() ≤ hoechstrechnungszins() + roll_fwd_tol`, the cap read at `issue_year()` [REG-R14] [REG-R15]. An inequality, not an equality: a carrier may price below the cap and one is observed doing so [S6] |
 
 ### Monthly processing order
 
 For `t = t₀ … n − 1`, in this order:
 
-1. **Once, before the loop:** read the model point; check `rechnungszins()` against the vintage cap
-   [REG-R15]; compute `first_pay_mth()`, `guar_end_mth()` and `pay_period_mths()`; build the tariff
+1. **Once, before the loop:** read the model point; compute `first_pay_mth()`, `guar_end_mth()` and `pay_period_mths()`; build the tariff
    survival path `l̃` on the first-order unisex basis; compute `ä`; and strike `R` — directly where
    `annuity_inst_pp_init() > 0`, by `SP_net / (ä (1 + β))` where no refund is elected, and by bisection on
    the implicit equation where one is.

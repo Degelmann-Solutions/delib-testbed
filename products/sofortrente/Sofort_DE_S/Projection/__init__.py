@@ -70,7 +70,7 @@ SP_net           net_single_prem()                     SP (1 - alpha)
 alpha            load_acq_sp_once                    Acquisition loading in the tariff
 beta             load_admin_annval_once                     Loading on the annuity value
 i                int_rate(purpose)                     Tariff Rechnungszins
-(cap)            hoechstrechnungszins()                Hoechstrechnungszins at issue_year
+(cap)            hoechstrechnungszins()                Hoechstrechnungszins at issue_year, unread
 m                ann_freq()                            Instalments per year
 p = 12/m         pay_period_mths()                     Months between instalments
 D                defer_mths()                          Aufschubzeit in months
@@ -1506,21 +1506,6 @@ def check_death_option_xor():
     """
     return bool(annuity_death_form() == "none"
                 or (guar_years() == 0 and survivor_share() == 0.0))
-
-
-def check_tariff_int_rate():
-    """True when the tariff *Rechnungszins* is within the cap of the contract's own vintage.
-
-    ``int_rate("res") <= hoechstrechnungszins() + roll_fwd_tol()``, the interest of the
-    reserve, which the statute caps, the contract's *Rechnungszins* where the reserve has no
-    rate of its own.  An **inequality**, not
-    an equality: the *Höchstrechnungszins* binds the reserving rate and, through the VAG,
-    the rate a new tariff may be priced at, but a carrier may price below it and one in the
-    corpus is observed pricing a guaranteed annuity factor at 0 % while the statutory
-    maximum was positive.
-    """
-    return bool(int_rate("res")
-                <= hoechstrechnungszins() + roll_fwd_tol())           # noqa: F821
 
 
 def payments_suspended(t):

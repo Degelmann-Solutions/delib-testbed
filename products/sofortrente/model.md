@@ -338,7 +338,7 @@ residual. The instalment term carries the payment-month indicator because `payme
 is defined at every `t` while only some `t` carry an instalment on a quarterly, half-yearly
 or annual point.
 
-The other eight: `check_lives_roll_fwd` (the survival recursion, and the closure
+The other seven: `check_lives_roll_fwd` (the survival recursion, and the closure
 `Σ_t lives_death + lives_if(n+1) == lives_if(t₀)` built by direct summation for each life in
 scope); `check_annuity_roll_fwd` (the anniversary step and the *Bonusrente* ratchet);
 `check_refund_run_off` (one guaranteed instalment per payment month, non-increasing, zero by
@@ -347,12 +347,12 @@ the end, and the independent `⌈SP/R⌉` count — identically zero where no re
 (`payment_factor(t) == 1` inside the *Rentengarantiezeit*, whatever `δ`); `check_equivalence`
 (`SP_net == R ä (1 + β) + refund_pv()`, to `roll_fwd_tol` **scaled by `net_single_prem()`**,
 the identity being an equality between euro amounts of order 10⁵ while the refund solve
-converges on `R` rather than on the residual); `check_death_option_xor` (the **[std]**
-exclusivity of the death-benefit families, asserted rather than assumed); and
-`check_tariff_int_rate` (an **inequality** against the cap of the contract's own vintage,
-because § 2 DeckRV sets a maximum and not a rate [REG-R14]; every tariff retrieved for this
-product in fact prices **at** its vintage's cap [S2] [S4] [S6], so the inequality is the right
-test for the right reason and not because below-cap pricing was observed).
+converges on `R` rather than on the residual); and `check_death_option_xor` (the **[std]**
+exclusivity of the death-benefit families, asserted rather than assumed). No check tests the
+tariff *Rechnungszins* against the *Höchstrechnungszins*: the cell `check_tariff_int_rate` was
+removed (decision of the owner, 2026-11-27), since the point's rate need not follow from its year
+of issue and may lie at up to 4 % whatever that year, and points issued from 1987 are taken; the
+core's `hoechstrechnungszins()` still reads the cap of the year of issue, and no formula reads it.
 
 ## Modules that are off in the base run
 

@@ -322,6 +322,14 @@ premium runs (`rider_end_mth` = the premium term; a single premium carries none)
 `claims_rider` (footnote 92 of `product-spec.md`). Not in the reserves or the premium equivalence. No shipped point insures it.
 See `technical-notes.md`, "The Unfalltod (`accident_rider_sum`)".
 
+**Risikozusatz** (term rider, task of 2026-11-27, `risk_rider_sum` above 0). On every death the rider pays its sum in addition
+to the contract's benefit, the sum times the death rate of the in-force (`rider_benefit_pp`, `claims_rider`). Its premium is the
+risk premium on the tariff's death table, the first-order rate of the premium basis times the sum a year (`mort_rate_tariff`
+with purpose `prem`, `rider_prem_inst_pp`), collected with the instalments of a regular premium beside the contract's premium in
+`premiums`. The rider stands only while the premium runs (`rider_end_mth` = the premium term; a single premium carries none). The
+sum is an outgo of `net_cf` through `claims_rider` (footnote 93 of `product-spec.md`). Not in the reserves or the premium
+equivalence. No shipped point insures it. See `technical-notes.md`, "The Risikozusatz (`risk_rider_sum`)".
+
 **Premium pause with a reduced benefit** (*Beitragspause*, decision of 2026-11-26). A contract with `prem_status` `paused` and
 `pause_effect` `benefit` pays no premium for `pause_m_left` months from the valuation date, as the core already reads it; nothing
 is repaid, and the contract stays premium-paying. The sum insured is multiplied by `pause_si_factor()`, the premium annuity that

@@ -4545,16 +4545,18 @@ def premiums(t):
     With the disability rider's waiver of premium (footnote 89) the premium of the waived policies, :func:`pols_waiver`,
     is paid by the rider and is income of the same kind, and the rider's own premium, :func:`rider_premiums`, is collected
     from the premium-paying count; both are zero where the rider does not insure the waiver. The premium of the accident
-    rider (footnote 92), :func:`rider_premiums` for ``accident``, is collected beside it in the same way.
+    rider (footnote 92), :func:`rider_premiums` for ``accident``, is collected beside it in the same way, and so is the
+    premium of the term rider (footnote 93), :func:`rider_premiums` for ``risk``.
 
     Override reason: the waiver of premium (*Beitragsbefreiung*) is paid by the rider on the waived policies, and the
     rider's premium is collected beside the contract's, products/kapitallebensversicherung/product-spec.md, footnote 89;
-    the accident rider's premium is collected beside the contract's too, footnote 92
+    the accident rider's premium is collected beside the contract's too, footnote 92; the term rider's premium likewise, footnote 93
     """
     return ((prem_inst_pp(t) + deferral_repay_pp(t) - deposit_draw_pp(t)            # noqa: F821
              + topup_pp(t)) * pols_prem(t)                                          # noqa: F821
             + rider_premiums(t, "di")                                               # noqa: F821
             + rider_premiums(t, "accident")                                         # noqa: F821
+            + rider_premiums(t, "risk")                                             # noqa: F821
             + prem_inst_pp(t) * pols_waiver(t))                                     # noqa: F821
 
 
@@ -5335,9 +5337,18 @@ def rider_prem_inst_pp(rider, t):
     The rider ``accident`` (footnote 92) has its premium of its own: 0,8 per mille of its sum ``accident_rider_sum`` a year,
     in the instalments of the contract in the months they fall due and flow, on a regular premium only.
 
+    The rider ``risk`` (footnote 93) is priced on the tariff's table: the first-order death rate of the premium basis at
+    the attained age of month t (:func:`mort_rate_tariff`, purpose ``prem``) times its sum ``risk_rider_sum`` a year, in
+    the same instalments and on a regular premium only.
+
     Override reason: the waiver of premium and the annuity are priced by the disability rider's own premium, products/kapitallebensversicherung/product-spec.md, footnotes 89 and 91;
-    the accidental death rider has its own premium, products/kapitallebensversicherung/product-spec.md, footnote 92
+    the accidental death rider has its own premium, products/kapitallebensversicherung/product-spec.md, footnote 92;
+    the term rider is priced on the tariff's table, products/kapitallebensversicherung/product-spec.md, footnote 93
     """
+    if rider == "risk":                                              # noqa: F821
+        if prem_form() == "regular" and prem_due(t) and prem_flows(t):  # noqa: F821
+            return mort_rate_tariff(t, "prem") * risk_rider_sum() / instalments_mth(t)  # noqa: F821
+        return 0.0
     if rider == "accident":                                          # noqa: F821
         if prem_form() == "regular" and prem_due(t) and prem_flows(t):  # noqa: F821
             return accident_prem_rate() * accident_rider_sum() / instalments_mth(t)  # noqa: F821
@@ -5357,13 +5368,22 @@ def rider_benefit_pp(rider, t):
     the waived policies (footnote 89), the instalment times the share of the in-force that is waived; and the disability
     annuity (footnote 91), a twelfth of ``di_rider_annuity`` times the share of the in-force that is in claim
     (:func:`pols_dis_annuity`). The rider ``accident`` pays its sum on the accidental share of the deaths, the death rate of
-    :func:`joint_mort_rate_mth` times the sum and :func:`accident_death_share` (footnote 92). Zero for every other rider.
+    :func:`joint_mort_rate_mth` times the sum and :func:`accident_death_share` (footnote 92). The rider ``risk`` pays its
+    sum on every death, the death rate of :func:`joint_mort_rate_mth` times ``risk_rider_sum`` (footnote 93). Zero for
+    every other rider.
     Multiplied by the in-force count it is the column ``claims_rider``; the waiver's part is the premium in premiums, the
-    annuity's part is an outgo of ``net_cf``, the accidental death's sum is an outgo of ``net_cf`` as well.
+    annuity's part is an outgo of ``net_cf``, the accidental death's sum and the term sum are an outgo of ``net_cf`` as well.
 
     Override reason: the rider's benefit is the premium it pays on the waived policies and the annuity of the claims, products/kapitallebensversicherung/product-spec.md, footnotes 89 and 91;
-    the accidental death rider pays its sum on the accidental deaths, products/kapitallebensversicherung/product-spec.md, footnote 92
+    the accidental death rider pays its sum on the accidental deaths, products/kapitallebensversicherung/product-spec.md, footnote 92;
+    the term rider pays its sum on the deaths, products/kapitallebensversicherung/product-spec.md, footnote 93
     """
+    if rider == "risk":                                              # noqa: F821
+        # the term rider's sum on every death: the death rate of the joint mortality, as the contract's own deaths; under
+        # termfix no death is paid on death (footnote 74), so the rider pays nothing there either
+        if termfix():                                                # noqa: F821
+            return 0.0
+        return risk_rider_sum() * joint_mort_rate_mth(t)             # noqa: F821
     if rider == "accident":                                          # noqa: F821
         # the accident rider's sum on the accidental share of the deaths: the death rate of the joint mortality, the rate
         # that pols_death uses, times the sum and the share (footnote 92); under termfix no death is paid on death
@@ -5390,12 +5410,12 @@ def rider_end_mth(rider):
     annuity of a claim runs to the end of the policy, and the premium stops with the premium term, as its instalments do.
 
     The rider ``accident`` (footnote 92) stands only while the premium runs: it ends at the end of the premium term on a
-    regular premium, and on a single premium it does not stand at all (0).
+    regular premium, and on a single premium it does not stand at all (0). The rider ``risk`` (footnote 93) does the same.
 
     Override reason: the waiver of premium runs to the end of the premium payment (Ende der Beitragszahlung), and the disability annuity runs to the Ablauf, products/kapitallebensversicherung/product-spec.md, footnotes 89 and 91;
-    the accidental death rider runs with the premium, products/kapitallebensversicherung/product-spec.md, footnote 92
+    the accidental death rider and the term rider run with the premium, products/kapitallebensversicherung/product-spec.md, footnotes 92 and 93
     """
-    if rider == "accident":                                          # noqa: F821
+    if rider in ("accident", "risk"):                                # noqa: F821
         if prem_form() != "regular":                                 # noqa: F821
             return 0
         return prem_term_m()                                         # noqa: F821

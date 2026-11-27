@@ -194,7 +194,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `benefit_schedule_id` | enum {konstant, linear_fallend, annuitaet_fallend_3pct} | Key of the schedule of the sum insured over the term. Neutral value `konstant` on every point | none |
 | `benefit_scale_id` | enum {none, all_or_nothing, delib_std, bahr} | Key of the scale that gives the share of the benefit by degree. Neutral value `none` on every point | none |
 | `death_benefit_form` | enum {sum, premium_refund} | The form of the death benefit before the annuity starts. Neutral value `sum` on every point | none |
-| `risk_rider_sum` | number ≥ 0 | The sum insured of a term rider. Neutral value `0.0` on every point | none |
+| `risk_rider_sum` | number ≥ 0 | The sum insured of a term rider, paid on every death, at the tariff's death table as premium while the premium runs. Neutral value `0.0` on every point | `rider_prem_inst_pp()`, `rider_benefit_pp()`, `rider_end_mth()`, `premiums()` ("The Risikozusatz") |
 | `rating_add_permille` | number ≥ 0 | Additive extra mortality in per mille of the sum a year: added to the second-order death rate and charged as a premium surcharge, see "The additive Risikozuschlag". Neutral value `0.0` on every point | `rating_add_rate()`, `rating_add_active(t)`, `rating_prem_pp(k)`, `mort_rate(t)`, `prem_pp(k)` |
 | `rating_age_shift` | int | Age shift in years for a substandard risk: the death rates of the life, tariff and best estimate alike, are read at the attained age plus this shift, see "The age shift of a substandard risk". Neutral value `0` on every point but 18 (3 years) | `rating_age_shift()`, `mort_table_access(sex_code)` |
 | `rating_end_m` | int ≥ 0 | Last policy month with the rating; 0 for never ending. Neutral value `0` on every point | `rating_add_active(t)` |
@@ -1243,6 +1243,43 @@ a year, while the premium runs. Product-spec.md footnote 92.
 - **Shipped points.** None moves; the model point table is not changed. The rule is **[std]**: no German wording located
   states the price or the accidental share of an accidental death rider of an endowment; the task's 0,8 per mille and 5 % are
   the figures.
+
+### The Risikozusatz (`risk_rider_sum`)
+
+**[std], decision of 2026-11-27 (task Risikozusatz).** Where `risk_rider_sum` is above 0 the contract insures the rider
+`risk`: on every death the rider pays that sum in addition to the contract's death benefit, and its premium is the risk
+premium on the tariff's death table, while the premium runs. Product-spec.md footnote 93.
+
+- **The benefit.** `rider_benefit_pp("risk", t)` is `risk_rider_sum() x joint_mort_rate_mth(t)`, the sum times the death
+  rate the model uses for the contract's own deaths. `rider_claims` multiplies it by `pols_if(t)`, so `claims_rider(t)` is
+  the sum times `pols_death(t)`, paid at the start of the month as the other benefits are. Under termfix the benefit is 0,
+  as `pols_death` is 0 there (footnote 74).
+- **The premium.** `rider_prem_inst_pp("risk", t)` is `mort_rate_tariff(t, "prem") x risk_rider_sum() / instalments_mth(t)` in
+  the months a premium instalment falls due and flows (`prem_due(t)`, `prem_flows(t)`), on a `regular` premium only. The
+  rate is the first-order death rate of the premium basis at the attained age of month t, the tariff's own table as the
+  premium equivalence reads it (`mort_rate_tariff_at_age`, the unisex blend of `mort_table`, `mort_be_factor` not applied, no
+  `rating_add_permille`). Under the tariff kapitalisierung the rate of the premium basis is 0, so its rider premium is 0 too.
+  `rider_premiums(t, "risk")` is that per policy times `pols_prem(t)`, where the rider stands, and `premiums(t)` carries it
+  beside the contract's premium and the other riders' premiums. Since `prem_due` is false from the end of the premium term,
+  the premium stops there too.
+- **The end.** `rider_end_mth("risk")` is `prem_term_m()` on a `regular` premium and 0 on a single premium (the rider never
+  stands), as for the accident rider. The rider stands in the state `paying` only, so it ends with the premium term and with
+  a *Beitragsfreistellung*.
+- **The statement.** `claims_rider` already is an outgo of `net_cf` (footnote 91) and `rider_claims` sums over `riders()`,
+  which includes `risk` through the core, so the term sum is subtracted there and `check_net_cf` rebuilds it from the frame
+  without a change. The premium is income of `premiums`.
+- **Checks.** No `check_` cell is changed. `check_pols_roll_fwd`, `check_decrement_closure` and the reserve checks read the
+  contract's own counts, which the rider does not change.
+- **Not modelled.** The reserves and the premium equivalence do not include the rider or its premium, so the rider is priced
+  on the tariff table alone, without the best estimate's safety step. A single premium carries no rider, as for the accident
+  rider. The sum is an additional payment beside the death benefit.
+- **Open.** (1) `CARRIED_COLUMNS` of `tests/helpers.py` and `CORE_CELLS` of `tests/test_core.py` must list the new overrides
+  (`rider_prem_inst_pp`, `rider_benefit_pp`, `rider_end_mth`, `premiums`) and the column `risk_rider_sum` for this product;
+  the tests are not changed here (instructed), so the list is open for the owner. (2) Nothing was run: the change is written
+  without a shell.
+- **Shipped points.** None moves; the model point table is not changed. The rule is **[std]**: no German wording located
+  states the price of a term rider of an endowment; the tariff's table as the premium basis and the sum on every death are
+  the task's reading.
 
 ### The waiver already granted (`prem_status` = `waiver`)
 

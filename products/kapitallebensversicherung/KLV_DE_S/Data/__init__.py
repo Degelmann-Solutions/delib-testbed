@@ -180,8 +180,9 @@ def surplus_rate_table():
 
     ``decl_rate`` is the *laufende Verzinsung* — the **total** declared rate, from which
     the interest surplus is *derived* by subtracting the guarantee, never added on top of
-    it.  ``term_rate`` is the *Schlussüberschussanteilsatz* and ``ans_rate`` the
-    *Ansammlungszinssatz*.  For generations 1942, 1967 and 1987 the *Schlussüberschussanteil*
+    it.  ``term_rate`` is the *Schlussüberschussanteilsatz*.  The column ``ans_rate`` is no longer
+    read: the *Ansammlungszinssatz* is a rule of the *Gesamtverzinsung* less 0,2 points and at least
+    the *Rechnungszins* (``Projection.ans_rate``, product-spec.md footnote 110).  For generations 1942, 1967 and 1987 the *Schlussüberschussanteil*
     does not accrue at ``term_rate`` but at 3 ‰ of the *Versicherungssumme* per completed policy
     year, the item ``term_bonus_ssum_rate`` in ``param_keyed.csv`` (decision of 2026-11-26), read by
     ``Projection.term_bonus_pp``.  Three scenarios ship: ``base``, ``low`` and ``nil``.  The
@@ -213,8 +214,8 @@ def surplus_rate_table_dict():
     """The surplus rates as a dict by column: ``{column: {(scenario_id, policy_year): rate}}``.
 
     Built once per model from ``surplus_rate_table()``, keyed by the tuple of its two index
-    columns; ``Projection.decl_rate``, ``term_rate`` and ``ans_rate`` read the columns of
-    their names.
+    columns; ``Projection.decl_rate`` and ``term_rate`` read the columns of their names
+    (``ans_rate`` is no longer read, footnote 110).
     """
     return surplus_rate_table().to_dict()
 
@@ -234,7 +235,7 @@ def surplus_rate_years():
     """The policy-year range of each scenario: ``{scenario_id: (first_year, last_year)}``.
 
     Built once per model from the index of ``surplus_rate_table()``; ``Projection.decl_rate``,
-    ``term_rate`` and ``ans_rate`` clamp the policy year to the last.
+    ``term_rate`` clamps the policy year to the last.
     """
     years = surplus_rate_table().index.to_frame(index=False).groupby(
         "scenario_id")["policy_year"]

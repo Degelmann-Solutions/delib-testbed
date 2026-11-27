@@ -464,8 +464,8 @@ distributing the wedge between them.
 |---|---|---|
 | Declared *laufende Verzinsung* `decl_rate` | **2.70% p.a., level**, whence the derived `zins_ueberschuss_rate = max(0, decl_rate − rechnungszins)` = 1.70% on the anchor cell — **never an input and never added on top of the guarantee** (pitfall 1) | Allianz's **2025** declaration for "die klassischen Lebens- und Rentenversicherungen", i.e. a combined book, reported by the trade press [R26] — **the three Allianz pages state no declared rate at all** [S11], and no carrier in this corpus publishes one for an endowment book; the retrieved named-carrier band is 2.25%–2.80% [R26]; level-forever **[std]** (3); derivation [REG-R53] |
 | *Schlussüberschussanteilsatz* `term_rate` | **0.40% p.a.** of the *Deckungskapital*, accrued and paid at the *Ablauf* and on death; **not** read for generations 1942, 1967 and 1987, which accrue 3 ‰ of the *Versicherungssumme* per completed policy year (`term_bonus_ssum_rate`, decision of 2026-11-26) | **[std]** (4) — **no rate of any kind was established** (gap 1) |
-| *Ansammlungszinssatz* `ans_rate` | **2.70% p.a.**, equal to the declared rate | mechanism [R28]; the § 28 RechVersV disclosure names the rate as a published quantity [REG-R54]; the level **[std]** (5) |
-| Scenarios `low` / `nil` | `low`: `decl_rate` 1.20%, `term_rate` 0.10%, `ans_rate` 1.20%. `nil`: all three **0.00%** | `nil` rests on the sourced statement that the surplus "may also be zero euros" [S9]; both scenarios **[std]** |
+| *Ansammlungszinssatz* `ans_rate` | **a rule, not a table cell** (decision of 2026-11-27): the *Gesamtverzinsung* (`decl_rate` plus the terminal `term_rate`, the latter not for generations 1942, 1967 and 1987) less `ans_rate_margin` = **0.20 pp**, and never below the *Rechnungszins* of the year; **2.90% on the base path** before the floor. The column `ans_rate` of `surplus_rate_table.csv` is no longer read (section "The Ansammlungszins (`ans_rate`)") | mechanism [R28]; the § 28 RechVersV disclosure names the rate as a published quantity [REG-R54]; the margin and the floor are the task's, the construction **[std]** (5) |
+| Scenarios `low` / `nil` | `low`: `decl_rate` 1.20%, `term_rate` 0.10%. `nil`: all three **0.00%** | `nil` rests on the sourced statement that the surplus "may also be zero euros" [S9]; both scenarios **[std]** |
 | *Stornoabzug* `stornoabzug_rate` (generations 1994 to 2007: `stornoabzug_risk_rate` = 10 ‰ of the *riskierte Kapital*, section "The Stornoabzug on the risk capital") | 10% of the guaranteed value in years 1–5, 7.5% in 6–10, 5% in 11–15, 2.5% from 16 | **three carrier schedules on three bases**: 0–20% of the *Deckungskapital*, decaying to nil over the last ten years, sub judice [S3] [R22] [R30]; 50 € + 0,15% of premiums × years remaining [S9]; 100 € + 0,2% of (sum insured − reserve) [S18]; schedule **[std]** |
 | *Bewertungsreserven* rate `bwr_rate` | **0.00%**, a row of `param_tariff_type.csv`; `bwr_rate_eff` is zero above a *Rechnungszins* of `bwr_rechnungszins_cap` = **2.00%** (a second row of the same file) | [R1] [R8] [REG-R9]; zero **[std]**; the cap is a task decision of 2026-11-27 |
 
@@ -477,10 +477,12 @@ distributing the wedge between them.
    p.a. on the *Deckungskapital* makes the terminal share a visible but clearly secondary part of the
    maturity benefit; paying it at the *Ablauf* and on death and **not** on surrender is the choice that
    does not invent an entitlement the sources do not describe (`product-spec.md`, footnote 12).
-5. Setting `ans_rate = decl_rate` is a market convention rather than a sourced fact, and it matters for
-   one reason: because `ans_rate > rechnungszins`, **the *verzinsliche Ansammlung* out-accumulates the
-   *Bonussystem* at maturity while the *Bonussystem* pays more on an early death** — exactly the
-   asymmetry [R28] records (pitfall 15). Setting `ans_rate = rechnungszins` would destroy it.
+5. The Ansammlungszins is struck as the *Gesamtverzinsung* less 0.20 pp and never below the
+   *Rechnungszins* (decision of 2026-11-27, `product-spec.md`, footnote 110), not as a sourced rate. On the base
+   path it stays above the guarantee, so `ans_rate > rechnungszins` and **the *verzinsliche Ansammlung*
+   out-accumulates the *Bonussystem* at maturity while the *Bonussystem* pays more on an early death** — the
+   asymmetry [R28] records (pitfall 15). On the `nil` path the floor binds and the asymmetry is gone there.
+   Setting `ans_rate = rechnungszins` everywhere would destroy it.
 
 ### (c) Behavioural / experience assumptions (the modeller's view)
 
@@ -2343,6 +2345,33 @@ term_bonus_pp(k)      = term_bonus_pp(k-1)                                 where
   tariff, so the gate is inert on them and the shipped figures keep their bits. Nothing was executed (no shell), so this is argued, not
   measured.
 
+### The Ansammlungszins (`ans_rate`)
+
+Task decision of 2026-11-27 [std], footnote 110 of `product-spec.md`. The *Ansammlungszinssatz* is no longer a table cell read from
+`surplus_rate_table.csv`; it is a rule on the *Gesamtverzinsung* of the year, 0.20 pp below it and never below the *Rechnungszins*.
+The cells are `ans_rate(k)`, `gesamt_rate(k)` and `ans_terminal_rate(k)` of `KLV_DE_S.Projection`, the margin is the item
+`ans_rate_margin` (0.002) of `param_tariff_type.csv`, and the readers are `pool_rate(pool, k)` and therefore `accum_rate(k)`, the
+rates of `av_sur_pp`, of the *Dauerabkürzung* and of the *Erlebensfallbonus*.
+
+```
+gesamt_rate(k)        = decl_rate(k) + ans_terminal_rate(k)
+ans_terminal_rate(k)  = term_rate(k)   where term_bonus_ssum_rate() = 0 (every generation but 1942, 1967 and 1987)
+                      = 0              for generations 1942, 1967 and 1987 (the terminal share is 3 ‰ of the Versicherungssumme)
+ans_rate(k)           = max(gesamt_rate(k) - ans_rate_margin, int_rate_yr(k, "bonus"))
+```
+
+- **The floor.** `int_rate_yr(k, "bonus")` is the contract's *Rechnungszins* of the year, the same rate the interest surplus
+  `zins_ueberschuss_rate` subtracts, so under a *Zinstreppe* the floor falls with the rate where the step runs.
+- **Base path.** 2.70 % + 0.40 % − 0.20 % = 2.90 %, above any *Rechnungszins* the shipped points carry, so the asymmetry of pitfall 15
+  (`ans_rate > rechnungszins`) still holds in the base run.
+- **Nil path.** Both declared rates are zero, the margin takes the rate below zero, and the floor binds: `ans_rate` equals the
+  *Rechnungszins*, so the *Ansammlung* and the *Bonussystem* accumulate at the same rate on that path.
+- **The table column.** `ans_rate` of `surplus_rate_table.csv` is no longer read (the Data docstring says so). The column and its
+  provenance text still carry the former 2.70 % and are **stale** until the owner removes them.
+- **Open.** Generations 1942, 1967 and 1987 contribute no terminal component to the *Gesamtverzinsung*, since their terminal share is not
+  a rate on the *Deckungskapital*. Reading `term_rate` for them as well would add 0.40 pp to their Ansammlungszins. Nothing was executed
+  (no shell), so the figures are argued, not measured.
+
 ### The special terms (Sondervereinbarung `sonder_b`): a Kulanzgutschrift at the Ablauf
 
 Decision of 2026-11-27 [std], footnote 56 of `product-spec.md`. The same column `special_terms_id` as for `sonder_a`
@@ -4130,7 +4159,7 @@ level-forever assumption **[std]**; hence `zins_ueberschuss_rate = max(0, 2.70% 
 never added on top of the guarantee** [REG-R53]. *Schlussüberschussanteilsatz* `term_rate = 0.40%` p.a.
 of the *Deckungskapital*, accrued and paid at the *Ablauf* and on death, **not** on surrender
 (`term_surr_share = 0`) — **[std]**, no rate of any kind having been established (gap 1).
-*Ansammlungszinssatz* `ans_rate = 2.70%`, equal to the declared rate — **[std]**. *Stornoabzug*
+*Ansammlungszinssatz* `ans_rate` = *Gesamtverzinsung* less 0.20 pp, never below the *Rechnungszins* (2.90 % on the base path, decision of 2026-11-27, section "The Ansammlungszins") — **[std]**. *Stornoabzug*
 `stornoabzug_rate` 10% of the guaranteed value in policy years 1–5, 7.5% in 6–10, 5% in 11–15 and 2.5% from
 16 — **[std]**, against three observed carrier schedules on three incompatible bases: 0–20 % of the
 *Deckungskapital*, decaying to nil over the last ten years, at Debeka and under collective action
@@ -4378,7 +4407,9 @@ than of the grid.
 
 That is exactly the asymmetry the sources describe, and it is arithmetic rather than
 coincidence: the *verzinsliche Ansammlung* accumulates at `ans_rate` = 2,70 % and the
-*Bonussystem* at `rechnungszins` = 1,00 %, so the first wins at the *Ablauf* by 1 665,22 €;
+*Bonussystem* at `rechnungszins` = 1,00 %, so the first wins at the *Ablauf* by 1 665,22 €
+(**stale**: these figures were struck at the former 2,70 %; since the decision of 2026-11-27, footnote 110, the base path
+accumulates at 2,90 %, and the table above and the difference are not recomputed, there being no shell);
 but the *Bonussystem* buys **paid-up insurance**, whose whole face amount is payable on death
 at once, so the second wins on an early death by 71,21 €. A model that set the two rates equal
 would lose the distinction, correctly. *Beitragsverrechnung* moves the surplus out of the

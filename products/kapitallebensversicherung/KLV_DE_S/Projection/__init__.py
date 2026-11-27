@@ -177,7 +177,7 @@ RK(t)               surr_value_pp(t)                       Rueckkaufswert payabl
 d(k)                decl_rate(k)                           Declared laufende Verzinsung
 z(k)                zins_ueberschuss_rate(k)               Interest surplus rate
 s(k)                term_rate(k)                           Schlussueberschussanteilsatz
-a(k)                ans_rate(k)                            Ansammlungszinssatz
+a(k)                ans_rate(k)                            Ansammlungszinssatz: Gesamtverzinsung less 0,2 pp, at least rechnungszins
 (base)              surplus_base_pp(k)                     Deckungskapital at allocation
 C(k)                surplus_credit_pp(k)                   Surplus allocated for year k
 (none)              base_surplus_pp(k)                     Grundüberschuss in C(k), 1 ‰ of SA
@@ -3807,21 +3807,47 @@ def term_rate(k):
     return float(table["term_rate"][(scenario_id(), y)])
 
 
-def ans_rate(k):
-    """a(k): the *Ansammlungszinssatz* in policy year k, from the scenario table.
+def ans_terminal_rate(k):
+    """The terminal component of the *Gesamtverzinsung* in policy year k, as a rate: :func:`term_rate`
+    for every generation that accrues the *Schlussüberschussanteil* on the *Deckungskapital*, and zero
+    for generations 1942, 1967 and 1987 (``term_bonus_ssum_rate`` above zero).  Those accrue their terminal
+    share as 3 ‰ of the *Versicherungssumme* a year, which is no rate on the *Deckungskapital*, and
+    :func:`term_rate` is not read for them (:func:`term_bonus_pp`), so it is not counted here either.
 
-    2,70 % on the ``base`` path, set equal to the declared rate **[std]**.  That equality
-    matters for one reason: because ``ans_rate > rechnungszins``, the *verzinsliche
-    Ansammlung* out-accumulates the *Bonussystem* at maturity while the *Bonussystem* pays
-    more on an early death.  Setting it equal to the guarantee would destroy that asymmetry.
-    Keyed by the contractual, 1-based ``policy_year``, so the lookup goes through
-    :func:`policy_year`.
+    Override reason: the *Gesamtverzinsung* is the laufende Verzinsung plus the terminal component, and a
+    generation whose terminal share is not a rate contributes none to it,
+    products/kapitallebensversicherung/product-spec.md, footnote 110
     """
-    hi = data.surplus_rate_years()[scenario_id()][1]                 # noqa: F821
-    y = min(policy_year_y(k), hi)
-    table = data.surplus_rate_table_dict_of(                         # noqa: F821
-        table_generation(data.surplus_rate_table_generations()))     # noqa: F821
-    return float(table["ans_rate"][(scenario_id(), y)])
+    if term_bonus_ssum_rate() > 0.0:                                 # noqa: F821
+        return 0.0
+    return term_rate(k)                                              # noqa: F821
+
+
+def gesamt_rate(k):
+    """The *Gesamtverzinsung* of policy year k: :func:`decl_rate` (the laufende Verzinsung, the guarantee
+    plus the declared interest surplus) plus :func:`ans_terminal_rate` (the terminal component).
+
+    Override reason: the *Ansammlungszins* is struck below the Gesamtverzinsung,
+    products/kapitallebensversicherung/product-spec.md, footnote 110
+    """
+    return decl_rate(k) + ans_terminal_rate(k)                       # noqa: F821
+
+
+def ans_rate(k):
+    """a(k): the *Ansammlungszinssatz* in policy year k: the *Gesamtverzinsung* less ``ans_rate_margin``
+    (0,2 points), and never below the *Rechnungszins* of the year (:func:`int_rate_yr`, ``bonus``).
+
+    A rule, not a table cell: the column ``ans_rate`` of *surplus_rate_table.csv* is no longer read.
+    Because the *Gesamtverzinsung* on the ``base`` path is 2,70 % + 0,40 % = 3,10 %, the rate there is
+    2,90 %, above the *Rechnungszins*, so ``ans_rate > rechnungszins`` still holds in the base run and the
+    *verzinsliche Ansammlung* still out-accumulates the *Bonussystem* at maturity. On the ``nil`` path the
+    floor binds and the rate equals the *Rechnungszins*: the asymmetry is then gone there, by the floor.
+
+    Override reason: the Ansammlungszins is 0,2 points under the Gesamtverzinsung and at least the
+    Rechnungszins, products/kapitallebensversicherung/product-spec.md, footnote 110
+    """
+    return max(gesamt_rate(k) - float(param("ans_rate_margin")),    # noqa: F821
+               int_rate_yr(k, "bonus"))                              # noqa: F821
 
 
 def surplus_base_pp(k):

@@ -364,7 +364,8 @@ CARRIED_COLUMNS = {
         "benefit_end_age", "karenz_m", "annuity_esc_rate", "premium_form", "dyn_rate", "prem_freq",
         "prem_current_pp", "beitragsverrechnung", "rating_factor", "au_klausel", "au_uplift",
         "wiedereingliederung_m", "duration_m_init", "claim_duration_m_init", "rechnungszins",
-        "pols_if_init", "prem_form", "issue_year", "prem_gross_level_pp", "prem_status"),
+        "pols_if_init", "prem_form", "issue_year", "prem_gross_level_pp", "prem_status",
+        "tariff_generation"),
     "fondsgebundene_rentenversicherung": (
         "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
         "prem_charged_inst_level_pp", "prem_freq", "prem_term_m", "dyn_rate", "pup_m",

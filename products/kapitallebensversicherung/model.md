@@ -876,7 +876,7 @@ Under `tariff_id` = `sterbegeld` (product-spec.md footnote 79, a task decision o
 death at any age and, at the latest, at the attained age of 100 to the survivors; the premium is paid up to the attained
 age of 85 or to a death. The model reads the term and the premium term from the age at issue: `policy_term_m()` is
 `12 x (100 - issue_age)` months and `prem_term_m()` is `12 x (85 - issue_age)` months, the ages being the items
-`sterbegeld_age_ablauf` and `sterbegeld_age_praemie` of `param_tariff_type.csv`, and the issue age must be 0 to 83. The
+`sterbegeld_age_ablauf` and `sterbegeld_age_praemie` of `param_tariff_type.csv`, and the issue age must be 0 to 83, the item `sterbegeld_age_issue_max`. The
 columns `policy_term_m` and `prem_term_m` are not read for this tariff, and the other tariffs read them as before. The
 rest of the endowment stands: a death ends the contract and the premium, the survivors receive the sum at the *Ablauf*, and
 the surrender deducts the fixed 50 euro. The check cells are not changed. No shipped point carries the tariff; the

@@ -529,7 +529,7 @@ _spaces = []
 def issue_age():
     """The age at issue of the selected model point, the *Eintrittsalter*.
 
-    From generation 1994 on it is the model point's ``issue_age`` column, the age last birthday
+    From generation 1994 on (the item ``issue_age_exact_from_gen`` of *param_tariff_type.csv*) it is the model point's ``issue_age`` column, the age last birthday
     at issue. Before 1994 it is the difference of the calendar years, ``issue_year() -
     birth_year()`` (the *Beginnjahr* less the *Geburtsjahr*), which is the age the older
     generations' tariffs count and which need not be the column's age last birthday. Every
@@ -539,7 +539,7 @@ def issue_age():
     Override reason: generations 1942, 1967 and 1987 count the age at issue in calendar years,
     products/kapitallebensversicherung/technical-notes.md, "The age at issue before 1994"
     """
-    if int(tariff_generation()) < 1994:                              # noqa: F821
+    if int(tariff_generation()) < param("issue_age_exact_from_gen"):  # noqa: F821
         return issue_year() - birth_year()                           # noqa: F821
     return int(model_point()["issue_age"])                           # noqa: F821
 
@@ -1533,7 +1533,7 @@ def mort_table_access2(sex_code):
     """The access of the main mortality role for the second life of ``sex_code``:
     ``(table, age_shift, factor)``.
 
-    The second life takes the table of its smoker status ``smoker2`` from generation 2008 on, as the
+    The second life takes the table of its smoker status ``smoker2`` from generation 2008 on (``mort_smoker_from_gen``), as the
     first life does in :func:`mort_table_access`: the table of the item ``mort_r_table``
     (``dav2008t_r_proxy``) for a smoker, of ``mort_nr_table`` (``dav2008t_nr_proxy``) for a non-smoker, both
     rows of *param_tariff_type.csv*, at age shift 0 and factor 1. Every other generation and status takes the table of
@@ -1543,7 +1543,7 @@ def mort_table_access2(sex_code):
     Override reason: from generation 2008 on the second life's smoker status chooses its death table,
     products/kapitallebensversicherung/technical-notes.md, "The tariff verbunden"
     """
-    if int(tariff_generation()) >= 2008:                             # noqa: F821
+    if int(tariff_generation()) >= param("mort_smoker_from_gen"):    # noqa: F821
         status = smoker_key2()                                       # noqa: F821
         if status == "R":
             return (param("mort_r_table"), 0, 1.0)                   # noqa: F821
@@ -1938,7 +1938,8 @@ def rating_age_shift():
 
 def mort_table_access(sex_code):
     """The access of the main mortality role for the insured life of ``sex_code``:
-    ``(table, age_shift, factor)``, the table of the life's smoker status from generation 2008 on.
+    ``(table, age_shift, factor)``, the table of the life's smoker status from generation 2008 on,
+    the item ``mort_smoker_from_gen`` of *param_tariff_type.csv*.
 
     From generation 2008 on a smoker (``R``) is priced, reserved and projected on the table of
     the item ``mort_r_table`` (``dav2008t_r_proxy`` of the core's table factory) and a non-smoker
@@ -1957,7 +1958,7 @@ def mort_table_access(sex_code):
     products/kapitallebensversicherung/technical-notes.md, "Generations from 2008"
     """
     shift = rating_age_shift()                                       # noqa: F821
-    if int(tariff_generation()) >= 2008:                             # noqa: F821
+    if int(tariff_generation()) >= param("mort_smoker_from_gen"):    # noqa: F821
         status = smoker_key()                                        # noqa: F821
         if status == "R":
             return (param("mort_r_table"), shift, 1.0)               # noqa: F821
@@ -2458,11 +2459,11 @@ def teil_plan():
 
 def teil_part_share():
     """The share of the sum insured paid in each part payment: one quarter under ``plan_a``, one tenth under
-    ``plan_b``. 0.25 where the model point carries no plan, as before.
+    ``plan_b``, the items ``teil_a_share`` and ``teil_b_share`` of *param_tariff_type.csv*. 0.25 where the model point carries no plan, as before.
     """
     if teil_plan() == "plan_b":                                      # noqa: F821
-        return 0.1
-    return 0.25
+        return param("teil_b_share")                                 # noqa: F821
+    return param("teil_a_share")                                     # noqa: F821
 
 
 def teil_years():
@@ -2472,7 +2473,7 @@ def teil_years():
     (:func:`teil_plan`). Under ``plan_a`` the two part years are the first whole policy year at or after the half and
     at or after the three quarters of the term, ``(Y1, Y2) = (ceil(n / 2), ceil(3 n / 4))``, the term ``n`` in whole
     years (:func:`policy_term`); a term too short for two of them before the *Ablauf* (``1 <= Y1 < Y2 < n``) raises
-    a ``ValueError``. Under ``plan_b`` the part years are every fifth policy year below the term, ``5, 10, ...``
+    a ``ValueError``. Under ``plan_b`` the part years are every fifth policy year below the term (the item ``teil_b_step``), ``5, 10, ...``
     ``< n``: a part due in the year that closes the term is the *Ablauf*'s own, so a term of five years or less has
     no part year and raises. A payment at time Y is the end of policy year Y - 1, the month ``is_anniv`` in which
     ``duration(t) = Y - 1``; the rest is paid at the *Ablauf*. A part payment is not yet made at the valuation date
@@ -2489,7 +2490,8 @@ def teil_years():
         if not 1 <= y1 < y2 < n:
             raise ValueError("term too short for the part payments of plan_a")
         return (y1, y2)
-    years = tuple(range(5, int(n), 5))
+    step = param("teil_b_step")                                      # noqa: F821
+    years = tuple(range(step, int(n), step))
     if not years:
         raise ValueError("term too short for the part payments of plan_b")
     return years
@@ -5518,14 +5520,15 @@ def premium_refund():
 
 
 def sterbegeld_issue_age():
-    """The age at issue of a point of the tariff ``sterbegeld``, from :func:`issue_age`, ``0`` to ``83``.
+    """The age at issue of a point of the tariff ``sterbegeld``, from :func:`issue_age`, ``0`` to ``83``, the item
+    ``sterbegeld_age_issue_max`` of *param_tariff_type.csv*.
 
     From the age of 84 the premium term would be one year, and a premium term of twelve months is read as an
     *Einmalbeitrag* (``prem_term_m() == 12``); the envelope is closed there, so a point outside it raises
     ``ValueError`` (product-spec.md footnote 79).
     """
     x = issue_age()                                                  # noqa: F821
-    if not 0 <= x <= 83:                                             # noqa: F821
+    if not 0 <= x <= param("sterbegeld_age_issue_max"):              # noqa: F821
         raise ValueError("tariff sterbegeld: the age at issue must be 0 to 83 (footnote 79)")
     return x
 

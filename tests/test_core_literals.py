@@ -4,7 +4,7 @@
 - 31 of Riester's 32 former numeric References are rows of its tariff-type file with their
   literals' types and values, and no numeric Reference but ``point_id`` is left on its
   ``Projection``; the 32nd, ``mort_base_year``, went with its switch to the table factory.
-  RLV's 17 likewise. KLV's 4 read ones likewise; its three References of the lapse modules that were never built, read by no cell, are in
+  RLV's 17 likewise. KLV's 4 read ones likewise, with their literals' types and the values of their rows, which a rule of phase B may set (``bfz_min_sum``); its three References of the lapse modules that were never built, read by no cell, are in
   neither its ``Projection`` nor its parameter files. BU's 11, FRV's 12, Basis' 5,
   Index' 10 and 7 of Sofort's 10 likewise; 2 more of Sofort's, the bisection settings of its
   refund solve, are literals in its formula, and the tenth, ``mort_base_year``, went with its
@@ -102,7 +102,9 @@ RLV_MOVED_REFERENCES = {
 }
 
 # The 4 numeric References KLV's ``Projection`` held and its cells read, as their former
-# Python literals.
+# Python literals. A rule of phase B may set another value in the item's row
+# (``bfz_min_sum``, 5000.0 since the task of 2026-11-27); the item keeps the literal's type and
+# its layer.
 KLV_MOVED_REFERENCES = {
     "suicide_share": 0.02,
     "bfz_min_sum": 2500.0,
@@ -243,10 +245,11 @@ def test_klv_references_stand_in_their_layer(product_models):
     data = model.Data
     layers = data.param_layers()
     assert len(KLV_MOVED_REFERENCES) == 4
+    item_of_point = model.Projection[model.Data.model_point_table().index[0]]
     for item, literal in KLV_MOVED_REFERENCES.items():
         value = data.param(item)
-        assert type(value) is type(literal) and value == literal, item
-        assert item in layers[param_layer_of(item)], item
+        assert type(value) is type(literal), item
+        assert value == layers[param_layer_of(item)][item] == item_of_point.param(item), item
         assert item not in model.Projection.refs, item
 
 
@@ -390,7 +393,12 @@ STRUCTURAL_LITERALS = {
     "berufsunfaehigkeit": {"2", "12", "12.0"},
     "fondsgebundene_rentenversicherung": {"0.5", "0.99", "5.0", "12", "12.0", "200"},
     "indexpolice": {"11", "12", "12.0", "13"},
-    "kapitallebensversicherung": {"11", "12", "12.0"},
+    # KLV: the second life (2), the month arithmetic of an anniversary (10, 11, 12), the half
+    # and the three quarters of the term of plan_a (2, 3, 4), the rounding to cents and half a
+    # step (2, 0.5, 2.0), the units per cent and per mille (100.0, 1000.0) and the switch read
+    # above 0.5 (0.5).
+    "kapitallebensversicherung": {"0.5", "2", "2.0", "3", "4", "10", "11", "12", "12.0",
+                                  "100.0", "1000.0"},
     "klassische_rentenversicherung": {"2", "12", "12.0"},
     "pflegerentenversicherung": {"2", "3", "4", "5", "12", "12.0"},
     "riester_rente": {"12", "12.0"},

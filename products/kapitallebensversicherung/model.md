@@ -502,6 +502,12 @@ cent for the later ones (`prem_round_late` = 0,01), halves upwards. `prem_gross_
 The equivalence `prem_equiv_gross_pp` stays unrounded, and `check_equivalence` tests the rounded premium with a band of
 half a step times the slope of the residual (`equiv_resid_slope`) in addition to its tolerance. No shipped figure is recomputed here.
 
+The *Summenrabatt* (decision of 2026-11-27, product-spec.md footnote 103): on a `sum_assured()` at or above `sum_rebate_from`
+= 100 000 EUR, both administration loadings of the premium are reduced by `sum_rebate_admin_share` = 5 %, the collection loading
+`load_admin_prem_eff` (beta) and the sum-based loading `load_admin_sum_eff` (gamma), via `sum_rebate_rate`. The equivalence
+`prem_equiv_gross_pp` and `check_equivalence_resid` (through `equiv_resid_at`) read these reduced loadings, so the check stays
+closed on the rebated premium. The acquisition loadings and the cash-flow *Stückkosten* are not reduced; a stated premium is not rebated.
+
 The same amount is what a suicide inside three years is paid. § 161 VVG makes the insurer
 *leistungsfrei* **and** obliges it to pay the *Rückkaufswert* including *Überschussanteile*
 under § 169 [R4], so the German rule is a benefit **substitution** and not a forfeiture —

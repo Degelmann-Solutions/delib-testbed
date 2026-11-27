@@ -709,6 +709,8 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 | `expense_infl` | 2.0% p.a., the core item of `core/Core/Data/param_core.csv` | second order | **[std]** |
 | `stueck_infl_cap` | 3.0% p.a., the highest rate at which the *Stückkosten* (`expense_admin_pp_ann`) inflate; the core's 2.0% lies below it, so it does not bind on the shipped tariff | second order (`stueck_infl_factor`) | **[std]** decision of 2026-11-27 (task Stückkosten-Inflation); "The Stückkosten inflation" |
 | `stueck_infl_last_year` | 20, the last policy year in which the *Stückkosten* rise: the factor is flat from policy year 20 on, with no rise in policy year 21 or later | second order (`stueck_infl_factor`) | **[std]** decision of 2026-11-27 (task Stückkosten-Inflation); "The Stückkosten inflation" |
+| `sum_rebate_from` | 100 000 EUR, the *Versicherungssumme* from which the *Summenrabatt* applies, inclusive | first order (the premium equivalence, `sum_rebate_rate`) | **[std]** decision of 2026-11-27 (task Summenrabatt); "The Summenrabatt on the administration loadings" |
+| `sum_rebate_admin_share` | 5 %, the rebate on the premium's administration loadings beta and gamma at or above `sum_rebate_from`; 0 = none | first order (`load_admin_prem_eff`, `load_admin_sum_eff`) | **[std]** decision of 2026-11-27 (task Summenrabatt); "The Summenrabatt on the administration loadings" |
 | `expense_claim_pp_once` | 120 EUR per death, maturity or surrender claim | second order | **[std]** |
 
 **No charge level of any kind was established for any German carrier** (gap 7). The levels are
@@ -818,6 +820,8 @@ That is why `zillmer_on` moves the reserve profile and the surrender values with
 `prem_gross_level_pp` at all. The risk element carries the *Risikozuschlag*: `rating_factor` multiplies `q₁` in the
 **death** leg of `tariff_death_pv` only, never the survival leg, never the benefit, and never a
 best-estimate rate (pitfall 12).
+
+**The Summenrabatt on the administration loadings** (decision of 2026-11-27, product-spec.md footnote 103). Where the *Versicherungssumme* `sum_assured()` is at or above `sum_rebate_from` = 100 000 EUR, both administration loadings of the premium are reduced by `sum_rebate_admin_share` = 5 %: `ρ = sum_rebate_rate()` is 0,05 there and 0 below, and the loadings read by the equivalence are `β' = β (1 − ρ)` (`load_admin_prem_eff`) and `γ' = γ (1 − ρ)` (`load_admin_sum_eff`). In the two formulas above `β` and `γ` are these loadings; `prem_equiv_gross_pp` and `equiv_resid_at`, and so `check_equivalence_resid`, read the same values, so the identity still closes on the rebated premium. The acquisition loadings `α`, the Zillmer rates, the commission, the makler surcharge and the direkt running cost `δ` are not reduced, and neither are the *Stückkosten* of the cash flows. The rebate changes the premium only: the net premium `prem_net_level_pp` carries the benefit alone and does not move, while the zillmered reserve moves through the *Beitragssumme* of its Zillmer base, which is formed on the rebated premium, as for any premium rounding. A stated premium is not rebated (`prem_stated_pp() > 0`). Read at issue on the sum insured, so a later sum change under `sum_assured_changes()` does not reprice the premium.
 
 Then the two reserving premiums, and the zillmered cost:
 

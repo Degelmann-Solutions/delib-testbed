@@ -237,6 +237,7 @@ claims_*            claims(t, kind)                        DEATH / MATURITY / LA
 (none)              expense_infl()                         Its rate, the core item, 2 %
 (none)              inflation_factor(t)                    Expense inflation factor, the core's; not read by this product's costs
 (none)              stueck_infl_cap()                      Cap of the Stückkosten inflation, 3 % a year (footnote 102)
+(none)              sum_rebate_rate()                      Summenrabatt on the administration loadings of the premium, 5 % from 100 000 EUR (footnote 103)
 (none)              stueck_infl_last_year()                Last policy year in which the Stückkosten rise, 20 (footnote 102)
 (none)              stueck_infl_factor(t)                  Stückkosten inflation factor: the core rate capped, flat from policy year 20
 (none)              claim_expenses(t)                      Claim handling expense
@@ -2559,9 +2560,58 @@ def prem_round_pp(x):
     return round(int(x / step + 0.5) * step, 2)
 
 
+def sum_rebate_from():
+    """The *Versicherungssumme* from which the *Summenrabatt* applies, the item ``sum_rebate_from``:
+    100 000 EUR, inclusive (product-spec.md footnote 103).
+
+    Override reason: the sum-insured rebate on the administration loadings starts at 100 000 EUR,
+    products/kapitallebensversicherung/product-spec.md footnote 103
+    """
+    return float(param("sum_rebate_from"))                           # noqa: F821
+
+
+def sum_rebate_admin_share():
+    """The rebate on the administration loadings of the premium, the item ``sum_rebate_admin_share``:
+    5 percent (product-spec.md footnote 103).
+    """
+    return float(param("sum_rebate_admin_share"))                    # noqa: F821
+
+
+def sum_rebate_rate():
+    """The *Summenrabatt* on the administration loadings: :func:`sum_rebate_admin_share` where
+    ``sum_assured()`` is at or above :func:`sum_rebate_from`, else 0 (product-spec.md footnote 103).
+
+    The rebate is read at issue on the contract's sum insured, as the equivalence is struck once.
+
+    Override reason: the sum-insured rebate applies to the administration part of the premium only,
+    products/kapitallebensversicherung/product-spec.md footnote 103
+    """
+    if sum_assured() >= sum_rebate_from():                           # noqa: F821
+        return sum_rebate_admin_share()
+    return 0.0
+
+
+def load_admin_prem_eff(purpose):
+    """The premium-based collection loading :func:`load_admin_prem_inst` after the *Summenrabatt*:
+    ``beta`` times ``1 - sum_rebate_rate()``. Read by the first-order equivalence in place of the
+    loading itself (footnote 103)."""
+    return load_admin_prem_inst(purpose) * (1.0 - sum_rebate_rate())  # noqa: F821
+
+
+def load_admin_sum_eff(purpose):
+    """The sum-based administration loading :func:`load_admin_sum_ann` after the *Summenrabatt*:
+    ``gamma`` times ``1 - sum_rebate_rate()``. Read by the first-order equivalence in place of the
+    loading itself (footnote 103)."""
+    return load_admin_sum_ann(purpose) * (1.0 - sum_rebate_rate())   # noqa: F821
+
+
 def prem_equiv_gross_pp():
     """B before the reduction: the annual *Bruttobeitrag* per policy that the first-order
     equivalence principle strikes, before :func:`prem_reduction_factor`.
+
+    The two administration loadings of the premium, :func:`load_admin_prem_eff` and
+    :func:`load_admin_sum_eff`, are the loadings after the *Summenrabatt* of footnote 103, so the
+    administration part of the premium is 5 percent lower on a sum insured from 100 000 EUR on.
 
     Struck by the first-order equivalence principle, which is linear in ``B`` because the
     *Beitragssumme* is ``B * m``::
@@ -2580,8 +2630,8 @@ def prem_equiv_gross_pp():
     the direkt contract's running cost loads the premium, the same source
     """
     return ((tariff_benefit_pv("prem")                               # noqa: F821
-             + load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))  # noqa: F821
-            / ((1.0 - load_admin_prem_inst("prem") - acq_run_prem_rate())  # noqa: F821
+             + load_admin_sum_eff("prem") * sum_assured() * tariff_term_annuity("prem"))  # noqa: F821
+            / ((1.0 - load_admin_prem_eff("prem") - acq_run_prem_rate())  # noqa: F821
                * tariff_annuity("prem")                                  # noqa: F821
                + surcharge_frac() * prem_term() * ann_surcharge("prem")  # noqa: F821
                / surcharge_years()                                       # noqa: F821
@@ -7052,7 +7102,9 @@ def check_surr_nonneg():
 def check_equivalence_resid(t):
     """The first-order pricing equivalence residual; the same value at every month t.
 
-    ``B (1 - beta - delta) a_m + Z a_s - alpha B m - tariff_benefit_pv - gamma SE a_n``, with ``delta`` the
+    ``B (1 - beta - delta) a_m + Z a_s - alpha B m - tariff_benefit_pv - gamma SE a_n``, with ``beta`` and
+    ``gamma`` the loadings after the *Summenrabatt* (:func:`load_admin_prem_eff`, :func:`load_admin_sum_eff`,
+    footnote 103), ``delta`` the
     direkt contract's running cost :func:`acq_run_prem_rate` (zero otherwise) and ``B`` the derived
     premium of :func:`prem_equiv_gross_pp` rounded by :func:`prem_round_pp`, *before* the flat reduction of
     :func:`prem_reduction_factor`: the equivalence is struck on that premium, and the reduction is
@@ -7086,12 +7138,12 @@ def equiv_resid_at(B):
     """
     surcharge_pv = (surcharge_frac() * B * prem_term()                # noqa: F821
                     * ann_surcharge("prem") / surcharge_years())      # noqa: F821
-    return (B * (1.0 - load_admin_prem_inst("prem") - acq_run_prem_rate())  # noqa: F821
+    return (B * (1.0 - load_admin_prem_eff("prem") - acq_run_prem_rate())  # noqa: F821
             * tariff_annuity("prem")                                  # noqa: F821
             + surcharge_pv
             - alpha_rate("prem") * B * prem_term()                    # noqa: F821
             - tariff_benefit_pv("prem")                               # noqa: F821
-            - load_admin_sum_ann("prem") * sum_assured() * tariff_term_annuity("prem"))  # noqa: F821
+            - load_admin_sum_eff("prem") * sum_assured() * tariff_term_annuity("prem"))  # noqa: F821
 
 
 def equiv_resid_slope():

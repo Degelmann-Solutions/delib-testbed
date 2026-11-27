@@ -785,10 +785,11 @@ rest of the endowment stands: a death ends the contract and the premium, the sur
 the surrender deducts the fixed 50 euro. The check cells are not changed. No shipped point carries the tariff; the
 technical notes give the mechanics ("The tariff sterbegeld").
 
-Under the same tariff a *Wartezeit* of three policy years applies to the death benefit (product-spec.md footnote 80, a task
-decision of 2026-11-27): in the first three years a death that is not an accident pays the premiums paid to date,
-`prem_cum_pp(t)`, and an accidental death, 5 % of the deaths in the window, pays the full benefit. The two items are
-keyed rows of `param_keyed.csv` (`sterbegeld_wait_years` = 3, `sterbegeld_accident_share` = 0.05). The premium and the
+Under the same tariff a *Wartezeit* of two policy years applies to the death benefit (product-spec.md footnote 80, a task
+decision of 2026-11-27, amended to two years by the task "Selbsttötung: Wartezeit zwei statt drei Jahre im Tarif sterbegeld"):
+in the first two years a death that is not an accident pays the premiums paid to date, `prem_cum_pp(t)`, and an accidental
+death, 5 % of the deaths in the window, pays the full benefit. The § 161 VVG suicide window stays at three years. The two
+items are keyed rows of `param_keyed.csv` (`sterbegeld_wait_years` = 2, `sterbegeld_accident_share` = 0.05). The premium and the
 reserves stay on the full sum insured, so the refund is a claim rule on a full-sum tariff; the owner decides whether the
 premium should follow it. The technical notes give the mechanics ("The Wartezeit of the tariff sterbegeld").
 

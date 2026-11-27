@@ -5927,9 +5927,9 @@ def benefit_full_pp(t):
 
 def wait_years():
     """The *Wartezeit* in whole policy years, from the item ``sterbegeld_wait_years`` of the product's
-    tables: 3 for the tariff ``sterbegeld`` (``param_keyed.csv``), 0 for every other tariff, 0 = no Wartezeit.
+    tables: 2 for the tariff ``sterbegeld`` (``param_keyed.csv``), 0 for every other tariff, 0 = no Wartezeit.
 
-    Override reason: the tariff sterbegeld pays only the premiums paid on a death in its first three policy years,
+    Override reason: the tariff sterbegeld pays only the premiums paid on a death in its first two policy years,
     products/kapitallebensversicherung/product-spec.md, footnote 80
     """
     return float(param("sterbegeld_wait_years"))                     # noqa: F821
@@ -5939,7 +5939,7 @@ def wait_accident_share():
     """The share of the deaths in the *Wartezeit* that are accidental deaths and pay the full benefit, from the item
     ``sterbegeld_accident_share``: 0.05 for the tariff ``sterbegeld`` (``param_keyed.csv``), 0 elsewhere.
 
-    Override reason: an accidental death in the first three years of the tariff sterbegeld pays the full benefit,
+    Override reason: an accidental death in the first two years of the tariff sterbegeld pays the full benefit,
     products/kapitallebensversicherung/product-spec.md, footnote 80
     """
     return float(param("sterbegeld_accident_share"))                 # noqa: F821
@@ -5968,7 +5968,7 @@ def death_leg_pp(t):
     *Todesfallleistung* and :func:`prem_cum_pp`, so the premiums are refunded only where they exceed the benefit;
     the Wartezeit's refund is the premiums in any case and is not raised by it.
 
-    Override reason: the tariff sterbegeld pays the premiums paid in its first three policy years on a death that is
+    Override reason: the tariff sterbegeld pays the premiums paid in its first two policy years on a death that is
     not an accident, products/kapitallebensversicherung/product-spec.md, footnote 80; the tariff erleben_brg pays the
     premiums paid to date on every death, products/kapitallebensversicherung/product-spec.md, footnote 81; every
     tariff pays the larger of the benefit and the premiums paid to date, footnote 82
@@ -6018,7 +6018,7 @@ def benefit_death_pp(t):
     share in the first three years, products/kapitallebensversicherung/technical-notes.md:821
 
     The non-suicide share of a death is :func:`death_leg_pp`. Under the tariff sterbegeld, in the *Wartezeit* of
-    :func:`wait_years` (three policy years), it is the premiums paid to date, :func:`prem_cum_pp`, except for the
+    :func:`wait_years` (two policy years), it is the premiums paid to date, :func:`prem_cum_pp`, except for the
     accidental deaths of :func:`wait_accident_share` (5 %), which pay the full benefit; product-spec.md footnote 80.
 
     The premium owed and the policy loan (:func:`setoff_pp`: the premium arrears, :func:`arrears_bal_pp`, the

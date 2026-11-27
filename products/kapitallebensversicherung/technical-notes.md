@@ -2346,7 +2346,7 @@ frame and the premium are on paper, not confirmed by a run.
 
 Footnote 80 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The rule is a claim rule and reads only
 the death benefit. Two keyed items of `param_keyed.csv` carry it on the tariff `sterbegeld` (generation `-`):
-`sterbegeld_wait_years` = 3 and `sterbegeld_accident_share` = 0.05; `param_tariff_type.csv` holds both at 0 for
+`sterbegeld_wait_years` = 2 (amended from 3, task "Selbsttötung: Wartezeit zwei statt drei Jahre im Tarif sterbegeld") and `sterbegeld_accident_share` = 0.05; `param_tariff_type.csv` holds both at 0 for
 every other tariff, so the window is empty there and nothing moves. The Projection reads them through
 `wait_years()` and `wait_accident_share()`.
 
@@ -2368,7 +2368,9 @@ benefit_death_pp(t) = (1 − suicide_share) · death_leg_pp(t) + suicide_share �
 benefit_death_pp(t) = death_leg_pp(t)                                                             duration(t) >= 3
 ```
 
-The § 161 VVG substitution therefore still applies in the window; the suicide share pays the *Rückkaufswert* and the
+The § 161 VVG substitution keeps its own window of three years (`duration(t) < 3`), which the task does not change; the
+Wartezeit of `wait_years()` is two years. Hence in policy year 3 a suicide still pays the *Rückkaufswert* while the
+other deaths pay the full benefit, `death_leg_pp(t)` with `duration(t) >= w`. The suicide share pays the *Rückkaufswert* and the
 rest pays the leg above. For every tariff but sterbegeld `death_leg_pp(t)` equals `max(0, benefit_full_pp(t) + D − A)`,
 so the expression reduces to the one of the section "The premium arrears" and the baseline is unchanged.
 

@@ -281,6 +281,7 @@ def generation_tables(data):
 # finds them with the others in each product's Data.
 GENERATION_TABLES = {
     "basisrente": ("charge_table", "rentenfaktor_table"),
+    "berufsunfaehigkeit": ("inception_table", "claim_duration_table", "occupation_table"),
     "fondsgebundene_rentenversicherung": ("charge_table", "rentenfaktor_table"),
     "klassische_rentenversicherung": ("charge_table", "rentenfaktor_table", "decl_rate_table"),
 }

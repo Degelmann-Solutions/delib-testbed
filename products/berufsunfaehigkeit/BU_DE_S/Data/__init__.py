@@ -125,9 +125,11 @@ def inception_table():
     reference occupational class BG1, unisex and **gross of declinature**, anchored at
     ``inc_rate(30) = 0.001100``; DAV 1997 I is DAV property and is not shipped.  See the
     Space docstring for what a replacement must preserve.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / inception_file, index_col="age")               # noqa: F821
+    return table_rows(inception_file, "age", "-")                    # noqa: F821
 
 
 def claim_duration_table():
@@ -138,9 +140,11 @@ def claim_duration_table():
     beyond.  **[std]**; DAV 1997 RI is not shipped.  The select factors of disabled-lives
     mortality, on the same duration, are items of the table factory's table of the lives
     in claim.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / claim_duration_file, index_col="dur_year")     # noqa: F821
+    return table_rows(claim_duration_file, "dur_year", "-")          # noqa: F821
 
 
 def occupation_table():
@@ -153,9 +157,11 @@ def occupation_table():
     base table with occupational loadings is how German BU pricing works, but no
     insurer's *Berufsgruppenverzeichnis* was retrievable and carrier classifications are
     not comparable with one another.
+
+    The rows of every generation (``table_rows``; docs/core.md, "Values per
+    tariff and generation").
     """
-    return pd.read_csv(                                              # noqa: F821
-        input_dir() / occupation_file, index_col="occupation_class") # noqa: F821
+    return table_rows(occupation_file, "occupation_class", "-")      # noqa: F821
 
 
 def inception_table_dict():
@@ -167,6 +173,17 @@ def inception_table_dict():
     return inception_table().to_dict()
 
 
+def inception_table_generations():
+    """The generations with rows of their own in ``inception_file``, ``table_generations``."""
+    return table_generations(inception_file, "age")                  # noqa: F821
+
+
+def inception_table_dict_of(generation):
+    """``inception_table_dict()`` of ``generation``, ``table_dict_of``: the rows of every
+    generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(inception_file, "age", generation)          # noqa: F821
+
+
 def claim_duration_table_dict():
     """The claim-duration table as a dict by column: ``{column: {dur_year: value}}``.
 
@@ -176,6 +193,17 @@ def claim_duration_table_dict():
     return claim_duration_table().to_dict()
 
 
+def claim_duration_table_generations():
+    """The generations with rows of their own in ``claim_duration_file``, ``table_generations``."""
+    return table_generations(claim_duration_file, "dur_year")        # noqa: F821
+
+
+def claim_duration_table_dict_of(generation):
+    """``claim_duration_table_dict()`` of ``generation``, ``table_dict_of``: the rows of every
+    generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(claim_duration_file, "dur_year", generation)   # noqa: F821
+
+
 def occupation_table_dict():
     """The occupational loadings as a dict by column: ``{column: {occupation_class: value}}``.
 
@@ -183,6 +211,17 @@ def occupation_table_dict():
     ``occ_factor`` column.
     """
     return occupation_table().to_dict()
+
+
+def occupation_table_generations():
+    """The generations with rows of their own in ``occupation_file``, ``table_generations``."""
+    return table_generations(occupation_file, "occupation_class")    # noqa: F821
+
+
+def occupation_table_dict_of(generation):
+    """``occupation_table_dict()`` of ``generation``, ``table_dict_of``: the rows of every
+    generation for ``-``, each replaced by the generation's own row of its key else."""
+    return table_dict_of(occupation_file, "occupation_class", generation)   # noqa: F821
 
 
 def inception_table_ages():

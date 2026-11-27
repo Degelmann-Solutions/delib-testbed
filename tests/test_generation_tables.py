@@ -66,6 +66,12 @@ CASES = {
                      "2025", 1, 8, {"alpha_rate": [("res",)]}, True),
     "basis-rentenfaktor": (BASIS, "rentenfaktor_table.csv", "rf_curr", 1.5, 0.0,
                            "2025", 1, 8, {"rentenfaktor_curr": [()]}, True),
+    "bu-inception": (BU, "inception_table.csv", "inc_rate", 1.5, 0.0,
+                     "2012", 6, 1, {"inc_rate_at_age": [(40,), (50,)]}, True),
+    "bu-claim-duration": (BU, "claim_duration_table.csv", "recov_rate", 0.5, 0.0,
+                          "2012", 6, 1, {"recov_rates": [()]}, True),
+    "bu-occupation": (BU, "occupation_table.csv", "occ_factor", 1.5, 0.0,
+                      "2012", 6, 1, {"occ_factor": [()]}, True),
 }
 
 

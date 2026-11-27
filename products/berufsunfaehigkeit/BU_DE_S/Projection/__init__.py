@@ -346,7 +346,9 @@ def occ_factor():
     The class is the core's ``occupation_class()``, the model point's column of that name,
     BG1 - BG5, the key into *occupation_table.csv*.
     """
-    return float(data.occupation_table_dict()["occ_factor"][         # noqa: F821
+    table = data.occupation_table_dict_of(                           # noqa: F821
+        table_generation(data.occupation_table_generations()))       # noqa: F821
+    return float(table["occ_factor"][
         occupation_class()])
 
 
@@ -648,7 +650,9 @@ def inc_rate_at_age(x):
     the *Anerkennungsquote* is counted twice.
     """
     lo, hi = data.inception_table_ages()                             # noqa: F821
-    return float(data.inception_table_dict()["inc_rate"][min(max(x, lo), hi)])   # noqa: F821
+    table = data.inception_table_dict_of(                            # noqa: F821
+        table_generation(data.inception_table_generations()))        # noqa: F821
+    return float(table["inc_rate"][min(max(x, lo), hi)])
 
 
 def mort_be_factor():
@@ -697,7 +701,9 @@ def recov_rates():
     with 445 cohorts is the difference between a lookup and a quarter of a million of
     them.
     """
-    rates = data.claim_duration_table_dict()["recov_rate"]           # noqa: F821
+    table = data.claim_duration_table_dict_of(                       # noqa: F821
+        table_generation(data.claim_duration_table_generations()))   # noqa: F821
+    rates = table["recov_rate"]
     return tuple(float(rates[y])
                  for y in range(1, data.claim_duration_last_year() + 1))  # noqa: F821
 

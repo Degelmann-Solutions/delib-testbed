@@ -23,9 +23,9 @@
   ``mort_table`` and ``mort_dis_table``, its derivation items and the items of both tables,
   eight of ``dav2008t_proxy`` and fourteen of ``dav1997ti_proxy``; RV lists its choice
   ``mort_table``, ``mort_be_factor`` and ``unisex_mix_male`` and the fourteen items of
-  ``dav2004r_proxy``, and neither ``mort_base_year`` nor ``omega_age``; KLV lists its choice
-  ``mort_table`` with the provenance of the values package, its unchanged ``mort_be_factor``
-  and ``unisex_mix_male`` and the eight items of ``dav2008t_proxy``; FRV lists its choice
+  ``dav2004r_proxy``, and neither ``mort_base_year`` nor ``omega_age``; KLV lists its choices
+  of the tariff-type file, ``mort_be_factor`` and ``unisex_mix_male`` as the file holds them,
+  and the items of every table it chooses there or in its file of keys, and no other; FRV lists its choice
   ``mort_table``, its new ``unisex_mix_male`` and its ``mort_be_factor``, each with the
   provenance of the values package, and the eight items of ``dav2008t_proxy``; RLV lists
   its two choices ``mort_nr_table`` and ``mort_r_table``, ``mort_be_factor`` and the sixteen
@@ -57,6 +57,7 @@
 """
 from __future__ import annotations
 
+import csv
 import sys
 from pathlib import Path
 
@@ -64,7 +65,8 @@ import modelx as mx
 import pytest
 
 from helpers import (MOVED_COST_ITEMS, PRODUCTS_DIR, ROOT, TOOLS_DIR, add_layer_rows,
-                     drop_layer_rows, load_tool, param_usage, product_copy, read_layer)
+                     drop_layer_rows, keyed_table_choices, load_tool, param_usage,
+                     product_copy, read_layer)
 
 PRODUCTS = sorted(p.name for p in PRODUCTS_DIR.iterdir() if p.is_dir())
 CORE_FILE = ROOT / "core" / "Core" / "Data" / "param_core.csv"
@@ -654,44 +656,59 @@ def test_pflege_lists_its_six_choices_its_loads_and_the_items_of_its_tables(caps
 
 
 def test_klv_lists_its_choice_its_derivation_items_and_the_items_of_its_table(capsys):
-    table, listed = tables_rows(PRODUCTS_DIR / KLV, "ParamsShippedKlv")
-    assert SWITCHED[KLV] == {"mort_table": "dav2008t_proxy"}
-    assert [row["item"] for row in listed] == list(SHIPPED_ITEMS["dav2008t_proxy"])
-    assert len(listed) == 8
+    """KLV's view lists the rows of its tariff-type file as the file holds them, its table
+    choices among them, and in the layer ``tables`` the items of the tables it chooses, the
+    main role's and its smoker roles' there and the tables of its generations in its file of
+    keys, in the factory's order, and no other table's."""
+    folder = PRODUCTS_DIR / KLV
+    table, listed = tables_rows(folder, "ParamsShippedKlv")
+    choices = SWITCHED[KLV]
+    assert choices["mort_table"] == "dav2008t_proxy"
+    assert choices == {item: value for item, value in zip(*(
+        read_layer(folder / "param_tariff_type.csv")[column] for column in ("item", "value")))
+        if item.endswith("_table")}
+    read = set(choices.values()) | keyed_table_choices(folder)
+    assert [row["item"] for row in listed] == [
+        item for chosen in SHIPPED_ITEMS if chosen in read for item in SHIPPED_ITEMS[chosen]]
     for row in listed:
         text, basis = SHIPPED_ROWS[row["item"]]
         assert row["value"] == (int(text) if text.isdigit() else float(text))
-        assert row["basis"] == basis == "Setzung"
-        assert row["provenance"].startswith(SHIPPED_PROVENANCE["dav2008t_proxy"])
+        assert row["basis"] == basis
+        (chosen,) = [name for name in read if row["item"] in SHIPPED_ITEMS[name]]
+        assert row["provenance"].startswith(SHIPPED_PROVENANCE[chosen])
+    # the rows of the choices and of the derivation as the tariff-type file holds them
+    with (folder / "param_tariff_type.csv").open(encoding="utf-8", newline="") as handle:
+        filed = {row["item"]: row for row in csv.DictReader(handle)}
     by_item = {row["item"]: row for row in table}
-    expected = {"mort_table": ("dav2008t_proxy", "Setzung"),
-                "mort_be_factor": (0.75, "source"), "unisex_mix_male": (0.5, "Setzung")}
-    for item, (value, basis) in expected.items():
+    expected = [*choices, "mort_be_factor", "unisex_mix_male"]
+    for item in expected:
         row = by_item[item]
-        assert (row["value"], row["layer"], row["basis"]) == (value, "tariff_type", basis), item
+        assert (row["layer"], row["basis"], row["provenance"]) == (
+            "tariff_type", filed[item]["basis"], filed[item]["provenance"]), item
+        assert str(row["value"]) == filed[item]["value"] or row["value"] == float(
+            filed[item]["value"]), item
         assert row["provenance"], item
-    # the values package's provenance of the new row, verbatim; the two kept rows keep theirs
-    assert by_item["mort_table"]["provenance"] == (
-        "the first-order death table of the tariff, the proxy of DAV 2008 T; the table is"
-        " KLV's present file")
-    assert by_item["mort_be_factor"]["provenance"].startswith(
-        "[std] the step from the first-order table to the best estimate, a 33 Prozent")
-    assert by_item["unisex_mix_male"]["provenance"].startswith(
-        "[std] the male share of the unisex tariff blend; new business is unisex [REG-R34]")
 
     assert params.main([KLV]) == 0
     out, err = capsys.readouterr()
     assert err == "" and headers(out) == [KLV]
     split = [line.split() for line in out.splitlines()]
-    for item, (value, basis) in expected.items():
-        assert [item, repr(value), "tariff_type", basis] in [line[:4] for line in split], item
-    for item in SHIPPED_ITEMS["dav2008t_proxy"]:
-        text, basis = SHIPPED_ROWS[item]
-        value = int(text) if text.isdigit() else float(text)
-        assert [item, repr(value), "tables", basis] in [line[:4] for line in split], item
-    # the choice and the eight items of its table, and no other table's
-    assert len([line for line in out.splitlines() if "dav2008t_proxy" in line]) == 9
-    assert "dav1997ti_proxy" not in out and "dav2004r_proxy" not in out
+    for item in expected:
+        row = by_item[item]
+        assert [item, repr(row["value"]), "tariff_type", row["basis"]] in [
+            line[:4] for line in split], item
+    for chosen in read:
+        for item in SHIPPED_ITEMS[chosen]:
+            text, basis = SHIPPED_ROWS[item]
+            value = int(text) if text.isdigit() else float(text)
+            assert [item, repr(value), "tables", basis] in [line[:4] for line in split], item
+        # the items of its table once each
+        assert len([line for line in split if line[:1] and line[0].startswith(
+            chosen + "_")]) == len(SHIPPED_ITEMS[chosen]), chosen
+    # no item of a table it does not choose
+    others = {item for name, items in SHIPPED_ITEMS.items() if name not in read
+              for item in items}
+    assert not [line for line in split if line[:1] and line[0] in others]
 
 
 def test_frv_lists_its_choice_its_derivation_items_and_the_items_of_its_table(capsys):

@@ -87,10 +87,11 @@ keep their German form in prose.
   guaranteed leg of a surrender is therefore **exactly zero through the whole first policy year**,
   which is the consumer fact this product is best known for and one the annual grid could not express:
   it had to pay a month-0 surrender the value the coming anniversary would close at, a forward-looking
-  payment at a date it is not yet due. The documented alternative — a *pro rata temporis* accrual of
-  the year's declared surplus — is a **variant and not the base**: no retrieved German wording
-  describes one, and it would put an unsourced accrual rule inside the benefit. It reconciles at the
-  anniversary just as exactly, so only the sources decide between them.
+  payment at a date it is not yet due. The balance is not accrued pro rata: a *pro rata temporis* accrual of the
+  balance is a **variant and not the base**, as no retrieved German wording describes one. What a
+  leaver does receive in the year is the pro rata share of the year's declared surplus, paid on top of
+  the balances (section "The pro rata share of the surplus on an exit in the year"); it is a payment to
+  the leaver and not a balance, so the balances and the ledgers of the continuing contracts are unchanged.
 - **What the § 169 value does *not* resolve.** § 169 Abs. 3 VVG strikes the *Rückkaufswert* "zum
   Schluss der laufenden Versicherungsperiode" and § 12 VVG makes that period follow the *Zahlweise*, so
   on a monthly-paying contract the statute would strike it monthly. **The model does not, and says so
@@ -3307,6 +3308,41 @@ claims_partial(t)    = (surplus_paid_pp(t) + direct_paid_pp(t)) * pols_if(t) + p
 
 The check is `check_surplus_roll_fwd_resid(k)`, which takes one more leg for every year: `direct_paid_pp(12k + 11) - surplus_direct_pp(k)`,
 zero in every policy year. `check_net_cf` reconciles the statement, since `claims_partial` is in its outgo columns.
+
+### The pro rata share of the surplus on an exit in the year (`surplus_prorata_pp`)
+
+Decision of 2026-11-27 [std], task Abgang im Jahr, footnote 113 of `product-spec.md`. A death, a surrender or a call in a month
+that is not the last month of its policy year pays, on top of the balances of the last anniversary, the share of the year's
+declared surplus that the months run have earned. The balances and the ledgers of the continuing contracts do not change.
+
+```
+surplus_prorata_pp(t) = (surplus_credit_pp(k) + surplus_direct_pp(k)) * (duration_mth(t) % 12 + 1) / 12,  k = duration(t)
+                                                                  if not is_anniv(t)
+                      = 0                                          if is_anniv(t)
+death_surplus_pp(t)   = av_sur_close + bonus_si_close + term_bonus_paid + surplus_prorata_pp(t)     (not under erlebensbonus)
+surr_value_pp(t)      = max(0, gate * (res_guar_leg + av_sur_close + term_surr_share * term_bonus_paid + sockel
+                                       + surplus_prorata_pp(t)) + deposit - acq_open - setoff), then the vl and half-net floors
+call_value_pp(t)      = max(0, res_guar_close + av_sur_close + term_bonus_paid + surplus_prorata_pp(t)
+                                       + deposit - acq_open - setoff)            (gate as surrender)
+```
+
+- The count `duration_mth(t) % 12 + 1` is the months of the policy year run by the end of month t; `is_anniv(t)` is the
+  twelfth month, where the count would be 12. The share is therefore 1/12 at the first month and 11/12 at the eleventh, and the
+  anniversary month itself is zero: the year's declared surplus is already in `av_sur_close_pp(t)` (the balance at `k + 1`) and in
+  `bonus_si_close_pp(t)`, and it is paid at the anniversary by `claims_partial` (`surplus_paid_pp` under `bar`, `direct_paid_pp`).
+  Counting it again at the anniversary would pay it twice, and the sum of the monthly shares reaches the whole without a jump.
+- The declared surplus is the allocated surplus `surplus_credit_pp(k)` and the *Direktgutschrift* `surplus_direct_pp(k)` together, the
+  year's one declaration (footnote 112). It is zero in a *Wartezeit* year (`surplus_waiting`), and before the frame.
+- It is paid under every `surplus_use`, except that a death under `erlebensbonus` takes none (`death_surplus_pp` returns the balances
+  alone there, footnote 69). A surrender takes it under `erlebensbonus` as it takes the accumulated balance of that pool.
+- It is inside the gate of `surr_value_pp` and `call_value_pp`, so it is zero where the gate is closed (generations 1942, 1967 and 1987
+  before three premiums). The *Stornoabzug* bites on `res_guar_leg_pp` alone and does not touch it, as it does not touch the balances.
+- It enters `death_surplus_pp` before `benefit_full_pp` adds it to the death sum, so the 120 % floor and the Mindesttodesfallschutz are
+  credited against it like the balances; `kapital_guthaben_pp` of the tariff `kapitalisierung` carries it too.
+- It is not held and not a premium or reserve item. The premium equivalence, the reserves and the § 169 floor do not read it.
+- The ledger `check_surplus_roll_fwd_resid(k)` is unchanged: a leaver leaves the in-force, so the pro rata share is no balance of a
+  continuing contract. The surrender floor `check_surr_floor` and `check_surr_nonneg` read the surrender value at anniversary months
+  (where the share is zero) and at the minimum, so they are unchanged. No check cell is changed.
 
 ### The death bonus (*Todesfallbonus*)
 

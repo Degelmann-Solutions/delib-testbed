@@ -95,6 +95,9 @@ at the **last** anniversary — `av_sur_close_pp`, `bonus_si_close_pp`, `term_bo
 contract that makes the guaranteed leg of a surrender exactly **zero through the whole first policy
 year**, which is the consumer fact this product is best known for and one the annual grid could not
 express: it had to pay a month-0 surrender the value the coming anniversary would close at.
+On top of those balances, a leaver is paid the pro rata share of the year's declared surplus for the
+months of the year that have run, `surplus_prorata_pp` (task decision of 2026-11-27, footnote 113); the
+balances themselves are not accrued pro rata.
 
 **What that meant for the input files.** No CSV value changed, in this conversion or in the earlier
 move to a 0-based frame. Every time-like key column keeps its own scale:
@@ -586,11 +589,18 @@ policy year while a premium is paid (`base_surplus_pp`, the same decision and ga
 | `dauerabkuerzung` (no shipped point) | as `ansammlung`: `av_sur_pp(k+1) = av_sur_pp(k) (1 + a(k)) + C(k)`; the cohort falls due at the first anniversary `t = 12k+11` with `Versicherungssumme − (max(0, V(k+1)) + av_sur_pp(k+1)) ≤ 0` (footnote 67) | the *Ablauf* amount of that anniversary, paid on the lapse decrement (`claims(t, "LAPSE")`); the scheduled maturity is unchanged | the same as `ansammlung` until the trigger |
 | `fonds` (no shipped point) | as `ansammlung` with the fund's growth: `av_sur_pp(k+1) = av_sur_pp(k) (1 + g) + C(k)`, `g` = `fund_growth_rate` = 0,04; `av_sur_pp(k) = U(k) · P(k)` with `U(k+1) = U(k) + C(k)/P(k+1)`, `P(k) = unit_price_init (1+g)^(k−k_start)`, `av_sur_pp(k_start) = surplus_units_init · unit_price_init` (footnote 68) | the *Überschussguthaben* with the benefit, as `ansammlung` | the same as `ansammlung` |
 
+| `erlebensbonus` (no shipped point) | as `ansammlung`: `av_sur_pp(k+1) = av_sur_pp(k) (1 + a(k)) + C(k)`, `a(k)` = `ans_rate` (footnote 69) | the guaranteed sum plus the balance, the bonus sum and the terminal share, as `ansammlung` | the guaranteed sum only: no balance, bonus sum or terminal share is paid on death (footnote 69) |
+
 Every row above allocates `C(k)`, the declared surplus **less** the *Direktgutschrift* `D(k)` (`surplus_direct_pp`): a quarter of the
 interest surplus, `direct_credit_share` = 0,25 of `param_tariff_type.csv`, paid out in cash at the anniversary `t = 12k+11` under every
 use, as `claims_partial(t)` (task decision of 2026-11-27, product-spec.md footnote 112). It is held in no balance and enters no later
 benefit, so the ledgers above carry the allocated part only; `check_surplus_roll_fwd` has the leg `direct_paid_pp(12k+11) − D(k)`.
-| `erlebensbonus` (no shipped point) | as `ansammlung`: `av_sur_pp(k+1) = av_sur_pp(k) (1 + a(k)) + C(k)`, `a(k)` = `ans_rate` (footnote 69) | the guaranteed sum plus the balance, the bonus sum and the terminal share, as `ansammlung` | the guaranteed sum only: no balance, bonus sum or terminal share is paid on death (footnote 69) |
+
+On an exit in a non-anniversary month `t` (death, surrender or call) the claim also carries `surplus_prorata_pp(t)` (task decision of
+2026-11-27, product-spec.md footnote 113): `(C(k) + D(k)) · (duration_mth(t) % 12 + 1) / 12` with `k = duration(t)`, the months of the
+policy year run over twelve, and zero in the anniversary month, where the year's declared surplus is already in the balances or paid. It is
+a payment to the leaver, not a balance: the death benefit does not take it under `erlebensbonus`, the surrender and the call take it under every
+use, and no ledger of the continuing contracts reads it.
 
 **Bonus mit eigenen Grundlagen (footnote 70, every system).** The bonus sum `Z(k)` under `bonus` is bought at `bonus_pu_single_prem(k)` on the basis of generation 2025: interest `i_B` = 1,00 % from `deckrv_table.csv`, the 2025 unisex smoker table, the *Risikozuschlag* on the death leg. Its own reserve is `BR(k_start) = bonus_res_pp_init`, `BR(k+1) = BR(k)(1 + i_B)`, and the surplus base is `surplus_base_pp(k) = max(res_pp_at(k, "AFT_INT"), 0) + BR(k+1)`, so `zins_ueberschuss_rate(k)` and `term_rate(k)` run on the bonus reserve too. Shipped points are unchanged except schema point 19 (`bonus_res_pp_init` 400 EUR, not zero).
 

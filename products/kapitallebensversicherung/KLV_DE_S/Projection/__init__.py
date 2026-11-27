@@ -4973,7 +4973,8 @@ def call_value_pp(t):
         return 0.0
     gross = (res_guar_close_pp(t)                                    # noqa: F821
              + av_sur_close_pp(t)                                    # noqa: F821
-             + term_bonus_paid_pp(t))                                # noqa: F821
+             + term_bonus_paid_pp(t)                                 # noqa: F821
+             + surplus_prorata_pp(t))                                # noqa: F821, footnote 113
     return max(0.0, gross + deposit_bal_pp(t)                        # noqa: F821
                 - acq_open_bal_pp(t) - setoff_pp(t))                 # noqa: F821
 
@@ -5953,11 +5954,11 @@ def av_sur_close_pp(t):
     balance, which is a forward-looking payment at a date it is not yet due; it did so because
     on that grid the exit and the crediting were the same instant.
 
-    The documented alternative — a *pro rata temporis* accrual, crediting a twelfth of the
-    year's declared surplus in each month — is a **variant and not the base**: no retrieved
-    German wording describes one, and adopting it would put an unsourced accrual rule inside
-    the benefit.  It would reconcile at the anniversary just as exactly, the year's credit
-    still summing to ``C(k)``, so only the sources decide between them.
+    The balance itself is not accrued pro rata: a *pro rata temporis* accrual of the balance, crediting a twelfth
+    of the year's declared surplus in each month, remains a **variant and not the base**. What a leaver does get
+    in the year is the pro rata share of the declared surplus, paid as a separate leg on exit,
+    :func:`surplus_prorata_pp` (product-spec.md footnote 113); the balance and the ledgers of the continuing
+    contracts are not changed by it.
     """
     k = duration(t)
     return av_sur_pp(k + 1) if is_anniv(t) else av_sur_pp(k)
@@ -5984,6 +5985,31 @@ def term_bonus_close_pp(t):
     """
     k = duration(t)
     return term_bonus_pp(k + 1) if is_anniv(t) else term_bonus_pp(k)
+
+
+def surplus_prorata_pp(t):
+    """The pro rata share of the declared surplus of the policy year, per policy, in euros, that a claim leaving
+    at the end of month t carries: ``(duration_mth(t) % 12 + 1) / 12`` times the year's declared surplus
+    ``surplus_credit_pp(k) + surplus_direct_pp(k)``, where ``k = duration(t)`` and the *Direktgutschrift* is included
+    with the allocated surplus, the year's surplus being one declaration.
+
+    It counts the months of the *Versicherungsjahr* that have run by the end of month t, the *abgelaufene Monate*,
+    and it is zero in an anniversary month: there the year's declared surplus is already in the closing balances
+    (:func:`av_sur_close_pp`, :func:`bonus_si_close_pp`) or paid at the anniversary (:func:`surplus_paid_pp`,
+    :func:`direct_paid_pp`), so nothing is counted twice, and the share rises to the whole at the anniversary
+    without a jump in the benefit. Zero in the *Wartezeit* of the surplus, since the declared surplus is then zero.
+
+    The share is a payment to the leaver. It is not a balance of the continuing contracts, so no ledger of
+    :func:`check_surplus_roll_fwd_resid` carries it.
+
+    Override reason: a contract that leaves in the year is paid the part of the year's declared surplus that its
+    months have earned, products/kapitallebensversicherung/product-spec.md, footnote 113
+    """
+    if is_anniv(t):                                                  # noqa: F821
+        return 0.0
+    k = duration(t)                                                  # noqa: F821
+    declared = surplus_credit_pp(k) + surplus_direct_pp(k)           # noqa: F821
+    return declared * (duration_mth(t) % 12 + 1) / 12.0              # noqa: F821
 
 
 def term_bonus_wait_years():
@@ -6137,7 +6163,8 @@ def death_surplus_pp(t):
     """The surplus the death benefit carries at the end of month t, per policy, in euros:
     :func:`av_sur_close_pp`, :func:`bonus_si_close_pp` and the terminal share :func:`term_bonus_paid_pp` (the
     accrued share in the Wartezeit's payable share, footnote 111), the three legs :func:`benefit_full_pp` adds
-    to the guaranteed leg.
+    to the guaranteed leg. A death in a non-anniversary month adds the pro rata share of the year's declared
+    surplus :func:`surplus_prorata_pp` (footnote 113), except under ``erlebensbonus``.
 
     Under ``erlebensbonus`` it is zero: the declared surplus accumulates and is paid at the *Ablauf*
     only (footnote 69), so the death benefit is the guaranteed leg and the *Todesfallbonus* alone.
@@ -6158,7 +6185,8 @@ def death_surplus_pp(t):
             balances = balances + pool_value_pp(pool, close)         # noqa: F821
     if surplus_use_of(k) == "erlebensbonus":                         # noqa: F821
         return balances
-    return balances + bonus_si_close_pp(t) + term_bonus_paid_pp(t)
+    # the pro rata share of the year's declared surplus of a death in the year (footnote 113); none under erlebensbonus
+    return balances + bonus_si_close_pp(t) + term_bonus_paid_pp(t) + surplus_prorata_pp(t)
 
 
 def benefit_full_pp(t):
@@ -6620,6 +6648,9 @@ def surr_value_pp(t):
     until a third of the term has run (at most ten years) and then pro rata. The parameter stays a switch
     because that choice moves surrender values most.
 
+    A surrender in a non-anniversary month adds the pro rata share of the year's declared surplus,
+    :func:`surplus_prorata_pp` (product-spec.md footnote 113), inside the gate and undeducted by the *Stornoabzug*.
+
     The *Sockelbetrag* :func:`sockel_pp` is part of the gated leg: it is paid on surrender like the other legs,
     not deducted by the *Stornoabzug*, and the gate that holds the whole *Rückkaufswert* back for generations
     1942, 1967 and 1987 holds it back too (footnote 73, a reading of "always paid" that keeps the gate).
@@ -6642,7 +6673,8 @@ def surr_value_pp(t):
         gross = (res_guar_leg_pp(t)
                  + av_sur_close_pp(t)
                  + param("term_surr_share") * term_bonus_paid_pp(t)
-                 + sockel_pp())                                          # noqa: F821
+                 + sockel_pp()                                           # noqa: F821
+                 + surplus_prorata_pp(t))                                # noqa: F821, footnote 113
     # The premium deposit stands outside the gate and the Stornoabzug: it is the policyholder's own
     # balance, paid out with the surrender value and set off in the same deduction (footnote 52).
     payable = max(0.0, gross + deposit_bal_pp(t) - acq_open_bal_pp(t) - setoff_pp(t))  # noqa: F821

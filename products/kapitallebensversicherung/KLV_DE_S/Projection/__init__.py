@@ -438,7 +438,8 @@ declared rate and what is available elsewhere. Both compare **annual** declarati
 what they are about; neither becomes a monthly comparison. **No German calibration of any of these numbers
 exists**, which is why neither is built. ``bwr_rate = 0``, a row of *param_tariff_type.csv*,
 switches off the *Beteiligung an den Bewertungsreserven*, on the reasoning that the
-*Sicherungsbedarf* has routinely exhausted the half share.
+*Sicherungsbedarf* has routinely exhausted the half share; a contract with a *Rechnungszins* above
+``bwr_rechnungszins_cap`` = 2,0 % takes none whatever ``bwr_rate`` says (:func:`bwr_rate_eff`, footnote 72).
 
 .. rubric:: Sign convention
 
@@ -4707,6 +4708,24 @@ def benefit_maturity_pp(t):
     return maturity_total_pp(t) - annuity_capital_pp(t)              # noqa: F821
 
 
+def bwr_rate_eff():
+    """The rate of the *Beteiligung an den Bewertungsreserven* this contract takes, a rate on the guaranteed value.
+
+    Zero where the contract's *Rechnungszins* (:func:`rechnungszins`, the model point's own rate)
+    is above ``bwr_rechnungszins_cap`` (2,0 %, a row of *param_tariff_type.csv*), whatever ``bwr_rate``
+    says: a contract with a rate above the cap has no participation, since its *Sicherungsbedarf*
+    is taken to exhaust the reserves (footnote 72). Otherwise the rate is ``bwr_rate``, which is
+    zero in the base run as before. The comparison is strict, so a rate of exactly 2,0 % keeps
+    ``bwr_rate``. No shipped point has a *Rechnungszins* above the cap, so no shipped point moves.
+
+    Override reason: the participation is cut to zero for a contract whose Rechnungszins is above 2,0 %,
+    products/kapitallebensversicherung/product-spec.md, footnote 72
+    """
+    if rechnungszins() > param("bwr_rechnungszins_cap"):             # noqa: F821
+        return 0.0
+    return param("bwr_rate")                                         # noqa: F821
+
+
 def maturity_total_pp(t):
     """What the *Ablauf* pays per surviving policy before the *Verrentung*, at the end of the last projected month
     ``t = proj_len() - 1``, and at the anniversary at which a contract under ``dauerabkuerzung`` falls due early
@@ -4725,7 +4744,8 @@ def maturity_total_pp(t):
     *Bewertungsreserven* determined on termination, but § 139 VAG permits participation only
     to the extent they exceed the *Sicherungsbedarf* arising from contracts with an interest
     guarantee, and that need has routinely exhausted them.  The parameter exists so the
-    reasoning is visible and reversible.
+    reasoning is visible and reversible.  The rate taken is :func:`bwr_rate_eff`, which is zero
+    above a *Rechnungszins* of 2,0 % whatever ``bwr_rate`` says (footnote 72).
 
     A *beitragsfrei* contract matures on ``bfz_si_pp()`` in place of :func:`sum_assured`.
     The premium owed and the policy loan (:func:`setoff_pp` at the last month, the whole of the arrears, of the
@@ -4742,7 +4762,7 @@ def maturity_total_pp(t):
     si = sum_insured_pp(duration(t))                                 # noqa: F821
     gross = (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
              + term_bonus_close_pp(t)
-             + param("bwr_rate") * res_guar_close_pp(t)             # noqa: F821
+             + bwr_rate_eff() * res_guar_close_pp(t)                # noqa: F821
              + kulanz_pp(t))                                         # noqa: F821
     return max(0.0, gross + deposit_bal_pp(t) - setoff_pp(t) - pause_deficit_at(t))  # noqa: F821
 

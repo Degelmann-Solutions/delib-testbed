@@ -445,7 +445,7 @@ distributing the wedge between them.
 | *Beitragsfreistellung* | At the end of the current *Versicherungsperiode*, **if** the *Mindestversicherungsleistung* is reached; otherwise the insurer pays the § 169 value and the election **becomes a surrender**. The paid-up sum is computed on the § 169 value | [R3] [REG-R28] |
 | *Selbsttötung* | Within three years of conclusion the insurer is *leistungsfrei* but **must pay the *Rückkaufswert* including *Überschussanteile*** — a benefit **substitution**, not a forfeiture | [R4] [REG-R26] |
 | Surplus allocation base and timing | A percentage of the *Deckungskapital* — "in Prozent des maßgeblichen Deckungskapitals" [S7], the reserve "um ein Jahr mit dem Rechnungszins abgezinst" [S18], booked into the *Deckungskapital* at each *Bilanztermin*, 31 December [S9]. **Entitlement timing varies across carriers**: none at [S9], a one-year *Wartezeit* at [S18], three years at [S7] tariff group A and [S3]; the model takes the shortest, which is **[std]** | [S7] [S18] [S9] [S3] [R1] |
-| *Beteiligung an den Bewertungsreserven* | Half of the amount determined on termination, but only to the extent it exceeds the *Sicherungsbedarf*. **Zero in the base run** | [R1] [R8] [REG-R9] [REG-R24]; zero **[std]** |
+| *Beteiligung an den Bewertungsreserven* | Half of the amount determined on termination, but only to the extent it exceeds the *Sicherungsbedarf*. **Zero in the base run, and zero for a contract whose *Rechnungszins* is above 2,0 %** (footnote 72, "The Sicherungsbedarf cap") | [R1] [R8] [REG-R9] [REG-R24]; zero **[std]** |
 
 1. The ceilings are keyed by the generation of the contract, not by its year of issue, so a contract
    of the generation `1994` carries 4,00 % whatever its year of issue and the mid-year split of 1994 and
@@ -465,7 +465,7 @@ distributing the wedge between them.
 | *Ansammlungszinssatz* `ans_rate` | **2.70% p.a.**, equal to the declared rate | mechanism [R28]; the § 28 RechVersV disclosure names the rate as a published quantity [REG-R54]; the level **[std]** (5) |
 | Scenarios `low` / `nil` | `low`: `decl_rate` 1.20%, `term_rate` 0.10%, `ans_rate` 1.20%. `nil`: all three **0.00%** | `nil` rests on the sourced statement that the surplus "may also be zero euros" [S9]; both scenarios **[std]** |
 | *Stornoabzug* `stornoabzug_rate` (generations 1994 to 2007: `stornoabzug_risk_rate` = 10 ‰ of the *riskierte Kapital*, section "The Stornoabzug on the risk capital") | 10% of the guaranteed value in years 1–5, 7.5% in 6–10, 5% in 11–15, 2.5% from 16 | **three carrier schedules on three bases**: 0–20% of the *Deckungskapital*, decaying to nil over the last ten years, sub judice [S3] [R22] [R30]; 50 € + 0,15% of premiums × years remaining [S9]; 100 € + 0,2% of (sum insured − reserve) [S18]; schedule **[std]** |
-| *Bewertungsreserven* rate `bwr_rate` | **0.00%**, a row of `param_tariff_type.csv` | [R1] [R8] [REG-R9]; zero **[std]** |
+| *Bewertungsreserven* rate `bwr_rate` | **0.00%**, a row of `param_tariff_type.csv`; `bwr_rate_eff` is zero above a *Rechnungszins* of `bwr_rechnungszins_cap` = **2.00%** (a second row of the same file) | [R1] [R8] [REG-R9]; zero **[std]**; the cap is a task decision of 2026-11-27 |
 
 3. Level for the whole projection is a modelling choice, not a forecast: the corpus supports a
    **direction** — about one in three insurers raised the rate for 2026, Allianz did not, the caution
@@ -1607,9 +1607,14 @@ contract is the reduced sum, so such a contract credits the reduced sum.
 ```
 maturity_total_pp(t), t = proj_len() − 1:   (benefit_maturity_pp before the Verrentung, "The annuitisation at the Ablauf")
     gross = sum_insured + av_sur_close + bonus_si_close + term_bonus_close
-            + bwr_rate × res_guar_close + kulanz_pp(t)
+            + bwr_rate_eff × res_guar_close + kulanz_pp(t)
     maturity_total_pp = max(0, gross + deposit_bal − setoff_pp − pause_deficit_end)
 ```
+
+**The Sicherungsbedarf cap.** `bwr_rate_eff` (`Projection.bwr_rate_eff()`) is `bwr_rate`, a row of `param_tariff_type.csv`, zero in the base run, except
+that it is **zero where the contract's `rechnungszins` exceeds `bwr_rechnungszins_cap` = 0.02** (the same file, read as
+`param("bwr_rechnungszins_cap")`), whatever `bwr_rate` says; the comparison is strict. The reason is the *Sicherungsbedarf*
+of footnote 72 of `product-spec.md` (task decision of 2026-11-27, `[std]`). No shipped model point has a *Rechnungszins* above 0.02.
 
 The credit sits inside `gross`, before the set-off, so the arrears, the deferred stock and the loan are set off against it
 together with the rest; the total is floored at zero. `kulanz_pp` is read by `benefit_maturity_pp` only: it reaches the claims
@@ -2229,8 +2234,8 @@ maturity_total_pp(t) unchanged: sum insured + av_sur_close + bonus_si_close + te
   death benefit is then the guaranteed leg, with the *Todesfallbonus* term (zero, since `death_bonus_grant_pp` is gated on
   `todesfallbonus` alone) and the 120 % floor of footnote 27, which now applies to the guaranteed leg alone.
 - The maturity benefit `maturity_total_pp` reads the same balances as under `ansammlung`: the sum insured, the balance,
-  the bonus sum, the accrued *Schlussüberschussanteil*, the *Beteiligung an den Bewertungsreserven* at `bwr_rate` (zero in
-  the base run) and the *Kulanzgutschrift*. Nothing there is gated on the system.
+  the bonus sum, the accrued *Schlussüberschussanteil*, the *Beteiligung an den Bewertungsreserven* at `bwr_rate_eff` (zero in
+  the base run, and zero above a *Rechnungszins* of 2,0 %) and the *Kulanzgutschrift*. Nothing there is gated on the system.
 - **Surrender is unchanged.** `surr_value_pp` reads `av_sur_close_pp` and the `term_surr_share` leg exactly as under
   `ansammlung`, so the accumulated balance is paid on surrender. This is kept on purpose: the *Überschussguthaben* is part of
   the § 169 VVG surrender value, and a rule that drops it on surrender would be a legal question, not a model choice. A
@@ -2580,7 +2585,7 @@ benefit_death_pp(t)    = (1 − suicide_share) · benefit_full_pp(t) + suicide_s
                                                             for duration(t) < 3 (months 0–35),
                                                             else benefit_full_pp(t)
 benefit_maturity_pp(N) = sum_assured + av_sur_close_pp(N) + bonus_si_close_pp(N)
-                         + term_bonus_close_pp(N) + bwr_rate · res_guar_close_pp(N),   N = 12n − 1
+                         + term_bonus_close_pp(N) + bwr_rate_eff · res_guar_close_pp(N),   N = 12n − 1
 surr_value_pp(t)       = 1{surr_gate_open(t)} · max(0, [ res_guar_leg_pp(t)
                          + av_sur_close_pp(t) + term_surr_share · term_bonus_close_pp(t) ]
                          − acq_open_bal_pp(t))

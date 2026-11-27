@@ -2037,11 +2037,14 @@ def sum_death():
 def tariff_death_sum():
     """SD: the guaranteed *Todesfallleistung*, :func:`sum_death`, the death leg's sum.
 
-    The core's :func:`tariff_death_pv` multiplies its sum over the policy years by it.
+    The core's :func:`tariff_death_pv` multiplies its sum over the policy years by it. Under termfix there is no
+    death benefit, so the sum is 0 (product-spec.md footnote 74).
 
     Override reason: the death leg pays the guaranteed Todesfallleistung SD,
     products/kapitallebensversicherung/technical-notes.md:642
     """
+    if termfix():                                                    # noqa: F821
+        return 0.0
     return sum_death()
 
 
@@ -2064,6 +2067,20 @@ def tariff_maturity_sum():
     products/kapitallebensversicherung/technical-notes.md:643
     """
     return sum_assured()
+
+
+def tariff_maturity_pv(purpose):
+    """The first-order present value at issue of the survival benefit, ``SE v^n p1(n)``, on the bases of ``purpose``,
+    as the core's, except under termfix. There the sum is paid at the *Ablauf* to every policy in force, the dead
+    included, so it carries no survivorship on the tariff's mortality: ``SE v^n`` (product-spec.md footnote 74).
+    The premium annuity, :func:`tariff_annuity`, keeps the survivorship, since the death ends the premium.
+
+    Override reason: under termfix the Ablauf is paid on the in-force, the dead included, products/kapitallebensversicherung/product-spec.md, footnote 74
+    """
+    if termfix():                                                    # noqa: F821
+        return tariff_maturity_sum() * disc_factor(policy_term(), purpose)  # noqa: F821
+    return (tariff_maturity_sum() * disc_factor(policy_term(), purpose)  # noqa: F821
+            * pols_tariff(policy_term(), purpose))                   # noqa: F821
 
 
 def prem_female_reduction():
@@ -2670,6 +2687,8 @@ def pv_benefit_fut(k, purpose):
         return 0.0
     if rem == 0:
         return sum_assured()
+    if termfix():                                                    # noqa: F821
+        return sum_assured() * disc_factor_fwd(k, rem, purpose)      # noqa: F821
     x = age_y(k)
     death = 0.0
     p = 1.0
@@ -2880,6 +2899,18 @@ def res_pp(k, purpose):
     return base
 
 
+def termfix_death_res(k):
+    """The death leg of the annual reserve under termfix, at the start of policy year k, on the bases of ``res``:
+    the deferred sum ``SE v^(n-k)`` that a policy dying at the close of year k-1 keeps, to be paid at the *Ablauf*
+    (product-spec.md footnote 74). Zero from the term's end. Read by :func:`res_pp_at` under termfix only; it is
+    not a death benefit, since a termfix death pays nothing before the *Ablauf*.
+    """
+    rem = policy_term() - k                                          # noqa: F821
+    if rem <= 0:
+        return 0.0
+    return sum_assured() * disc_factor_fwd(k, rem, "res")            # noqa: F821
+
+
 def res_pp_at(k, timing):
     """The guaranteed *Deckungskapital* per policy at a point inside policy year k.
 
@@ -2914,8 +2945,12 @@ def res_pp_at(k, timing):
     if timing == "AFT_INT":
         q = mort_rate_tariff_at_age(age_y(k), "res")
         si = sum_insured_pp(k)
+        if termfix():                                                # noqa: F821
+            death = q * termfix_death_res(k + 1)                     # noqa: F821
+        else:
+            death = rating_factor() * q * si * death_ratio()         # noqa: F821
         return ((res_pp_at(k, "AFT_PREM") * (1.0 + int_rate_yr(k, "res"))
-                 - rating_factor() * q * si * death_ratio()) / (1.0 - q)
+                 - death) / (1.0 - q)
                 + buyout_close_pp(k))                                # noqa: F821
     raise ValueError("invalid timing")
 
@@ -2959,6 +2994,13 @@ def res_death_pp(t):
     Override reason: the reserve pays the guaranteed Todesfallleistung with the Risikozuschlag
     on the death leg, products/kapitallebensversicherung/technical-notes.md:662
     """
+    if termfix():                                                    # noqa: F821
+        # under termfix the death leg is the deferred sum the dead policy keeps, discounted from the
+        # term's end on the monthly grid (product-spec.md footnote 74); no Risikozuschlag applies to it
+        rem_m = 12 * policy_term() - duration_mth(t)                 # noqa: F821
+        if rem_m <= 0:
+            return 0.0
+        return sum_assured() * (1.0 + int_rate("res")) ** (-rem_m / 12.0)  # noqa: F821
     si = sum_insured_pp(duration(t))                                 # noqa: F821
     return rating_factor() * si * death_ratio()
 
@@ -4422,6 +4464,68 @@ def pols_if(t):
     return pols_if_at(t - 1, "AFT_DEATH") * (1.0 - lapse_rate_mth(t - 1))
 
 
+def termfix():
+    """Whether the model point is of the tariff ``termfix`` (the *Termfixversicherung*), the model point's
+    ``tariff_id`` column.
+
+    The sum insured is paid at the *Ablauf* whether or not the insured is then alive; a death ends only the
+    premium payment, and the contract stays in force (product-spec.md footnote 74). Read by :func:`pols_if_at`,
+    :func:`pols_death`, :func:`pols_prem`, :func:`benefit_death_pp`, :func:`tariff_death_sum`,
+    :func:`tariff_maturity_pv`, :func:`pv_benefit_fut`, :func:`res_pp_at` and :func:`res_death_pp`.
+    """
+    return model_point()["tariff_id"] == "termfix"                   # noqa: F821
+
+
+def pols_if_at(t, timing):
+    """The policy count at a point inside month t, in the order of the month's decrements: the core's
+    :func:`pols_if_at`, except the ``"AFT_DEATH"`` count of the tariff termfix. There a death does not end the
+    contract, so the count after the month's deaths is the count at the start of the month
+    (product-spec.md footnote 74).
+
+    Override reason: under termfix the death is not an exit from the in-force, products/kapitallebensversicherung/product-spec.md, footnote 74
+    """
+    if timing == "BEF_DECR":
+        return pols_if(t)                                            # noqa: F821
+    if timing == "AFT_DEATH":
+        if termfix():                                                # noqa: F821
+            return pols_if(t)                                        # noqa: F821
+        return pols_if(t) * (1.0 - mort_rate_mth(t))                 # noqa: F821
+    if timing == "AFT_DECR":
+        return pols_if(t + 1)                                        # noqa: F821
+    raise ValueError("invalid timing")
+
+
+def pols_death(t):
+    """l(t) q^m(t): the expected deaths in month t, the core's :func:`pols_death` for every tariff but termfix.
+    Under termfix a death is no exit from the in-force, since the sum is paid at the *Ablauf* to every policy
+    in force, so the count is 0 (product-spec.md footnote 74); the death ends the premium instead, see
+    :func:`pols_prem`.
+
+    Override reason: under termfix the death leaves the premium-paying cohort only, products/kapitallebensversicherung/product-spec.md, footnote 74
+    """
+    if termfix():                                                    # noqa: F821
+        return 0.0
+    return pols_if(t) * mort_rate_mth(t)                             # noqa: F821
+
+
+def pols_prem(t):
+    """The count the premium is collected from at the start of month t: the core's ``pols_if(t)`` for every tariff
+    but termfix. Under termfix the premium stops at a death, so the count is the premium-paying cohort: the policies in
+    force at the valuation date, less the deaths and the surrenders of each month (product-spec.md footnote 74). It
+    is not the in-force count, which the deaths do not reduce there.
+
+    Override reason: under termfix the death ends the premium, products/kapitallebensversicherung/product-spec.md, footnote 74
+    """
+    if not termfix():                                                # noqa: F821
+        return pols_if(t)                                            # noqa: F821
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if t == t_start():
+        return pols_if_init()                                        # noqa: F821
+    return (pols_prem(t - 1) * (1.0 - mort_rate_mth(t - 1))          # noqa: F821
+            * (1.0 - lapse_rate_mth(t - 1)))                         # noqa: F821
+
+
 # --- benefits --------------------------------------------------------------
 
 def av_sur_close_pp(t):
@@ -4618,6 +4722,8 @@ def benefit_death_pp(t):
     The remainder of the premium deposit, :func:`deposit_bal_pp`, is paid with the benefit: it is added to
     the full benefit before the set-off, and the sum is floored at zero (decision of 2026-11-26, footnote 52).
     """
+    if termfix():                                                    # noqa: F821
+        return 0.0
     arr = setoff_pp(t)                                               # noqa: F821
     dep = deposit_bal_pp(t)                                          # noqa: F821
     if duration(t) < param("suicide_years"):                         # noqa: F821

@@ -1651,6 +1651,46 @@ fact, and the next run of the tests must confirm that no shipped number moves. T
 the schema tables of this file) are a test matter and were not run (no shell). The catalogue entries U-9 and U-10 that the
 task names are not in this repository; the crediting rule is the task's reading of them.
 
+### The Termfixversicherung (`tariff_id` = `termfix`)
+
+Footnote 74 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The rule reads the model point's column `tariff_id`
+through `Projection.termfix()` (`model_point()["tariff_id"] == "termfix"`); no other tariff value changes anything. Model
+points 15 and 24 carry `termfix`; the model point table is not changed. The cells that branch on it:
+
+- **Decrements**: `pols_if_at(t, "AFT_DEATH")` is `pols_if(t)` under termfix, and `pols_death(t)` is 0, so the in-force
+  `pols_if` is reduced by surrender only. `pols_lapse` and `pols_maturity`, which the core derives from `pols_if_at`, follow
+  without an override. The closure `pols_if(t) - pols_if(t+1) - pols_death(t) - pols_lapse(t) = 0` holds, and the last
+  month's lapse is closed as before.
+- **Premium**: `pols_prem(t)` under termfix is the premium-paying cohort, `pols_if_init()` at `t_start()`, then
+  `pols_prem(t-1) (1 - mort_rate_mth(t-1)) (1 - lapse_rate_mth(t-1))`, zero outside the frame. The core's `premiums(t)`
+  reads it through `prem_inst_pp(t) * pols_prem(t)`; the deaths end the premium, the surrenders end it too.
+- **Benefits**: `benefit_death_pp(t)` returns 0 under termfix (the claim is 0 in any case, `pols_death` being 0). The
+  *Ablauf*, `benefit_maturity_pp` and `maturity_total_pp`, is unchanged and reads `pols_maturity`, which counts the in-force
+  survivors of the surrenders, the dead included.
+- **Pricing**: `tariff_death_sum()` is 0 under termfix, so `tariff_death_pv` is 0. `tariff_maturity_pv(purpose)` is
+  `SE disc_factor(n)` under termfix, without the core's survivorship `pols_tariff(n)`. `tariff_annuity` keeps the core's
+  survivorship, so the premium is struck on the premium-paying cohort. `tariff_benefit_pv` is therefore the maturity value
+  alone, and `check_equivalence_resid` closes on the same expressions as before.
+- **Reserve**: `pv_benefit_fut(k, purpose)` under termfix is `SE disc_factor_fwd(k, n-k)`, the survival leg without the
+  death leg, which is zero. The annual Fackler death term of `res_pp_at(k, "AFT_INT")` under termfix is
+  `q termfix_death_res(k+1)`, with `termfix_death_res(k) = SE disc_factor_fwd(k, n-k, "res")` (zero from the term's end),
+  in place of `rating_factor q SE death_ratio`. The roll-forward `check_res_roll_fwd_resid` reads it unchanged: with
+  `V(k) = SE v^(n-k) - P ä_k` on the premium-paying cohort, `(V(k) + P)(1+i) = q D(k+1) + (1 - q) V(k+1)` holds exactly. The
+  monthly `res_death_pp(t)` under termfix is `SE (1+i)^(-(12 n - duration_mth(t))/12)`, zero from the term's end; the monthly
+  grid is an approximation of the annual form, not checked against it.
+- **Rating**: no *Risikozuschlag* applies to the termfix death leg, which is absent; the premium's `rating_factor` load on the
+  death leg (`tariff_death_load`) therefore has no effect for termfix, and the reserve's death term has no `rating_factor`.
+
+The check cells are not changed. `check_pols_roll_fwd`, `check_decrement_closure`, `check_res_roll_fwd` and
+`check_equivalence` close on the algebra above for termfix and are read unchanged. Nothing was run (no shell). The annual roll
+and the monthly reserve were derived on paper and are not confirmed by a run.
+
+Overrides against `tests/test_core.py`: the cells `pols_if_at`, `pols_death`, `pols_prem` and `tariff_maturity_pv` are
+overridden by this product, and the table of `tests/test_core.py` declares them `derived` for `kapitallebensversicherung`, so
+`test_a_unified_cell_is_derived_or_overridden` will fail for them. The tests were not changed (they are off-limits for this
+task); the table must be updated by the owner to `override` for these four, with the `Override reason:` line each already carries.
+`pols_lapse` and `pols_maturity` stay `derived`, as the table declares.
+
 ### The premium arrears (*Beitragsrückstand*)
 
 Decision of 2026-11-26 [std], footnote 44 of `product-spec.md`: the premium owed per policy at the valuation

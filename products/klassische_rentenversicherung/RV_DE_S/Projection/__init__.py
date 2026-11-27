@@ -509,17 +509,18 @@ def mort_be_factor():
 def prem_pp_sched(k):
     """P_sched(k): the premium schedule **as written at inception**, per policy.
 
-    Zero in a year whose first month :func:`prem_due` makes no premium payable, after the
-    *Rentenbeginn*, after the paying term and after a single premium's one payment; the
-    *Einmalbeitrag*, the column ``prem_gross_level_pp``, on the ``single`` form; otherwise
-    that column's annual premium loaded for the payment frequency and grown by the *Dynamik*.
+    Zero in a year in whose due month, :func:`prem_due_mth`, :func:`prem_due` makes no
+    premium payable: after the *Rentenbeginn*, after the paying term and after a single
+    premium's one payment; the *Einmalbeitrag*, the column ``prem_gross_level_pp``, on the
+    ``single`` form; otherwise that column's annual premium loaded for the payment frequency
+    and grown by the *Dynamik*.
 
     It ignores any later *Beitragsfreistellung* on purpose.  The § 4 DeckRV zillmer base is
     the sum of all premiums payable under the contract **as written**, and a later election
     does not retrospectively shrink that base — which is why :func:`beitragssumme` sums
     this cells and not :func:`prem_pp`.
     """
-    if not prem_due(12 * k):
+    if not prem_due(prem_due_mth(k)):
         return 0.0
     mp = model_point()
     if prem_form() == "single":
@@ -625,27 +626,42 @@ def prem_cum_pp(k):
 def prem_due(t):
     """Whether the year's premium falls due at the **beginning** of month t.
 
-    ``duration_mth(t) % 12 == 0`` — the first month of a policy year and no other — in a
-    policy year ``k = duration(t)`` of the premium term: before the *Rentenbeginn*, ``k <
-    aufschub_y``, inside the paying term, ``k < prem_term_y()``, and on the ``single`` form
-    in the first year alone, ``k = 0``.  This cell is the only source of a zero for the end
-    of the premium term: the schedule :func:`prem_pp_sched` reads it at ``12 k``, the first
-    month of its year, and no premium cell tests the term itself.  A
-    *Beitragsfreistellung* is no end of the term and stays in :func:`prem_pp`.
+    On the main due date, the core's ``is_main_due(t)`` — once a policy year, the first month
+    of it where the main due date is the anniversary — in a policy year ``k = duration(t)``
+    of the premium term: before the *Rentenbeginn*, ``k < aufschub_y``, inside the paying
+    term, the core's ``in_prem_term(t)``; on the ``single`` form at conclusion alone, the
+    first policy month, ``duration_mth(t) == 0``, whatever the main due date.  This cell is
+    the only source of a zero for the end of the premium term: the schedule
+    :func:`prem_pp_sched` reads it at :func:`prem_due_mth`, the due month of its year, and
+    no premium cell tests the term itself.  A *Beitragsfreistellung* is no end of the term
+    and stays in :func:`prem_pp`.
 
     The *Versicherungsperiode* of this tariff is the year (§ 12 Abs. 1 VVG) and the
     *Beitrag* is payable in advance for it, so a monthly grid moves **when the exposed
     count is measured** and not when the money arrives.  See :func:`prem_freq_load` for why
     the *Ratenzahlungszuschlag* is the whole of what the *Zahlweise* does here.
     """
-    if duration_mth(t) % 12 != 0:
+    if prem_form() == "single":
+        if duration_mth(t) != 0:
+            return False
+    elif not is_main_due(t):                                         # noqa: F821
         return False
     k = duration(t)
-    if k < 0 or k >= aufschub_y() or k >= prem_term_y():
+    if k < 0 or k >= aufschub_y() or not in_prem_term(t):            # noqa: F821
         return False
-    if prem_form() == "single":
-        return k == 0
     return True
+
+
+def prem_due_mth(k):
+    """The policy month in which the premium of policy year k falls due.
+
+    ``12 k + main_due_offset_m()``, the main due date in policy year k, the core's months
+    from the anniversary to it, 0 where it is the anniversary; on the ``single`` form
+    ``12 k``, the single premium falling at conclusion.
+    """
+    if prem_form() == "single":
+        return 12 * k
+    return 12 * k + main_due_offset_m()                              # noqa: F821
 
 
 def prem_inst_pp(t):
@@ -1771,7 +1787,7 @@ def expenses_acq(t):
     Override reason: the acquisition expense falls once at the frame's start, new business
     only, products/klassische_rentenversicherung/technical-notes.md:857
     """
-    if t == t_start() and k_start() == 0:
+    if t == t_start() and is_new_business():                         # noqa: F821
         return expense_acq_pp_once() * pols_if(t)
     return 0.0
 

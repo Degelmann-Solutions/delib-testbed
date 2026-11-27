@@ -136,10 +136,10 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 | `sex` | contract datum | list `sex`: `M`, `F` | none: every row states its own value | Selects the mortality and morbidity rates of the best estimate, and the tariff rates of generations before unisex. Carried: all ten. | — |
 | `issue_age` | contract datum | whole number ≥ 0 | none: every row states its own value | Sets the age the rates are read at and the ages at which terms end. Carried: all ten. | `issue_year` − `birth_year`, up to `issue_month` and `birth_month` |
 | `issue_year` | contract datum | whole number ≥ 0 | none: every row states its own value | Sets the calendar year of every policy month, for generation tables, tax rules and the valuation date. Carried: all ten. | `issue_year` + `duration_m_init` // 12 is the valuation year on every shipped point<br>RLV: the year of the class column `issue_date`<br>Basis, Riester: read by no formula since the cohort is read from `birth_year` |
-| `issue_month` | contract datum | whole number 1 to 12 | `1` | Places the policy anniversary in the calendar year. Carried by no product. | with `issue_year` the date of issue<br>RLV: the month of the class column `issue_date`, which is read today |
+| `issue_month` | contract datum | whole number 1 to 12 | `1` | Places the policy anniversary in the calendar year. Carried: RV, whose `prem_due` reads the main due date (block 15). | with `issue_year` the date of issue<br>RLV: the month of the class column `issue_date`, which is read today |
 | `birth_year` | contract datum | whole number ≥ 0 | none: every row states its own value | Selects the cohort of a generation mortality table. Carried: KLV, Basis, Riester, RV, Sofort. | `issue_year` − `issue_age`, up to `birth_month` and `issue_month`<br>read by the core's `birth_year()` where a generational table is read: Basis, Riester, RV, and Sofort in its override<br>KLV: read by its `issue_age()` for a generation before 1994, which counts the age at issue in calendar years<br>FRV, Index, RLV, BU, Pflege: read by no formula, their tables are period tables |
 | `birth_month` | contract datum | whole number 1 to 12 | `1` | Allows the exact age in place of the age at the anniversary. Carried by no product. | with `birth_year` the date of birth |
-| `main_due_month` | contract datum | whole number 1 to 12 | `1` | Places the main premium due date where it is not the policy anniversary. Carried by no product. | — |
+| `main_due_month` | contract datum | whole number 1 to 12 | `1` | Places the main premium due date where it is not the policy anniversary. Carried: RV, whose `prem_due` reads the main due date (block 15). | — |
 | `duration_m_init` | in-force value | whole number ≥ 0 | none: every row states its own value | Opens the projection at the valuation date: the months of the contract already elapsed. Carried: all ten. | an event column `<event>_m` with a value from 1 to `duration_m_init` lies in the past<br>0, new business, goes with every `…_init` column at its neutral value<br>at most `policy_term_m` where that is above 0 |
 | `contract_date_offset_m` | contract datum | whole number, any | `0` | Shifts the contract date against the technical start. Carried by no product. | — |
 | `tax_start_year` | contract datum | whole number ≥ 0 | none: every row states its own value | Sets the start of the tax periods where it is not the year of issue. Carried by no product. | equals `issue_year` unless the contract was changed in a way that restarts the periods |
@@ -2349,3 +2349,24 @@ Asked for: the tables of the tariff's basis in RV (`decl_rate_table`, `rentenfak
 - No product ships a row of a generation in these tables, and no other product than KLV reads the seven read cells; a rule gives them their meaning (`docs/core.md`, "The tables per generation of the tariff's basis, as a rule writes them" and "The tariff features", "How a rule uses the form").
 - The tables keyed by the projection year (Basis' `surplus_table`, Riester's schedules), the glide rules of FRV and the other tables the task does not name carry no rows per generation; the rows per tariff (`tariff_id`) are not built.
 - FRV's *Rentenfaktor* feeds no result column: a generation's own factor changes `annuity_mth_pp` and no frame.
+
+### Block 15: due dates on the month clock
+
+Asked for: the premium due date, the end of the premium term, what falls at conclusion and the periods from the conclusion on the month clock, where five products decided with their own arithmetic on `t` or in whole years, one commit per product: RV, FRV, RLV, BU and Pflege, through the core's `in_prem_term`, `is_main_due`, `is_new_business`, `contract_duration_mth` and `duration_mth` (`docs/core.md`, "The policy year begun", rules 2, 4 and 5). Only the form is built; the comparison with the parent commit was run before and after every commit, for all ten products.
+
+**What is built** (`docs/core.md`, "The due dates on the month clock")
+
+- **The rhythm from the main due date in the core:** `main_due_offset_m()`, the months from an anniversary to the main due date after it, and `is_instalment_due(t)`, the instalments of the elected frequency counted from the main due date, `is_main_due(t)` on an annual payer.
+- **RV:** `prem_due` on `is_main_due(t)` and `in_prem_term(t)`, the single premium at conclusion; the schedule `prem_pp_sched(k)` reads it at the due month of its year, `prem_due_mth(k)`; the acquisition expense on `is_new_business()`. `issue_month` and `main_due_month` are carried, and the schema point 17 states the values of point 3, 1 and 1.
+- **Tests:** `tests/test_due_months.py`, in the `--ignore` list of the slim set in `README.md`, the oracle the task names: per case a scratch copy of the core and the product with one shipped point changed, run beside the product as shipped (the frame of no other point changes, the premium falls in the months the case expects) or read as a model (a cell acts in the month the case names). `CORE_CELLS` in `tests/test_core.py` lists the new core cells.
+
+**Decisions**
+
+1. *The rhythm is a core cell.* Four of the five products pay instalments of a frequency; counting them from the main due date is one procedure, so it stands in the core, `is_instalment_due(t)`, beside `is_main_due(t)`, and the months to the main due date, which the cells of a year read, as `main_due_offset_m()`.
+2. *The first premium on the first main due date.* The months from conclusion to the first main due date pay nothing in the form; what a tariff charges for them is a rule (`docs/core.md`, "The policy year begun", rule 6).
+3. *A year's amount at its due month.* Where a product's annual amount asked `prem_due` at the first month of its year (RV's `prem_pp_sched`), it asks at the due month of its year, `12 k + main_due_offset_m()`, so that a main due date off the anniversary keeps the year's premium.
+4. *The carried columns.* A product whose formulas now read `issue_month`, `main_due_month` or `contract_date_offset_m` carries them (`tests/helpers.py`, `CARRIED_COLUMNS`), and its schema point of the group persons, ages and dates states the value of the point it descends from in them, as the rule of the schema points asks.
+
+**What stays open**
+
+- RV's annual accounts take the year's premium at the anniversary also where the cash flow falls on a later main due date (`docs/core.md`, "The due dates on the month clock", "What stays open").

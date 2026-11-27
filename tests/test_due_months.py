@@ -1,0 +1,141 @@
+"""The premium due date, the premium term, new business and the periods from the contract
+date on the month clock (``docs/core.md``, "The policy year begun", rules 2, 4 and 5).
+
+The products decide when a premium falls due, when it ends, what falls at conclusion and
+when a period from the conclusion ends through the core's cells ``in_prem_term(t)``,
+``is_main_due(t)``, ``is_instalment_due(t)``, ``main_due_offset_m()``,
+``is_new_business()`` and ``contract_duration_mth(t)``. On every shipped point these give
+what the products' own arithmetic on ``t`` gave; on a point that states a main due date
+other than the month of issue, a duration in a policy year begun or a single premium in
+force they act. The oracle runs a scratch copy of the core and the product (the copy of the
+product folder follows the core's symlinks) with one shipped point changed, run against run,
+never against a stored number:
+
+- *the run cases:* the runner runs the copy beside the run of the product as shipped
+  (``conftest.runs``); the copy runs, every check true, the frame of the changed point
+  differs from the one it has as shipped, the frame of every other point is the one it has
+  as shipped, and the months in which the changed point's premium falls are the months the
+  case expects, where the run as shipped has them in the months it expects;
+- *the cell cases:* a cell of the copy's model on the changed point gives another value
+  than on the point as shipped in the month the case names: what falls at conclusion does
+  not fall on a point in force, and a period from the contract date ends in its month.
+
+The values of the cases are settings of this test; the copies change shipped points only.
+"""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+
+import modelx as mx
+import pytest
+
+from helpers import (MODELS, ROOT, TOOLS_DIR, edit_point, load_tool, once_per_session,
+                     parse_output, product_copy)
+from test_schema_second_run import differing, frames
+
+run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
+
+RV = "klassische_rentenversicherung"
+
+
+def yearly(first: int, count: int, step: int = 12) -> list[int]:
+    return [first + step * k for k in range(count)]
+
+
+# case -> (product, point, changes, the months of the premium as shipped, in the copy). The
+# months are those of the frame, ``t``, in which the column ``premiums`` is not 0.
+RUN_CASES = {
+    # RV's point 1, annual, 17 premium years, issue in January: the year's premium on the
+    # main due date in April, three months after each anniversary.
+    "rv-main-due": (RV, 1, {"main_due_month": "4"}, yearly(0, 17), yearly(3, 17)),
+}
+
+# case -> (product, point, changes, cell, month, how the copy's value stands to the
+# shipped one). ``None`` as the month is the copy's first projected month, ``t_start()``.
+CELL_CASES = {
+    # RV's point 1 five months in force: no acquisition expense in its first projected month,
+    # which new business pays in its own.
+    "rv-in-force": (RV, 1, {"duration_m_init": "5"}, "expenses_acq", None, "none"),
+}
+
+
+def premium_months(data: bytes, point_id: int) -> list[int]:
+    """The months ``t`` of a written frame in which the point's ``premiums`` is not 0."""
+    header = data.decode("ascii").split("\n", 1)[0].split(",")[1:]
+    at, column = header.index("t"), header.index("premiums")
+    return [int(fields[at]) for fields in
+            (line.split(",") for line in frames(data)[point_id])
+            if float(fields[column]) != 0.0]
+
+
+@pytest.fixture(scope="module")
+def case_runs(tmp_path_factory):
+    """``{case: (folder, exit status, output, stderr, written file)}``: one scratch copy per
+    run case with its point changed, run in parallel processes through the run cache."""
+    def run(base):
+        started = {}
+        with ThreadPoolExecutor(max_workers=len(RUN_CASES)) as pool:
+            for case, (product, point_id, changes, _shipped, _copy) in RUN_CASES.items():
+                folder = product_copy(base, product, case)
+                edit_point(folder, point_id, **changes)
+                out = base / f"{case}-out"
+                started[case] = (folder, pool.submit(run_cache.run, ROOT, str(folder), out,
+                                                     timeout=900), out / "result_cf.csv")
+            results = {}
+            for case, (folder, future, path) in started.items():
+                done = future.result()
+                results[case] = (folder, done.returncode, parse_output(done.stdout), done.stderr, path)
+        return results
+
+    return once_per_session(tmp_path_factory, "due", run)
+
+
+@pytest.mark.parametrize("case", sorted(RUN_CASES))
+def test_the_copy_runs_and_changes_its_point_alone(runs, case_runs, case):
+    product, point_id, _changes, _shipped, _copy = RUN_CASES[case]
+    _folder, code, output, stderr, path = case_runs[case]
+    shipped_code, shipped_output, shipped_stderr, shipped_path = runs[product]
+    assert shipped_code == 0, shipped_stderr
+    assert code == 0 and "FAILED" not in stderr, stderr
+    assert output["checks"] == "all true"
+    assert output["model points"] == shipped_output["model points"]
+    assert differing(frames(shipped_path.read_bytes()), frames(path.read_bytes())) == [point_id]
+
+
+@pytest.mark.parametrize("case", sorted(RUN_CASES))
+def test_the_premium_falls_in_the_months_the_case_expects(runs, case_runs, case):
+    _product, point_id, _changes, shipped_months, copy_months = RUN_CASES[case]
+    shipped_path = runs[RUN_CASES[case][0]][3]
+    path = case_runs[case][4]
+    assert premium_months(shipped_path.read_bytes(), point_id) == shipped_months
+    assert premium_months(path.read_bytes(), point_id) == copy_months
+
+
+@pytest.fixture(scope="module")
+def case_models(tmp_path_factory):
+    """``{case: model}``: one scratch copy per cell case with its point changed, read as a
+    modelx model."""
+    base = tmp_path_factory.mktemp("due-cells")
+    models = {}
+    for n, (case, (product, point_id, changes, _cell, _t, _how)) in enumerate(
+            sorted(CELL_CASES.items())):
+        folder = product_copy(base, product, case)
+        edit_point(folder, point_id, **changes)
+        models[case] = mx.read_model(folder / MODELS[product], name=f"DueProbe{n}")
+    yield models
+    for model in models.values():
+        model.close()
+
+
+@pytest.mark.parametrize("case", sorted(CELL_CASES))
+def test_the_cell_acts_in_the_month_the_case_names(case_models, product_models, case):
+    product, point_id, _changes, cell, t, how = CELL_CASES[case]
+    copy = case_models[case].Projection[point_id]
+    shipped = product_models(product).Projection[point_id]
+    month = copy.t_start() if t is None else t
+    got, before = copy.cells[cell](month), shipped.cells[cell](shipped.t_start() if t is None
+                                                               else t)
+    if how == "none":
+        assert before != 0.0 and got == 0.0, (case, before, got)
+    else:
+        raise AssertionError(how)

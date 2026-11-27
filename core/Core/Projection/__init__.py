@@ -1113,8 +1113,8 @@ def in_prem_term(t):
     The completed policy months at the start of month t below the term in months, so a
     term that is no whole number of years ends in its month, ``prem_term_m() % 12`` months
     after an anniversary; on a term of whole years it is ``duration(t) < prem_term_m() //
-    12``.  A term of 0 holds no month.  The premium term on the month grid, for a rule
-    that ends a payment with the term; no formula reads it yet.
+    12``.  A term of 0 holds no month.  The premium term on the month grid, which the
+    ``prem_due`` of a product reads where its premium ends with the term.
     """
     return duration_mth(t) < prem_term_m()                           # noqa: F821
 
@@ -1165,9 +1165,36 @@ def is_main_due(t):
     Once a year, in the calendar month the point states; on the policy anniversary,
     ``duration_mth(t) % 12 == 0``, where ``main_due_month()`` is ``issue_month()``.  The
     *Hauptfälligkeit* on the month grid, for a rule that places the year's premium or the
-    year of a premium-related quantity on it; no formula reads it yet.
+    year of a premium-related quantity on it.
     """
     return calendar_month(t) == main_due_month()                     # noqa: F821
+
+
+def main_due_offset_m():
+    """The months from a policy anniversary to the main due date that follows it, 0 to 11:
+    ``(main_due_month() - issue_month()) % 12``.
+
+    0 where the main due date is the anniversary, as on the neutral values; the main due
+    date of policy year k falls at the start of the completed policy month ``12 k +
+    main_due_offset_m()``, so a cell that reads the year's premium of policy year k reads
+    it in that month.
+    """
+    return (main_due_month() - issue_month()) % 12                   # noqa: F821
+
+
+def is_instalment_due(t):
+    """Whether an instalment of the elected frequency falls due at the start of month t, in
+    the rhythm of the main due date: ``(calendar_month(t) - main_due_month()) % prem_cycle()
+    == 0``.
+
+    Every ``prem_cycle()`` months, counted from the main due date (*Hauptfälligkeit*):
+    an annual payer is due where :func:`is_main_due` holds, a monthly payer every month.
+    Where the main due date is the anniversary, as on the neutral values, it is
+    ``duration_mth(t) % prem_cycle() == 0``, the rhythm of the policy months.  Whether a
+    premium falls due at all (the premium term, the single premium, the state of the
+    month) is the product's ``prem_due``, which reads this cell for the rhythm.
+    """
+    return (calendar_month(t) - main_due_month()) % prem_cycle() == 0   # noqa: F821
 
 
 def duration_m_init():

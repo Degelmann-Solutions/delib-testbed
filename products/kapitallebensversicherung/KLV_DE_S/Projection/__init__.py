@@ -5369,8 +5369,8 @@ def rider_benefit_pp(rider, t):
     annuity (footnote 91), a twelfth of ``di_rider_annuity`` times the share of the in-force that is in claim
     (:func:`pols_dis_annuity`). The rider ``accident`` pays its sum on the accidental share of the deaths, the death rate of
     :func:`joint_mort_rate_mth` times the sum and :func:`accident_death_share` (footnote 92). The rider ``risk`` pays its
-    sum on every death, the death rate of :func:`joint_mort_rate_mth` times ``risk_rider_sum`` (footnote 93). Zero for
-    every other rider.
+    sum on every death, the death rate of :func:`joint_mort_rate_mth` times ``risk_rider_sum`` (footnote 93). The advance
+    on a critical illness ``ci`` is :func:`ci_benefit_pp` (footnote 94). Zero for every other rider.
     Multiplied by the in-force count it is the column ``claims_rider``; the waiver's part is the premium in premiums, the
     annuity's part is an outgo of ``net_cf``, the accidental death's sum and the term sum are an outgo of ``net_cf`` as well.
 
@@ -5391,6 +5391,9 @@ def rider_benefit_pp(rider, t):
         if termfix():                                                # noqa: F821
             return 0.0
         return accident_rider_sum() * accident_death_share() * joint_mort_rate_mth(t)  # noqa: F821
+    if rider == "ci":                                                # noqa: F821
+        # the advance on a critical illness, net of the sums the claimed policies no longer receive (footnote 94)
+        return ci_benefit_pp(t)                                      # noqa: F821
     if rider != "di":                                                # noqa: F821
         return 0.0
     n = pols_if(t)                                                   # noqa: F821
@@ -5422,6 +5425,111 @@ def rider_end_mth(rider):
     if rider == "di" and di_waiver() == 1 and di_rider_annuity() <= 0.0:  # noqa: F821
         return prem_term_m()                                         # noqa: F821
     return -1
+
+
+def riders():
+    """The riders of the core, and the advance on a critical illness ``ci`` (product-spec.md footnote 94): a benefit
+    of the contract's sum, not a rider with a premium of its own, that stands for the whole policy.
+
+    Override reason: the advance on a critical illness is a benefit of the sum on a claim ledger of its own, products/kapitallebensversicherung/product-spec.md, footnote 94
+    """
+    return ("risk", "accident", "di", "care", "survivor", "ci")
+
+
+def rider_agreed_other(rider):
+    """Whether the contract insures a rider outside the core's :func:`riders`: the advance on a critical illness ``ci``,
+    where :func:`ci_share` is above 0 (footnote 94). Every other name raises ``ValueError``, as in the core.
+
+    Override reason: the advance is insured by its share of the sum, products/kapitallebensversicherung/product-spec.md, footnote 94
+    """
+    if rider == "ci":                                                # noqa: F821
+        return ci_share() > 0.0                                      # noqa: F821
+    raise ValueError("invalid rider")
+
+
+def rider_prem_states(rider):
+    """The premium states in which the rider stands. The advance ``ci`` stands in every state of the contract, since
+    it is a benefit of the policy and not of its premium (footnote 94); every other rider stands in ``paying`` only.
+
+    Override reason: the advance on a critical illness runs to the end of the policy whatever the premium state, products/kapitallebensversicherung/product-spec.md, footnote 94
+    """
+    if rider == "ci":                                                # noqa: F821
+        return ("paying", "complete", "paid_up", "deferred", "paused", "arrears", "waiver", "dormant")
+    return ("paying",)
+
+
+def ci_share():
+    """The share of the sum insured paid early on a critical illness, from the model point's ``ci_share``; 0 for none.
+    Above 0 the contract takes the advance (footnote 94), see :func:`ci_benefit_pp`."""
+    return float(model_point()["ci_share"])                          # noqa: F821
+
+
+def ci_incidence_factor():
+    """The annual incidence of a critical illness as a multiple of the annual death probability, 1,5: an item of
+    ``param_tariff_type.csv``, read by :func:`ci_inc_m` (footnote 94)."""
+    return param("ci_incidence_factor")                              # noqa: F821
+
+
+def ci_death_rate_mth(t):
+    """The monthly death rate on which the critical illness incidence is struck: the contract's own decrement, the joint
+    rate :func:`joint_mort_rate_mth`, and under termfix the rate :func:`mort_rate_mth`, the table's death rate there."""
+    if termfix():                                                    # noqa: F821
+        return mort_rate_mth(t)                                      # noqa: F821
+    return joint_mort_rate_mth(t)                                    # noqa: F821
+
+
+def ci_inc_m(t):
+    """The monthly rate at which a policy in force that has not yet claimed takes the advance (footnote 94): the annual
+    death probability q of the month's rate m, ``1 - (1 - m)^12``, times :func:`ci_incidence_factor`, capped at 1, turned
+    into a monthly rate as the geometric twelfth."""
+    q = 1.0 - (1.0 - ci_death_rate_mth(t)) ** 12.0                   # noqa: F821
+    q_ci = min(1.0, ci_incidence_factor() * q)                       # noqa: F821
+    return 1.0 - (1.0 - q_ci) ** (1.0 / 12.0)
+
+
+def pols_ci(t):
+    """The policies in force at the start of month t that have taken the advance on a critical illness (footnote 94).
+
+    Each month a fraction :func:`ci_inc_m` of the policies in force that have not yet claimed takes it. The claimed ones stay
+    in :func:`pols_if` with the reduced sum and leave with the decrements of the in-force count, the joint mortality (none
+    under termfix, where the death does not leave the in-force) and the lapse, as :func:`pols_dis_annuity` does. Zero where
+    the model point's ``ci_share`` is 0, before the frame opens and at the valuation date.
+
+    Override reason: the advance is paid on a claim ledger of its own, so that each policy takes it once, products/kapitallebensversicherung/product-spec.md, footnote 94
+    """
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if ci_share() <= 0.0 or t <= t_start():                          # noqa: F821
+        return 0.0
+    prev = t - 1
+    new = (pols_if(prev) - pols_ci(prev)) * ci_inc_m(prev)           # noqa: F821
+    surv = 1.0 if termfix() else 1.0 - joint_mort_rate_mth(prev)     # noqa: F821
+    return (pols_ci(prev) + new) * surv * (1.0 - lapse_rate_mth(prev))  # noqa: F821
+
+
+def ci_benefit_pp(t):
+    """The advance on a critical illness per policy in force at the start of month t (product-spec.md footnote 94):
+    ``ci_share()`` times ``S new / n - f (SD q_d + S m)``, where S is the guaranteed sum :func:`sum_insured_pp` of the
+    policy year, SD its death sum ``S x death_ratio()``, n the policies in force, new the policies taking the advance this
+    month, f the claimed share ``pols_ci / pols_if``, q_d the death rate of the claims (0 under termfix, footnote 74) and
+    m the maturing share ``pols_maturity / pols_if``. The first term is the advance paid; the second the death and maturity
+    sums the claimed policies no longer receive, since their sum falls by the advance. Multiplied by the in-force count it
+    is the rider's outgo in :func:`claims_rider`.
+
+    The reserves, the surrender values and the premium do not read the reduced sum (the reserve checks stay as they are),
+    so the reduction is a cash-flow correction only; see the technical-notes.
+
+    Override reason: the advance falls on the claim ledger and the sum of the claimed policies falls by it, products/kapitallebensversicherung/product-spec.md, footnote 94
+    """
+    n = pols_if(t)                                                   # noqa: F821
+    if ci_share() <= 0.0 or n <= 0.0:                                # noqa: F821
+        return 0.0
+    s = sum_insured_pp(duration(t))                                  # noqa: F821
+    f = pols_ci(t) / n                                               # noqa: F821
+    new = (n - pols_ci(t)) * ci_inc_m(t)                             # noqa: F821
+    q_d = 0.0 if termfix() else joint_mort_rate_mth(t)               # noqa: F821
+    m = pols_maturity(t) / n                                         # noqa: F821
+    return ci_share() * (s * new / n - f * (s * death_ratio() * q_d + s * m))  # noqa: F821
 
 
 # --- benefits --------------------------------------------------------------

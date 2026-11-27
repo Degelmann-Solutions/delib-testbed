@@ -202,7 +202,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `accident_rider_sum` | number ≥ 0 | The sum insured of an accidental death rider. Neutral value `0.0` on every point | none |
 | `di_waiver` | int, 0 to 1 | 1 where a waiver of premium on disability is insured, 0 otherwise. Neutral value `0` on every point | `di_waiver()`, `pols_waiver()`, `rider_prem_inst_pp()`, `rider_benefit_pp()`, `rider_end_mth()` ("The Beitragsbefreiung") |
 | `di_rider_annuity` | number ≥ 0 | The annual annuity of a disability rider, paid on a claim to the end of the policy at 4 % of the annual annuity a year as premium. Neutral value `0.0` on every point | `pols_dis_annuity()`, `rider_prem_inst_pp()`, `rider_benefit_pp()`, `rider_end_mth()`, `net_cf()` ("The Berufsunfähigkeitsrente") |
-| `ci_share` | number, 0 to 1 | The share of the sum paid early on a critical illness. Neutral value `0.0` on every point | none |
+| `ci_share` | number, 0 to 1 | The share of the sum paid early on a critical illness. Neutral value `0.0` on every point | `ci_benefit_pp()`, `pols_ci()`, `rider_agreed_other()`, `rider_prem_states()`, `riders()` ("Schwere Krankheit") |
 | `care_rider_annuity` | number ≥ 0 | The annual annuity of a long-term care rider. Neutral value `0.0` on every point | none |
 | `survivor_rider_annuity` | number ≥ 0 | The annual annuity of a survivors' rider. Neutral value `0.0` on every point | none |
 | `surplus_use_next` | enum {ansammlung, bonus, beitragsverrechnung, bar, todesfallbonus, dauerabkuerzung, fonds, erlebensbonus}, or `-` for empty | The use of surplus from the switch month on. Neutral value `-` on every point | none |
@@ -1280,6 +1280,47 @@ premium on the tariff's death table, while the premium runs. Product-spec.md foo
 - **Shipped points.** None moves; the model point table is not changed. The rule is **[std]**: no German wording located
   states the price of a term rider of an endowment; the tariff's table as the premium basis and the sum on every death are
   the task's reading.
+
+### The Schwere Krankheit (`ci_share`)
+
+**[std], decision of 2026-11-27 (task Schwere Krankheit).** Where `ci_share` is above 0 the contract takes the advance on a
+critical illness: that share of the sum is paid early, and the sum falls by the amount paid. Product-spec.md footnote 94.
+
+- **The incidence.** `ci_inc_m(t)` is the monthly rate of the advance: the annual death probability `q = 1 - (1 - m)^12` of the
+  month's rate `m` (`ci_death_rate_mth`, the joint rate `joint_mort_rate_mth`, under termfix `mort_rate_mth`), times the
+  factor `ci_incidence_factor()` of 1,5 (an item of `param_tariff_type.csv`), capped at 1, turned into a monthly rate as the
+  geometric twelfth, `1 - (1 - q_ci)^(1/12)`.
+- **The ledger.** `pols_ci(t)` counts the policies in force at the start of month `t` that have taken the advance. Each month a
+  fraction `ci_inc_m` of the unclaimed in-force, `pols_if - pols_ci`, takes it, and the claimed ones leave with the
+  decrements: `pols_ci(t+1) = (pols_ci(t) + new(t)) x surv(t) x (1 - lapse_rate_mth(t))`, with `surv` the joint survival
+  (1 under termfix, where the in-force does not fall by death). The claimed share `f = pols_ci / pols_if` is therefore
+  constant across the decrements, so a claimed share is exact on the in-force. Each policy takes the advance once.
+- **The benefit.** `ci_benefit_pp(t)` per policy in force is `ci_share x [S new / n - f (SD q_d + S m)]`: `S` is the guaranteed
+  sum `sum_insured_pp(duration(t))`, `SD = S x death_ratio()`, `n = pols_if(t)`, `new = (n - pols_ci) x ci_inc_m`, `q_d` the
+  death rate of the claims (`joint_mort_rate_mth`, 0 under termfix as `pols_death` is), and `m = pols_maturity / n`. The first
+  term is the advance paid to the new claimants; the second is the reduction of the death and maturity sums that the claimed
+  policies no longer receive, since their sum falls by `ci_share x S`. `rider_claims` multiplies it by `n`, so the rider's
+  column `claims_rider` is `ci_share x [S new - pols_ci x (SD q_d + S pols_maturity / n)]`, an outgo of `net_cf`: the advance
+  is paid in the month it is taken, and the reduction is booked in the month of the claimed death or of the maturity.
+- **The rider.** `"ci"` is added to the core's `riders()` in the product, and `rider_agreed_other("ci")` is `ci_share() > 0`.
+  `rider_prem_states("ci")` holds the advance in every premium state (`paying`, `complete`, `paid_up`, `deferred`, `paused`,
+  `arrears`, `waiver`, `dormant`), since the advance is a benefit of the policy and not of its premium; the other riders
+  stand in `paying` only, as in the core. `rider_end_mth("ci")` is -1 (no end of its own) and `rider_prem_inst_pp("ci")` is 0,
+  so the advance has no premium and `premiums` is unchanged.
+- **The statement.** `claims_rider` is an outgo of `net_cf`, and `check_net_cf` rebuilds it from `net_cf_outgo_columns`
+  without a change.
+- **Not modelled.** The reserves (`res_pp`, `res_death_pp`), the surrender values and the premium equivalence still read the
+  full sum, so the reduction of the sum is a cash-flow correction only; the lapse of a claimed policy is paid at the usual
+  surrender value on the full sum. `check_res_roll_fwd` (the Fackler recursion) reads the reserves, not the claims, and is
+  therefore not changed by the advance; it does not test the advance. The guaranteed sum is used for the reduction, not the
+  surplus, so the bonus balances of a claimed policy are not reduced.
+- **Shipped points.** None moves: every shipped point carries `ci_share` 0.0, so `pols_ci` is 0, `ci_benefit_pp` is 0, and the
+  rider's premium and benefit add 0.0 to `premiums` and `claims_rider`.
+- **Open.** (1) `CARRIED_COLUMNS` of `tests/helpers.py` and `CORE_CELLS` of `tests/test_core.py` must list the new overrides
+  (`riders`, `rider_agreed_other`, `rider_prem_states`, `ci_benefit_pp`, `pols_ci`, `ci_inc_m`, `ci_death_rate_mth`) and the
+  column `ci_share` for this product; the tests are not changed here (instructed), so the list is open for the owner. (2) The
+  reserve of a claimed policy is not released by the advance and the reserves do not read the reduced sum (see "Not modelled").
+  (3) Nothing was run: the change is written without a shell.
 
 ### The waiver already granted (`prem_status` = `waiver`)
 

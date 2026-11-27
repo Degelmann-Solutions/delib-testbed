@@ -330,6 +330,14 @@ with purpose `prem`, `rider_prem_inst_pp`), collected with the instalments of a 
 sum is an outgo of `net_cf` through `claims_rider` (footnote 93 of `product-spec.md`). Not in the reserves or the premium
 equivalence. No shipped point insures it. See `technical-notes.md`, "The Risikozusatz (`risk_rider_sum`)".
 
+**Schwere Krankheit** (advance on a critical illness, task of 2026-11-27, `ci_share` above 0). The contract pays that share of the
+sum early on a critical illness, and the sum falls by the amount paid. The incidence is 1,5 times the annual death probability
+(`ci_incidence_factor`, `ci_inc_m`); each policy takes the advance once (`pols_ci`, a ledger of the claimed policies that leave
+with the decrements). The advance is an outgo of `net_cf` through `claims_rider` (`ci_benefit_pp`), and the claimed policies'
+death and maturity sums are reduced by the same share in the same rider column. No premium. The reserves and the surrender
+values still read the full sum (cash-flow correction only). Not in the premium equivalence. No shipped point carries it. See
+`technical-notes.md`, "The Schwere Krankheit (`ci_share`)", and footnote 94 of `product-spec.md`.
+
 **Premium pause with a reduced benefit** (*Beitragspause*, decision of 2026-11-26). A contract with `prem_status` `paused` and
 `pause_effect` `benefit` pays no premium for `pause_m_left` months from the valuation date, as the core already reads it; nothing
 is repaid, and the contract stays premium-paying. The sum insured is multiplied by `pause_si_factor()`, the premium annuity that

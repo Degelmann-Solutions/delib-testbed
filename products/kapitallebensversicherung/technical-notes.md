@@ -152,7 +152,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `pup_m` | int | The **first paid-up policy month**, counted from 1; 0 = never. The model counts the election in policy years, `bfz_year = (pup_m − 1) // 12`, 0 for 0: the **contractual, 1-based policy year** at whose end *Beitragsfreistellung* is elected; ≤ `duration_init` = already paid-up. Not a frame index: the election falls at the end of the 0-based policy year `bfz_year − 1` — month `12(bfz_year − 1) + 11` — so the contract is paid-up from policy year `bfz_year` onwards, policy month `12 · bfz_year + 1`. A month inside a policy year is computed as the election at the end of the year before, and a month of the first policy year, 1 to 12, as never | 11 (121), 12 (37) |
 | `tariff_id` | enum {gemischt, termfix, teilauszahlung, verbunden, sterbegeld, erleben_brg, vl, kapitalisierung} | The tariff within the product class. Neutral value `gemischt` on every point. `verbunden` is the tariff of two lives, first or last death (footnotes 77, 78; `joint_life()`). `sterbegeld` is the lifelong death benefit, the term running to age 100 and the premiums to age 85, both read from the age at issue (footnote 79; `sterbegeld()`, `policy_term_m()`, `prem_term_m()`) | `termfix()`, `teil_plan()`, `joint_life()`, `sterbegeld()` |
 | `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2025` on every point | none |
-| `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
+| `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. `kollektiv` halves the Abschlusskosten, the Abschlussprovision and the Stückkosten (`tier_cost_share()`, "The Kollektivtarif"). Neutral value `einzel` on every point | `is_kollektiv()`, `tier_cost_share()` |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
 | `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
@@ -695,6 +695,7 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 | `net_tariff` (switch, no rate) | 1 for a net tariff: `alpha_rate`, `zillmer_rate`, `surcharge_frac`, `acq_run_prem_rate`, `expense_acq_pp_once`, `comm_init_rate` and `comm_renew` are all 0; the administration items below are unchanged | first and second order | **[std]** decision of 2026-11-26 (task Nettotarif); "The net tariff" |
 | `load_admin_prem_inst` | 3.0% of the *Bruttobeitrag*, over the *Beitragszahlungsdauer*; 0 on an *Einmalbeitrag* (`is_single`, decision of 2026-11-26) | first order | form [R28]; level **[std]** |
 | `acq_single_prem_rate` | 3.0% of the *Einmalbeitrag*, the one-off *Abschlusskosten* of a single premium (`prem_term_m` = 12), for every channel but a net tariff; loaded as `alpha_rate`, booked at issue as `acq_single_pp` | first and second order | **[std]** decision of 2026-11-26 (task Einmalbeitrag); "The single premium" |
+| `kollektiv_cost_share` | 0.5000, the share of the Abschlusskosten (`alpha_rate`, `zillmer_rate`, `acq_single_pp`, `acq_run_prem_rate`), of the Abschlussprovision (`comm_init_rate`) and of the Stückkosten (`expenses_pp`) of a `kollektiv` point; 1.0 for `einzel` | first and second order, and the per-contract expenses | **[std]** decision of 2026-11-27 (task Kollektivtarif); "The Kollektivtarif" |
 | `load_admin_sum_ann` | 1.5 ‰ of the *Versicherungssumme* p.a., over the *Versicherungsdauer* | first order | form **not established**, gap 17; **[std]** |
 | `load_admin_paid_up_res` | 2.0 ‰ of the *Deckungskapital* p.a. for a *beitragsfreier* Vertrag, a twelfth a month on the in-force, in place of the 1.5 ‰ of the *Versicherungssumme* for such a contract; no premium-based cost on it | second order (`expenses_paid_up_pp`) | **[std]** decision of 2026-11-26 (task Beitragsfreie Verträge); "The paid-up administration cost" |
 | `load_admin_bonus_si` | 1.0 ‰ of the *Bonussumme* p.a., on top of the other administration costs, on every contract holding a bonus sum, paid-up or not; no premium-based cost | second order (`expenses_bonus_pp`), not in the first-order premium equivalence | **[std]** decision of 2026-11-26 (task Verwaltungskosten Bonus); "The bonus administration cost" |
@@ -1042,6 +1043,40 @@ none of that channel's acquisition cost, surcharge or commission.
 - **Model points.** Points 15 and 24 carry `net_tariff` = 1 (with `sales_channel` `makler`); their values change
   with this decision, since their makler costs and commission are no longer read. Every other point has
   `net_tariff` = 0 and keeps its values to the cent.
+
+### The Kollektivtarif (`tariff_tier` = `kollektiv`)
+
+**[std], decision of 2026-11-27 (task Kollektivtarif).** A group tariff carries one half of the acquisition cost,
+of the initial commission and of the per-policy *Stückkosten*. The switch is the model point's `tariff_tier`, read by
+`is_kollektiv()` (`einzel` or `kollektiv`; any other value raises). The factor is `tier_cost_share()`: the item
+`kollektiv_cost_share` = 0,5000 of `param_tariff_type.csv` for `kollektiv`, 1.0 for `einzel`. Every shipped point is
+`einzel`, so the factor is 1.0 and no value moves.
+
+- **First order (the premium).** `alpha_rate(purpose)` is multiplied by the factor in each of its branches: the
+  generation's `load_acq_bsum_once`, the makler's `acq_total_bsum_makler` and the single premium's
+  `acq_single_prem_rate`. The premium equivalence reads `alpha_rate("prem")`, so the premium of a group tariff is
+  struck on the halved loading. The direkt contract's `acq_run_prem_rate` is multiplied too.
+- **Zillmer.** `zillmer_rate(purpose)` is multiplied on its two own branches, the makler's `zillmer_bsum_makler` and
+  the Versicherungssumme rate `load_acq_ssum_zill` of generations 1942, 1967 and 1987. Its other branch is
+  `alpha_rate`, already halved. `zillmer_amount` and so the reserve `res_zill_pp` follow. The makler surcharge,
+  `surcharge_frac` = `alpha_rate` − `zillmer_rate`, is halved with them and needs no own switch.
+- **Cash flow.** `acq_single_pp()` is multiplied, so the *Einmalbeitrag*'s 3 % at issue is half. The
+  `expense_acq_pp_once` of `expenses_pp` (300 EUR at issue) and the `expense_admin_pp_ann` of `expenses_pp` (45 EUR
+  p.a., the twelfth in each month) are each multiplied: 150 EUR and 22,50 EUR a year.
+- **Commission.** `comm_init_rate()` is multiplied on both of its values, `comm_acq_bsum_once` and
+  `comm_acq_bsum_makler`. `comm_renew(t)`, the *Bestandsprovision*, is not an Abschlussprovision and is not scaled.
+- **Not scaled.** The collection loading `load_admin_prem_inst`, the sum-proportional `load_admin_sum_ann`, the
+  claim expense `expense_claim_pp_once`, the paid-up, bonus and Ansammlungsguthaben administration, and the surcharge
+  years. None of them is an acquisition cost, a commission or a *Stückkosten* of this rule.
+- **Checks.** No check cell is changed. The Zillmer cap (`check_zillmer_cap`) holds a smaller rate on the same base; the
+  equivalence (`check_equivalence_resid`) and the reserve roll-forward (`check_res_roll_fwd`) read the same halved
+  functions on both sides. The net tariff keeps its zero, the factor being multiplied into zero.
+- **Not enforced.** `docs/vorbau.md` states that `kollektiv` goes with a `collective_id` other than `none`. The model
+  reads `tariff_tier` alone and does not check that pairing, since the task names no such rule and no shipped point
+  carries `kollektiv`; `collective_id` has no formula of its own here.
+- **Shipped points.** None carries `kollektiv`, so no shipped point moves; the model point table is not changed. The
+  rule is **[std]**: no German wording located states a group tariff's cost or commission for an endowment; the halving
+  of each of the three items is the task's reading.
 
 ### The per-contract Stückkosten
 

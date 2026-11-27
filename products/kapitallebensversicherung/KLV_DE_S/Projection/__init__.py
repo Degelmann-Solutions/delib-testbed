@@ -136,6 +136,7 @@ phi                 prem_freq_load()                       Ratenzahlungszuschlag
 (makler)            surcharge_pp(), surcharge_years()      Makler surcharge per year, years k < s
 (direkt)            acq_run_prem_rate()                    Running Abschlusskosten, share of each premium
 (net)               is_net_tariff()                        Nettotarif: no acquisition cost, no commission
+(kollektiv)         is_kollektiv(), tier_cost_share()      Group tariff: one half of Abschlusskosten, Abschlussprovision, Stückkosten (footnote 85)
 (single)            is_single()                            Einmalbeitrag: prem_term_m 12
 (single)            acq_single_pp()                        One-off 3 % of the Einmalbeitrag, at issue
 (none)              instalments()                          Payments a year of the model point's frequency
@@ -729,7 +730,7 @@ def acq_single_pp():
     at once, products/kapitallebensversicherung/product-spec.md, "Charges"
     """
     if is_single() and not is_net_tariff():                          # noqa: F821
-        return param("acq_single_prem_rate") * beitragssumme()       # noqa: F821
+        return tier_cost_share() * param("acq_single_prem_rate") * beitragssumme()   # noqa: F821
     return 0.0
 
 
@@ -749,6 +750,43 @@ def is_net_tariff():
     if v not in (0, 1):
         raise ValueError("invalid net_tariff")
     return v == 1
+
+
+def is_kollektiv():
+    """Whether the model point is a group tariff, ``tariff_tier`` ``kollektiv``.
+
+    From the model point's ``tariff_tier`` column (``einzel`` or ``kollektiv``; any other value
+    raises).  A group tariff carries the reduced acquisition cost, commission and *Stückkosten* of
+    :func:`tier_cost_share`.  Every shipped point is ``einzel``, so the switch is inert on them.
+
+    Override reason: the group tariff carries half the acquisition cost and the Stückkosten of the
+    individual tariff, products/kapitallebensversicherung/product-spec.md, "Charges" (footnote 85)
+    """
+    v = model_point()["tariff_tier"]                                 # noqa: F821
+    if v not in ("einzel", "kollektiv"):
+        raise ValueError("invalid tariff_tier")
+    return v == "kollektiv"
+
+
+def tier_cost_share():
+    """The share of the *Abschlusskosten*, the *Abschlussprovision* and the *Stückkosten* the point
+    carries: ``kollektiv_cost_share`` of *param_tariff_type.csv*, one half, for a group tariff
+    (:func:`is_kollektiv`); 1.0 for every individual tariff.
+
+    It multiplies :func:`alpha_rate`, :func:`zillmer_rate` (the makler and the Versicherungssumme
+    rates), :func:`acq_single_pp`, :func:`acq_run_prem_rate`, :func:`comm_init_rate` and the two
+    per-policy expenses of :func:`expenses_pp`, the 300 EUR at issue and the 45 EUR maintenance.
+    The surcharge of a makler contract is ``alpha_rate - zillmer_rate``, so it follows.  The
+    renewal commission :func:`comm_renew` and the claim expense are not Abschlusskosten and are not
+    scaled.  Because the pricing equation reads :func:`alpha_rate`, the premium of a group tariff
+    is the lower premium of the lower loading, and the Zillmer reserve stays consistent with it.
+
+    Override reason: the group tariff's acquisition cost, commission and Stückkosten are one half of
+    the individual tariff's, products/kapitallebensversicherung/product-spec.md, "Charges" (footnote 85)
+    """
+    if is_kollektiv():                                               # noqa: F821
+        return param("kollektiv_cost_share")                         # noqa: F821
+    return 1.0
 
 
 def bonus_si_init():
@@ -1978,9 +2016,9 @@ def zillmer_rate(purpose):
     if is_direkt():                                                  # noqa: F821
         return 0.0
     if is_makler():                                                  # noqa: F821
-        return param("zillmer_bsum_makler")                          # noqa: F821
+        return tier_cost_share() * param("zillmer_bsum_makler")      # noqa: F821
     if zillmer_base_sum():
-        return param_basis(purpose, "load_acq_ssum_zill")            # noqa: F821
+        return tier_cost_share() * param_basis(purpose, "load_acq_ssum_zill")   # noqa: F821
     return alpha_rate(purpose)
 
 
@@ -2082,12 +2120,12 @@ def alpha_rate(purpose):
     if is_net_tariff():                                              # noqa: F821
         return 0.0
     if is_single():                                                  # noqa: F821
-        return param("acq_single_prem_rate")                         # noqa: F821
+        return tier_cost_share() * param("acq_single_prem_rate")     # noqa: F821
     if is_direkt():                                                  # noqa: F821
         return 0.0
     if is_makler():                                                  # noqa: F821
-        return param("acq_total_bsum_makler")                        # noqa: F821
-    return param_basis(purpose, "load_acq_bsum_once")                # noqa: F821
+        return tier_cost_share() * param("acq_total_bsum_makler")    # noqa: F821
+    return tier_cost_share() * param_basis(purpose, "load_acq_bsum_once")   # noqa: F821
 
 
 def surcharge_frac():
@@ -2184,7 +2222,7 @@ def acq_run_prem_rate():
     if is_single():                                                  # noqa: F821
         return 0.0
     if is_direkt():                                                  # noqa: F821
-        return param("acq_run_prem_direkt")                          # noqa: F821
+        return tier_cost_share() * param("acq_run_prem_direkt")      # noqa: F821
     return 0.0
 
 
@@ -5650,7 +5688,9 @@ def expenses_pp(t):
     expense, inflated to the policy year the month falls in.  A policy that runs a full year
     therefore carries the same annual maintenance charge it did on the annual grid, but it is
     borne by the in-force of **each month** rather than of the anniversary, which is what makes
-    a decrementing block cost less.
+    a decrementing block cost less.  On a group tariff (:func:`is_kollektiv`) the 300 € and the 45 €
+    are one half each (:func:`tier_cost_share`, footnote 85); an *Einmalbeitrag* carries its half
+    in :func:`acq_single_pp`.
 
     The *Stückkosten* are charged once per contract: on a contract of several slices only the
     slice with ``slice_no`` = 1 carries them (:func:`slice_no`, from the core; decision of 2026-11-27).
@@ -5675,8 +5715,8 @@ def expenses_pp(t):
         if is_single():                                              # noqa: F821
             acq = acq_single_pp()                                    # noqa: F821
         elif not is_direkt():                                        # noqa: F821
-            acq = param("expense_acq_pp_once")                       # noqa: F821
-    return (acq + param("expense_admin_pp_ann") / 12.0               # noqa: F821
+            acq = tier_cost_share() * param("expense_acq_pp_once")   # noqa: F821
+    return (acq + tier_cost_share() * param("expense_admin_pp_ann") / 12.0   # noqa: F821
             * inflation_factor(t))
 
 
@@ -5908,7 +5948,8 @@ def comm_init_rate():
     ``comm_acq_bsum_makler`` of *param_tariff_type.csv* (decision of 2026-11-26), in place of the
     generation's ``comm_acq_bsum_once``.  A direkt contract (:func:`is_direkt`) pays no initial
     commission at all, 0 (decision of 2026-11-26).  A net tariff (:func:`is_net_tariff`) pays
-    none either, whatever its channel (decision of 2026-11-26).
+    none either, whatever its channel (decision of 2026-11-26).  A group tariff (:func:`is_kollektiv`)
+    pays one half of the rate it would otherwise pay (:func:`tier_cost_share`, footnote 85).
 
     Override reason: the initial commission is the tariff's ``comm_acq_bsum_once`` of the
     *Beitragssumme*, the makler's is its own 40 ‰, and the direkt contract has none,
@@ -5919,8 +5960,8 @@ def comm_init_rate():
     if is_direkt():                                                  # noqa: F821
         return 0.0
     if is_makler():                                                  # noqa: F821
-        return param("comm_acq_bsum_makler")                         # noqa: F821
-    return param("comm_acq_bsum_once")                               # noqa: F821
+        return tier_cost_share() * param("comm_acq_bsum_makler")     # noqa: F821
+    return tier_cost_share() * param("comm_acq_bsum_once")           # noqa: F821
 
 
 def comm_renew(t):

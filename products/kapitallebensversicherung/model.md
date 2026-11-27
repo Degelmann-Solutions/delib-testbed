@@ -763,6 +763,19 @@ erleben_brg refund are not read on this tariff. The reserve roll-forward closes 
 no `check_` cell is changed. The rule is **[std]**: no German wording located states such a death benefit without mortality in the
 premium. No shipped point carries the tariff. The technical notes give the mechanics ("The tariff kapitalisierung").
 
+## The group tariff: half the acquisition cost, commission and Stückkosten
+
+Under `tariff_tier` = `kollektiv` (product-spec.md footnote 85, a task decision of 2026-11-27) the model point carries one
+half of the acquisition cost, of the initial commission and of the per-policy *Stückkosten*. The factor is `tier_cost_share()`,
+the item `kollektiv_cost_share` = 0,5000 of `param_tariff_type.csv` for `kollektiv` and 1.0 for `einzel`, which every shipped
+point carries. It multiplies the one-off and makler acquisition loading `alpha_rate`, which the premium equivalence reads, so the
+premium is struck on the halved loading and the Zillmer reserve follows; the Versicherungssumme and single-premium and running
+rates; the initial commission `comm_init_rate`; and the 300 EUR at issue and the 45 EUR maintenance expense of `expenses_pp`. The
+renewal commission, the collection loading, the sum-proportional administration and the claim expense are not scaled. The gate is
+`Projection.is_kollektiv()`, which raises on any value but the two of the column. No check cell is changed, and no shipped point
+moves. The rule is **[std]**: no German wording located states the cost of a group tariff of an endowment. The technical notes
+give the mechanics ("The Kollektivtarif (`tariff_tier` = `kollektiv`)").
+
 ## Two lives: the tariff verbunden is joint in every rate, and off in the base run
 
 Under `tariff_id` = `verbunden` (product-spec.md footnotes 77 and 78, a task decision of 2026-11-27) the contract insures two lives

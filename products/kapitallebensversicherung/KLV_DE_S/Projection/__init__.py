@@ -179,7 +179,9 @@ z(k)                zins_ueberschuss_rate(k)               Interest surplus rate
 s(k)                term_rate(k)                           Schlussueberschussanteilsatz
 a(k)                ans_rate(k)                            Ansammlungszinssatz: Gesamtverzinsung less 0,2 pp, at least rechnungszins
 (base)              surplus_base_pp(k)                     Deckungskapital at allocation
-C(k)                surplus_credit_pp(k)                   Surplus allocated for year k
+C(k)                surplus_credit_pp(k)                   Surplus allocated for year k, the declared surplus less D(k)
+D(k)                surplus_direct_pp(k)                   Direktgutschrift of year k: a quarter of the interest surplus, paid out at once
+(closing)           direct_paid_pp(t)                      The same, paid at the anniversary that closes the year
 (none)              base_surplus_pp(k)                     Grundüberschuss in C(k), 1 ‰ of SA
 S(k)                term_bonus_pp(k)                       Accrued Schlussueberschussanteil
 (closing)           term_bonus_close_pp(t)                 The same, standing at end of month t
@@ -4079,14 +4081,52 @@ def surplus_credit_pp(k):
     defensive floor only: no cells reads it there, because :func:`prem_rebate_pp` returns zero
     in the first projected year instead of reaching for a predecessor outside the frame.
 
-    What it is applied *to* is decided by :func:`surplus_use`, not here: this cells is the
-    amount declared, and the three systems differ in what they do with it.
+    The declared surplus is the sum above less the *Direktgutschrift* :func:`surplus_direct_pp` of the
+    year, a quarter of the interest surplus, which is paid out at once and so is not allocated to the
+    *Überschussverwendung* (footnote 112). What it is applied *to* is decided by :func:`surplus_use`,
+    not here: this cells is the amount allocated, and the three systems differ in what they do with it.
+
+    Override reason: a quarter of the interest surplus is credited directly in the year it is declared,
+    so the rest alone is allocated, products/kapitallebensversicherung/product-spec.md, footnote 112
     """
     if k < k_start():
         return 0.0
     if surplus_waiting(k):                                           # noqa: F821
         return 0.0
-    return surplus_total_pp(k) + base_surplus_pp(k) + rider_surplus_pp(k)  # noqa: F821
+    return (surplus_total_pp(k) + base_surplus_pp(k) + rider_surplus_pp(k)  # noqa: F821
+            - surplus_direct_pp(k))                                  # noqa: F821
+
+
+def direct_credit_share():
+    """The share of the interest surplus credited *Direktgutschrift*, from the item ``direct_credit_share``
+    of *param_tariff_type.csv*: 0.25, a quarter, for every generation.
+
+    Override reason: a quarter of the interest surplus is credited directly in the year it is declared,
+    products/kapitallebensversicherung/product-spec.md, footnote 112
+    """
+    return float(param("direct_credit_share"))                       # noqa: F821
+
+
+def surplus_direct_pp(k):
+    """D(k): the *Direktgutschrift* of policy year k per policy, in euros: :func:`direct_credit_share` times the
+    interest surplus :func:`surplus_int_pp` of the year, where the year's surplus is declared, that is not in the
+    *Wartezeit* of :func:`surplus_waiting` and not before the frame opens; zero otherwise.
+
+    The interest surplus only: the risk, basic and rider surplus stay in the allocated part. The amount is paid
+    out at the anniversary that closes the year (:func:`direct_paid_pp`), so it is in no balance and earns no
+    interest, and it is not in the *Schlussüberschussanteil*, which is struck on the reserve and not on the surplus.
+    No premium is charged on it and the reserves and the premium equivalence do not move, as with the
+    *Barauszahlung*.
+
+    Override reason: a quarter of the interest surplus is credited directly in the year it is declared,
+    products/kapitallebensversicherung/product-spec.md, footnote 112
+    """
+    if k < k_start() or surplus_waiting(k):                          # noqa: F821
+        return 0.0
+    share = direct_credit_share()                                    # noqa: F821
+    if share <= 0.0:
+        return 0.0
+    return share * surplus_int_pp(k)                                 # noqa: F821
 
 
 def term_bonus_ssum_rate():
@@ -4509,19 +4549,40 @@ def surplus_paid_pp(t):
     return surplus_credit_pp(duration(t))                            # noqa: F821
 
 
+def direct_paid_pp(t):
+    """The *Direktgutschrift* paid per policy at the end of month t, in euros.
+
+    :func:`surplus_direct_pp` of the policy year k at the anniversary that closes it: the month t with
+    ``is_anniv(t)`` and ``duration(t) = k``, the same month as the *Barauszahlung* and the allocation of the
+    year's surplus. Zero in every other month and where the year declares no interest surplus. It is paid
+    whatever the *Überschussverwendung*, and it is not held: no balance, no bonus sum and no premium offset is
+    built from it, so it enters no death, maturity or surrender benefit later on.
+
+    It is a partial payment of the contract, a *Teilauszahlung* like the *Barauszahlung*, and it enters
+    :func:`claims_partial` (product-spec.md footnote 112).
+
+    Override reason: a quarter of the interest surplus is paid out at once at the anniversary that closes its year,
+    products/kapitallebensversicherung/product-spec.md, footnote 112
+    """
+    if not is_anniv(t):                                              # noqa: F821
+        return 0.0
+    return surplus_direct_pp(duration(t))                            # noqa: F821
+
+
 def claims_partial(t):
-    """The partial payouts of month t: the *Barauszahlung* of :func:`surplus_paid_pp` on the
-    contracts in force at the start of the month, :func:`pols_if`; zero except under ``bar``
-    in an anniversary month. Plus the part payment of the sum insured under a part-payment plan, :func:`teil_part_at`
+    """The partial payouts of month t: the *Barauszahlung* of :func:`surplus_paid_pp` and the *Direktgutschrift*
+    of :func:`direct_paid_pp`, on the contracts in force at the start of the month, :func:`pols_if`; zero except
+    under ``bar`` or in an anniversary month. Plus the part payment of the sum insured under a part-payment plan, :func:`teil_part_at`
     times :func:`sum_insured_pp`, on the policies that survive the month's deaths and lapses, as the
     *Ablaufleistung* is weighted in :func:`pols_maturity` (product-spec.md footnote 75).
 
-    Override reason: the *Barauszahlung* of the declared surplus is a partial payout of the
-    contract, which the core's ``claims_partial`` cell carries for a product that pays one
+    Override reason: the *Barauszahlung* of the declared surplus and the *Direktgutschrift* of a quarter of the
+    interest surplus are partial payouts of the contract, which the core's ``claims_partial`` cell carries for a product that pays one
     (docs/core.md, "The cash flows"), products/kapitallebensversicherung/technical-notes.md,
-    "The cash payout of surplus (Barauszahlung)"
+    "The cash payout of surplus (Barauszahlung)" and "The Direktgutschrift"
     """
     return (surplus_paid_pp(t) * pols_if(t)                          # noqa: F821
+            + direct_paid_pp(t) * pols_if(t)                         # noqa: F821
             + teil_part_at(t) * sum_insured_pp(duration(t))          # noqa: F821
             * pols_if_at(t, "AFT_DEATH") * (1.0 - lapse_rate_mth(t)))  # noqa: F821
 
@@ -7390,7 +7451,9 @@ def check_surplus_roll_fwd_resid(k):
     under ``bonus``, the price on the bonus basis of generation 2025 (footnote 70); the *Barauszahlung* leg
     ``B(12k+11) - C(k)`` under ``bar``; the *Todesfallbonus* leg ``D(k+1) - [D(k) + G(k)]`` under
     ``todesfallbonus``; and the *Beitragsverrechnung* leg ``prem_rebate_pp(k) - min(prem_pp(k), C(k-1))`` where
-    the year before was ``beitragsverrechnung``. Under ``bar`` and ``todesfallbonus`` the balance of the pool in
+    the year before was ``beitragsverrechnung``; and the *Direktgutschrift* leg ``direct_paid_pp(12k+11) - D(k)``
+    (footnote 112), the amount paid at the anniversary less the amount declared as the direct credit, under every use.
+    Under ``bar`` and ``todesfallbonus`` the balance of the pool in
     force in the year must be zero at both ends, since no balance is held there; a pool of the old form held over
     a switch is not that pool and is not read.
 
@@ -7417,6 +7480,7 @@ def check_surplus_roll_fwd_resid(k):
                   if k > k_start() and surplus_use_of(k - 1) == "beitragsverrechnung"  # noqa: F821
                   else 0.0)
     legs.append(prem_rebate_pp(k) - rebate_due)                      # noqa: F821
+    legs.append(direct_paid_pp(12 * k + 11) - surplus_direct_pp(k))  # noqa: F821
     return max(legs, key=abs)
 
 
@@ -7793,7 +7857,8 @@ def result_cf_added_columns():
     of its name, or the product's where it has none. ``loan_cf`` is the policy loan's interest (:func:`loan_cf`) and
     ``fees_cf`` the fees of the events (:func:`fees_cf`, footnote 106); both enter :func:`net_cf` as income
     columns (:func:`net_cf_income_columns`). ``claims_partial`` is the partial payout of :func:`claims_partial`, the
-    *Barauszahlung* under ``bar`` and the part payments of the plan, zero otherwise; it enters :func:`net_cf` as an
+    *Barauszahlung* under ``bar``, the *Direktgutschrift* at the anniversary (footnote 112) and the part payments of the plan,
+    zero otherwise; it enters :func:`net_cf` as an
     outgo (:func:`net_cf_outgo_columns`). ``reins_recovery`` is the reinsurer's payment on a death (:func:`reins_recovery`)
     and enters :func:`net_cf` as an income column, ``reins_prem`` the reinsurance premium (:func:`reins_prem`) and enters
     as an outgo (footnote 108). The other
@@ -7822,6 +7887,7 @@ def net_cf(t):
     beside the loan interest, plus the reinsurer's payment :func:`reins_recovery` (footnote 108), less each of ``claims(t, kind)``, then
     :func:`claims_partial` (zero except under ``bar`` and a part-payment plan), then ``annuity_outgo(t)``, ``expenses(t)``,
     ``commissions(t)`` and the reinsurance premium :func:`reins_prem`; the zero terms add nothing, so the shipped points keep their bits.
+    The partial payout :func:`claims_partial` carries the *Direktgutschrift* of the anniversary too (footnote 112), in every use.
 
     Override reason: the *Barauszahlung* of the declared surplus is an outgo of the statement
     beside the claims, products/kapitallebensversicherung/product-spec.md, footnote 65

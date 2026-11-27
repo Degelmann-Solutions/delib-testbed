@@ -3270,8 +3270,43 @@ fails the roll-forward check below, since no balance can be carried out of the f
 The check is `check_surplus_roll_fwd_resid(k)`, for `bar`: `surplus_paid_pp(12k + 11) - surplus_credit_pp(k) +
 av_sur_pp(k) + av_sur_pp(k + 1)`, zero in every policy year. It reads the payout against the declaration and rejects
 any balance held under `bar`. `check_net_cf` reconciles the statement, since `claims_partial` is in its outgo columns
-(`net_cf_outgo_columns`) for every system; the shipped points are unchanged, the payout being zero on every
-`ansammlung`, `bonus` and `beitragsverrechnung` point.
+(`net_cf_outgo_columns`) for every system; the payout is zero on every `ansammlung`, `bonus` and `beitragsverrechnung`
+point. The *Direktgutschrift* of the next section enters the same column under every system, the `bar` payout
+being the part of it that the declaration of that system pays.
+
+### The Direktgutschrift
+
+Decision of 2026-11-27 [std], task Direktgutschrift, footnote 112 of `product-spec.md`. A quarter of the interest surplus
+of a policy year is credited directly: it is paid out in cash at the anniversary that closes the year, under every
+`surplus_use`, and the rest of the declared surplus is allocated by that use as before.
+
+```
+surplus_direct_pp(k) = direct_credit_share * surplus_int_pp(k)     if k >= k_start() and not surplus_waiting(k)
+                     = 0                                            otherwise
+surplus_int_pp(k)    = zins_ueberschuss_rate(k) * surplus_base_pp(k)          (the core's interest stream)
+surplus_credit_pp(k) = surplus_total_pp(k) + base_surplus_pp(k) + rider_surplus_pp(k) - surplus_direct_pp(k)
+direct_paid_pp(t)    = surplus_direct_pp(duration(t))            if is_anniv(t)
+                     = 0                                          otherwise
+claims_partial(t)    = (surplus_paid_pp(t) + direct_paid_pp(t)) * pols_if(t) + part payment of the plan
+```
+
+- `direct_credit_share` = 0,25 is an item of `param_tariff_type.csv`, the same for every generation; 0 switches the credit off.
+- The base is the interest stream alone. `surplus_int_pp` is the core's `surplus_int_rate(k) * surplus_int_base_pp(k)`, which
+  this product sets to `zins_ueberschuss_rate` and `surplus_base_pp`. The risk, basic and rider surplus are not in it, so they
+  stay in `surplus_credit_pp` and are allocated as before.
+- The gate is the *Wartezeit* of the surplus (`surplus_waiting`, footnote 109): in a waiting year the declared surplus is zero, and
+  so is the direct credit. A *Beitragsfreistellung* does not stop it: the interest surplus runs on the reserve, as it does for the
+  interest surplus of a paid-up contract.
+- The amount is per policy and is weighted by `pols_if(t)` in the month, the same count as the *Barauszahlung*, so a death or a lapse
+  in the anniversary month is still counted.
+- Nothing of it is held: no balance enters `av_sur_pp`, `bonus_si_pp` or `prem_rebate_pp`, and `surplus_credit_pp` is only the
+  allocated part, so the balances of the systems that accumulate are smaller by a quarter of the interest surplus. No death,
+  maturity or surrender benefit reads it later. The *Schlussüberschussanteil* accrues on `surplus_base_pp` (footnote 111 for its payability)
+  and is not changed by it.
+- The premium, the reserves, the premium equivalence and the *Rückkaufswert* do not read it, as with the *Barauszahlung*.
+
+The check is `check_surplus_roll_fwd_resid(k)`, which takes one more leg for every year: `direct_paid_pp(12k + 11) - surplus_direct_pp(k)`,
+zero in every policy year. `check_net_cf` reconciles the statement, since `claims_partial` is in its outgo columns.
 
 ### The death bonus (*Todesfallbonus*)
 
@@ -3896,7 +3931,7 @@ on every model point.
 
 | Identity | What it asserts |
 |---|---|
-| `check_net_cf()` | **delib's first ruling.** `net_cf(t)` equals `premiums + loan_cf + fees_cf − claims_death − claims_maturity − claims_lapse − claims_partial − expenses − commissions` (`claims_partial`, the *Barauszahlung*, is zero except under `surplus_use` = `bar`), rebuilt from `result_cf()`'s own published columns, to `roll_fwd_tol()` times `max(sum_assured(), 1)` |
+| `check_net_cf()` | **delib's first ruling.** `net_cf(t)` equals `premiums + loan_cf + fees_cf − claims_death − claims_maturity − claims_lapse − claims_partial − expenses − commissions` (`claims_partial`, the *Barauszahlung* under `surplus_use` = `bar` and the *Direktgutschrift* at each anniversary, footnote 112), rebuilt from `result_cf()`'s own published columns, to `roll_fwd_tol()` times `max(sum_assured(), 1)` |
 | `check_pols_roll_fwd()` | `pols_if(t+1) == pols_if(t) − pols_death(t) − pols_lapse(t)` in every **month**, and at `t = 12n − 1` the survivors of that month's mortality are exactly `pols_maturity(12n − 1)` |
 | `check_decrement_closure()` | `Σ_t ( pols_death + pols_lapse + pols_maturity ) == pols_if_init()` |
 | `check_res_roll_fwd()` | The Fackler recursion on the guaranteed *Deckungskapital*, per **policy year**: `( res_pp(k) + prem_zill_charged(k) ) · (1 + i₁) + bfz_uplift_pp(k) == f · q₁(x(k)) · sum_death + (1 − q₁(x(k))) · res_pp(k+1)`, where `q₁` is the unisex tariff rate and the *Risikozuschlag* `f` loads the death term only. This is the strongest single check in the model: it proves the premium, the first-order mortality, the interest and the prospective formula are mutually consistent |

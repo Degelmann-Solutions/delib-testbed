@@ -1001,31 +1001,44 @@ def beitragsverrechnung_rate():
 def prem_due(t):
     """Whether a premium instalment falls due at the **beginning** of month t.
 
-    ``duration_mth(t) % prem_cycle() == 0`` inside the *Beitragszahlungsdauer*, ``t >= 0``
-    and ``duration(t) < prem_term()``, where the premium flows, the core's
-    ``prem_flows(t)``, not in a state that stops it.  An annual payer is due in the first month of
-    every paying policy year and nowhere else; a monthly payer is due in every month of
-    one.  § 168 VVG makes the *Versicherungsperiode* follow the *Zahlweise*, so this cycle
+    The core's ``is_instalment_due(t)``, every ``prem_cycle()`` months counted from the main
+    due date, inside the *Beitragszahlungsdauer*, ``t >= 0`` and the core's
+    ``in_prem_term(t)``, where the premium flows, the core's ``prem_flows(t)``, not in a
+    state that stops it.  An annual payer is due on the main due date, the core's
+    ``is_main_due(t)``, the first month of every paying policy year where it is the
+    anniversary, and nowhere else; a monthly payer is due in every month of one.  § 168 VVG makes the *Versicherungsperiode* follow the *Zahlweise*, so this cycle
     is a contractual fact and not a modelling convenience — it is the period the contract
     is written in.
 
     This cell is the only source of a zero for the end of the premium term: the annual
-    amounts :func:`prem_pp` and :func:`prem_rebate_pp` read it at the first month of
-    their policy year, the instalments at their month, and none tests ``prem_term()``
-    itself.  The *abgekürzte Beitragszahlungsdauer* of model point 6 so pays its last
+    amounts :func:`prem_pp` and :func:`prem_rebate_pp` read it at the main due date of
+    their policy year, :func:`prem_year_due_mth`, the instalments at their month, and none
+    tests ``prem_term()`` itself.  The *abgekürzte Beitragszahlungsdauer* of model point 6 so pays its last
     premium in month 143 while cover and claims run on to month 239.
     """
-    if t < 0 or duration(t) >= prem_term():
+    if t < 0 or not in_prem_term(t):                                 # noqa: F821
         return False
-    return duration_mth(t) % prem_cycle() == 0 and prem_flows(t)     # noqa: F821
+    return is_instalment_due(t) and prem_flows(t)                    # noqa: F821
+
+
+def prem_year_due_mth(t):
+    """The month of the main due date in month t's policy year, ``12 duration(t) +
+    main_due_offset_m()``.
+
+    The core's months from the anniversary to the main due date, 0 where it is the
+    anniversary, so the first month of the policy year on the neutral values: the month at
+    which the annual amounts ask :func:`prem_due` whether the year pays a premium.
+    """
+    return 12 * duration(t) + main_due_offset_m()                    # noqa: F821
 
 
 def prem_pp(t):
     """The **annual** *Bruttobeitrag* per in-force policy for month t's policy year, ``G phi``.
 
     **The guaranteed stream**: the maximum the policyholder can ever be required to pay in
-    a policy year.  Zero in a policy year whose first month :func:`prem_due` makes no
-    premium payable, the years after the *Beitragszahlungsdauer*.  It does **not** enter
+    a policy year.  Zero in a policy year in whose main due month,
+    :func:`prem_year_due_mth`, :func:`prem_due` makes no premium payable, the years after
+    the *Beitragszahlungsdauer*.  It does **not** enter
     :func:`net_cf`; it is the amount the *Beitragsverrechnung* is netted against, because
     a model carrying one premium cannot represent this product.
 
@@ -1033,7 +1046,7 @@ def prem_pp(t):
     at issue and is level for the term.  What is collected in month ``t`` is
     :func:`prem_charged_inst_pp`, the instalment the elected *Zahlweise* makes due.
     """
-    if not prem_due(12 * duration(t)):
+    if not prem_due(prem_year_due_mth(t)):
         return 0.0
     return prem_gross_level_pp() * prem_freq_load()
 
@@ -1048,7 +1061,7 @@ def prem_rebate_pp(t):
     like :func:`prem_pp`; :func:`prem_rebate_inst_pp` is what is netted off each
     instalment.
     """
-    if not prem_due(12 * duration(t)):
+    if not prem_due(prem_year_due_mth(t)):
         return 0.0
     return beitragsverrechnung_rate() * prem_gross_level_pp() * prem_freq_load()
 

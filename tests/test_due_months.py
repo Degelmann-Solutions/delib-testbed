@@ -37,6 +37,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 RV = "klassische_rentenversicherung"
 FRV = "fondsgebundene_rentenversicherung"
+RLV = "risikolebensversicherung"
 
 
 def yearly(first: int, count: int, step: int = 12) -> list[int]:
@@ -56,6 +57,13 @@ RUN_CASES = {
     # FRV's point 2, a single premium, 24 months in force: the Einmalbeitrag paid at
     # conclusion does not fall again in the valuation month.
     "frv-single-in-force": (FRV, 2, {"duration_m_init": "24"}, [0], []),
+    # RLV's point 1, annual, 25 premium years, issue in January: the premium on the main due
+    # date in April.
+    "rlv-main-due": (RLV, 1, {"main_due_month": "4"}, yearly(0, 25), yearly(3, 25)),
+    # RLV's point 5, quarterly, 30 premium years: the instalments counted from the main due
+    # date in February, one month after each quarter of the policy year.
+    "rlv-main-due-quarterly": (RLV, 5, {"main_due_month": "2"}, yearly(0, 120, 3),
+                               yearly(1, 120, 3)),
 }
 
 # case -> (product, point, changes, cell, month): the cell, not 0 on the point as shipped

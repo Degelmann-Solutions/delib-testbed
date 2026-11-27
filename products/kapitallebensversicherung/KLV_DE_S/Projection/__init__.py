@@ -4840,6 +4840,56 @@ def termfix():
     return model_point()["tariff_id"] == "termfix"                   # noqa: F821
 
 
+def sterbegeld():
+    """Whether the model point is of the tariff ``sterbegeld`` (the lifelong death benefit), the model point's
+    ``tariff_id`` column.
+
+    The sum insured is paid on a death at any age before the *Ablauf*, and at the *Ablauf* to the survivors at the
+    attained age ``sterbegeld_age_ablauf`` (100); the premium is paid up to the attained age ``sterbegeld_age_praemie``
+    (85) or to a death, whichever comes first. The contract is otherwise the endowment's (product-spec.md footnote 79).
+    Read by :func:`policy_term_m` and :func:`prem_term_m`.
+    """
+    return model_point()["tariff_id"] == "sterbegeld"                # noqa: F821
+
+
+def sterbegeld_issue_age():
+    """The age at issue of a point of the tariff ``sterbegeld``, from :func:`issue_age`, ``0`` to ``83``.
+
+    From the age of 84 the premium term would be one year, and a premium term of twelve months is read as an
+    *Einmalbeitrag* (``prem_term_m() == 12``); the envelope is closed there, so a point outside it raises
+    ``ValueError`` (product-spec.md footnote 79).
+    """
+    x = issue_age()                                                  # noqa: F821
+    if not 0 <= x <= 83:                                             # noqa: F821
+        raise ValueError("tariff sterbegeld: the age at issue must be 0 to 83 (footnote 79)")
+    return x
+
+
+def policy_term_m():
+    """The policy term in months, from the model point's ``policy_term_m`` column; under the tariff ``sterbegeld`` it is
+    ``12 x (sterbegeld_age_ablauf - issue_age())``, the *Ablauf* at the attained age of 100 (product-spec.md footnote 79).
+
+    Override reason: the lifelong death benefit of the tariff sterbegeld falls due at the age of 100, not at a term
+    the point states, products/kapitallebensversicherung/product-spec.md, footnote 79
+    """
+    if sterbegeld():                                                 # noqa: F821
+        return 12 * (int(param("sterbegeld_age_ablauf")) - sterbegeld_issue_age())  # noqa: F821
+    return int(model_point()["policy_term_m"])                       # noqa: F821
+
+
+def prem_term_m():
+    """The premium payment term in months, from the model point's ``prem_term_m`` column; under the tariff ``sterbegeld``
+    it is ``12 x (sterbegeld_age_praemie - issue_age())``, the premium paid up to the attained age of 85
+    (product-spec.md footnote 79).
+
+    Override reason: the premiums of the tariff sterbegeld end at the age of 85, not at a term the point states,
+    products/kapitallebensversicherung/product-spec.md, footnote 79
+    """
+    if sterbegeld():                                                 # noqa: F821
+        return 12 * (int(param("sterbegeld_age_praemie")) - sterbegeld_issue_age())  # noqa: F821
+    return int(model_point()["prem_term_m"])                         # noqa: F821
+
+
 def pols_if_at(t, timing):
     """The policy count at a point inside month t, in the order of the month's decrements: the core's
     :func:`pols_if_at`, except the ``"AFT_DEATH"`` count of the tariff termfix. There a death does not end the

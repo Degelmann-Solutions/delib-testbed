@@ -150,7 +150,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `bonus_si_init` | EUR | Bonus sum insured already bought (*Bonussystem*, in force) | — |
 | `term_bonus_pp_init` | EUR | Accrued *Schlussüberschussanteil* carried at the valuation date; `term_bonus_pp(k_start())` | 10 |
 | `pup_m` | int | The **first paid-up policy month**, counted from 1; 0 = never. The model counts the election in policy years, `bfz_year = (pup_m − 1) // 12`, 0 for 0: the **contractual, 1-based policy year** at whose end *Beitragsfreistellung* is elected; ≤ `duration_init` = already paid-up. Not a frame index: the election falls at the end of the 0-based policy year `bfz_year − 1` — month `12(bfz_year − 1) + 11` — so the contract is paid-up from policy year `bfz_year` onwards, policy month `12 · bfz_year + 1`. A month inside a policy year is computed as the election at the end of the year before, and a month of the first policy year, 1 to 12, as never | 11 (121), 12 (37) |
-| `tariff_id` | enum {gemischt, termfix, teilauszahlung, verbunden, sterbegeld, erleben_brg, vl, kapitalisierung} | The tariff within the product class. Neutral value `gemischt` on every point. `verbunden` is the tariff of two lives, first or last death (footnotes 77, 78; `joint_life()`) | `termfix()`, `teil_plan()`, `joint_life()` |
+| `tariff_id` | enum {gemischt, termfix, teilauszahlung, verbunden, sterbegeld, erleben_brg, vl, kapitalisierung} | The tariff within the product class. Neutral value `gemischt` on every point. `verbunden` is the tariff of two lives, first or last death (footnotes 77, 78; `joint_life()`). `sterbegeld` is the lifelong death benefit, the term running to age 100 and the premiums to age 85, both read from the age at issue (footnote 79; `sterbegeld()`, `policy_term_m()`, `prem_term_m()`) | `termfix()`, `teil_plan()`, `joint_life()`, `sterbegeld()` |
 | `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2025` on every point | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
@@ -1792,6 +1792,35 @@ checks are not changed: `check_pols_roll_fwd`, `check_decrement_closure`, `check
 the joint cells through the same functions. The overrides `mort_rate_tariff`, `mort_table_access2`, `mort_rate_at_age2`
 and the altered `pols_death` and `pols_if_at` are not listed as derived in `tests/test_core.py`, so the cell-table test may
 need an entry for them; the tests were not changed. Nothing was run (no shell).
+
+### The tariff sterbegeld (`tariff_id` = `sterbegeld`)
+
+Footnote 79 of `product-spec.md` (task decision of 2026-11-27, `[std]`). The gate is `Projection.sterbegeld()`
+(`model_point()["tariff_id"] == "sterbegeld"`). Under the tariff the contract is the endowment's, with the term fixed
+by age: the term and the premium term are read from the age at issue rather than from the columns `policy_term_m`
+and `prem_term_m`, which the tariff does not read. The two overrides are:
+
+- `policy_term_m()` = `12 (sterbegeld_age_ablauf - x)` months, with `sterbegeld_age_ablauf` = 100 in
+  `param_tariff_type.csv`; `prem_term_m()` = `12 (sterbegeld_age_praemie - x)` months, with
+  `sterbegeld_age_praemie` = 85. `x` is `sterbegeld_issue_age()`, the age at issue, which must be 0 to 83 and raises
+  otherwise: at 84 the premium term is one year, and `prem_term_m() == 12` is the test of an *Einmalbeitrag*
+  (`is_single()`, `int_step_active()`, the surplus and the premium-pause cells). Every other tariff keeps the column,
+  in the form the core reads it, `int(model_point()[...])`.
+- The horizon follows: `horizon_age()` is `issue_age() + policy_term()` = 100, and `proj_len()` runs to the Ablauf
+  at 100 with `horizon_rest_mth()` 0, since the term is a whole number of years.
+
+Nothing else branches on the tariff. The death ends the contract and the premium, the claim is the sum insured with the
+surplus balances (`benefit_death_pp`, `tariff_death_sum()` unchanged), the survivors at the *Ablauf* receive the sum
+insured through `tariff_maturity_pv` and `maturity_total_pp` as on the endowment, and the surrender value is the
+endowment's with the fixed 50 euro of footnote 41 (`stornoabzug_fix_pp`). The premium equivalence, the reserves and
+`check_equivalence` read the two overridden terms through `policy_term()` and `prem_term()` and close as before. No
+check cell is changed. No shipped model point carries `sterbegeld`, so no shipped point moves; the model point table is
+not changed.
+
+The overrides `policy_term_m` and `prem_term_m` are declared `derived` for this product in `tests/test_core.py`
+(the table lists them so), so `test_a_unified_cell_is_derived_or_overridden` will fail for them until the owner
+updates that table to `override`; the tests were not changed. Nothing was run (no shell): the consequences for the
+frame and the premium are on paper, not confirmed by a run.
 
 ### The premium arrears (*Beitragsrückstand*)
 

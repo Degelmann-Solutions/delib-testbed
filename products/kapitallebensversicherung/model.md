@@ -696,6 +696,18 @@ likewise), no dynamic *Beitragsfreistellung* take-up — the election is a deter
 point column because the corpus gives **no take-up rate at all** [R3] [R20] — no management
 action on the declared rate, and no *Zusatzversicherung*, *Kapitalwahlrecht* or *Dynamik*.
 
+## The lifelong sum: the tariff sterbegeld has its term fixed by age
+
+Under `tariff_id` = `sterbegeld` (product-spec.md footnote 79, a task decision of 2026-11-27) the sum insured is paid on a
+death at any age and, at the latest, at the attained age of 100 to the survivors; the premium is paid up to the attained
+age of 85 or to a death. The model reads the term and the premium term from the age at issue: `policy_term_m()` is
+`12 x (100 - issue_age)` months and `prem_term_m()` is `12 x (85 - issue_age)` months, the ages being the items
+`sterbegeld_age_ablauf` and `sterbegeld_age_praemie` of `param_tariff_type.csv`, and the issue age must be 0 to 83. The
+columns `policy_term_m` and `prem_term_m` are not read for this tariff, and the other tariffs read them as before. The
+rest of the endowment stands: a death ends the contract and the premium, the survivors receive the sum at the *Ablauf*, and
+the surrender deducts the fixed 50 euro. The check cells are not changed. No shipped point carries the tariff; the
+technical notes give the mechanics ("The tariff sterbegeld").
+
 ## Two lives: the tariff verbunden is joint in every rate, and off in the base run
 
 Under `tariff_id` = `verbunden` (product-spec.md footnotes 77 and 78, a task decision of 2026-11-27) the contract insures two lives

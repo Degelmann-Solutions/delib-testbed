@@ -214,7 +214,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent of the sum insured per policy year, granted under `surplus_use` = `todesfallbonus` (footnote 66). Neutral value `0.0` on every point | footnote 66 |
-| `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
+| `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | `bwr_key_init()`, `bwr_key(t)`, `bwr_key_part_pp(t)` (section "The Bewertungsreserven on a key") |
 | `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
 | `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which `is_paid_up` and `prem_pp` ask (`docs/core.md`, "The status and the phases"). Here `paying` on every point | all, derived |
 | `claim_status` | enum {none, call_phase} | The benefit side of the contract's status, the phases included. Neutral value `none` on every point | `call_active(t)` (`claim_status_mth(t)` = `call_phase` from the Stichtag on) |
@@ -2597,6 +2597,30 @@ neutral value, row `sockel_pp_init` above); the table was not inspected row by r
 fact, and the next run of the tests must confirm that no shipped number moves. Test points that carry a base amount (for example point 19 in
 the schema tables of this file) are a test matter and were not run (no shell). The catalogue entries U-9 and U-10 that the
 task names are not in this repository; the crediting rule is the task's reading of them.
+
+### The Bewertungsreserven on a key (`bwr_key_init`)
+
+Decision of 2026-11-27 [std], task Bewertungsreserven bei Ablauf, footnote 126 of `product-spec.md`. The rule acts only where the model
+point's `bwr_key_init` is above 0 (`Projection.bwr_key_init()`, negative raises); at the neutral value 0 both cells below are 0.0 and
+nothing is read beyond the column.
+
+```
+bwr_key(t)         = bwr_key_init + sum over k = duration(0)+1 .. duration(t) of max(0, res_pp(k, "res"))
+bwr_key_part_pp(t) = bwr_key_share * bwr_key_rate * bwr_key(t)          # 0.5 * 0.02, rows of param_tariff_type.csv
+maturity_total_pp  : gross += bwr_key_part_pp(t)                        # next to bwr_participation_pp(t)
+```
+
+- **The key** starts in the month of the Stichtag (`t = 0`) at `bwr_key_init` and grows at each anniversary after it, the start of
+  policy year k, by the *Deckungskapital* `res_pp(k, "res")` of that anniversary. The anniversary of month t counts in the key of
+  month t. The sum is a loop over the policy years, not a recursion over the months. The Deckungskapital is floored at 0 (choice,
+  where the task is silent: the early *gezillmerte* values are negative and must not lower a key). The key is per policy.
+- **The participation** `bwr_key_part_pp(t)` takes the month of exit as its argument and is the only place the two rows are read, so a
+  later rule for death and surrender reads the same cell. Today `maturity_total_pp(t)` adds it to the gross *Ablauf*, before the
+  set-off, so it reaches the claims, `net_cf` and `check_net_cf` like the rest.
+- **Choices where the task is silent.** It is paid in addition to `bwr_participation_pp` (the entitlement at `bwr_rate_eff` and the
+  *Sockelbetrag*) and is not credited against the base amount; the *Sicherungsbedarf* cap of footnote 72 does not reduce it.
+- **Shipped points.** Points 19 and 24 carry `bwr_key_init` = 150.0, so their *Ablauf* rises by 0.5 · 0.02 · key; all other shipped
+  points are at 0.0 and unchanged. The reserve, the premium and every check cell are not changed.
 
 ### The Termfixversicherung (`tariff_id` = `termfix`)
 

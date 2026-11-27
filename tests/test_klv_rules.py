@@ -32,6 +32,8 @@
 - Every shipped point carries the generation of its *Beginnjahr*: the youngest generation of
   ``deckrv_table.csv`` at or before its ``issue_year`` (decision of the owner, 2026-11-27), and
   keeps to the *Höchstrechnungszins* of that generation.
+- A key of the *Bewertungsreserven* (``bwr_key_init`` above 0, shipped points 19 and 24) starts at that value at the Stichtag, grows at
+  each later anniversary by the *Deckungskapital*, and a half of 2 % of it is paid with the *Ablauf*; at 0 it is zero.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -289,3 +291,26 @@ def test_the_premium_dynamic_acts_only_with_a_rate_and_the_form_premium(tmp_path
             assert shipped[point_id].dyn_rate() == 0.03 and not shipped[point_id].dyn_active()
     finally:
         model.close()
+
+
+def test_the_bewertungsreserven_key_grows_at_the_anniversaries_and_pays_with_the_ablauf(product_models):
+    """Points 19 and 24 carry ``bwr_key_init``: the key starts at it at the Stichtag, grows at each later anniversary by the
+    *Deckungskapital* and a half of 2 % of it is paid at the *Ablauf*; a point at 0 has a zero key and a zero participation."""
+    projection = product_models(KLV).Projection
+    for point_id in (19, 24):
+        item = projection[point_id]
+        last = item.proj_len() - 1
+        assert item.bwr_key(0) == 150.0
+        first = item.duration(0) + 1
+        assert item.bwr_key(12 * first - item.duration_mth(0) - 1) == 150.0
+        key_at_first = item.bwr_key(12 * first - item.duration_mth(0))
+        assert key_at_first == pytest.approx(150.0 + max(0.0, item.res_pp(first, "res")))
+        key = 150.0 + sum(max(0.0, item.res_pp(k, "res")) for k in range(first, item.duration(last) + 1))
+        assert item.bwr_key(last) == pytest.approx(key)
+        assert item.bwr_key(last) > key_at_first
+        assert item.bwr_key_part_pp(last) == pytest.approx(0.5 * 0.02 * key)
+        assert item.bwr_key_part_pp(last) > 0.0
+        assert item.maturity_total_pp(last) > item.bwr_key_part_pp(last)
+    neutral = projection[1]
+    assert neutral.bwr_key(neutral.proj_len() - 1) == 0.0
+    assert neutral.bwr_key_part_pp(neutral.proj_len() - 1) == 0.0

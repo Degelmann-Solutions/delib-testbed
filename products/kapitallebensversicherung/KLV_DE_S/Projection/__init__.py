@@ -7573,6 +7573,48 @@ def bwr_participation_pp(t):
     return max(bwr_rate_eff() * res_guar_close_pp(t), sockel_pp())   # noqa: F821
 
 
+def bwr_key_init():
+    """The model point's ``bwr_key_init``: the key of the *Bewertungsreserven* at the Stichtag, per policy; 0 = none.
+
+    This is the trigger of the key rule (product-spec.md footnote 126): where it is 0, the neutral value of the column,
+    :func:`bwr_key` and :func:`bwr_key_part_pp` are zero and nothing else moves. A negative value raises a ``ValueError``.
+    """
+    v = float(model_point()["bwr_key_init"])                         # noqa: F821
+    if v < 0.0:
+        raise ValueError("invalid bwr_key_init")
+    return v
+
+
+def bwr_key(t):
+    """The key by which the *Bewertungsreserven* are allotted, per policy, in month t: ``bwr_key_init`` in the month of the
+    Stichtag (``t = 0``), and from there on it grows at every anniversary after the Stichtag by the *Deckungskapital* of
+    the anniversary, ``res_pp(k, "res")`` at the start of policy year k, floored at 0 so a negative *gezillmerte* value
+    never lowers it. The anniversary of month t is included in the key of month t. Zero where ``bwr_key_init`` is 0.
+
+    The sum runs over the anniversaries, not month by month: the policy years ``duration(0) + 1`` to ``duration(t)``.
+    """
+    if bwr_key_init() <= 0.0:                                        # noqa: F821
+        return 0.0
+    key = bwr_key_init()                                             # noqa: F821
+    for k in range(duration(0) + 1, duration(t) + 1):                # noqa: F821
+        key += max(0.0, res_pp(k, "res"))                            # noqa: F821
+    return key
+
+
+def bwr_key_part_pp(t):
+    """The *Beteiligung an den Bewertungsreserven* from the key, per policy, for an exit in month ``t``, in euros:
+    ``bwr_key_share`` (one half) of ``bwr_key_rate`` (2 %) of :func:`bwr_key` of month t, both rows of
+    *param_tariff_type.csv*. Zero where ``bwr_key_init`` is 0.
+
+    The argument is the month of the exit, so that a later rule can read the participation on death and on surrender as
+    the *Ablauf* does; only :func:`maturity_total_pp` reads it today (footnote 126). It is paid in addition to
+    :func:`bwr_participation_pp`, and the *Sicherungsbedarf* cap :func:`bwr_rate_eff` does not reduce it.
+    """
+    if bwr_key_init() <= 0.0:                                        # noqa: F821
+        return 0.0
+    return param("bwr_key_share") * param("bwr_key_rate") * bwr_key(t)  # noqa: F821
+
+
 def maturity_total_pp(t):
     """What the *Ablauf* pays per surviving policy before the *Verrentung*, at the end of the last projected month
     ``t = proj_len() - 1``, and at the anniversary at which a contract under ``dauerabkuerzung`` falls due early
@@ -7612,6 +7654,7 @@ def maturity_total_pp(t):
     gross = (si + av_sur_close_pp(t) + bonus_si_close_pp(t)
              + term_bonus_close_pp(t)
              + bwr_participation_pp(t)                # noqa: F821
+             + bwr_key_part_pp(t)                                    # noqa: F821
              + kulanz_pp(t))                                         # noqa: F821
     return max(0.0, gross + deposit_bal_pp(t) - setoff_pp(t) - pause_deficit_at(t))  # noqa: F821
 

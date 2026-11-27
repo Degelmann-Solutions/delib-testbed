@@ -8,7 +8,10 @@ products whose tariffs choose the table, read off the ``*_table`` items of their
 leave the hash of the shipped run; every other product keeps it, with all checks true. A
 product that chooses the table only in a file that keys the choice (``param_keyed.csv``,
 ``param_basis.csv``, ``param_table_keys.csv``) reads it on the points of its keys alone and
-may keep the hash or leave it; a table needs a chooser of either kind.
+may keep the hash or leave it; a table needs a chooser of either kind. So may a product whose
+layer file chooses the table for an item that a file of keys gives other tables too: its
+layer's choice is then the table of the keys no row names, and a shipped point need not
+carry one of them.
 
 The value scaled is the table's ``m_b``, the scale of the age term of the male rates in both
 laws, ``makeham`` (``a + b c^x``) and ``gompertz_force`` (``1 - exp(-b c^x)``): every table
@@ -30,8 +33,8 @@ from pathlib import Path
 import modelx as mx
 import pytest
 
-from helpers import (CORE_DIR, MODELS, PRODUCTS_DIR, ROOT, RUNNER, keyed_table_choices,
-                     parse_output, table_choices)
+from helpers import (CORE_DIR, KEYED_CHOICE_FILES, MODELS, PRODUCTS_DIR, ROOT, RUNNER,
+                     keyed_table_choices, parse_output, table_choices)
 
 TABLES_FILE = CORE_DIR / "Core" / "Data" / "param_tables.csv"
 SCALED = "m_b"
@@ -54,11 +57,28 @@ def choosers(table: str) -> set[str]:
             if table in table_choices(PRODUCTS_DIR / product).values()}
 
 
+def keyed_items(folder: Path) -> set[str]:
+    """The choice items a product folder gives a table for some points only, in a file that
+    keys the choice."""
+    found = set()
+    for name in KEYED_CHOICE_FILES:
+        if (folder / name).is_file():
+            with (folder / name).open(encoding="utf-8", newline="") as handle:
+                found |= {row["item"] for row in csv.DictReader(handle)
+                          if row["item"].endswith("_table") and row["value"]}
+    return found
+
+
 def keyed_choosers(table: str) -> set[str]:
-    """The products that choose the table in a file that keys the choice and not in their
-    layer files."""
-    return {product for product in MODELS
-            if table in keyed_table_choices(PRODUCTS_DIR / product)} - choosers(table)
+    """The products that read the table on the points of some keys alone: those that choose
+    it in a file that keys the choice and not in their layer files, and those whose layer
+    files choose it for an item that a file of keys gives other tables too."""
+    keyed = {product for product in MODELS
+             if table in keyed_table_choices(PRODUCTS_DIR / product)} - choosers(table)
+    fallback = {product for product in choosers(table)
+                if {item for item, value in table_choices(PRODUCTS_DIR / product).items()
+                    if value == table} <= keyed_items(PRODUCTS_DIR / product)}
+    return keyed | fallback
 
 
 def probe_copy(tmp_path: Path, table: str) -> Path:
@@ -125,8 +145,8 @@ def test_a_table_value_moves_exactly_the_results_of_its_choosers(tmp_path, table
     hashes, failed = run_all(products, tmp_path)
     assert TABLES_FILE.read_bytes() == before
     assert not failed, failed
-    chosen = choosers(table)
     keyed = keyed_choosers(table)
+    chosen = choosers(table) - keyed
     assert chosen | keyed
     unmoved = sorted(product for product in chosen if hashes[product][0] == shipped[product])
     moved = sorted(product for product in set(MODELS) - chosen - keyed

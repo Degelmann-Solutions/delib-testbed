@@ -193,6 +193,96 @@ def tariff_generation():
     return str(model_point()["tariff_generation"])                   # noqa: F821
 
 
+def sales_channel():
+    """The sales channel of the model point, its ``sales_channel`` column, as text: a value of
+    the list ``sales_channel``, ``standard``, ``makler`` or ``direkt``; any other value raises.
+
+    A read cell of a tariff feature (docs/core.md, "The tariff features"): what a channel
+    changes, the acquisition cost, its split and the commission, is a rule of the product,
+    which asks this cell, never ``model_point()["sales_channel"]``.
+    """
+    v = model_point()["sales_channel"]                               # noqa: F821
+    if v not in ("standard", "makler", "direkt"):
+        raise ValueError("invalid sales_channel")
+    return v
+
+
+def is_net_tariff():
+    """Whether the model point is a *Nettotarif*, its ``net_tariff`` column 1: a tariff
+    without acquisition commission. The column is 0 or 1; any other value raises.
+
+    The question cell of a tariff feature (docs/core.md, "The tariff features"): which
+    loadings, costs and commissions a net tariff drops is a rule of the product.
+    """
+    v = int(model_point()["net_tariff"])                             # noqa: F821
+    if v not in (0, 1):
+        raise ValueError("invalid net_tariff")
+    return v == 1
+
+
+def is_kollektiv():
+    """Whether the model point is a group tariff, its ``tariff_tier`` column ``kollektiv``.
+
+    The column is ``einzel`` or ``kollektiv``; any other value raises. The question cell of
+    a tariff feature (docs/core.md, "The tariff features"): what a group tariff reduces is
+    a rule of the product.
+    """
+    v = model_point()["tariff_tier"]                                 # noqa: F821
+    if v not in ("einzel", "kollektiv"):
+        raise ValueError("invalid tariff_tier")
+    return v == "kollektiv"
+
+
+def rating_age_shift():
+    """The age shift of a substandard risk in whole years, the model point's
+    ``rating_age_shift`` column; 0 on the neutral point.
+
+    A read cell of a tariff feature (docs/core.md, "The tariff features"): which tables
+    read the life at the shifted age, and for how long, is a rule of the product; the
+    keyed table access of a tariff (``table_access``) is another thing, a shift of the
+    tariff's table for every life of a key.
+    """
+    return int(model_point()["rating_age_shift"])                    # noqa: F821
+
+
+def manual_adj_pp_init():
+    """The manual correction of the opening value per policy, in euros, the model point's
+    ``manual_adj_pp_init`` column; 0.0 on the neutral point, and it may be negative.
+
+    A read cell of a tariff feature (docs/core.md, "The tariff features"): which value the
+    correction is added to, and when it may stand, is a rule of the product.
+    """
+    return float(model_point()["manual_adj_pp_init"])                # noqa: F821
+
+
+def special_terms_key():
+    """The key of the individually agreed special terms of the model point, its
+    ``special_terms_id`` column, as text: a value of the list ``special_terms_id``,
+    ``none``, ``sonder_a`` or ``sonder_b``; any other value raises.
+
+    A read cell of a tariff feature (docs/core.md, "The tariff features"): what a key
+    agrees is a rule of the product, and ``none`` agrees nothing.
+    """
+    v = model_point()["special_terms_id"]                            # noqa: F821
+    if v not in ("none", "sonder_a", "sonder_b"):
+        raise ValueError("special_terms_id " + str(v) + " is not modelled in this product")
+    return v
+
+
+def coinsurance_share():
+    """The share of the contract this carrier holds in a coinsurance, the model point's
+    ``coinsurance_share`` column, above 0 to 1; any other value raises. 1.0 on the neutral
+    point.
+
+    A read cell of a tariff feature (docs/core.md, "The tariff features"): which counts,
+    flows and balances take the share is a rule of the product.
+    """
+    v = float(model_point()["coinsurance_share"])                    # noqa: F821
+    if not 0.0 < v <= 1.0:
+        raise ValueError("invalid coinsurance_share")
+    return v
+
+
 def param(item):
     """The parameter ``item`` for the model point: its value for the point's tariff and
     generation where the product's ``param_keyed.csv`` gives one, else ``data.param(item)``.

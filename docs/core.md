@@ -786,6 +786,29 @@ The renamed columns and cells, old name to new name, in the order of the commits
 
 Every rename and every `prem_due` commit is byte-identical. The `prem_due` commits moved operators and the literal `12` of a year's first month between cells, and the counts of `tools/measure_marginal.py` and `tests/test_measure_marginal.py` follow the roadmap's command: Index 343 to 339, Basis 628 to 625, BU 506 to 505, RLV 292 to 287, KLV 417 to 419, RV 582 to 587, FRV 414 to 416, Riester 590 to 614, M 5,249 to 5,269; M_core 190 unchanged. The result commits removed cells: BU 505 to 502, RLV 287 to 285, Basis 625 to 623, M 5,269 to 5,262. Riester's `guar_pp` then read `prem_due` for the extra contribution as the other sites do: Riester 614 to 617, M 5,262 to 5,265. Basis' `zuz_pp` and `prem_inst_pp` then took their own tests back: Basis 623 to 635, M 5,265 to 5,277. Index then read the core's `beitragssumme()` for its `prem_sum()`: Index 339 to 338, M 5,277 to 5,276. Pflege's `status_init` then read its allowed states, `aktiv` and `pg1` to the top grade, from `pflegegrad_count()` where it listed `pg1` to `pg5`: Pflege 807 to 809, M 5,276 to 5,278. Riester's `issue_year()` then came from its model point's column instead of its override `valuation_year - duration_init()`: Riester 617 to 616, M 5,278 to 5,277.
 
+## The tariff features
+
+Seven columns of the schema state features of a contract's tariff that the rules of several classes ask about: the sales channel, the net tariff, the group tariff, the age shift of a substandard risk, a manual correction of the opening value, special terms and a coinsurance share (phase B, [vorbau.md](vorbau.md), "Block 14"). The core's `Projection` reads each in a cell of its own, with the name of the Kapitallebensversicherung's cell that read it first:
+
+| Cell | Column | Gives | Neutral |
+|---|---|---|---|
+| `sales_channel()` | `sales_channel` | the text, `standard`, `makler` or `direkt` | `standard` |
+| `is_net_tariff()` | `net_tariff` | `True` where the column is 1 | `False` |
+| `is_kollektiv()` | `tariff_tier` | `True` where the column is `kollektiv` | `False` |
+| `rating_age_shift()` | `rating_age_shift` | the whole years, an `int` | 0 |
+| `manual_adj_pp_init()` | `manual_adj_pp_init` | euros per policy, a `float`, may be negative | 0.0 |
+| `special_terms_key()` | `special_terms_id` | the text, `none`, `sonder_a` or `sonder_b` | `none` |
+| `coinsurance_share()` | `coinsurance_share` | the share, a `float` above 0 to 1 | 1.0 |
+
+Each cell raises a `ValueError` for a value outside its list or range, as KLV's cells did; the schema check refuses such a point before (`model_point()`), so the raise is a guard. A cell reads its column and does nothing with it: what a feature changes is a rule of the product. KLV inherits six of them, its cells having computed the same; it overrides `manual_adj_pp_init()` with its reason, which refuses a correction on a valuation off an anniversary, since its reserve is struck at the start of policy years. No other product reads them yet. `tests/test_core_tariff_features.py` holds the cells to the column of every shipped point of every product and shows on scratch copies of KLV and RLV that each reads its column; `CORE_CELLS` in `tests/test_core.py` lists them.
+
+**How a rule uses the form.** A rule that gives a feature a meaning in a product reads the cell, never `model_point()["<column>"]`, and keeps what the feature does in the product's own cells:
+
+1. *Where it acts:* the cells the feature changes ask it, `if is_net_tariff(): return 0.0` in a loading or a commission, `sales_channel() == "makler"` behind a question cell of the product's (KLV's `is_makler()`), `coinsurance_share() * pols_if_init()` at the count's start, `x + rating_age_shift()` where the life's table is read, `special_terms_key() == "sonder_a"` where a deduction is waived, `manual_adj_pp_init()` where the opening value is struck.
+2. *Its values:* a rate or an amount the feature brings is a row of the product's `param_tariff_type.csv`, read through `param("<item>")` (KLV's `kollektiv_cost_share`, `acq_single_prem_rate`), and a value per tariff or generation a row of `param_keyed.csv` (section "The parameter files", "Values per tariff and generation"); no number stands in the formula.
+3. *A narrower cell:* a product whose rule allows a feature only under a condition of its own overrides the cell with its reason, as KLV's `manual_adj_pp_init()` does, and keeps the core's read inside it.
+4. *The same commit:* the commit whose cell first reads one of the columns on a product's shipped points moves the column into `CARRIED_COLUMNS` of that product in `tests/helpers.py` and sets the schema points right ("The schema of the model points", "The schema points").
+
 ## The schema of the model points
 
 The columns the ten model point tables share are described once, as data beside the core's loaders, the columns of a product's own in the same form in its folder, and every value of a table is checked against that description when the table is read ([vorbau.md](vorbau.md), stage A2). A table carries exactly the described columns: there is no silent default for a column that is missing and no column the check passes over. Nothing is checked between columns: a column is limited for itself, by type, bounds and value list, and what columns have to do with each other is documented, not checked. The conditions stand in the closing report of the build, one row per column with its kind, range, neutral value and conditions to other columns ([vorbau.md](vorbau.md), "The columns of the model points").

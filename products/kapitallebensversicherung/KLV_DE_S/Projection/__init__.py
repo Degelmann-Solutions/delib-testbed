@@ -683,27 +683,10 @@ def surplus_use_of(k):
     return surplus_use_next() if surplus_switched(k) else surplus_use()
 
 
-def sales_channel():
-    """The sales channel of the model point: ``standard``, ``makler`` or ``direkt``.
-
-    From the model point's ``sales_channel`` column; raises ``ValueError`` for any other value.
-    ``makler`` changes a formula: its *Abschlusskosten* are 40 ‰ of the *Beitragssumme*,
-    of which 25 ‰ are zillmered and the remaining 15 ‰ are recovered by a constant surcharge on
-    the premium of the first five years (:func:`surcharge_pp`), and its commission is 40 ‰
-    initially and 1,0 % renewal (:func:`comm_init_rate`, :func:`comm_renew`).  ``direkt`` has no
-    one-off *Abschlusskosten*, no Zillmerung and no initial commission; its acquisition cost is
-    2,5 % of each premium over the premium term (:func:`acq_run_prem_rate`), and it keeps the
-    tariff's renewal commission.  ``standard`` keeps the tariff's own acquisition cost and
-    commission in every generation (decision of 2026-11-26).
-
-    Override reason: the Vertriebsweg Makler carries its own acquisition-cost split and its own
-    commission, and the Vertriebsweg direkt carries running instead of one-off acquisition costs,
-    products/kapitallebensversicherung/product-spec.md, "Charges"
-    """
-    v = model_point()["sales_channel"]                               # noqa: F821
-    if v not in ("standard", "makler", "direkt"):
-        raise ValueError("invalid sales_channel")
-    return v
+# sales_channel() is the core's read cell of the column (docs/core.md, "The tariff
+# features"): ``makler`` and ``direkt`` change the acquisition cost and the commission here
+# through is_makler() and is_direkt(); ``standard`` keeps the tariff's own in every generation
+# (decision of 2026-11-26), products/kapitallebensversicherung/product-spec.md, "Charges".
 
 
 def is_makler():
@@ -761,38 +744,17 @@ def acq_single_pp():
     return 0.0
 
 
-def is_net_tariff():
-    """Whether the model point is a *Nettotarif*, ``net_tariff`` 1: a tariff without acquisition
-    commission, from the model point's ``net_tariff`` column (0 or 1; any other value raises).
-
-    A net tariff carries **no acquisition cost and no commission**: no :func:`alpha_rate`, no
-    :func:`zillmer_rate` (so no :func:`zillmer_amount`), no :func:`surcharge_frac`, no
-    :func:`acq_run_prem_rate`, no ``expense_acq_pp_once`` in :func:`expenses_pp`, no
-    :func:`comm_init_rate` and no :func:`comm_renew`. Its administration loadings and expenses
-    (:func:`load_admin_prem_inst`, :func:`load_admin_sum_ann`, ``expense_admin_pp_ann``,
-    :func:`claim_expenses`) are unchanged. Where it applies it takes precedence over the
-    ``sales_channel`` for every one of those cells (decision of 2026-11-26).
-    """
-    v = int(model_point()["net_tariff"])                             # noqa: F821
-    if v not in (0, 1):
-        raise ValueError("invalid net_tariff")
-    return v == 1
+# is_net_tariff() is the core's question cell of the column ``net_tariff`` (docs/core.md, "The
+# tariff features"): a net tariff carries no acquisition cost and no commission here, no
+# alpha_rate, zillmer_rate, surcharge_frac, acq_run_prem_rate, expense_acq_pp_once in
+# expenses_pp, comm_init_rate or comm_renew, its administration loadings and expenses
+# unchanged, and it takes precedence over the sales channel (decision of 2026-11-26).
 
 
-def is_kollektiv():
-    """Whether the model point is a group tariff, ``tariff_tier`` ``kollektiv``.
-
-    From the model point's ``tariff_tier`` column (``einzel`` or ``kollektiv``; any other value
-    raises).  A group tariff carries the reduced acquisition cost, commission and *Stückkosten* of
-    :func:`tier_cost_share`.  Every shipped point is ``einzel``, so the switch is inert on them.
-
-    Override reason: the group tariff carries half the acquisition cost and the Stückkosten of the
-    individual tariff, products/kapitallebensversicherung/product-spec.md, "Charges" (footnote 85)
-    """
-    v = model_point()["tariff_tier"]                                 # noqa: F821
-    if v not in ("einzel", "kollektiv"):
-        raise ValueError("invalid tariff_tier")
-    return v == "kollektiv"
+# is_kollektiv() is the core's question cell of the column ``tariff_tier`` (docs/core.md, "The
+# tariff features"): a group tariff carries the reduced acquisition cost, commission and
+# Stueckkosten of tier_cost_share() here, products/kapitallebensversicherung/product-spec.md,
+# "Charges" (footnote 85).
 
 
 def tier_cost_share():
@@ -1956,20 +1918,10 @@ def mort_rate(t):
     return q
 
 
-def rating_age_shift():
-    """The age shift of a substandard risk in years, from the model point's ``rating_age_shift``
-    column: the life's death rates are read at the attained age plus this shift.
-
-    The reads of the life's table add it to the attained age through :func:`rating_shift_at`: the premium
-    (``prem``) reads the table at ``x + rating_age_shift()`` for the whole term, so the premium follows
-    by the equivalence; the reserves (``res``, ``surr``) and the best estimate :func:`mort_rate_base`
-    read it only while the rating holds, ``t < rating_end_m``, and at 0 after it. :func:`rating_add_active`
-    ends only the additive rate. Zero on every point but point 18, which carries 3 years.
-
-    Override reason: a substandard risk is read at an older age in the table,
-    products/kapitallebensversicherung/technical-notes.md, "The age shift of a substandard risk"
-    """
-    return int(model_point()["rating_age_shift"])                    # noqa: F821
+# rating_age_shift() is the core's read cell of the column (docs/core.md, "The tariff
+# features"): the reads of the life's table add it to the attained age through
+# rating_shift_at(), the premium for the whole term, the reserves and the best estimate while
+# the rating holds, technical-notes.md, "The age shift of a substandard risk".
 
 
 def rating_applies(t, purpose):
@@ -4173,6 +4125,10 @@ def manual_adj_pp_init():
     be negative, a downward correction. The reserve is struck at the start of policy years, so a
     non-zero correction needs the valuation on an anniversary, ``t_start() % 12 == 0``, and raises
     a ``ValueError`` otherwise (**[std]**).
+
+    Override reason: the reserve is struck at the start of policy years, so a correction stands
+    only on a valuation at an anniversary, products/kapitallebensversicherung/model.md,
+    "Manuelle Korrektur des Deckungskapitals"
     """
     v = float(model_point()["manual_adj_pp_init"])                   # noqa: F821
     if v != 0.0 and t_start() % 12 != 0:                             # noqa: F821
@@ -6095,22 +6051,9 @@ def stornoabzug_fix_pp():
     return float(param("stornoabzug_fix_pp"))                        # noqa: F821
 
 
-def special_terms_key():
-    """The key of the individually agreed special terms of the model point, ``special_terms_id``:
-    ``none`` for a contract without them, ``sonder_a`` for the Sondervereinbarung that waives the
-    *Stornoabzug* on a surrender (product-spec.md, footnote 55), and ``sonder_b`` for the
-    Sondervereinbarung that grants a *Kulanzgutschrift* at the *Ablauf* (footnote 56).
-
-    Any other value is refused and does not run as ``none``.
-
-    Override reason: the special terms of the contract decide whether the surrender value is
-    struck with a Stornoabzug, and whether the Ablauf carries a goodwill credit,
-    products/kapitallebensversicherung/product-spec.md, footnotes 55 and 56
-    """
-    v = model_point()["special_terms_id"]                            # noqa: F821
-    if v not in ("none", "sonder_a", "sonder_b"):
-        raise ValueError("special_terms_id " + str(v) + " is not modelled in this product")
-    return v
+# special_terms_key() is the core's read cell of the column ``special_terms_id`` (docs/core.md,
+# "The tariff features"): ``sonder_a`` waives the Stornoabzug on a surrender and ``sonder_b``
+# grants a Kulanzgutschrift at the Ablauf here, product-spec.md, footnotes 55 and 56.
 
 
 def stornoabzug_waived():
@@ -6200,19 +6143,9 @@ def res_guar_leg_pp(t):
     return surr_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))  # noqa: F821
 
 
-def coinsurance_share():
-    """The share of the contract this carrier holds in a coinsurance, from the model point's column
-    ``coinsurance_share``, above 0 to 1; 1 on every shipped point.
-
-    The carrier's count opens at this share of the contract's count (:func:`pols_if`), and every flow and
-    every balance of the contract that weights by the count takes the share through it, so the carrier's
-    cash flows and balances are the share of the whole contract's (product-spec.md footnote 88). The
-    per-policy amounts (premium rate, reserve per policy, sum insured per policy) are unchanged.
-    """
-    v = float(model_point()["coinsurance_share"])                    # noqa: F821
-    if not 0.0 < v <= 1.0:
-        raise ValueError("invalid coinsurance_share")
-    return v
+# coinsurance_share() is the core's read cell of the column (docs/core.md, "The tariff
+# features"): the carrier's count opens at the share in pols_if(), so every flow and balance
+# weighted by the count takes it, product-spec.md footnote 88.
 
 
 def pols_if(t):

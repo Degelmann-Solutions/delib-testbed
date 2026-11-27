@@ -40,7 +40,7 @@ So the argument of a cells says which clock it is on:
   :func:`bonus_si_pp`, :func:`prem_rebate_pp`, :func:`prem_pp`, :func:`prem_paid_pp`
   and :func:`stornoabzug_rate`;
 * cells that state a **month** take ``t`` — the in force, the claims, the instalments, every
-  ``result_cf()`` column, the expense inflation :func:`inflation_factor`, and the ``*_close_pp`` cells that say what a mid-month exit is paid;
+  ``result_cf()`` column, the expense inflation of the *Stückkosten* :func:`stueck_infl_factor`, and the ``*_close_pp`` cells that say what a mid-month exit is paid;
 * the **decrement rates take ``t`` and return the year's annual rate**, which is the
   library-wide convention and is not the same thing as an annual statement.
 
@@ -235,7 +235,10 @@ RK(t)               benefit_lapse_pp(t)                    surr_value_pp(t), per
 (none)              claim_kinds()                          DEATH / MATURITY / LAPSE
 claims_*            claims(t, kind)                        DEATH / MATURITY / LAPSE
 (none)              expense_infl()                         Its rate, the core item, 2 %
-(none)              inflation_factor(t)                    Expense inflation factor
+(none)              inflation_factor(t)                    Expense inflation factor, the core's; not read by this product's costs
+(none)              stueck_infl_cap()                      Cap of the Stückkosten inflation, 3 % a year (footnote 102)
+(none)              stueck_infl_last_year()                Last policy year in which the Stückkosten rise, 20 (footnote 102)
+(none)              stueck_infl_factor(t)                  Stückkosten inflation factor: the core rate capped, flat from policy year 20
 (none)              claim_expenses(t)                      Claim handling expense
 (none)              expenses_pp(t)                         Per-policy expense in month t; zero on every slice but slice_no 1 (Stückkosten once per contract)
 (none)              expenses_maint(t)                      (expenses_pp(t) + expenses_paid_up_pp(t) - expenses_paid_up_draw_pp(t) + expenses_bonus_pp(t) + expenses_av_pp(t)) x pols_if(t)
@@ -6444,6 +6447,43 @@ def claim_expenses(t):
     return ce * (pols_death(t) + pols_lapse(t) + pols_maturity(t))
 
 
+def stueck_infl_cap():
+    """The highest rate a year at which the *Stückkosten* inflate, the item ``stueck_infl_cap``.
+
+    3 % a year (product-spec.md footnote 102). The core's rate :func:`expense_infl` is 2 %, so the
+    cap does not bind on the shipped tariff; it binds where the core item is raised above 3 %.
+    """
+    return param("stueck_infl_cap")                                  # noqa: F821
+
+
+def stueck_infl_last_year():
+    """The last policy year in which the *Stückkosten* rise, the item ``stueck_infl_last_year``.
+
+    20 (product-spec.md footnote 102). The rise of a policy year takes effect at its start, the
+    policy anniversary, so the last rise is at the start of policy year 20 and no rise falls in
+    policy year 21 or later: the factor is flat from policy year 20 on.
+    """
+    return param("stueck_infl_last_year")                            # noqa: F821
+
+
+def stueck_infl_factor(t):
+    """The inflation factor of the *Stückkosten* in month t (product-spec.md footnote 102).
+
+    ``(1 + min(expense_infl(), stueck_infl_cap())) ** min(duration(t), stueck_infl_last_year() - 1)``:
+    the completed policy years, counted from issue and stepping on the policy anniversary as the
+    core's :func:`inflation_factor` counts them, but at most ``stueck_infl_last_year() - 1`` of them,
+    so no increase takes effect after the last policy year. 1.0 in the first policy year.
+
+    The core's :func:`inflation_factor` and :func:`inflation_years` are not overridden, so the
+    cap and the freeze are a product rule of the one cost that inflates here, the maintenance
+    expense of :func:`expenses_pp`, and the core's expense inflation is read by no other cell
+    of this product.
+    """
+    rate = min(expense_infl(), stueck_infl_cap())                    # noqa: F821
+    years = min(duration(t), stueck_infl_last_year() - 1)            # noqa: F821
+    return (1.0 + rate) ** years
+
+
 def expenses_pp(t):
     """The per-policy expense in **month** t, in euros, excluding claim handling **[std]**.
 
@@ -6460,7 +6500,8 @@ def expenses_pp(t):
     borne by the in-force of **each month** rather than of the anniversary, which is what makes
     a decrementing block cost less.  On a group tariff (:func:`is_kollektiv`) the 300 € and the 45 €
     are one half each (:func:`tier_cost_share`, footnote 85); an *Einmalbeitrag* carries its half
-    in :func:`acq_single_pp`.
+    in :func:`acq_single_pp`. The 45 € inflate at :func:`stueck_infl_factor`, at most 3 % a year
+    and not after policy year 20 (product-spec.md footnote 102).
 
     The *Stückkosten* are charged once per contract: on a contract of several slices only the
     slice with ``slice_no`` = 1 carries them (:func:`slice_no`, from the core; decision of 2026-11-27).
@@ -6487,7 +6528,7 @@ def expenses_pp(t):
         elif not is_direkt():                                        # noqa: F821
             acq = tier_cost_share() * param("expense_acq_pp_once")   # noqa: F821
     return (acq + tier_cost_share() * param("expense_admin_pp_ann") / 12.0   # noqa: F821
-            * inflation_factor(t))
+            * stueck_infl_factor(t))
 
 
 def increment_basis():

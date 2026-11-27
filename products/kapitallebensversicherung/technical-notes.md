@@ -707,6 +707,8 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 | `comm_renew_prem_inst` | 1.5% of the *Bruttobeitrag* from year 2 (*Bestandsprovision*) | second order | mechanism [R29]; level **[std]** |
 | `expense_admin_pp_ann` | 45 EUR per in-force policy p.a.; once per contract, on slice 1 only | second order | **[std]** |
 | `expense_infl` | 2.0% p.a., the core item of `core/Core/Data/param_core.csv` | second order | **[std]** |
+| `stueck_infl_cap` | 3.0% p.a., the highest rate at which the *Stückkosten* (`expense_admin_pp_ann`) inflate; the core's 2.0% lies below it, so it does not bind on the shipped tariff | second order (`stueck_infl_factor`) | **[std]** decision of 2026-11-27 (task Stückkosten-Inflation); "The Stückkosten inflation" |
+| `stueck_infl_last_year` | 20, the last policy year in which the *Stückkosten* rise: the factor is flat from policy year 20 on, with no rise in policy year 21 or later | second order (`stueck_infl_factor`) | **[std]** decision of 2026-11-27 (task Stückkosten-Inflation); "The Stückkosten inflation" |
 | `expense_claim_pp_once` | 120 EUR per death, maturity or surrender claim | second order | **[std]** |
 
 **No charge level of any kind was established for any German carrier** (gap 7). The levels are
@@ -1509,6 +1511,30 @@ sum `bfz_si_pp` and the reserves are as before. The `check_` cells stay valid wi
 and `check_surr_nonneg` assert only that the payable value is non-negative, which a floor at a non-negative value
 cannot break. `check_res_roll_fwd` reads the reserves `res_pp` only, which the floor does not touch. No shipped
 point is of a generation up to 2007 (`model_point_table.csv`), so no shipped point moves.
+
+### The Stückkosten inflation
+
+**[std], decision of 2026-11-27 (task Stückkosten-Inflation).** The 45 EUR maintenance expense per policy p.a. of
+`expense_admin_pp_ann` is the one *Stückkosten* that inflates; the 300 EUR acquisition expense is booked at issue, in the
+first month of the projection, where the factor is 1, and it is not multiplied by it. The inflated amount is
+`expenses_pp(t)` = `acq(t) + tier_cost_share() · expense_admin_pp_ann / 12 · stueck_infl_factor(t)`.
+
+- **Factor.** `stueck_infl_factor(t)` = `(1 + min(expense_infl(), stueck_infl_cap())) ** min(duration(t), stueck_infl_last_year() − 1)`.
+  `duration(t)` is the core's count of completed policy years, so the factor counts from issue and steps on the policy
+  anniversary, flat across a policy year's twelve months, as the core's `inflation_factor` does. The rate is the core's
+  2.0 %, capped at 3.0 %; the cap does not bind on the shipped tariff.
+- **Freeze.** With `stueck_infl_last_year` = 20 the exponent is at most 19. The rise of policy year k takes effect at
+  its start, the (k−1)-th anniversary, so the rises run in policy years 2 to 20 and none falls in policy year 21 or
+  later: the factor is `1.02^19` from policy year 20 on. The composite reads "keine Erhöhung nach dem zwanzigsten
+  Vertragsjahr" this way (product-spec.md footnote 102, the other reading is not taken).
+- **Not overridden.** The core's `inflation_factor` and `inflation_years` stay as the core defines them, and `expense_infl`
+  is not overridden; the new cells are the product's own, so the core's derived status of these cells is unchanged. The
+  core's `inflation_factor` is no longer read by any cost of this product.
+- **Byte identity.** For a policy year up to 20 the factor is the core's `(1 + 0.02) ** duration(t)`, the same subexpression;
+  from policy year 21 the shipped points that run that far see a flat factor where the core's rose. No other cell reads
+  the factor, so the premium, the reserves and the checks are unchanged: `check_equivalence` is unaffected because the
+  *Stückkosten* are not in the first-order premium, and the check of the net cash flow rebuilds `expenses` from the same
+  `expenses_pp`.
 
 ### The per-contract Stückkosten
 
@@ -3538,7 +3564,7 @@ claims(t, "LAPSE")    = pols_lapse(t)    · surr_value_pp(t)
 
 expenses(t)    = expense_acq_pp_once · 1{t = t_start and duration_init = 0 and sales_channel ≠ direkt and net_tariff = 0 and prem_term_m ≠ 12 and slice_no = 1}
                  + acq_single_prem_rate · beitragssumme · 1{t = t_start and duration_init = 0 and prem_term_m = 12 and net_tariff = 0 and slice_no = 1}
-                 + expense_admin_pp_ann/12 · inflation_factor(t) · pols_if(t) · 1{slice_no = 1}   (the Stückkosten, "The per-contract Stückkosten")
+                 + expense_admin_pp_ann/12 · stueck_infl_factor(t) · pols_if(t) · 1{slice_no = 1}   (the Stückkosten, "The per-contract Stückkosten"; the factor, "The Stückkosten inflation")
                  + load_admin_paid_up_res/12 · max(res_pp(k, "res"), 0) · 1{is_paid_up(k)} · pols_if(t)   (k = duration(t); beitragsfreier Vertrag, "The paid-up administration cost")
                  - min(load_admin_paid_up_res/12 · max(res_pp(k, "res"), 0) · 1{is_paid_up(k)}, admin_res_left_pp(t)) · pols_if(t)   (the part met from admin_res_pp_init, decision of 2026-11-26)
                  + load_admin_bonus_si/12 · max(bonus_si_pp(k), 0) · pols_if(t)   (k = duration(t); the Bonussumme, "The bonus administration cost")
@@ -3933,7 +3959,7 @@ thirty-six months** on the monthly frame, the window being measured in whole yea
 boundary falls on an anniversary — the share **[std]**.
 Expenses **[std]** throughout: `expense_acq_pp_once = 300.00 EUR` at issue, `comm_acq_bsum_once = 2.5%` of the
 *Beitragssumme* at issue — set at the 25 ‰ *zillmering* ceiling [R7], which does not cap commission
-[R29], and with **no carrier commission rate established anywhere in the corpus** — `expense_admin_pp_ann = 45.00 EUR` per in-force policy p.a. inflating at `expense_infl = 2.0%` p.a.,
+[R29], and with **no carrier commission rate established anywhere in the corpus** — `expense_admin_pp_ann = 45.00 EUR` per in-force policy p.a. inflating at `expense_infl = 2.0%` p.a., capped at 3 % and flat from policy year 20 (footnote 102),
 `comm_renew_prem_inst = 1.5%` of the *Bruttobeitrag* from year 2, and `expense_claim_pp_once = 120.00 EUR` per
 death, maturity or surrender claim. No behaviour modules: `β_shock = 0`, `a = 0`.
 

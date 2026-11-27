@@ -5044,6 +5044,36 @@ def stornoabzug_waived():
     return special_terms_key() == "sonder_a"
 
 
+def stornoabzug_free_years():
+    """The number of the last policy years of the contract in which no *Stornoabzug* is taken on a surrender,
+    from the item ``stornoabzug_free_years`` of ``param_tariff_type.csv``: 5, the final policy year included.
+
+    0 means no such rule. Read by :func:`stornoabzug_free`.
+
+    Override reason: no Stornoabzug is taken in the last five policy years of the contract,
+    products/kapitallebensversicherung/product-spec.md, footnote 107
+    """
+    return int(param("stornoabzug_free_years"))                      # noqa: F821
+
+
+def stornoabzug_free(t):
+    """Whether no *Stornoabzug* is taken on a surrender at the end of month t, for the reason of the time
+    alone: the month lies in the *Abrufphase* (:func:`event_in_effect` of :func:`call_from_m`), or in the last
+    :func:`stornoabzug_free_years` policy years of the contract, ``duration(t) >= proj_len_y() - years``.
+
+    Where it holds :func:`res_guar_leg_pp` takes no deduction, as it does under :func:`stornoabzug_waived`, and the
+    leg is :func:`res_guar_close_pp` itself. Nothing else in the surrender value changes. A call (:func:`call_value_pp`)
+    carries no Stornoabzug in any case. The final policy year lies within the last five, and there the surrender
+    rate is zero anyway (:func:`lapse_rate`).
+
+    Override reason: no Stornoabzug in the Abrufphase and in the last five policy years of the contract,
+    products/kapitallebensversicherung/product-spec.md, footnote 107
+    """
+    if event_in_effect(call_from_m(), t):                            # noqa: F821
+        return True
+    return duration(t) >= proj_len_y() - stornoabzug_free_years()    # noqa: F821
+
+
 def premiums_outstanding_pp(t):
     """The sum of the premium instalments per policy still to fall due after the end of month t,
     in euros: the *noch ausstehende Beiträge* of the contract at that date.
@@ -5066,12 +5096,13 @@ def res_guar_leg_pp(t):
     premiums still outstanding. In all three the leg is floored at zero, since the deduction can exceed
     the guaranteed value. Elsewhere the leg is the percentage of :func:`stornoabzug_rate` taken on the
     guaranteed value, as before. Where :func:`stornoabzug_waived` holds (the special terms ``sonder_a``,
-    footnote 55) no deduction is taken of any kind and the leg is :func:`res_guar_close_pp` itself.
+    footnote 55) no deduction is taken of any kind and the leg is :func:`res_guar_close_pp` itself. The same holds
+    where :func:`stornoabzug_free` does (the *Abrufphase* and the last five policy years, footnote 107).
 
     Override reason: a lapse pays the Rueckkaufswert, of which the reserve covers the guaranteed
     leg, products/kapitallebensversicherung/technical-notes.md
     """
-    if stornoabzug_waived():                                         # noqa: F821
+    if stornoabzug_waived() or stornoabzug_free(t):                  # noqa: F821
         return res_guar_close_pp(t)                                  # noqa: F821
     if stornoabzug_fix_pp() > 0.0:                                   # noqa: F821
         return max(0.0, res_guar_close_pp(t) - stornoabzug_fix_pp())  # noqa: F821

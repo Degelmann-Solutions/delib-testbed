@@ -2240,6 +2240,41 @@ are *Nettotarife* with the makler channel, and the waiver is the only thing this
 `tests/helpers.py` for this product, and the schema points 15 and 24 differ from their points of descent in it; that file is
 outside this change and is not yet updated.
 
+### The Stornoabzug in the Abrufphase and in the last five years
+
+Decision of 2026-11-27 [std], footnote 107 of `product-spec.md`. A surrender at the end of month `t` takes no Stornoabzug where
+`Projection.stornoabzug_free(t)` holds, whatever the generation and the tariff:
+
+```
+stornoabzug_free(t) = event_in_effect(call_from_m(), t)                 the Abrufphase, every month from call_from_m on
+                      or  duration(t) >= proj_len_y() - stornoabzug_free_years()
+stornoabzug_free_years() = int(param("stornoabzug_free_years")) = 5    param_tariff_type.csv; 0 = no such rule
+
+res_guar_leg_pp(t):
+    if stornoabzug_waived() or stornoabzug_free(t):
+        return res_guar_close_pp(t)                                     no deduction of any kind
+    else:
+        ... the euro rules and the percentage of "The special terms (Sondervereinbarung sonder_a)" and the sections above
+```
+
+- **The two periods.** The *Abrufphase* is taken as the phase of `call_from_m` (`event_in_effect`, which is false for a past event,
+  as `call_active` is), not as the months a call falls in; `call_rate_pa` plays no part in it. The last five policy years are the
+  policy years whose 1-based number is `proj_len_y() - 4` to `proj_len_y()`, that is `duration(t)` from `proj_len_y() - 5` on, the
+  final year included. The final year's surrender rate is zero (`lapse_rate`), so the final year's waiver changes nothing.
+- **The reach.** The change is inside `res_guar_leg_pp`, the guaranteed leg of `surr_value_pp(t)`. It therefore reaches
+  `res_surr_pp(t)` (the reserve's surrender leg) and the suicide leg of `benefit_death_pp`, which pays the same surrender value
+  (§ 161 VVG). Nothing else in `surr_value_pp(t)` changes: the gate `surr_gate_open`, the surplus balances, the premium deposit,
+  the premium arrears, the deferred premiums, the policy loan and the open acquisition cost `acq_open_bal_pp` are as before.
+- **The call.** `call_value_pp(t)` already reads `res_guar_close_pp(t)` with no deduction, so the call is unchanged. In the
+  *Abrufphase* only the surrender at the table rate `w` moves; the blend `res_surr_pp` of `call_share(t)` moves with it.
+- **The reserves and the checks.** No reserve reads the Stornoabzug, and no premium or equivalence reads the surrender value. The
+  checks `check_surr_floor` and `check_surr_nonneg` read `surr_value_pp` only for its sign, which the rule cannot break, since the
+  surrender value rises. No check cell names the Stornoabzug or the leg, so no check was changed. Nothing was executed (no shell).
+- **Not changed.** The Stornohaftung and the Provisionsprüfung of footnotes 104 and 105 are commission rules and are not
+  Stornoabzug; the `stornoabzug_*` cells of the lapse table and the euro rules stay as they are for every other year.
+- **Shipped points.** Not measured, since no point has been run. The points with a surrender after `proj_len_y() - 5` and points
+  with a `call_from_m` that acts are the ones that move.
+
 ### The special terms (Sondervereinbarung `sonder_b`): a Kulanzgutschrift at the Ablauf
 
 Decision of 2026-11-27 [std], footnote 56 of `product-spec.md`. The same column `special_terms_id` as for `sonder_a`

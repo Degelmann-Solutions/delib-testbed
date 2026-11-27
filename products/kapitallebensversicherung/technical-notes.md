@@ -712,6 +712,9 @@ on one level, because the difference between them **is** the *Kostenüberschuss*
 | `sum_rebate_from` | 100 000 EUR, the *Versicherungssumme* from which the *Summenrabatt* applies, inclusive | first order (the premium equivalence, `sum_rebate_rate`) | **[std]** decision of 2026-11-27 (task Summenrabatt); "The Summenrabatt on the administration loadings" |
 | `sum_rebate_admin_share` | 5 %, the rebate on the premium's administration loadings beta and gamma at or above `sum_rebate_from`; 0 = none | first order (`load_admin_prem_eff`, `load_admin_sum_eff`) | **[std]** decision of 2026-11-27 (task Summenrabatt); "The Summenrabatt on the administration loadings" |
 | `comm_clawback_years` | 5, the Stornohaftung period in policy years: a surrender in its first 60 months repays `(60 - (t + 1)) / 60` of the Abschlussprovision, `t` the month from issue | second order (`comm_clawback`, the `commissions` line) | **[std]** decision of 2026-11-27 (task Stornohaftung); "The Stornohaftung (clawback of the initial commission)" |
+| `fee_deferral` | 15, the fee in euros per policy in force for a *Stundung*, charged in the valuation month where the contract is deferred with a deferral running (`fees_pp`, `fees_cf`) | income, cash-flow line only (`fees_cf`) | **[std]** decision of 2026-11-27 (task Gebühren); "The fees of the events (*Gebühren*)" |
+| `fee_topup` | 15, the fee in euros per policy in force for a *Zuzahlung*, charged in its month `topup_m` where `topup_amount` is above zero, whatever its `topup_effect` | income, cash-flow line only (`fees_cf`) | **[std]** decision of 2026-11-27 (task Gebühren); "The fees of the events (*Gebühren*)" |
+| `fee_payment_change` | 15, the fee in euros per policy in force for a change of the *Zahlweise*, charged in the month `change_m` where the change names another frequency | income, cash-flow line only (`fees_cf`) | **[std]** decision of 2026-11-27 (task Gebühren); "The fees of the events (*Gebühren*)" |
 | `expense_claim_pp_once` | 120 EUR per death, maturity or surrender claim | second order | **[std]** |
 
 **No charge level of any kind was established for any German carrier** (gap 7). The levels are
@@ -1111,7 +1114,7 @@ Every shipped point carries 1.0, so the share is 1 and no value moves.
   survival factors on that opening value, so every later `pols_if(t)`, `pols_death(t)`, `pols_lapse(t)` and
   `pols_maturity(t)` is the share times the contract's own. `pols_prem(t)` under termfix starts on the same value.
 - **Flows and totals.** The cash flows are sums over the policies in force weighted by these counts: `premiums` (through
-  `pols_prem`), `claims` by kind, `expenses`, `commissions`, `loan_cf`, the *Barauszahlung* `claims_partial`, the
+  `pols_prem`), `claims` by kind, `expenses`, `commissions`, `loan_cf`, `fees_cf`, the *Barauszahlung* `claims_partial`, the
   per-policy *Stückkosten* and the claim expense. The frame's `pols_if` column is the carrier's count. The frame
   totals of `result_cf` and `net_cf` are the share of the contract's.
 - **Per-policy amounts.** The premium rate, the sum insured per policy, `res_pp`, `av_sur_pp`, the premium struck by the
@@ -2087,6 +2090,34 @@ The mechanics:
 
 The worked-example and test figures of the surrender cash flow move where the cut bites; they are not recomputed here
 (no shell), and the tests are not changed.
+
+### The fees of the events (*Gebühren*)
+
+Decision of 2026-11-27 (task Gebühren), product-spec.md footnote 106. A *Stundung*, a *Zuzahlung* and a change of the
+*Zahlweise* each cost the contract a fee of 15 EUR per policy in force, read from `fee_deferral`, `fee_topup` and
+`fee_payment_change` in `param_tariff_type.csv`. The mechanics:
+
+- `fee_deferral_pp(t)` is `fee_deferral()` in the month `t = duration_m_init()`, the valuation month, where `prem_status()` is
+  `deferred` and `deferral_m_left() > 0`; zero otherwise. The *Stundung* is read as agreed at the valuation date (footnote 47),
+  the month its deferral starts in the frame. A deferral granted before that date is not on the model point, so it cannot be
+  told from a running one; this is open.
+- `fee_topup_pp(t)` is `fee_topup()` where `topup_amount() > 0` and `event_falls(topup_m(), t)` (docs/core.md, rule 2), whatever the
+  `topup_effect`: the fee belongs to the event, and the effect of the top-up is the product's own.
+- `fee_payment_change_pp(t)` is `fee_payment_change()` where `prem_freq_changes()` names a frequency other than `prem_freq()`
+  and `event_falls(change_m(), t)`. The change itself is as before (section "The change of the Zahlweise"): it takes effect at the
+  next policy-year start, and only the fee falls in the month it is agreed. A change to the frequency the contract already has
+  carries no fee.
+- `fees_pp(t)` is the sum of the three; `fees_cf(t) = fees_pp(t) × pols_if(t)`, per in-force contract at the start of the month.
+- The statement: `net_cf(t) = premiums(t) + loan_cf(t) + fees_cf(t) − claims − expenses − commissions`. The column `fees_cf` is
+  added to `result_cf_added_columns()`, and `net_cf_income_columns()` is `("premiums", "loan_cf", "fees_cf")`, so
+  `check_net_cf` reconciles it. The core's `fees_event` is not overridden: the test table lists it as derived for this product,
+  and the fee column is the product's own cell `fees_cf`. No `check_` cell changes.
+- The premium, the reserves, the *Rückkaufswert*, the surplus and the first-order equivalence are unchanged; the fees are income
+  of the insurer only.
+- Shipped points: no point is deferred. Point 21 carries a *Zuzahlung* of 5 000 EUR in month 61 (a `fund` top-up this product does
+  not pay), so it earns the 15 EUR fee in month 61. Point 21 also carries a change of frequency in month 49 to `quarterly`, its own
+  frequency, so no fee. Point 24 carries the same change (from `annual`) and the same top-up, but both fall before its valuation
+  month 180 and are past, so neither acts and it carries no fee.
 
 ### The Stornoabzug on the risk capital (generations 1994 to 2007)
 
@@ -3687,6 +3718,7 @@ has already lost lives.
 | `claims_partial` | The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital) |
 | `claims_rider` | The benefits of the riders (*Zusatzbausteine*) in month t |
 | `loan_cf` | The interest of the policy loan (*Policendarlehen*) collected in month t, income; computed (section "The policy loan") |
+| `fees_cf` | The fees of the events (*Gebühren*: *Stundung*, *Zuzahlung*, change of the *Zahlweise*) collected in month t, income; `fees_pp(t)` times `pols_if(t)`, computed (section "The fees of the events (*Gebühren*)") |
 
 ### Published identities
 
@@ -3698,7 +3730,7 @@ on every model point.
 
 | Identity | What it asserts |
 |---|---|
-| `check_net_cf()` | **delib's first ruling.** `net_cf(t)` equals `premiums + loan_cf − claims_death − claims_maturity − claims_lapse − claims_partial − expenses − commissions` (`claims_partial`, the *Barauszahlung*, is zero except under `surplus_use` = `bar`), rebuilt from `result_cf()`'s own published columns, to `roll_fwd_tol()` times `max(sum_assured(), 1)` |
+| `check_net_cf()` | **delib's first ruling.** `net_cf(t)` equals `premiums + loan_cf + fees_cf − claims_death − claims_maturity − claims_lapse − claims_partial − expenses − commissions` (`claims_partial`, the *Barauszahlung*, is zero except under `surplus_use` = `bar`), rebuilt from `result_cf()`'s own published columns, to `roll_fwd_tol()` times `max(sum_assured(), 1)` |
 | `check_pols_roll_fwd()` | `pols_if(t+1) == pols_if(t) − pols_death(t) − pols_lapse(t)` in every **month**, and at `t = 12n − 1` the survivors of that month's mortality are exactly `pols_maturity(12n − 1)` |
 | `check_decrement_closure()` | `Σ_t ( pols_death + pols_lapse + pols_maturity ) == pols_if_init()` |
 | `check_res_roll_fwd()` | The Fackler recursion on the guaranteed *Deckungskapital*, per **policy year**: `( res_pp(k) + prem_zill_charged(k) ) · (1 + i₁) + bfz_uplift_pp(k) == f · q₁(x(k)) · sum_death + (1 − q₁(x(k))) · res_pp(k+1)`, where `q₁` is the unisex tariff rate and the *Risikozuschlag* `f` loads the death term only. This is the strongest single check in the model: it proves the premium, the first-order mortality, the interest and the prospective formula are mutually consistent |

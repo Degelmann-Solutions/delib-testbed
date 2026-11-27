@@ -522,6 +522,14 @@ Stornohaftung, `comm_init_rate() x beitragssumme() x (1 - comm_clawback_frac(t))
 = `comm_cap_cut_pp(t) x pols_lapse(t)`. `commissions(t)` now also subtracts `comm_cap_cut(t)`. Same exclusions as the
 Stornohaftung (rate 0, `Dauerabkürzung`); cash-flow line only, no parameter, no `check_` cell changed.
 
+The fees of the events (decision of 2026-11-27, product-spec.md footnote 106): 15 EUR per policy in force for a *Stundung*
+(in the valuation month, where the contract is `deferred` with a deferral running), for a *Zuzahlung* (in `topup_m`, where
+`topup_amount` is above zero, whatever its `topup_effect`) and for a change of the *Zahlweise* (in `change_m`, where it names
+another frequency), the items `fee_deferral`, `fee_topup` and `fee_payment_change` of `param_tariff_type.csv`. `fees_pp(t)` is
+their sum and `fees_cf(t)` = `fees_pp(t)` × `pols_if(t)` is an income column of the statement: `net_cf` adds it beside `loan_cf`,
+`net_cf_income_columns()` names it, and `check_net_cf` reconciles it. No premium, reserve or *Rückkaufswert* changes, and the
+core's `fees_event` is not overridden. Point 21 earns one fee (its *Zuzahlung* in month 61); point 24's events are past.
+
 The same amount is what a suicide inside three years is paid. § 161 VVG makes the insurer
 *leistungsfrei* **and** obliges it to pay the *Rückkaufswert* including *Überschussanteile*
 under § 169 [R4], so the German rule is a benefit **substitution** and not a forfeiture —

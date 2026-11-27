@@ -231,6 +231,8 @@ l(t)                pols_if(t)                             In force at the start
 (none)              deferral_inst_pp(t)                    Instalment deferred in month t, per policy
 (none)              deferral_repay_pp(t)                   Repayment of the deferred premiums collected in month t, per policy
 (none)              deferral_rate_mth()                    Monthly accrual factor of the deferred stock
+(none)              fees_pp(t)                             Fees per policy in month t of the three events (footnote 106)
+(none)              fees_cf(t)                             Fee income of month t, fees_pp(t) x pols_if(t), a statement column
 RK(t)               benefit_lapse_pp(t)                    surr_value_pp(t), per lapse
 (none)              claim_kinds()                          DEATH / MATURITY / LAPSE
 claims_*            claims(t, kind)                        DEATH / MATURITY / LAPSE
@@ -457,7 +459,7 @@ the same stream outgo-positive, ``liability_cf(t) = -net_cf(t)`` exactly. Both a
 :func:`expenses` **excludes** commission — the deliberate difference from the frlib chassis,
 where commission sits inside the expense column — so the flow columns of
 :func:`result_cf` sum to :func:`net_cf` without a double count. The policy loan's interest is an income
-column too (``loan_cf``, through :func:`income_other`), beside ``premiums``; the three claims, the expenses
+column too (``loan_cf``, through :func:`income_other`), and the fees of the events (``fees_cf``, footnote 106), beside ``premiums``; the three claims, the expenses
 and the commission are the outgo. That sum is what :func:`check_net_cf` asserts, and it is this library's
 first ruling.
 
@@ -6951,6 +6953,96 @@ def commissions(t):
     return comm_init(t) + comm_renew(t) - comm_clawback(t) - comm_cap_cut(t)   # noqa: F821
 
 
+# --- the fees of the events (Gebuehren) ------------------------------------
+
+def fee_deferral():
+    """The fee per *Stundung* in euros per policy in force, the item ``fee_deferral`` of
+    *param_tariff_type.csv*: 15 (product-spec.md footnote 106).
+    """
+    return float(param("fee_deferral"))                              # noqa: F821
+
+
+def fee_topup():
+    """The fee per *Zuzahlung* in euros per policy in force, the item ``fee_topup`` of
+    *param_tariff_type.csv*: 15 (product-spec.md footnote 106).
+    """
+    return float(param("fee_topup"))                                 # noqa: F821
+
+
+def fee_payment_change():
+    """The fee per change of the *Zahlweise* in euros per policy in force, the item ``fee_payment_change``
+    of *param_tariff_type.csv*: 15 (product-spec.md footnote 106).
+    """
+    return float(param("fee_payment_change"))                        # noqa: F821
+
+
+def change_m():
+    """The policy month in which the agreed change of the premium payment frequency is agreed, counted
+    from 1; 0 = none. From the model point's column ``change_m``, the month :func:`prem_freq_changes` reads
+    (product-spec.md footnote 64). The fee of the change falls in this month (footnote 106).
+    """
+    return int(model_point()["change_m"])                            # noqa: F821
+
+
+def fee_deferral_pp(t):
+    """The *Stundung* fee per policy in month t, in euros: :func:`fee_deferral` in the month the deferral
+    starts, :func:`duration_m_init` (the valuation month), where the contract is ``deferred`` at the valuation
+    date and a deferral still runs (:func:`deferral_m_left`); zero otherwise.
+
+    The *Stundung* is read as agreed at the valuation date, the month the deferral starts in the frame
+    (footnote 47), and carries its fee there (**[std]**, footnote 106).
+    """
+    if t != duration_m_init():                                       # noqa: F821
+        return 0.0
+    if prem_status() != "deferred" or deferral_m_left() <= 0:        # noqa: F821
+        return 0.0
+    return fee_deferral()                                            # noqa: F821
+
+
+def fee_topup_pp(t):
+    """The *Zuzahlung* fee per policy in month t, in euros: :func:`fee_topup` in the month the agreed top-up
+    falls, :func:`topup_m` (:func:`event_falls`), where :func:`topup_amount` is above zero; zero otherwise.
+
+    It is charged on every *Zuzahlung* the contract agrees, whatever its ``topup_effect``: the fee belongs to
+    the event, and the effect of the top-up is the product's own (footnote 106).
+    """
+    if topup_amount() <= 0.0 or not event_falls(topup_m(), t):      # noqa: F821
+        return 0.0
+    return fee_topup()                                               # noqa: F821
+
+
+def fee_payment_change_pp(t):
+    """The fee of a change of the *Zahlweise* per policy in month t, in euros: :func:`fee_payment_change` in
+    the month the change is agreed, :func:`change_m` (:func:`event_falls`), where :func:`prem_freq_changes`
+    gives a change to a frequency other than :func:`prem_freq`; zero otherwise.
+
+    The change takes effect at the next policy-year start, as before (footnote 64); its fee falls in the
+    month it is agreed (footnote 106).
+    """
+    changes = prem_freq_changes()                                    # noqa: F821
+    if not changes or changes[0][1] == prem_freq():                  # noqa: F821
+        return 0.0
+    if not event_falls(change_m(), t):                               # noqa: F821
+        return 0.0
+    return fee_payment_change()                                      # noqa: F821
+
+
+def fees_pp(t):
+    """The fees per policy in month t, in euros: the *Stundung*, *Zuzahlung* and *Zahlweise* fees of the
+    month, :func:`fee_deferral_pp`, :func:`fee_topup_pp` and :func:`fee_payment_change_pp` (footnote 106).
+    """
+    return fee_deferral_pp(t) + fee_topup_pp(t) + fee_payment_change_pp(t)   # noqa: F821
+
+
+def fees_cf(t):
+    """The fee income of month t, :func:`fees_pp` times the contracts in force at the start of the month,
+    :func:`pols_if`. Income positive: it enters :func:`net_cf` beside the loan interest, and it is the
+    column ``fees_cf`` of the statement, which :func:`check_net_cf` reconciles (footnote 106). Zero in every
+    month where no event falls in the frame.
+    """
+    return fees_pp(t) * pols_if(t)                                   # noqa: F821
+
+
 # --- output ----------------------------------------------------------------
 
 def check_net_cf_scale(t):
@@ -7469,24 +7561,26 @@ def income_other(t):
 
 
 def net_cf_income_columns():
-    """The income columns :func:`check_net_cf_resid` adds from the frame: ``premiums`` and ``loan_cf``.
+    """The income columns :func:`check_net_cf_resid` adds from the frame: ``premiums``, ``loan_cf`` and ``fees_cf``.
 
     The core's default is ``premiums`` alone; the policy loan's interest enters :func:`net_cf` through
     :func:`income_other`, so the frame's own ``loan_cf`` column is added beside the premium (decision of
-    2026-11-26, the term of :func:`check_net_cf` that reconciles the statement).
+    2026-11-26, the term of :func:`check_net_cf` that reconciles the statement). The fees of the events
+    (:func:`fees_cf`, footnote 106) are the third income column, added the same way.
 
-    Override reason: the policy loan's interest is an income column of the statement,
+    Override reason: the policy loan's interest and the fees of the events are income columns of the statement,
     products/kapitallebensversicherung/technical-notes.md, "Published identities"
     """
-    return ("premiums", "loan_cf")
+    return ("premiums", "loan_cf", "fees_cf")
 
 
 def result_cf_added_columns():
     """The result columns of the schema build behind the core's statement.
 
-    ``res_tariff``, ``zzr``, ``claims_partial``, ``claims_rider`` and ``loan_cf``, each the core's cell of its
-    name. ``loan_cf`` is the policy loan's interest (:func:`loan_cf`) and enters :func:`net_cf` as an income
-    column (:func:`net_cf_income_columns`). ``claims_partial`` is the partial payout of :func:`claims_partial`, the
+    ``res_tariff``, ``zzr``, ``claims_partial``, ``claims_rider``, ``loan_cf`` and ``fees_cf``, each the core's cell
+    of its name, or the product's where it has none. ``loan_cf`` is the policy loan's interest (:func:`loan_cf`) and
+    ``fees_cf`` the fees of the events (:func:`fees_cf`, footnote 106); both enter :func:`net_cf` as income
+    columns (:func:`net_cf_income_columns`). ``claims_partial`` is the partial payout of :func:`claims_partial`, the
     *Barauszahlung* under ``bar`` and the part payments of the plan, zero otherwise; it enters :func:`net_cf` as an
     outgo (:func:`net_cf_outgo_columns`). The other
     two are zero in every month, as no formula computes them yet, and do not enter ``net_cf`` or a check.
@@ -7500,6 +7594,7 @@ def result_cf_added_columns():
         ("claims_partial", claims_partial),                          # noqa: F821
         ("claims_rider", claims_rider),                              # noqa: F821
         ("loan_cf", loan_cf),                                        # noqa: F821
+        ("fees_cf", fees_cf),                                        # noqa: F821
     )
 
 
@@ -7507,14 +7602,15 @@ def net_cf(t):
     """The net liability cash flow of month t, **income positive**: the core's :func:`net_cf`, less
     the partial payout :func:`claims_partial` of the month (the *Barauszahlung*, the part payments of the plan).
 
-    The core's order, ``premiums(t) + income_other(t)``, less each of ``claims(t, kind)``, then
+    The core's order, ``premiums(t) + income_other(t) + fees_cf(t)``, the fees of the events (footnote 106)
+    beside the loan interest, less each of ``claims(t, kind)``, then
     :func:`claims_partial` (zero except under ``bar`` and a part-payment plan), then ``annuity_outgo(t)``, ``expenses(t)``
     and ``commissions(t)``; the zero term adds nothing, so the shipped points keep their bits.
 
     Override reason: the *Barauszahlung* of the declared surplus is an outgo of the statement
     beside the claims, products/kapitallebensversicherung/product-spec.md, footnote 65
     """
-    out = premiums(t) + income_other(t)                              # noqa: F821
+    out = premiums(t) + income_other(t) + fees_cf(t)                 # noqa: F821
     for kind in claim_kinds():                                       # noqa: F821
         out = out - claims(t, kind)                                  # noqa: F821
     out = out - claims_partial(t)                                    # noqa: F821

@@ -5231,6 +5231,47 @@ def di_waiver_inc_m():
     return 1.0 - (1.0 - q) ** (1.0 / 12.0)
 
 
+def di_annuity_prem_share():
+    """The premium of the disability rider's annuity as a share of the annual annuity ``di_rider_annuity``, 4 %: an item
+    of ``param_tariff_type.csv``, read by :func:`rider_prem_inst_pp` (footnote 91)."""
+    return param("di_annuity_prem_share")                            # noqa: F821
+
+
+def di_annuity_inc_m():
+    """The monthly rate at which a policy in force becomes disabled and so receives the disability annuity: the geometric
+    twelfth of the annual incidence ``di_annuity_incidence`` (0,3 %) of ``param_tariff_type.csv``, read by
+    :func:`pols_dis_annuity` (footnote 91)."""
+    q = param("di_annuity_incidence")                                # noqa: F821
+    return 1.0 - (1.0 - q) ** (1.0 / 12.0)
+
+
+def pols_dis_annuity(t):
+    """The policies in claim for the disability annuity at the start of month t (product-spec.md footnote 91): the policies
+    in force that became disabled while the rider stood in the premium term. Zero where the model point's
+    ``di_rider_annuity`` is 0, before the frame opens and at the valuation date.
+
+    Each month of the premium term, while the rider stands (:func:`rider_in_force`), a fraction :func:`di_annuity_inc_m` of
+    the policies in force that are not yet in claim becomes disabled. The claimed policies leave with the decrements of the
+    in-force count (the joint mortality, the termfix mortality under termfix, and the lapse), as :func:`pols_waiver` does.
+    A claim is not ended by the premium term: the annuity is paid on it to the end of the policy.
+
+    Override reason: the disability annuity is paid on a claim ledger of its own, products/kapitallebensversicherung/product-spec.md, footnote 91
+    """
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if di_rider_annuity() <= 0.0 or t <= t_start():                  # noqa: F821
+        return 0.0
+    prev = t - 1
+    new = 0.0
+    if duration_mth(prev) < prem_term_m() and rider_in_force("di", prev):  # noqa: F821
+        new = (pols_if(prev) - pols_dis_annuity(prev)) * di_annuity_inc_m()  # noqa: F821
+    if termfix():                                                    # noqa: F821
+        surv = 1.0 - mort_rate_mth(prev)                             # noqa: F821
+    else:
+        surv = 1.0 - joint_mort_rate_mth(prev)                       # noqa: F821
+    return (pols_dis_annuity(prev) + new) * surv * (1.0 - lapse_rate_mth(prev))  # noqa: F821
+
+
 def pols_waiver(t):
     """The waived policies at the start of month t: policies in force whose premium the disability rider pays
     (*Beitragsbefreiung*, product-spec.md footnote 89). Zero where the model point does not insure the waiver
@@ -5259,7 +5300,7 @@ def pols_waiver(t):
         return 0.0
     prev = t - 1
     new = 0.0
-    if rider_in_force("di", prev):                                   # noqa: F821
+    if duration_mth(prev) < prem_term_m() and rider_in_force("di", prev):  # noqa: F821
         new = (pols_prem_base(prev) - pols_waiver(prev)) * di_waiver_inc_m()  # noqa: F821
     if termfix():                                                    # noqa: F821
         surv = 1.0 - mort_rate_mth(prev)                             # noqa: F821
@@ -5269,40 +5310,55 @@ def pols_waiver(t):
 
 
 def rider_prem_inst_pp(rider, t):
-    """The premium of the rider per paying policy at the start of month t: the disability rider's waiver of premium,
-    3 % of the contract's instalment (footnote 89), zero in a month in which no instalment falls due; zero for every
-    other rider and where the model point does not insure the waiver.
+    """The premium of the disability rider per paying policy at the start of month t, two charges added (footnote 89 and
+    footnote 91): the waiver of premium, 3 % of the contract's instalment where the model point insures it
+    (``di_waiver`` 1); and the disability annuity, 4 % of the annual annuity ``di_rider_annuity`` a year, in the
+    instalments of the contract (``instalments_mth``) in the months a premium instalment falls due and flows, on a regular
+    premium only (a single premium carries none). Zero in a month in which no instalment falls due, and zero for every
+    other rider.
 
-    Override reason: the waiver of premium is priced by the disability rider's own premium, products/kapitallebensversicherung/product-spec.md, footnote 89
+    Override reason: the waiver of premium and the annuity are priced by the disability rider's own premium, products/kapitallebensversicherung/product-spec.md, footnotes 89 and 91
     """
-    if rider != "di" or di_waiver() != 1:                            # noqa: F821
+    if rider != "di":                                                # noqa: F821
         return 0.0
-    return di_waiver_prem_share() * prem_inst_pp(t)                  # noqa: F821
+    p = 0.0
+    if di_waiver() == 1:                                             # noqa: F821
+        p = di_waiver_prem_share() * prem_inst_pp(t)                 # noqa: F821
+    if di_rider_annuity() > 0.0 and prem_form() == "regular" and prem_due(t) and prem_flows(t):  # noqa: F821
+        p = p + di_annuity_prem_share() * di_rider_annuity() / instalments_mth(t)  # noqa: F821
+    return p
 
 
 def rider_benefit_pp(rider, t):
-    """The benefit of the rider per policy in force at the start of month t: the premium the rider pays on the waived
-    policies (footnote 89), the instalment times the share of the in-force that is waived; zero for every other rider
-    and where the model point does not insure the waiver. Multiplied by the in-force count it is the premium of the
-    waived policies, and it is the column ``claims_rider`` without entering ``net_cf``, the premium being in premiums.
+    """The benefit of the rider per policy in force at the start of month t, two parts added: the premium the rider pays on
+    the waived policies (footnote 89), the instalment times the share of the in-force that is waived; and the disability
+    annuity (footnote 91), a twelfth of ``di_rider_annuity`` times the share of the in-force that is in claim
+    (:func:`pols_dis_annuity`). Zero for every other rider. Multiplied by the in-force count it is the column
+    ``claims_rider``; the waiver's part is the premium in premiums, the annuity's part is an outgo of ``net_cf``.
 
-    Override reason: the rider's benefit is the premium it pays on the waived policies, products/kapitallebensversicherung/product-spec.md, footnote 89
+    Override reason: the rider's benefit is the premium it pays on the waived policies and the annuity of the claims, products/kapitallebensversicherung/product-spec.md, footnotes 89 and 91
     """
-    if rider != "di" or di_waiver() != 1:                            # noqa: F821
+    if rider != "di":                                                # noqa: F821
         return 0.0
     n = pols_if(t)                                                   # noqa: F821
     if n <= 0.0:
         return 0.0
-    return prem_inst_pp(t) * pols_waiver(t) / n                      # noqa: F821
+    b = 0.0
+    if di_waiver() == 1:                                             # noqa: F821
+        b = prem_inst_pp(t) * pols_waiver(t) / n                     # noqa: F821
+    if di_rider_annuity() > 0.0:                                     # noqa: F821
+        b = b + di_rider_annuity() / 12.0 * pols_dis_annuity(t) / n  # noqa: F821
+    return b
 
 
 def rider_end_mth(rider):
     """The completed policy months from which the rider has ended; the end of the premium term for the waiver of
-    premium (footnote 89), -1 for none.
+    premium alone (footnote 89), -1 for none. With a disability annuity the rider has no end of its own (footnote 91): the
+    annuity of a claim runs to the end of the policy, and the premium stops with the premium term, as its instalments do.
 
-    Override reason: the waiver of premium runs to the end of the premium payment (Ende der Beitragszahlung), products/kapitallebensversicherung/product-spec.md, footnote 89
+    Override reason: the waiver of premium runs to the end of the premium payment (Ende der Beitragszahlung), and the disability annuity runs to the Ablauf, products/kapitallebensversicherung/product-spec.md, footnotes 89 and 91
     """
-    if rider == "di" and di_waiver() == 1:                           # noqa: F821
+    if rider == "di" and di_waiver() == 1 and di_rider_annuity() <= 0.0:  # noqa: F821
         return prem_term_m()                                         # noqa: F821
     return -1
 
@@ -6750,21 +6806,23 @@ def net_cf(t):
     for kind in claim_kinds():                                       # noqa: F821
         out = out - claims(t, kind)                                  # noqa: F821
     out = out - claims_partial(t)                                    # noqa: F821
+    out = out - claims_rider(t)                                      # noqa: F821
     return out - annuity_outgo(t) - expenses(t) - commissions(t)     # noqa: F821
 
 
 def net_cf_outgo_columns():
     """The outgo columns :func:`check_net_cf_resid` subtracts: one ``claims_<kind>`` column per kind
-    of ``claim_kinds()``, then ``claims_partial`` (the *Barauszahlung*), then ``expenses`` and
-    ``commissions``, each subtracted once, in the order of :func:`net_cf`.
+    of ``claim_kinds()``, then ``claims_partial`` (the *Barauszahlung*), then ``claims_rider`` (the disability rider's
+    annuity, footnote 91), then ``expenses`` and ``commissions``, each subtracted once, in the order of :func:`net_cf`.
 
     Override reason: the *Barauszahlung* is an outgo column of the statement, so the rebuilt cash
     flow of :func:`check_net_cf_resid` must subtract it as :func:`net_cf` does,
-    products/kapitallebensversicherung/product-spec.md, footnote 65
+    products/kapitallebensversicherung/product-spec.md, footnote 65; the rider's benefit is an outgo of the statement too,
+    footnote 91
     """
     return tuple("claims_" + kind.lower()                            # noqa: F821
                  for kind in claim_kinds()) + (                      # noqa: F821
-                     "claims_partial", "expenses", "commissions")
+                     "claims_partial", "claims_rider", "expenses", "commissions")
 
 
 # ---------------------------------------------------------------------------

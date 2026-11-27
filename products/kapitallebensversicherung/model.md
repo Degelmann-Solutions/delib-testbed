@@ -305,6 +305,15 @@ so `pols_prem` and the customer's premium are zero, and the rider's premium is n
 (`prem_status_raw`), so the rider stands to the end of the premium term and the contract is as premium-paying otherwise. No shipped
 point carries it. See `technical-notes.md`, "The waiver already granted (`prem_status` = `waiver`)", and footnote 90 of `product-spec.md`.
 
+**Berufsunfähigkeitsrente** (disability annuity of the rider, task of 2026-11-27, `di_rider_annuity` above 0). The rider pays that
+annual annuity, a twelfth a month, on each policy in claim to the end of the policy. Each year 0,3 % of the policies in force
+become disabled while the rider stands in the premium term (`pols_dis_annuity`, `di_annuity_incidence`); the claimed ones leave
+with the decrements. The rider's premium is 4 % of the annual annuity a year (`rider_prem_inst_pp`, `di_annuity_prem_share`),
+collected with the instalments of a regular premium and beside the contract's premium in `premiums`. `claims_rider` carries the
+annuity, and `net_cf` subtracts it (footnote 91 of `product-spec.md`); this also makes the waiver's premium cash-neutral in `net_cf`,
+which the waiver paragraph above already describes. Not in the reserves or the premium equivalence. No shipped point insures it.
+See `technical-notes.md`, "The Berufsunfähigkeitsrente (`di_rider_annuity`)".
+
 **Premium pause with a reduced benefit** (*Beitragspause*, decision of 2026-11-26). A contract with `prem_status` `paused` and
 `pause_effect` `benefit` pays no premium for `pause_m_left` months from the valuation date, as the core already reads it; nothing
 is repaid, and the contract stays premium-paying. The sum insured is multiplied by `pause_si_factor()`, the premium annuity that

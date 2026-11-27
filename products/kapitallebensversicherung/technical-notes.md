@@ -201,7 +201,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `rating_kind` | enum {none, medical, occupation, both, unknown} | The reason for the rating. Neutral value `none` on every point | none |
 | `accident_rider_sum` | number ≥ 0 | The sum insured of an accidental death rider. Neutral value `0.0` on every point | none |
 | `di_waiver` | int, 0 to 1 | 1 where a waiver of premium on disability is insured, 0 otherwise. Neutral value `0` on every point | `di_waiver()`, `pols_waiver()`, `rider_prem_inst_pp()`, `rider_benefit_pp()`, `rider_end_mth()` ("The Beitragsbefreiung") |
-| `di_rider_annuity` | number ≥ 0 | The annual annuity of a disability rider. Neutral value `0.0` on every point | none |
+| `di_rider_annuity` | number ≥ 0 | The annual annuity of a disability rider, paid on a claim to the end of the policy at 4 % of the annual annuity a year as premium. Neutral value `0.0` on every point | `pols_dis_annuity()`, `rider_prem_inst_pp()`, `rider_benefit_pp()`, `rider_end_mth()`, `net_cf()` ("The Berufsunfähigkeitsrente") |
 | `ci_share` | number, 0 to 1 | The share of the sum paid early on a critical illness. Neutral value `0.0` on every point | none |
 | `care_rider_annuity` | number ≥ 0 | The annual annuity of a long-term care rider. Neutral value `0.0` on every point | none |
 | `survivor_rider_annuity` | number ≥ 0 | The annual annuity of a survivors' rider. Neutral value `0.0` on every point | none |
@@ -1143,8 +1143,8 @@ the contract (`rider_prem_states` is `paying` only). Product-spec.md footnote 89
   on the waived policies. The column `claims_rider` enters neither `net_cf` nor a check (docs/core.md, rule 2), and the
   premium it pays is already in `premiums`; so the waiver is cash-neutral in the statement, and its cost to the company
   is the reserve held on policies that no longer pay (open, see below).
-- **The end.** `rider_end_mth("di")` is `prem_term_m()` where `di_waiver` is 1, so the rider stands only in the months of
-  the premium term; a premium state other than `paying` (the paid-up election, a pause, arrears, a deferral, a
+- **The end.** `rider_end_mth("di")` is `prem_term_m()` where `di_waiver` is 1 and `di_rider_annuity` is 0, so the rider stands
+  only in the months of the premium term (with an annuity the rider has no end of its own, "The Berufsunfähigkeitsrente"); a premium state other than `paying` (the paid-up election, a pause, arrears, a deferral, a
   single premium) ends it as the core's rule does. A waived policy after the end of the premium term carries no premium
   and no rider premium, and the ledger still counts it, so that the in-force count and the ledger stay in step.
 - **Checks.** `check_pols_roll_fwd`, `check_decrement_closure` and the equivalence read `pols_if`, the premium and the
@@ -1159,6 +1159,52 @@ the contract (`rider_prem_states` is `paying` only). Product-spec.md footnote 89
 - **Shipped points.** None moves; the model point table is not changed. The rule is **[std]**: no German wording located
   states the premium waiver of the disability rider of an endowment or its incidence of 0,3 %; the 3 % and the 0,3 % are
   the task's figures, and the expected cost of the waiver is not established.
+
+### The Berufsunfähigkeitsrente (`di_rider_annuity`)
+
+**[std], decision of 2026-11-27 (task Berufsunfähigkeitsrente).** Where `di_rider_annuity` is above 0, the disability rider
+pays that annual annuity on a claim to the end of the policy, and its premium is 4 % of the annual annuity a year.
+Product-spec.md footnote 91.
+
+- **The claim ledger.** `pols_dis_annuity(t)` is the count of policies in claim at the start of month t: zero where
+  `di_rider_annuity` is 0, before `t_start()` and at it. Each month `t - 1` of the premium term
+  (`duration_mth(t - 1) < prem_term_m()`) on which the rider stands (`rider_in_force("di", t - 1)`), a share
+  `di_annuity_inc_m()` of the policies in force not yet in claim (`pols_if(t - 1) - pols_dis_annuity(t - 1)`) becomes
+  disabled. The claimed ones and the new ones leave with the decrements of the month, the joint mortality
+  `joint_mort_rate_mth` (the termfix mortality `mort_rate_mth` under termfix) and the lapse `lapse_rate_mth`, as
+  `pols_waiver` does. Recursion: `pols_dis_annuity(t) = (pols_dis_annuity(t-1) + new(t-1)) (1 - q(t-1)) (1 - w(t-1))`.
+  The incidence is the item `di_annuity_incidence` (0,003 a year) of `param_tariff_type.csv`, the same rate as the
+  waiver's; a separate item, so that the two can be set apart.
+- **The benefit.** `rider_benefit_pp("di", t)` adds `di_rider_annuity() / 12 x pols_dis_annuity(t) / pols_if(t)` to the
+  waiver's part, so `claims_rider(t)` is the twelfth of the annuity times the claimed policies, paid at the start of the
+  month as the other benefits are. The rider stands in the state `paying`, and `rider_end_mth("di")` is -1 where there is
+  no waiver, so the annuity runs to the frame's end (the *Ablauf*) and not only to the end of the premium term; a waiver
+  without an annuity keeps its end at the premium term.
+- **The premium.** `rider_prem_inst_pp("di", t)` adds `di_annuity_prem_share() x di_rider_annuity() / instalments_mth(t)`
+  in the months a premium instalment falls due and flows (`prem_due(t)`, `prem_flows(t)`), on a `regular` premium only; a
+  single premium carries no rider premium. `rider_premiums(t, "di")` is that per policy times `pols_prem(t)`, where the
+  rider stands, and `premiums(t)` carries it beside the contract's premium. Since `prem_due` is false from the end of the
+  premium term, the premium stops there.
+- **The statement.** `claims_rider` is an outgo of the statement from now on: `net_cf(t)` subtracts it, and
+  `net_cf_outgo_columns()` names it after `claims_partial`, so `check_net_cf_resid` rebuilds the statement from the frame with
+  it, and `check_net_cf` closes without a change. The change also reaches the waiver: the premium the rider pays for the
+  waived policies is in `premiums` and in `claims_rider`, so with the subtraction it is cash-neutral in `net_cf`, as footnote 89
+  and `model.md` already describe it (before this change `net_cf` carried that premium as income without the outgo).
+  On the shipped points `claims_rider` is 0, so `net_cf` is unchanged there.
+- **Checks.** No `check_` cell is changed. `check_net_cf` and `check_net_cf_resid` read the frame with the new outgo
+  column; `check_pols_roll_fwd` and `check_decrement_closure` read `pols_if`, which the claims do not change.
+- **Not modelled.** The reserves and the first-order premium equivalence (see "The first-order basis and the pricing
+  equivalence") do not include the annuity or its premium, so the expected cost of the rider and the 4 % are not checked
+  against a price. A *Beitragsfreistellung* ends the rider's standing (`rider_prem_states` is `paying` only), so an annuity in
+  payment ends with it; whether it should continue is open for the owner (footnote 91). The premium of the waived policies
+  for the rider's annuity is charged on the premium-paying count `pols_prem`, so a waived policy pays no annuity premium;
+  this too is the owner's question.
+- **Open.** (1) `CARRIED_COLUMNS` of `tests/helpers.py` and `CORE_CELLS` of `tests/test_core.py` must list the new overrides
+  (`pols_dis_annuity`, `rider_prem_inst_pp`, `rider_benefit_pp`, `rider_end_mth`, `net_cf`, `net_cf_outgo_columns`) and the
+  column `di_rider_annuity` for this product; the tests are not changed here (instructed), so the list is open for the owner.
+  (2) Nothing was run: the change is written without a shell.
+- **Shipped points.** None moves; the model point table is not changed. The rule is **[std]**: no German wording located
+  states the price or the incidence of a disability annuity of an endowment; the task's 4 % and 0,3 % are the figures.
 
 ### The waiver already granted (`prem_status` = `waiver`)
 

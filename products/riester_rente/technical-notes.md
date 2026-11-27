@@ -128,6 +128,7 @@ reaches it through a `data` Reference and holds no `*_file` Reference and no `in
 | `surplus_scenario.csv` | `scenario_id`, `t` | `decl_rate`, `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments` (a year, not read), `prem_freq_load`, `provenance` |
 | `param_tariff_type.csv` | `item` | `value` (the table choices `mort_table` and `annuity_mort_table`, `mort_be_factor`, `unisex_mix_male` and the tariff's scalars), `basis`, `provenance`; `expense_infl` is an item of the core file `param_core.csv` |
+| `generation_table.csv` | `tariff_generation` | `first_issue_year`, `last_issue_year`, `rechnungszins`, `provenance`: the tariff generations with the window of issue years and the *Rechnungszins* of each (decision of the owner, 2026-11-27; "The tariff generations"); read by no cell |
 
 **Every file except `model_point_table.csv` carries a per-row `provenance` column**, delib's second
 ruling: a model point is a configuration, every other row is an assumption and says where its number
@@ -206,7 +207,7 @@ value; the points are described under *Worked example*.
 | `scenario_id` | str | Key into `surplus_scenario.csv`; names the `decl_rate` path | 11 (`low`) |
 | `policy_id` | str | The carrier's reference of the policy, for reporting. Here the text `RIE-` and the `point_id` in six digits | all, derived |
 | `tariff_id` | enum {konto_rentenfaktor, garantierente, garantierente_rentenfaktor, klassik_fonds, hybrid_statisch, hybrid_dynamisch, sofortrente, auszahlungsplan} | The tariff within the product class. Neutral value `konto_rentenfaktor` on every point | none |
-| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue. Neutral value `2022` on every point | none |
+| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2022` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2022` on every other point, `2017` on points 3 and 16 (issue 2018), `2017` on points 5 and 18 (issue 2021); a schema point carries it from the point it descends from | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
@@ -419,7 +420,7 @@ contract carries, an at-issue point beside the in-force ones, and four boundary 
 | # | Cell | What it exercises |
 |---|---|---|
 | **1** | **Anchor** — F, issue age 47 in 2024, in force at duration 3, attained 50, *Rentenbeginn* 67, 0,25 %, one child born 2010, annual | The worked example. A live acquisition-charge window, a falling Zulage step, the 2 100 € ceiling binding from `t = 12`, a 30 % lump sum, a 10-year *Rentengarantiezeit*, and an account opening **below** the guarantee |
-| **2** | The same contract **at its own inception** — `duration_m_init = 0`, 2024 | Acquisition charge from contract year 1, the acquisition expense and initial commission cash at issue, and the **reconciliation of point 1's opening balances** |
+| **2** | The same contract, begun in **2026** with twelve completed contract months (`issue_year` 2026, `duration_m_init` 12, `birth_year` 1979, `tax_start_year` 2026, generation `2022`; decision of the owner, 2026-11-27, since the class takes no new business from 2027). Its account, surplus account, guarantee accumulator and opening Zulage stay 0: the model asks for no in-force value of a point with completed months | The acquisition charge from contract year 2; until 2026-11-27 the point began at the valuation date and reconciled point 1's opening balances (below) |
 | **3** | Family with children born **2006 and 2010** — M, issue age 38 in 2018, 0,90 %, monthly | Both *Kinderzulage* rates running **simultaneously** (660,00 € entitlement); an older *Rechnungszins* vintage; the monthly frequency loading |
 | **4** | **§ 86 case D** — income 20 000 €, two post-2008 children, quarterly | The *Sockelbeitrag* **floor** binding (boundary); a 12,92× subsidy multiple; and a *Kleinbetragsrente* **commutation** at *Rentenbeginn* |
 | **5** | ***Mittelbar* eligible spouse** — `contrib_form = fixed`, 60,00 € a year, *Grundzulage* only | The `fixed` contribution form; the economically extreme corner of the book; a second commutation |
@@ -431,7 +432,7 @@ contract carries, an at-issue point beside the in-force ones, and four boundary 
 | **11** | **Low declared rate on a short deferral** — F, issue age 57 in 2024, in force at duration 3, attained 60, *Rentenbeginn* 67, income 60 000 € so the 2 100 € ceiling binds, `scenario_id = low` (0,50 %) | A **positive *Garantielücke*** at *Rentenbeginn* — the product's signature output. The deferral is seven years rather than seventeen because on the anchor's own term 0,50 % still does not open a gap; that result is reported under *Worked example* as the sensitivity it is |
 | **12** | **No lump sum, no guarantee period** — `teilkapital_share = 0`, `guarantee_period_m = 0` | The pure lifelong annuity, and the invariance of `annuity_pp` to the guarantee period |
 | **13** | **Late entrant at the statutory floor** — issue age 60 in 2026, *Rentenbeginn* **62**, monthly | The earliest certifiable payout age for a post-2012 contract (boundary); the shortest accumulation and the least guarantee headroom |
-| **14** | **Schema point: keys.** Descends from point 1 and is still computed as point 1: no formula reads the columns it sets | as 1 with `policy_id` = `RIE-000014`, `tariff_id` = `garantierente`, `tariff_generation` = `2017`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
+| **14** | **Schema point: keys.** Its `tariff_generation` is the generation of its *Beginnjahr*, as on the point it descends from (it carried `2017` until 2026-11-27). Descends from point 1 and is still computed as point 1: no formula reads the columns it sets | as 1 with `policy_id` = `RIE-000014`, `tariff_id` = `garantierente`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
 | **15** | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: no formula reads the columns it sets | as 2 with `policy_id` = `RIE-000015`, `contract_id` = `RIE-000002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `RIE-000002`, `coinsurance_share` = `0.5` |
 | **16** | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets | as 3 with `policy_id` = `RIE-000016`, `issue_month` = `7`, `birth_month` = `9`, `main_due_month` = `7`, `contract_date_offset_m` = `6`, `tax_start_year` = `2017`, `smoker` = `N`, `lives` = `2`, `issue_age2` = `40`, `birth_year2` = `1985`, `birth_month2` = `3`, `sex2` = `F`, `smoker2` = `N`, `joint_form` = `last`, `life2_alive_init` = `0`, `occupation_class` = `BG2` |
 | **17** | **Schema point: benefit and premium.** Descends from point 4 and is still computed as point 4: no formula reads the columns it sets | as 4 with `policy_id` = `RIE-000017`, `sum_assured` = `25000.0`, `policy_term_m` = `240`, `prem_term_m` = `120`, `prem_gross_level_pp` = `1200.0`, `prem_current_pp` = `1260.0`, `prem_employer_share` = `0.5`, `premium_pattern_id` = `steigend_a`, `int_step_id` = `treppe_a`, `payout_plan_id` = `plan_a`, `benefit_schedule_id` = `linear_fallend`, `benefit_scale_id` = `delib_std`, `death_benefit_form` = `none`, `risk_rider_sum` = `10000.0`, `rating_factor` = `1.25`, `rating_add_permille` = `2.5`, `rating_age_shift` = `3`, `rating_end_m` = `60`, `rating_kind` = `medical`, `accident_rider_sum` = `20000.0`, `di_waiver` = `1`, `di_rider_annuity` = `6000.0`, `ci_share` = `0.5`, `care_rider_annuity` = `3000.0`, `survivor_rider_annuity` = `2400.0` |
@@ -484,6 +485,33 @@ Three classes, and the split is not cosmetic: class (a) is what the contract or 
 class (b) is what the insurer decides afresh each year, class (c) is the modeller's view. On this
 product class (a) is unusually large — most of the product is statute — and class (b) is unusually
 consequential, because the declared rate is what decides whether the guarantee costs anything.
+
+### The tariff generations
+
+`generation_table.csv` lists the generations of the tariff, each a value of the shared list
+`tariff_generation`, with the window of issue years it was sold in (`first_issue_year` to
+`last_issue_year`) and its *Rechnungszins* (`rechnungszins`), every row with the provenance
+`decision of the owner, 2026-11-27`. The windows follow one another without a gap or an overlap,
+and a generation's rate is at or below the *Höchstrechnungszins* of every issue year of its window;
+the generations start with the market start of the class, and a tariff runs on until a falling
+*Höchstrechnungszins*, a change of law or a change of table forces a new one. The class is sold from 2002, unisex from 2006, and is closed to new business from 1 January 2027; generation `2022` runs to the end of new business at 0,25 % although the *Höchstrechnungszins* rose to 1,00 % in 2025.
+
+| Generation | Issue years | *Rechnungszins* |
+|---|---|---|
+| `2002` | 2002–2003 | 3,25 % |
+| `2004` | 2004 | 2,75 % |
+| `2005` | 2005 | 2,75 % |
+| `2006` | 2006 | 2,75 % |
+| `2007` | 2007–2011 | 2,25 % |
+| `2012` | 2012–2014 | 1,75 % |
+| `2015` | 2015–2016 | 1,25 % |
+| `2017` | 2017–2021 | 0,90 % |
+| `2022` | 2022–2026 | 0,25 % |
+
+Every shipped point carries the generation whose window holds its `issue_year`, and its own
+`rechnungszins` is at or below the rate of that generation. The point's rate stays a column of its
+own, which need not follow from the year of issue. No cell reads the table or the column
+`tariff_generation` yet.
 
 ### (a) Contractual and guaranteed elements (cited)
 
@@ -1152,10 +1180,11 @@ which is **above** the account, so the anchor opens with a positive `garantielue
 accumulation runs `t = 0 … 16` (attained ages 50 to 66, calendar 2027 to 2043), conversion falls at
 `t = 17` (age 67, calendar 2044), the payout phase runs `t = 17 … 70`, and
 `proj_len() = 121 − 50 = 71` periods; the birth year is `2024 − 47 = 1977`. The opening balances are **[std]** seeds produced by the
-same charge basis over contract years 2024 to 2026. **Model point 2 is this contract projected from
-its own inception. It reconciles the two account seeds to the cent — `av_pp_init` to 3 860,499285 €
-and `av_sur_pp_init` to 150,483132 € — and from its own `t = 3` onward reproduces every
-per-policy quantity of the anchor's `t = 0` onward exactly; it does *not* reconcile
+same charge basis over contract years 2024 to 2026. **Model point 2 was this contract projected from
+its own inception until 2026-11-27, when it was moved to a begin in 2026 with twelve completed months
+(decision of the owner); what follows describes it as it stood then. It reconciled the two account seeds to the cent — `av_pp_init` to 3 860,499285 €
+and `av_sur_pp_init` to 150,483132 € — and from its own `t = 3` onward reproduced every
+per-policy quantity of the anchor's `t = 0` onward exactly; it did *not* reconcile
 `guar_pp_init`, because the two seeds were struck on different income paths.** The discrepancy is
 195,08 € and is set out in full under *Changes the model stage made to these notes*.
 
@@ -1550,7 +1579,8 @@ Six, each because the model and the notes as drafted disagreed and the model was
    components exceed the charges by 624,69 €. The anchor-at-`low` figures are reported in
    Variant 1 as the sensitivity they are, because the 506,56 € raw shortfall they show is the
    more interesting of the two results.
-6. **Model point 2 reconciles the anchor's account seeds and not its guarantee seed.** Projected
+6. **Model point 2 reconciled the anchor's account seeds and not its guarantee seed,** as it stood
+   until 2026-11-27, at its own inception; it now begins in 2026 with twelve completed months. Projected
    from its own inception on the contract-clock income path `grow2_pre`, it reproduces
    `av_pp_init` as 3 860,499285 € against 3 860,50 €, `av_sur_pp_init` as 150,483132 € against
    150,48 € and `av_total_pp(0)` as 4 010,982418 € against 4 010,98 €, and from its `k = 3` onward every

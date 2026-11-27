@@ -776,6 +776,19 @@ renewal commission, the collection loading, the sum-proportional administration 
 moves. The rule is **[std]**: no German wording located states the cost of a group tariff of an endowment. The technical notes
 give the mechanics ("The Kollektivtarif (`tariff_tier` = `kollektiv`)").
 
+## The coinsurance: the carrier's share of every flow and balance
+
+Under `coinsurance_share` below 1 (product-spec.md footnote 88, a task decision of 2026-11-27) the carrier holds that share of
+the contract, and every cash flow and every balance of the contract enters at it. The mechanism is the opening count: the
+gate `Projection.coinsurance_share()` reads the column, and `pols_if(t_start())` is that share times `pols_if_init()`. The
+recursion of the in-force count, the exits, the premiums, the claims, the expenses, the commissions and the policy loan's
+interest are all products of this count, so they carry the share without a cell of their own. The per-policy amounts (the
+premium rate, the sum insured per policy, the reserves and the surplus balances per policy) are not scaled. The one check
+cell that closes on the opening count, `check_decrement_closure`, reads the same share; its tolerance does not change. No
+shipped point carries a share below 1 except schema point 16, which the table gives 0.5 and which therefore no longer
+equals point 2 (open, the table is not changed). The rule is **[std]**: no German wording located states a coinsurance of an
+endowment. The technical notes give the mechanics ("The Mitversicherung (`coinsurance_share`)").
+
 ## Two lives: the tariff verbunden is joint in every rate, and off in the base run
 
 Under `tariff_id` = `verbunden` (product-spec.md footnotes 77 and 78, a task decision of 2026-11-27) the contract insures two lives

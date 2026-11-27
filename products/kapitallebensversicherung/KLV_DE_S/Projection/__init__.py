@@ -4939,10 +4939,26 @@ def res_guar_leg_pp(t):
     return res_guar_close_pp(t) * (1.0 - stornoabzug_rate(duration(t)))  # noqa: F821
 
 
+def coinsurance_share():
+    """The share of the contract this carrier holds in a coinsurance, from the model point's column
+    ``coinsurance_share``, above 0 to 1; 1 on every shipped point.
+
+    The carrier's count opens at this share of the contract's count (:func:`pols_if`), and every flow and
+    every balance of the contract that weights by the count takes the share through it, so the carrier's
+    cash flows and balances are the share of the whole contract's (product-spec.md footnote 88). The
+    per-policy amounts (premium rate, reserve per policy, sum insured per policy) are unchanged.
+    """
+    v = float(model_point()["coinsurance_share"])                    # noqa: F821
+    if not 0.0 < v <= 1.0:
+        raise ValueError("invalid coinsurance_share")
+    return v
+
+
 def pols_if(t):
     """l(t): the number of policies in force at the **start** of month t.
 
-    ``pols_if_init()`` at ``t_start()``, then ``l(t+1) = l(t) (1 - qm(t)) (1 - wm(t))`` on the
+    ``coinsurance_share() * pols_if_init()`` at ``t_start()`` (the carrier's share of the contract, product-spec.md
+    footnote 88; the share is 1 on every shipped point), then ``l(t+1) = l(t) (1 - qm(t)) (1 - wm(t))`` on the
     **best-estimate** monthly rates.  This is the weight on every cash flow of the same
     :func:`result_cf` row.
 
@@ -4966,7 +4982,7 @@ def pols_if(t):
     if t < t_start() or t > proj_len():
         return 0.0
     if t == t_start():
-        return pols_if_init()
+        return coinsurance_share() * pols_if_init()
     return pols_if_at(t - 1, "AFT_DEATH") * (1.0 - lapse_rate_mth(t - 1))
 
 
@@ -5173,7 +5189,7 @@ def pols_prem(t):
     if t < t_start() or t > proj_len():                              # noqa: F821
         return 0.0
     if t == t_start():
-        return pols_if_init()                                        # noqa: F821
+        return coinsurance_share() * pols_if_init()                  # noqa: F821
     return (pols_prem(t - 1) * (1.0 - mort_rate_mth(t - 1))          # noqa: F821
             * (1.0 - lapse_rate_mth(t - 1)))                         # noqa: F821
 
@@ -6156,7 +6172,7 @@ def check_decrement_closure_resid(t):
     """
     exits = pols_exits_cum(t)
     carried = pols_if(t + 1) if t < proj_len() - 1 else 0.0
-    return exits + carried - pols_if_init()
+    return exits + carried - coinsurance_share() * pols_if_init()
 
 
 def check_decrement_closure():
@@ -6164,7 +6180,8 @@ def check_decrement_closure():
 
     No argument, one bool over all ``t``; :func:`check_decrement_closure_resid` gives the
     signed residual of the year that failed.  At ``t = proj_len() - 1`` it is the notes'
-    closure identity: the three exit streams sum to :func:`pols_if_init` exactly.
+    closure identity: the three exit streams sum to the carrier's opening count, :func:`coinsurance_share` times
+    :func:`pols_if_init` (the whole count where the share is 1), exactly.
     """
     tol = roll_fwd_tol() * max(pols_if_init(), 1.0)                  # noqa: F821
     return all(abs(check_decrement_closure_resid(t)) <= tol

@@ -66,7 +66,8 @@ keep their German form in prose.
   `t_start() = 12 · duration_init` — `duration_init` being the completed policy **years**, the model
   point's `duration_m_init // 12` — and `k_start() = duration_init` is its annual counterpart. Hence
   `result_cf().index[-1] == proj_len() − 1`, `len(result_cf()) == proj_len() − t_start()`,
-  `result_cf().index[0] == t_start()` and `pols_if(t_start()) == pols_if_init()` on every model point.
+  `result_cf().index[0] == t_start()` and `pols_if(t_start()) == coinsurance_share() · pols_if_init()` on every model point
+  (the share is 1 on every shipped point, so `pols_if(t_start()) == pols_if_init()` there).
   This is lifelib's own `for t in range(proj_len())`. The *Ablauf* falls at the end of the last month;
   **there is no `t = proj_len()` row.** `result_cf_annual()` sums the frame into policy years and is
   the view the worked example below is stated on.
@@ -167,7 +168,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `slice_kind` | enum {stamm, dynamik, zuzahlung, nachversicherung, beitragserhoehung, uebertragung, versorgungsausgleich, zulage, verlaengerung, verrentung, entnahme_ausgleich, auffuellung, bonus} | What gave rise to the slice. Neutral value `stamm` on every point | none |
 | `increment_basis` | enum {inception, current} | Whether an increase is priced on the basis at inception or on the current one. Neutral value `inception` on every point | none |
 | `host_policy_id` | str, or `-` for empty | The policy a rider contract is attached to. Neutral value `-` on every point | none |
-| `coinsurance_share` | number, above 0 to 1 | The share of the contract this carrier holds in a coinsurance. Neutral value `1.0` on every point | none |
+| `coinsurance_share` | number, above 0 to 1 | The share of the contract this carrier holds in a coinsurance. Its cash flows and balances enter at that share (the opening count `pols_if(t_start())` is the share times `pols_if_init()`, "The Mitversicherung"). Neutral value `1.0` on every point | `coinsurance_share()`, `pols_if()`, `pols_prem()` (termfix), `check_decrement_closure()` |
 | `issue_month` | int, 1 to 12 | Calendar month of issue. Neutral value `1` on every point | none |
 | `birth_year` | int ≥ 0 | Calendar year of birth of the insured life. Here `issue_year − issue_age` | all, derived |
 | `birth_month` | int, 1 to 12 | Calendar month of birth of the insured life. Neutral value `1` on every point | none |
@@ -362,7 +363,7 @@ something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [R
 | 13 | **Non-*gezillmert*** — the § 169 floor is then slack and the three reserves coincide. **[std]**: all four retrieved wordings that state a method apply § 4 DeckRV *Zillmerung* [S7] [S9] [S18], so this point exercises the ceiling being a maximum rather than a market option anyone was observed taking | as 1 with `zillmer_on` = **0** |
 | 14 | **Boundary.** Unequal sums, old entry, a *Risikozuschlag*, and zero declared surplus | M 55 smoker, term 12, SI 30,000, ratio **0.60**, `rating_factor` **1.50**, `scenario_id` **nil** |
 | 15 | **Schema point: keys.** Descends from point 1; its `sales_channel` `makler` is now computed (the acquisition-cost split of "The makler acquisition cost"), so it differs from point 1 by the 40 ‰ premium load and the 15 ‰ surcharge; its `special_terms_id` `sonder_a` is read and waives the Stornoabzug on a surrender (section "The special terms (Sondervereinbarung `sonder_a`)"); no other formula reads the columns it sets | as 1 with `policy_id` = `DE-KLV-0015`, `tariff_id` = `termfix`, `tariff_generation` = `2017`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
-| 16 | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: no formula reads the columns it sets | as 2 with `policy_id` = `DE-KLV-0016`, `contract_id` = `DE-KLV-0002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `DE-KLV-0002`, `coinsurance_share` = `0.5` |
+| 16 | **Schema point: contract and slices.** Descends from point 2; of the columns it sets, `coinsurance_share` is now read (`coinsurance_share()`, "The Mitversicherung"), so it computes at half of point 2's counts and flows, and no longer equals point 2; the table row is not changed here (open). Its `slice_no` = 2 is read by the Stückkosten (footnote 58), which it already differs from point 2 by. | as 2 with `policy_id` = `DE-KLV-0016`, `contract_id` = `DE-KLV-0002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `DE-KLV-0002`, `coinsurance_share` = `0.5` |
 | 17 | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets | as 3 with `policy_id` = `DE-KLV-0017`, `issue_month` = `7`, `birth_year` = `1989`, `birth_month` = `9`, `main_due_month` = `7`, `contract_date_offset_m` = `6`, `tax_start_year` = `2026`, `lives` = `2`, `issue_age2` = `40`, `birth_year2` = `1985`, `birth_month2` = `3`, `sex2` = `F`, `smoker2` = `N`, `joint_form` = `last`, `life2_alive_init` = `0`, `occupation_class` = `BG2` |
 | 18 | **Schema point: benefit and premium.** Descends from point 4 and is still computed as point 4: no formula reads the columns it sets | as 4 with `policy_id` = `DE-KLV-0018`, `prem_current_pp` = `1260.0`, `prem_employer_share` = `0.5`, `premium_pattern_id` = `steigend_a`, `int_step_id` = `treppe_a`, `payout_plan_id` = `plan_a`, `benefit_schedule_id` = `linear_fallend`, `benefit_scale_id` = `delib_std`, `death_benefit_form` = `premium_refund`, `risk_rider_sum` = `10000.0`, `rating_add_permille` = `2.5`, `rating_age_shift` = `3`, `rating_end_m` = `60`, `rating_kind` = `medical`, `accident_rider_sum` = `20000.0`, `di_waiver` = `1`, `di_rider_annuity` = `6000.0`, `ci_share` = `0.5`, `care_rider_annuity` = `3000.0`, `survivor_rider_annuity` = `2400.0` |
 | 19 | **Schema point: surplus.** Descends from point 5 and is still computed as point 5: the switch of the use is read (footnote 71), and with `surplus_use_next` equal to `surplus_use` it gives point 5's surplus up to rounding | as 5 with `policy_id` = `DE-KLV-0019`, `surplus_use_next` = `ansammlung`, `surplus_switch_m` = `61`, `bonus_res_pp_init` = `400.0`, `bonus_annuity_pp_init` = `60.0`, `risk_bonus_pct` = `0.25`, `bwr_key_init` = `150.0`, `sockel_pp_init` = `200.0` |
@@ -380,7 +381,7 @@ something it does not. Every one satisfies the *Mindesttodesfallschutz* [R12] [R
 
 | Variable | Description | Updated |
 |---|---|---|
-| `pols_if(t)` | Policies in force at the **start** of **month** `t`; `pols_if(t_start()) = pols_if_init()`. `pols_if_at(t, timing)` gives `"BEF_DECR"` / `"AFT_DEATH"` / `"AFT_DECR"` | monthly decrements |
+| `pols_if(t)` | Policies in force at the **start** of **month** `t`; `pols_if(t_start()) = coinsurance_share() · pols_if_init()` (1 · `pols_if_init()` on every shipped point). `pols_if_at(t, timing)` gives `"BEF_DECR"` / `"AFT_DEATH"` / `"AFT_DECR"` | monthly decrements |
 | `res_pp(k)` | Guaranteed *Deckungskapital* per policy at the **start** of **policy year** `k`, on the first-order basis. `res_pp_at(k, timing)` gives `"BEF_PREM"` / `"AFT_PREM"` / `"AFT_INT"` | annual, prospective, with a roll-forward check |
 | `av_sur_pp(k)`, `bonus_si_pp(k)` | *Überschussguthaben* per policy at the start of **policy year** `k`, nil unless `surplus_use = ansammlung`, with `av_sur_pp_at(k, timing)` and `av_sur_at(k, timing)` per the house convention for a *verzinsliche Ansammlung* side account — library-wide `av_pp` is the **principal** balance, which in this product is the reserve `res_pp` and not an account; and the bonus sum insured bought out of surplus, nil unless `surplus_use = bonus` | annual recursion |
 | `term_bonus_pp(k)` | Accrued *Schlussüberschussanteil* at the start of **policy year** `k`, payable at the *Ablauf* and on death, not on surrender in the base run; `term_bonus_pp(k_start()) = term_bonus_pp_init()`; for generations 1942, 1967 and 1987 the accrual of each completed year is 3 ‰ of the *Versicherungssumme* (`term_bonus_ssum_rate`), not `term_rate` on the reserve | annual accrual |
@@ -1077,6 +1078,36 @@ of the initial commission and of the per-policy *Stückkosten*. The switch is th
 - **Shipped points.** None carries `kollektiv`, so no shipped point moves; the model point table is not changed. The
   rule is **[std]**: no German wording located states a group tariff's cost or commission for an endowment; the halving
   of each of the three items is the task's reading.
+
+### The Mitversicherung (`coinsurance_share`)
+
+**[std], decision of 2026-11-27 (task Mitversicherung).** Under a coinsurance the carrier holds a share of the contract,
+`coinsurance_share`, above 0 to 1. Its cash flows and balances enter at that share, and nothing else of the contract
+moves. The switch is the model point's column, read by `coinsurance_share()`, which raises on a value outside (0, 1].
+Every shipped point carries 1.0, so the share is 1 and no value moves.
+
+- **The count carries the share.** `pols_if(t_start())` is `coinsurance_share()` times `pols_if_init()`, the core's
+  opening count of the contract times the share. The product's `pols_if(t)` is the recursion from there, a product of
+  survival factors on that opening value, so every later `pols_if(t)`, `pols_death(t)`, `pols_lapse(t)` and
+  `pols_maturity(t)` is the share times the contract's own. `pols_prem(t)` under termfix starts on the same value.
+- **Flows and totals.** The cash flows are sums over the policies in force weighted by these counts: `premiums` (through
+  `pols_prem`), `claims` by kind, `expenses`, `commissions`, `loan_cf`, the *Barauszahlung* `claims_partial`, the
+  per-policy *Stückkosten* and the claim expense. The frame's `pols_if` column is the carrier's count. The frame
+  totals of `result_cf` and `net_cf` are the share of the contract's.
+- **Per-policy amounts.** The premium rate, the sum insured per policy, `res_pp`, `av_sur_pp`, the premium struck by the
+  equivalence, the Zillmer amount and the other per-policy cells of `result_surplus()` are rates and are **not** scaled;
+  they are the same for the carrier and the contract. The equivalence, the pricing and the reserves are unchanged.
+- **Checks.** `check_decrement_closure_resid` closes on the carrier's opening count, `coinsurance_share()` times
+  `pols_if_init()`, so it is changed; its tolerance is not. `check_pols_roll_fwd` and the other checks read the
+  recursion, the per-policy amounts or tolerances that do not change, and close at any share.
+- **Not modelled.** A share that differs between the premium and the benefits of one contract; a share that changes in
+  the term; and any settlement between the co-insurers. The carrier's share is the same on every slice of the contract.
+- **Schema point 16.** The table row 16 carries `coinsurance_share` = 0.5 on contract `DE-KLV-0002`, which point 2
+  computes. With the share read, point 16 now computes at half of point 2's counts and flows, so it no longer equals
+  point 2 (see "The points of the schema build"). The table is not changed here; the value of row 16 is the table's own
+  and its consequence is open for the owner.
+- **Shipped points.** None moves; the table is not changed. The rule is **[std]**: no German endowment wording located
+  states a coinsurance of an endowment; the proportional reading is the task's.
 
 ### The per-contract Stückkosten
 

@@ -589,6 +589,68 @@ def surplus_use():
     return v
 
 
+# --- Wechsel der Überschussverwendung ---------------------------------------
+
+def surplus_switch_m():
+    """The policy month from which the *Überschussverwendung* changes to :func:`surplus_use_next`:
+    the model point's column ``surplus_switch_m``, 0 for never; 0 on every shipped point.
+
+    An agreed event (docs/core.md, "The agreed events"): a switch at or below ``duration_m_init``
+    lies in the past, has no effect, and the model point states the use in force.
+
+    Override reason: the switch of the surplus use is a rule of this product's surplus streams,
+    products/kapitallebensversicherung/product-spec.md, footnote 71
+    """
+    return int(model_point()["surplus_switch_m"])                    # noqa: F821
+
+
+def surplus_use_next():
+    """The *Überschussverwendung* from the switch month on: the model point's column
+    ``surplus_use_next``, one of the eight uses of :func:`surplus_use`.
+
+    Read only where :func:`surplus_switch_acts` holds; a switch that acts with ``-`` or another
+    value raises ``ValueError``. Where no switch acts the column is not read at all.
+
+    Override reason: the use the surplus takes after the agreed switch,
+    products/kapitallebensversicherung/product-spec.md, footnote 71
+    """
+    v = model_point()["surplus_use_next"]                            # noqa: F821
+    if v not in ("ansammlung", "bonus", "beitragsverrechnung", "bar", "todesfallbonus",
+                 "dauerabkuerzung", "fonds", "erlebensbonus"):
+        raise ValueError("invalid surplus_use_next")
+    return v
+
+
+def surplus_switch_acts():
+    """Whether the switch of the *Überschussverwendung* acts: ``surplus_switch_m`` is set and lies
+    after the valuation date (:func:`event_acts`). Without it the model is the one of the model
+    point's own :func:`surplus_use` in every year, and no balance is held in a second pool.
+    """
+    return event_acts(surplus_switch_m())                            # noqa: F821
+
+
+def surplus_switched(k):
+    """Whether the surplus declared for policy year k is under :func:`surplus_use_next`.
+
+    The declaration of year k is made at the anniversary that closes it, the month ``12 k + 11``
+    as in :func:`av_sur_close_pp`; the switch holds there when that month is at or after the
+    switch month (:func:`event_in_effect`). So the policy year that contains the switch month, and
+    every later one, declares under the new use; the years before it under the old. The switch is
+    annual, as the declaration is: a switch inside a year takes that whole year.
+    """
+    return event_in_effect(surplus_switch_m(), 12 * k + 11)          # noqa: F821
+
+
+def surplus_use_of(k):
+    """The *Überschussverwendung* that declares the surplus of policy year k: :func:`surplus_use_next`
+    where :func:`surplus_switched`, :func:`surplus_use` before it.
+
+    Every gate of a use reads this at the year that declares the surplus it gates, so that the
+    years before the switch keep the old use and the years from it the new one.
+    """
+    return surplus_use_next() if surplus_switched(k) else surplus_use()
+
+
 def sales_channel():
     """The sales channel of the model point: ``standard``, ``makler`` or ``direkt``.
 
@@ -3351,11 +3413,104 @@ def av_sur_pp(k):
     It is explicitly **not** part of the *Deckungsrückstellung*: § 341f HGB forms that
     provision *excluding verzinslich angesammelte Überschussanteile*.
     """
-    if surplus_use() == "fonds":                                     # noqa: F821
-        return fund_units_pp(k) * fund_unit_price(k)                 # noqa: F821
-    if k <= k_start():
-        return av_sur_pp_init()
-    return av_sur_pp_at(k - 1, "AFT_CREDIT")
+    return pool_value_pp("old", k) + pool_value_pp("new", k)
+
+
+def pool_form(pool):
+    """The form of a balance pool: ``"old"`` the pool of the *Überschussguthaben* accumulated under the
+    model point's :func:`surplus_use`, which it keeps after the switch; ``"new"`` the pool of the
+    surplus declared under :func:`surplus_use_next` from the switch on. ``None`` for the new pool
+    where no switch acts, so that the column is not read there.
+
+    Override reason: the balance is kept in the form it was accumulated in, so the switch of the use
+    opens a second pool and leaves the first one as it was,
+    products/kapitallebensversicherung/product-spec.md, footnote 71
+    """
+    if pool == "old":
+        return surplus_use()                                         # noqa: F821
+    if not surplus_switch_acts():                                    # noqa: F821
+        return None
+    return surplus_use_next()                                        # noqa: F821
+
+
+def pool_credit_pp(pool, k):
+    """The declared surplus of policy year k that the pool takes, per policy, in euros: :func:`surplus_credit_pp`
+    where the pool is the one in force for year k (the old pool before the switch, the new from it),
+    and its form accumulates (``ansammlung``, ``dauerabkuerzung``, ``fonds``, ``erlebensbonus``); zero otherwise.
+
+    Override reason: the declared surplus goes to the pool of the use that declares it,
+    products/kapitallebensversicherung/product-spec.md, footnote 71
+    """
+    if (pool == "new") != surplus_switched(k):                       # noqa: F821
+        return 0.0
+    if pool_form(pool) not in ("ansammlung", "dauerabkuerzung", "fonds", "erlebensbonus"):
+        return 0.0
+    return surplus_credit_pp(k)                                      # noqa: F821
+
+
+def pool_rate(pool, k):
+    """The rate at which the pool's balance grows before the year's credit: :func:`fund_growth_rate`
+    where the form is ``fonds``, :func:`ans_rate` otherwise, and zero where no pool is held.
+    """
+    form = pool_form(pool)
+    if form is None:
+        return 0.0
+    if form == "fonds":
+        return fund_growth_rate()                                    # noqa: F821
+    return ans_rate(k)                                               # noqa: F821
+
+
+def pool_units_pp(pool, k):
+    """The fund units of the pool per policy at the start of policy year k, under the form ``fonds``.
+
+    The opening units are ``surplus_units_init`` in the old pool when its form is ``fonds`` and zero
+    otherwise; ``U(k + 1) = U(k) + C_P(k) / P(k + 1)``, the credit of the pool in year k buying units
+    at the unit price of the following year (:func:`pool_credit_pp`). The opening balance
+    ``av_sur_pp_init`` is not a fund holding and must be zero under ``fonds``; a value other than
+    zero raises a ``ValueError``.
+
+    Override reason: the surplus is held as fund units, bought at the unit price of the year,
+    products/kapitallebensversicherung/product-spec.md, footnote 68
+    """
+    if k <= k_start():                                               # noqa: F821
+        if pool == "old" and pool_form("old") == "fonds":            # noqa: F821
+            if av_sur_pp_init() != 0.0:                              # noqa: F821
+                raise ValueError("av_sur_pp_init must be zero under fonds")
+            return float(model_point()["surplus_units_init"])        # noqa: F821
+        return 0.0
+    return (pool_units_pp(pool, k - 1)
+            + pool_credit_pp(pool, k - 1) / fund_unit_price(k))      # noqa: F821
+
+
+def pool_value_pp(pool, k):
+    """The balance of the pool per policy at the start of policy year k, in euros.
+
+    Under the form ``fonds`` the units of :func:`pool_units_pp` at :func:`fund_unit_price`. Under the
+    other forms the old pool opens at :func:`av_sur_pp_init` and the new one at zero, and then
+    accumulates as :func:`pool_at_pp` gives it at ``AFT_CREDIT`` of the year before. Zero where no
+    pool is held.
+    """
+    form = pool_form(pool)
+    if form is None:
+        return 0.0
+    if form == "fonds":
+        return pool_units_pp(pool, k) * fund_unit_price(k)           # noqa: F821
+    if k <= k_start():                                               # noqa: F821
+        return av_sur_pp_init() if pool == "old" else 0.0            # noqa: F821
+    return pool_at_pp(pool, k - 1, "AFT_CREDIT")
+
+
+def pool_at_pp(pool, k, timing):
+    """The balance of one pool at a point inside policy year k, with the timings of :func:`av_sur_pp_at`:
+    ``pool_value_pp(pool, k)``; that times ``1 + pool_rate``; and that after the year's credit of the pool.
+    """
+    if timing == "BEF_INT":
+        return pool_value_pp(pool, k)                                # noqa: F821
+    if timing == "AFT_INT":
+        return pool_value_pp(pool, k) * (1.0 + pool_rate(pool, k))   # noqa: F821
+    if timing == "AFT_CREDIT":
+        return pool_at_pp(pool, k, "AFT_INT") + pool_credit_pp(pool, k)  # noqa: F821
+    raise ValueError("invalid timing")
 
 
 def av_sur_pp_at(k, timing):
@@ -3379,12 +3534,9 @@ def av_sur_pp_at(k, timing):
     if timing == "BEF_INT":
         return av_sur_pp(k)
     if timing == "AFT_INT":
-        return av_sur_pp(k) * (1.0 + accum_rate(k))                  # noqa: F821
+        return pool_at_pp("old", k, "AFT_INT") + pool_at_pp("new", k, "AFT_INT")  # noqa: F821
     if timing == "AFT_CREDIT":
-        credit = (surplus_credit_pp(k)
-                  if surplus_use() in ("ansammlung", "dauerabkuerzung", "fonds", "erlebensbonus")
-                  else 0.0)
-        return av_sur_pp_at(k, "AFT_INT") + credit
+        return pool_at_pp("old", k, "AFT_CREDIT") + pool_at_pp("new", k, "AFT_CREDIT")  # noqa: F821
     raise ValueError("invalid timing")
 
 
@@ -3429,9 +3581,7 @@ def accum_rate(k):
     Override reason: under ``fonds`` the balance is a fund holding and grows at the fund's rate,
     products/kapitallebensversicherung/product-spec.md, footnote 68
     """
-    if surplus_use() == "fonds":                                     # noqa: F821
-        return fund_growth_rate()                                    # noqa: F821
-    return ans_rate(k)                                               # noqa: F821
+    return pool_rate("old", k)                                       # noqa: F821
 
 
 def fund_unit_price(k):
@@ -3461,12 +3611,7 @@ def fund_units_pp(k):
     Override reason: the surplus is held as fund units, bought at the unit price of the year,
     products/kapitallebensversicherung/product-spec.md, footnote 68
     """
-    if k <= k_start():                                               # noqa: F821
-        if av_sur_pp_init() != 0.0:                                  # noqa: F821
-            raise ValueError("av_sur_pp_init must be zero under fonds")
-        return float(model_point()["surplus_units_init"])            # noqa: F821
-    return (fund_units_pp(k - 1)
-            + surplus_credit_pp(k - 1) / fund_unit_price(k))         # noqa: F821
+    return pool_units_pp("old", k)                                   # noqa: F821
 
 
 # --- Bonus mit eigenen Grundlagen ------------------------------------------
@@ -3580,7 +3725,7 @@ def bonus_si_pp(k):
     if k <= k_start():
         return bonus_si_init()
     add = (surplus_credit_pp(k - 1) / bonus_pu_single_prem(k)
-           if surplus_use() == "bonus" else 0.0)
+           if surplus_use_of(k - 1) == "bonus" else 0.0)            # noqa: F821
     return bonus_si_pp(k - 1) + add
 
 
@@ -3598,9 +3743,9 @@ def prem_rebate_pp(k):
     § 163 VVG at all.  That is why the renewal commission is charged on
     :func:`prem_pp` and not on :func:`prem_paid_pp`.
     """
-    if surplus_use() != "beitragsverrechnung":
-        return 0.0
     if k <= k_start():
+        return 0.0
+    if surplus_use_of(k - 1) != "beitragsverrechnung":               # noqa: F821
         return 0.0
     return min(prem_pp(k), surplus_credit_pp(k - 1))
 
@@ -3624,7 +3769,9 @@ def surplus_paid_pp(t):
     anniversary, which the core's ``claims_partial`` cell publishes for a product,
     products/kapitallebensversicherung/product-spec.md, footnote 65
     """
-    if surplus_use() != "bar" or not is_anniv(t):                    # noqa: F821
+    if not is_anniv(t):                                              # noqa: F821
+        return 0.0
+    if surplus_use_of(duration(t)) != "bar":                         # noqa: F821
         return 0.0
     return surplus_credit_pp(duration(t))                            # noqa: F821
 
@@ -3672,7 +3819,9 @@ def death_bonus_grant_pp(k):
     Override reason: the *Todesfallbonus* is a death benefit granted per declared year, a share of
     the sum insured, products/kapitallebensversicherung/product-spec.md, footnote 66
     """
-    if surplus_use() != "todesfallbonus" or k < k_start():           # noqa: F821
+    if k < k_start():                                                # noqa: F821
+        return 0.0
+    if surplus_use_of(k) != "todesfallbonus":                        # noqa: F821
         return 0.0
     if surplus_credit_pp(k) <= 0.0:                                  # noqa: F821
         return 0.0
@@ -4039,7 +4188,7 @@ def dauerabk_due(k):
     The first such anniversary ends the contract: every policy in force leaves in that month, so no later
     year is read for it (decision of 2026-11-27, product-spec.md footnote 67).
     """
-    if surplus_use() != "dauerabkuerzung":                           # noqa: F821
+    if surplus_use_of(k) != "dauerabkuerzung":                       # noqa: F821
         return False
     if k >= proj_len_y() - 1:                                        # noqa: F821
         return False
@@ -4379,15 +4528,24 @@ def death_surplus_pp(t):
 
     Under ``erlebensbonus`` it is zero: the declared surplus accumulates and is paid at the *Ablauf*
     only (footnote 69), so the death benefit is the guaranteed leg and the *Todesfallbonus* alone.
+    After a switch (footnote 71) the balance of each pool is in the form it was accumulated in: a pool
+    of the form ``erlebensbonus`` is left out, the other pools are paid, and the bonus sum and the
+    terminal bonus are left out in a year whose use is ``erlebensbonus``.
     This cell only leaves the balances out of the death benefit; the balances themselves are
     unchanged, and :func:`maturity_total_pp` and :func:`surr_value_pp` still read them.
 
     Override reason: under ``erlebensbonus`` the surplus raises the *Ablaufleistung* and not the
     *Todesfallleistung*, products/kapitallebensversicherung/product-spec.md, footnote 69
     """
-    if surplus_use() == "erlebensbonus":                             # noqa: F821
-        return 0.0
-    return av_sur_close_pp(t) + bonus_si_close_pp(t) + term_bonus_close_pp(t)
+    k = duration(t)                                                  # noqa: F821
+    balances = 0.0
+    for pool in ("old", "new"):
+        if pool_form(pool) != "erlebensbonus":                       # noqa: F821
+            close = k + 1 if is_anniv(t) else k                      # noqa: F821
+            balances = balances + pool_value_pp(pool, close)         # noqa: F821
+    if surplus_use_of(k) == "erlebensbonus":                         # noqa: F821
+        return balances
+    return balances + bonus_si_close_pp(t) + term_bonus_close_pp(t)
 
 
 def benefit_full_pp(t):
@@ -5155,38 +5313,41 @@ def check_res_roll_fwd():
 def check_surplus_roll_fwd_resid(k):
     """The active *Überschussverwendung* ledger's residual in **policy year** k; zero.
 
-    Under ``ansammlung``, under ``dauerabkuerzung``, under ``fonds`` and under ``erlebensbonus``, which
-    accumulate in the same way, ``av_sur_pp(k+1) - [av_sur_pp(k) (1 + a(k)) + C(k)]``, where ``a(k)`` is
-    :func:`accum_rate` (the fund's growth under ``fonds``, ``ans_rate`` otherwise); under
-    ``bonus``, ``bonus_si_pp(k+1) - [bonus_si_pp(k) + C(k) / bonus_pu_single_prem(k+1)]``, the price on the bonus basis of generation 2025 (footnote 70); under
-    ``beitragsverrechnung``, ``prem_rebate_pp(k) - min(prem_pp(k), C(k-1))``; under ``bar``,
-    ``B(12k+11) - C(k) + U(k) + U(k+1)``, the *Barauszahlung* of the year's anniversary less the
-    declared credit, plus the two balances of the year, which must both be zero: no balance is
-    held under ``bar``, so an opening balance that is not zero fails here.  Under ``todesfallbonus``,
-    ``D(k+1) - [D(k) + G(k)] + U(k) + U(k+1)``: the *Todesfallbonus* ledger closes and no balance is
-    held, as the grant is a death benefit and not a credit.
+    The legs are read at the use of the year, :func:`surplus_use_of`: the old use before the switch and
+    :func:`surplus_use_next` from it (footnote 71). The balance leg ``av_sur_pp(k+1) - [av_sur_pp_at(k, "AFT_INT")
+    + C(k)]``, with ``C(k)`` counted where the use accumulates (``ansammlung``, ``dauerabkuerzung``, ``fonds``,
+    ``erlebensbonus``), the bonus leg ``bonus_si_pp(k+1) - [bonus_si_pp(k) + C(k) / bonus_pu_single_prem(k+1)]``
+    under ``bonus``, the price on the bonus basis of generation 2025 (footnote 70); the *Barauszahlung* leg
+    ``B(12k+11) - C(k)`` under ``bar``; the *Todesfallbonus* leg ``D(k+1) - [D(k) + G(k)]`` under
+    ``todesfallbonus``; and the *Beitragsverrechnung* leg ``prem_rebate_pp(k) - min(prem_pp(k), C(k-1))`` where
+    the year before was ``beitragsverrechnung``. Under ``bar`` and ``todesfallbonus`` the balance of the pool in
+    force in the year must be zero at both ends, since no balance is held there; a pool of the old form held over
+    a switch is not that pool and is not read.
 
-    One check for five ledgers, because exactly one of them is live on any model point - and
-    a model that credits the same surplus to two of them fails here rather than quietly
-    paying it twice.  All four are **policy-year** ledgers and stay so: the declaration is an
-    annual act and the finer grid does not subdivide it.
+    The function returns the largest leg, signed, so that a model that credits the same surplus to two ledgers
+    fails here rather than paying it twice. All legs are **policy-year** ledgers and stay so: the declaration is
+    an annual act and the finer grid does not subdivide it.
     """
-    if surplus_use() in ("ansammlung", "dauerabkuerzung", "fonds", "erlebensbonus"):
-        return (av_sur_pp(k + 1)
-                - (av_sur_pp(k) * (1.0 + accum_rate(k)) + surplus_credit_pp(k)))  # noqa: F821
-    if surplus_use() == "bonus":
-        return (bonus_si_pp(k + 1)
-                - (bonus_si_pp(k)
-                   + surplus_credit_pp(k) / bonus_pu_single_prem(k + 1)))
-    if surplus_use() == "bar":
-        return (surplus_paid_pp(12 * k + 11) - surplus_credit_pp(k)  # noqa: F821
-                + av_sur_pp(k) + av_sur_pp(k + 1))
-    if surplus_use() == "todesfallbonus":
-        return (death_bonus_pp(k + 1) - (death_bonus_pp(k) + death_bonus_grant_pp(k))  # noqa: F821
-                + av_sur_pp(k) + av_sur_pp(k + 1))
-    return prem_rebate_pp(k) - min(
-        prem_pp(k),
-        surplus_credit_pp(k - 1) if k > k_start() else 0.0)
+    use = surplus_use_of(k)                                          # noqa: F821
+    in_force = "new" if surplus_switched(k) else "old"               # noqa: F821
+    held = pool_value_pp(in_force, k) + pool_value_pp(in_force, k + 1)  # noqa: F821
+    balance = (surplus_credit_pp(k)                                  # noqa: F821
+               if use in ("ansammlung", "dauerabkuerzung", "fonds", "erlebensbonus") else 0.0)
+    legs = [av_sur_pp(k + 1) - (av_sur_pp_at(k, "AFT_INT") + balance)]
+    price_credit = (surplus_credit_pp(k) / bonus_pu_single_prem(k + 1)  # noqa: F821
+                    if use == "bonus" else 0.0)
+    legs.append(bonus_si_pp(k + 1) - (bonus_si_pp(k) + price_credit))
+    legs.append(surplus_paid_pp(12 * k + 11)                         # noqa: F821
+                - (surplus_credit_pp(k) if use == "bar" else 0.0)    # noqa: F821
+                + (held if use == "bar" else 0.0))
+    legs.append(death_bonus_pp(k + 1)                                # noqa: F821
+                - (death_bonus_pp(k) + death_bonus_grant_pp(k))      # noqa: F821
+                + (held if use == "todesfallbonus" else 0.0))
+    rebate_due = (min(prem_pp(k), surplus_credit_pp(k - 1))          # noqa: F821
+                  if k > k_start() and surplus_use_of(k - 1) == "beitragsverrechnung"  # noqa: F821
+                  else 0.0)
+    legs.append(prem_rebate_pp(k) - rebate_due)                      # noqa: F821
+    return max(legs, key=abs)
 
 
 def check_surplus_roll_fwd():

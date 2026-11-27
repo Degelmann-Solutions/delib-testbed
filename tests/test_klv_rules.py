@@ -12,10 +12,15 @@
   the paid-up sum is bought without asking for itself, and a reserve-carried pause at the
   valuation date of a point elected paid-up before it leaves the reserve that bought the paid-up
   sum alone. Both are scratch points cut down from a larger table of points.
+- Every shipped point carries the generation of its *Beginnjahr*: the youngest generation of
+  ``deckrv_table.csv`` at or before its ``issue_year`` (decision of the owner, 2026-11-27), and
+  keeps to the *Höchstrechnungszins* of that generation.
 
 The tests read shipped points only and change scratch copies only.
 """
 from __future__ import annotations
+
+import csv
 
 import modelx as mx
 
@@ -103,3 +108,15 @@ def test_a_reserve_carried_pause_after_an_election_runs(tmp_path):
         assert len(item.result_cf()) > 0
     finally:
         model.close()
+
+
+def test_every_shipped_point_carries_the_generation_of_its_issue_year(product_models):
+    with open(PRODUCTS_DIR / KLV / "deckrv_table.csv", newline="") as table:
+        generations = [int(row["generation"]) for row in csv.DictReader(table)]
+    columns, rows = read_points(PRODUCTS_DIR / KLV)
+    year, generation = columns.index("issue_year"), columns.index("tariff_generation")
+    projection = product_models(KLV).Projection
+    for point_id, row in rows.items():
+        expected = max(g for g in generations if g <= int(row[year]))
+        assert row[generation] == str(expected), point_id
+        assert projection[point_id].check_rechnungszins_cap(), point_id

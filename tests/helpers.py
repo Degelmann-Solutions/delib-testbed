@@ -382,7 +382,7 @@ CARRIED_COLUMNS = {
         "policy_term_m", "prem_term_m", "sum_assured", "death_ratio", "prem_freq",
         "unterjaehrig_form", "rechnungszins", "zillmer_on", "surplus_use", "scenario_id",
         "rating_factor", "av_sur_pp_init", "bonus_si_init", "term_bonus_pp_init", "pup_m",
-        "prem_form", "prem_gross_level_pp", "prem_status"),
+        "prem_form", "prem_gross_level_pp", "prem_status", "tariff_generation"),
     "klassische_rentenversicherung": (
         "sex", "issue_age", "issue_year", "duration_m_init", "pols_if_init", "prem_form",
         "prem_gross_level_pp", "prem_freq", "prem_term_m", "deferment_period_m", "rechnungszins",

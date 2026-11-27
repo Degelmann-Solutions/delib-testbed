@@ -19,7 +19,8 @@
   the rate of its table at the shifted age times its factor, capped at 1, a rate of 1
   passing through, and leaves the rates of a man as shipped.
 - The tariff's choice of the unisex blend: ``mort_tariff_unisex()`` is 1 in every product
-  whose first-order rate is the core's, which reads the unisex blend on every shipped point;
+  whose first-order rate is the core's, which reads the unisex blend on every shipped point
+  but the KLV points of a generation before 2013, which read the rate of their own sex;
   a scratch copy of KLV that overrides it with 0 reads the rate of the own sex, at the keyed
   access of the life where it has one.
 - The usage scan counts a literal ``table_access("<item>", ...)`` as a keyed read, the
@@ -314,7 +315,10 @@ def test_the_tariff_reads_the_unisex_blend_on_every_shipped_point(product, produ
     model = product_models(product)
     for point_id in model.Data.model_point_table().index.tolist():
         item = model.Projection[point_id]
-        assert item.mort_tariff_unisex() == 1
+        if item.mort_tariff_unisex() == 0:
+            # a KLV point of a generation before 2013 is priced on the rate of its own sex
+            assert product == KLV and int(item.tariff_generation()) < 2013, point_id
+            continue
         x = item.issue_age()
         for purpose in ("prem", "res"):
             assert item.mort_rate_tariff_at_age(x, purpose) == item.unisex_blend(

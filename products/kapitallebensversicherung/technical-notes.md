@@ -204,7 +204,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `di_rider_annuity` | number ≥ 0 | The annual annuity of a disability rider, paid on a claim to the end of the policy at 4 % of the annual annuity a year as premium. Neutral value `0.0` on every point | `pols_dis_annuity()`, `rider_prem_inst_pp()`, `rider_benefit_pp()`, `rider_end_mth()`, `net_cf()` ("The Berufsunfähigkeitsrente") |
 | `ci_share` | number, 0 to 1 | The share of the sum paid early on a critical illness. Neutral value `0.0` on every point | `ci_benefit_pp()`, `pols_ci()`, `rider_agreed_other()`, `rider_prem_states()`, `riders()` ("Schwere Krankheit") |
 | `care_rider_annuity` | number ≥ 0 | The annual annuity of a long-term care rider, paid on a care-dependency from attained age 60 at 2 % of the annual annuity a year as premium. Neutral value `0.0` on every point | `pols_care_annuity()`, `care_annuity_inc_m()`, `rider_prem_inst_pp()`, `rider_benefit_pp()`, `premiums()` ("The Pflege-Zusatz") |
-| `survivor_rider_annuity` | number ≥ 0 | The annual annuity of a survivors' rider. Neutral value `0.0` on every point | none |
+| `survivor_rider_annuity` | number ≥ 0 | The annual annuity of a survivors' rider, paid after the death of the insured to the end of the policy; no premium of its own. Neutral value `0.0` on every point | `pols_survivor_annuity()`, `rider_benefit_pp()`, `rider_prem_states()` ("The Hinterbliebenenzusatz") |
 | `surplus_use_next` | enum {ansammlung, bonus, beitragsverrechnung, bar, todesfallbonus, dauerabkuerzung, fonds, erlebensbonus}, or `-` for empty | The use of surplus from the switch month on. Neutral value `-` on every point | none |
 | `surplus_switch_m` | int ≥ 0 | Policy month from which the use of surplus changes; 0 for never. Neutral value `0` on every point | none |
 | `surplus_use_payout` | enum {none} | How the surplus is used while a benefit is paid. Neutral value `none` on every point | none |
@@ -1364,6 +1364,39 @@ Product-spec.md footnote 95.
 - **Shipped points.** None moves; the model point table is not changed. The rule is **[std]**: no German wording located
   states the price, the incidence or the age limit of a long-term care rider of an endowment; the task's 2 %, 0,2 % and
   age 60 are the figures.
+
+### The Hinterbliebenenzusatz (`survivor_rider_annuity`)
+
+**[std], decision of 2026-11-27 (task Hinterbliebenenzusatz).** Where `survivor_rider_annuity` is above 0 the contract insures
+the rider `survivor`: after the death of the insured it pays that annual annuity to the end of the policy. The task states no
+premium, so the rider has none. Product-spec.md footnote 96.
+
+- **The claim ledger.** `pols_survivor_annuity(t)` is the count of claims at the start of month t: zero where
+  `survivor_rider_annuity` is 0, before `t_start()` and at it. Recursion: `pols_survivor_annuity(t) = pols_survivor_annuity(t-1)
+  + new(t-1)`, where `new(t-1) = pols_death(t-1)` (`pols_if(t-1) joint_mort_rate_mth(t-1)`) if `rider_in_force("survivor", t-1)`,
+  and 0 otherwise. The ledger has no decrement: a claim is a dead insured, and the survivors' own mortality is not modelled, so
+  the annuity runs to the end of the policy.
+- **The benefit.** `rider_benefit_pp("survivor", t)` is `survivor_rider_annuity() / 12 x pols_survivor_annuity(t) / pols_if(t)`,
+  so `claims_rider(t)` is a twelfth of the annuity times the claims, paid at the start of the month as the other benefits are.
+  The claims are a count of their own, not a share of the in-force; the division by `pols_if(t)` is undone by the core's
+  `rider_claims`, which multiplies by `pols_if(t)`.
+- **The premium states.** `rider_prem_states("survivor")` is the tuple of `ci` (all eight states), so the rider stands in every
+  premium state and the claim is paid to the end of the policy whatever the premium state (`rider_end_mth` stays -1). A death
+  after the end of the premium term is therefore covered as well. This is a reading of the task's "bis zum Ablauf", not a
+  premium decision.
+- **The premium.** None: `rider_prem_inst_pp("survivor", t)` stays 0.0, and `premiums` and `net_cf` carry no rider premium.
+  The cover is unpriced; the owner's premium decision is open.
+- **Termfix.** `pols_death` is 0 under termfix (footnote 74), so no claim arises there, as the term rider's sum is not paid on
+  death there either.
+- **The statement.** `claims_rider` is an outgo of `net_cf` (`net_cf_outgo_columns()` names it), so `check_net_cf_resid`
+  rebuilds the statement with the annuity and `check_net_cf` closes without a change.
+- **Checks.** No `check_` cell is changed. `pols_if` is not changed by the ledger, so `check_pols_roll_fwd` and
+  `check_decrement_closure` read the same counts as before.
+- **Open.** (1) The premium of the rider, see above. (2) `CARRIED_COLUMNS` of `tests/helpers.py` and `CORE_CELLS` of
+  `tests/test_core.py` must list the new overrides (`pols_survivor_annuity`, `rider_benefit_pp`, `rider_prem_states`) and the
+  column `survivor_rider_annuity` for this product; the tests are not changed here (instructed), so the list is open for the
+  owner. (3) Nothing was run: the change is written without a shell.
+- **Shipped points.** None moves; the model point table is not changed. No parameter item is added.
 
 ### The waiver already granted (`prem_status` = `waiver`)
 

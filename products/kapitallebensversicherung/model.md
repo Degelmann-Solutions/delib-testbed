@@ -347,6 +347,13 @@ through `claims_rider` (`rider_benefit_pp`). The premium is 2 % of the annual an
 (`premiums`). Not in the reserves or the premium equivalence. No shipped point insures it. See `technical-notes.md`,
 "The Pflege-Zusatz (`care_rider_annuity`)", and footnote 95 of `product-spec.md`.
 
+**Hinterbliebenenzusatz** (survivors' rider, task of 2026-11-27, `survivor_rider_annuity` above 0). After the death of the insured the
+contract pays that annual annuity to the end of the policy. Each death of the in-force (`pols_death`) while the rider stands opens a
+claim of its own (`pols_survivor_annuity`), which has no decrement. The annuity is an outgo of `net_cf` through `claims_rider`
+(`rider_benefit_pp`). The rider stands in every premium state, as the critical illness advance does. It carries no premium, since the
+task sets none, so it is unpriced. Under termfix no death is paid, so no claim arises. See `technical-notes.md`, "The
+Hinterbliebenenzusatz (`survivor_rider_annuity`)", and footnote 96 of `product-spec.md`.
+
 **Premium pause with a reduced benefit** (*Beitragspause*, decision of 2026-11-26). A contract with `prem_status` `paused` and
 `pause_effect` `benefit` pays no premium for `pause_m_left` months from the valuation date, as the core already reads it; nothing
 is repaid, and the contract stays premium-paying. The sum insured is multiplied by `pause_si_factor()`, the premium annuity that

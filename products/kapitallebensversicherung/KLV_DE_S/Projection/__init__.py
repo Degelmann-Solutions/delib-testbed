@@ -5362,6 +5362,29 @@ def pols_care_annuity(t):
     return (pols_care_annuity(prev) + new) * surv * (1.0 - lapse_rate_mth(prev))  # noqa: F821
 
 
+def pols_survivor_annuity(t):
+    """The claims of the survivors' annuity at the start of month t (product-spec.md footnote 96): the policies whose
+    insured died while the rider stood, each of them a claim paying the annual annuity to the end of the policy. Zero
+    where the model point's ``survivor_rider_annuity`` is 0, before the frame opens and at the valuation date.
+
+    Each month t - 1 the deaths of the month, :func:`pols_death`, enter the ledger where the rider stands
+    (:func:`rider_in_force`). The ledger has no decrement: the insured is dead and the annuity runs on to the end of the
+    policy; the survivors' own mortality is not modelled. Under termfix :func:`pols_death` is 0, so the ledger stays 0
+    there (product-spec.md footnote 74), as the term rider's sum is not paid on death there either.
+
+    Override reason: the survivors' annuity is paid on a claim ledger that the deaths feed, products/kapitallebensversicherung/product-spec.md, footnote 96
+    """
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if survivor_rider_annuity() <= 0.0 or t <= t_start():            # noqa: F821
+        return 0.0
+    prev = t - 1
+    new = 0.0
+    if rider_in_force("survivor", prev):                             # noqa: F821
+        new = pols_death(prev)                                       # noqa: F821
+    return pols_survivor_annuity(prev) + new
+
+
 def accident_death_share():
     """The share of the deaths that are accidental deaths and pay the accident rider's sum (*Unfalltod*), 5 %: an item of
     ``param_tariff_type.csv``, read by :func:`rider_benefit_pp` for the rider ``accident`` (product-spec.md footnote 92)."""
@@ -5427,15 +5450,17 @@ def rider_benefit_pp(rider, t):
     :func:`joint_mort_rate_mth` times the sum and :func:`accident_death_share` (footnote 92). The rider ``risk`` pays its
     sum on every death, the death rate of :func:`joint_mort_rate_mth` times ``risk_rider_sum`` (footnote 93). The advance
     on a critical illness ``ci`` is :func:`ci_benefit_pp` (footnote 94). The rider ``care`` pays a twelfth of
-    ``care_rider_annuity`` times the share of the in-force in claim, :func:`pols_care_annuity` (footnote 95). Zero for
-    every other rider.
+    ``care_rider_annuity`` times the share of the in-force in claim, :func:`pols_care_annuity` (footnote 95). The rider
+    ``survivor`` pays a twelfth of ``survivor_rider_annuity`` times the share of the in-force whose insured died, the
+    claims of :func:`pols_survivor_annuity` (footnote 96). Zero for every other rider.
     Multiplied by the in-force count it is the column ``claims_rider``; the waiver's part is the premium in premiums, the
     annuity's part is an outgo of ``net_cf``, the accidental death's sum and the term sum are an outgo of ``net_cf`` as well.
 
     Override reason: the rider's benefit is the premium it pays on the waived policies and the annuity of the claims, products/kapitallebensversicherung/product-spec.md, footnotes 89 and 91;
     the accidental death rider pays its sum on the accidental deaths, products/kapitallebensversicherung/product-spec.md, footnote 92;
     the term rider pays its sum on the deaths, products/kapitallebensversicherung/product-spec.md, footnote 93;
-    the care rider pays its annuity on the claims of care-dependency, products/kapitallebensversicherung/product-spec.md, footnote 95
+    the care rider pays its annuity on the claims of care-dependency, products/kapitallebensversicherung/product-spec.md, footnote 95;
+    the survivors' rider pays its annuity on the deaths, products/kapitallebensversicherung/product-spec.md, footnote 96
     """
     if rider == "risk":                                              # noqa: F821
         # the term rider's sum on every death: the death rate of the joint mortality, as the contract's own deaths; under
@@ -5459,6 +5484,13 @@ def rider_benefit_pp(rider, t):
         if n <= 0.0 or care_rider_annuity() <= 0.0:                  # noqa: F821
             return 0.0
         return care_rider_annuity() / 12.0 * pols_care_annuity(t) / n  # noqa: F821
+    if rider == "survivor":                                          # noqa: F821
+        # the survivors' annuity: a twelfth of the annual annuity times the share of the in-force whose insured died
+        # (footnote 96)
+        n = pols_if(t)                                               # noqa: F821
+        if n <= 0.0 or survivor_rider_annuity() <= 0.0:              # noqa: F821
+            return 0.0
+        return survivor_rider_annuity() / 12.0 * pols_survivor_annuity(t) / n  # noqa: F821
     if rider != "di":                                                # noqa: F821
         return 0.0
     n = pols_if(t)                                                   # noqa: F821
@@ -5514,11 +5546,12 @@ def rider_agreed_other(rider):
 
 def rider_prem_states(rider):
     """The premium states in which the rider stands. The advance ``ci`` stands in every state of the contract, since
-    it is a benefit of the policy and not of its premium (footnote 94); every other rider stands in ``paying`` only.
+    it is a benefit of the policy and not of its premium (footnote 94); the survivors' annuity ``survivor`` stands in every
+    state as well, its claim running to the end of the policy (footnote 96); every other rider stands in ``paying`` only.
 
-    Override reason: the advance on a critical illness runs to the end of the policy whatever the premium state, products/kapitallebensversicherung/product-spec.md, footnote 94
+    Override reason: the advance on a critical illness and the survivors' annuity run to the end of the policy whatever the premium state, products/kapitallebensversicherung/product-spec.md, footnotes 94 and 96
     """
-    if rider == "ci":                                                # noqa: F821
+    if rider in ("ci", "survivor"):                                  # noqa: F821
         return ("paying", "complete", "paid_up", "deferred", "paused", "arrears", "waiver", "dormant")
     return ("paying",)
 

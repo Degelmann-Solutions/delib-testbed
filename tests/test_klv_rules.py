@@ -5,8 +5,10 @@
   where no switch of the surplus use acts, the new pool's ``pool_form("new")`` is ``"none"``.
 - Under the tariff termfix the reserve rolls forward to the *Ablauf*: a policy dying in the last
   policy year keeps the sum, paid at the *Ablauf* that closes the year, and a policy dying after a
-  *Beitragsfreistellung* keeps the paid-up sum, so ``check_res_roll_fwd`` holds on the shipped
-  termfix points 15 and 24 and on a scratch termfix point made paid-up in its tenth policy year.
+  *Beitragsfreistellung* keeps the paid-up sum, so ``check_res_roll_fwd`` holds on scratch
+  termfix points, points 1 and 10 under the tariff termfix (the tariff the schema points 15
+  and 24 stated before ``tariff_id`` was carried), and on point 1 under termfix made paid-up in
+  its tenth policy year.
 - A point whose state changes against its election runs without a recursion: a point paid-up at
   the valuation date with its election still to come is not paid-up before the election year, so
   the paid-up sum is bought without asking for itself, and a reserve-carried pause at the
@@ -54,23 +56,29 @@ def test_a_part_payment_plan_still_names_its_plan(tmp_path):
         model.close()
 
 
-def test_the_termfix_reserve_rolls_forward_to_the_ablauf(product_models):
-    projection = product_models(KLV).Projection
-    for point_id in (15, 24):
-        item = projection[point_id]
-        assert item.termfix(), point_id
-        n = int(item.policy_term())
-        assert item.termfix_death_res(n) == item.sum_insured_pp(n - 1), point_id
-        assert item.termfix_death_res(n + 1) == 0.0, point_id
-        assert item.check_res_roll_fwd(), point_id
+def test_the_termfix_reserve_rolls_forward_to_the_ablauf(tmp_path):
+    folder = product_copy(tmp_path, KLV)
+    for point_id in (1, 10):
+        edit_point(folder, point_id, tariff_id="termfix")
+    model = mx.read_model(folder / MODELS[KLV], name="TermfixProbe")
+    try:
+        for point_id in (1, 10):
+            item = model.Projection[point_id]
+            assert item.termfix(), point_id
+            n = int(item.policy_term())
+            assert item.termfix_death_res(n) == item.sum_insured_pp(n - 1), point_id
+            assert item.termfix_death_res(n + 1) == 0.0, point_id
+            assert item.check_res_roll_fwd(), point_id
+    finally:
+        model.close()
 
 
 def test_a_paid_up_termfix_policy_keeps_the_paid_up_sum_on_death(tmp_path):
     folder = product_copy(tmp_path, KLV)
-    edit_point(folder, 15, pup_m="121")
+    edit_point(folder, 1, tariff_id="termfix", pup_m="121")
     model = mx.read_model(folder / MODELS[KLV], name="TermfixPaidUpProbe")
     try:
-        item = model.Projection[15]
+        item = model.Projection[1]
         assert item.termfix() and item.is_paid_up(10) and not item.is_paid_up(9)
         assert item.sum_insured_pp(10) < item.sum_assured()
         assert item.termfix_death_res(12) == item.sum_insured_pp(11) * item.disc_factor_fwd(12, 13, "res")

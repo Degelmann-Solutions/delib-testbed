@@ -12,7 +12,9 @@
   point's own columns, bit for bit, ``contract_sum_assured()`` the point's
   ``sum_assured()``; the value of the slice in a column is the point's.
 - A contract of several slices: every product ships one at least, the stamm slice of a
-  point and a ``dynamik`` slice of a schema point; its count is the number of its slices,
+  point and a ``dynamik`` slice of a schema point, but a product whose formulas read the
+  columns of the slice, which a scratch copy gives one (``several_slices``); its count is the
+  number of its slices,
   its *Stammscheibe* the slice of the kind ``stamm``, and its sums add the columns of the
   slices in the order of ``slice_no``, the same on every slice.
 - The books of a slice: Basis' points 6 and 14, one policy split into its paying and its
@@ -21,22 +23,38 @@
 - No slice knows the computation of another: the cells of a contract evaluated on a point
   create no ``Projection`` item of another slice.
 
-The tests read shipped points only.
+The tests read shipped points and change scratch copies only.
 """
 from __future__ import annotations
 
 import modelx as mx
 import pytest
 
-from helpers import MODELS, PRODUCTS_DIR, raised_value_error, read_points
+from helpers import (CARRIED_COLUMNS, MODELS, OLD_POINTS, PRODUCTS_DIR, edit_point, product_copy,
+                     raised_value_error, read_points)
 
 PRODUCTS = sorted(MODELS)
 
 
-def table_text(product):
-    """The shipped model point table of a product as text: ``{point_id: {column: field}}``."""
-    columns, rows = read_points(PRODUCTS_DIR / product)
+def table_text(product, folder=None):
+    """The shipped model point table of a product as text: ``{point_id: {column: field}}``;
+    with ``folder`` the table of that scratch copy."""
+    columns, rows = read_points(folder or PRODUCTS_DIR / product)
     return {point_id: dict(zip(columns, fields)) for point_id, fields in rows.items()}
+
+
+def several_slices(tmp_path, product):
+    """The folder of a product with a contract of several slices: the product as shipped,
+    or, where its formulas read the columns of the slice (``helpers.CARRIED_COLUMNS``) and its
+    schema point of the group contract and slices is therefore a book of the slice of its point
+    of descent (docs/core.md, "The contract and its slices", rule 6), a scratch copy in which
+    that schema point is the slice 2 ``dynamik`` of the contract again."""
+    if any(len(slices) > 1 for slices in contracts_of(table_text(product)).values()):
+        return PRODUCTS_DIR / product
+    assert {"contract_id", "slice_no", "slice_kind"} <= set(CARRIED_COLUMNS[product])
+    folder = product_copy(tmp_path, product)
+    edit_point(folder, OLD_POINTS[product] + 2, slice_no="2", slice_kind="dynamik")
+    return folder
 
 
 @pytest.mark.parametrize("product", PRODUCTS)
@@ -103,9 +121,19 @@ def test_a_contract_of_one_slice_computes_as_today(product, product_models):
 
 
 @pytest.mark.parametrize("product", PRODUCTS)
-def test_a_contract_of_several_slices_adds_its_slices(product, product_models):
-    model = product_models(product)
-    rows = table_text(product)
+def test_a_contract_of_several_slices_adds_its_slices(product, product_models, tmp_path):
+    folder = several_slices(tmp_path, product)
+    shipped = folder == PRODUCTS_DIR / product
+    model = (product_models(product) if shipped
+             else mx.read_model(folder / MODELS[product], name="SlicesProbe"))
+    try:
+        check_several_slices(model, table_text(product, folder))
+    finally:
+        if not shipped:
+            model.close()
+
+
+def check_several_slices(model, rows):
     several = {contract: slices for contract, slices in contracts_of(rows).items()
                if len(slices) > 1}
     assert several
@@ -150,13 +178,14 @@ def test_the_books_of_a_slice_count_once(product_models):
 
 
 @pytest.mark.parametrize("product", PRODUCTS)
-def test_no_slice_knows_the_computation_of_another(product):
+def test_no_slice_knows_the_computation_of_another(product, tmp_path):
     """A fresh model, so that no other test has created an item of another point."""
-    rows = table_text(product)
+    folder = several_slices(tmp_path, product)
+    rows = table_text(product, folder)
     contracts = contracts_of(rows)
     point_id = next(point_id for point_id, row in rows.items()
                     if len(contracts[row["contract_id"]]) > 1)
-    model = mx.read_model(PRODUCTS_DIR / product / MODELS[product], name="ContractProbe")
+    model = mx.read_model(folder / MODELS[product], name="ContractProbe")
     try:
         item = model.Projection[point_id]
         assert item.contract_slice_count() > 1

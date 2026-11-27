@@ -200,7 +200,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `rating_end_m` | int ≥ 0 | Last policy month with the rating; 0 for never ending. Neutral value `0` on every point | `rating_add_active(t)` |
 | `rating_kind` | enum {none, medical, occupation, both, unknown} | The reason for the rating. Neutral value `none` on every point | none |
 | `accident_rider_sum` | number ≥ 0 | The sum insured of an accidental death rider. Neutral value `0.0` on every point | none |
-| `di_waiver` | int, 0 to 1 | 1 where a waiver of premium on disability is insured, 0 otherwise. Neutral value `0` on every point | none |
+| `di_waiver` | int, 0 to 1 | 1 where a waiver of premium on disability is insured, 0 otherwise. Neutral value `0` on every point | `di_waiver()`, `pols_waiver()`, `rider_prem_inst_pp()`, `rider_benefit_pp()`, `rider_end_mth()` ("The Beitragsbefreiung") |
 | `di_rider_annuity` | number ≥ 0 | The annual annuity of a disability rider. Neutral value `0.0` on every point | none |
 | `ci_share` | number, 0 to 1 | The share of the sum paid early on a critical illness. Neutral value `0.0` on every point | none |
 | `care_rider_annuity` | number ≥ 0 | The annual annuity of a long-term care rider. Neutral value `0.0` on every point | none |
@@ -1108,6 +1108,57 @@ Every shipped point carries 1.0, so the share is 1 and no value moves.
   and its consequence is open for the owner.
 - **Shipped points.** None moves; the table is not changed. The rule is **[std]**: no German endowment wording located
   states a coinsurance of an endowment; the proportional reading is the task's.
+
+### The Beitragsbefreiung (waiver of premium of the disability rider, `di_waiver`)
+
+**[std], decision of 2026-11-27 (task Beitragsbefreiung).** Where the model point insures the waiver of premium on
+disability (`di_waiver` = 1, the disability rider `di` of `rider_agreed`), the rider costs 3 % of the contract's
+instalment, and each year 0,3 % of the premium-paying policies become disabled. For a disabled policy the rider pays
+the premium to the end of the premium term. The rider ends with the *Beitragsfreistellung*, through the state of
+the contract (`rider_prem_states` is `paying` only). Product-spec.md footnote 89.
+
+- **Switch and items.** `di_waiver` is the model point's column, read by `di_waiver()`, 0 on every shipped point, so no
+  shipped point moves. The two rates are items of `param_tariff_type.csv`: `di_waiver_prem_share` (0,03) read by
+  `di_waiver_prem_share()`, and `di_waiver_incidence` (0,003 a year) read by `di_waiver_inc_m()`, which takes the
+  geometric twelfth of the annual rate, as the lapse and the mortality do.
+- **The waived ledger.** `pols_waiver(t)` is the count of waived policies at the start of month t, zero where the switch
+  is 0, before `t_start()` and at it. Each month the rider stands for the contract (`rider_in_force("di", t - 1)`, that is
+  paying and before the end of the premium term), a share `di_waiver_inc_m()` of the paying policies
+  (`pols_prem_base(t - 1)` less `pols_waiver(t - 1)`) becomes waived; the waived ones and the new ones then leave with the
+  decrements of the month, the joint mortality `joint_mort_rate_mth` (the termfix mortality `mort_rate_mth` under
+  termfix) and the lapse `lapse_rate_mth`, exactly as the in-force count `pols_if` does. Recursion:
+  `pols_waiver(t) = (pols_waiver(t-1) + new(t-1)) (1 - q(t-1)) (1 - w(t-1))`.
+- **Premium count.** `pols_prem(t)` is `pols_prem_base(t)` less `pols_waiver(t)`. The former body of `pols_prem` (the
+  core's `pols_if` for every tariff but termfix, the termfix premium-paying cohort under it) is `pols_prem_base`, so the
+  waived policies are still in the in-force count `pols_if`, the decrements and the reserve, and only the premium count
+  leaves them out. With the switch 0 the subtraction is of 0 and the count is unchanged bit for bit.
+- **The premium of the rider.** `rider_prem_inst_pp("di", t)` is 3 % of `prem_inst_pp(t)`, the instalment collected in
+  the month, which is zero where no instalment falls due or where the premium does not flow. `rider_premiums(t, "di")`
+  is that per policy times `pols_prem(t)` where the rider stands. The product's `premiums(t)` adds it to the contract's
+  premium income, so `premiums`, `net_cf` and `check_net_cf` carry it.
+- **The premium paid for the waived policies.** `premiums(t)` adds `prem_inst_pp(t) x pols_waiver(t)`: the premium of the
+  waived policies is paid by the rider and is income of the company, so the premium income of the contract is that of
+  all the policies in force, the rider paying for the disabled ones. `rider_benefit_pp("di", t)` is that instalment per
+  policy in force, `prem_inst_pp(t) pols_waiver(t) / pols_if(t)`, and so `claims_rider(t)` is the premium the rider pays
+  on the waived policies. The column `claims_rider` enters neither `net_cf` nor a check (docs/core.md, rule 2), and the
+  premium it pays is already in `premiums`; so the waiver is cash-neutral in the statement, and its cost to the company
+  is the reserve held on policies that no longer pay (open, see below).
+- **The end.** `rider_end_mth("di")` is `prem_term_m()` where `di_waiver` is 1, so the rider stands only in the months of
+  the premium term; a premium state other than `paying` (the paid-up election, a pause, arrears, a deferral, a
+  single premium) ends it as the core's rule does. A waived policy after the end of the premium term carries no premium
+  and no rider premium, and the ledger still counts it, so that the in-force count and the ledger stay in step.
+- **Checks.** `check_pols_roll_fwd`, `check_decrement_closure` and the equivalence read `pols_if`, the premium and the
+  reserve per policy, none of which changes with the switch 0 or 1; no `check_` cell changes. `check_net_cf` rebuilds
+  from `premiums`, which carries the new terms, and the rider's stream is not in `net_cf_outgo_columns`.
+- **Open.** (1) `CARRIED_COLUMNS` of `tests/helpers.py` and `CORE_CELLS` of `tests/test_core.py` must list the new
+  overrides and the column `di_waiver` for this product; the tests are not changed here (instructed), so the list is open
+  for the owner. (2) The waiver premium is cash-neutral in the statement, so the cost of the waiver is the reserve, as no
+  premium is lost; whether the rider's own reserve, its premium and the 3 % carry a cost of the waiver is the owner's
+  question. (3) Termfix: the waived count reduces the premium-paying cohort of footnote 74 by the same ledger; not tested.
+  (4) Nothing was run: the change is written without a shell.
+- **Shipped points.** None moves; the model point table is not changed. The rule is **[std]**: no German wording located
+  states the premium waiver of the disability rider of an endowment or its incidence of 0,3 %; the 3 % and the 0,3 % are
+  the task's figures, and the expected cost of the waiver is not established.
 
 ### The per-contract Stückkosten
 

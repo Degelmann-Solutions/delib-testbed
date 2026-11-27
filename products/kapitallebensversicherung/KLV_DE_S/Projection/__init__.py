@@ -4536,10 +4536,18 @@ def premiums(t):
     Override reason: the repayment of the deferred premiums (*Stundung*) is collected with the premium,
     products/kapitallebensversicherung/product-spec.md, footnote 47; the premium deposit (*Beitragsdepot*) pays
     part of the instalment, products/kapitallebensversicherung/product-spec.md, footnote 52; the
-    *Zuzahlung* of a *prem_buyout* top-up is collected with it, products/kapitallebensversicherung/product-spec.md, footnote 60
+    *Zuzahlung* of a *prem_buyout* top-up is collected with it, products/kapitallebensversicherung/product-spec.md, footnote 60.
+    With the disability rider's waiver of premium (footnote 89) the premium of the waived policies, :func:`pols_waiver`,
+    is paid by the rider and is income of the same kind, and the rider's own premium, :func:`rider_premiums`, is collected
+    from the premium-paying count; both are zero where the rider does not insure the waiver.
+
+    Override reason: the waiver of premium (*Beitragsbefreiung*) is paid by the rider on the waived policies, and the
+    rider's premium is collected beside the contract's, products/kapitallebensversicherung/product-spec.md, footnote 89
     """
-    return (prem_inst_pp(t) + deferral_repay_pp(t) - deposit_draw_pp(t)            # noqa: F821
-            + topup_pp(t)) * pols_prem(t)                                          # noqa: F821
+    return ((prem_inst_pp(t) + deferral_repay_pp(t) - deposit_draw_pp(t)            # noqa: F821
+             + topup_pp(t)) * pols_prem(t)                                          # noqa: F821
+            + rider_premiums(t, "di")                                               # noqa: F821
+            + prem_inst_pp(t) * pols_waiver(t))                                     # noqa: F821
 
 
 def prem_settled_pp(t):
@@ -5176,11 +5184,12 @@ def pols_death(t):
     return pols_if(t) * joint_mort_rate_mth(t)                       # noqa: F821
 
 
-def pols_prem(t):
-    """The count the premium is collected from at the start of month t: the core's ``pols_if(t)`` for every tariff
-    but termfix. Under termfix the premium stops at a death, so the count is the premium-paying cohort: the policies in
-    force at the valuation date, less the deaths and the surrenders of each month (product-spec.md footnote 74). It
-    is not the in-force count, which the deaths do not reduce there.
+def pols_prem_base(t):
+    """The premium-paying cohort at the start of month t before the waiver of premium: the core's ``pols_if(t)`` for
+    every tariff but termfix. Under termfix the premium stops at a death, so the count is the premium-paying cohort: the
+    policies in force at the valuation date, less the deaths and the surrenders of each month (product-spec.md footnote
+    74). It is not the in-force count, which the deaths do not reduce there. The waived policies of footnote 89 are
+    still in it; :func:`pols_prem` takes them out.
 
     Override reason: under termfix the death ends the premium, products/kapitallebensversicherung/product-spec.md, footnote 74
     """
@@ -5190,8 +5199,96 @@ def pols_prem(t):
         return 0.0
     if t == t_start():
         return coinsurance_share() * pols_if_init()                  # noqa: F821
-    return (pols_prem(t - 1) * (1.0 - mort_rate_mth(t - 1))          # noqa: F821
+    return (pols_prem_base(t - 1) * (1.0 - mort_rate_mth(t - 1))     # noqa: F821
             * (1.0 - lapse_rate_mth(t - 1)))                         # noqa: F821
+
+
+def pols_prem(t):
+    """The count the premium is collected from at the start of month t: the premium-paying cohort of
+    :func:`pols_prem_base` less the policies waived by the disability rider (:func:`pols_waiver`), which pay no premium
+    of their own (footnote 89); with the rider not insured the waiver is 0 and the count is the cohort's.
+
+    Override reason: the waived policies of the disability rider pay no premium, products/kapitallebensversicherung/product-spec.md, footnote 89
+    """
+    return pols_prem_base(t) - pols_waiver(t)                        # noqa: F821
+
+
+def di_waiver_prem_share():
+    """The premium of the disability rider's waiver of premium (*Beitragsbefreiung*) as a share of the contract's
+    instalment, 3 %: an item of ``param_tariff_type.csv``, read by :func:`rider_prem_inst_pp`."""
+    return param("di_waiver_prem_share")                             # noqa: F821
+
+
+def di_waiver_inc_m():
+    """The monthly rate at which a paying policy becomes disabled and so waived: the geometric twelfth of the annual
+    incidence ``di_waiver_incidence`` (0,3 %) of ``param_tariff_type.csv``, read by :func:`pols_waiver`."""
+    q = param("di_waiver_incidence")                                 # noqa: F821
+    return 1.0 - (1.0 - q) ** (1.0 / 12.0)
+
+
+def pols_waiver(t):
+    """The waived policies at the start of month t: policies in force whose premium the disability rider pays
+    (*Beitragsbefreiung*, product-spec.md footnote 89). Zero where the model point does not insure the waiver
+    (``di_waiver`` 0), before the frame opens and at the valuation date.
+
+    Each month, the rider stands (:func:`rider_in_force`), a fraction :func:`di_waiver_inc_m` of the policies still
+    paying (:func:`pols_prem_base` less the waived) becomes waived, and the waived ones leave with the decrements of
+    the in-force count (joint mortality where it applies, the termfix mortality on the premium cohort, and the lapse).
+    The waived policies stay in :func:`pols_if`; only the premium count :func:`pols_prem` leaves them out.
+
+    Override reason: the waiver of premium acts on a share of the in-force that is ledgered, not on the contract, so the
+    premium count is reduced by a ledger of its own, products/kapitallebensversicherung/product-spec.md, footnote 89
+    """
+    if di_waiver() != 1 or t <= t_start() or t > proj_len():         # noqa: F821
+        return 0.0
+    prev = t - 1
+    new = 0.0
+    if rider_in_force("di", prev):                                   # noqa: F821
+        new = (pols_prem_base(prev) - pols_waiver(prev)) * di_waiver_inc_m()  # noqa: F821
+    if termfix():                                                    # noqa: F821
+        surv = 1.0 - mort_rate_mth(prev)                             # noqa: F821
+    else:
+        surv = 1.0 - joint_mort_rate_mth(prev)                       # noqa: F821
+    return (pols_waiver(prev) + new) * surv * (1.0 - lapse_rate_mth(prev))  # noqa: F821
+
+
+def rider_prem_inst_pp(rider, t):
+    """The premium of the rider per paying policy at the start of month t: the disability rider's waiver of premium,
+    3 % of the contract's instalment (footnote 89), zero in a month in which no instalment falls due; zero for every
+    other rider and where the model point does not insure the waiver.
+
+    Override reason: the waiver of premium is priced by the disability rider's own premium, products/kapitallebensversicherung/product-spec.md, footnote 89
+    """
+    if rider != "di" or di_waiver() != 1:                            # noqa: F821
+        return 0.0
+    return di_waiver_prem_share() * prem_inst_pp(t)                  # noqa: F821
+
+
+def rider_benefit_pp(rider, t):
+    """The benefit of the rider per policy in force at the start of month t: the premium the rider pays on the waived
+    policies (footnote 89), the instalment times the share of the in-force that is waived; zero for every other rider
+    and where the model point does not insure the waiver. Multiplied by the in-force count it is the premium of the
+    waived policies, and it is the column ``claims_rider`` without entering ``net_cf``, the premium being in premiums.
+
+    Override reason: the rider's benefit is the premium it pays on the waived policies, products/kapitallebensversicherung/product-spec.md, footnote 89
+    """
+    if rider != "di" or di_waiver() != 1:                            # noqa: F821
+        return 0.0
+    n = pols_if(t)                                                   # noqa: F821
+    if n <= 0.0:
+        return 0.0
+    return prem_inst_pp(t) * pols_waiver(t) / n                      # noqa: F821
+
+
+def rider_end_mth(rider):
+    """The completed policy months from which the rider has ended; the end of the premium term for the waiver of
+    premium (footnote 89), -1 for none.
+
+    Override reason: the waiver of premium runs to the end of the premium payment (Ende der Beitragszahlung), products/kapitallebensversicherung/product-spec.md, footnote 89
+    """
+    if rider == "di" and di_waiver() == 1:                           # noqa: F821
+        return prem_term_m()                                         # noqa: F821
+    return -1
 
 
 # --- benefits --------------------------------------------------------------

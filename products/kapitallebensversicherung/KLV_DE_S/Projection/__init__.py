@@ -3025,36 +3025,38 @@ def prem_level_pp(k):
     :func:`prem_pattern_factor` of the year (1 on ``level``, footnote 86). The premium every cash-flow
     cell reads in place of ``prem_gross_level_pp()``. Where the premium dynamic acts
     (:func:`dyn_active`) the level premium of the year is the premium of issue times
-    :func:`dyn_prem_factor`, 1 everywhere else."""
+    :func:`dyn_prem_factor` (form ``premium``) plus the premiums the increases of the sum add
+    (:func:`dyn_prem_extra_pp`, form ``benefit``); 1 and 0 everywhere else."""
     if reinstated(k):                                                # noqa: F821
         return reinst_prem_gross_pp()                                # noqa: F821
     if topup_buyout_year() >= 0 and k >= topup_buyout_year():        # noqa: F821
         return prem_gross_level_pp() - buyout_prem_cut_pp()          # noqa: F821
-    return prem_gross_level_pp() * prem_pattern_factor(k) * dyn_prem_factor(k)   # noqa: F821
+    return (prem_gross_level_pp() * prem_pattern_factor(k) * dyn_prem_factor(k)   # noqa: F821
+            + dyn_prem_extra_pp(k))                                  # noqa: F821
 
 
-# --- the dynamic of the premium (dyn_rate, dyn_form premium) ----------------
+# --- the dynamic of the premium and of the sum (dyn_rate, dyn_form premium or benefit) ----
 
 def dyn_form():
     """Where the indexation is set, from the model point's column ``dyn_form``, a value of the list of
-    the schema: ``premium`` (the neutral value) or ``benefit``. Only ``premium`` is built here; ``benefit`` raises
-    nothing yet and raises no error (product-spec.md footnote 119); the schema refuses a value outside its list. The read cell of the column,
-    since the core has none.
+    the schema: ``premium`` (the neutral value), which raises the premium and buys the sums, or ``benefit``,
+    which raises the sum insured and buys the premium (product-spec.md footnote 119); the schema refuses a
+    value outside its list. The read cell of the column, since the core has none.
     """
     return str(model_point()["dyn_form"])                            # noqa: F821
 
 
 def dyn_active():
-    """Whether the premium dynamic acts on the contract: ``dyn_rate()`` above 0 and :func:`dyn_form`
-    ``premium``. False on every other point, whatever the other columns of the dynamic say, so that the
+    """Whether the dynamic acts on the contract: ``dyn_rate()`` above 0 and :func:`dyn_form` ``premium`` or
+    ``benefit``. False on every other point, whatever the other columns of the dynamic say, so that the
     neutral value of either column changes nothing and no formula of the dynamic is asked.
 
     Where it acts, the contract must stay premium-paying as issued: a *Beitragsfreistellung*, a reinstatement,
     a *prem_buyout* top-up, a premium pattern other than ``level`` and a ``prem_status`` other than ``paying`` or
-    ``complete`` raise ``ValueError``, since the sums of an increase are not built beside them (**[std]**,
-    product-spec.md footnote 119).
+    ``complete`` raise ``ValueError``, since the sums and premiums of an increase are not built beside them
+    (**[std]**, product-spec.md footnote 119).
     """
-    if dyn_rate() <= 0.0 or dyn_form() != "premium":                 # noqa: F821
+    if dyn_rate() <= 0.0 or dyn_form() not in ("premium", "benefit"):   # noqa: F821
         return False
     if (bfz_year() > 0 or reinstate_m() > 0 or topup_buyout_year() >= 0   # noqa: F821
             or premium_pattern() != "level"                          # noqa: F821
@@ -3068,8 +3070,9 @@ def dyn_increase_year(k):
     """Whether the premium is raised at the start of policy year k: where :func:`dyn_active` holds, k lies after
     the policy year of the valuation date (the anniversaries after the *Stichtag*, ``k > k_start()``) and a
     premium falls due in the first month of the year (:func:`prem_due`), so not after the end of the premium term.
-    The cell the later rules of the dynamic (its end, a pause, a step of three years, the form ``benefit``) are
-    asked through; a bool.
+    Both forms are raised in the same years: the premium under ``premium``, the sum under ``benefit``, where the
+    premium that buys the rise must still fall due. The cell the later rules of the dynamic (its end, a pause, a
+    step of three years) are asked through; a bool.
     """
     if not dyn_active():
         return False
@@ -3086,9 +3089,10 @@ def dyn_rate_year(k):
     return float(dyn_rate())                                         # noqa: F821
 
 
-def dyn_prem_factor(k):
-    """The factor of the level premium of policy year k against the premium of issue, the product of
-    ``1 + dyn_rate_year(j)`` over the years ``j`` up to k; 1.0 where no increase has fallen yet."""
+def dyn_growth(k):
+    """The factor the increases of the policy years up to k have raised a figure by, the product of
+    ``1 + dyn_rate_year(j)`` over the years ``j`` up to k; 1.0 where no increase has fallen yet and where no
+    dynamic acts. Under ``premium`` it is the premium factor, under ``benefit`` the factor of the sum."""
     f = 1.0
     if not dyn_active():
         return f
@@ -3097,15 +3101,51 @@ def dyn_prem_factor(k):
     return f
 
 
+def dyn_prem_factor(k):
+    """The factor of the level premium of policy year k against the premium of issue, the product of
+    ``1 + dyn_rate_year(j)`` over the years ``j`` up to k, under the form ``premium`` only; 1.0 where no
+    increase has fallen yet, and everywhere under the form ``benefit``, where the premium rises by the premiums
+    of the sums (:func:`dyn_prem_extra_pp`)."""
+    if dyn_form() != "premium":                                      # noqa: F821
+        return 1.0
+    return dyn_growth(k)
+
+
 def dyn_prem_add_pp(j):
     """The additional annual *Bruttobeitrag* per policy that the increase of policy year j adds, before the
-    *Ratenzahlungszuschlag*: the premium of the year before times :func:`dyn_rate_year`; 0.0 where there is none.
-    The level premium of year k is the premium of issue plus these amounts over the years to k.
+    *Ratenzahlungszuschlag*; 0.0 where there is none.
+
+    Under ``premium`` it is the premium of the year before times :func:`dyn_rate_year`. Under ``benefit`` it is the
+    premium that buys the additional sum of year j (:func:`dyn_sum_add_pp`) by the equivalence principle on the
+    basis ``prem`` at the age reached, over the remaining premium term, with the loadings of the premium and of the
+    sum: ``P (1 - beta - delta) ann_due_prem_fut(j) = S (unit_pv(j) + gamma dyn_term_ann_fut(j))``, solved for ``P``
+    (**[std]**, product-spec.md footnote 119).
+
+    The level premium of year k is the premium of issue plus these amounts over the years to k under ``benefit``, and
+    the premium of issue times :func:`dyn_prem_factor` under ``premium``, which is the same sum by telescoping.
     """
     r = dyn_rate_year(j)
     if r <= 0.0:
         return 0.0
+    if dyn_form() == "benefit":                                      # noqa: F821
+        s = dyn_sum_add_pp(j)
+        if s <= 0.0:
+            return 0.0
+        den = (1.0 - load_admin_prem_eff("prem") - acq_run_prem_rate()) * ann_due_prem_fut(j, "prem")  # noqa: F821
+        if den <= 0.0:
+            raise ValueError("the premium of an increase of the sum has no premium term left to fall due in")
+        num = s * (dyn_sum_unit_pv(j, "prem") + load_admin_sum_eff("prem") * dyn_term_ann_fut(j, "prem"))  # noqa: F821
+        return num / den
     return prem_gross_level_pp() * dyn_prem_factor(j - 1) * r        # noqa: F821
+
+
+def dyn_prem_extra_pp(k):
+    """The premiums the increases of the sum add to the level premium of policy year k, per policy, under the
+    form ``benefit``: the sum of :func:`dyn_prem_add_pp` over the increases up to k; 0.0 under ``premium``
+    (its rise is in :func:`dyn_prem_factor`) and where no dynamic acts."""
+    if not dyn_active() or dyn_form() != "benefit":                  # noqa: F821
+        return 0.0
+    return sum(dyn_prem_add_pp(j) for j in range(k_start() + 1, k + 1))   # noqa: F821
 
 
 def dyn_term_ann_fut(k, purpose):
@@ -3129,17 +3169,29 @@ def dyn_sum_unit_pv(k, purpose):
 
 
 def dyn_sum_add_pp(j):
-    """The additional sum insured the increase of policy year j buys, per policy, by the equivalence principle
-    on the bases of the contract at the age reached, the remaining term and the remaining premium term:
+    """The additional sum insured the increase of policy year j adds, per policy.
+
+    Under ``premium`` it is the sum that the premium increase of year j buys by the equivalence principle on the
+    bases of the contract at the age reached, the remaining term and the remaining premium term:
 
         dyn_prem_add_pp(j) (1 - beta - delta) ann_due_prem_fut(j) = S (unit_pv(j) + gamma dyn_term_ann_fut(j))
 
     on the basis ``prem``, with the loadings of the premium :func:`load_admin_prem_eff`, :func:`acq_run_prem_rate`
     and of the sum :func:`load_admin_sum_eff`, so the Mehrbeitrag is the premium of the extra sum as the premium
-    of issue is of the first. No acquisition cost and no surcharge of a channel is struck on an increase, since the
-    increase pays no *Abschlusskosten* of its own (**[std]**, product-spec.md footnote 119). 0.0 where there is no
-    increase in year j.
+    of issue is of the first.
+
+    Under ``benefit`` the sum is given: it is the rate of the year times the sum insured of the year before,
+    ``sum_assured_pause() dyn_growth(j - 1) dyn_rate_year(j)``, and the premium is what buys it
+    (:func:`dyn_prem_add_pp`). The sum insured of each year is then ``sum_assured_pause() dyn_growth(k)``.
+
+    No acquisition cost and no surcharge of a channel is struck on an increase, since the increase pays no
+    *Abschlusskosten* of its own (**[std]**, product-spec.md footnote 119). 0.0 where there is no increase in year j.
     """
+    if dyn_form() == "benefit":                                      # noqa: F821
+        r = dyn_rate_year(j)
+        if r <= 0.0:
+            return 0.0
+        return sum_assured_pause() * dyn_growth(j - 1) * r           # noqa: F821
     add = dyn_prem_add_pp(j)
     if add <= 0.0:
         return 0.0

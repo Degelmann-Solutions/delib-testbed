@@ -253,9 +253,9 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `manual_adj_pp_init` | number | A manual correction of the opening value per policy, added to the *Deckungskapital* at the valuation date and carried in it on the *Rechnungszins* (section "The manual correction of the opening reserve"). May be negative. Neutral value `0.0`; the shipped table carries `-50.0` on points 20 and 24, which this change makes live (both valued on an anniversary, `duration_m_init` 0 and 180). A non-zero value needs the valuation on an anniversary, `t_start() % 12 == 0` | `manual_adj_pp_init()`, `manual_adj_res_pp(k)`, `res_prem_pp(t)` at `t_start()` |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up by the election `pup_m`; below 1 a partial *Beitragsfreistellung*, see "The partial Beitragsfreistellung". Neutral value `1.0` on every point. Point 21 carries `0.5` with no election (`pup_m` 0), so it is inert there | `bfz_share()`, `pu_share(k)` |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement, counted from 1; 0 for never. The contract is premium-paying again and insured for the original sum from the first anniversary at or after that month, where it is *beitragsfrei* by its raw state (see "The reinstatement") | 21 (133, inert: no election) |
-| `dyn_rate` | number ≥ 0 | The annual rate of the agreed indexation of the premium. Neutral value `0.0` on every point | core `dyn_rate()`, `dyn_active()`, `dyn_rate_year(k)` (section "The dynamic of the premium") |
+| `dyn_rate` | number ≥ 0 | The annual rate of the agreed indexation of the premium. Neutral value `0.0` on every point | core `dyn_rate()`, `dyn_active()`, `dyn_rate_year(k)` (section "The dynamic of the premium and of the sum") |
 | `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
-| `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point; `premium` is built, `benefit` raises nothing | `dyn_form()`, `dyn_active()` |
+| `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point; both are built: `premium` raises the premium and buys the sums, `benefit` raises the sum and buys the premium with it | `dyn_form()`, `dyn_active()` |
 | `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point | none |
 | `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `topup_amount` | number ≥ 0 | The amount of the top-up. Neutral value `0.0` on every point | none |
@@ -3888,39 +3888,57 @@ Decision of 2026-11-26 [std], footnote 48a of `product-spec.md`. The pause runs 
   the extended term.
 - **Neutral.** `pause_m_left` 0 or `pause_effect` `benefit` leave `pause_term_ext_m()` at 0; no shipped point is paused.
 
-### The dynamic of the premium (`dyn_rate`, `dyn_form` `premium`)
+### The dynamic of the premium and of the sum (`dyn_rate`, `dyn_form` `premium` or `benefit`)
 
-Task decision of 2026-11-27 [std], footnote 119 of `product-spec.md`. The two columns are read where the dynamic is asked, and
-the table's other two columns of the indexation, `dyn_end_m` and `dyn_step_form`, are not read yet. The two columns are
-not in `CARRIED_COLUMNS` of `tests/helpers.py`: the schema points 21 and 24 carry the rate 0.03 with the form `benefit`, which
-acts as nothing, so they compute as the points they descend from, and the model point table is left as it is.
+Task decisions of 2026-11-27 [std], footnote 119 of `product-spec.md`. The two columns are read where the dynamic is asked, and
+the table's other two columns of the indexation, `dyn_end_m` and `dyn_step_form`, are not read yet: on points 21 and 24, where
+`dyn_end_m` is 240 and `dyn_step_form` `triennial`, the rise therefore runs at every anniversary of the premium term, not to month
+240 and not in steps of three years, until those columns are built. The two columns are not in `CARRIED_COLUMNS` of
+`tests/helpers.py`, and the model point table is left as it is. The shipped points 21 and 24 carry
+the rate 0.03 with the form `benefit`; under the rule of this section they are built and their figures move, so they no longer
+compute as the points they descend from (2 and 10 are unchanged). The schema tests that hold them to those points are expected
+to fail; this was not run, there is no shell.
 
-- **Trigger.** `dyn_active()` is `dyn_rate() > 0` and `dyn_form() == "premium"` (`dyn_rate()` is the core's read cell, `dyn_form()` the
-  product's). Anything else is False and no other cell of the dynamic is evaluated: the neutral rate 0 and the form `benefit` change nothing
-  and raise nothing. Where it holds, a *Beitragsfreistellung* (`bfz_year()`), a reinstatement, a *prem_buyout* top-up, a premium pattern other than `level` and a
+- **Trigger.** `dyn_active()` is `dyn_rate() > 0` and `dyn_form()` `premium` or `benefit` (`dyn_rate()` is the core's read cell,
+  `dyn_form()` the product's). Anything else is False and no other cell of the dynamic is evaluated: the neutral rate 0 changes nothing
+  and raises nothing. Where it holds, a *Beitragsfreistellung* (`bfz_year()`), a reinstatement, a *prem_buyout* top-up, a premium pattern other than `level` and a
   `prem_status` other than `paying` or `complete` raise `ValueError`, since the additional sums are not built beside them.
 - **The two cells for the later rules.** `dyn_increase_year(k)` (bool): the premium is raised at the start of policy year `k`,
   where `dyn_active()`, `k > k_start()` (the anniversaries after the valuation date; the year of the valuation date is not raised, also
   where the valuation falls on its anniversary) and `prem_due(12 k)` (inside the premium term). `dyn_rate_year(k)` (float): the rate of
   that year, `dyn_rate()` where `dyn_increase_year(k)`, 0.0 otherwise. Everything else reads these two cells and never `dyn_rate()`
-  itself, so a later rule (the end `dyn_end_m`, a pause, the rhythm `dyn_step_form`, the form `benefit`) joins them.
-- **Premium.** `dyn_prem_factor(k)`, the product of `1 + dyn_rate_year(j)` over the years up to `k` (1.0 where nothing acts), enters
+  itself, so a later rule (the end `dyn_end_m`, a pause, the rhythm `dyn_step_form`) joins them. Under `benefit` the increase of the
+  sum falls in the same years, and the premium that buys it must still fall due, so the premium term bounds it there too.
+- **Growth.** `dyn_growth(k)`, the product of `1 + dyn_rate_year(j)` over the years up to `k` (1.0 where nothing acts), is the factor
+  both forms raise a figure by.
+- **Premium under `premium`.** `dyn_prem_factor(k)` is `dyn_growth(k)` under `premium` and 1.0 under `benefit`. It enters
   `prem_level_pp(k)`, the premium every cash-flow cell reads: the level premium of year `k` is `prem_gross_level_pp()` times the factor, a rise of `dyn_rate`
   against the year before. The *Ratenzahlungszuschlag* loads the raised premium as it loads any, the surcharge of a makler and the additive *Risikozuschlag*
-  stay what they were. `dyn_prem_add_pp(j)` is the additional premium of year `j`, so the level premium is the premium of issue plus these.
-- **Additional sum.** `dyn_sum_add_pp(j)` strikes the equivalence on the bases `prem` at the age reached, the remaining term and the remaining premium term:
+  stay what they were. `dyn_prem_add_pp(j)` is the additional premium of year `j`, the premium of the year before times `dyn_rate_year(j)`.
+- **Premium under `benefit`.** The sum is given (see below), and the premium is what buys it: `dyn_prem_add_pp(j)` strikes the
+  equivalence on the basis `prem` at the age reached, the remaining term and the remaining premium term, solved for the premium:
+  `dyn_prem_add_pp(j) (1 - beta - delta) ann_due_prem_fut(j) = dyn_sum_add_pp(j) (dyn_sum_unit_pv(j) + gamma dyn_term_ann_fut(j))`, with
+  the loadings of the premium and of the sum as the premium of issue carries them. The level premium of year `k` is the premium of issue
+  plus `dyn_prem_extra_pp(k)`, the sum of these over the increases up to `k`; the *Ratenzahlungszuschlag* and the other loads read it as they
+  read the premium under `premium`. Under `premium` `dyn_prem_extra_pp(k)` is 0; the two forms give the same level premium algebra, since the
+  increments of `dyn_growth` telescope.
+- **Additional sum under `premium`.** `dyn_sum_add_pp(j)` strikes the equivalence on the bases `prem` at the age reached, the remaining term and the remaining premium term:
   `dyn_prem_add_pp(j) (1 - beta - delta) ann_due_prem_fut(j) = S (dyn_sum_unit_pv(j) + gamma dyn_term_ann_fut(j))`, with `dyn_sum_unit_pv(j) =
   pv_benefit_fut(j, "prem") / sum_assured()`, `beta = load_admin_prem_eff`, `delta = acq_run_prem_rate`, `gamma = load_admin_sum_eff`. No acquisition cost
   and no makler surcharge is struck on it (**[std]**: the simplest reading, an increase is not new business). `dyn_sum_pp(k)` is the sum of the additional
   sums up to `k`, and `sum_insured_pp(k)` is `sum_assured_pause()` plus it, the sum the benefits, the reserves and the monthly reserve read. The risk surplus's sum at risk adds it too.
   The *Terminbonus* and the bonus basis keep the sum of issue (**[std]**).
+- **Additional sum under `benefit`.** `dyn_sum_add_pp(j)` is `sum_assured_pause() dyn_growth(j - 1) dyn_rate_year(j)`: the sum
+  of the year before, `sum_assured_pause() dyn_growth(j - 1)`, raised by the rate of the year. The sum insured of year `k` is then
+  `sum_assured_pause() dyn_growth(k)`, which `sum_insured_pp(k)` reads through `dyn_sum_pp(k)` as under `premium`. The premium that buys it
+  is `dyn_prem_add_pp(j)` (above), so the premium-paying years carry it on the same bases, and the reserve slices of the sum are as under `premium`.
 - **Reserve.** Each additional sum is a slice that starts at zero: `dyn_res_prem_pp(j, purpose)` is its net premium, `S unit_pv(j, purpose) / ann_due_prem_fut(j, purpose)`;
   `dyn_credit_pp(k)` adds these to `prem_credit_pp(k)`, and `dyn_res_pp(k, purpose)` adds the slices' prospective reserves
   to `res_net_pp(k, purpose)` for `res` and `surr`, so the Zillmer and the § 169 constructions carry them and `check_res_roll_fwd` closes.
   The Zillmer amount, which belongs to the sum of issue, is not changed.
 - **Not changed.** The premium of issue, the pricing equivalence (`prem_equiv_gross_pp`, `check_equivalence`) and the Zillmer amount. No check cell is changed.
-- **Neutral.** `dyn_rate` 0 or `dyn_form` `benefit` give `dyn_prem_factor(k)` 1.0, `dyn_sum_pp(k)` 0.0 and `dyn_res_pp(k, purpose)` 0.0, so no figure moves; no shipped
-  point has both the rate and the form `premium`.
+- **Neutral.** `dyn_rate` 0 gives `dyn_prem_factor(k)` 1.0, `dyn_prem_extra_pp(k)` 0.0, `dyn_sum_pp(k)` 0.0 and `dyn_res_pp(k, purpose)` 0.0, so no figure
+  moves. The shipped points that move are 21 and 24, the only ones with a rate (the form `benefit`, see the head of this section).
 
 ### The cap on the premium pause (`pause_max_m`)
 

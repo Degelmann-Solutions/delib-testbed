@@ -411,6 +411,14 @@ call's value being the *Rückkaufswert* without the *Stornoabzug* and with the *
 No check cell is changed; the in-force and decrement checks close on the combined rate. See `technical-notes.md`, "The call phase
 (*Abrufphase*)", and footnote 62 of `product-spec.md`.
 
+**Widerruf** (decision of 2026-11-27). In the first month of a contract (`duration_mth(t)` = 0) a share `widerruf_rate()` = 0,01
+(`widerruf_rate`) of the contracts in force is revoked at the end of the month. It is part of the lapse decrement, as the call is:
+`lapse_rate(t)` becomes `1 - (1 - w)(1 - b)^12` in that month, whose geometric twelfth is the monthly `1 - (1 - m)(1 - b)`, so `pols_lapse`,
+`pols_if` and `res_lapse_mth` carry it. Its outgo is the blend `benefit_lapse_pp(t)` of the surrender benefit and `widerruf_refund_pp(t)`,
+the premiums paid to date `prem_cum_pp(t)`, by `widerruf_share(t)`; the Stornohaftung and the Provisionsprüfung follow the exit. The
+premium, the pricing equivalence and the reserves are unchanged; no check cell is changed. See `technical-notes.md`, "The Widerruf in the
+first month", and footnote 117 of `product-spec.md`.
+
 **Verrentung bei Ablauf** (decision of 2026-11-27). The model point's `annuitize_share`, a number from 0 to 1 and 0 on every shipped point,
 is the share of the *Ablaufleistung* handed over as *Verrentungskapital* instead of being paid. `annuity_capital_pp(t)` is that share of
 `maturity_total_pp(t)`, the *Ablaufleistung* after the set-off; `benefit_maturity_pp(t)` is the rest, the cash part that `claims(t, "MATURITY")`
@@ -856,8 +864,8 @@ and the geometric split then carries it into the months on its own.
 any of these numbers exists in the corpus**, which is why both ship off while the two lapse modules are not built.
 
 Also not implemented, and stated rather than left to be discovered: no premium-default path
-(§§ 37 and 38 VVG were never researched, gap 20), no *Widerruf* decrement (§ 152 VVG,
-likewise), no dynamic *Beitragsfreistellung* take-up — the election is a deterministic model
+(§§ 37 and 38 VVG were never researched, gap 20), the *Widerruf* of § 152 VVG (likewise
+unresearched) is a task decision since 2026-11-27, 1 % of the contracts in their first month (product-spec.md footnote 117), its statutory measure of the refund open, so it is no longer absent; no dynamic *Beitragsfreistellung* take-up — the election is a deterministic model
 point column because the corpus gives **no take-up rate at all** [R3] [R20] — no management
 action on the declared rate, and no *Zusatzversicherung*, *Kapitalwahlrecht* or *Dynamik*.
 

@@ -1927,6 +1927,59 @@ anniversary month, where the interpolation equals the closing value, so it is un
 only that the payable value is non-negative, which the floor of `surr_value_pp` still ensures. No check cell is changed,
 and no shipped point has been run (no shell).
 
+### The Widerruf in the first month (`widerruf_rate`)
+
+Decision of 2026-11-27 [std], task Widerruf, footnote 117 of `product-spec.md`. The item is `widerruf_rate` = 0.0100 in
+`param_tariff_type.csv`. The functions are `widerruf_rate()`, `widerruf_rate_mth(t)`, `widerruf_share(t)` and
+`widerruf_refund_pp(t)`; `lapse_rate(t)` applies the revocation on top of `lapse_rate_contract(t)`, the contract's own
+annual rate (the table rate, the overrides and the call phase, which were the body of `lapse_rate`); and
+`benefit_lapse_pp(t)` and `comm_cap_cut_pp(t)` carry its cash.
+
+The revocation share of month `t` is `b(t)` = `widerruf_rate` where `duration_mth(t) = 0`, the first month of the
+contract, and 0 in every other month. For a new contract that is month `t = 0`; a point in force at the valuation date
+has `duration_mth` of at least 1 throughout the frame, so it is never revoked.
+
+The exit of the month is a lapse of the survivors of its deaths, as every lapse is, with the monthly rate
+`1 - (1 - m)(1 - b)`, where `m` is the monthly rate of the contract's own decrement. `lapse_rate(t)` returns the annual
+rate whose geometric twelfth is that monthly rate:
+
+```
+w'(t) = 1 - (1 - w(t)) (1 - b)^12           w(t) = lapse_rate_contract(t), b = widerruf_rate_mth(t) > 0
+lapse_rate_mth(t) = 1 - (1 - w')^(1/12) = 1 - (1 - m)(1 - b)
+```
+
+A rate of 1 (a failed *Beitragsfreistellung* election, a *Dauerabkürzung* month) is returned unchanged, since the whole
+cohort leaves there in any case. Because the revocation enters the one monthly rate, every cell that reads `lapse_rate_mth`
+takes it: `pols_if`, `pols_lapse`, `pols_maturity`, `res_lapse_mth` (the reserve released), the rider decrements and
+`claims_partial`. No cell is changed to make that so.
+
+The cash is the one of a lapse with a different benefit. Of the month's exits, the revocations are the share
+`f = b / lapse_rate_mth(t)` (`widerruf_share`): the revoked policies are `b` of the survivors, the surrenders are
+`(1 - b) m` of them. `benefit_lapse_pp(t)` is then `(1 - f)` times the surrender or call benefit of the month, the
+existing mix, plus `f` times `widerruf_refund_pp(t)` = `prem_cum_pp(t)`: the premiums paid to date, the premium of
+the month included, since the revocation falls at the end of the month and the premium was paid at its start. No
+*Stornoabzug*, no open-cost deduction, no set-off of the premium deposit, the arrears or the loan, and no *Rückkaufswert*
+are taken from it.
+
+The commission follows the exit. `comm_clawback` takes the Stornohaftung on `pols_lapse`, so the revocation repays the
+initial commission pro rata as a surrender does. `comm_cap_cut_pp` gives the Provisionsprüfung the revocation's share of
+the whole retained commission: the premiums paid leave no room for it, `prem_cum_pp - refund = 0`, and the surrender's
+own cut on the other part. The claim expense of `claim_expenses` counts the revocation as a lapse claim.
+
+Pricing is unchanged. The first-order equivalence reads the tariff's own survivorship and carries no lapse, so the premium
+and `check_equivalence` are as before. The reserves, the § 169 value, the surplus and the death benefit are not touched.
+
+The checks, none changed: `check_pols_roll_fwd` and `check_decrement_closure` close, because the revocation is in
+`pols_lapse` and `pols_exits_cum` reads that cell; `check_res_roll_fwd` and `check_surplus_roll_fwd` are per policy and
+do not see the exit; `check_surr_floor` and `check_surr_nonneg` read `surr_value_pp`, which is unchanged;
+`check_net_cf` reconciles the statement from `claims(t, kind)`, which carries the blended benefit. No shipped point has
+been run (no shell).
+
+The consequence is stated, not hidden: the refund of the premiums paid exceeds the reserve released in the first month,
+so each revocation costs the insurer the difference in the cash flow. The statutory measure of the refund is not
+established here (product-spec.md footnote 117): the corpus records for another product that § 152 Abs. 2 VVG repays the
+*Rückkaufswert* plus the unearned premium, and the full refund modelled here is the task's, open for legal review.
+
 ### Rückkaufswert, Beitragsfreistellung and the paid-up sum
 
 `G(t)` is struck at the **end** of policy year `t` — on the reserve at the start of year `t + 1` —
@@ -4291,7 +4344,8 @@ All formulas are **[std]**; no German calibration evidence exists for any of the
   corpus**, which is why neither is built. **Selective lapsation is not modelled** either: surrenders on
   an endowment are wealth- and tax-driven rather than health-driven.
 - **What the model deliberately does not do.** No premium-default path (§§ 37/38 VVG unresearched, gap
-  20); no *Widerruf* decrement (§ 152 VVG unresearched); no dynamic *Beitragsverrechnung* take-up; and
+  20); no dynamic *Beitragsverrechnung* take-up; and the *Widerruf* of § 152 VVG is a task decision of 2026-11-27 (1 % in
+  the first month, section "The Widerruf in the first month"), its statutory measure of the refund not researched; and
   no management action on the declared rate — the rate is a scenario, and the RfB and its
   *Schlussüberschussanteilfonds* [REG-R54] that would smooth it are outside this model.
 

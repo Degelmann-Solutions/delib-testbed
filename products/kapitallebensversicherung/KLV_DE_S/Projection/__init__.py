@@ -4877,9 +4877,29 @@ def lapse_rate(t):
     (:func:`dauerabk_month`, footnote 67) is 1.0 as well, in that month only: the whole cohort leaves
     there, paying the *Ablauf* amount and not the surrender value (:func:`benefit_lapse_pp`).
 
+    The *Widerruf* (product-spec.md footnote 117, decision of 2026-11-27) is added on top of the contract's own
+    rate here: in the first month of a contract, ``duration_mth(t) == 0``, a share ``widerruf_rate`` of the
+    contracts in force is revoked, so the monthly exit is ``1 - (1 - m)(1 - b)``, with ``m`` the monthly rate of the
+    year and ``b`` the revocation share, and the annual rate returned is the one whose geometric twelfth is that monthly
+    rate, ``1 - (1 - w)(1 - b)^12``. In every other month the rate is the contract's own, unchanged. A rate of 1 is
+    never changed, since the whole cohort leaves there in any case.
+
     Override reason: § 165 VVG turns a *Beitragsfreistellung* election that fails the
     minimum-sum test into a surrender, a rate of 1 in that year, and the final year's end is
     the *Ablauf*, products/kapitallebensversicherung/technical-notes.md:738
+    """
+    w = lapse_rate_contract(t)                                       # noqa: F821
+    if w >= 1.0:
+        return w
+    b = widerruf_rate_mth(t)                                         # noqa: F821
+    if b <= 0.0:
+        return w
+    return 1.0 - (1.0 - w) * (1.0 - b) ** 12
+
+
+def lapse_rate_contract(t):
+    """The annual exit rate of the contract's own decrements in the policy year of month t, before the *Widerruf*
+    (:func:`widerruf_rate_mth`, footnote 117): the table rate, the overrides and the call phase of :func:`lapse_rate`.
     """
     if duration(t) >= proj_len_y() - 1:
         return 0.0
@@ -4890,6 +4910,43 @@ def lapse_rate(t):
     if call_active(t):                                               # noqa: F821
         return 1.0 - (1.0 - lapse_rate_base(t)) * (1.0 - call_rate())  # noqa: F821
     return lapse_rate_base(t)
+
+
+def widerruf_rate():
+    """The share of the contracts in force at the start of their first month that are revoked, from the item
+    ``widerruf_rate`` of *param_tariff_type.csv*: 0,0100, one in a hundred new contracts (footnote 117)."""
+    return float(param("widerruf_rate"))                             # noqa: F821
+
+
+def widerruf_rate_mth(t):
+    """The revocation share of month t: :func:`widerruf_rate` in the first month of the contract, where
+    ``duration_mth(t) == 0``, and 0 in every later month and for a contract already in force at the valuation date
+    (its ``duration_mth`` is at least 1 from the frame on). Product-spec.md footnote 117."""
+    if duration_mth(t) != 0:                                         # noqa: F821
+        return 0.0
+    return widerruf_rate()
+
+
+def widerruf_share(t):
+    """The share of the lapse exits of month t that are revocations, 0 where there is none.
+
+    Of the exits of the month, the revocations are ``b`` of the survivors and the surrenders ``(1 - b)`` of the
+    contract's own rate ``m``, so the revocations are ``b / (1 - (1 - m)(1 - b))`` of them, the monthly
+    :func:`lapse_rate_mth` being the total. 0 where the lapse is a whole cohort (rate 1) or no revocation is made.
+    """
+    b = widerruf_rate_mth(t)                                         # noqa: F821
+    if b <= 0.0 or lapse_rate(t) >= 1.0:                             # noqa: F821
+        return 0.0
+    return b / lapse_rate_mth(t)                                     # noqa: F821
+
+
+def widerruf_refund_pp(t):
+    """What a revocation in month t pays per revoked policy, in euros: the premiums paid to date,
+    :func:`prem_cum_pp` at the end of the month, which includes the premium of the month (footnote 117).
+
+    The whole of the premiums is refunded, as the task states it: no *Stornoabzug*, no *Rückkaufswert*, no
+    deduction of the open acquisition cost, and no set-off of the premium deposit, arrears or loan."""
+    return prem_cum_pp(t)                                            # noqa: F821
 
 
 def bfz_fails():
@@ -6819,6 +6876,10 @@ def benefit_lapse_pp(t):
     + s call_value_pp(t)``. The core's ``claims(t, "LAPSE")`` therefore carries the calls too, and
     the claim expense counts them as claims (:func:`claim_expenses`).
 
+    A revocation of the first month (:func:`widerruf_share`, footnote 117) is a lapse exit too, and pays the
+    premiums paid to date, :func:`widerruf_refund_pp`, in its share of the exits of the month; the rest of the
+    exits pay the surrender or the call as before.
+
     Override reason: a lapse pays the *Rückkaufswert*,
     products/kapitallebensversicherung/technical-notes.md:831
     """
@@ -6826,8 +6887,13 @@ def benefit_lapse_pp(t):
         return benefit_maturity_pp(t)
     s = call_share(t)                                                # noqa: F821
     if s <= 0.0:
-        return surr_value_pp(t)
-    return (1.0 - s) * surr_value_pp(t) + s * call_value_pp(t)       # noqa: F821
+        exit_pp = surr_value_pp(t)
+    else:
+        exit_pp = (1.0 - s) * surr_value_pp(t) + s * call_value_pp(t)  # noqa: F821
+    f = widerruf_share(t)                                            # noqa: F821
+    if f <= 0.0:
+        return exit_pp
+    return (1.0 - f) * exit_pp + f * widerruf_refund_pp(t)           # noqa: F821
 
 
 # --- expenses and commission -----------------------------------------------
@@ -7263,13 +7329,18 @@ def comm_cap_cut_pp(t):
 
     Only the exits that pay the *Rückkaufswert* carry it, as with the Stornohaftung: zero where the commission
     rate is zero (direkt, net) and at a *Dauerabkürzung* exit (:func:`dauerabk_month`), which pays the *Ablauf* amount.
+    A revocation of the first month (footnote 117) pays the premiums paid to date, which leave no room for the
+    commission, so its share of the exits carries the whole retained commission.
     """
     rate = comm_init_rate()                                          # noqa: F821
     if rate == 0.0 or dauerabk_month(t):                             # noqa: F821
         return 0.0
     retained = rate * beitragssumme() * (1.0 - comm_clawback_frac(t))   # noqa: F821
     room = max(0.0, prem_cum_pp(t) - surr_value_pp(t))               # noqa: F821
-    return max(0.0, retained - room)
+    cut = max(0.0, retained - room)
+    # a revocation pays the premiums paid to date, so its room is zero and the whole retained commission is cut (footnote 117)
+    f = widerruf_share(t)                                            # noqa: F821
+    return (1.0 - f) * cut + f * retained
 
 
 def comm_cap_cut(t):

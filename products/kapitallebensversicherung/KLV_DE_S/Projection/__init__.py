@@ -3046,6 +3046,15 @@ def dyn_form():
     return str(model_point()["dyn_form"])                            # noqa: F821
 
 
+def dyn_step_form():
+    """The rhythm of the indexation steps, from the model point's column ``dyn_step_form``: ``annual`` (the neutral
+    value), a rise at every anniversary, or ``triennial``, a rise only at every third anniversary, with the rate
+    ``(1 + dyn_rate)^3 - 1`` (:func:`dyn_rate_year`). The schema refuses a value outside its list. The read cell of
+    the column, since the core has none.
+    """
+    return str(model_point()["dyn_step_form"])                       # noqa: F821
+
+
 def dyn_active():
     """Whether the dynamic acts on the contract: ``dyn_rate()`` above 0 and :func:`dyn_form` ``premium`` or
     ``benefit``. False on every other point, whatever the other columns of the dynamic say, so that the
@@ -3082,13 +3091,17 @@ def dyn_increase_year(k):
     before it, where that column is not 0), and not at an anniversary after which fewer than 60 months of premium
     payment remain (``prem_term_m() - 12 k < 60``), the decision of 2026-11-27 (product-spec.md footnote 119).
     Both forms are raised in the same years: the premium under ``premium``, the sum under ``benefit``, where the
-    premium that buys the rise must still fall due. The cell the later rules of the dynamic (a pause, a step of
-    three years) are asked through; a bool.
+    premium that buys the rise must still fall due. Under ``dyn_step_form`` ``triennial`` a rise is made only at
+    every third anniversary, the month ``12 k`` with k a multiple of 3 (months 36, 72, ..., which begin the policy
+    years 4, 7, ... counted from 1), so the other anniversaries carry no rise. The cell the later rules of the
+    dynamic (a pause) are asked through; a bool.
     """
     if not dyn_active():
         return False
     t = 12 * k
     if k <= k_start() or not prem_due(t):                            # noqa: F821
+        return False
+    if dyn_step_form() == "triennial" and k % 3 != 0:                # noqa: F821
         return False
     end = dyn_end_m()
     if end > 0 and not t < end:
@@ -3100,12 +3113,15 @@ def dyn_increase_year(k):
 
 def dyn_rate_year(k):
     """The rate of the increase of policy year k, against the premium of the year before: ``dyn_rate()`` where
-    :func:`dyn_increase_year` holds, 0.0 otherwise. The cell the later rules of the dynamic change the rate
-    through.
+    :func:`dyn_increase_year` holds, 0.0 otherwise; under ``dyn_step_form`` ``triennial`` the rise of three years,
+    ``(1 + dyn_rate())^3 - 1``. The cell the later rules of the dynamic change the rate through.
     """
     if not dyn_increase_year(k):
         return 0.0
-    return float(dyn_rate())                                         # noqa: F821
+    r = float(dyn_rate())                                            # noqa: F821
+    if dyn_step_form() == "triennial":                               # noqa: F821
+        return (1.0 + r) ** 3 - 1.0
+    return r
 
 
 def dyn_growth(k):

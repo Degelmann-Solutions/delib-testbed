@@ -256,7 +256,7 @@ Every column of the tariff in `model_point_table.csv` is published as a cells of
 | `dyn_rate` | number ≥ 0 | The annual rate of the agreed indexation of the premium. Neutral value `0.0` on every point | core `dyn_rate()`, `dyn_active()`, `dyn_rate_year(k)` (section "The dynamic of the premium and of the sum") |
 | `dyn_end_m` | int ≥ 0 | Last policy month with indexation, counted from 1; 0 for never ending. No rise at an anniversary `12 k` not below it. Neutral value `0` on every point | `dyn_end_m()`, `dyn_increase_year(k)` (section "The dynamic of the premium and of the sum") |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point; both are built: `premium` raises the premium and buys the sums, `benefit` raises the sum and buys the premium with it | `dyn_form()`, `dyn_active()` |
-| `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point | none |
+| `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point; `triennial` raises only at every third anniversary (`12 k`, k a multiple of 3) by `(1 + dyn_rate)^3 - 1` | `dyn_step_form()`, `dyn_increase_year(k)`, `dyn_rate_year(k)` (section "The dynamic of the premium and of the sum") |
 | `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `topup_amount` | number ≥ 0 | The amount of the top-up. Neutral value `0.0` on every point | none |
 | `topup_effect` | enum {term, benefit, fund, new_slice, prem_buyout, guarantee_new_basis, guarantee_unchanged} | What the top-up raises or changes. Neutral value `term` on every point | none |
@@ -3891,8 +3891,8 @@ Decision of 2026-11-26 [std], footnote 48a of `product-spec.md`. The pause runs 
 ### The dynamic of the premium and of the sum (`dyn_rate`, `dyn_form` `premium` or `benefit`)
 
 Task decisions of 2026-11-27 [std], footnote 119 of `product-spec.md`. The two columns are read where the dynamic is asked, and
-the table's column `dyn_end_m` is read now (decision of 2026-11-27, the same task), and `dyn_step_form` is not read yet: on points 21 and 24, where
-`dyn_step_form` is `triennial`, the rise runs in steps of one year, not of three, until that column is built. The rise stops after policy month
+the table's columns `dyn_end_m` and `dyn_step_form` are read now (decision of 2026-11-27, the same task). On points 21 and 24, where
+`dyn_step_form` is `triennial`, the rise is made only at every third anniversary, at the rate `(1 + dyn_rate)^3 - 1`. The rise stops after policy month
 `dyn_end_m` (240 on points 21 and 24, so the last rise is at month 228, the anniversary of policy year 19). The columns are not in `CARRIED_COLUMNS` of
 `tests/helpers.py`, and the model point table is left as it is. The shipped points 21 and 24 carry
 the rate 0.03 with the form `benefit`; under the rule of this section they are built and their figures move, so they no longer
@@ -3907,10 +3907,11 @@ to fail; this was not run, there is no shell.
   where `dyn_active()`, `k > k_start()` (the anniversaries after the valuation date; the year of the valuation date is not raised, also
   where the valuation falls on its anniversary), `prem_due(12 k)` (inside the premium term), `12 k < dyn_end_m` where `dyn_end_m()` is not 0
   (the rise falls in policy month `12 k + 1`, which must not pass the last month `dyn_end_m`, counted from 1, the reading of `rating_end_m`)
-  and `prem_term_m() - 12 k >= 60` (at least 60 months of premium payment remain from the anniversary on; decision of 2026-11-27, [std]).
-  The 60 months have no column of their own and act wherever the dynamic acts. `dyn_rate_year(k)` (float): the rate of
-  that year, `dyn_rate()` where `dyn_increase_year(k)`, 0.0 otherwise. Everything else reads these two cells and never `dyn_rate()`
-  itself, so a later rule (a pause, the rhythm `dyn_step_form`) joins them. Under `benefit` the increase of the
+  and `prem_term_m() - 12 k >= 60` (at least 60 months of premium payment remain from the anniversary on; decision of 2026-11-27, [std]),
+  and under `dyn_step_form` `triennial` only where `k` is a multiple of 3 (the anniversaries of months 36, 72, ..., which begin the policy
+  years 4, 7, ... counted from 1; `annual` changes nothing). The 60 months have no column of their own and act wherever the dynamic acts.
+  `dyn_rate_year(k)` (float): the rate of that year, 0.0 where `dyn_increase_year(k)` does not hold, otherwise `dyn_rate()`, and under
+  `triennial` `(1 + dyn_rate())^3 - 1`. Everything else reads these two cells and never `dyn_rate()` itself, so a later rule (a pause) joins them. Under `benefit` the increase of the
   sum falls in the same years, and the premium that buys it must still fall due, so the premium term bounds it there too.
 - **Growth.** `dyn_growth(k)`, the product of `1 + dyn_rate_year(j)` over the years up to `k` (1.0 where nothing acts), is the factor
   both forms raise a figure by.

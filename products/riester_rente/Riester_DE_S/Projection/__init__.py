@@ -462,16 +462,17 @@ def bfs_year():
     :func:`prem_to_av_pp` negative on model point 10.
 
     The model point carries the *Beitragsfreistellung* as its first paid-up contract month,
-    the core's :func:`pup_m`, counted from 1 from inception with 0 for never.  The frame
-    opens after ``duration_m_init()`` completed months, so the index is
-    ``(pup_m() - 1 - duration_m_init()) // 12`` and ``-1`` for 0: a month inside a projection
-    year is rounded down to the start of that year, and a month before the valuation date,
-    which this axis cannot hold, gives 0, paid-up from the outset.
+    the core's :func:`pup_m`, counted from 1 from inception with 0 for never.  Its month of
+    the frame is the core's ``event_t(pup_m())``, on this clock ``pup_m() - 1 -
+    clock_offset_mth()``, and the index is the projection year it lies in,
+    ``event_t(pup_m()) // 12``, and ``-1`` for 0 (``event_is_set``): a month inside a
+    projection year is rounded down to the start of that year, and a month before the start
+    of the frame, which this axis cannot hold, gives 0, paid-up from the outset.
     """
     m = pup_m()
-    if m == 0:
+    if not event_is_set(m):                                          # noqa: F821
         return -1
-    return max(0, (m - 1 - duration_m_init()) // 12)
+    return max(0, event_t(m) // 12)                                  # noqa: F821
 
 
 def pup_start_mth():

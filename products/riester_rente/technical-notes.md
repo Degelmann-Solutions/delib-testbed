@@ -61,8 +61,8 @@ German terms of art keep their German form in prose.
   including a point that commutes at *Rentenbeginn* and therefore carries zeros to the end — a
   uniform frame is what lets two model points be read side by side, and truncating a commuted point
   is a numbered pitfall.
-- **Two phases in one projection.** `k_conv() = ret_age − age(0)` is the **conversion
-  year** and `t_conv() = 12 · k_conv()` the conversion month. `is_accum(t)` holds for
+- **Two phases in one projection.** `k_conv()`, the core's *Rentenbeginn* on the valuation clock (`ret_age − age(0)` unshifted), is the **conversion
+  year** and `t_conv() = 12 · k_conv()` the conversion month. `is_accum(t)`, the core's `in_deferment(t)`, holds for
   `t < t_conv()`, `is_payout(t)` for `t ≥ t_conv()`, with `is_accum_y(k)` and `is_payout_y(k)` the
   annual readings. The
   accumulation recursions stop at `k_conv()`; the annuity liability runs from `t_conv()` to
@@ -89,7 +89,7 @@ German terms of art keep their German form in prose.
   that month — and it is worth 375,82 € of the anchor's payout phase and 556,84 € of model point
   12's, which carries no *Rentengarantiezeit*. Inside a guarantee window the two grids agree **to
   the cent**, the count being fixed there. The *level* of the annuity was always right, the
-  conversion factor carrying the Woolhouse `−11/24` correction (`woolhouse`, a row of `param_tariff_type.csv`).
+  conversion factor now the core's present value on the month grid, which needs no Woolhouse correction (docs/core.md, "The Riester-Rente on the payout of the core").
 - **Age basis.** Age last birthday, `age_y(k) = issue_age + duration_init + k`, stepping on the
   anniversary so the twelve months of a projection year share one rate. Riester tariffs
   are **unisex** from a 2006 vintage [R23] [REG-R34], so `sex` enters no tariff quantity: the
@@ -203,7 +203,7 @@ value; the points are described under *Worked example*.
 | `guar_pp_init` | EUR | *Beitragsgarantie* accumulator at the valuation date | all |
 | `teilkapital_share` | float | Elected *Teilkapitalauszahlung*, 0 to the statutory 0.30 [R1] | 12 (0.00) |
 | `rf_guar_pp` | float | Guaranteed *Rentenfaktor*, € of monthly annuity per 10 000 € of capital, struck at inception | all |
-| `guarantee_period_m` | int | *Rentengarantiezeit* in **months** from *Rentenbeginn*, over which payments continue to beneficiaries; 0 = none. The model counts it in whole years, `rentengarantie_years = guarantee_period_m // 12`; a period that is no whole number of years is rounded down | all at 120 but 12 (0) |
+| `guarantee_period_m` | int | *Rentengarantiezeit* in **months** from *Rentenbeginn*, over which payments continue to beneficiaries; 0 = none. The model counts it in months on the core's window `is_guarantee_running` | all at 120 but 12 (0) |
 | `scenario_id` | str | Key into `surplus_scenario.csv`; names the `decl_rate` path | 11 (`low`) |
 | `policy_id` | str | The carrier's reference of the policy, for reporting. Here the text `RIE-` and the `point_id` in six digits | all, derived |
 | `tariff_id` | enum {konto_rentenfaktor, garantierente, garantierente_rentenfaktor, klassik_fonds, hybrid_statisch, hybrid_dynamisch, sofortrente, auszahlungsplan} | The tariff within the product class. Neutral value `konto_rentenfaktor` on every point | none |
@@ -456,7 +456,7 @@ contract carries, an at-issue point beside the in-force ones, and four boundary 
 | `proj_len_y()` | Number of projected **years**, `omega_age() − age(0)` | once per model point |
 | `proj_len()` | Number of projected **months**, `12 × proj_len_y()`; the frame is `0 … proj_len() − 1` | once per model point |
 | `proj_year(t)`, `is_anniv(t)`, `prem_due(t)` | The projection year of month `t`, `t // 12`; its last month; and the month the year's contribution falls due | within year |
-| `k_conv()`, `t_conv()` | The conversion **year**, `ret_age − age(0)`, and the conversion **month**, `12 · k_conv()` | once |
+| `k_conv()`, `t_conv()` | The conversion **year**, the core's *Rentenbeginn* on the valuation clock (`ret_age − age(0)` unshifted), and the conversion **month**, `12 · k_conv()` | once |
 | `age_y(k)`, `duration_y(k)`, `calendar_year_y(k)` | Attained age, completed contract years at the **start** of projection year `k` (0-based; the contract-year band is the 1-based `duration_y(k) + 1`), and the calendar year of year `k`; `age(t)`, `duration(t)` and `calendar_year(t)` read the same three from a month | annual, stepping on the anniversary |
 | `pols_if(t)` | Policies in force at the **start** of month `t`; `pols_if(0) = pols_if_init()` | monthly recursion |
 | `pols_if_at(t, timing)` | `"BEF_DECR"` = `pols_if(t)`, `"AFT_DEATH"` = `pols_if(t) · (1 − q_mth(t))`, `"AFT_DECR"` = `pols_if(t+1)` | within month |
@@ -867,8 +867,8 @@ ones, `q_mth = 1 − (1 − q)^(1/12)` and likewise for `w` and `θ`:
       l(t + 1)         = l(t) − pols_death(t)          and 0 at t = 12T if commuted, where pols_death(12T) = 0: the Abfindung takes the whole cohort
 
     pols_conv()          = l(12T)
-    pols_annuity_pay(t)  = pols_conv()   if 0 ≤ t − 12T < 12 · rentengarantie_years
-                         = l(t)          otherwise
+    pols_annuity_pay(t)  = pols_payout(t) + pols_guar_runoff(t) ≈ pols_conv()   if 0 ≤ t − 12T < guarantee_period_m
+                         = l(t)          otherwise   (the core's count in payment and run-off)
 
 with `q(t) = mort_rate_at_age(x(t)) · mort_be_factor` in accumulation, the own sex's rate of
 `dav2008t_proxy`, and `annuity_mort_rate(sex, x(t)) · annuity_mort_be_factor` in payout, the own
@@ -1110,9 +1110,9 @@ becomes a test in `tests/test_riester_rente_de.py`.
     `claims_annuity`.
 17. **Applying the *Rentengarantiezeit* to the annuity amount, or paying a year of it at once.** The
     guarantee period changes the **payment count**, never the payment. Assert
-    `pols_annuity_pay(t) = pols_conv()` for `t − t_conv() < 12 · rentengarantie_years` — the window
+    `pols_annuity_pay(t) = pols_conv()` for `t − t_conv() < guarantee_period_m` — the window
     is `12m` **instalments** — and `= pols_if(t)` afterwards, and that `annuity_month_pp()` is
-    invariant to `rentengarantie_years`: model point 12, at zero, must pay the **same instalment**
+    invariant to `guarantee_period_m`: model point 12, at zero, must pay the **same instalment**
     to a falling count. Assert also that the instalment is monthly —
     `claims_annuity(t) = annuity_month_pp() · pols_annuity_pay(t)` and
     `12 · annuity_month_pp() = annuity_pp(k)` — because booking a year at the start of the payout

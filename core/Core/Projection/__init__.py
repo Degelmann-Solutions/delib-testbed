@@ -4747,14 +4747,26 @@ def res_values(rate, options):
     return tuple(values)
 
 
+def res_from_mth():
+    """The first month of the frame in which the tariff's reserve and the
+    *Zinszusatzreserve* stand: ``t_start()``.
+
+    A product whose reserve on the core's hooks is the reserve of a phase alone (the
+    payout of a deferred annuity whose deferment is an account) overrides it with the first
+    month of that phase; :func:`res_tariff_pp` and :func:`zzr_pp` are 0.0 before it.
+    """
+    return t_start()                                                 # noqa: F821
+
+
 def res_tariff_pp(t):
     """The tariff's reserve per policy in force at the start of month t, before its payments.
 
     The prospective value of the reserve's flows (:func:`res_flow_terms`, decrement death
-    alone) at the interest of the purpose ``res``, :func:`res_values`; 0.0 outside the frame
-    and where the reserve has no flow, without reading the interest.
+    alone) at the interest of the purpose ``res``, :func:`res_values`; 0.0 outside the frame,
+    before :func:`res_from_mth` and where the reserve has no flow, without reading the
+    interest.
     """
-    if t < t_start() or t >= proj_len():                             # noqa: F821
+    if t < res_from_mth() or t >= proj_len():                        # noqa: F821
         return 0.0
     if not res_has_flows(False):
         return 0.0
@@ -4844,11 +4856,11 @@ def zzr_pp(t):
     :func:`zzr_values`, less the reserve at the interest of the reserve on the same flows and
     probabilities, ``res_values(int_rate("res"), True)``: both with lapse and capital
     election where the product carries them, the same reserve premium and the same
-    surrender value.  0.0 outside the frame, where the reserve has no flow, without reading
-    the interest, and where the *Referenzzins* is not below the interest of the reserve,
-    without reading the window.
+    surrender value.  0.0 outside the frame, before :func:`res_from_mth`, where the reserve
+    has no flow, without reading the interest, and where the *Referenzzins* is not below the
+    interest of the reserve, without reading the window.
     """
-    if t < t_start() or t >= proj_len():                             # noqa: F821
+    if t < res_from_mth() or t >= proj_len():                        # noqa: F821
         return 0.0
     if not res_has_flows(True):
         return 0.0

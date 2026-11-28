@@ -2792,9 +2792,10 @@ def test_frv_holds_no_mortality_file_reference_or_formula(product_models):
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if "mort" in name and cell._is_defined())
     # the factor and the linear monthly split, the tariff's and the best estimate's, and the
-    # factor of the best estimate in payment on the table of the annuity role
+    # factor of the best estimate in payment on the table of the annuity role, and the
+    # first-order rate of the reserve in payment
     assert own == ["mort_be_factor", "mort_rate_mth", "mort_rate_tariff_mth",
-                   "payout_mort_be_factor"]
+                   "payout_mort_be_factor", "res_mort_mth"]
     for name in ("mort_rate_tariff_at_age", "mort_rate_at_age", "mort_rate_base"):
         assert model.Projection.cells[name]._is_derived(), name
     assert not [name for name, cell in model.Data.cells.items()

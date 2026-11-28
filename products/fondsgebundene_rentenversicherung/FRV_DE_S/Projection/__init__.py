@@ -1852,6 +1852,76 @@ def payout_outgo(t):
     return annuity_payments(t) + payout_refund(t)                    # noqa: F821
 
 
+def res_from_mth():
+    """The first month of the reserve on the core's hooks: :func:`payout_t`.
+
+    The *Deckungskapital* of the *Aufschubzeit* is the *Fondsguthaben*, held in units; the
+    conventional reserve stands in the payout alone, so ``res_tariff`` and ``zzr`` are 0.0
+    before *Rentenbeginn*.
+
+    Override reason: the reserve of FRV's hooks is the reserve of the conventional annuity in
+    payment (docs/core.md, "The FRV on the payout of the core")
+    """
+    return payout_t()
+
+
+def res_payment_pp(t):
+    """The guaranteed instalment paid at the start of month t per annuitant, the core's
+    ``payout_guar_inst_pp(t)``, where the annuity is paid in advance; 0.0 in arrears and in
+    the *Aufschubzeit*.
+
+    Override reason: the reserve in payment stands on the guaranteed annuity, an instalment
+    in advance at the start of its month (docs/core.md, "The FRV on the payout of the core")
+    """
+    if t < payout_t() or annuity_timing() != "advance":              # noqa: F821
+        return 0.0
+    return payout_guar_inst_pp(t)                                    # noqa: F821
+
+
+def res_survival_pp(t):
+    """The guaranteed instalment paid at the end of month t per annuitant who lives over it,
+    the core's ``payout_guar_inst_pp(t)``, where the annuity is paid in arrears; 0.0 in
+    advance and in the *Aufschubzeit*.
+
+    Override reason: an instalment in arrears is paid at the end of its month to those alive
+    (docs/core.md, "The FRV on the payout of the core")
+    """
+    if t < payout_t() or annuity_timing() != "arrears":              # noqa: F821
+        return 0.0
+    return payout_guar_inst_pp(t)                                    # noqa: F821
+
+
+def res_death_pp(t):
+    """The value at the end of month t of what a death of the annuitant in it leaves to pay:
+    the rest of the *Rentengarantiezeit*, the core's ``res_guarantee_rest_pp(t)``, and the
+    refund of the form ``annuity_death_form``, ``annuity_refund_pp(t)``; 0.0 in the
+    *Aufschubzeit*.
+
+    Override reason: the guarantee and the refund on death in payment are the values of the
+    states after the death, paid at the end of the month of the event (docs/core.md, "The
+    reserve and the Zinszusatzreserve", rule 1)
+    """
+    if t < payout_t():
+        return 0.0
+    return res_guarantee_rest_pp(t) + annuity_refund_pp(t)           # noqa: F821
+
+
+def res_mort_mth(t):
+    """The first-order monthly death rate of the reserve in payment: the core's
+    ``annuity_mort_rate_mth_of`` on the accesses of the annuity role in the set of the
+    purpose ``res``, at the policy months of month t; 0.0 in the *Aufschubzeit*, whose
+    reserve is the fund.
+
+    Override reason: the reserve in payment stands on the first-order table of the annuity
+    role, split geometrically (docs/core.md, "The FRV on the payout of the core")
+    """
+    if t < payout_t():
+        return 0.0
+    return annuity_mort_rate_mth_of(                                 # noqa: F821
+        duration_mth(t), annuity_mort_access_basis("M", "res"),      # noqa: F821
+        annuity_mort_access_basis("F", "res"))                       # noqa: F821
+
+
 def pols_next(t):
     """The policies in force at the start of month t + 1 that were in force in month t:
     :func:`pols_if` of month t + 1, but 0.0 in the last month of the *Aufschubzeit*, whose

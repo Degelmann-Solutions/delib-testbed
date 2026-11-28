@@ -27,6 +27,12 @@ of the core").
   the instalment on the annuitants alive and, inside the guarantee, on those who died in
   payment; the capital annuitised is the premium of the first month of the payout and
   ``net_cf`` takes it in and pays the annuity and the expenses out.
+- *The reserve* (oracle 3): ``res_tariff`` and ``zzr`` are 0 in the deferment, whose
+  reserve is the fund; at *Rentenbeginn* the reserve per policy is the value of the
+  guaranteed instalments, certain inside the guarantee and weighted by the first-order
+  probability of living after it on the table of the annuity role read straight off the
+  table factory, discounted at the contract's *Rechnungszins*; a scratch copy whose point 22
+  states 2 %, above the *Referenzzins*, has that reserve and a *Zinszusatzreserve* above 0.
 - *The shift:* a scratch copy gives point 21 the values of ``helpers.FRV_PAYOUT_POINTS``, a
   start twelve months early inside its window: the payout starts a year earlier; a start
   outside the window raises.
@@ -130,6 +136,7 @@ def payout_copy(tmp_path_factory):
     set_points(folder, {21: FRV_PAYOUT_POINTS[21]})
     edit_point(folder, 13, annuitize_share="0.5")
     edit_point(folder, 14, ret_shift_m="-60", ret_age_earliest="65")
+    edit_point(folder, 22, rechnungszins="0.02")
     model = mx.read_model(folder / MODELS[FRV], name="FrvPayoutProbe")
     yield model
     model.close()
@@ -235,3 +242,55 @@ def test_the_annuity_is_the_capital_annuitised_times_the_factor(point_id, produc
         assert item.claims(t, "DEATH") == 0.0, t
         assert item.net_cf(t) == pytest.approx(
             item.premiums(t) - item.expenses(t) - item.annuity_payments(t), rel=1e-9), t
+
+
+def reserve_value(model, item, rate: float) -> float:
+    """Oracle 3: the value at *Rentenbeginn* of the guaranteed instalments, each certain inside
+    the *Rentengarantiezeit* and weighted by the first-order probability of living after it,
+    on the unisex blend of the table of the annuity role read straight off the table factory,
+    discounted at ``rate`` on the month grid, monthly in advance."""
+    items = tariff_items()
+    table = items.get("annuity_mort_table", items["mort_table"])
+    w = float(items["unisex_mix_male"])
+    start, guarantee = item.payout_t(), item.guarantee_period_m()
+    value, alive = 0.0, 1.0
+    for t in range(start, item.proj_len()):
+        n = t - start
+        weight = 1.0 if n < guarantee else alive
+        value += item.payout_guar_inst_pp(t) * weight * (1.0 + rate) ** (-n / 12.0)
+        x = item.issue_age() + t // 12
+        q = min(1.0, w * model.CoreTables.q(table, "M", x)
+                + (1.0 - w) * model.CoreTables.q(table, "F", x))
+        alive *= ((0.0 if t % 12 == 11 else 1.0) if q >= 1.0
+                  else (1.0 - q) ** (1.0 / 12.0))
+    return value
+
+
+@pytest.mark.parametrize("point_id", POINTS)
+def test_the_reserve_at_rentenbeginn_is_the_value_of_the_guaranteed_annuity(point_id,
+                                                                           product_models):
+    model = product_models(FRV)
+    item = model.Projection[point_id]
+    start = item.payout_t()
+    for t in (item.t_start(), start - 1):
+        assert item.res_tariff(t) == 0.0 == item.zzr(t), t
+    if item.annuitised_share() == 0.0:
+        assert item.res_tariff_pp(start) == 0.0
+        return
+    expected = reserve_value(model, item, item.rechnungszins())
+    assert item.res_tariff_pp(start) == pytest.approx(expected, rel=1e-9)
+    assert item.res_tariff(start) == item.res_tariff_pp(start) * item.pols_if(start)
+    assert item.zzr(start) == 0.0
+
+
+def test_the_reserve_stands_on_the_interest_of_the_contract_and_the_zzr_below_it(
+        payout_copy):
+    """Point 22 of the copy states a Rechnungszins of 2 %, above the Referenzzins."""
+    model = payout_copy
+    item = model.Projection[22]
+    start = item.payout_t()
+    assert item.rechnungszins() == 0.02
+    expected = reserve_value(model, item, 0.02)
+    assert item.res_tariff_pp(start) == pytest.approx(expected, rel=1e-9)
+    low = reserve_value(model, item, item.zzr_ref_rate())
+    assert 0.0 < item.zzr_pp(start) < low - item.res_tariff_pp(start)

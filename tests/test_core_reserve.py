@@ -60,7 +60,10 @@ KLV = "kapitallebensversicherung"
 # The products whose hooks give the reserve its flows (docs/core.md, "The reserve and the
 # Zinszusatzreserve"); every other product keeps the core's neutral hooks.
 WIRED = (KLV, RLV)
-NEUTRAL = [product for product in PRODUCTS if product not in WIRED]
+# The products whose hooks give the reserve of the payout alone its flows, tested in their own
+# files (FRV: tests/test_frv_payout.py).
+PAYOUT_RESERVE = ("fondsgebundene_rentenversicherung",)
+NEUTRAL = [product for product in PRODUCTS if product not in WIRED + PAYOUT_RESERVE]
 AMOUNT_HOOKS = ("res_prem_pp", "res_payment_pp", "res_death_pp", "res_survival_pp",
                 "res_surr_pp", "res_capital_pp", "res_mort_mth", "res_lapse_mth",
                 "res_capital_mth")

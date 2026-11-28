@@ -15,6 +15,12 @@ movements and the further exits").
   amount times the count of their month, the further exits are the survivors of the deaths
   and the lapses times the rate, the count recursion subtracts them, ``premiums`` and
   ``net_cf`` carry the payments and ``check_net_cf`` holds.
+- The origin of the periods: on every product as shipped period 0 of the accounts starts
+  at the start of policy year 0, ``account_move_origin_mth()`` is ``-clock_offset_mth()``
+  where the product derives it, so the movements of period k fall in the first and the last
+  month of policy year k; on the model of RLV with the origin moved to a month inside the
+  policy year, the movements of period k fall twelve months apart from that month on and
+  the period of a month is the year from the origin it lies in.
 - Refusals: an account the product does not name, a timing other than ``start`` and ``end``
   and an exit outside the list raise ``ValueError``.
 
@@ -111,6 +117,37 @@ def test_the_sums_follow_the_entries(moved, product_models):
             out = out - item.annuity_outgo(t) - item.expenses(t) - item.commissions(t)
             assert item.net_cf(t) == out
         assert item.check_net_cf()
+
+
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_period_0_starts_at_the_origin(product, product_models):
+    space = product_models(product).Projection
+    for point_id in read_points(PRODUCTS_DIR / product)[1]:
+        item = space[point_id]
+        origin = item.account_move_origin_mth()
+        if space.cells["account_move_origin_mth"]._is_derived():
+            assert origin == -item.clock_offset_mth()
+        for k in range(item.k_start(), item.k_start() + 3):
+            assert item.account_move_month(k, "start") == origin + 12 * k
+            assert item.account_move_month(k, "end") == origin + 12 * k + 11
+
+
+def test_a_moved_origin_moves_the_periods(moved):
+    space = moved.Projection
+    formula = space.cells["account_move_origin_mth"].formula
+    space.cells["account_move_origin_mth"].formula = (
+        "def account_move_origin_mth():\n    return 5\n")
+    try:
+        item = space[POINTS[0]]
+        for t in range(max(item.t_start(), 5), item.t_start() + 40):
+            start, end = item.account_move_period(t, "start"), item.account_move_period(t, "end")
+            assert (start >= 0) == ((t - 5) % 12 == 0)
+            assert (end >= 0) == ((t - 5) % 12 == 11)
+            if start >= 0:
+                assert start == (t - 5) // 12
+                assert item.account_move_month(start, "start") == t
+    finally:
+        space.cells["account_move_origin_mth"].formula = formula
 
 
 def test_an_unknown_account_timing_or_exit_is_refused(moved):

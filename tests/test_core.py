@@ -502,6 +502,7 @@ CORE_CELLS = {
                           "klassische_rentenversicherung": "override"},
         "account_move_pp": dict.fromkeys(MODELS, "derived"),
         "account_move_guar_pp": dict.fromkeys(MODELS, "derived"),
+        "account_move_origin_mth": dict.fromkeys(MODELS, "derived"),
         "account_move_month": dict.fromkeys(MODELS, "derived"),
         "account_move_period": dict.fromkeys(MODELS, "derived"),
         "account_move_pols": {**dict.fromkeys(MODELS, "derived"),

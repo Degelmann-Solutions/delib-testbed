@@ -2545,3 +2545,11 @@ Asked for: in the core an open list of the account movements, empty by default a
 - Only RV books the sums in its accounts and own checks; elsewhere an entry reaches only the core's cells.
 - A movement of the first period of an in-force point whose month lies before the valuation month is in the account but its payment outside the frame.
 - RV's expenses per event and its surrender deduction are not taken on a further exit.
+
+### Block 21: Basis and Riester on the open lists of the account movements and the further exits
+
+Asked for: Basis and Riester take the movements and the further exits of the core's lists (block 20) in their accounts, counts and checks, so that a later rule adds an entry without changing a check. Basis: both stocks of its account, the paying one per policy and the paid-up one at fund level, take the movements, its count the exits; `check_no_capital` lets the payments of the entries pass that name the core's columns, `check_net_cf_resid` reads the columns of the lists beside its fixed list, `check_annuity_roll_fwd` and the other balance checks count the sums. Riester: `dk_pp`, `surplus_acct_pp`, the pools and the count take the movements and the exits, `guar_pp` the entries that move the *Beitragsgarantie*; `check_av_roll_fwd`, `check_guar_roll_fwd`, `check_pols_roll_fwd` and `check_net_cf` count the sums; and `bfs_year` reads the core's `event_t`. Only the form is built: no entry, no point, table or parameter file changed. The comparison with the parent commit was run before and after every commit, for all ten products.
+
+**What is built** (`docs/core.md`, "The account movements and the further exits", "Who books the movements")
+
+- **Core:** `account_move_origin_mth()`, the month of the frame in which period 0 of the accounts starts, `-clock_offset_mth()`, the start of policy year 0; `account_move_month` counts the periods from it and `account_move_period(t, timing)` is the year from it that month t lies in, `duration(t)` on the core's origin. Basis and Riester count their annual accounts in projection years from `t = 0` on the clock of the anniversary before the valuation date, and override the origin with 0.

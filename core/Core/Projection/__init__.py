@@ -2378,15 +2378,27 @@ def account_move_guar_pp(k):
     return total
 
 
+def account_move_origin_mth():
+    """The month of the frame in which period 0 of the accounts starts: ``-clock_offset_mth()``,
+    the start of policy year 0, so that period k is the policy year ``duration(t) = k``.
+
+    A product whose annual accounts count their periods from ``t = 0`` (projection years on
+    a clock that starts at the valuation date or the anniversary before it) overrides it
+    with 0; :func:`account_move_month` and :func:`account_move_period` read it.
+    """
+    return -clock_offset_mth()                                       # noqa: F821
+
+
 def account_move_month(k, timing):
     """The month of the frame in which the movements of period k at a timing fall.
 
-    On the core's grid the period is the policy year: ``start`` its first month,
-    ``12 k - clock_offset_mth()``, ``end`` its last, eleven months later.  A product whose
-    accounts count in other periods (months) overrides it and :func:`account_move_period`.
-    Any other timing raises ``ValueError``.
+    On the core's grid the period is a year from :func:`account_move_origin_mth`, the
+    policy year where the product does not move it: ``start`` its first month,
+    ``account_move_origin_mth() + 12 k``, ``end`` its last, eleven months later.  A product
+    whose accounts count in other periods (months) overrides it and
+    :func:`account_move_period`.  Any other timing raises ``ValueError``.
     """
-    first = 12 * k - clock_offset_mth()                              # noqa: F821
+    first = account_move_origin_mth() + 12 * k                       # noqa: F821
     if timing == "start":
         return first
     if timing == "end":
@@ -2397,10 +2409,12 @@ def account_move_month(k, timing):
 def account_move_period(t, timing):
     """The period whose movements at a timing fall in month t, -1 for none.
 
-    ``duration(t)`` where :func:`account_move_month` of it at the timing is t and
-    :func:`accounts_open` holds for it, else -1.
+    The year from :func:`account_move_origin_mth` that month t lies in,
+    ``(t - account_move_origin_mth()) // 12``, ``duration(t)`` on the core's origin, where
+    :func:`account_move_month` of it at the timing is t and :func:`accounts_open` holds for
+    it, else -1.
     """
-    k = duration(t)                                                  # noqa: F821
+    k = (t - account_move_origin_mth()) // 12                        # noqa: F821
     if account_move_month(k, timing) != t or not accounts_open(k):  # noqa: F821
         return -1
     return k

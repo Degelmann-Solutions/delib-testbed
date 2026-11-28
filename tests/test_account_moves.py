@@ -1,5 +1,5 @@
 """The account movements and the further exits in the klassische Rentenversicherung, the
-Basisrente and the Riester-Rente (``docs/core.md``, "The account movements and the further exits", "Who books
+Basisrente, the Riester-Rente and the Indexpolice (``docs/core.md``, "The account movements and the further exits", "Who books
 the movements").
 
 The core holds both as open lists, empty on every shipped point
@@ -47,6 +47,16 @@ premium of the first month by it times the count, the exits are the survivors of
 and the lapses times the rate, the count of the next month falls by them and
 ``claims_partial`` carries their payment; and every check is true.
 
+The Indexpolice runs it with a *Zuzahlung* into the *Deckungskapital* at the start of the
+first projected policy year paid into ``premiums`` and moving the guaranteed capital, a fee at
+its end and a further exit paid into ``claims_partial``, under both engines, and a copy whose
+lists are named empty; read as a model, on every shipped point the account and its § 169
+shadow rise by the *Zuzahlung* after the premium and by it, less the reserve charge, with the
+year's interest, less the fee, after the interest, the guaranteed capital of the next year by
+the *Zuzahlung*, the premium of the first month by it times the count, the exits are the
+survivors of the deaths and the lapses times the rate, the count of the next month falls by
+them and ``claims_partial`` carries their payment; and every check is true.
+
 The amounts of the fixtures are settings of this test; the copies change no shipped point.
 """
 from __future__ import annotations
@@ -65,6 +75,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 RV = "klassische_rentenversicherung"
 BASIS = "basisrente"
 RIESTER = "riester_rente"
+INDEX = "indexpolice"
 
 # The fixture amounts: the Zuzahlung and the fee per policy, the monthly rate of the exit and
 # its payment per exit.
@@ -126,6 +137,7 @@ def exit_other_columns():
 '''
 
 
+INDEX_ALL = AMOUNTS + lists(moves=(TOPUP_ENTRY, FEE_ENTRY), exits=(EXIT_ENTRY,))
 BASIS_ALL = AMOUNTS + lists(moves=(BASIS_TOPUP, BASIS_FEE), exits=(BASIS_EXIT,))
 RIESTER_ALL = AMOUNTS + lists(moves=(RIESTER_TOPUP, RIESTER_POOL, RIESTER_FEE),
                               exits=(EXIT_ENTRY,))
@@ -149,6 +161,9 @@ RUN_CASES = {
     "riester-all": (RIESTER, RIESTER_ALL, [], "changed"),
     "riester-all-modelx": (RIESTER, RIESTER_ALL, ["--engine", "modelx"], "changed"),
     "riester-empty": (RIESTER, lists(), [], "same"),
+    "index-all": (INDEX, INDEX_ALL, [], "changed"),
+    "index-all-modelx": (INDEX, INDEX_ALL, ["--engine", "modelx"], "changed"),
+    "index-empty": (INDEX, lists(), [], "same"),
 }
 
 
@@ -343,6 +358,46 @@ def test_riester_s_accounts_guarantee_pools_count_and_statement_take_the_entries
             n = max(item.k_conv(), 0)
             assert not item.accounts_open(n)
             assert item.account_move_period(12 * n, "start") == -1
+            for check in check_cells(item):
+                assert item.cells[check](), (point_id, check)
+    finally:
+        model.close()
+
+
+def test_the_indexpolice_s_account_shadow_guarantee_count_and_statement_take_the_entries(
+        product_models):
+    shipped = product_models(INDEX).Projection
+    model = read_with(INDEX, "AccountMovesIndex", INDEX_ALL)
+    try:
+        space = model.Projection
+        for point_id in read_points(ROOT / "products" / INDEX)[1]:
+            item, as_shipped = space[point_id], shipped[point_id]
+            k, t = item.k_start(), item.t_start()
+            assert t == 12 * k
+            assert item.payment_columns() == ("premiums", "claims_partial")
+            charge = 1.0 - item.param("charge_admin_av_ann")
+            for cell, rate in (("av_pp_at", item.int_rate("res")),
+                               ("av_min_pp_at", item.int_rate("surr"))):
+                before = getattr(as_shipped, cell)(k, "AFT_PREM")
+                assert close(getattr(item, cell)(k, "AFT_PREM") - before, TOPUP, before)
+                after = getattr(as_shipped, cell)(k, "AFT_GUAR")
+                moved = TOPUP * charge * (1.0 + rate) - FEE
+                assert close(getattr(item, cell)(k, "AFT_GUAR") - after, moved, after)
+            assert item.guar_cap_pp(k) == as_shipped.guar_cap_pp(k)
+            assert close(item.guar_cap_pp(k + 1) - as_shipped.guar_cap_pp(k + 1), TOPUP,
+                         as_shipped.guar_cap_pp(k + 1))
+            assert item.index_credit_rate(k) == as_shipped.index_credit_rate(k)
+            assert item.pols_if(t) == as_shipped.pols_if(t)
+            assert close(item.premiums(t) - as_shipped.premiums(t), TOPUP * item.pols_if(t),
+                         as_shipped.premiums(t))
+            assert item.premiums(t + 1) == as_shipped.premiums(t + 1)
+            left = item.pols_if_at(t, "AFT_DEATH") - item.pols_lapse(t)
+            exits = item.pols_exit_other(t)
+            assert exits == left * RATE
+            assert close(as_shipped.pols_if(t + 1) - item.pols_if(t + 1), exits)
+            assert item.claims_partial(t) == PAYMENT * exits
+            assert item.claims_partial(t + 1) == 0.0
+            assert "check_lock_in" in check_cells(item)
             for check in check_cells(item):
                 assert item.cells[check](), (point_id, check)
     finally:

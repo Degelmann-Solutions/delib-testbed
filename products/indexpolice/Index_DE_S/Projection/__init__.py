@@ -637,7 +637,15 @@ def pols_surv_year_end(k):
     the two decrements compound geometrically, so the count at an anniversary is unchanged.
     What the monthly grid adds is that the lives which forfeited the year's credit are now
     dated — and the forfeiture is a month's event rather than a year-end lump.
+
+    Where the core's ``exit_other_columns()`` names an exit, the further exits of the last
+    month, ``pols_exit_other(12k + 11)``, are subtracted too: those of the earlier months
+    have left ``pols_if`` already, and a life that left by a further exit was not there for
+    the payoff either.
     """
+    if exit_other_columns():                                         # noqa: F821
+        return (pols_if_at(12 * k + 11, "AFT_LAPSE")
+                - pols_exit_other(12 * k + 11))                      # noqa: F821
     return pols_if_at(12 * k + 11, "AFT_LAPSE")
 
 
@@ -649,6 +657,12 @@ def pols_death_year(k):
 def pols_lapse_year(k):
     """The surrenders of policy year k, summed over its twelve months."""
     return sum(pols_lapse(t) for t in range(12 * k, 12 * k + 12))
+
+
+def pols_exit_other_year(k):
+    """The further exits of policy year k, the core's ``pols_exit_other(t)`` summed over its
+    twelve months; read only where the core's ``exit_other_columns()`` names an exit."""
+    return sum(pols_exit_other(t) for t in range(12 * k, 12 * k + 12))  # noqa: F821
 
 
 def surplus_credit(k):
@@ -841,6 +855,30 @@ def index_budget_ratio():
 
 # --- the account -------------------------------------------------------------
 
+def accounts():
+    """The account the movements of the core's ``account_move_columns()`` may move: ``av``,
+    the *Deckungskapital* :func:`av_pp`, whose § 169 Abs. 3 shadow :func:`av_min_pp` takes
+    the same movements.
+
+    Override reason: the movements of a rule move the *Deckungskapital* and its shadow,
+    docs/core.md ("The account movements and the further exits", "Who books the movements")
+    """
+    return ("av",)
+
+
+def account_move_pols(k, timing):
+    """The count the movements of period k are paid on: ``pols_if(12k)``, at either timing.
+
+    The opening in-force of the policy year, on which the premium, the charges, the
+    guaranteed interest and the account at fund level are struck: a policy leaving inside
+    the year carries the balance the movements are in.
+
+    Override reason: the annual account is weighted at the count of the anniversary,
+    ``pols_if(12k)``, products/indexpolice/technical-notes.md:436
+    """
+    return pols_if(12 * k)                                           # noqa: F821
+
+
 def av_pp(k):
     """``A(k)``: the *Deckungskapital* per policy at time k, the **start** of period k.
 
@@ -884,14 +922,28 @@ def av_pp_at(k, timing):
         after the *Indexgutschrift* and the safe-arm credit, i.e. ``A(k + 1)``.
         The maturity benefit is struck here and the two other exits are not,
         which is the product's own asymmetry and not a rounding of it.
+
+    Where the core's ``account_move_columns()`` names an entry, the movements of the
+    account ``av`` in period k enter: those of ``start``, ``account_move_pp(k, "av",
+    "start")``, at ``"AFT_PREM"``, so that the reserve charge is taken on them and the
+    guaranteed interest credited; those of ``end``, ``account_move_pp(k, "av", "end")``, at
+    ``"AFT_GUAR"``, after the interest, in the balance every exit and the maturity read.
+    The base of the *Indexjahr*, the opening balance, takes them from the following year.
+    With no entry no term is added.
     """
     if timing == "BEF_PREM":
         return av_pp(k)
     if timing == "AFT_PREM":
+        if account_move_columns():                                   # noqa: F821
+            return (av_pp(k) + prem_to_av_pp(k)
+                    + account_move_pp(k, "av", "start"))             # noqa: F821
         return av_pp(k) + prem_to_av_pp(k)
     if timing == "AFT_CHARGE":
         return av_pp_at(k, "AFT_PREM") - av_charge_pp(k)
     if timing == "AFT_GUAR":
+        if account_move_columns():                                   # noqa: F821
+            return (av_pp_at(k, "AFT_CHARGE") + guar_int_pp(k)
+                    + account_move_pp(k, "av", "end"))               # noqa: F821
         return av_pp_at(k, "AFT_CHARGE") + guar_int_pp(k)
     if timing == "AFT_CREDIT":
         return (av_pp_at(k, "AFT_GUAR")
@@ -948,6 +1000,19 @@ def av_at(k, timing):
     return av_pp_at(k, timing) * pols_if(12 * k)
 
 
+def av_moved(k):
+    """The movements of the account ``av`` in period k at fund level: the core's
+    ``account_move_pp(k, "av", timing)`` at both timings times the opening in-force
+    ``pols_if(12k)``, the population every annual quantity of the account is struck on.
+
+    Read only where the core's ``account_move_columns()`` names an entry, by
+    :func:`check_av_roll_fwd_resid`.
+    """
+    return ((account_move_pp(k, "av", "start")                       # noqa: F821
+             + account_move_pp(k, "av", "end"))                      # noqa: F821
+            * pols_if(12 * k))
+
+
 def av(k):
     """The *Deckungskapital* at fund level at time k: ``A(k) x pols_if(12k)``.
 
@@ -976,7 +1041,15 @@ def av_released(k):
     *Rentenbeginn* pays more.  Those three differences are insurer money and they belong in
     ``net_cf``, not in the account roll-forward — which is exactly what makes
     :func:`check_av_roll_fwd` an exact identity rather than an approximate one.
+
+    Where the core's ``exit_other_columns()`` names an exit, the further exits of the year,
+    :func:`pols_exit_other_year`, take the same balance as a surrender, ``AFT_GUAR``: they
+    leave inside the *Indexjahr* and forfeit it; what they are paid is the entry's payment.
     """
+    if exit_other_columns():                                         # noqa: F821
+        return (av_pp_at(k, "AFT_GUAR")
+                * (pols_death_year(k) + pols_lapse_year(k) + pols_exit_other_year(k))
+                + av_pp(k + 1) * pols_maturity(12 * (k + 1) - 1))
     return (av_pp_at(k, "AFT_GUAR") * (pols_death_year(k) + pols_lapse_year(k))
             + av_pp(k + 1) * pols_maturity(12 * (k + 1) - 1))
 
@@ -1007,17 +1080,27 @@ def av_min_pp_at(k, timing):
     """The shadow account at a point inside period k; timings as :func:`av_pp_at`.
 
     Identical in structure, so that a reader comparing the two accounts is comparing one
-    number — the acquisition charge — and not two recursions.
+    number — the acquisition charge — and not two recursions; so it takes the movements of
+    the account ``av`` at the same timings, ``start`` at ``"AFT_PREM"`` and ``end`` at
+    ``"AFT_GUAR"``, where the core's ``account_move_columns()`` names an entry: a movement
+    of the *Deckungskapital* moves its shadow by the same amount.
     """
     if timing == "BEF_PREM":
         return av_min_pp(k)
     if timing == "AFT_PREM":
+        if account_move_columns():                                   # noqa: F821
+            return (av_min_pp(k) + prem_pp(k) - prem_charge_acq_min_pp(k)
+                    - prem_charge_adm_pp(k)
+                    + account_move_pp(k, "av", "start"))             # noqa: F821
         return (av_min_pp(k) + prem_pp(k) - prem_charge_acq_min_pp(k)
                 - prem_charge_adm_pp(k))
     if timing == "AFT_CHARGE":
         return (av_min_pp_at(k, "AFT_PREM")
                 * (1.0 - param("charge_admin_av_ann")))              # noqa: F821
     if timing == "AFT_GUAR":
+        if account_move_columns():                                   # noqa: F821
+            return (av_min_pp_at(k, "AFT_CHARGE") * (1.0 + int_rate("surr"))
+                    + account_move_pp(k, "av", "end"))               # noqa: F821
         return av_min_pp_at(k, "AFT_CHARGE") * (1.0 + int_rate("surr"))
     if timing == "AFT_CREDIT":
         return (av_min_pp_at(k, "AFT_GUAR")
@@ -1076,8 +1159,28 @@ def guar_cap_pp(k):
     the guarantee; a model that lets ``guar_cap_pp`` into a death or surrender benefit has
     made the same mistake in the cash flows.  ``av_pp(k) < guar_cap_pp(k)`` at intermediate
     ``k`` is permitted and is ordinary.
+
+    Where the core's ``account_move_columns()`` names an entry, the movements that move the
+    guarantee, cumulated in :func:`guar_moved_pp`, are added.
     """
+    if account_move_columns():                                       # noqa: F821
+        return guar_floor_pp(k) + credit_cum_pp(k) + guar_moved_pp(k)
     return guar_floor_pp(k) + credit_cum_pp(k)
+
+
+def guar_moved_pp(k):
+    """The movements of the accounts that move the guarantee, cumulated to time k, the start
+    of period k, per policy: 0.0 at ``k_start()``, then ``guar_moved_pp(k - 1)`` plus the
+    core's ``account_move_guar_pp(k - 1)``.
+
+    A movement whose entry of ``account_move_columns()`` sets ``moves_guarantee`` raises the
+    guaranteed capital :func:`guar_cap_pp` by its amount from the following period on, as a
+    year's credit does, and is owed with it at *Rentenbeginn*; read only where the list
+    names an entry.
+    """
+    if k <= k_start():
+        return 0.0
+    return guar_moved_pp(k - 1) + account_move_guar_pp(k - 1)        # noqa: F821
 
 
 # --- decrements --------------------------------------------------------------
@@ -1394,10 +1497,19 @@ def check_net_cf_resid(t):
     delib requires this cells of every model in the library: no model's headline number may
     be reconciled only in prose.
 
+    Beside them stand the payments of the core's account movements and further exits: the
+    payment of each column of ``payment_columns()`` but ``premiums``, which
+    :func:`premiums` carries, is added as ``payment_cf(t, column)``, income positive, as the
+    core's ``net_cf`` adds it; with no entry, no term is added.
+
     Override reason: the claims enter as the kind-less total of the cells, not kind by kind
     from the frame, products/indexpolice/model.md:405
     """
-    return net_cf(t) - (premiums(t) - claims(t) - expenses(t))
+    rebuilt = premiums(t) - claims(t) - expenses(t)
+    for column in payment_columns():                                 # noqa: F821
+        if column != "premiums":
+            rebuilt = rebuilt + payment_cf(t, column)                # noqa: F821
+    return net_cf(t) - rebuilt
 
 
 def check_net_cf_scale(t):
@@ -1437,7 +1549,15 @@ def check_av_roll_fwd_resid(k):
 
     It closes in the final policy year too, where ``av(n)`` is zero and the whole
     balance leaves through the maturity term of :func:`av_released`.
+
+    Where the core's ``account_move_columns()`` names an entry, the year's movements of the
+    account, :func:`av_moved`, enter beside the premium; where ``exit_other_columns()``
+    names an exit, :func:`av_released` carries the account the further exits take.
     """
+    if account_move_columns():                                       # noqa: F821
+        return av(k + 1) - (av(k) + prem_to_av(k) + av_moved(k) - av_charge(k)
+                            + guar_int(k) + surplus_credit(k) + index_credit(k)
+                            - av_released(k))
     return av(k + 1) - (av(k) + prem_to_av(k) - av_charge(k) + guar_int(k)
                         + surplus_credit(k) + index_credit(k) - av_released(k))
 
@@ -1467,7 +1587,14 @@ def check_pols_roll_fwd_resid(t):
     survivors leave through ``pols_maturity``, so the identity closes there as well — and
     that is the month in which an implementation that lets the cohort simply vanish, or that
     double-counts it as both a lapse and a maturity, fails.
+
+    Where the core's ``exit_other_columns()`` names an exit, the further exits of the month,
+    ``pols_exit_other(t)``, are a fourth exit.
     """
+    if exit_other_columns():                                         # noqa: F821
+        return (pols_if(t) - pols_if(t + 1)
+                - pols_death(t) - pols_lapse(t) - pols_exit_other(t)  # noqa: F821
+                - pols_maturity(t))
     return (pols_if(t) - pols_if(t + 1)
             - pols_death(t) - pols_lapse(t) - pols_maturity(t))
 
@@ -1480,11 +1607,16 @@ def check_pols_roll_fwd():
     ``sum(deaths + surrenders + maturities) == pols_if_init()``.  The second is the
     stronger statement — it is built by direct summation over the exit cells, with no
     reference to the recursion that produced ``pols_if`` — and it is what catches a life
-    that leaves twice or never leaves at all.
+    that leaves twice or never leaves at all.  The further exits of the core's
+    ``exit_other_columns()`` are counted beside the three where the list names one.
     """
     ts = range(t_start(), proj_len())
-    closure = sum(pols_death(t) + pols_lapse(t) + pols_maturity(t)
-                  for t in ts) - pols_if_init()
+    if exit_other_columns():                                         # noqa: F821
+        closure = sum(pols_death(t) + pols_lapse(t) + pols_exit_other(t)  # noqa: F821
+                      + pols_maturity(t) for t in ts) - pols_if_init()
+    else:
+        closure = sum(pols_death(t) + pols_lapse(t) + pols_maturity(t)
+                      for t in ts) - pols_if_init()
     tol = roll_fwd_tol() * max(pols_if_init(), 1.0)                  # noqa: F821
     return bool(abs(closure) <= tol
                 and all(abs(check_pols_roll_fwd_resid(t)) <= tol for t in ts))
@@ -1525,7 +1657,17 @@ def check_lock_in_resid(k):
     the balance falls in a year that credits nothing, which is ordinary and is model point
     13.  Writing this check on ``av_pp`` would make a correct implementation fail and a
     wrong one — one that let a bad *Indexjahr* claw back a credit — pass.
+
+    Where the core's ``account_move_columns()`` names an entry, the year's movements that
+    move the guarantee, ``account_move_guar_pp(k)``, are taken from the step of
+    ``guar_cap_pp`` first: a rule may lower the guarantee (a withdrawal), and the ratchet
+    holds of what the credits and the premiums do.
     """
+    if account_move_columns():                                       # noqa: F821
+        return (min(0.0, guar_cap_pp(k + 1) - guar_cap_pp(k)
+                    - account_move_guar_pp(k))                       # noqa: F821
+                + min(0.0, index_credit_pp(k))
+                + min(0.0, surplus_credit_pp(k)))
     return (min(0.0, guar_cap_pp(k + 1) - guar_cap_pp(k))
             + min(0.0, index_credit_pp(k))
             + min(0.0, surplus_credit_pp(k)))

@@ -622,11 +622,16 @@ def prem_cum_pp(k):
     ``prem_cum_pp_init`` at the frame's start, then a running total of :func:`prem_pp`.  The
     *Beitragsrückgewähr* base: on the ``premium_refund`` death-benefit form the benefit is
     ``prem_cum_pp(k) + prem_pp(k)``, the premiums paid including the year of death, because
-    the year's premium fell due at the start of it.
+    the year's premium fell due at the start of it.  The movements of the year before that
+    move the guarantee, the core's ``account_move_guar_pp(k - 1)``, are added where
+    ``account_move_columns()`` names one.
     """
     if k <= k_start():
         return float(model_point()["prem_cum_pp_init"])
-    return prem_cum_pp(k - 1) + prem_pp(k - 1)
+    paid = prem_cum_pp(k - 1) + prem_pp(k - 1)
+    if account_move_columns():                                       # noqa: F821
+        return paid + account_move_guar_pp(k - 1)                    # noqa: F821
+    return paid
 
 
 def prem_due(t):
@@ -861,13 +866,24 @@ def av_pp_at(k, timing):
     The order premium, then charges, then interest on what is left is a **standardization**:
     no document in this product's corpus fixes it, and it is the most consequential such
     choice in the model.
+
+    Where ``account_move_columns()`` names a movement of the account ``av``, the core's
+    ``account_move_pp(k, "av", "start")`` is added at ``"AFT_PREM"``, so the *Rechnungszins*
+    and the interest surplus are credited on it, and ``account_move_pp(k, "av", "end")`` at
+    ``"AFT_INT"``, after the interest.
     """
     if timing == "BEF_PREM":
         return av_pp(k)
     if timing == "AFT_PREM":
-        return av_pp(k) + prem_to_av_pp(k) - charge_from_av_pp(k)
+        left = av_pp(k) + prem_to_av_pp(k) - charge_from_av_pp(k)
+        if account_move_columns():                                   # noqa: F821
+            return left + account_move_pp(k, "av", "start")          # noqa: F821
+        return left
     if timing == "AFT_INT":
-        return av_pp_at(k, "AFT_PREM") + int_credited_pp(k)
+        left = av_pp_at(k, "AFT_PREM") + int_credited_pp(k)
+        if account_move_columns():                                   # noqa: F821
+            return left + account_move_pp(k, "av", "end")            # noqa: F821
+        return left
     raise ValueError("invalid timing")
 
 
@@ -970,12 +986,22 @@ def av_sur_pp_at(k, timing):
 
     ``"BEF_PREM"`` and ``"AFT_PREM"`` are both the opening balance — no premium is credited
     to this account — and ``"AFT_INT"`` is the balance after the year's surplus credit, which
-    is what a death claim including surplus, a surrender and the conversion all read.
+    is what a death claim including surplus, a surrender and the conversion all read.  Where
+    ``account_move_columns()`` names a movement of the account ``av_sur``, the core's
+    ``account_move_pp(k, "av_sur", "start")`` is added at ``"AFT_PREM"``, on which the
+    declared rate is credited, and ``account_move_pp(k, "av_sur", "end")`` at ``"AFT_INT"``.
     """
-    if timing in ("BEF_PREM", "AFT_PREM"):
+    if timing == "BEF_PREM":
+        return av_sur_pp(k)
+    if timing == "AFT_PREM":
+        if account_move_columns():                                   # noqa: F821
+            return av_sur_pp(k) + account_move_pp(k, "av_sur", "start")  # noqa: F821
         return av_sur_pp(k)
     if timing == "AFT_INT":
-        return av_sur_pp(k) + bonus_credited_pp(k)
+        left = av_sur_pp_at(k, "AFT_PREM") + bonus_credited_pp(k)
+        if account_move_columns():                                   # noqa: F821
+            return left + account_move_pp(k, "av_sur", "end")        # noqa: F821
+        return left
     raise ValueError("invalid timing")
 
 
@@ -994,13 +1020,14 @@ def bonus_credited_pp(k):
 
     The first term is the core's :func:`surplus_total_pp`, the interest, the risk and the
     cost surplus of the year, the risk and the cost surplus 0; the second is the interest
-    the side account earns, which the use pays on the balance.  It reads
+    the side account earns, which the use pays on the balance after the movements of the
+    year's start, ``av_sur_pp_at(k, "AFT_PREM")``, the opening balance where there are none.  It reads
     :func:`surplus_use` first, which refuses a use the product does not compute.
     """
     surplus_use()
     if k >= aufschub_y():
         return 0.0
-    return surplus_total_pp(k) + decl_rate(k) * av_sur_pp(k)
+    return surplus_total_pp(k) + decl_rate(k) * av_sur_pp_at(k, "AFT_PREM")
 
 
 def surplus_int_rate(k):
@@ -1049,6 +1076,63 @@ def av_sur_release(k):
     if k == n - 1:
         return av_sur_pp_at(k, "AFT_INT") * pols_if(12 * k)
     return av_sur_pp_at(k, "AFT_INT") * (pols_if(12 * k) - pols_if(12 * (k + 1)))
+
+
+def accounts():
+    """The accounts the movements of the core's ``account_move_columns()`` move: ``av``, the
+    *Deckungskapital* :func:`av_pp`, and ``av_sur``, the *Ansammlungsguthaben*
+    :func:`av_sur_pp`.
+
+    A movement of either is added inside the policy year by :func:`av_pp_at` or
+    :func:`av_sur_pp_at`, at ``"AFT_PREM"`` for the timing ``start`` and at ``"AFT_INT"`` for
+    ``end``; one that moves the guarantee raises the premiums paid back on death,
+    :func:`prem_cum_pp`.
+
+    Override reason: the contract keeps two accounts, the Deckungskapital and the
+    Ansammlungsguthaben, products/klassische_rentenversicherung/technical-notes.md:737
+    """
+    return ("av", "av_sur")
+
+
+def accounts_open(k):
+    """Whether the accounts take movements in policy year k: before the *Rentenbeginn*,
+    ``k < aufschub_y()``.
+
+    From ``k = n`` both balances are zero, converted into the annuity or paid out, so no
+    movement and no payment of one falls there.
+
+    Override reason: the annual block of the accounts runs in the accumulation phase only,
+    products/klassische_rentenversicherung/technical-notes.md:959
+    """
+    return k < aufschub_y()
+
+
+def account_move_pols(k, timing):
+    """The count the movements of policy year k are paid on: the in-force at the year's
+    anniversary, ``pols_if(12 k)``, at either timing.
+
+    The accounts are annual and weighted at the anniversary count (:func:`av`,
+    :func:`av_release`): a policy leaving inside the year carries the balance struck at its
+    end, the ``end`` movements included, so every movement of the year is paid on the count
+    the year opened with, as :func:`check_av_roll_fwd` counts it.
+
+    Override reason: the population of the annual block is pols_if(12k),
+    products/klassische_rentenversicherung/technical-notes.md:968
+    """
+    return pols_if(12 * k)
+
+
+def av_moved(k, account):
+    """The movements of an account in policy year k for the model point as a whole, a **state
+    movement** not a cash flow: the core's ``account_move_pp`` at ``start`` and at ``end``,
+    times ``pols_if(12 k)``.
+
+    Read by :func:`check_av_roll_fwd` and :func:`check_av_sur_roll_fwd`, and only where
+    ``account_move_columns()`` names a movement; the payments of the movements stand in their
+    result columns.
+    """
+    return ((account_move_pp(k, account, "start")                    # noqa: F821
+             + account_move_pp(k, account, "end")) * pols_if(12 * k))  # noqa: F821
 
 
 # ----------------------------------------
@@ -1472,8 +1556,9 @@ def pols_if_at(t, timing):
         are taken from.  It is the annual-step model's order, one twelfth of the way along.
 
     ``"AFT_DECR"``
-        l(t+1), the end-of-month state, after deaths, surrenders and — at the last
-        accumulation month ``t = 12n - 1`` — the commutation split.
+        l(t+1), the end-of-month state, after deaths, surrenders, the further exits of the
+        core's ``pols_exit_other(t)`` where ``exit_other_columns()`` names one, and — at the
+        last accumulation month ``t = 12n - 1`` — the commutation split.
 
     Override reason: ``"AFT_DEATH"`` subtracts the deaths,
     products/klassische_rentenversicherung/technical-notes.md:781, and ``"AFT_DECR"``
@@ -1485,8 +1570,10 @@ def pols_if_at(t, timing):
     if timing == "AFT_DEATH":
         return pols_if(t) - pols_death(t)
     if timing == "AFT_DECR":
-        return (pols_if(t) - pols_death(t) - pols_lapse(t)
-                - pols_commutation(t))
+        left = pols_if(t) - pols_death(t) - pols_lapse(t)
+        if exit_other_columns():                                     # noqa: F821
+            left = left - pols_exit_other(t)                         # noqa: F821
+        return left - pols_commutation(t)
     raise ValueError("invalid timing")
 
 
@@ -1495,10 +1582,15 @@ def pols_surv_rb():
 
     The population the *Kapitalwahlrecht* splits.  Struck at the end of the last accumulation
     **month** ``t = 12n - 1``, after that month's decrements and before the commutation — the
-    same instant as the annual-step model's end of row ``n - 1``, and the same number.
+    same instant as the annual-step model's end of row ``n - 1``, and the same number.  The
+    further exits of that month, the core's ``pols_exit_other``, leave before it where
+    ``exit_other_columns()`` names one.
     """
     t_rb = 12 * aufschub_y() - 1
-    return pols_if(t_rb) - pols_death(t_rb) - pols_lapse(t_rb)
+    left = pols_if(t_rb) - pols_death(t_rb) - pols_lapse(t_rb)
+    if exit_other_columns():                                         # noqa: F821
+        return left - pols_exit_other(t_rb)                          # noqa: F821
+    return left
 
 
 def pols_commutation(t):
@@ -1957,10 +2049,14 @@ def check_pols_roll_fwd_resid(t):
     recursion and the three exits are formed separately, so they agree by algebra when — and
     only when — every one of them is read at the same ``t``.  What it catches is a misindexed
     recursion: rolling forward with ``w(t-1)``, or dropping the commutation from the recursion
-    while still paying the *Kapitalabfindung*, both leave a residual here.
+    while still paying the *Kapitalabfindung*, both leave a residual here.  The further exits
+    of the core's ``pols_exit_other(t)`` are subtracted where ``exit_other_columns()`` names
+    one, so an exit a rule adds closes here without a change.
     """
-    return (pols_if(t) - pols_if(t + 1) - pols_death(t)
-            - pols_lapse(t) - pols_commutation(t))
+    left = pols_if(t) - pols_if(t + 1) - pols_death(t) - pols_lapse(t)
+    if exit_other_columns():                                         # noqa: F821
+        left = left - pols_exit_other(t)                             # noqa: F821
+    return left - pols_commutation(t)
 
 
 def check_pols_roll_fwd():
@@ -1982,11 +2078,15 @@ def pols_exits_cum(t):
     re-summing the frame.  It equals the direct sum over the exit cells up to floating-point noise (Python's ``sum`` is
     compensated, this total is not), far inside the tolerance of
     :func:`check_decrement_closure`.  A recursion over the exit cells only, never over
-    :func:`pols_if`.
+    :func:`pols_if`; the further exits of the core's ``pols_exit_other(t)`` count among them
+    where ``exit_other_columns()`` names one.
     """
     if t < t_start():
         return 0
-    return pols_exits_cum(t - 1) + (pols_death(t) + pols_lapse(t) + pols_commutation(t))
+    exits = pols_death(t) + pols_lapse(t)
+    if exit_other_columns():                                         # noqa: F821
+        exits = exits + pols_exit_other(t)                           # noqa: F821
+    return pols_exits_cum(t - 1) + (exits + pols_commutation(t))
 
 
 def check_decrement_closure_resid(t):
@@ -2032,10 +2132,15 @@ def check_av_roll_fwd_resid(k):
     monthly residual for it would first have had to invent a monthly reserve, which is the
     error the two-clock split exists to make impossible.  Every term is weighted at the
     anniversary counts ``pols_if(12k)`` and ``pols_if(12(k+1))``, so the identity closes on the
-    same numbers the annual-step model closed on.
+    same numbers the annual-step model closed on.  The movements of the year,
+    :func:`av_moved`, are added where ``account_move_columns()`` names one, so a movement a
+    rule adds closes here without a change.
     """
-    return (av(k) + prem_to_av(k) - charge_from_av_pp(k) * pols_if(12 * k)
-            + int_credited(k) + pup_uplift(k) - av_release(k) - av(k + 1))
+    left = (av(k) + prem_to_av(k) - charge_from_av_pp(k) * pols_if(12 * k)
+            + int_credited(k))
+    if account_move_columns():                                       # noqa: F821
+        left = left + av_moved(k, "av")
+    return left + pup_uplift(k) - av_release(k) - av(k + 1)
 
 
 def check_av_roll_fwd():
@@ -2053,10 +2158,13 @@ def check_av_sur_roll_fwd_resid(k):
     ``av_sur(k) + bonus_credited(k) - av_sur_release(k) - av_sur(k+1)``.  Nothing else touches
     the side account: no premium is credited to it, no charge is taken from it, and it is
     untouched by a *Beitragsfreistellung*.  A model that credited the declared rate to the
-    *Deckungskapital* as well as here would leave a residual at every k.
+    *Deckungskapital* as well as here would leave a residual at every k.  The movements of
+    the year, :func:`av_moved`, are added where ``account_move_columns()`` names one.
     """
-    return (av_sur(k) + bonus_credited(k) - av_sur_release(k)
-            - av_sur(k + 1))
+    left = av_sur(k) + bonus_credited(k)
+    if account_move_columns():                                       # noqa: F821
+        left = left + av_moved(k, "av_sur")
+    return left - av_sur_release(k) - av_sur(k + 1)
 
 
 def check_av_sur_roll_fwd():

@@ -1,0 +1,201 @@
+"""The account movements and the further exits in the klassische Rentenversicherung
+(``docs/core.md``, "The account movements and the further exits", "Who books the
+movements").
+
+The core holds both as open lists, empty on every shipped point
+(``tests/test_core_account_moves.py``); RV's accounts, its count and every check that
+balances an account, the count or the cash flow read the core's sums. The oracle runs a
+scratch copy of the core and RV (the copy of the product folder follows the core's
+symlinks), run against run, never against a stored number:
+
+- *a fixture entry:* the copy's ``Projection`` names a *Zuzahlung* at the start of the first
+  projected policy year paid into ``premiums`` and moving the guarantee, a fee at its end
+  kept from the account without a payment, and a further exit in the first projected month
+  at a rate with a payment into ``claims_partial``, each alone and all three together; each
+  copy runs, every check true, and its file is not the file of the run as shipped, also
+  under the runner's ``--engine modelx`` with all three;
+- *the lists named empty:* a copy whose ``Projection`` overrides both lists with ``()`` runs,
+  every check true, and writes the file of the run as shipped;
+- *read as a model* with all three entries, on every shipped point: the *Deckungskapital*
+  after the premium rises by the *Zuzahlung* and after the interest by it with the
+  *Rechnungszins* of the year less the fee, the premiums paid back on death by the
+  *Zuzahlung*, the premium of the first month by it times the count, the exits are the
+  survivors of the deaths and the lapses times the rate, the count of the next month falls
+  by them, their payment stands in ``claims_partial``, nothing moves in a year after the
+  *Rentenbeginn*, and every check is true.
+
+The amounts of the fixtures are settings of this test; the copies change no shipped point.
+"""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+
+import modelx as mx
+import pytest
+
+from helpers import (MODELS, ROOT, TOOLS_DIR, load_tool, once_per_session, parse_output,
+                     product_copy, read_points)
+from test_event_form import add_cells, projection_file
+
+run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
+
+RV = "klassische_rentenversicherung"
+
+# The fixture amounts: the Zuzahlung and the fee per policy, the monthly rate of the exit and
+# its payment per exit.
+TOPUP, FEE, RATE, PAYMENT = 1500.0, 40.0, 0.002, 2500.0
+
+AMOUNTS = f'''
+
+def fixture_topup_pp(k):
+    """The Zuzahlung of the fixture, in the first projected policy year."""
+    return {TOPUP!r} if k == k_start() else 0.0
+
+
+def fixture_fee_pp(k):
+    """The fee of the fixture, kept from the account at the end of the first projected year."""
+    return -{FEE!r} if k == k_start() else 0.0
+
+
+def fixture_exit_rate(t):
+    """The monthly rate of the fixture exit, in the first projected month."""
+    return {RATE!r} if t == t_start() else 0.0
+
+
+def fixture_exit_payment(t):
+    """The payment per exit of the fixture."""
+    return {PAYMENT!r}
+'''
+
+TOPUP_ENTRY = '("topup", fixture_topup_pp, "av", "start", "premiums", True)'
+FEE_ENTRY = '("fee", fixture_fee_pp, "av", "end", "", False)'
+EXIT_ENTRY = '("exit", fixture_exit_rate, fixture_exit_payment, "claims_partial")'
+
+
+def lists(moves=(), exits=()):
+    """The cells of the two lists with the entries named."""
+    return f'''
+
+def account_move_columns():
+    """The movements of the fixture.
+
+    Override reason: the test sets movements of the accounts, tests/test_account_moves.py
+    """
+    return ({"".join(entry + ", " for entry in moves)})
+
+
+def exit_other_columns():
+    """The further exits of the fixture.
+
+    Override reason: the test sets a further exit, tests/test_account_moves.py
+    """
+    return ({"".join(entry + ", " for entry in exits)})
+'''
+
+
+# case -> (the cells put into the Projection, the runner's further arguments, what the run
+# gives: "changed", every check true and another file; "same", every check true and the
+# file of the run as shipped).
+RUN_CASES = {
+    "topup": (AMOUNTS + lists(moves=(TOPUP_ENTRY,)), [], "changed"),
+    "fee": (AMOUNTS + lists(moves=(FEE_ENTRY,)), [], "changed"),
+    "exit": (AMOUNTS + lists(exits=(EXIT_ENTRY,)), [], "changed"),
+    "all": (AMOUNTS + lists(moves=(TOPUP_ENTRY, FEE_ENTRY), exits=(EXIT_ENTRY,)), [],
+            "changed"),
+    "all-modelx": (AMOUNTS + lists(moves=(TOPUP_ENTRY, FEE_ENTRY), exits=(EXIT_ENTRY,)),
+                   ["--engine", "modelx"], "changed"),
+    "empty": (lists(), [], "same"),
+}
+
+
+@pytest.fixture(scope="module")
+def case_runs(tmp_path_factory):
+    """``{case: (exit status, output, stderr, written file)}``: one scratch copy per case with
+    its fixture, run in parallel processes through the run cache."""
+    def run(base):
+        started = {}
+        with ThreadPoolExecutor(max_workers=len(RUN_CASES)) as pool:
+            for case, (text, args, _what) in RUN_CASES.items():
+                folder = product_copy(base, RV, case)
+                add_cells(projection_file(folder, RV), text)
+                out = base / f"{case}-out"
+                started[case] = pool.submit(run_cache.run, ROOT, str(folder), out, args=args,
+                                            timeout=1800), out / "result_cf.csv"
+            results = {}
+            for case, (future, path) in started.items():
+                done = future.result()
+                results[case] = (done.returncode, parse_output(done.stdout), done.stderr, path)
+        return results
+
+    return once_per_session(tmp_path_factory, "account-moves", run)
+
+
+@pytest.mark.parametrize("case", sorted(RUN_CASES))
+def test_a_copy_with_entries_runs_as_its_case_says(runs, case_runs, case):
+    _text, _args, what = RUN_CASES[case]
+    code, output, stderr, path = case_runs[case]
+    shipped_code, shipped_output, shipped_stderr, shipped_path = runs[RV]
+    assert shipped_code == 0, shipped_stderr
+    assert code == 0 and "FAILED" not in stderr, stderr
+    assert output["model points"] == shipped_output["model points"]
+    assert output["checks"] == "all true"
+    if what == "changed":
+        assert path.read_bytes() != shipped_path.read_bytes()
+    else:
+        assert path.read_bytes() == shipped_path.read_bytes()
+
+
+# --------------------------------------------------------------------------- read as a model
+
+def close(a, b, scale=1.0):
+    return abs(a - b) <= 1e-9 * max(1.0, abs(scale))
+
+
+def check_cells(item):
+    return [name for name in item.cells
+            if name.startswith("check_") and not item.cells[name].parameters]
+
+
+def test_the_accounts_the_count_and_the_statement_take_the_entries(product_models):
+    shipped = product_models(RV).Projection
+    model = mx.read_model(ROOT / "products" / RV / MODELS[RV], name="AccountMovesRv")
+    try:
+        space = model.Projection
+        source = AMOUNTS + lists(moves=(TOPUP_ENTRY, FEE_ENTRY), exits=(EXIT_ENTRY,))
+        for block in source.strip().split("\n\n\n"):
+            name = block.split("(", 1)[0].removeprefix("def ").strip()
+            if name in space.cells:
+                space.cells[name].formula = block
+            else:
+                space.new_cells(name=name, formula=block)
+        for point_id in read_points(ROOT / "products" / RV)[1]:
+            item, as_shipped = space[point_id], shipped[point_id]
+            k, t = item.k_start(), item.t_start()
+            assert t == 12 * k and k < item.aufschub_y()
+            assert item.payment_columns() == ("premiums", "claims_partial")
+            before = as_shipped.av_pp_at(k, "AFT_PREM")
+            assert close(item.av_pp_at(k, "AFT_PREM") - before, TOPUP, before)
+            after = as_shipped.av_pp_at(k, "AFT_INT")
+            moved = TOPUP * (1.0 + item.int_rate("res")) - FEE
+            assert close(item.av_pp_at(k, "AFT_INT") - after, moved, after)
+            assert item.av_sur_pp(k) == as_shipped.av_sur_pp(k)
+            assert close(item.prem_cum_pp(k + 1) - as_shipped.prem_cum_pp(k + 1), TOPUP,
+                         as_shipped.prem_cum_pp(k + 1))
+            assert item.pols_if(t) == as_shipped.pols_if(t)
+            assert close(item.premiums(t) - as_shipped.premiums(t), TOPUP * item.pols_if(t),
+                         as_shipped.premiums(t))
+            left = item.pols_if(t) - item.pols_death(t) - item.pols_lapse(t)
+            exits = item.pols_exit_other(t)
+            assert exits == left * RATE
+            assert close(as_shipped.pols_if(t + 1) - item.pols_if(t + 1), exits)
+            assert item.claims_partial(t) == PAYMENT * exits
+            assert item.claims_partial(t + 1) == 0.0
+            n = item.aufschub_y()
+            assert not item.accounts_open(n)
+            assert item.account_move_pp(n, "av", "start") == 0.0
+            assert item.account_move_period(12 * n, "start") == -1
+            assert "check_av_roll_fwd" in check_cells(item)
+            for check in check_cells(item):
+                assert item.cells[check](), (point_id, check)
+    finally:
+        model.close()

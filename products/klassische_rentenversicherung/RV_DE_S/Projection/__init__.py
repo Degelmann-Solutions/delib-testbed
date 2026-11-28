@@ -581,19 +581,6 @@ def payout_start_mth():
     return months + deferment_extension_m(months)                    # noqa: F821
 
 
-def in_deferment(t):
-    """Whether month t lies before the *Rentenbeginn*: the core's phase of the month,
-    ``claim_status_mth(t)``, is no state of the payout.
-
-    The deferment and the call phase (``none``, ``call_phase``), which turn ``annuity`` at
-    the core's *Rentenbeginn*; ``annuity``, ``guarantee_runoff``, ``survivor_annuity`` and
-    ``payout_suspended`` are the payout.  The surrender, the level of the expenses and the
-    count the administration is borne on ask it.
-    """
-    return claim_status_mth(t) not in ("annuity", "guarantee_runoff",   # noqa: F821
-                                       "survivor_annuity", "payout_suspended")
-
-
 def beitragssumme():
     """The *Beitragssumme*: the sum of the premiums payable under the contract as written.
 

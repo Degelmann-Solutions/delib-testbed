@@ -358,7 +358,8 @@ CARRIED_COLUMNS = {
         "prem_gross_level_pp", "prem_freq", "dyn_rate", "zuzahlung_pp", "zuzahlung_end_m",
         "paidup_at_init", "av_pp_init", "annuity_pp_init", "rechnungszins", "rf_guar_pp",
         "guarantee_period_m", "survivor_share", "buz_prem_share", "cost_group", "beh_table_id",
-        "scenario_id", "rf_scenario_id", "birth_year", "prem_status", "tariff_generation"),
+        "scenario_id", "rf_scenario_id", "birth_year", "prem_status", "tariff_generation",
+        "ret_shift_m", "ret_age_earliest", "ret_age_latest", "annuity_duration_m_init"),
     "berufsunfaehigkeit": (
         "claim_status", "issue_age", "sex", "occupation_class", "bu_rente_mth", "cover_end_age",
         "benefit_end_age", "karenz_m", "annuity_esc_rate", "premium_form", "dyn_rate", "prem_freq",
@@ -466,6 +467,16 @@ SOFORT_PAYOUT_POINTS = {
          "annuity_duration_m_init": "24", "guarantee_m_left_init": "36",
          "annuity_sur_pp_init": "120.0", "annuity_paid_cum_pp_init": "4800.0",
          "annuity_term_m": "240", "annuity_esc_rate": "0.01"},
+}
+
+
+# The values Basis' schema points stated in columns of the payout before a formula of Basis
+# read them (docs/core.md, "The Basisrente on the payout of the core"): the schema point now
+# takes those carried columns from the point it descends from, and a test of the payout form
+# sets these values on the points of a scratch copy (``set_points``).
+BASIS_PAYOUT_POINTS = {
+    22: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72",
+         "annuity_duration_m_init": "24"},
 }
 
 

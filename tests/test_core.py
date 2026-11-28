@@ -477,6 +477,7 @@ CORE_CELLS = {
         "annuity_months": dict.fromkeys(MODELS, "derived"),
         "is_guarantee_running": dict.fromkeys(MODELS, "derived"),
         "is_in_payout": dict.fromkeys(MODELS, "derived"),
+        "in_deferment": dict.fromkeys(MODELS, "derived"),
         "is_annuity_pay_month": dict.fromkeys(MODELS, "derived"),
         "annuitised_share": {**dict.fromkeys(MODELS, "derived"),
                              "fondsgebundene_rentenversicherung": "override",

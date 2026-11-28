@@ -364,7 +364,9 @@ def test_basis_opens_its_cohorts_by_the_paid_up_state(product_models):
         assert item.pols_paying(0) == (0.0 if paid_up else item.pols_if_init()), point_id
         assert item.pols_paidup(0) == (item.pols_if_init() if paid_up else 0.0), point_id
         for k in range(0, min(3, item.proj_len_y())):
-            assert item.prem_flows(12 * k) == (not paid_up), (point_id, k)
+            flows = item.prem_form() == "single" or item.prem_status_mth(12 * k) == "paying"
+            assert item.prem_flows(12 * k) == flows, (point_id, k)
+            assert not (paid_up and flows), (point_id, k)
             if paid_up:
                 assert item.prem_pp(k) == 0.0 == item.zuz_pp(k), (point_id, k)
 

@@ -1488,6 +1488,20 @@ def is_in_payout(t):
     return True
 
 
+def in_deferment(t):
+    """Whether month t lies before *Rentenbeginn*: the phase of the month,
+    :func:`claim_status_mth`, is no state of the payout.
+
+    The deferment and the call phase (``none``, ``call_phase``), which turn ``annuity`` at
+    *Rentenbeginn*, and every state of a claim; ``annuity``, ``guarantee_runoff``,
+    ``survivor_annuity`` and ``payout_suspended`` are the payout.  The question a product's
+    premium, *Zuzahlung*, surrender, expenses and benefits of the deferment ask, in place of
+    an arithmetic of their own on the month of the start.
+    """
+    return claim_status_mth(t) not in ("annuity", "guarantee_runoff",   # noqa: F821
+                                       "survivor_annuity", "payout_suspended")
+
+
 def is_annuity_pay_month(t):
     """Whether an instalment of the annuity falls in month t (*Zahlmonat*).
 

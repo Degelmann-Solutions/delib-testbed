@@ -463,6 +463,54 @@ def clock_offset_mth():
     return 12 * duration_init()
 
 
+def k_conv():
+    """T: the projection year in which *Rentenbeginn* falls, on the valuation clock.
+
+    The core's *Rentenbeginn* :func:`annuity_start_mth`, in completed policy months, less
+    the months completed at ``t = 0``, in years: ``(annuity_start_mth() -
+    clock_offset_mth()) // 12``.  Ahead of the annuity that is the core's
+    :func:`ret_start_mth`, the policy months ``12 x (ret_age - issue_age)`` of the hook
+    :func:`payout_start_mth` moved by ``ret_shift_m`` within ``ret_age_earliest`` and
+    ``ret_age_latest``, so ``12 x k_conv()`` is the month in which the phase
+    :func:`claim_status_mth` turns ``annuity``; on the neutral values it is ``ret_age -
+    age(0)``.  On a point in payment at the valuation date it is the start
+    :func:`annuity_start_mth_init`, negative.  A start ahead that falls on no policy
+    anniversary raises ``ValueError`` with its month: the account converts at the start of a
+    *Versicherungsjahr*.
+
+    Override reason: the annual account converts at the core's Rentenbeginn, counted on
+    the valuation clock in projection years, products/basisrente/technical-notes.md:480
+    """
+    m = annuity_start_mth() - clock_offset_mth()                     # noqa: F821
+    if m >= 0 and m % 12 != 0:
+        raise ValueError("Rentenbeginn in month " + str(m)
+                         + " of the frame falls on no policy anniversary")
+    return m // 12
+
+
+def annuity_duration_m_init():
+    """The completed months since *Rentenbeginn* at the valuation date of a point in payment.
+
+    The column ``annuity_duration_m_init`` where it is above 0; on its neutral 0 the months
+    from the core's *Rentenbeginn* :func:`ret_start_mth`, the policy months at ``ret_age``,
+    to the valuation date, ``duration_m_init() - ret_start_mth()``, not below 0: the months
+    the point has been in payment, from which the core places its *Rentenbeginn*
+    (:func:`annuity_start_mth_init`) and derives the rest of the *Rentengarantiezeit*
+    (:func:`guarantee_m_left`, ``guarantee_m_left_init`` -1).  Point 8, in payment since
+    age 65, states 0 and has been paid for 48 months.
+
+    Override reason: a point in payment states its Rentenbeginn through ret_age, the months
+    in payment derived from the duration where the column is 0,
+    products/basisrente/technical-notes.md:448
+    """
+    stated = int(model_point()["annuity_duration_m_init"])
+    if stated > 0:
+        return stated
+    if not has_ret_start():                                          # noqa: F821
+        return 0
+    return max(0, duration_m_init() - ret_start_mth())               # noqa: F821
+
+
 def guarantee_period_y():
     """The *Rentengarantiezeit* in whole years from *Rentenbeginn*; 0 = none.
 
@@ -632,7 +680,8 @@ def zuz_pp(k):
 
     ``zuzahlung_pp x zuz_take_up(k)``, taken at the start of the year alongside the
     *laufender Beitrag* and carrying **no** *Ratenzahlungszuschlag*.  Zero from
-    ``k = k_conv()``, zero once ``duration_y(k) >= zuzahlung_end_dur()``, and zero on a
+    *Rentenbeginn*, where the first month of the year is no month of the deferment
+    (:func:`in_deferment`), zero once ``duration_y(k) >= zuzahlung_end_dur()``, and zero on a
     model point that opens *beitragsfrei*.  The *Zuzahlung* is not bounded by the premium
     term: its end is :func:`zuzahlung_end_dur` and *Rentenbeginn*, not :func:`prem_due`, so a
     single-premium contract may top up in any year of its *Aufschubphase*.
@@ -644,7 +693,7 @@ def zuz_pp(k):
     ``premiums`` column hold both; setting ``zuz_take_up`` to zero — which removes about
     two fifths of the anchor's contribution stream — is the variant that shows its size.
     """
-    if k < 0 or k >= k_conv() or k >= proj_len_y():
+    if k < 0 or k >= proj_len_y() or not in_deferment(12 * k):      # noqa: F821
         return 0.0
     if not prem_flows(12 * k):                                       # noqa: F821
         return 0.0
@@ -783,8 +832,9 @@ def prem_to_av_pp(k):
 def prem_due(t):
     """True in the month the year's *Beitrag* falls due.
 
-    ``t % 12 == 0``, the first month of a projection year, in a projected year before
-    *Rentenbeginn*, ``0 <= proj_year(t) < k_conv()``; on the ``single`` form in the first
+    ``t % 12 == 0``, the first month of a projection year, in a projected year of the
+    deferment, the core's phase of the month no state of the payout (:func:`in_deferment`,
+    the call phase included); on the ``single`` form in the first
     year alone, and only on new business, ``is_new_business()``: the *Einmalbeitrag* is paid
     once, at inception.  This cell is the only source of a zero for the end of the premium term:
     :func:`prem_pp` reads it at ``12 k``, the first month of its year, and tests neither
@@ -804,7 +854,7 @@ def prem_due(t):
     if t % 12 != 0:
         return False
     k = proj_year(t)
-    if k < 0 or k >= k_conv() or k >= proj_len_y():
+    if k < 0 or k >= proj_len_y() or not in_deferment(t):            # noqa: F821
         return False
     if prem_form() == "single":
         return k == 0 and is_new_business()
@@ -874,13 +924,18 @@ def bf_rate(t):
     the policy: the rate moves policies from :func:`pols_paying` to :func:`pols_paidup` and
     appears nowhere in :func:`pols_if`.  Treating it as a lapse is the second pitfall.
 
-    Zero from ``t = t_conv()`` — there is no premium left to stop — and zero on a
-    single-premium contract for the same reason.  Applied to the **survivors** of the
-    year's death decrement.
+    Zero from *Rentenbeginn*, the core's phase of the month a state of the payout
+    (:func:`in_deferment`) — there is no premium left to stop — zero on a single-premium
+    contract for the same reason, and zero in every month the contract is not
+    *beitragspflichtig*, the core's :func:`is_prem_paying`: a contract paid-up, complete or
+    waived has no premium to stop.  Applied to the **survivors** of the year's death
+    decrement.
     """
-    if t < 0 or t >= t_conv() or t >= proj_len():
+    if t < 0 or t >= proj_len() or not in_deferment(t):              # noqa: F821
         return 0.0
     if prem_form() == "single":
+        return 0.0
+    if not is_prem_paying(t):                                        # noqa: F821
         return 0.0
     key = model_point()["beh_table_id"]
     d = min(policy_year(t), data.behaviour_table_durs()[key])        # noqa: F821
@@ -1053,7 +1108,7 @@ def pols_freeze(t):
     *Versicherungsjahr*.  Nothing leaves the fund, which is why :func:`check_av_roll_fwd`
     closes across a freeze.
     """
-    if t < 0 or t >= t_conv() or t >= proj_len():
+    if t < 0 or t >= proj_len() or not in_deferment(t):              # noqa: F821
         return 0.0
     if not is_anniv(t):
         return 0.0
@@ -1444,8 +1499,9 @@ def av(k):
 def rentenfaktor_curr():
     """The insurer's *aktueller Rentenfaktor* at the conversion age.
 
-    Read from *rentenfaktor_table.csv* at ``(rf_scenario_id, ret_age)``: euro of monthly
-    annuity per 10 000 € of capital.  31,50 € at age 67 in the ``base`` scenario **[std]**;
+    Read from *rentenfaktor_table.csv* at ``(rf_scenario_id, x)``, ``x`` the attained age at
+    the core's *Rentenbeginn*, ``issue_age + annuity_start_mth() // 12`` (``ret_age`` where
+    no shift moves the start): euro of monthly annuity per 10 000 € of capital.  31,50 € at age 67 in the ``base`` scenario **[std]**;
     the ``low`` scenario runs about 12 % below it.
 
     Entirely **[std]**: no *Rentenfaktor* level, range or time series exists anywhere in
@@ -1459,7 +1515,7 @@ def rentenfaktor_curr():
     table = data.rentenfaktor_table_dict_of(                         # noqa: F821
         table_generation(data.rentenfaktor_table_generations()))     # noqa: F821
     return float(table["rf_curr"][
-        (model_point()["rf_scenario_id"], ret_age())])
+        (model_point()["rf_scenario_id"], issue_age() + annuity_start_mth() // 12)])  # noqa: F821
 
 
 def rf_option_factor():
@@ -1685,13 +1741,13 @@ def claims(t, kind=None):
     if kind == "DEATH":
         if float(model_point()["survivor_share"]) <= 0.0:
             return 0.0
-        if t < 0 or t >= t_conv() or t >= proj_len():
+        if t < 0 or t >= proj_len() or not in_deferment(t):          # noqa: F821
             return 0.0
         k = proj_year(t)
         return param("elig_surv_prob") * (                           # noqa: F821
             db_pp(k) * pols_death_paying(t) + db_pu_pp(k) * pols_death_paidup(t))
     if kind == "ANNUITY":
-        if t < max(0, t_conv()) or t >= proj_len():
+        if t < 0 or t >= proj_len() or in_deferment(t):              # noqa: F821
             return 0.0
         return ann_mth_pp(t) * pols_if(t)
     if kind == "SURVIVOR":
@@ -1746,7 +1802,7 @@ def expenses_maint(t):
     if t < 0 or t >= proj_len():
         return 0.0
     infl = inflation_factor(t)
-    if t < t_conv():
+    if in_deferment(t):                                              # noqa: F821
         return param("expense_admin_pp_ann") / 12.0 * infl * pols_if(t)       # noqa: F821
     return (param("expense_annuity_pp_ann") / 12.0 * infl            # noqa: F821
             * (pols_if(t) + pols_gtd(t)))
@@ -2008,7 +2064,7 @@ def check_no_capital_resid(t):
     """
     resid = abs(claims(t) - claims(t, "DEATH") - claims(t, "ANNUITY")
                 - claims(t, "SURVIVOR"))
-    if float(model_point()["survivor_share"]) <= 0.0 or t >= t_conv():
+    if float(model_point()["survivor_share"]) <= 0.0 or not in_deferment(t):  # noqa: F821
         resid += abs(claims(t, "DEATH"))
     if payment_columns():                                            # noqa: F821
         cf = result_cf_dict()                                        # noqa: F821

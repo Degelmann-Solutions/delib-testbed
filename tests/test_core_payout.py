@@ -64,7 +64,8 @@ READ_CELLS = {
 }
 PAYOUT_STATES = ("annuity", "guarantee_runoff")
 # The read cells a product overrides with a value derived where its column is neutral.
-DERIVED_READ_CELLS = {("sofortrente", "annuity_duration_m_init")}
+DERIVED_READ_CELLS = {("sofortrente", "annuity_duration_m_init"),
+                      ("basisrente", "annuity_duration_m_init")}
 SOFORT = "sofortrente"
 
 
@@ -113,8 +114,9 @@ def test_the_read_cells_of_the_payout_phase_give_their_columns(product, product_
         for cell, kind in READ_CELLS.items():
             stated = kind(fields[columns.index(cell)])
             if (product, cell) in DERIVED_READ_CELLS and stated == 0:
-                # Sofort derives the months in payment from the duration where the column
-                # states none (docs/core.md, "The Sofortrente on the payout of the core")
+                # Sofort and Basis derive the months in payment from the duration where the
+                # column states none (docs/core.md, "The Sofortrente on the payout of the
+                # core", "The Basisrente on the payout of the core")
                 stated = max(0, item.duration_m_init() - item.ret_start_mth())
             assert item.cells[cell]() == stated, (product, point_id, cell)
 

@@ -293,7 +293,7 @@ def test_frv_splits_mortality_linearly(product_models):
     assert projection.mort_rate_mth._is_defined()
     assert projection.mort_rate._is_derived()
     item = projection[model.Data.model_point_table().index[0]]
-    for t in range(item.proj_len()):
+    for t in range(item.payout_t()):
         assert item.mort_rate_mth(t) == item.mort_rate(t) / 12.0, t
 
 
@@ -415,9 +415,16 @@ def test_klv_lapses_are_taken_from_the_survivors_of_the_deaths(product_models):
 def test_the_survivors_of_both_decrements_mature_in_the_last_month(product, product_models):
     model = product_models(product)
     projection = model.Projection
-    assert projection.pols_maturity._is_derived()
     item = projection[model.Data.model_point_table().index[0]]
-    last = item.proj_len() - 1
+    if product == "fondsgebundene_rentenversicherung":
+        # FRV's frame runs on over the payout: its term ends with the last month of the
+        # deferment, the month before payout_t(), in its override of the core's count.
+        assert projection.pols_maturity._is_defined()
+        last = item.payout_t() - 1
+        assert all(item.pols_maturity(t) == 0.0 for t in (last + 1, item.proj_len() - 1))
+    else:
+        assert projection.pols_maturity._is_derived()
+        last = item.proj_len() - 1
     for t in range(item.t_start(), last):
         assert item.pols_maturity(t) == 0.0, t
     # The lapse is closed in the last month, so the survivors of both decrements are the

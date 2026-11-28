@@ -5,8 +5,8 @@
 
 The frame is 360 months on the anchor cell -- ``t = 0 .. 359``, ``t`` being the 0-based
 policy month from inception -- so the printout shows the months that carry the mechanics:
-the first six, the acquisition-charge cliff at ``t = 58 .. 60``, and the last two before
-*Rentenbeginn*.  Totals are summed at full precision.
+the first six, the acquisition-charge cliff at ``t = 58 .. 60``, the last two before
+*Rentenbeginn* and the first month of the payout.  Totals are summed at full precision.
 
 Output is ASCII-only so it prints on a Windows console under any code page.
 """
@@ -21,9 +21,9 @@ point_id = int(sys.argv[1]) if len(sys.argv) > 1 else 1
 proj = model.Projection[point_id]
 mp = proj.model_point()
 
-print("model point {}: {} - {}{} -> Rentenbeginn at {}, t = {} .. {}".format(
+print("model point {}: {} - {}{} -> Rentenbeginn at {}, t = {} .. {}, payout from t = {}".format(
     point_id, mp["policy_id"], proj.sex(), proj.issue_age(),
-    proj.ret_age(), proj.t_start(), proj.proj_len() - 1))
+    proj.ret_age(), proj.t_start(), proj.proj_len() - 1, proj.payout_t()))
 print("premium: {} {:,.2f} EUR every {} month(s) for {} years   "
       "Beitragssumme {:,.2f} EUR".format(
           proj.prem_form(), proj.prem_charged_inst_level_pp(), proj.prem_cycle(),
@@ -43,7 +43,7 @@ print()
 df = proj.result_cf()
 rows = [t for t in (proj.t_start(), proj.t_start() + 1, proj.t_start() + 2,
                     proj.t_start() + 3, proj.t_start() + 4, proj.t_start() + 5,
-                    58, 59, 60, proj.proj_len() - 2, proj.proj_len() - 1)
+                    58, 59, 60, proj.payout_t() - 2, proj.payout_t() - 1, proj.payout_t())
         if proj.t_start() <= t < proj.proj_len()]
 cols = ["pols_if", "premiums", "prem_to_av", "charge_acq", "charge_admin_prem",
         "charge_admin_fund", "charge_policy_fee", "charge_risk", "claims_death",

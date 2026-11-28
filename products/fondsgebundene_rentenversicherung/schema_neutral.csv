@@ -6,3 +6,4 @@ prem_status,paying,"the schema of the model points, the neutral value of the cla
 claim_status,none,"the schema of the model points, the neutral value of the class"
 guarantee_period_m,120,"the schema of the model points, the neutral value of the class"
 annuity_death_form,guarantee_period,"the schema of the model points, the neutral value of the class"
+annuitize_share,1.0,"the share annuitised at Rentenbeginn, the whole Fondsguthaben; decision of the owner, 2026-11-28"

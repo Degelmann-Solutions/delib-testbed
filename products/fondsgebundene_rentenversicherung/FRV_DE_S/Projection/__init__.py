@@ -15,12 +15,16 @@ projecting model point 1::
 ``t = 0`` is the inception month, so ``t = 60`` means the same thing on every model point —
 the first month after the acquisition-charge instalment ends. The frame runs
 ``t = t_start() ... proj_len() - 1`` with ``t_start() = duration_m_init`` — 0 for new
-business, 96 for the in-force cell — and ``proj_len() = 12 x (ret_age - issue_age)``,
-which is the **number** of policy months from inception and so the frame's **exclusive
-end**. There is nothing after ``t = proj_len() - 1``: the end of that month is
-*Rentenbeginn*, the units are cancelled, the *Fondsguthaben* is converted at the
-*Rentenfaktor* and the contract leaves this model. The contractual policy year is the
-1-based label ``policy_year(t) = t // 12 + 1``, derived and never indexed by.
+business, 96 for the in-force cell — and ``proj_len() = 12 x (annuity_omega_age() -
+issue_age)``, the end age of the table of the annuity role, which is the **number** of
+policy months from inception and so the frame's **exclusive end**. The *Aufschubzeit* is
+``t = t_start() ... payout_t() - 1`` with ``payout_t() = 12 x (ret_age - issue_age)``, the
+core's *Rentenbeginn*: the end of its last month is *Rentenbeginn*, the units are
+cancelled, the share ``annuitize_share`` of the *Fondsguthaben* is converted at the
+*Rentenfaktor* and the rest is paid as capital; from ``payout_t()`` on the annuitants are in
+payment on the core's payout phase (``docs/core.md``, "The FRV on the payout of the core").
+The contractual policy year is the 1-based label ``policy_year(t) = t // 12 + 1``, derived
+and never indexed by.
 
 .. rubric:: Input data
 
@@ -532,42 +536,81 @@ def ablauf_flag():
 def kapitalwahl():
     """Whether the *Kapitalwahlrecht* is elected at *Rentenbeginn*.
 
-    A **reporting** split only, and deliberately so.  Both routes release the same
-    *Fondsguthaben* from this model — the annuity is published, not projected — so the
-    flag changes no cash flow.  It is carried because the two tax regimes genuinely
-    differ and because take-up is the largest behavioural unknown in the product; **no
-    take-up rate was established**, so the base run annuitises and this is an election
+    One fact in two columns: the share annuitised, :func:`annuitize_share`, leads, and an
+    elected *Kapitalwahlrecht* asks for the share 0, the whole *Fondsguthaben* taken as
+    capital; :func:`annuitised_share` refuses another share with the names of the two
+    columns.  **No take-up rate was established**, so this is an election of the point
     rather than an assumption.
     """
     return bool(model_point()["kapitalwahl"])
 
 
-def annuitised_share():
-    """The share of the capital converted into the annuity at *Rentenbeginn*: 0.0 where the
-    *Kapitalwahlrecht* is elected (:func:`kapitalwahl`), 1.0 otherwise.
-
-    Read by the core's instalments of the payout phase alone, which no formula of this
-    product reads: its frame ends at *Rentenbeginn*.
-
-    Override reason: the capital choice of FRV is its class column kapitalwahl, which leads
-    (docs/core.md, "The payout phase")
+def annuitize_share():
+    """The share of the *Fondsguthaben* converted into the annuity at *Rentenbeginn*, 0 to 1,
+    from the model point's ``annuitize_share`` column; 1.0, the neutral value of the class.
     """
-    return 0.0 if kapitalwahl() else 1.0
+    return float(model_point()["annuitize_share"])
+
+
+def annuitised_share():
+    """The share of the capital converted into the annuity at *Rentenbeginn*: the column
+    :func:`annuitize_share`, which leads.
+
+    Where the *Kapitalwahlrecht* is elected (:func:`kapitalwahl`) the share must be 0, the
+    whole *Fondsguthaben* paid as capital; another share raises ``ValueError`` naming
+    ``kapitalwahl`` and ``annuitize_share``.  The rest of the *Fondsguthaben*, ``1 -`` the
+    share, is the capital paid at *Rentenbeginn*, :func:`claims` ``"MATURITY"``; the share
+    buys the annuity, :func:`av_annuitised`, and the core's instalments of the payout take it.
+
+    Override reason: the capital choice of FRV is its column annuitize_share, which leads, and
+    kapitalwahl asks for the share 0 (docs/core.md, "The payout phase")
+    """
+    share = annuitize_share()
+    if kapitalwahl() and share != 0.0:
+        raise ValueError("kapitalwahl True needs annuitize_share 0, the point states "
+                         + repr(share))
+    return share
 
 
 # ----------------------------------------  the frame
 
 def horizon_age():
-    """The attained age at which the projection ends: ``ret_age()``, *Rentenbeginn*.
+    """The attained age at which the projection ends: the core's ``annuity_omega_age()``, the
+    end age of the table of the annuity role.
 
-    So ``proj_len() = 12 x (ret_age() - issue_age())``, a period **count** and the frame's
-    **exclusive** end: ``result_cf()`` covers ``t = t_start() ... proj_len() - 1``.  The end
-    of month ``proj_len() - 1`` is *Rentenbeginn*; there is no ``t = proj_len()`` row.
+    So ``proj_len() = 12 x (annuity_omega_age() - issue_age())``, a period **count** and the
+    frame's **exclusive** end: ``result_cf()`` covers ``t = t_start() ... proj_len() - 1``,
+    the *Aufschubzeit* up to :func:`payout_t` and the payout behind it, up to the age nobody
+    in payment reaches.
 
-    Override reason: the model projects the *Aufschubzeit* only, in months to ``ret_age()``,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:59
+    Override reason: the frame runs over the *Aufschubzeit* and the payout of the annuity to
+    the end age of the annuitants' table (docs/core.md, "The FRV on the payout of the core")
     """
-    return ret_age()
+    return annuity_omega_age()                                       # noqa: F821
+
+
+def payout_t():
+    """The first month of the payout on the frame, whose start is *Rentenbeginn*.
+
+    The core's ``ret_start_mth()``, the policy months at *Rentenbeginn* (``12 x (ret_age -
+    issue_age)``, moved by ``ret_shift_m`` within ``ret_age_earliest`` and
+    ``ret_age_latest``), on this frame's clock, which counts policy months from inception.
+    The *Aufschubzeit* is ``t = t_start() ... payout_t() - 1``: the end of its last month is
+    *Rentenbeginn*, where the *Fondsguthaben* is converted, and the core's phase
+    ``claim_status_mth`` turns ``annuity`` at ``payout_t()``; a point in the call phase
+    (``claim_status`` ``call_phase`` or ``call_from_m``) defers up to it.
+
+    A point in payment at the valuation date (the core's ``is_payout_init()``) and a start
+    at or before the valuation month raise ``ValueError``: this product opens no Rentner.
+    """
+    if is_payout_init():                                             # noqa: F821
+        raise ValueError("FRV opens no point in payment at the valuation date: claim_status "
+                         + claim_status())                           # noqa: F821
+    start = ret_start_mth()                                          # noqa: F821
+    if start <= t_start():                                           # noqa: F821
+        raise ValueError("Rentenbeginn at policy month " + str(start)
+                         + " lies at or before the valuation month " + str(t_start()))  # noqa: F821
+    return start
 
 
 def horizon_rest_mth():
@@ -1003,7 +1046,7 @@ def fund_return_gross_ann(t):
     base = float(base)
     if not ablauf_flag():
         return base
-    remaining = (proj_len() - 1) - t
+    remaining = (payout_t() - 1) - t
     if remaining >= param("glide_months"):                           # noqa: F821
         return base
     step = ((param("glide_months") - remaining)                      # noqa: F821
@@ -1084,6 +1127,8 @@ def units_pp(t):
     """
     if t <= t_start():
         return fund_units_init()
+    if t > payout_t():
+        return 0.0
     return av_pp_at(t - 1, "BEF_DECR") / unit_price(t - 1)
 
 
@@ -1170,7 +1215,11 @@ def av_pp(t):
     ``units_pp(t) x unit_price_open(t)``.  The within-month balances are
     :func:`av_pp_at`; the closing fund of the surviving cohort is ``av_pp(t + 1) x
     pols_if(t + 1)`` and not any of them.
+
+    0.0 in the payout, from :func:`payout_t` on: the units are cancelled at *Rentenbeginn*.
     """
+    if t >= payout_t():
+        return 0.0
     return units_pp(t) * unit_price_open(t)
 
 
@@ -1201,7 +1250,14 @@ def av_pp_at(t, timing):
     those of ``end``, ``account_move_pp(t, "av", "end")``, stand in ``"AFT_WD"`` beside a
     *Teilentnahme*, after the return and the fund-based charges and before the net amount at
     risk is measured.  With no entry no term is added.
+
+    0.0 at every point of a month of the payout, from :func:`payout_t` on: the
+    *Fondsguthaben* is converted at *Rentenbeginn* and the fund holds nothing after it.
     """
+    if t >= payout_t():
+        if timing not in ("BEF_CHARGE", "AFT_CHARGE", "AFT_WD", "BEF_DECR"):
+            raise ValueError("invalid timing")
+        return 0.0
     if timing == "BEF_CHARGE":
         if account_move_columns():                                   # noqa: F821
             return ((units_pp(t) + units_bought_pp(t) + units_moved_pp(t, "start"))
@@ -1273,8 +1329,11 @@ def charge_risk_pp(t):
 
     It is recomputed every month because both the death benefit and the *Fondsguthaben*
     move.  On the ``account`` death-benefit shape it is identically zero, there being no net
-    amount at risk to price.
+    amount at risk to price.  0.0 in the payout, from :func:`payout_t` on: no unit-linked
+    death cover stands there.
     """
+    if t >= payout_t():
+        return 0.0
     return min(mort_rate_tariff_mth(t) * nar_pp(t), av_pp_at(t, "AFT_WD"))
 
 
@@ -1388,7 +1447,11 @@ def nar_pp(t):
     :func:`death_strain` would turn negative, which books the fund's growth as insurance
     profit.  On the *Beitragsrückgewähr* shape this quantity is positive early, vanishes
     once the fund overtakes the premiums paid, and returns after a market fall.
+
+    0.0 in the payout, from :func:`payout_t` on: the death benefit there is the payout's.
     """
+    if t >= payout_t():
+        return 0.0
     return max(db_floor_pp(t) - av_pp_at(t, "AFT_WD"), 0.0)
 
 
@@ -1447,11 +1510,29 @@ def mort_rate_mth(t):
     the same way as the tariff rate, for the reason given in
     :func:`mort_rate_tariff_mth`.
 
+    In the payout, from :func:`payout_t` on, the annuitant's rate on the table of the
+    annuity role, the core's ``payout_mort_rate_mth(t)``: the *Rententafel* times
+    :func:`payout_mort_be_factor`, split geometrically.
+
     Override reason: the split is linear, as the tariff's *Risikobeitrag* is ``q/12`` times
     the *riskiertes Kapital* and charge and decrement rest on the same split,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:520
+    products/fondsgebundene_rentenversicherung/technical-notes.md:520; in payment the
+    annuitants die on the table of the annuity role (docs/core.md, "The FRV on the payout of
+    the core")
     """
+    if t >= payout_t():
+        return payout_mort_rate_mth(t)                               # noqa: F821
     return mort_rate(t) / 12.0
+
+
+def payout_mort_be_factor():
+    """The step from the table of the annuity role to the best estimate of the annuitants in
+    payment, the item ``annuity_mort_be_factor`` of *param_tariff_type.csv*, 1.0.
+
+    Override reason: the best estimate in payment is a tariff parameter of FRV,
+    annuity_mort_be_factor (docs/core.md, "The FRV on the payout of the core")
+    """
+    return param("annuity_mort_be_factor")                           # noqa: F821
 
 
 def lapse_tax_step(t):
@@ -1521,11 +1602,13 @@ def lapse_rate_mth(t):
     :func:`pols_maturity`.  No cash flow moves either way; the convention decides the
     split between the lapse total and the maturity count.
 
-    Override reason: the rate is zero in the last projected month, whose end is
-    *Rentenbeginn*, so the surviving cohort is booked as a maturity,
+    Zero in the payout too, from :func:`payout_t` on: an annuitant does not surrender.
+
+    Override reason: the rate is zero in the last month of the *Aufschubzeit*, whose end is
+    *Rentenbeginn*, so the surviving cohort is booked as a maturity, and in the payout,
     products/fondsgebundene_rentenversicherung/technical-notes.md:550
     """
-    if t >= proj_len() - 1:
+    if t >= payout_t() - 1:
         return 0.0
     return 1.0 - (1.0 - lapse_rate(t)) ** (1.0 / 12.0)
 
@@ -1546,14 +1629,24 @@ def pols_if(t):
     before, the core's ``pols_exit_other(t - 1)``, taken from the survivors of the deaths and
     the lapses, are subtracted after the two factors.
 
+    In the payout, from :func:`payout_t` on, the annuitants: :func:`pols_payout_start`, the
+    policies that convert at *Rentenbeginn*, times :func:`payout_survival`, a closed form and
+    no recursion over the payout; 0.0 where nothing is annuitised.
+
     Override reason: the recursion multiplies the survival factors, ``l(t) (1 - q^m(t)) (1 -
     w^m(t))``, another float order than the subtraction of the exits,
-    products/fondsgebundene_rentenversicherung/technical-notes.md:719
+    products/fondsgebundene_rentenversicherung/technical-notes.md:719; the payout's count is
+    the annuitants of the conversion (docs/core.md, "The FRV on the payout of the core")
     """
     if t <= t_start():
         return pols_if_init()
     if t >= proj_len():
         return 0.0
+    if t >= payout_t():
+        start = pols_payout_start()
+        if start == 0.0:
+            return 0.0
+        return start * payout_survival()[t - payout_t()]
     if exit_other_columns():                                         # noqa: F821
         return (pols_if(t - 1) * (1.0 - mort_rate_mth(t - 1))
                 * (1.0 - lapse_rate_mth(t - 1))
@@ -1591,6 +1684,62 @@ def pols_if_at(t, timing):
         return pols_if_at(t, "AFT_DEATH") * (1.0 - lapse_rate_mth(t))
     else:
         raise ValueError("invalid timing")
+
+
+def pols_maturity(t):
+    """The policies that reach *Rentenbeginn* at the end of month t: the survivors of both
+    decrements in the last month of the *Aufschubzeit*, ``t = payout_t() - 1``, 0 in every
+    other month.
+
+    The core's count on the month before :func:`payout_t` in place of the frame's last month,
+    the further exits taken first where the core's ``exit_other_columns()`` names one.  They
+    leave the fund: the share :func:`annuitised_share` of their *Fondsguthaben* buys the
+    annuity, the rest is paid as capital.
+
+    Override reason: the frame runs on over the payout, so the term of the deferment ends
+    before the frame's last month (docs/core.md, "The FRV on the payout of the core")
+    """
+    if t != payout_t() - 1:
+        return 0.0
+    left = (pols_if_at(t, "AFT_DEATH")
+            * (1.0 - lapse_rate_mth(t)))
+    if exit_other_columns():                                         # noqa: F821
+        return left - pols_exit_other(t)                             # noqa: F821
+    return left
+
+
+def pols_payout_start():
+    """The policies in payment at *Rentenbeginn*: :func:`pols_maturity` of the last month of
+    the *Aufschubzeit* where a share is annuitised (:func:`annuitised_share` above 0), else
+    0.0, the whole *Fondsguthaben* taken as capital."""
+    if annuitised_share() <= 0.0:
+        return 0.0
+    return pols_maturity(payout_t() - 1)
+
+
+def payout_survival():
+    """The probability that an annuitant alive at *Rentenbeginn* lives at the start of each
+    month of the payout, one value per month ``payout_t() ... proj_len()``: 1.0 at
+    :func:`payout_t`, then times ``1 -`` the month's :func:`mort_rate_mth`, the annuitant's
+    rate on the table of the annuity role.
+
+    A loop over the payout, not a recursion of a cell: the frame runs up to 1 100 months.
+    """
+    alive = 1.0
+    values = [alive]
+    for t in range(payout_t(), proj_len()):
+        alive = alive * (1.0 - mort_rate_mth(t))
+        values.append(alive)
+    return tuple(values)
+
+
+def pols_next(t):
+    """The policies in force at the start of month t + 1 that were in force in month t:
+    :func:`pols_if` of month t + 1, but 0.0 in the last month of the *Aufschubzeit*, whose
+    survivors leave the fund as :func:`pols_maturity` and open the payout's count."""
+    if t == payout_t() - 1:
+        return 0.0
+    return pols_if(t + 1)
 
 
 # ----------------------------------------  cash flows
@@ -1711,9 +1860,9 @@ def claims(t, kind):
         formula behind it beyond that — § 169 VVG sends a fondsgebundene contract to the
         *Zeitwert*, and on a pure unit-linked contract the *Zeitwert* **is** the fund.
     ``"MATURITY"``
-        the *Fondsguthaben* released at *Rentenbeginn*, whether it buys the annuity or is
-        taken under the *Kapitalwahlrecht*: both routes release the same capital from this
-        model.
+        the capital paid at *Rentenbeginn*: the part of the *Fondsguthaben* released that is
+        not annuitised, ``1 - annuitised_share()`` of it; the share annuitised is
+        :func:`av_annuitised`, which buys the annuity.
 
     All three are funded from the unit fund and are therefore **outside** :func:`net_cf`;
     only the death benefit's net-amount-at-risk component, published separately as
@@ -1729,7 +1878,7 @@ def claims(t, kind):
     elif kind == "LAPSE":
         return pols_lapse(t) * av_pp_at(t, "BEF_DECR") * (1.0 - stornoabzug_rate())
     elif kind == "MATURITY":
-        return pols_maturity(t) * av_pp_at(t, "BEF_DECR")
+        return pols_maturity(t) * av_pp_at(t, "BEF_DECR") * (1.0 - annuitised_share())
     else:
         raise ValueError("invalid kind")
 
@@ -1748,6 +1897,20 @@ def av_releases(t):
                 * av_pp_at(t, "BEF_DECR") + withdrawals(t) + exit_other_released(t))
     return ((pols_death(t) + pols_lapse(t) + pols_maturity(t))
             * av_pp_at(t, "BEF_DECR") + withdrawals(t))
+
+
+def av_annuitised(t):
+    """The *Fondsguthaben* annuitised at *Rentenbeginn* in month t, in force: the policies
+    that reach it, :func:`pols_maturity`, times the closing balance times the share
+    :func:`annuitised_share`; 0.0 in every other month than the last of the *Aufschubzeit*.
+
+    It leaves the unit fund inside :func:`av_releases` beside the capital paid,
+    :func:`claims` ``"MATURITY"``, and :func:`check_benefit_funding` counts both.
+    """
+    n = pols_maturity(t)
+    if n == 0.0:
+        return 0.0
+    return n * av_pp_at(t, "BEF_DECR") * annuitised_share()
 
 
 def exit_other_released(t):
@@ -2011,11 +2174,11 @@ def rentenfaktor_applied():
 def av_maturity_pp():
     """The *Fondsguthaben* per policy at *Rentenbeginn*.
 
-    ``av_pp_at(proj_len() - 1, "BEF_DECR")``: the closing balance of the frame's last
-    month, after that month's charges.  It is what the surviving cohort releases, and what
-    the *Rentenfaktor* converts.
+    ``av_pp_at(payout_t() - 1, "BEF_DECR")``: the closing balance of the last month of the
+    *Aufschubzeit*, after that month's charges.  It is what the surviving cohort releases;
+    its share :func:`annuitised_share` is what the *Rentenfaktor* converts.
     """
-    return av_pp_at(proj_len() - 1, "BEF_DECR")
+    return av_pp_at(payout_t() - 1, "BEF_DECR")
 
 
 def annuity_mth_pp():
@@ -2041,9 +2204,9 @@ def gross_return_ref():
     on the base scenario.
     """
     prod = 1.0
-    for t in range(t_start(), proj_len()):
+    for t in range(t_start(), payout_t()):
         prod *= (1.0 + fund_return_gross_ann(t)) ** (1.0 / 12.0)
-    return prod ** (12.0 / (proj_len() - t_start())) - 1.0
+    return prod ** (12.0 / (payout_t() - t_start())) - 1.0
 
 
 def irr_ann():
@@ -2060,7 +2223,7 @@ def irr_ann():
     new-business cell — but without it the measure would credit that cell's charges with
     growing money the projection never received.
     """
-    n = proj_len()
+    n = payout_t()
     t0 = t_start()
     flows = [(prem_charged_inst_pp(t) + topup_pp(t), (n - t) / 12.0)
              for t in range(t0, n)]
@@ -2180,7 +2343,7 @@ def check_prem_split():
     """True when the premium splits exactly three ways in every projected month."""
     return all(abs(check_prem_split_resid(t))
                <= param("check_tol") * max(1.0, abs(premiums(t)))       # noqa: F821
-               for t in range(t_start(), proj_len()))
+               for t in range(t_start(), payout_t()))
 
 
 def check_units_roll_fwd_resid(t):
@@ -2211,7 +2374,7 @@ def check_units_roll_fwd():
     """True when the unit count rolls forward exactly in every projected month."""
     return all(abs(check_units_roll_fwd_resid(t))
                <= param("check_tol") * max(1.0, abs(units_pp(t)))       # noqa: F821
-               for t in range(t_start(), proj_len()))
+               for t in range(t_start(), payout_t()))
 
 
 def check_av_roll_fwd_resid(t):
@@ -2249,7 +2412,7 @@ def check_av_roll_fwd():
     """True when the *Fondsguthaben* rolls forward exactly in every projected month."""
     return all(abs(check_av_roll_fwd_resid(t))
                <= param("check_tol") * max(1.0, abs(av_pp_at(t, "BEF_DECR")))       # noqa: F821
-               for t in range(t_start(), proj_len()))
+               for t in range(t_start(), payout_t()))
 
 
 def check_benefit_funding_resid(t):
@@ -2268,14 +2431,22 @@ def check_benefit_funding_resid(t):
     Where the core's ``exit_other_columns()`` names an exit, its payment stands beside the
     benefits, funded by the fund it releases, inside :func:`av_releases`, and by the
     insurer's :func:`exit_other_strain`.
+
+    At *Rentenbeginn* the fund released pays the capital, :func:`claims` ``"MATURITY"``, and
+    the *Fondsguthaben* annuitised, :func:`av_annuitised`, both counted here.
     """
     if exit_other_columns():                                         # noqa: F821
-        return ((claims(t, "DEATH") + claims(t, "LAPSE") + claims(t, "MATURITY")
-                 + withdrawals(t) + stornoabzug(t) + exit_other_paid(t))
-                - (av_releases(t) + death_strain(t) + exit_other_strain(t)))
-    return ((claims(t, "DEATH") + claims(t, "LAPSE") + claims(t, "MATURITY")
-             + withdrawals(t) + stornoabzug(t))
-            - (av_releases(t) + death_strain(t)))
+        paid = (claims(t, "DEATH") + claims(t, "LAPSE") + claims(t, "MATURITY")
+                + withdrawals(t) + stornoabzug(t) + exit_other_paid(t))
+        funded = av_releases(t) + death_strain(t) + exit_other_strain(t)
+    else:
+        paid = (claims(t, "DEATH") + claims(t, "LAPSE") + claims(t, "MATURITY")
+                + withdrawals(t) + stornoabzug(t))
+        funded = av_releases(t) + death_strain(t)
+    annuitised = av_annuitised(t)
+    if annuitised != 0.0:
+        paid = paid + annuitised
+    return paid - funded
 
 
 def check_benefit_funding():
@@ -2290,18 +2461,19 @@ def check_pols_roll_fwd_resid(t):
 
     ``pols_if(t) - (pols_death(t) + pols_lapse(t) + pols_maturity(t) + pols_if(t+1))``.
     Everyone who starts a month either dies, surrenders, reaches *Rentenbeginn* or is
-    still there at the start of the next one.  Summed over the projection it is the
-    closure identity — the three exits account for the whole opening cohort — and at
-    ``t = proj_len() - 1`` it is what the ``lapse_rate_mth(proj_len() - 1) = 0``
-    convention closes.  Where the core's ``exit_other_columns()`` names an exit, the further
-    exits of the month are a fourth exit.
+    still there at the start of the next one, :func:`pols_next`.  Summed over the
+    *Aufschubzeit* it is the closure identity — the three exits account for the whole
+    opening cohort — and at ``t = payout_t() - 1`` it is what the ``lapse_rate_mth(payout_t()
+    - 1) = 0`` convention closes; in the payout the annuitants die or live on.  Where the
+    core's ``exit_other_columns()`` names an exit, the further exits of the month are a
+    fourth exit.
     """
     if exit_other_columns():                                         # noqa: F821
         return pols_if(t) - (pols_death(t) + pols_lapse(t)
                              + pols_exit_other(t)                    # noqa: F821
-                             + pols_maturity(t) + pols_if(t + 1))
+                             + pols_maturity(t) + pols_next(t))
     return pols_if(t) - (pols_death(t) + pols_lapse(t) + pols_maturity(t)
-                         + pols_if(t + 1))
+                         + pols_next(t))
 
 
 def check_pols_roll_fwd():
@@ -2350,7 +2522,7 @@ def check_acq_charge():
     """True when the acquisition-charge ledger matches its counted expectation everywhere."""
     return all(abs(check_acq_charge_resid(t))
                <= param("check_tol") * max(1.0, zillmer_amount("res"))       # noqa: F821
-               for t in range(t_start(), proj_len()))
+               for t in range(t_start(), payout_t()))
 
 
 # ----------------------------------------  result tables
@@ -2525,7 +2697,7 @@ def result_fund():
     *Standmitteilung* reports, which is not a coincidence — the statement's line items are
     this model's state vector.
     """
-    ts = list(range(t_start(), proj_len()))
+    ts = list(range(t_start(), payout_t()))
     return pd.DataFrame(                                             # noqa: F821
         {
             "unit_price": [unit_price(t) for t in ts],

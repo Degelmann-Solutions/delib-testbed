@@ -376,7 +376,8 @@ CARRIED_COLUMNS = {
         "death_benefit_form", "db_pct", "sum_assured", "cost_group", "scenario_id",
         "rentenfaktor_id", "unit_price_init", "fund_units_init", "prem_cum_pp_init", "topup_m",
         "topup_amount", "wd_m", "wd_amount", "glide_rule_id", "kapitalwahl", "issue_year",
-        "prem_status", "tariff_generation"),
+        "prem_status", "tariff_generation", "annuitize_share", "ret_shift_m", "ret_age_earliest",
+        "ret_age_latest"),
     "indexpolice": (
         "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
         "prem_gross_level_pp", "prem_freq", "prem_term_m", "av_pp_init", "lockin_pp_init",
@@ -498,6 +499,16 @@ RIESTER_PAYOUT_POINTS = {
          "rf_form": "guar_only", "annuity_freq": "quarterly", "annuity_timing": "arrears",
          "annuity_term_m": "240", "annuity_esc_rate": "0.01",
          "annuity_death_form": "capital_less_annuity", "survivor_share": "0.6"},
+}
+
+
+# The values FRV's schema points stated in columns of the payout before a formula of FRV read
+# them (docs/core.md, "The FRV on the payout of the core"): the schema point now takes those
+# carried columns from the point it descends from, and a test of the payout form sets these
+# values on the points of a scratch copy (``set_points``).
+FRV_PAYOUT_POINTS = {
+    20: {"annuitize_share": "0.5"},
+    21: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72"},
 }
 
 

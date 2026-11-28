@@ -2618,7 +2618,7 @@ def test_frv_tariff_rate_is_the_unisex_blend_of_the_factorys_table(product_model
         assert item.mort_table_name() == DAV2008T
         assert item.birth_year() == item.model_point()["birth_year"] > 0
         assert item.unisex_mix_male() == 0.5
-        for t in range(item.t_start(), item.proj_len()):
+        for t in range(item.t_start(), item.payout_t()):
             x = item.age(t)
             male, female = tables.q(DAV2008T, "M", x), tables.q(DAV2008T, "F", x)
             mixed = 0.5 * male + (1.0 - 0.5) * female
@@ -2655,7 +2655,7 @@ def test_frv_best_estimate_is_the_factorys_rate_on_the_own_sex_times_its_factor(
         sex = item.sex()
         sexes.add(sex)
         assert item.mort_be_factor() == 0.75
-        for t in range(item.t_start(), item.proj_len()):
+        for t in range(item.t_start(), item.payout_t()):
             x = item.age(t)
             rate = tables.q(DAV2008T, sex, x)
             assert rate == makeham_rate(sex, x) < 1.0
@@ -2686,7 +2686,7 @@ def test_frv_monthly_rates_are_the_linear_twelfth_of_the_annual_rates(product_mo
     assert "Override reason:" in cells["mort_rate_mth"].formula.source
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
-        for t in range(item.t_start(), item.proj_len()):
+        for t in range(item.t_start(), item.payout_t()):
             assert item.mort_rate_tariff_mth(t) == item.mort_rate_tariff(t, "prem") / 12.0, (point_id, t)
             assert item.mort_rate_mth(t) == item.mort_rate(t) / 12.0, (point_id, t)
             # not the core's geometric twelfth
@@ -2744,7 +2744,7 @@ def test_frv_points_that_differ_in_sex_alone_share_the_risk_charge_and_not_the_d
         her, him = woman.Projection[1], man.Projection[1]
         assert (her.sex(), him.sex()) == ("F", "M")
         charged = 0
-        for t in range(him.proj_len()):
+        for t in range(him.payout_t()):
             assert her.mort_rate_tariff(t, "prem") == him.mort_rate_tariff(t, "prem")
             assert her.mort_rate_tariff_mth(t) == him.mort_rate_tariff_mth(t)
             assert her.charge_risk_pp(t) == him.charge_risk_pp(t)
@@ -2755,7 +2755,7 @@ def test_frv_points_that_differ_in_sex_alone_share_the_risk_charge_and_not_the_d
         assert charged == 94
         assert her.av_maturity_pp() == him.av_maturity_pp()
         # the decrements, and with them the frame, are her own
-        assert her.pols_if(him.proj_len() - 1) > him.pols_if(him.proj_len() - 1)
+        assert her.pols_if(him.payout_t() - 1) > him.pols_if(him.payout_t() - 1)
         shares = []
         for item in (him, her):
             frame = item.result_cf()
@@ -2780,13 +2780,16 @@ def test_frv_holds_no_mortality_file_reference_or_formula(product_models):
     model = product_models(FRV)
     layer = model.Data.param_layers()["tariff_type"]
     assert {item: layer[item] for item in layer if "mort" in item or "unisex" in item} == {
-        "mort_be_factor": 0.75, "mort_table": DAV2008T, "unisex_mix_male": 0.5}
+        "mort_be_factor": 0.75, "mort_table": DAV2008T, "unisex_mix_male": 0.5,
+        "annuity_mort_be_factor": 1.0}
     assert "mort_file" not in model.Data.refs
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if "mort" in name and cell._is_defined())
-    # the factor and the linear monthly split, the tariff's and the best estimate's
-    assert own == ["mort_be_factor", "mort_rate_mth", "mort_rate_tariff_mth"]
+    # the factor and the linear monthly split, the tariff's and the best estimate's, and the
+    # factor of the best estimate in payment on the table of the annuity role
+    assert own == ["mort_be_factor", "mort_rate_mth", "mort_rate_tariff_mth",
+                   "payout_mort_be_factor"]
     for name in ("mort_rate_tariff_at_age", "mort_rate_at_age", "mort_rate_base"):
         assert model.Projection.cells[name]._is_derived(), name
     assert not [name for name, cell in model.Data.cells.items()

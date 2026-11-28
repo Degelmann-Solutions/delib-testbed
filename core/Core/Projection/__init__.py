@@ -1752,6 +1752,35 @@ def pols_payout_death(t):
     return n * mort_rate_mth(t)                                      # noqa: F821
 
 
+def payout_mort_be_factor():
+    """The step from the table of the annuity role to the best estimate of the annuitants in
+    payment; 1, neutral.
+
+    A product whose best estimate in payment is a multiple of the *Rententafel* overrides it
+    with its own value, an item of its *param_tariff_type.csv*.
+    """
+    return 1.0
+
+
+def payout_mort_rate_mth(t):
+    """The best-estimate monthly death rate of an annuitant in payment in month t.
+
+    The annual rate of the table of the annuity role on the insured's own sex at the attained
+    age :func:`age`, ``annuity_mort_rate_table(sex(), age(t))`` (the role's keyed access, its
+    age shift by year of birth and the year of birth of a generational table included),
+    times :func:`payout_mort_be_factor`, at most 1; its geometric twelfth ``1 - (1 -
+    q)^(1/12)``, as :func:`annuity_mort_rate_mth_of` takes it; a rate of 1 is placed in the
+    last month of the policy year (:func:`is_anniv`) and is 0 in the eleven before, so that
+    nobody lives at :func:`annuity_omega_age`.  A product that projects its annuitants in
+    payment on the *Rententafel* reads it as its monthly rate there.
+    """
+    q = min(1.0, annuity_mort_rate_table(sex(), age(t))             # noqa: F821
+            * payout_mort_be_factor())                               # noqa: F821
+    if q >= 1.0:
+        return 1.0 if is_anniv(t) else 0.0                           # noqa: F821
+    return 1.0 - (1.0 - q) ** (1.0 / 12.0)
+
+
 def pols_payout_died(t):
     """The policies whose annuitant has died in payment before the start of month t.
 
@@ -2554,6 +2583,18 @@ def omega_age():
     table of another role overrides it with that role's end age.
     """
     return tables.end_age(mort_table_name())                         # noqa: F821
+
+
+def annuity_omega_age():
+    """The limiting age of the annuitants, the end age of the table of the annuity role.
+
+    ``tables.end_age(annuity_mort_table_name())``: the first age nobody in payment reaches,
+    the *Rententafel*'s rate being 1 at ``annuity_omega_age() - 1``.  The table of the main
+    role's end age, :func:`omega_age`, where the tariff leads no annuity role.  A product
+    whose frame runs over the payout to the end of the annuitants' table reads it as its
+    horizon.
+    """
+    return tables.end_age(annuity_mort_table_name())                 # noqa: F821
 
 
 def birth_year():

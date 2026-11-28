@@ -1,0 +1,116 @@
+"""The klassische RV on the payout of the core (``docs/core.md``, "The klassische RV on the
+payout of the core").
+
+- *The annuity at Rentenbeginn:* on every shipped point ahead of its annuity, the guaranteed
+  instalment of the first month in payment is computed a second time from the conversion
+  capital, the share annuitised ``1 - kapitalwahl_rate`` and the applied *Rentenfaktor*, the
+  greater of the guaranteed and the current factor of the columns and the table, per
+  10 000 of capital; the guaranteed annuity paid is it times the policies converting, the
+  in-force at *Rentenbeginn* over the share.
+- *The decomposition:* in every month the annuity payments are the guaranteed annuity of the
+  living annuitants, their *Überschussrente* and the guarantee paid on after a death in
+  payment; inside the *Rentengarantiezeit* the count paid on stays the count at its start,
+  the guarantee payments are the guaranteed instalment times the deaths in payment of the
+  months before, and from its end they are 0.
+- *A point in payment:* in a scratch copy a shipped point is set into payment at the
+  valuation date; it opens without an account of the deferment, its first instalment is
+  ``annuity_pp_init / 12`` and ``annuity_sur_pp_init / 12``, and its guarantee ends after
+  ``guarantee_m_left_init`` months.
+
+The values of the fixture are settings of this test; the tests read shipped points and change
+a scratch copy only.
+"""
+from __future__ import annotations
+
+import modelx as mx
+import pytest
+
+from helpers import MODELS, OLD_POINTS, edit_point, product_copy
+from test_rv_payout_runs import IN_PAYMENT
+
+RV = "klassische_rentenversicherung"
+
+
+def months(item) -> range:
+    return range(item.t_start(), item.proj_len())
+
+
+@pytest.mark.parametrize("point_id", range(1, OLD_POINTS[RV] + 1))
+def test_the_annuity_at_rentenbeginn_is_capital_times_share_times_factor(point_id,
+                                                                        product_models):
+    item = product_models(RV).Projection[point_id]
+    start = item.annuity_start_mth()
+    share = 1.0 - float(item.model_point()["kapitalwahl_rate"])
+    assert item.annuitised_share() == share
+    assert start == item.deferment_period_m() and item.t_start() < start < item.proj_len()
+    factor = max(float(item.model_point()["rf_guar_pp"]), item.annuity_rate_curr())
+    expected = item.capital_conv_pp() * share * factor / 10000.0
+    assert item.payout_guar_inst_pp(start) == pytest.approx(expected, rel=1e-12, abs=0.0)
+    converting = item.pols_if(start) / share if share > 0.0 else 0.0
+    assert item.annuity_guar(start) == pytest.approx(expected * converting, rel=1e-12,
+                                                     abs=0.0)
+    assert item.payout_guar_inst_pp(start - 1) == 0.0 == item.annuity_guar(start - 1)
+
+
+@pytest.mark.parametrize("point_id", [1, 3, 6, 10, 11])
+def test_the_payments_are_the_annuity_the_surplus_and_the_guarantee(point_id, product_models):
+    item = product_models(RV).Projection[point_id]
+    start, end = item.annuity_start_mth(), item.guarantee_end_mth()
+    assert item.guarantee_period_m() > 0 and end == start + item.guarantee_period_m()
+    converting = item.pols_if(start) / item.annuitised_share()
+    died, seen = 0.0, set()
+    for t in months(item):
+        paid = item.annuity_guar(t) + item.claims_annuity_bonus(t) + item.claims_guarantee(t)
+        assert item.annuity_payments(t) == paid, t
+        if t < start:
+            assert item.pols_annuity(t) == 0.0 == item.annuity_payments(t), t
+            continue
+        guar = item.payout_guar_inst_pp(t)
+        assert item.claims_annuity_bonus(t) == item.payout_sur_inst_pp(t) * item.pols_payout(t)
+        if t < end:
+            assert item.pols_annuity(t) == pytest.approx(converting, rel=1e-12), t
+            assert item.claims_guarantee(t) == pytest.approx(guar * died, rel=1e-12,
+                                                             abs=1e-15), t
+            seen.add(item.claims_guarantee(t) > 0.0)
+        else:
+            assert item.claims_guarantee(t) == 0.0, t
+            assert item.pols_annuity(t) == item.pols_payout(t), t
+        died += item.pols_payout(t) * item.mort_rate_mth(t)
+    assert seen == {False, True}
+
+
+@pytest.fixture(scope="module")
+def in_payment(tmp_path_factory):
+    folder = product_copy(tmp_path_factory.mktemp("rv-in-payment"), RV)
+    point_id, changes = IN_PAYMENT
+    edit_point(folder, point_id, **changes)
+    model = mx.read_model(folder / MODELS[RV], name="RvInPayment")
+    yield model
+    model.close()
+
+
+def test_a_point_in_payment_opens_from_its_stated_values(in_payment):
+    point_id, changes = IN_PAYMENT
+    item = in_payment.Projection[point_id]
+    assert item.is_payout_init() and item.annuitised_share() == 1.0
+    t0 = item.t_start()
+    assert t0 == int(changes["duration_m_init"])
+    assert item.annuity_start_mth() == t0 - int(changes["annuity_duration_m_init"])
+    assert item.aufschub_y() * 12 <= item.annuity_start_mth()
+    for k in range(item.k_start(), item.proj_len_y()):
+        assert item.av_pp(k) == 0.0 == item.av_sur_pp(k) and item.prem_pp(k) == 0.0, k
+    assert item.payout_guar_inst_pp(t0) == float(changes["annuity_pp_init"]) / 12.0
+    assert item.payout_sur_inst_pp(t0) == float(changes["annuity_sur_pp_init"]) / 12.0
+    assert item.annuity_payments(t0) == pytest.approx(
+        (float(changes["annuity_pp_init"]) + float(changes["annuity_sur_pp_init"])) / 12.0
+        * item.pols_if_init(), rel=1e-15)
+    end = t0 + int(changes["guarantee_m_left_init"])
+    assert item.guarantee_end_mth() == end
+    for t in months(item):
+        assert item.pols_commutation(t) == 0.0 and item.lapse_rate(t) == 0.0
+        if t < end:
+            assert item.pols_annuity(t) == pytest.approx(item.pols_if_init(), rel=1e-12), t
+        else:
+            assert item.claims_guarantee(t) == 0.0 and item.pols_guar_runoff(t) == 0.0, t
+    assert item.claims_guarantee(end - 1) > 0.0
+    assert item.check_annuity_guarantee() and item.check_av_roll_fwd()

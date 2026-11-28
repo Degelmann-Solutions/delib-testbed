@@ -31,8 +31,9 @@ of a month.
   raises in RV, whose annual accounts strike the capital at one.
 
 - *The annuity and its streams without a hook:* the hooks of the amounts are 0.0, so no
-  instalment falls on any shipped point; the share annuitised is 1, but in FRV and Riester,
-  which read their columns of the capital choice; the escalation steps at each anniversary
+  instalment falls on any shipped point but RV's, which pays its annuity through the form;
+  the share annuitised is 1, but in FRV and Riester, which read their columns of the capital
+  choice; the escalation steps at each anniversary
   of *Rentenbeginn*, from the valuation date on a point in payment; the neutral count in
   payment is the count in force in the months in payment. The streams with hooks set stand
   in ``tests/test_payout_form.py``.
@@ -230,11 +231,12 @@ SHARE_COLUMN = {"fondsgebundene_rentenversicherung": lambda item: 0.0 if item.ka
                 "riester_rente": lambda item: 1.0 - item.teilkapital_share()}
 
 
-@pytest.mark.parametrize("product", sorted(MODELS))
+@pytest.mark.parametrize("product", sorted(set(MODELS) - {RV}))
 def test_without_a_hook_the_payout_pays_nothing(product, product_models):
     """The neutral hooks of the amounts are 0.0: no instalment and no stream of the core in
     any month of any shipped point, and the share annuitised is 1 but where a product with a
-    capital choice reads its own column."""
+    capital choice reads its own column. RV pays its annuity through the form
+    (``tests/test_rv_payout.py``)."""
     _, rows = read_points(PRODUCTS_DIR / product)
     projection = product_models(product).Projection
     for point_id in rows:
@@ -262,8 +264,7 @@ def test_the_escalation_steps_at_each_anniversary_of_rentenbeginn(product_models
             assert item.annuity_esc_factor(t) == (1.0 + rate) ** steps
 
 
-@pytest.mark.parametrize(("product", "point_id"), [(RV, 22), (BASIS, 22), (RV, 20),
-                                                   ("sofortrente", 10)])
+@pytest.mark.parametrize(("product", "point_id"), [(BASIS, 22), ("sofortrente", 10)])
 def test_the_neutral_count_in_payment_is_the_count_in_force_in_the_months_in_payment(
         product, point_id, product_models):
     item = product_models(product).Projection[point_id]

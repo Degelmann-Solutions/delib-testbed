@@ -71,7 +71,7 @@ def check_the_point(item, product_models):
     assert item.rf_generation() == "2025"
     assert item.rf_curr_rate() == item.generation_rate("2025") == 0.01
     assert item.rf_guar() == 28.0 == item.rf_applied()
-    assert item.rf_annuity_mth_pp(50000.0) == 50000.0 * 1.0 * 28.0 / 10000.0
+    assert item.rf_annuity_mth_pp(50000.0) == 50000.0 * item.annuitised_share() * 28.0 / 10000.0
     with pytest.raises(Exception, match="no row for the generation 1942"):
         item.generation_rate("1942")
     klv = product_models(KLV).Projection[1]

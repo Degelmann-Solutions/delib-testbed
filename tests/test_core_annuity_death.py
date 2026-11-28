@@ -4,11 +4,12 @@ guarantee as a state of its own and the refund.
 
 - *The read cell* ``annuity_death_form()`` gives the column on every shipped point of every
   product (Sofort reads it in its own cell, which refuses the forms it does not compute).
-- *Without a fixture nothing:* on every shipped point of every product the hook of the
-  amounts is 0.0, so the guarantee stream is 0 in every month, and RV's shipped points pay
+- *Without a fixture nothing:* on every shipped point of every product but RV, which pays
+  its annuity through the form, the hook of the amounts is 0.0, so the guarantee stream is
+  0 in every month; no shipped point pays a survivor's annuity, and RV's shipped points pay
   no refund.
 - *The guarantee runs off:* in a scratch copy of RV whose hooks of the amounts carry fixed
-  values, a point ahead of its annuity with the form ``guarantee_period`` carries the
+  values (and whose share annuitised is 1, the *Überschussrente* the hook's in every month), a point ahead of its annuity with the form ``guarantee_period`` carries the
   deaths in payment into the run-off; the guarantee payments are the guaranteed instalment
   times the deaths in payment of the months before, computed in the test from the count in
   payment and the monthly rate, above 0 in the guarantee and 0 from its end on; a point set
@@ -50,6 +51,7 @@ POINTS = {
     6: {"claim_status": "guarantee_runoff", "annuity_duration_m_init": "24",
         "guarantee_m_left_init": "30"},
     7: {"annuity_death_form": "lump_sum"},
+    22: {"survivor_share": "0.6"},
     4: {"lives": "2", "issue_age2": "43", "birth_year2": "1984", "sex2": "M",
         "survivor_share": "0.6"},
 }
@@ -82,6 +84,22 @@ def payout_capital_pp():
     Override reason: the test sets the hook, tests/test_core_annuity_death.py
     """
     return {capital}.get(point_id, 0.0)
+
+
+def annuitised_share():
+    """The share annuitised a test sets to 1.
+
+    Override reason: the test sets the hook, tests/test_core_annuity_death.py
+    """
+    return 1.0
+
+
+def payout_sur_pp_mth(t):
+    """The annuity from surplus of the hook in every month.
+
+    Override reason: the test sets the hook, tests/test_core_annuity_death.py
+    """
+    return payout_sur_pp()
 '''
 
 
@@ -130,7 +148,8 @@ def test_the_read_cell_gives_the_form_and_no_guarantee_is_paid_without_a_hook(
         if product != "sofortrente":
             assert item.annuity_death_form() == stated, (product, point_id)
         for t in months(item):
-            assert item.claims_guarantee(t) == 0.0, (product, point_id, t)
+            if product != RV:
+                assert item.claims_guarantee(t) == 0.0, (product, point_id, t)
             assert item.claims_survivor(t) == 0.0, (product, point_id, t)
 
 

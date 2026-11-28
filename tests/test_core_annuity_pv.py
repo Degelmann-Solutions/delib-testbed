@@ -9,7 +9,8 @@ calculation bases per purpose" and "The present value of an annuity and the *Ren
   time in the test straight from the rates of the table factory, on RV's point 22, ahead of
   its annuity, quarterly in arrears for a *Zeitrente* that rises, and monthly in advance for
   life, each with and without the *Rentengarantiezeit*, in a scratch copy of RV whose purpose
-  ``annuity`` has an interest of its own and in RV as shipped.
+  ``annuity`` has an interest of its own and in a copy whose points carry the values of
+  ``helpers.RV_PAYOUT_POINTS``.
 - A guarantee adds the certain instalments, a cycle that does not divide 12 and another
   timing raise.
 
@@ -20,7 +21,7 @@ from __future__ import annotations
 import modelx as mx
 import pytest
 
-from helpers import MODELS, product_copy
+from helpers import MODELS, RV_PAYOUT_POINTS, product_copy, set_points
 
 RV = "klassische_rentenversicherung"
 RLV = "risikolebensversicherung"
@@ -115,8 +116,19 @@ def test_the_present_value_is_the_sum_of_discount_times_survival(case, tmp_path)
         copy.close()
 
 
-def test_the_point_s_present_value_reads_its_terms(product_models):
-    model = product_models(RV)
+@pytest.fixture(scope="module")
+def rv_payout(tmp_path_factory):
+    """A scratch copy of RV whose points carry the values of ``helpers.RV_PAYOUT_POINTS``,
+    which RV's schema points take from their points of descent since RV reads them."""
+    folder = product_copy(tmp_path_factory.mktemp("annuity-pv"), RV)
+    set_points(folder, RV_PAYOUT_POINTS)
+    model = mx.read_model(folder / MODELS[RV], name="AnnuityPvPoints")
+    yield model
+    model.close()
+
+
+def test_the_point_s_present_value_reads_its_terms(rv_payout):
+    model = rv_payout
     item = model.Projection[POINT]
     assert (item.annuity_cycle(), item.annuity_timing(), item.annuity_term_m(),
             item.annuity_esc_rate()) == (3, "arrears", 240, 0.01)

@@ -547,16 +547,18 @@ def prem_pp(k):
 
 
 def aufschub_y():
-    """n: the policy years from inception to the *Rentenbeginn*, ``ret_start_mth() // 12``.
+    """n: the policy years from inception to the *Rentenbeginn*, ``annuity_start_mth() // 12``.
 
-    The years of the core's *Rentenbeginn* :func:`ret_start_mth`, the end of the deferment
-    :func:`payout_start_mth` moved as the core moves it (``ret_shift_m``, a call in the call
-    phase), so the *Rentenbeginn* falls at the end of month ``12 x aufschub_y() - 1``.  The
-    annual accounts strike the capital at a policy anniversary: a start that is no whole
+    The years of the core's *Rentenbeginn* :func:`annuity_start_mth`: on a point ahead of its
+    annuity the end of the deferment :func:`payout_start_mth` moved as the core moves it
+    (``ret_shift_m``, a call in the call phase), so the *Rentenbeginn* falls at the end of
+    month ``12 x aufschub_y() - 1``; on a point in payment at the valuation date the start
+    it states, before the frame, so that no account of the deferment opens.  The annual
+    accounts strike the capital at a policy anniversary: a start ahead that is no whole
     number of policy years raises ``ValueError`` with its month.
     """
-    start = ret_start_mth()                                          # noqa: F821
-    if start % 12 != 0:
+    start = annuity_start_mth()                                      # noqa: F821
+    if not is_payout_init() and start % 12 != 0:                     # noqa: F821
         raise ValueError(f"Rentenbeginn at policy month {start} is no policy anniversary; "
                          "the annual accounts strike the capital at one")
     return start // 12
@@ -861,10 +863,10 @@ def av_pp(k):
     *Kapitalabfindung*.
     """
     mp = model_point()
-    if k <= k_start():
-        return float(mp["av_pp_init"])
     if k >= aufschub_y():
         return 0.0
+    if k <= k_start():
+        return float(mp["av_pp_init"])
     if k == pup_year() - 1 and pup_converts():
         return pup_value_pp()
     return av_pp_at(k - 1, "AFT_INT")
@@ -997,10 +999,10 @@ def av_sur_pp(k):
     by a *Beitragsfreistellung*.
     """
     mp = model_point()
-    if k <= k_start():
-        return float(mp["av_sur_pp_init"])
     if k >= aufschub_y():
         return 0.0
+    if k <= k_start():
+        return float(mp["av_sur_pp_init"])
     return av_sur_pp_at(k - 1, "AFT_INT")
 
 
@@ -1616,6 +1618,16 @@ def pols_surv_rb():
     return left
 
 
+def kapitalwahl_rate():
+    """kappa: the share of the policies surviving to the *Rentenbeginn* that take the capital.
+
+    From the model point's ``kapitalwahl_rate`` column, the column that leads the capital
+    choice: the share annuitised is ``1 - kapitalwahl_rate()`` (:func:`annuitised_share`), and
+    the common column ``annuitize_share`` is read by no formula.
+    """
+    return float(model_point()["kapitalwahl_rate"])
+
+
 def pols_commutation(t):
     """The policies taking the *Kapitalabfindung* at the *Rentenbeginn*.
 
@@ -1627,7 +1639,7 @@ def pols_commutation(t):
     """
     if t != 12 * aufschub_y() - 1:
         return 0.0
-    return float(model_point()["kapitalwahl_rate"]) * pols_surv_rb()
+    return kapitalwahl_rate() * pols_surv_rb()
 
 
 def pols_annuitization(t):
@@ -1639,7 +1651,7 @@ def pols_annuitization(t):
     """
     if t != 12 * aufschub_y() - 1:
         return 0.0
-    return (1.0 - float(model_point()["kapitalwahl_rate"])) * pols_surv_rb()
+    return (1.0 - kapitalwahl_rate()) * pols_surv_rb()
 
 
 def rgz_years():
@@ -1653,18 +1665,30 @@ def rgz_years():
 
 
 def pols_annuity(t):
-    """a(t): the count the annuity instalment is **paid on** in period t.
+    """a(t): the count the annuity instalments of month t are **paid on**, the policies in
+    payment, ``pols_payout(t) + pols_guar_runoff(t)``.
 
-    Zero before the *Rentenbeginn*; the **annuitised** count inside the *Rentengarantiezeit*,
-    ``12n <= t < 12n + 12m``, because there the instalment is due whether or not the annuitant
-    is alive; the survivors after it.  Weighting the guaranteed months by survivors is a listed
-    pitfall, and on the anchor cell the two differ over ``t = 204 ... 323`` and coincide from
-    ``t = 324``.
-
-    The window is counted in **months** now, which is what the *Rentengarantiezeit* is: ten
-    guaranteed years are 120 guaranteed monthly instalments, and the annual grid could only
-    state them as ten annual lumps.
+    The living annuitants, :func:`pols_payout`, and the policies whose annuitant has died in
+    payment while the *Rentengarantiezeit* runs on, the core's run-off ``pols_guar_runoff``:
+    inside the guarantee the instalment is due whether or not the annuitant is alive, after
+    it the survivors alone.  Each policy in payment is paid the instalment of the share
+    annuitised (:func:`annuitised_share`), so the count is that of the policies, not of the
+    share.  Zero before the *Rentenbeginn*.
     """
+    return pols_payout(t) + pols_guar_runoff(t)                      # noqa: F821
+
+
+def pols_annuity_admin(t):
+    """The count the administration of the payout phase is borne on in month t.
+
+    Zero before the *Rentenbeginn*; the **annuitised** count inside the
+    *Rentengarantiezeit*, ``12n <= t < 12n + 12m``, ``pols_annuitization(12n - 1)``, the
+    contracts administered whether or not the annuitant is alive; the survivors in force,
+    :func:`pols_if`, after it.  On a point in payment at the valuation date the count in
+    payment, :func:`pols_annuity`.  :func:`expenses_maint` reads it.
+    """
+    if is_payout_init():                                             # noqa: F821
+        return pols_annuity(t)
     n_mth = 12 * aufschub_y()
     if t < n_mth:
         return 0.0
@@ -1758,8 +1782,12 @@ def annuity_guar_mth_pp():
     the *Rentenfaktor* quoted per ``rf_unit`` = 10 000 € of capital, a row of
     *param_tariff_type.csv*.
     Struck once, at the *Rentenbeginn*, and level for life thereafter; only this part is
-    guaranteed, the *Überschussrente* beside it is not.
+    guaranteed, the *Überschussrente* beside it is not.  On a point in payment at the
+    valuation date the annuity it states, ``annuity_pp_init() / 12``, the core's read cell of
+    a year's amount.
     """
+    if is_payout_init():                                             # noqa: F821
+        return annuity_pp_init() / 12.0                              # noqa: F821
     return capital_conv_pp() / param("rf_unit") * annuity_rate_appl()       # noqa: F821
 
 
@@ -1785,7 +1813,12 @@ def annuity_sur_mth_pp(k):
 
     The three systems and their *directions* are established; **no level, rate or split was
     established for any of them**, so all three parameters are **[std]**.
+
+    On a point in payment at the valuation date the *Überschussrente* it states,
+    ``annuity_sur_pp_init() / 12``, level in every year.
     """
+    if is_payout_init():                                             # noqa: F821
+        return annuity_sur_pp_init() / 12.0                          # noqa: F821
     mp = model_point()
     n = aufschub_y()
     if k < n:
@@ -1806,38 +1839,121 @@ def annuity_sur_mth_pp(k):
     raise ValueError("invalid surplus_use_payout")
 
 
+def annuitised_share():
+    """The share of the capital converted into the annuity at the *Rentenbeginn*:
+    ``1 - kapitalwahl_rate()``.
+
+    The *Kapitalwahlrecht* leads: of the capital at the *Rentenbeginn* the share
+    ``kapitalwahl_rate`` is paid out as the *Kapitalabfindung* and the rest annuitised, so
+    each policy in payment is paid the annuity of ``1 - kapitalwahl_rate()`` of its capital
+    (the core's instalments take the share).  1 on a point in payment at the valuation date,
+    whose stated annuity is the annuity of the share it annuitised.
+
+    Override reason: the capital choice of the class is ``kapitalwahl_rate``, the share
+    annuitised its complement, products/klassische_rentenversicherung/technical-notes.md:818
+    """
+    if is_payout_init():                                             # noqa: F821
+        return 1.0
+    return 1.0 - kapitalwahl_rate()
+
+
+def payout_guar_pp():
+    """The guaranteed annuity per policy and month at the *Rentenbeginn*: G,
+    :func:`annuity_guar_mth_pp`, before the share annuitised.
+
+    Override reason: the guaranteed annuity is the conversion capital at the applied
+    *Rentenfaktor*, products/klassische_rentenversicherung/technical-notes.md:85
+    """
+    return annuity_guar_mth_pp()
+
+
+def payout_sur_pp():
+    """The *Überschussrente* per policy and month at the *Rentenbeginn*: U of the first payout
+    year, ``annuity_sur_mth_pp(aufschub_y())``, before the share annuitised.
+
+    Override reason: the *Überschussrente* is struck by the *Überschussverwendung* of the
+    payout, products/klassische_rentenversicherung/technical-notes.md:85
+    """
+    return annuity_sur_mth_pp(aufschub_y())
+
+
+def payout_sur_pp_mth(t):
+    """The *Überschussrente* a month in month t before the share: U of the policy year,
+    ``annuity_sur_mth_pp(duration(t))``.
+
+    ``konstant`` level, ``volldynamisch`` and ``teildynamisch`` rising at each anniversary of
+    the *Rentenbeginn* (:func:`annuity_sur_mth_pp`); the core's instalment
+    ``payout_sur_inst_pp`` takes it times the share annuitised, the escalation and the months
+    of the instalment.
+
+    Override reason: the *Überschussrente* is redeclared once a payout year by the
+    *Überschussverwendung* of the payout, products/klassische_rentenversicherung/technical-notes.md:85
+    """
+    return annuity_sur_mth_pp(duration(t))                           # noqa: F821
+
+
+def pols_payout(t):
+    """The policies in payment in month t whose annuitant lives.
+
+    In the months the core's phase is ``annuity`` and the annuity in payment
+    (``is_in_payout``): the annuitants in force, :func:`pols_if`, over the share annuitised,
+    since the in-force count after the *Kapitalabfindung* is the share of the policies that
+    did not commute and each policy in payment is paid the annuity of the share; 0.0
+    where nothing is annuitised and in every other month.
+
+    Override reason: the annuitants are the policies converting at the *Rentenbeginn*, each
+    paid the share annuitised, products/klassische_rentenversicherung/technical-notes.md:787
+    """
+    if claim_status_mth(t) != "annuity" or not is_in_payout(t):      # noqa: F821
+        return 0.0
+    share = annuitised_share()
+    if share == 0.0:
+        return 0.0
+    return pols_if(t) / share
+
+
 def annuity_pp(t):
-    """The annuity instalment per policy in month t: ``G + U(k)``, zero before the *Rentenbeginn*.
+    """The annuity instalment per policy in payment in month t: the guaranteed and the
+    surplus instalment of the core, ``payout_guar_inst_pp(t) + payout_sur_inst_pp(t)``.
 
-    **The *Rente* is monthly, and is now paid monthly.**  The *Rentenfaktor* is quoted in euro
-    a month per 10 000 € of capital and every carrier document in the corpus states the annuity
-    that way, so this is where the product's central quantity finally appears undisguised.  The
-    annual-step model this replaced paid ``12 x (G + U)`` at the **start** of each payout year,
-    a compression carried as a **[std]** that was generous to the payout phase by roughly half
-    a year's interest on a year's annuity, every year, and by a full year of survivorship on
-    instalments a decedent did not live to collect.  **That standardization is gone**, and with
-    it the only place in this model where a stated payment frequency was not the one modelled.
-
-    The instalment is paid **in advance**, at the beginning of the month, on the count
-    :func:`pols_annuity` gives.  ``U`` steps once a year, on the anniversary, because the
-    *Überschussrente* is redeclared annually.
+    **The *Rente* is monthly, and is paid in the rhythm of its frequency**: ``G + U(k)``, the
+    amounts of the hooks :func:`payout_guar_pp` and :func:`payout_sur_pp`, ``U`` stepping
+    once a year (:func:`payout_sur_pp_mth`), times the share annuitised, the escalation
+    and the months of the instalment, in the pay months of ``annuity_freq`` and
+    ``annuity_timing`` (monthly in advance on every shipped point).  Zero before the
+    *Rentenbeginn* and outside a pay month.
 
     No administration charge is deducted, and the charge table holds none: the
     *Rentenfaktor* is exogenous here and already carries the
     tariff's payout loading, so deducting again would charge it twice.
     """
-    if duration(t) < aufschub_y():
+    return payout_guar_inst_pp(t) + payout_sur_inst_pp(t)            # noqa: F821
+
+
+def annuity_guar(t):
+    """The guaranteed annuity paid to the living annuitants in month t:
+    ``payout_guar_inst_pp(t) x pols_payout(t)``.
+
+    The guaranteed part of :func:`annuity_payments`; the part from surplus is the core's
+    ``claims_annuity_bonus``, the guaranteed instalments paid on after the annuitant's death
+    inside the *Rentengarantiezeit* the core's ``claims_guarantee``.  0.0 where the
+    instalment is.
+    """
+    inst = payout_guar_inst_pp(t)                                    # noqa: F821
+    if inst == 0.0:
         return 0.0
-    return annuity_guar_mth_pp() + annuity_sur_mth_pp(duration(t))
+    return inst * pols_payout(t)
 
 
 def annuity_payments(t):
-    """The annuity outgo in month t: ``annuity_pp(t) x pols_annuity(t)``.
+    """The annuity outgo in month t: ``annuity_guar(t) + claims_annuity_bonus(t) +
+    claims_guarantee(t)``.
 
-    Weighted by the count the instalment is *paid on*, which inside the *Rentengarantiezeit*
-    is the annuitised count and not the survivors.
+    The guaranteed annuity of the living annuitants, their *Überschussrente* and, inside the
+    *Rentengarantiezeit*, the guaranteed instalment paid on for the annuitants who have died
+    in payment, the core's run-off ``pols_guar_runoff``.
     """
-    return annuity_pp(t) * pols_annuity(t)
+    return annuity_guar(t) + claims_annuity_bonus(t) + claims_guarantee(t)  # noqa: F821
 
 
 def annuity_due_factor():
@@ -1990,12 +2106,12 @@ def expenses_maint(t):
     """Administration per policy per month on the exposed count.
 
     ``expenses_pp(t)`` on ``pols_if(t)`` while premiums accumulate and on
-    ``pols_annuity(t)`` once the annuity is in payment.
+    :func:`pols_annuity_admin` once the annuity is in payment.
 
     Override reason: the administration falls on the in-force before *Rentenbeginn* and on
     the annuitants after it, products/klassische_rentenversicherung/technical-notes.md:856
     """
-    return expenses_pp(t) * (pols_if(t) if in_deferment(t) else pols_annuity(t))
+    return expenses_pp(t) * (pols_if(t) if in_deferment(t) else pols_annuity_admin(t))
 
 
 def expenses_claim(t):
@@ -2261,8 +2377,11 @@ def check_annuity_conv():
     The conversion arithmetic itself; that the applied *Rentenfaktor* is never below the
     guaranteed one, which is the whole content of ``max(garantierter, aktueller)``; and that
     the conversion capital is never below the minimum guaranteed contract value stated in the
-    general contract data.
+    general contract data.  True on a point in payment at the valuation date, whose
+    conversion lies before the frame.
     """
+    if is_payout_init():                                             # noqa: F821
+        return True
     scale = max(1.0, abs(capital_conv_pp()))
     tol = roll_fwd_tol() * scale * param("rf_unit")                  # noqa: F821
     if abs(check_annuity_conv_resid(result_cf().index[0])) > tol:
@@ -2274,23 +2393,36 @@ def check_annuity_conv():
     return True
 
 
+def pols_annuity_start():
+    """The policies in payment at the start of the payout in the frame, living or in the
+    run-off: ``pols_if_init()`` on a point in payment at the valuation date, else the
+    in-force at the *Rentenbeginn* over the share annuitised, ``pols_if(12n) /
+    annuitised_share()``, the policies converting; 0.0 where nothing is annuitised.  Read by
+    :func:`check_annuity_guarantee_resid` alone."""
+    if is_payout_init():                                             # noqa: F821
+        return pols_if_init()                                        # noqa: F821
+    share = annuitised_share()
+    if share == 0.0:
+        return 0.0
+    return pols_if(12 * aufschub_y()) / share
+
+
 def check_annuity_guarantee_resid(t):
     """The *Rentengarantiezeit* weighting residual in period t; zero everywhere.
 
-    ``pols_annuity(t)`` less
-    ``max(pols_if(t), 1{12n <= t < 12n + 12m} x pols_annuitization(12n - 1))``, which is zero
-    before the *Rentenbeginn*.  Stating the identity with the ``max`` is what makes it
-    independent of the definition it checks: it holds because
-    ``pols_if(t) <= pols_annuitization(12n - 1)`` throughout the payout phase, so a model that
+    ``pols_annuity(t)`` less the count it is to be: 0 outside the payout, the policies in
+    payment at its start, :func:`pols_annuity_start`, in a month whose guarantee runs on
+    after a death (the core's ``guarantee_runs_on``), since inside the window nobody leaves
+    the count the instalment is paid on, and the living annuitants ``pols_payout(t)`` after
+    it.  Stated on the count at the start, not on the run-off the count adds, so a model that
     weighted the guaranteed months by survivors would fail here at every ``t`` inside the
     window where a death has occurred.
     """
-    n_mth = 12 * aufschub_y()
-    if t < n_mth:
+    if not is_in_payout(t):                                          # noqa: F821
         return pols_annuity(t)
-    guaranteed = (pols_annuitization(n_mth - 1)
-                  if t < n_mth + 12 * rgz_years() else 0.0)
-    return pols_annuity(t) - max(pols_if(t), guaranteed)
+    if guarantee_runs_on(t):                                         # noqa: F821
+        return pols_annuity(t) - pols_annuity_start()
+    return pols_annuity(t) - pols_payout(t)
 
 
 def check_annuity_guarantee():
@@ -2302,16 +2434,6 @@ def check_annuity_guarantee():
 
 # ----------------------------------------
 # Output
-
-
-def annuity_guar(t):
-    """The guaranteed part of the annuity payments of month t; ``claims_annuity_bonus`` is to hold
-    the part from surplus; 0.
-
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
-    """
-    return 0.0
 
 
 def result_cf_columns():
@@ -2339,8 +2461,11 @@ def result_cf_columns():
 
     Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
     ``claims_partial``, ``claims_rider``, ``loan_cf``, ``claims_annuity_bonus``,
-    ``claims_guarantee``, ``claims_survivor``, ``bwr_alloc`` and ``annuity_guar``: each is zero
-    in every month, since no formula computes it yet, and none enters ``net_cf`` or a check.
+    ``claims_guarantee``, ``claims_survivor``, ``bwr_alloc`` and ``annuity_guar``.  Three of
+    them split ``annuity_payments``: ``annuity_guar``, the guaranteed annuity of the living
+    annuitants, ``claims_annuity_bonus``, their *Überschussrente*, and ``claims_guarantee``,
+    the guarantee paid on after a death in payment, the payout of the core; the others are
+    zero in every month, and none enters ``net_cf`` or a check beside ``annuity_payments``.
 
     Override reason: the statement carries the annuity count, the *Kapitalabfindung* and the
     annuity payments, no commission, and liability_cf before net_cf,

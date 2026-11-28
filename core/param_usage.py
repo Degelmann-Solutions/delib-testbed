@@ -22,7 +22,8 @@ that never evaluate the core cell reading them.
 
 In a reachable cell a call ``param("<item>")`` (or ``data.param("<item>")``) with one string
 literal reads that item, and so does a call ``param_basis(<purpose>, "<item>")``, the read of an
-item for a purpose, whose second argument is a string literal.  Any other reference to
+item for a purpose, whose second argument is a string literal, and a call
+``param_at("<item>", <generation>)``, the read of an item at another generation than the point's.  Any other reference to
 ``param`` or ``param_basis`` is an indirect read, which the cell has to declare in
 ``param_indirect()``, ``{cell: (item, ...)}``; the declared items count as read by the cell.
 A cell other than the loader cells (``param``, ``param_basis``, ``basis_set`` and the
@@ -65,8 +66,8 @@ An item of ``param_basis.csv``, the sets of calculation bases per purpose
 names a table the factory does not hold; the items of every table a choice of a set names
 count as read, and such a table as chosen.
 An item of ``param_table_keys.csv``, the keyed table accesses (``param_table_keys()``), is
-read for a life through a literal ``table_access("<item>", ...)`` or
-``table_access_of("<item>", ...)`` of a reachable cell; any other reference to the two is a
+read for a life through a literal ``table_access("<item>", ...)``,
+``table_access_of("<item>", ...)`` or ``table_access_at("<item>", ...)`` of a reachable cell; any other reference to the two is a
 read by a computed name, a problem.  The problems of the file are an item no reachable cell
 reads so and a table naming a table the factory does not hold; the items of every table its
 rows name count as read by the cells that read the item so, and such a table as chosen.
@@ -87,6 +88,8 @@ from dataclasses import dataclass
 SPACES = ("Projection", "Data")
 ROOT_PREFIXES = ("result_", "check_")
 LOADER = "param"
+# the read of a parameter at another generation than the point's, its item the first argument
+GEN_LOADER = "param_at"
 BASIS_LOADER = "param_basis"
 BASIS_ITEM = "rechnungszins"
 BASIS_INTEREST = "int_rate"
@@ -100,11 +103,11 @@ CORE_PATHS = {"param_core_path": "the core file is the core's param_core.csv",
 PATHS = frozenset({*CORE_PATHS, "param_tariff_path", "param_keyed_path", "param_basis_path",
                    "param_table_keys_path", "param_age_shift_path", "param_file"})
 # the reads of a keyed table access, each with the item's name as its first argument
-KEY_LOADERS = frozenset({"table_access", "table_access_of"})
+KEY_LOADERS = frozenset({"table_access", "table_access_of", "table_access_at"})
 # the reads of an age shift by year of birth, each with the item's name as its first argument
 SHIFT_LOADERS = frozenset({"age_shift_at", "age_shift_of"})
-LOADER_CELLS = READERS | KEY_LOADERS | SHIFT_LOADERS | {LOADER, BASIS_LOADER, "basis_set",
-                                                        "param_has"}
+LOADER_CELLS = READERS | KEY_LOADERS | SHIFT_LOADERS | {LOADER, BASIS_LOADER, GEN_LOADER,
+                                                        "basis_set", "param_has"}
 PRODUCT_LAYERS = ("tariff_type", "tariff")
 TABLES_LAYER = "tables"
 CHOICE_SUFFIX = "_table"
@@ -167,13 +170,18 @@ def _is_basis_loader(node: ast.AST) -> bool:
     return isinstance(node, ast.Name) and node.id == BASIS_LOADER
 
 
+def _is_gen_loader(node: ast.AST) -> bool:
+    return isinstance(node, ast.Name) and node.id == GEN_LOADER
+
+
 def _param_reads(tree: ast.AST) -> tuple[list[tuple[str, bool]], bool]:
     """The items of the literal ``param("<item>")`` calls in ``tree``, each with whether the
     call is the bare name ``param`` (the ``Projection``'s read for the point) rather than
     ``data.param``, and whether ``tree`` references ``param`` in any other way.  A call
     ``param_basis(<purpose>, "<item>")``, the read of an item for a purpose, whose second
-    argument is a string literal, reads that item as the bare ``param`` does; any other
-    reference to ``param_basis`` is an indirect read too."""
+    argument is a string literal, reads that item as the bare ``param`` does, and so does a
+    call ``param_at("<item>", <generation>)``, the read at another generation; any other
+    reference to ``param_basis`` or ``param_at`` is an indirect read too."""
     items = []
     literal = set()
     for node in ast.walk(tree):
@@ -188,7 +196,13 @@ def _param_reads(tree: ast.AST) -> tuple[list[tuple[str, bool]], bool]:
               and isinstance(node.args[1].value, str)):
             items.append((node.args[1].value, True))
             literal.add(id(node.func))
-    indirect = any((_is_loader(node) or _is_basis_loader(node)) and id(node) not in literal
+        elif (isinstance(node, ast.Call) and _is_gen_loader(node.func) and node.args
+              and not node.keywords and isinstance(node.args[0], ast.Constant)
+              and isinstance(node.args[0].value, str)):
+            items.append((node.args[0].value, True))
+            literal.add(id(node.func))
+    indirect = any((_is_loader(node) or _is_basis_loader(node) or _is_gen_loader(node))
+                   and id(node) not in literal
                    for node in ast.walk(tree))
     return items, indirect
 

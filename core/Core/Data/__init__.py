@@ -908,6 +908,24 @@ def param_age_shift():
     return shifts
 
 
+def generation_windows():
+    """The tariff generations of the class with their windows of issue years and their
+    rates: ``((tariff_generation, first_issue_year, last_issue_year, rechnungszins), ...)``.
+
+    The rows of the product's ``generation_table.csv``, in the order of the file, the
+    generation as text, the years ``int`` and the rate ``float``; ``()`` where the product
+    has no such file.  ``Projection.rf_generation`` reads the window that holds the calendar
+    year of *Rentenbeginn* here, ``Projection.generation_rate`` the rate of a generation.
+    """
+    path = input_dir() / "generation_table.csv"
+    if not path.is_file():
+        return ()
+    table = pd.read_csv(path, dtype={"tariff_generation": str})      # noqa: F821
+    return tuple((str(row["tariff_generation"]), int(row["first_issue_year"]),
+                  int(row["last_issue_year"]), float(row["rechnungszins"]))
+                 for _index, row in table.iterrows())
+
+
 def param_indirect():
     """The cells that read parameters other than by a literal ``param("<item>")``.
 

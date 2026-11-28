@@ -2333,6 +2333,222 @@ def annuity_pv(start_m, purpose):
                          annuity_mort_access_basis("F", purpose))    # noqa: F821
 
 
+# --- the Rentenfaktor ---------------------------------------------------------------------
+
+def rf_int():
+    """The interest of the guaranteed *Rentenfaktor*, a rate a year; 0 = the interest of the
+    purpose ``annuity``.
+
+    From the model point's ``rf_int`` column; :func:`rf_guar` reads it where the point
+    states no factor of its own.
+    """
+    return float(model_point()["rf_int"])                            # noqa: F821
+
+
+def rf_form():
+    """How the guaranteed and the current *Rentenfaktor* combine, from the model point's
+    ``rf_form`` column, as text: a value of the list ``rf_form``.
+
+    :func:`rf_applied` reads ``guar_max``, ``guar_only`` and ``current_only`` and raises for
+    every other value; the read cell itself refuses none.
+    """
+    return str(model_point()["rf_form"])                             # noqa: F821
+
+
+def param_at(item, generation):
+    """The parameter ``item`` for the point's tariff and the generation ``generation``.
+
+    :func:`param` at another generation than the point's: of the rows the product's
+    ``param_keyed.csv`` holds for the item, the row of the pair (``tariff_id()``,
+    ``generation``) first, then the row of the tariff for every generation, then the row of
+    the generation for every tariff, else ``data.param(item)``.  The read of a value of the
+    generation whose bases a formula takes, the current *Rentenfaktor*'s; called with the
+    item's name as a string literal, ``param_at("<item>", ...)``, so that the usage scan
+    finds it.
+    """
+    keyed = data.param_keyed().get(item)                             # noqa: F821
+    if keyed is None:
+        return data.param(item)                                      # noqa: F821
+    for key in ((tariff_id(), generation), (tariff_id(), "-"), ("-", generation)):  # noqa: F821
+        if key in keyed:
+            return keyed[key]
+    return data.param(item)                                          # noqa: F821
+
+
+def table_access_at(item, generation, sex_code, smoker_code):
+    """The keyed access of the table choice ``item`` for a life of the generation
+    ``generation``, of ``sex_code`` and ``smoker_code``: ``(table, age_shift, factor)``, or
+    ``()``.
+
+    :func:`table_access_of` at another generation than the point's: the row of the
+    product's ``param_table_keys.csv`` whose keys hold for the three and that names the most
+    of them, ``()`` where none holds.  Called with the item's name as a string literal,
+    ``table_access_at("<item>", ...)``, so that the usage scan finds it.
+    """
+    rows = data.param_table_keys().get(item)                         # noqa: F821
+    if rows is None:
+        return ()
+    life = (generation, sex_code, smoker_code)
+    found, named = (), -1
+    for key, access in rows.items():
+        if all(k in ("-", v) for k, v in zip(key, life)):
+            count = sum(k != "-" for k in key)
+            if count > named:
+                found, named = access, count
+    return found
+
+
+def annuity_mort_access_gen(sex_code, generation):
+    """The access of the annuity role for the insured life of ``sex_code`` on the bases of
+    the generation ``generation``: ``(table, age_shift, factor)``.
+
+    As :func:`annuity_mort_access` with the generation in place of the point's: the keyed
+    access ``table_access_at`` of the role's item (``annuity_mort_table`` where the tariff
+    leads it, else ``mort_table``) at the generation, the insured's sex and smoker status,
+    else the item's table of the generation, ``param_at``, at age shift 0 and factor 1; the
+    age shift by year of birth of the generation, ``age_shift_of`` at the insured's
+    :func:`birth_year`, added to the shift.  At the point's own generation it is the role's
+    access of the point but where a product reads the main role in an access of its own.
+    """
+    if annuity_role_led():                                           # noqa: F821
+        access = table_access_at("annuity_mort_table", generation, sex_code,  # noqa: F821
+                                 smoker_key())                       # noqa: F821
+        if not access:
+            access = (param_at("annuity_mort_table", generation), 0, 1.0)  # noqa: F821
+        table, age_shift, factor = access
+        return (table, age_shift + age_shift_of("annuity_mort_table", generation,  # noqa: F821
+                                                sex_code, birth_year()), factor)  # noqa: F821
+    access = table_access_at("mort_table", generation, sex_code, smoker_key())  # noqa: F821
+    if not access:
+        access = (param_at("mort_table", generation), 0, 1.0)        # noqa: F821
+    table, age_shift, factor = access
+    return (table, age_shift + age_shift_of("mort_table", generation, sex_code,  # noqa: F821
+                                            birth_year()), factor)   # noqa: F821
+
+
+def rf_start_mth():
+    """The completed policy months at *Rentenbeginn*, the start the *Rentenfaktor* values the
+    annuity at: :func:`annuity_start_mth`.  Raises ``ValueError`` where the point has none
+    (:func:`has_annuity_start`)."""
+    if not has_annuity_start():                                      # noqa: F821
+        raise ValueError("the point has no Rentenbeginn for a Rentenfaktor")
+    return annuity_start_mth()                                       # noqa: F821
+
+
+def rf_calendar_year():
+    """The calendar year of *Rentenbeginn*, ``issue_year() + rf_start_mth() // 12``, the year
+    of the policy year it falls in, as :func:`calendar_year` counts a month."""
+    return issue_year() + rf_start_mth() // 12                       # noqa: F821
+
+
+def rf_generation():
+    """The tariff generation whose bases the current *Rentenfaktor* takes.
+
+    Of the windows of issue years of the product's ``generation_table.csv``
+    (``data.generation_windows()``), the generation whose window holds the calendar year of
+    *Rentenbeginn* (:func:`rf_calendar_year`): of the windows that open at or before the
+    year, the one that opens last, so that behind the last window the last generation holds
+    and in a gap between two windows the earlier one; before the first window the first
+    generation.  The point's :func:`tariff_generation` where the product has no such table,
+    the year unread.
+    """
+    windows = data.generation_windows()                              # noqa: F821
+    if not windows:
+        return tariff_generation()                                   # noqa: F821
+    year = rf_calendar_year()                                        # noqa: F821
+    found, first = None, None
+    for window in windows:
+        if first is None or window[1] < first[1]:
+            first = window
+        if window[1] <= year and (found is None or window[1] > found[1]):
+            found = window
+    if found is None:
+        return first[0]
+    return found[0]
+
+
+def generation_rate(generation):
+    """The *Rechnungszins* of the tariff generation ``generation``, the column
+    ``rechnungszins`` of its row in the product's ``generation_table.csv``; ``ValueError``
+    for a generation the table has no row for."""
+    for name, _first, _last, rate in data.generation_windows():      # noqa: F821
+        if name == generation:
+            return rate
+    raise ValueError("generation_table.csv has no row for the generation " + str(generation))
+
+
+def rf_curr_rate():
+    """The interest of the current *Rentenfaktor*: the *Rechnungszins* of the generation
+    :func:`rf_generation`, :func:`generation_rate`, where the product has a
+    ``generation_table.csv``, else ``int_rate("annuity")``."""
+    if not data.generation_windows():                                # noqa: F821
+        return int_rate("annuity")                                   # noqa: F821
+    return generation_rate(rf_generation())                          # noqa: F821
+
+
+def rf_guar():
+    """The guaranteed *Rentenfaktor*, euros of monthly annuity per 10 000 euros of capital.
+
+    The point's :func:`rf_guar_pp` where it is above 0; on its neutral value 0 the factor of
+    the bases of the contract, ``10000 / (12 a)``, ``a`` the present value
+    :func:`annuity_pv_of` of the point's annuity of 1 euro a year at *Rentenbeginn*,
+    :func:`rf_start_mth`, at the interest :func:`rf_int` where it is above 0, else
+    ``int_rate("annuity")``, and on the annuity role's accesses of the purpose ``annuity``,
+    :func:`annuity_mort_access_basis`.
+    """
+    stated = rf_guar_pp()                                            # noqa: F821
+    if stated > 0.0:
+        return stated
+    rate = rf_int()                                                  # noqa: F821
+    if rate <= 0.0:
+        rate = int_rate("annuity")                                   # noqa: F821
+    value = annuity_pv_of(rf_start_mth(), annuity_cycle(), annuity_timing(),  # noqa: F821
+                          guarantee_period_m(), annuity_term_m(),    # noqa: F821
+                          annuity_esc_rate(), rate,                  # noqa: F821
+                          annuity_mort_access_basis("M", "annuity"),  # noqa: F821
+                          annuity_mort_access_basis("F", "annuity"))  # noqa: F821
+    return 10000.0 / (12.0 * value)
+
+
+def rf_curr():
+    """The current *Rentenfaktor*, euros of monthly annuity per 10 000 euros of capital, on
+    the bases of the generation :func:`rf_generation`.
+
+    ``10000 / (12 a)``, ``a`` the present value :func:`annuity_pv_of` of the point's annuity
+    of 1 euro a year at *Rentenbeginn*, :func:`rf_start_mth`, at the interest
+    :func:`rf_curr_rate` and on the annuity role's accesses of the generation,
+    :func:`annuity_mort_access_gen`.
+    """
+    generation = rf_generation()                                     # noqa: F821
+    value = annuity_pv_of(rf_start_mth(), annuity_cycle(), annuity_timing(),  # noqa: F821
+                          guarantee_period_m(), annuity_term_m(),    # noqa: F821
+                          annuity_esc_rate(), rf_curr_rate(),        # noqa: F821
+                          annuity_mort_access_gen("M", generation),  # noqa: F821
+                          annuity_mort_access_gen("F", generation))  # noqa: F821
+    return 10000.0 / (12.0 * value)
+
+
+def rf_applied():
+    """The *Rentenfaktor* applied, by :func:`rf_form`: ``guar_max`` the greater of the
+    guaranteed :func:`rf_guar` and the current :func:`rf_curr`, ``guar_only`` the
+    guaranteed, ``current_only`` the current.  Every other value of the list raises
+    ``ValueError`` naming it: its rule is not built."""
+    form = rf_form()                                                 # noqa: F821
+    if form == "guar_only":
+        return rf_guar()                                             # noqa: F821
+    if form == "current_only":
+        return rf_curr()                                             # noqa: F821
+    if form == "guar_max":
+        return max(rf_guar(), rf_curr())                             # noqa: F821
+    raise ValueError("rf_form " + form + " is not modelled in the core's Rentenfaktor")
+
+
+def rf_annuity_mth_pp(capital):
+    """The monthly annuity per policy at *Rentenbeginn* that the capital ``capital`` buys, in
+    euros: ``capital x annuitised_share() x rf_applied() / 10000``."""
+    return capital * annuitised_share() * rf_applied() / 10000.0     # noqa: F821
+
+
 def mort_rate_base(t):
     """The annual table death rate in month t before the best-estimate factor.
 

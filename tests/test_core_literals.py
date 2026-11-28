@@ -388,7 +388,7 @@ def test_pflege_guards_read_the_core_epsilon():
 # The structural numeric literals of the formula cells, by space, as ``repr`` of the value
 # (docs/core.md, "Formula literals"): every other literal of a formula is a parameter row.
 STRUCTURAL_LITERALS = {
-    "core": {"2", "4", "11", "12", "12.0"},
+    "core": {"2", "4", "11", "12", "12.0", "10000.0"},
     "basisrente": {"12", "12.0"},
     "berufsunfaehigkeit": {"2", "12", "12.0"},
     "fondsgebundene_rentenversicherung": {"0.5", "0.99", "5.0", "12", "12.0", "200"},

@@ -2807,3 +2807,48 @@ Asked for: the klassische RV connected to the payout phase of the core. (a) The 
 - A start inside a policy year raises in RV; the extension and the call act in RV alone.
 - The *Überschussrente* of a point in payment is level; `annuity_sur_guar_pp_init`, `payout_arrears_pp_init` and `overpaid_pp_init` are read by no formula; a point in `survivor_annuity` or `payout_suspended` pays nothing.
 - The columns of the second life, `annuity_pp_init` and the other columns in payment stay carried by no formula of RV: no shipped point is in payment or pays a survivor's annuity. The rows of the closing report above still name them "Carried by no product".
+
+### Block 29: the Sofortrente on the payout of the core
+
+Asked for: the Sofortrente moved onto the core's form of the payout. (a) The phase reads `claim_status_mth`, the deferment and the guarantee are counted in months, and age and the step of the surplus run on the month clock. (b) A point in payment opens from `annuity_duration_m_init`, `guarantee_m_left_init`, `annuity_sur_pp_init` and `annuity_paid_cum_pp_init`, each derived from the duration as before where it is 0 or -1. (c) The guarantee, the refund and the survivor's annuity come from the core's form; the survivor's annuity still hangs on `survivor_share`, and `joint_form` stays unread. (d) The present value and the age shift of both lives come from the core's cells, and the product's bisection runs on them. (e) Schema points 20 and 22 take the values of their parent points in these columns. The owner allowed values in payment to change in Sofort alone; nothing changes before *Rentenbeginn*.
+
+**What is built** (`docs/core.md`, "The Sofortrente on the payout of the core")
+
+- **The payout on the core** (`80ff93d`), in Sofort alone:
+  - `defer_mths()` is `deferment_period_m()`, the hook `payout_start_mth()`, and `annuity_duration_m_init()` is overridden.
+  - The hooks `payout_guar_pp()`, `payout_sur_pp()`, `payout_sur_pp_mth(t)`, `pols_payout(t)`, `has_survivor()`, `prob_alive2_annuity(t)`, `payout_prem_cum_pp(t)` and `payout_annuity_cum_pp(t)` are overridden.
+  - The annuity payments are the core's `claims_annuity`, `claims_annuity_bonus` and `claims_survivor`. The guarantee is the core's `claims_guarantee` plus the surplus instalment on the run-off, and the refund is `payout_refund` in payment and the single premium in the deferment.
+  - The annuity factor is the core's `annuity_pv_of` at *Rentenbeginn* plus `survivor_factor()`, on the core's first-order rates of both lives (`tariff_rate_mth`). The refund leg counts `refund_units(t)`.
+  - The checks rebuild the streams from the survival paths (`payment_factor`, `instalments_expected`, `payout_died_share`).
+- **Carried columns:** Sofort now carries `claim_status`, `ret_shift_m`, `ret_age_earliest`, `ret_age_latest`, `annuity_duration_m_init`, `guarantee_m_left_init`, `annuity_sur_pp_init`, `annuity_paid_cum_pp_init`, `annuity_term_m` and `annuity_esc_rate`. Schema point 20 takes `claim_status` from point 6, and point 22 takes the other columns from point 8. `SOFORT_PAYOUT_POINTS` keeps the values they stated.
+- **Tests:**
+  - `tests/test_sofort_payout.py`, of the slim set, has oracle (1): the present value of the agreed benefits of points 1, 4 and 6, computed from the table factory and the *Rechnungszins*, against the single premium after costs. It also reads the start and the guarantee of every shipped point. Oracle (2) is a scratch point in payment with 84 months of guarantee left, and one in the run-off, each paying the guarantee exactly up to its end.
+  - `tests/test_sofort_payout_runs.py`, outside the slim set, has oracle (3): Sofort beside Sofort at the commit before. A value differs only in the columns of the payout and only from *Rentenbeginn* on. It also runs both copies in both engines.
+
+**How a later rule uses it.** See `docs/core.md`, "The Sofortrente on the payout of the core", "How a rule uses the form":
+- A rule of the annuity in payment reads the core's instalments or overrides `payout_sur_pp_mth(t)`.
+- A rule of the guarantee reads `is_guarantee_running`, `guarantee_end_mth` and `pols_guar_runoff`.
+- A refund of another kind is a branch of the core's `annuity_refund_pp` plus a term of `annuity_pp_derived`.
+- A survivor's annuity of another kind overrides `pols_survivor(t)` and adds to `survivor_factor()`.
+- Rates the tariff fixes are items of Sofort's `param_tariff_type.csv`.
+
+**Decisions**
+
+1. *The streams use the core's pay months.* An instalment in arrears falls in the last month of its cycle, paid on the count at that month's start. The pricing values it at the month's end, as `annuity_pv_of` does.
+2. *The heirs are paid the whole instalment inside the guarantee,* as before. The core's `claims_guarantee` pays the guaranteed part, and Sofort adds the surplus instalment on the core's run-off count.
+3. *A death in the deferment is none in payment.* The guarantee and the survivor's annuity follow the deaths in payment, and the pricing follows the same rule.
+4. *The survivor's annuity hangs on `survivor_share` alone* (`has_survivor` overridden). The second life's survival is Sofort's own path, so `lives` and `life2_alive_init` stay unread.
+5. *The refund deducts the guaranteed instalments alone, and its premium is the single premium,* through overrides of `payout_annuity_cum_pp` and `payout_prem_cum_pp`. `prem_cum_pp_init` stays unread.
+6. *The pricing stays on the purpose `prem`,* the set of the single premium, for the annuity, the survivor's leg and the refund alike.
+7. *A point that states `annuity` before the end of its deferment is in payment from its valuation date,* since the derived months in payment are not below 0. `call_from_m` acts on a point in its deferment alone and is not carried: carrying it would move schema point 21, which the task does not name.
+8. *`prem_status` of schema point 20 stays `paying`:* the single premium flows whatever its state, so no formula of Sofort reads the column.
+9. *The checks* (departure 5): before the commit of code, the comparison with the parent commit for all ten products, and the full suite in six processes, since the commit touches `tests/`. The comparison named Sofort alone, in the columns listed. The first full run found three failures that the commit then repaired in place before it was made: `products/sofortrente/run.py` still printed the removed cells, the list of Sofort's own mortality cells in `tests/test_tables.py`, and the readers of `mort_table` in the scan.
+
+**What stays open**
+
+- An instalment in arrears is paid on the count at the start of its pay month, while its present value is struck on the survival to the month's end.
+- The survivor's annuity is lifelong also after a *Zeitrente*.
+- `survivor_annuity` and `payout_suspended` hold as stated and pay nothing.
+- A point that states its *Überschussrente* raises it from the valuation date. The escalation of the instalments paid before the frame is not derived.
+- `call_from_m`, `capital_conv_pp_init`, `lives`, `life2_alive_init` and `prem_cum_pp_init` stay uncarried in Sofort.
+- The rows of the closing report above still name the newly carried columns "Carried by no product".

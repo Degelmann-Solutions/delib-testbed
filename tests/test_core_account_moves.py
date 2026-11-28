@@ -18,7 +18,8 @@ movements and the further exits").
 - The origin of the periods: on every product as shipped period 0 of the accounts starts
   at the start of policy year 0, ``account_move_origin_mth()`` is ``-clock_offset_mth()``
   where the product derives it, so the movements of period k fall in the first and the last
-  month of policy year k; on the model of RLV with the origin moved to a month inside the
+  month of policy year k, where the product keeps the core's grid; FRV, whose account is
+  monthly, overrides the grid, and its periods and months name each other; on the model of RLV with the origin moved to a month inside the
   policy year, the movements of period k fall twelve months apart from that month on and
   the period of a month is the year from the origin it lies in.
 - Refusals: an account the product does not name, a timing other than ``start`` and ``end``
@@ -127,6 +128,14 @@ def test_period_0_starts_at_the_origin(product, product_models):
         origin = item.account_move_origin_mth()
         if space.cells["account_move_origin_mth"]._is_derived():
             assert origin == -item.clock_offset_mth()
+        if not space.cells["account_move_month"]._is_derived():
+            # a product whose accounts count in other periods (FRV's months) overrides the
+            # grid; its periods and months still name each other.
+            for k in range(item.t_start(), item.t_start() + 3):
+                for timing in ("start", "end"):
+                    month = item.account_move_month(k, timing)
+                    assert item.account_move_period(month, timing) == k
+            continue
         for k in range(item.k_start(), item.k_start() + 3):
             assert item.account_move_month(k, "start") == origin + 12 * k
             assert item.account_move_month(k, "end") == origin + 12 * k + 11

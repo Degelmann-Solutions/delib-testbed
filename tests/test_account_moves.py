@@ -1,5 +1,5 @@
 """The account movements and the further exits in the klassische Rentenversicherung, the
-Basisrente, the Riester-Rente and the Indexpolice (``docs/core.md``, "The account movements and the further exits", "Who books
+Basisrente, the Riester-Rente, the Indexpolice and the fondsgebundene RV (``docs/core.md``, "The account movements and the further exits", "Who books
 the movements").
 
 The core holds both as open lists, empty on every shipped point
@@ -57,6 +57,14 @@ the *Zuzahlung*, the premium of the first month by it times the count, the exits
 survivors of the deaths and the lapses times the rate, the count of the next month falls by
 them and ``claims_partial`` carries their payment; and every check is true.
 
+The fondsgebundene RV runs it on its monthly account, the period a month of the frame, with
+a *Zuzahlung* into the *Fondsguthaben* in the first projected month paid into ``premiums``
+and moving the *Beitragsrückgewähr*, a fee at its end, under both engines, and a copy whose
+lists are named empty; read as a model, on every shipped point the fund after the premium
+rises by the *Zuzahlung* with the month's return, after the *Teilentnahme* by it less the
+fund-based charge and the fee, the premiums paid back on death and the premium of the month
+by the *Zuzahlung*, the latter times the count, and every check is true.
+
 The amounts of the fixtures are settings of this test; the copies change no shipped point.
 """
 from __future__ import annotations
@@ -76,6 +84,7 @@ RV = "klassische_rentenversicherung"
 BASIS = "basisrente"
 RIESTER = "riester_rente"
 INDEX = "indexpolice"
+FRV = "fondsgebundene_rentenversicherung"
 
 # The fixture amounts: the Zuzahlung and the fee per policy, the monthly rate of the exit and
 # its payment per exit.
@@ -138,6 +147,12 @@ def exit_other_columns():
 
 
 INDEX_ALL = AMOUNTS + lists(moves=(TOPUP_ENTRY, FEE_ENTRY), exits=(EXIT_ENTRY,))
+# FRV's account is monthly: the period of a movement is the month, so the fixture's movements
+# fall in the first projected month.
+FRV_AMOUNTS = AMOUNTS.replace("k == k_start()", "k == t_start()").replace(
+    "first projected policy year", "first projected month").replace(
+    "end of the first projected year", "end of the first projected month")
+FRV_ALL = FRV_AMOUNTS + lists(moves=(TOPUP_ENTRY, FEE_ENTRY))
 BASIS_ALL = AMOUNTS + lists(moves=(BASIS_TOPUP, BASIS_FEE), exits=(BASIS_EXIT,))
 RIESTER_ALL = AMOUNTS + lists(moves=(RIESTER_TOPUP, RIESTER_POOL, RIESTER_FEE),
                               exits=(EXIT_ENTRY,))
@@ -164,6 +179,9 @@ RUN_CASES = {
     "index-all": (INDEX, INDEX_ALL, [], "changed"),
     "index-all-modelx": (INDEX, INDEX_ALL, ["--engine", "modelx"], "changed"),
     "index-empty": (INDEX, lists(), [], "same"),
+    "frv-all": (FRV, FRV_ALL, [], "changed"),
+    "frv-all-modelx": (FRV, FRV_ALL, ["--engine", "modelx"], "changed"),
+    "frv-empty": (FRV, lists(), [], "same"),
 }
 
 
@@ -398,6 +416,35 @@ def test_the_indexpolice_s_account_shadow_guarantee_count_and_statement_take_the
             assert item.claims_partial(t) == PAYMENT * exits
             assert item.claims_partial(t + 1) == 0.0
             assert "check_lock_in" in check_cells(item)
+            for check in check_cells(item):
+                assert item.cells[check](), (point_id, check)
+    finally:
+        model.close()
+
+
+def test_frv_s_fund_guarantee_and_statement_take_the_entries(product_models):
+    shipped = product_models(FRV).Projection
+    model = read_with(FRV, "AccountMovesFrv", FRV_ALL)
+    try:
+        space = model.Projection
+        for point_id in read_points(ROOT / "products" / FRV)[1]:
+            item, as_shipped = space[point_id], shipped[point_id]
+            t = item.t_start()
+            assert item.account_move_period(t, "start") == t == item.account_move_month(t, "end")
+            assert item.payment_columns() == ("premiums",)
+            grown = TOPUP * (1.0 + item.fund_return_net_mth(t))
+            before = as_shipped.av_pp_at(t, "BEF_CHARGE")
+            assert close(item.av_pp_at(t, "BEF_CHARGE") - before, grown, before)
+            after = as_shipped.av_pp_at(t, "AFT_WD")
+            moved = grown * (1.0 - item.gamma_rate_mth()) - FEE
+            assert close(item.av_pp_at(t, "AFT_WD") - after, moved, after)
+            assert close(item.prem_cum_end_pp(t) - as_shipped.prem_cum_end_pp(t), TOPUP,
+                         as_shipped.prem_cum_end_pp(t))
+            assert close(item.premiums(t) - as_shipped.premiums(t), TOPUP * item.pols_if(t),
+                         as_shipped.premiums(t))
+            assert item.premiums(t + 1) == as_shipped.premiums(t + 1)
+            assert item.prem_to_av(t) == as_shipped.prem_to_av(t)
+            assert item.pols_if(t + 1) == as_shipped.pols_if(t + 1)
             for check in check_cells(item):
                 assert item.cells[check](), (point_id, check)
     finally:

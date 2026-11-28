@@ -952,9 +952,19 @@ def prem_cum_end_pp(t):
 
     The seed is added **inside** the frame's first month rather than read from
     ``prem_cum_end_pp(t_start() - 1)``, which on a new-business cell would be ``t = -1``.
+
+    The *Garantiestand* of the product: where the core's ``account_move_columns()`` names an
+    entry, the movements of month t that move the guarantee, ``account_move_guar_pp(t)``,
+    are added in their month, as a *Zuzahlung* is.
     """
     if t < t_start():
         return prem_cum_pp_init()
+    if account_move_columns():                                       # noqa: F821
+        if t == t_start():
+            return (prem_cum_pp_init() + prem_charged_inst_pp(t) + topup_pp(t)
+                    + account_move_guar_pp(t))                       # noqa: F821
+        return (prem_cum_end_pp(t - 1) + prem_charged_inst_pp(t) + topup_pp(t)
+                + account_move_guar_pp(t))                           # noqa: F821
     if t == t_start():
         return prem_cum_pp_init() + prem_charged_inst_pp(t) + topup_pp(t)
     return prem_cum_end_pp(t - 1) + prem_charged_inst_pp(t) + topup_pp(t)
@@ -1073,6 +1083,20 @@ def units_bought_pp(t):
     return prem_to_av_pp(t) / unit_price_open(t)
 
 
+def units_moved_pp(t, timing):
+    """The units the movements of the account ``av`` in month t buy, negative where they
+    cancel: the core's ``account_move_pp(t, "av", timing)`` at the opening price
+    :func:`unit_price_open` for ``start``, at the closing price :func:`unit_price` for
+    ``end``.
+
+    Read only where the core's ``account_move_columns()`` names an entry, by
+    :func:`av_pp_at` and :func:`check_units_roll_fwd_resid`.
+    """
+    if timing == "start":
+        return account_move_pp(t, "av", "start") / unit_price_open(t)  # noqa: F821
+    return account_move_pp(t, "av", "end") / unit_price(t)            # noqa: F821
+
+
 def units_cancelled_pp(t):
     """Units cancelled in month t for charges and any *Teilentnahme*, at the closing price.
 
@@ -1084,6 +1108,47 @@ def units_cancelled_pp(t):
     """
     return (charge_admin_fund_pp(t) + charge_policy_fee_pp(t)
             + withdrawals_pp(t) + charge_risk_pp(t)) / unit_price(t)
+
+
+def accounts():
+    """The account the movements of the core's ``account_move_columns()`` may move: ``av``,
+    the *Fondsguthaben* :func:`av_pp`, held in units.
+
+    Override reason: the movements of a rule move the *Fondsguthaben*, docs/core.md ("The
+    account movements and the further exits", "Who books the movements")
+    """
+    return ("av",)
+
+
+def account_move_month(k, timing):
+    """The month of the frame in which the movements of period k fall: k itself, at either
+    timing.
+
+    The *Fondsguthaben* rolls forward month by month, so a period of its account is the
+    policy month t of the frame: a ``start`` movement buys units with the premium at the
+    month's opening price, an ``end`` movement is booked after the month's return and the
+    fund-based charges, beside a *Teilentnahme*.  Any other timing raises ``ValueError``.
+
+    Override reason: the account of a unit-linked contract is monthly,
+    products/fondsgebundene_rentenversicherung/technical-notes.md:719
+    """
+    if timing not in ("start", "end"):
+        raise ValueError("invalid timing")
+    return k
+
+
+def account_move_period(t, timing):
+    """The period whose movements at a timing fall in month t: t itself where the core's
+    ``accounts_open(t)`` holds, else -1; any other timing raises ``ValueError``.
+
+    Override reason: the account of a unit-linked contract is monthly,
+    products/fondsgebundene_rentenversicherung/technical-notes.md:719
+    """
+    if timing not in ("start", "end"):
+        raise ValueError("invalid timing")
+    if not accounts_open(t):                                         # noqa: F821
+        return -1
+    return t
 
 
 def av_pp(t):
@@ -1116,13 +1181,26 @@ def av_pp_at(t, timing):
     The ``min(.., remaining)`` floors inside the charges are **[std] safeguards**, not
     tariff terms; none of the thirteen shipped model points triggers one, and a contract
     that did would in practice have had its cover terminated.
+
+    Where the core's ``account_move_columns()`` names an entry, the movements of the account
+    ``av`` in month t enter: those of ``start`` buy units with the premium at the opening
+    price, :func:`units_moved_pp`, and bear the month's return from ``"BEF_CHARGE"`` on;
+    those of ``end``, ``account_move_pp(t, "av", "end")``, stand in ``"AFT_WD"`` beside a
+    *Teilentnahme*, after the return and the fund-based charges and before the net amount at
+    risk is measured.  With no entry no term is added.
     """
     if timing == "BEF_CHARGE":
+        if account_move_columns():                                   # noqa: F821
+            return ((units_pp(t) + units_bought_pp(t) + units_moved_pp(t, "start"))
+                    * unit_price(t))
         return (units_pp(t) + units_bought_pp(t)) * unit_price(t)
     elif timing == "AFT_CHARGE":
         return (av_pp_at(t, "BEF_CHARGE") - charge_admin_fund_pp(t)
                 - charge_policy_fee_pp(t))
     elif timing == "AFT_WD":
+        if account_move_columns():                                   # noqa: F821
+            return (av_pp_at(t, "AFT_CHARGE") - withdrawals_pp(t)
+                    + account_move_pp(t, "av", "end"))               # noqa: F821
         return av_pp_at(t, "AFT_CHARGE") - withdrawals_pp(t)
     elif timing == "BEF_DECR":
         closing = av_pp_at(t, "AFT_WD") - charge_risk_pp(t)
@@ -1517,6 +1595,10 @@ def premiums(t):
     buys no units, so :func:`check_prem_split` counts it beside the *Anlagebeitrag* and the
     charges withheld, and :func:`net_cf` takes it as income.
 
+    Where an entry of the core's lists pays into ``premiums`` (a *Zuzahlung* of a rule), its
+    payment ``column_payment(t, "premiums")`` is added, as the core's ``premiums`` adds it;
+    it buys units through the movement of the fund, outside the *Anlagebeitrag*.
+
     Override reason: a rider's premium is paid beside the contract's premium and kept by the
     insurer outside the unit fund, docs/core.md ("The riders")
     """
@@ -1524,6 +1606,8 @@ def premiums(t):
     rider = rider_premiums(t)                                        # noqa: F821
     if rider != 0.0:
         out = out + rider
+    if "premiums" in payment_columns():                              # noqa: F821
+        out = out + column_payment(t, "premiums")                    # noqa: F821
     return out
 
 
@@ -1962,6 +2046,11 @@ def check_net_cf_resid(t):
     and so in ``premiums - prem_to_av``; the riders' benefits, the column ``claims_rider``,
     are subtracted where they are not 0.
 
+    The payments of the core's account movements pass through the unit fund and are no part
+    of the non-unit ``net_cf``: a payment into ``premiums`` (``column_payment(t,
+    "premiums")``) buys units beside the *Anlagebeitrag*, so it is taken from ``premiums``
+    here where ``payment_columns()`` names the column.
+
     Override reason: the first two charges are rebuilt by another route, premiums less the
     premium to the unit fund, products/fondsgebundene_rentenversicherung/model.md:139
     """
@@ -1972,6 +2061,8 @@ def check_net_cf_resid(t):
     benefit = claims_rider(t)                                        # noqa: F821
     if benefit != 0.0:
         rebuilt = rebuilt - benefit
+    if "premiums" in payment_columns():                              # noqa: F821
+        rebuilt = rebuilt - column_payment(t, "premiums")            # noqa: F821
     return net_cf(t) - rebuilt
 
 
@@ -1999,12 +2090,16 @@ def check_prem_split_resid(t):
     premium.  A model that also netted the *Stückkosten* or the fund-based charge out of
     the *Beitrag* — the single most common way to get this product wrong — fails here.  The
     riders' premiums, paid beside the contract's in ``premiums``, are the fourth part, where
-    they are not 0.
+    they are not 0.  The payment of the core's lists into ``premiums``, which buys units
+    through the movement of the fund, is a further part where ``payment_columns()`` names
+    the column.
     """
     split = prem_to_av(t) + charge_acq(t) + charge_admin_prem(t)
     rider = rider_premiums(t)                                        # noqa: F821
     if rider != 0.0:
         split = split + rider
+    if "premiums" in payment_columns():                              # noqa: F821
+        split = split + column_payment(t, "premiums")                # noqa: F821
     return premiums(t) - split
 
 
@@ -2026,11 +2121,16 @@ def check_units_roll_fwd_resid(t):
     publishing beside :func:`check_av_roll_fwd_resid`.  Units move only when they are
     bought or cancelled, so a charge taken in euro without cancelling the matching units
     fails here while every euro total in the frame still looks plausible.
+
+    Where the core's ``account_move_columns()`` names an entry, the units the month's
+    movements buy or cancel, :func:`units_moved_pp` at both timings, are added.
     """
     rolled = units_pp(t) + units_bought_pp(t) - units_cancelled_pp(t)
     credit = surplus_credit_pp(t)
     if credit != 0.0:
         rolled = rolled + credit / unit_price(t)
+    if account_move_columns():                                       # noqa: F821
+        rolled = rolled + units_moved_pp(t, "start") + units_moved_pp(t, "end")
     return units_pp(t + 1) - rolled
 
 
@@ -2051,10 +2151,21 @@ def check_av_roll_fwd_resid(t):
     one **carries the price**, so it fails if the month's return is applied at the wrong
     point in the order — to the fund before the premium is credited, or after the charges
     are taken instead of before.  An implementation can pass either identity alone.
+
+    Where the core's ``account_move_columns()`` names an entry, the movements of the month
+    enter: ``start`` beside the *Anlagebeitrag*, bearing the return, ``end`` beside the
+    *Teilentnahme*.
     """
-    rolled = ((av_pp(t) + prem_to_av_pp(t)) * (1.0 + fund_return_net_mth(t))
-              - charge_admin_fund_pp(t) - charge_policy_fee_pp(t)
-              - withdrawals_pp(t) - charge_risk_pp(t))
+    if account_move_columns():                                       # noqa: F821
+        rolled = ((av_pp(t) + prem_to_av_pp(t) + account_move_pp(t, "av", "start"))  # noqa: F821
+                  * (1.0 + fund_return_net_mth(t))
+                  - charge_admin_fund_pp(t) - charge_policy_fee_pp(t)
+                  - withdrawals_pp(t) + account_move_pp(t, "av", "end")  # noqa: F821
+                  - charge_risk_pp(t))
+    else:
+        rolled = ((av_pp(t) + prem_to_av_pp(t)) * (1.0 + fund_return_net_mth(t))
+                  - charge_admin_fund_pp(t) - charge_policy_fee_pp(t)
+                  - withdrawals_pp(t) - charge_risk_pp(t))
     credit = surplus_credit_pp(t)
     if credit != 0.0:
         rolled = rolled + credit

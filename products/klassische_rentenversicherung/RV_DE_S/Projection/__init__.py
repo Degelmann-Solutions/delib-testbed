@@ -1961,13 +1961,18 @@ def annuity_guar(t):
 
 def annuity_payments(t):
     """The annuity outgo in month t: ``annuity_guar(t) + claims_annuity_bonus(t) +
-    claims_guarantee(t)``.
+    claims_guarantee(t) + claims_survivor(t)``.
 
-    The guaranteed annuity of the living annuitants, their *Überschussrente* and, inside the
-    *Rentengarantiezeit*, the guaranteed instalment paid on for the annuitants who have died
-    in payment, the core's run-off ``pols_guar_runoff``.
+    The guaranteed annuity of the living annuitants, their *Überschussrente*, inside the
+    *Rentengarantiezeit* the guaranteed instalment paid on for the annuitants who have died
+    in payment, the core's run-off ``pols_guar_runoff``, and the survivor's annuity
+    (*Hinterbliebenenrente*) of the core, ``claims_survivor``: where the point states a
+    ``survivor_share`` and a second life alive (the tariff ``rente_hinterbliebene``), the
+    share of the annuity to the second life after the annuitant's death in payment, from the
+    end of a guarantee still running.  0.0 in ``claims_survivor`` on every other point.
     """
-    return annuity_guar(t) + claims_annuity_bonus(t) + claims_guarantee(t)  # noqa: F821
+    return (annuity_guar(t) + claims_annuity_bonus(t) + claims_guarantee(t)  # noqa: F821
+            + claims_survivor(t))                                    # noqa: F821
 
 
 def annuity_due_factor():
@@ -2469,10 +2474,11 @@ def result_cf_columns():
 
     Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
     ``claims_partial``, ``claims_rider``, ``loan_cf``, ``claims_annuity_bonus``,
-    ``claims_guarantee``, ``claims_survivor``, ``bwr_alloc`` and ``annuity_guar``.  Three of
+    ``claims_guarantee``, ``claims_survivor``, ``bwr_alloc`` and ``annuity_guar``.  Four of
     them split ``annuity_payments``: ``annuity_guar``, the guaranteed annuity of the living
-    annuitants, ``claims_annuity_bonus``, their *Überschussrente*, and ``claims_guarantee``,
-    the guarantee paid on after a death in payment, the payout of the core; the others are
+    annuitants, ``claims_annuity_bonus``, their *Überschussrente*, ``claims_guarantee``, the
+    guarantee paid on after a death in payment, and ``claims_survivor``, the survivor's
+    annuity, the payout of the core; the others are
     zero in every month, and none enters ``net_cf`` or a check beside ``annuity_payments``.
 
     Override reason: the statement carries the annuity count, the *Kapitalabfindung* and the

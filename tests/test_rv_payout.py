@@ -15,6 +15,12 @@ payout of the core").
   payment; inside the *Rentengarantiezeit* the count paid on stays the count at its start,
   the guarantee payments are the guaranteed instalment times the deaths in payment of the
   months before, and from its end they are 0.
+- *The survivor's annuity:* a scratch copy gives point 4 the tariff
+  ``rente_hinterbliebene`` with a second life alive and ``survivor_share``; from the end of
+  the guarantee its survivor's payments are the share of the instalments times the deaths
+  in payment of the months before times the probability that the second life lives, read
+  off the core's decrement order of two lives, and they are a part of the annuity payments;
+  every shipped point pays none.
 - *A point in payment:* in a scratch copy a shipped point is set into payment at the
   valuation date; it opens without an account of the deferment, its first instalment is
   ``annuity_pp_init / 12`` and ``annuity_sur_pp_init / 12``, and its guarantee ends after
@@ -29,7 +35,7 @@ import modelx as mx
 import pytest
 
 from helpers import MODELS, OLD_POINTS, edit_point, product_copy
-from test_rv_payout_runs import IN_PAYMENT
+from test_rv_payout_runs import IN_PAYMENT, SURVIVOR
 
 RV = "klassische_rentenversicherung"
 
@@ -63,8 +69,10 @@ def test_the_payments_are_the_annuity_the_surplus_and_the_guarantee(point_id, pr
     converting = item.pols_if(start) / item.annuitised_share()
     died, seen = 0.0, set()
     for t in months(item):
-        paid = item.annuity_guar(t) + item.claims_annuity_bonus(t) + item.claims_guarantee(t)
+        paid = (item.annuity_guar(t) + item.claims_annuity_bonus(t) + item.claims_guarantee(t)
+                + item.claims_survivor(t))
         assert item.annuity_payments(t) == paid, t
+        assert item.claims_survivor(t) == 0.0, t
         if t < start:
             assert item.pols_annuity(t) == 0.0 == item.annuity_payments(t), t
             continue
@@ -129,3 +137,37 @@ def test_the_factor_and_the_present_value_are_the_core_s(point_id, product_model
     assert item.annuity_due_factor() == 12.0 * item.annuity_pv(item.annuity_start_mth(),
                                                                "annuity")
     assert item.annuity_due_factor() > 0.0
+
+
+@pytest.fixture(scope="module")
+def survivor(tmp_path_factory):
+    folder = product_copy(tmp_path_factory.mktemp("rv-survivor"), RV)
+    point_id, changes = SURVIVOR
+    edit_point(folder, point_id, **changes)
+    model = mx.read_model(folder / MODELS[RV], name="RvSurvivor")
+    yield model
+    model.close()
+
+
+def test_the_survivor_s_annuity_of_the_tariff_is_the_core_s(survivor):
+    point_id, changes = SURVIVOR
+    item = survivor.Projection[point_id]
+    share = float(changes["survivor_share"])
+    assert item.tariff_id() == "rente_hinterbliebene" and item.has_survivor()
+    start, end = item.annuity_start_mth(), item.guarantee_end_mth()
+    died, paid = 0.0, []
+    for t in months(item):
+        stream = item.claims_survivor(t)
+        if t < end:
+            assert stream == 0.0, t
+        else:
+            inst = share * (item.payout_guar_pp_mth(t) + item.payout_sur_pp_mth(t)) * (
+                item.annuitised_share())
+            expected = inst * died * item.prob_alive2(t)
+            assert stream == pytest.approx(expected, rel=1e-9, abs=1e-12), t
+        assert item.annuity_payments(t) == (item.annuity_guar(t) + item.claims_annuity_bonus(t)
+                                            + item.claims_guarantee(t) + stream), t
+        if stream > 0.0:
+            paid.append(t)
+        died += item.pols_payout(t) * item.mort_rate_mth(t)
+    assert start < end == paid[0] and paid[-1] > end + 12

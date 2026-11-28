@@ -9,9 +9,11 @@ klassische RV on the payout of the core").
   only from the month of the point's *Rentenbeginn* on (the *Kapitalabfindung* from the
   month before it, at whose end it is paid). Every other product of the tree is
   compared by ``tools/compare_parent.py`` before each commit.
-- *A point in payment:* a scratch copy of RV sets a shipped point into payment at the
-  valuation date (``claim_status`` ``annuity`` with its values in payment): the copy runs,
-  every check true, and the frame of that point alone differs from the run as shipped.
+- *A point in payment, a survivor's annuity:* a scratch copy of RV sets a shipped point
+  into payment at the valuation date (``claim_status`` ``annuity`` with its values in
+  payment), another gives a point the tariff ``rente_hinterbliebene`` with a second life and
+  ``survivor_share``: each copy runs, every check true, and the frame of that point alone
+  differs from the run as shipped.
 
 Run against run, never against a stored number.
 """
@@ -37,6 +39,9 @@ PAYOUT_COLUMNS = {"pols_annuity", "annuity_payments", "annuity_guar", "claims_an
 IN_PAYMENT = (1, {"claim_status": "annuity", "duration_m_init": "240",
                   "annuity_duration_m_init": "36", "annuity_pp_init": "6000.0",
                   "annuity_sur_pp_init": "600.0", "guarantee_m_left_init": "84"})
+SURVIVOR = (4, {"tariff_id": "rente_hinterbliebene", "lives": "2", "issue_age2": "43",
+                "birth_year2": "1984", "sex2": "M", "survivor_share": "0.6"})
+CASES = {"in-payment": IN_PAYMENT, "survivor": SURVIVOR}
 
 
 def reference_commit() -> str:
@@ -59,12 +64,12 @@ def rv_runs(tmp_path_factory):
         done = run_cache.run(tree, RV, base / "reference-out", timeout=1800)
         results["reference"] = (done.returncode, parse_output(done.stdout), done.stderr,
                                 base / "reference-out" / "result_cf.csv")
-        folder = product_copy(base, RV, "in-payment")
-        point_id, changes = IN_PAYMENT
-        edit_point(folder, point_id, **changes)
-        done = run_cache.run(ROOT, str(folder), base / "in-payment-out", timeout=1800)
-        results["in-payment"] = (done.returncode, parse_output(done.stdout), done.stderr,
-                                 base / "in-payment-out" / "result_cf.csv")
+        for case, (point_id, changes) in CASES.items():
+            folder = product_copy(base, RV, case)
+            edit_point(folder, point_id, **changes)
+            done = run_cache.run(ROOT, str(folder), base / f"{case}-out", timeout=1800)
+            results[case] = (done.returncode, parse_output(done.stdout), done.stderr,
+                             base / f"{case}-out" / "result_cf.csv")
         return results
 
     return once_per_session(tmp_path_factory, "rv-payout", run)
@@ -103,9 +108,11 @@ def test_only_the_payout_moves_and_only_from_rentenbeginn(runs, rv_runs, product
     assert moved <= PAYOUT_COLUMNS
 
 
-def test_a_point_in_payment_runs_and_changes_its_own_frame(runs, rv_runs):
-    code, output, stderr, path = rv_runs["in-payment"]
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_a_point_in_payment_or_with_a_survivor_runs_and_changes_its_own_frame(case, runs,
+                                                                             rv_runs):
+    code, output, stderr, path = rv_runs[case]
     assert code == 0 and "FAILED" not in stderr, stderr
     assert output["checks"] == "all true"
     shipped = runs[RV][3].read_bytes()
-    assert differing(frames(shipped), frames(path.read_bytes())) == [IN_PAYMENT[0]]
+    assert differing(frames(shipped), frames(path.read_bytes())) == [CASES[case][0]]

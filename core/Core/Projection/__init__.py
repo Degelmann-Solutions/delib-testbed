@@ -1575,13 +1575,169 @@ def pols_payout(t):
 def pols_guar_runoff(t):
     """The policies in the run-off of the guarantee in month t: annuitant dead, guarantee running.
 
-    The hook of the count of the guarantee payments: :func:`pols_if` in the months the phase
-    is ``guarantee_runoff`` and the guarantee runs (:func:`is_in_payout`), 0.0 in every
-    other month.  A product that carries the deaths in payment into a run-off overrides it.
+    The hook of the count of the guarantee payments, the state *Rentner tot, Garantie
+    läuft*: in a month in payment (:func:`is_in_payout`) whose guarantee runs on after a
+    death (:func:`guarantee_runs_on`), the policies whose annuitant has died in payment,
+    :func:`pols_payout_died`; 0.0 in every other month.  A point in the run-off at the
+    valuation date (``guarantee_runoff``) starts in the state with all its policies, one
+    whose annuitant lives enters it with the deaths in payment inside the guarantee, where
+    the form of the benefit on death lets the annuity run on.  A product whose count of the
+    run-off is its own overrides it.
     """
-    if claim_status_mth(t) == "guarantee_runoff" and is_in_payout(t):  # noqa: F821
-        return pols_if(t)                                            # noqa: F821
+    if not is_in_payout(t) or not guarantee_runs_on(t):              # noqa: F821
+        return 0.0
+    return pols_payout_died(t)                                       # noqa: F821
+
+
+# --- the payout phase: the benefits after the annuitant's death ---------------------------
+
+def annuity_death_form():
+    """The form of the benefit on the annuitant's death in payment, from the model point's
+    ``annuity_death_form`` column, as text: a value of the list ``annuity_death_form``.
+
+    :func:`annuity_death_form_built` takes the four forms the core builds and raises for
+    every other value; the read cell itself refuses none.
+    """
+    return str(model_point()["annuity_death_form"])                  # noqa: F821
+
+
+def annuity_death_form_built():
+    """The form of the benefit on death in payment where the core builds it, else
+    ``ValueError`` with its name.
+
+    ``none`` and ``guarantee_period``, the annuity runs on to the end of the
+    *Rentengarantiezeit* (:func:`guarantee_runs_on_death`), nothing without one;
+    ``premium_refund_less_annuity`` and ``capital_less_annuity``, a refund at the end of the
+    month of death (:func:`annuity_refund_pp`).  Every other value of the list (``partial``,
+    ``lump_sum``, ``multiple``, ``fund_linked_db``) raises where a formula reads the form.
+    """
+    v = annuity_death_form()                                         # noqa: F821
+    if v not in ("none", "guarantee_period", "premium_refund_less_annuity",
+                 "capital_less_annuity"):
+        raise ValueError("annuity_death_form " + v + " is not built")
+    return v
+
+
+def guarantee_runs_on_death():
+    """Whether the annuity runs on to the end of the *Rentengarantiezeit* after the
+    annuitant's death in payment: the form :func:`annuity_death_form_built` is ``none`` or
+    ``guarantee_period``.  A refund form pays its refund instead."""
+    v = annuity_death_form_built()                                   # noqa: F821
+    return v == "none" or v == "guarantee_period"
+
+
+def guarantee_runs_on(t):
+    """Whether a death in payment before month t leaves the guarantee running in month t.
+
+    The guarantee runs in month t (:func:`is_guarantee_running`), and the point is in the
+    run-off at the valuation date (``claim_status`` ``guarantee_runoff``) or its form lets
+    the annuity run on after a death (:func:`guarantee_runs_on_death`).  The form is read
+    only in a month of the guarantee.
+    """
+    if not is_guarantee_running(t):                                  # noqa: F821
+        return False
+    return claim_status() == "guarantee_runoff" or guarantee_runs_on_death()  # noqa: F821
+
+
+def pols_payout_death(t):
+    """The deaths of annuitants in payment in month t, ``pols_payout(t) x mort_rate_mth(t)``.
+
+    At the end of the month, on the projection's monthly rate of the insured, as
+    :func:`pols_death` takes them of the count in force; 0.0 without reading the rate where
+    nobody is in payment.  A product whose count in payment is its own overrides it with
+    the deaths of that count.
+    """
+    n = pols_payout(t)                                               # noqa: F821
+    if n == 0.0:
+        return 0.0
+    return n * mort_rate_mth(t)                                      # noqa: F821
+
+
+def pols_payout_died(t):
+    """The policies whose annuitant has died in payment before the start of month t.
+
+    On a point in the run-off at the valuation date (``claim_status`` ``guarantee_runoff``)
+    every policy of the point, :func:`pols_if_init`, in every month: its payments are certain
+    and no death reduces them.  Else 0.0 at ``t_start()``, then the deaths in payment of
+    each month before, :func:`pols_payout_death`, added.  0.0 outside ``t_start() ..
+    proj_len()``.
+    """
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if claim_status() == "guarantee_runoff":                         # noqa: F821
+        return pols_if_init()                                        # noqa: F821
+    if t == t_start():                                               # noqa: F821
+        return 0.0
+    return pols_payout_died(t - 1) + pols_payout_death(t - 1)        # noqa: F821
+
+
+def payout_capital_pp():
+    """The capital per policy at *Rentenbeginn*, the base of ``capital_less_annuity``.
+
+    :func:`capital_conv_pp_init` on a point in payment at the valuation date, 0.0 on one
+    whose annuity lies ahead: a hook, which a product that converts a capital at
+    *Rentenbeginn* overrides with its capital there.
+    """
+    if is_payout_init():                                             # noqa: F821
+        return capital_conv_pp_init()                                # noqa: F821
     return 0.0
+
+
+def payout_prem_cum_pp(t):
+    """The premiums paid per policy up to and including month t, in euros.
+
+    :func:`prem_cum_pp_init` before ``t_start()``, then the premium of each month,
+    :func:`prem_inst_pp`, added: the premiums paid before the valuation date and the
+    projected ones, the base of ``premium_refund_less_annuity``.
+    """
+    if t < t_start():                                                # noqa: F821
+        return prem_cum_pp_init()                                    # noqa: F821
+    return payout_prem_cum_pp(t - 1) + prem_inst_pp(t)               # noqa: F821
+
+
+def payout_annuity_cum_pp(t):
+    """The annuities paid per policy up to and including month t, in euros.
+
+    :func:`annuity_paid_cum_pp_init` before ``t_start()``, then the instalments of each
+    month, the guaranteed :func:`payout_guar_inst_pp` and the one from surplus
+    :func:`payout_sur_inst_pp`, added: the annuities a refund on death deducts.
+    """
+    if t < t_start():                                                # noqa: F821
+        return annuity_paid_cum_pp_init()                            # noqa: F821
+    return (payout_annuity_cum_pp(t - 1) + payout_guar_inst_pp(t)    # noqa: F821
+            + payout_sur_inst_pp(t))                                 # noqa: F821
+
+
+def annuity_refund_pp(t):
+    """The refund per death of the annuitant in payment in month t, paid at the end of the
+    month, in euros.
+
+    In a month in payment whose annuitant lives at its start (the phase ``annuity`` and
+    :func:`is_in_payout`), by :func:`annuity_death_form_built`:
+    ``premium_refund_less_annuity`` the premiums paid :func:`payout_prem_cum_pp` less the
+    annuities paid :func:`payout_annuity_cum_pp`, ``capital_less_annuity`` the capital at
+    *Rentenbeginn* :func:`payout_capital_pp` less the annuities paid, each not below 0; 0.0
+    for ``none`` and ``guarantee_period`` and in every other month.  The month's own
+    instalment counts as paid, as the streams of the payout pay it on the count at the
+    start of the month.
+    """
+    if claim_status_mth(t) != "annuity" or not is_in_payout(t):      # noqa: F821
+        return 0.0
+    v = annuity_death_form_built()                                   # noqa: F821
+    if v == "premium_refund_less_annuity":
+        return max(0.0, payout_prem_cum_pp(t) - payout_annuity_cum_pp(t))   # noqa: F821
+    if v == "capital_less_annuity":
+        return max(0.0, payout_capital_pp() - payout_annuity_cum_pp(t))     # noqa: F821
+    return 0.0
+
+
+def payout_refund(t):
+    """The refunds on death in payment of month t, ``annuity_refund_pp(t) x
+    pols_payout_death(t)``; 0.0 without reading the deaths where the refund is 0.0."""
+    refund = annuity_refund_pp(t)                                    # noqa: F821
+    if refund == 0.0:
+        return 0.0
+    return refund * pols_payout_death(t)                             # noqa: F821
 
 def claim_duration_m_init():
     """The months since the onset of the claim at the valuation date; 0 = no claim runs.

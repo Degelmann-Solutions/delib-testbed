@@ -365,6 +365,9 @@ def annuity_death_form():
     guaranteed benefit cannot be defined by reference to a discretionary quantity; which
     reading a German carrier uses was not established, and the two diverge materially over
     twenty years.
+
+    Override reason: the product computes the two forms alone and refuses every other value,
+    products/sofortrente/model.md:128
     """
     v = str(model_point()["annuity_death_form"])
     if v not in ("none", "premium_refund_less_annuity"):

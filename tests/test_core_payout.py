@@ -229,6 +229,7 @@ def test_the_neutral_count_in_payment_is_the_count_in_force_in_the_months_in_pay
     for t in months(item):
         paying = item.is_in_payout(t) and item.claim_status_mth(t) == "annuity"
         assert item.pols_payout(t) == (item.pols_if(t) if paying else 0.0), t
-        assert item.pols_guar_runoff(t) == 0.0
+        runoff = item.is_in_payout(t) and item.guarantee_runs_on(t)
+        assert item.pols_guar_runoff(t) == (item.pols_payout_died(t) if runoff else 0.0), t
         seen.add(paying)
     assert True in seen

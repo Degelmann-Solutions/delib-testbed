@@ -664,6 +664,7 @@ CORE_CELLS = {
         "hoechstrechnungszins": {"kapitallebensversicherung": "override",
                                  "sofortrente": "derived"},
         "prem_gross_level_pp": {"berufsunfaehigkeit": "override",
+                                "fondsgebundene_rentenversicherung": "override",
                                 "indexpolice": "derived",
                                 "kapitallebensversicherung": "override",
                                 "risikolebensversicherung": "override",

@@ -327,7 +327,7 @@ worked example while the machinery stays visible and testable:
   honest direction for a charge demonstration.
 
 *Beitragsfreistellung* is a fourth case and is different in kind: it is a **model point
-election**, ``pup_month``, and not a cohort decrement. A paid-up policy's fund and its
+election**, the core's ``pup_m`` read through ``event_t``, and not a cohort decrement. A paid-up policy's fund and its
 *Beitragsrückgewähr* base both depend on the month it went paid-up, so a cohort-level
 paid-up rate would need one sub-cohort per month — a two-dimensional recursion over 360
 months for a second-order effect. The model reproduces the mechanic exactly on one cell
@@ -381,38 +381,60 @@ def prem_charged_inst_level_pp():
     return float(model_point()["prem_charged_inst_level_pp"])
 
 
-def pup_month():
-    """The 0-based policy month from which the contract is *beitragsfrei*; 0 = never.
+def prem_gross_level_pp():
+    """The annual premium per policy the instalments state: ``prem_charged_inst_level_pp() x
+    instalments()``, the *Einmalbeitrag* on the ``single`` form.
 
-    The model point carries the election as its first paid-up policy month, the core's
-    :func:`pup_m`, counted from 1 with 0 for never; policy month ``m`` is ``t = m - 1`` on
-    the frame's own time axis, so this is ``pup_m() - 1``: model point 7, with policy
-    month 121, goes paid-up at ``t = 120``.  **Zero is the "never" sentinel**, not the
-    inception month — a contract *beitragsfrei* from inception is not a contract, so
-    nothing is lost by spending the value that way, and policy month 1 reads as never.
+    The constant of the core's premium of the month ``prem_gross_level_pp_mth`` and of a
+    change in its hook ``prem_gross_level_pp_changes``, whose values are premiums of a year:
+    this product states its premium per instalment, the *Ratenzahlungszuschlag* inside, in
+    the column ``prem_charged_inst_level_pp``, and :func:`prem_charged_inst_level_pp_mth`
+    reads a change back as an instalment.
 
-    *Beitragsfreistellung* is a **model point election** on this chassis, not a cohort
-    decrement, and the reason is in the Space docstring.  From ``pup_month`` the premium
-    and the charges withheld from it stop, while the fund-based charges, the *Stückkosten*
-    and the *Risikobeitrag* continue by unit cancellation — which is why a paid-up
-    unit-linked contract decays.
+    Override reason: the premium is stated per instalment, the year's premium is it times the
+    instalments, products/fondsgebundene_rentenversicherung/technical-notes.md:655
     """
-    m = pup_m()
-    return m - 1 if m > 0 else 0
+    if prem_form() == "single":
+        return prem_charged_inst_level_pp()
+    return prem_charged_inst_level_pp() * instalments()
+
+
+def prem_charged_inst_level_pp_mth(t):
+    """The *Beitrag* per instalment at the level of month t, before the *Beitragsdynamik*.
+
+    :func:`prem_charged_inst_level_pp` changed from an event month on by the core's hook
+    ``prem_gross_level_pp_changes``, through ``event_value``: a change's premium of a year
+    over the instalments of month t, ``instalments_mth(t)``.  The stated instalment, to the
+    bit, where no change is agreed or in effect.
+    """
+    changes = tuple((m, value / instalments_mth(t))                  # noqa: F821
+                    for m, value in prem_gross_level_pp_changes())   # noqa: F821
+    return float(event_value(prem_charged_inst_level_pp(), changes, t))  # noqa: F821
 
 
 def pup_start_mth():
-    """The first paid-up month of the agreed *Beitragsfreistellung*, ``pup_month()``.
+    """The first paid-up month of the agreed *Beitragsfreistellung*, on the scale of
+    ``duration_mth``: ``duration_mth(event_t(pup_m()))``, the policy months ``pup_m() - 1``.
 
-    The contract is *beitragsfrei* from the month ``pup_month()`` of the frame, on the
-    inception clock the completed policy months; -1 where ``pup_month()`` is 0, never, also
-    for policy month 1.  The core's state of a month, ``prem_status_mth``, reads it, and
-    :func:`prem_charged_inst_pp` asks it.
+    The model point carries the election as its first paid-up policy month, the core's
+    :func:`pup_m`, counted from 1 with 0 for never; the core's ``event_t`` translates it
+    into the month of the frame, so model point 7, with policy month 121, goes paid-up at
+    ``t = 120``, and policy month 1 is an event month like any other, paid-up from
+    inception.  -1 where ``pup_m()`` is 0, never.  The core's state of a month,
+    ``prem_status_mth``, reads it, also for an election before the valuation date, and
+    :func:`prem_charged_inst_pp` asks it through ``prem_flows``.
 
-    Override reason: the election takes effect in its policy month, and policy month 1
-    reads as never, products/fondsgebundene_rentenversicherung/technical-notes.md:127
+    *Beitragsfreistellung* is a **model point election** on this chassis, not a cohort
+    decrement, and the reason is in the Space docstring.  From its month the premium and
+    the charges withheld from it stop, while the fund-based charges, the *Stückkosten* and
+    the *Risikobeitrag* continue by unit cancellation — which is why a paid-up unit-linked
+    contract decays.
+
+    Override reason: the election takes effect in its policy month,
+    products/fondsgebundene_rentenversicherung/technical-notes.md:127
     """
-    return pup_month() if pup_month() > 0 else -1
+    m = pup_m()
+    return duration_mth(event_t(m)) if event_is_set(m) else -1      # noqa: F821
 
 
 def death_benefit_form():
@@ -461,20 +483,6 @@ def unit_price_init():
     return float(model_point()["unit_price_init"])
 
 
-def topup_month():
-    """The 0-based policy month of a *Zuzahlung*; 0 = none.
-
-    The model point carries the policy month of the *Zuzahlung*, the core's
-    :func:`topup_m`, counted from 1 with 0 for none; policy month ``m`` is ``t = m - 1`` on
-    the frame's time axis, so this is ``topup_m() - 1``: model point 9, with policy month
-    121, tops up at ``t = 120``.  **Zero is the "none" sentinel** rather than the inception
-    month, a *Zuzahlung* at inception being indistinguishable from a larger first
-    *Beitrag*; policy month 1 reads as none.
-    """
-    m = topup_m()
-    return m - 1 if m > 0 else 0
-
-
 def topup_amount():
     """The *Zuzahlung* — an additional single premium into an existing contract.
 
@@ -484,19 +492,6 @@ def topup_amount():
     not.
     """
     return float(model_point()["topup_amount"])
-
-
-def wd_month():
-    """The 0-based policy month of a *Teilentnahme*; 0 = none.
-
-    The model point carries the policy month of the *Teilentnahme*, the core's
-    :func:`wd_m`, counted from 1 with 0 for none; policy month ``m`` is ``t = m - 1`` on the
-    frame's time axis, so this is ``wd_m() - 1``: model point 9, with policy month 241,
-    withdraws at ``t = 240``.  **Zero is the "none" sentinel** rather than the inception
-    month; policy month 1 reads as none.
-    """
-    m = wd_m()
-    return m - 1 if m > 0 else 0
 
 
 def wd_amount():
@@ -736,8 +731,8 @@ def prem_charged_inst_pp(t):
     single-premium contract the whole *Einmalbeitrag* falls at ``t_start()`` of new
     business and nothing after it.
 
-    The amount is :func:`prem_charged_inst_level_pp` times the *Beitragsdynamik* factor and
-    nothing else: the stated instalment already contains any *Ratenzahlungszuschlag*, so
+    The amount is the instalment of the month, :func:`prem_charged_inst_level_pp_mth`, times
+    the *Beitragsdynamik* factor and nothing else: the stated instalment already contains any *Ratenzahlungszuschlag*, so
     loading it again would charge the fractionation twice.
     """
     if not prem_due(t):
@@ -746,12 +741,18 @@ def prem_charged_inst_pp(t):
         return prem_charged_inst_level_pp()
     if not prem_flows(t):                                            # noqa: F821
         return 0.0
-    return prem_charged_inst_level_pp() * dynamik_factor(t)
+    return prem_charged_inst_level_pp_mth(t) * dynamik_factor(t)
 
 
 def topup_pp(t):
-    """The *Zuzahlung* per policy in month t; zero in every other month."""
-    if topup_month() > 0 and t == topup_month():
+    """The *Zuzahlung* per policy in month t; zero in every other month.
+
+    In the month the core's ``event_falls(topup_m(), t)`` names, ``event_t(topup_m())``:
+    model point 9, with policy month 121, tops up at ``t = 120``; policy month 1 is the first
+    month of new business, and a *Zuzahlung* of a month before the valuation date, paid
+    before the frame, falls in none.
+    """
+    if event_falls(topup_m(), t):                                    # noqa: F821
         return topup_amount()
     return 0.0
 
@@ -1137,9 +1138,11 @@ def withdrawals_pp(t):
     never as ``claims_wd``.  It is settled by cancelling units at the closing
     *Anteilspreis*, after the fund-based charges and before the net amount at risk is
     measured — so a withdrawal raises the net amount at risk on a *Beitragsrückgewähr*
-    contract and therefore the following months' *Risikobeitrag*.
+    contract and therefore the following months' *Risikobeitrag*.  It falls in the month the
+    core's ``event_falls(wd_m(), t)`` names: model point 9, with policy month 241, withdraws
+    at ``t = 240``.
     """
-    if wd_month() > 0 and t == wd_month():
+    if event_falls(wd_m(), t):                                       # noqa: F821
         return min(wd_amount(), av_pp_at(t, "AFT_CHARGE"))
     return 0.0
 
@@ -1974,16 +1977,14 @@ def check_acq_charge_resid(t):
         elapsed = 1 if t >= t_start() and is_new_business() else 0  # noqa: F821
     else:
         hi = min(t, acq_window_months() - 1)
-        if pup_month() > 0:
-            hi = min(hi, pup_month() - 1)
+        if event_is_set(pup_m()):                                    # noqa: F821
+            hi = min(hi, event_t(pup_m()) - 1)                       # noqa: F821
         first = t_start() + (-duration_mth(t_start())) % prem_cycle()  # noqa: F821
         elapsed = 0 if hi < first else (
             (hi - first) // prem_cycle() + 1)
     instalment = (zillmer_amount("res") / acq_instalments()
                   if acq_instalments() else 0.0)
-    topups = (topup_amount()
-              if 0 < topup_month() <= t and topup_month() >= t_start()
-              else 0.0)
+    topups = topup_amount() if event_in_effect(topup_m(), t) else 0.0  # noqa: F821
     return cum_charge_acq_pp(t) - (elapsed * instalment
                                    + charge_acq_sp_once() * topups)
 

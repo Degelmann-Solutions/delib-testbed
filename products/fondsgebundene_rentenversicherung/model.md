@@ -82,9 +82,9 @@ t // 12`. Because a 0-based frame has no `t = −1`, the opening *Anteilspreis* 
 | File | Column | Decision |
 |---|---|---|
 | `model_point_table.csv` | `duration_m_init` | **Unchanged.** An elapsed count, 0-based by nature; 96 stays 96 and is now `t_start()` itself |
-| `model_point_table.csv` | `pup_m` | **The policy month, counted from 1**, the common column of the schema build: model point 7 carries 121 and goes *beitragsfrei* at `t = 120`, which `pup_month() = pup_m() − 1` gives on the frame's time axis. `0` stays the "never" **sentinel** |
-| `model_point_table.csv` | `topup_m` | **The policy month, counted from 1**, the common column of the schema build: model point 9 carries 121 and tops up at `t = 120`, `topup_month() = topup_m() − 1`. `0` stays the "none" sentinel |
-| `model_point_table.csv` | `wd_m` | **The policy month, counted from 1**, the common column of the schema build: model point 9 carries 241 and withdraws at `t = 240`, `wd_month() = wd_m() − 1`. `0` stays the "none" sentinel |
+| `model_point_table.csv` | `pup_m` | **The policy month, counted from 1**, the common column of the schema build: model point 7 carries 121 and goes *beitragsfrei* at `t = 120`, which the core's `event_t(pup_m())` gives on the frame's time axis. `0` is "never"; policy month 1 is an event month like any other |
+| `model_point_table.csv` | `topup_m` | **The policy month, counted from 1**, the common column of the schema build: model point 9 carries 121 and tops up at `t = 120`, the core's `event_t(topup_m())`. `0` is "none"; policy month 1 is an event month like any other |
+| `model_point_table.csv` | `wd_m` | **The policy month, counted from 1**, the common column of the schema build: model point 9 carries 241 and withdraws at `t = 240`, the core's `event_t(wd_m())`. `0` is "none"; policy month 1 is an event month like any other |
 | `model_point_table.csv` | `issue_age`, `ret_age`, `prem_term_m`, `prem_freq` | **Unchanged** but for the unit of the term, months since the schema build, read as its whole years `prem_term_y()`. Ages, a term and a payment frequency (a key of `prem_freq_table.csv`, read by `prem_freq_table()` beside the files below, the months between premiums `12 // instalments`) — none is a point on the frame |
 | `lapse_table.csv` | `policy_year` | **Unchanged.** The contractual 1-based label; `lapse_rate_base(t)` maps through `policy_year(t) = t // 12 + 1` |
 | `fund_scenario_table.csv` | `policy_year` | **Unchanged**, for the same reason |

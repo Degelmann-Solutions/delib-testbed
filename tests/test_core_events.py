@@ -12,8 +12,8 @@
 - The event columns of every shipped point, the columns of the kind ``event`` of the
   schema and of the class that count a policy month from 1 with 0 for never (the group of
   the agreed future events and ``surplus_switch_m`` and ``fund_switch_m`` beside it), are
-  past, acting or never as the schema's convention says; FRV's own months of its *Beitragsfreistellung*,
-  *Zuzahlung* and *Teilentnahme* are the core's month of the frame where they are set.
+  past, acting or never as the schema's convention says; FRV's *Beitragsfreistellung*,
+  *Zuzahlung* and *Teilentnahme* act in the core's month of the frame where they are set.
 - A value from an event month on: ``event_value(constant, changes, t)`` is the value of the
   change in effect in month t with the latest month, of the later pair at a tie, and the
   constant before the first change, for a month of 0 and for a past month.
@@ -139,11 +139,15 @@ def test_frv_counts_its_events_in_the_month_of_the_frame(product_models):
     seen = set()
     for point_id in read_points(PRODUCTS_DIR / "fondsgebundene_rentenversicherung")[1]:
         item = model.Projection[point_id]
-        for column, month in (("pup_m", item.pup_month), ("topup_m", item.topup_month),
-                              ("wd_m", item.wd_month)):
-            m = item.model_point()[column]
-            if m > 1:
-                assert item.event_t(m) == month()
+        pup, topup, wd = item.pup_m(), item.topup_m(), item.wd_m()
+        assert item.pup_start_mth() == (item.duration_mth(item.event_t(pup)) if pup else -1)
+        if pup:
+            seen.add("pup_m")
+        for m, cell, column in ((topup, item.topup_pp, "topup_m"),
+                                (wd, item.withdrawals_pp, "wd_m")):
+            if m:
+                t = item.event_t(m)
+                assert cell(t) > 0.0 and cell(t - 1) == 0.0 == cell(t + 1), (point_id, column)
                 seen.add(column)
     assert seen == {"pup_m", "topup_m", "wd_m"}
 

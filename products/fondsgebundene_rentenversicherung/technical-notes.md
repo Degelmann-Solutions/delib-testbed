@@ -124,7 +124,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly}, a key of `prem_freq_table.csv` | payment frequency; `prem_cycle = 12 // instalments` months between premiums | 3 (quarterly), 4 (half_yearly), 5 (annual) |
 | `prem_term_m` | int | premium payment term in **months**; 0 for `single`. The model counts it in whole years, `prem_term_y = prem_term_m // 12`; a term that is no whole number of years is rounded down | 12 (24, 2 years against a 12-year deferment) |
 | `dyn_rate` | float | *Beitragsdynamik*, annual premium increase at each anniversary; 0 = off | 10 (3 %) |
-| `pup_m` | int | first policy month in which the contract is *beitragsfrei*, counted **from 1**; 0 = never. The model counts on the 0-based frame, `pup_month = pup_m − 1`; policy month 1, paid-up from inception, is computed as never | 7 (121, `t = 120`) |
+| `pup_m` | int | first policy month in which the contract is *beitragsfrei*, counted **from 1**; 0 = never. The model counts on the 0-based frame through the core's `event_t`, `t = pup_m − 1`; policy month 1 is paid-up from inception | 7 (121, `t = 120`) |
 | `death_benefit_form` | enum {`account`, `premium_refund`, `pct_account`, `sum`} | *Todesfallleistung* shape: the *Fondsguthaben* itself, the *Beitragsrückgewähr*, a multiple of the *Fondsguthaben*, a fixed sum | 2, 13 (`account`); 4, 12 (`pct_account`); 7 (`sum`); rest `premium_refund` |
 | `db_pct` | float | multiple of the fund used by `pct_account` | 4, 12 (1.10) |
 | `sum_assured` | EUR | *garantierte Mindesttodesfallleistung* used by the form `sum` | 7 (40,000) |
@@ -134,9 +134,9 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `unit_price_init` | EUR | *Anteilspreis* at the projection's opening, i.e. `unit_price_open(t_start())` | 6 (118.40); 100.00 elsewhere |
 | `fund_units_init` | float | units held at the projection's opening | 6 (190.0); 0 elsewhere |
 | `prem_cum_pp_init` | EUR | premiums paid before the valuation date — the *Beitragsrückgewähr* base | 6 (24,000.00) |
-| `topup_m` | int | policy month of a *Zuzahlung*, counted **from 1**; 0 = none. The model counts on the 0-based frame, `topup_month = topup_m − 1`; policy month 1 is computed as none | 9 (121, `t = 120`) |
+| `topup_m` | int | policy month of a *Zuzahlung*, counted **from 1**; 0 = none. The model counts on the 0-based frame through the core's `event_t`, `t = topup_m − 1`; policy month 1 falls in the first month of new business | 9 (121, `t = 120`) |
 | `topup_amount` | EUR | the *Zuzahlung* | 9 (20,000.00) |
-| `wd_m` | int | policy month of a *Teilentnahme*, counted **from 1**; 0 = none. The model counts on the 0-based frame, `wd_month = wd_m − 1`; policy month 1 is computed as none | 9 (241, `t = 240`) |
+| `wd_m` | int | policy month of a *Teilentnahme*, counted **from 1**; 0 = none. The model counts on the 0-based frame through the core's `event_t`, `t = wd_m − 1`; policy month 1 falls in the first month of new business | 9 (241, `t = 240`) |
 | `wd_amount` | EUR | the *Teilentnahme* | 9 (15,000.00) |
 | `glide_rule_id` | str | key into `glide_rule_table.csv`, the rule of the *Ablaufmanagement*: `none`, or `standard` for the return glide the model computes | 8 (`standard`) |
 | `kapitalwahl` | bool | *Kapitalwahlrecht* elected at *Rentenbeginn* — a **reporting** split, since both routes release the same *Fondsguthaben* from this model | 13 |
@@ -326,7 +326,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `index_choice` | enum {none, index, interest} | The choice between the participation in an index and the secure interest; none for a tariff without an index. Neutral value `none` on every point | none |
 | `index_cap` | number ≥ 0 | The cap of the index participation; 0 for not used. Neutral value `0.0` on every point | none |
 
-The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last six rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `prem_term_y`, `pup_month`, `topup_month` and `wd_month`, where these notes name them, are no columns: they are the cells that give the columns `prem_term_m`, `pup_m`, `topup_m` and `wd_m` in the whole years and on the 0-based frame the formulas count in (their rows above).
+The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last six rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `prem_term_y`, where these notes name it, is no column: it is the cell that gives the column `prem_term_m` in the whole years the formulas count in; `pup_month`, where these notes name it, is the month of the frame of `pup_m`, the core's `event_t(pup_m)` (their rows above).
 
 Two columns are assumptions in disguise and are tagged where they are used rather than in the
 file, because `model_point_table.csv` is the library's one provenance-exempt input: `sum_assured`
@@ -675,7 +675,7 @@ with a PRIIPs performance scenario**.
 
 ### The *Beitragsverrechnung*
 
-    B(t) = prem_charged_inst_level_pp · d(t)   if prem_due(t): t < 12·prem_term_y, (t − t₀) mod prem_cycle = 0; and (pup_month > 0 ⇒ t < pup_month)
+    B(t) = prem_charged_inst_level_pp · d(t)   if prem_due(t): t < 12·prem_term_y, (t − t₀) mod prem_cycle = 0; and (pup_m > 0 ⇒ t < event_t(pup_m))
          = 0                     otherwise
     d(t) = (1 + dyn_rate)^(y(t) − 1)                            Beitragsdynamik, 1.0 when off
 
@@ -696,9 +696,9 @@ increment cannot be assumed at inception [R12] [REG-R16]. The bias — the acqui
 dynamic contract is understated — is stated rather than hidden. `β` is charged on the regular
 *Beitrag* only; a *Zuzahlung* pays its own charge and no second one.
 
-`pup_month`, `topup_month` and `wd_month` carry **0 as the never / none sentinel** and not as
-the inception month — `t = 0` is a legal index on the 0-based frame, so the guard has to be
-written out, as it is in `B(t)` above and in `W(t)` below.
+`pup_m`, `topup_m` and `wd_m` carry **0 as never / none**; the core's `event_t` translates a
+month from 1 into the month of the frame, `t = m − 1`, and `event_falls` and `event_in_effect`
+say whether it acts, so policy month 1 is `t = 0`, an event month like any other.
 
 ### The unit fund
 
@@ -710,7 +710,7 @@ written out, as it is in `B(t)` above and in `W(t)` below.
     charge_policy_fee_pp(t) = min( SK, F_BEF_CHARGE(t) − charge_admin_fund_pp(t) )
     F_AFT_CHARGE(t) = F_BEF_CHARGE(t) − charge_admin_fund_pp(t) − charge_policy_fee_pp(t)
 
-    W(t)  = min( wd_amount, F_AFT_CHARGE(t) )   if wd_month > 0 and t = wd_month, else 0
+    W(t)  = min( wd_amount, F_AFT_CHARGE(t) )   if event_falls(wd_m, t), t = wd_m − 1, else 0
     F_AFT_WD(t) = F_AFT_CHARGE(t) − W(t)
 
     K(t)  = max( D(t) − F_AFT_WD(t), 0 )

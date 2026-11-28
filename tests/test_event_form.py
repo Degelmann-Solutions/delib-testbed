@@ -39,6 +39,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 RV = "klassische_rentenversicherung"
 BASIS = "basisrente"
+FRV = "fondsgebundene_rentenversicherung"
 
 # The hook a case puts into the product's Projection: on the point ``point``, the premium of a
 # year is ``factor`` times the premium of today from the policy month ``month`` on; ``None``,
@@ -71,6 +72,13 @@ RUN_CASES = {
     # Basis' point 1, annual, new business: the premium 1.5 times from policy month 61, the
     # start of projection year 5, t = 60; its Beitragssumme takes the change.
     "basis-premium-change": (BASIS, 1, {}, hook(1, 61), "premiums", 60),
+    # FRV's point 1, monthly, new business: the premium of a year 1.5 times from policy
+    # month 61, its instalment 1.5 times from t = 60.
+    "frv-premium-change": (FRV, 1, {}, hook(1, 61), "premiums", 60),
+    # FRV's point 1: a Zuzahlung in policy month 1 of new business falls at t = 0, the first
+    # month of the frame, an event month like any other.
+    "frv-topup-month-1": (FRV, 1, {"topup_m": "1", "topup_amount": "1000.0"}, None, "premiums",
+                          0),
     # RV's point 14, annual, 120 months in force: a Beitragsfreistellung from policy month
     # 61, before the valuation date, with and without a paid-up annuity the point states.
     # The premium stops in the first projected month, t = 120.
@@ -230,3 +238,17 @@ def test_basis_strikes_its_beitragssumme_on_the_premium_of_each_policy_year(prod
         starts = [12 * u - item.clock_offset_mth() for u in range(item.ret_age() - item.issue_age())]
         assert {item.prem_gross_level_pp_mth(t) for t in starts} == {item.prem_gross_level_pp()}
         assert item.prem_pp(0) in (0.0, item.prem_gross_pp(0) * item.prem_freq_load_mth(0))
+
+
+def test_frv_s_instalment_of_the_month_is_the_stated_one_without_a_change(product_models):
+    """On the shipped points FRV's instalment of the month is the instalment the point states,
+    and its premium of a year the instalment times the instalments, the single premium
+    itself."""
+    projection = product_models(FRV).Projection
+    for point_id in (1, 2, 3, 6, 9):
+        item = projection[point_id]
+        level = item.prem_charged_inst_level_pp()
+        assert item.prem_gross_level_pp() == (
+            level if item.prem_form() == "single" else level * item.instalments())
+        assert {item.prem_charged_inst_level_pp_mth(t)
+                for t in range(item.t_start(), item.proj_len())} == {level}

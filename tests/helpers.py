@@ -377,7 +377,9 @@ CARRIED_COLUMNS = {
         "rentenfaktor_id", "unit_price_init", "fund_units_init", "prem_cum_pp_init", "topup_m",
         "topup_amount", "wd_m", "wd_amount", "glide_rule_id", "kapitalwahl", "issue_year",
         "prem_status", "tariff_generation", "annuitize_share", "ret_shift_m", "ret_age_earliest",
-        "ret_age_latest"),
+        "ret_age_latest", "rf_guar_pp", "rf_int", "rf_form", "annuity_freq", "annuity_timing",
+        "guarantee_period_m", "annuity_term_m", "annuity_esc_rate", "annuity_death_form",
+        "birth_year", "smoker"),
     "indexpolice": (
         "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
         "prem_gross_level_pp", "prem_freq", "prem_term_m", "av_pp_init", "lockin_pp_init",
@@ -507,8 +509,13 @@ RIESTER_PAYOUT_POINTS = {
 # carried columns from the point it descends from, and a test of the payout form sets these
 # values on the points of a scratch copy (``set_points``).
 FRV_PAYOUT_POINTS = {
+    16: {"birth_year": "1996", "smoker": "N"},
     20: {"annuitize_share": "0.5"},
-    21: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72"},
+    21: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72",
+         "rf_guar_pp": "27.5", "rf_int": "0.0125", "rf_form": "guar_only",
+         "annuity_freq": "quarterly", "annuity_timing": "arrears", "guarantee_period_m": "60",
+         "annuity_term_m": "240", "annuity_esc_rate": "0.01",
+         "annuity_death_form": "capital_less_annuity"},
 }
 
 

@@ -148,8 +148,9 @@ def test_the_read_cell_gives_the_form_and_no_guarantee_is_paid_without_a_hook(
         if product != "sofortrente":
             assert item.annuity_death_form() == stated, (product, point_id)
         for t in months(item):
-            # RV, Sofort, Basis and Riester pay their guarantee through the form
-            if product not in (RV, "sofortrente", "basisrente", "riester_rente"):
+            # RV, Sofort, Basis, Riester and FRV pay their guarantee through the form
+            if product not in (RV, "sofortrente", "basisrente", "riester_rente",
+                               "fondsgebundene_rentenversicherung"):
                 assert item.claims_guarantee(t) == 0.0, (product, point_id, t)
             if product != "sofortrente":
                 assert item.claims_survivor(t) == 0.0, (product, point_id, t)

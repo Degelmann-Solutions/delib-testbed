@@ -526,7 +526,12 @@ def choice_readers(product: str, item: str) -> set[str]:
 # payout of the core").
 BASIS_CHOICE_READERS = {
     **{product: {"mort_table": {"mort_table_basis"}} for product in (
-        "berufsunfaehigkeit", "fondsgebundene_rentenversicherung", "kapitallebensversicherung")},
+        "berufsunfaehigkeit", "kapitallebensversicherung")},
+    # FRV's Rentenfaktor, guaranteed and current, on the core's accesses of the annuity role,
+    # its main table (docs/core.md, "The FRV on the payout of the core")
+    "fondsgebundene_rentenversicherung": {"mort_table": {"mort_table_basis",
+                                                         "annuity_mort_access_basis",
+                                                         "annuity_mort_access_gen"}},
     "sofortrente": {"mort_table": {"mort_table_basis", "annuity_mort_access_basis",
                                    "annuity_mort_access_basis2"}},
     "klassische_rentenversicherung": {"mort_table": {"mort_table_basis",

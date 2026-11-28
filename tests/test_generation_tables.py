@@ -60,7 +60,7 @@ CASES = {
     "frv-charge": (FRV, "charge_table.csv", "charge_acq_bsum_once", 1.5, 0.0,
                    "2025", 1, 6, {"alpha_rate": [("res",)]}, True),
     "frv-rentenfaktor": (FRV, "rentenfaktor_table.csv", "rentenfaktor_guar", 1.5, 0.0,
-                         "2015", 6, 1, {"rentenfaktor_guar": [()], "annuity_mth_pp": [()]},
+                         "2015", 6, 1, {"rentenfaktor_guar": [()], "rf_guar": [()]},
                          False),
     "basis-charge": (BASIS, "charge_table.csv", "charge_acq_bsum_once", 0.75, 0.0,
                      "2025", 1, 8, {"alpha_rate": [("res",)]}, True),

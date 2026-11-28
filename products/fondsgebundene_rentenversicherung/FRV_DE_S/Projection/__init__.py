@@ -1733,6 +1733,125 @@ def payout_survival():
     return tuple(values)
 
 
+def payout_guar_pp():
+    """The guaranteed annuity per policy and month at *Rentenbeginn* before the share, the
+    hook of the core's payout: the *Fondsguthaben* at *Rentenbeginn* times the applied
+    *Rentenfaktor* per ``rf_unit``, ``av_maturity_pp() x rentenfaktor_applied() / rf_unit``;
+    0.0 where nothing is annuitised, without reading a factor.
+
+    The core's instalments ``payout_guar_inst_pp(t)`` take the share
+    :func:`annuitised_share`, the rhythm ``annuity_freq`` and ``annuity_timing`` and the
+    escalation, so that the instalment at *Rentenbeginn* is the capital annuitised times the
+    factor over 10 000, :func:`annuity_mth_pp`.  The whole annuity struck at *Rentenbeginn*
+    is guaranteed from then on: a conventional annuity, no *Überschussrente*.
+
+    Override reason: FRV converts its Fondsguthaben at Rentenbeginn into a conventional
+    annuity at the applied Rentenfaktor (docs/core.md, "The FRV on the payout of the core")
+    """
+    if annuitised_share() == 0.0:
+        return 0.0
+    return av_maturity_pp() * rentenfaktor_applied() / param("rf_unit")  # noqa: F821
+
+
+def payout_capital_pp():
+    """The capital annuitised per policy at *Rentenbeginn*, ``av_maturity_pp() x
+    annuitised_share()``, the base of the refund ``capital_less_annuity``.
+
+    Override reason: FRV converts the share of its Fondsguthaben at Rentenbeginn
+    (docs/core.md, "The FRV on the payout of the core")
+    """
+    return av_maturity_pp() * annuitised_share()
+
+
+def pols_payout_died(t):
+    """The policies whose annuitant has died in payment before the start of month t: the
+    policies converting, :func:`pols_payout_start`, less those alive, ``1 -``
+    :func:`payout_survival` of them, a closed form; 0.0 before :func:`payout_t` and outside
+    the frame.
+
+    Override reason: in payment FRV's annuitants only die, so the deaths before month t are
+    the policies converting less those alive, a closed form in place of a recursion over up
+    to 1 100 months (docs/core.md, "The FRV on the payout of the core")
+    """
+    if t < payout_t() or t > proj_len():                             # noqa: F821
+        return 0.0
+    start = pols_payout_start()
+    if start == 0.0:
+        return 0.0
+    return start * (1.0 - payout_survival()[t - payout_t()])
+
+
+def payout_prem_cum_pp(t):
+    """The premiums paid per policy up to and including month t: ``prem_cum_pp_init()``
+    before ``t_start()``, then :func:`prem_cum_end_pp` of month t, and in the payout that of
+    the last month of the *Aufschubzeit*, no premium falling after it.
+
+    Override reason: the premiums paid are FRV's own ledger of the Beitragsrückgewähr, held
+    level in payment without a recursion over the payout (docs/core.md, "The FRV on the
+    payout of the core")
+    """
+    if t < t_start():                                                # noqa: F821
+        return prem_cum_pp_init()                                    # noqa: F821
+    return prem_cum_end_pp(min(t, payout_t() - 1))
+
+
+def payout_annuity_cum_values():
+    """The annuities paid per policy up to and including each month of the frame, one value
+    per month ``t_start() ... proj_len() - 1``: the core's guaranteed and surplus instalments
+    of each month added from 0.0, as FRV opens no point in payment, in a loop."""
+    total = 0.0
+    values = []
+    for t in range(t_start(), proj_len()):                          # noqa: F821
+        total = total + payout_guar_inst_pp(t) + payout_sur_inst_pp(t)  # noqa: F821
+        values.append(total)
+    return tuple(values)
+
+
+def payout_annuity_cum_pp(t):
+    """The annuities paid per policy up to and including month t, read off
+    :func:`payout_annuity_cum_values`; 0.0 before ``t_start()``.
+
+    Override reason: FRV opens no point in payment, and the sum runs in a loop in place of a
+    recursion over up to 1 100 months (docs/core.md, "The FRV on the payout of the core")
+    """
+    if t < t_start():                                                # noqa: F821
+        return 0.0
+    return payout_annuity_cum_values()[t - t_start()]                # noqa: F821
+
+
+def payout_premium(t):
+    """The *Fondsguthaben* annuitised that enters the payout in month t, in force: in the
+    first month of the payout, :func:`payout_t`, what the last month of the *Aufschubzeit*
+    annuitised at its end, :func:`av_annuitised`; 0.0 in every other month.
+
+    The single premium of the conventional annuity, paid out of the unit fund at
+    *Rentenbeginn* into the insurer's own funds: :func:`premiums` carries it and
+    :func:`net_cf` takes it as income, against which the annuities are paid.
+    """
+    if t != payout_t():
+        return 0.0
+    return av_annuitised(t - 1)
+
+
+def annuity_payments(t):
+    """The annuity paid in month t, the result column ``claims_annuity``: the core's
+    ``claims_annuity(t)``, the guaranteed instalment on the annuitants alive, plus its
+    ``claims_guarantee(t)``, the instalment paid on after a death inside the
+    *Rentengarantiezeit*; 0.0 in the *Aufschubzeit*."""
+    if t < payout_t():
+        return 0.0
+    return claims_annuity(t) + claims_guarantee(t)                   # noqa: F821
+
+
+def payout_outgo(t):
+    """What the payout pays in month t out of the insurer's funds: :func:`annuity_payments`
+    and the refund on death in payment, the core's ``payout_refund(t)``; 0.0 in the
+    *Aufschubzeit*."""
+    if t < payout_t():
+        return 0.0
+    return annuity_payments(t) + payout_refund(t)                    # noqa: F821
+
+
 def pols_next(t):
     """The policies in force at the start of month t + 1 that were in force in month t:
     :func:`pols_if` of month t + 1, but 0.0 in the last month of the *Aufschubzeit*, whose
@@ -1773,8 +1892,12 @@ def premiums(t):
     payment ``column_payment(t, "premiums")`` is added, as the core's ``premiums`` adds it;
     it buys units through the movement of the fund, outside the *Anlagebeitrag*.
 
+    In the first month of the payout the *Fondsguthaben* annuitised, :func:`payout_premium`,
+    is the single premium of the conventional annuity, the insurer's.
+
     Override reason: a rider's premium is paid beside the contract's premium and kept by the
-    insurer outside the unit fund, docs/core.md ("The riders")
+    insurer outside the unit fund, docs/core.md ("The riders"); the capital annuitised is the
+    premium of the payout (docs/core.md, "The FRV on the payout of the core")
     """
     out = prem_inst_pp(t) * pols_prem(t)                             # noqa: F821
     rider = rider_premiums(t)                                        # noqa: F821
@@ -1782,6 +1905,9 @@ def premiums(t):
         out = out + rider
     if "premiums" in payment_columns():                              # noqa: F821
         out = out + column_payment(t, "premiums")                    # noqa: F821
+    conv = payout_premium(t)
+    if conv != 0.0:
+        out = out + conv
     return out
 
 
@@ -1864,6 +1990,10 @@ def claims(t, kind):
         not annuitised, ``1 - annuitised_share()`` of it; the share annuitised is
         :func:`av_annuitised`, which buys the annuity.
 
+    In the payout, from :func:`payout_t` on, ``"DEATH"`` is the refund on death in payment
+    of the form ``annuity_death_form``, the core's ``payout_refund(t)``, which the insurer
+    pays, inside :func:`net_cf` with the annuity, :func:`payout_outgo`.
+
     All three are funded from the unit fund and are therefore **outside** :func:`net_cf`;
     only the death benefit's net-amount-at-risk component, published separately as
     :func:`death_strain`, is an insurer cost.
@@ -1874,6 +2004,8 @@ def claims(t, kind):
     products/fondsgebundene_rentenversicherung/technical-notes.md:731
     """
     if kind == "DEATH":
+        if t >= payout_t():
+            return payout_refund(t)                                  # noqa: F821
         return pols_death(t) * db_pp(t)
     elif kind == "LAPSE":
         return pols_lapse(t) * av_pp_at(t, "BEF_DECR") * (1.0 - stornoabzug_rate())
@@ -2103,6 +2235,10 @@ def net_cf(t):
     :func:`exit_other_strain`, the payment beyond the fund released, is subtracted; the
     payments of the account movements pass through the fund and are no part of it.
 
+    In the payout, from :func:`payout_t` on, the conventional annuity is the insurer's: the
+    *Fondsguthaben* annuitised comes in as :func:`payout_premium` and the annuity and the
+    refund on death go out, :func:`payout_outgo`.
+
     Override reason: the non-unit cash flow is the charges and the *Stornoabzug* less
     expenses, commissions and the death strain; the premium and the benefits pass through the
     unit fund, products/fondsgebundene_rentenversicherung/technical-notes.md:755; a rider's
@@ -2111,6 +2247,8 @@ def net_cf(t):
     out = (charge_acq(t) + charge_admin_prem(t) + charge_admin_fund(t)
            + charge_policy_fee(t) + charge_risk(t) + stornoabzug(t)
            - expenses(t) - commissions(t) - death_strain(t))
+    if t >= payout_t():
+        out = out + payout_premium(t) - payout_outgo(t)
     rider = rider_premiums(t)                                        # noqa: F821
     if rider != 0.0:
         out = out + rider
@@ -2124,13 +2262,53 @@ def net_cf(t):
 
 # ----------------------------------------  Rentenbeginn and the reduction in yield
 
-def rentenfaktor_guar():
-    """The *garantierter Rentenfaktor*: euro of monthly annuity per 10 000 EUR of fund.
+def rf_age():
+    """The attained age at *Rentenbeginn*, ``issue_age() + rf_start_mth() // 12``: the age
+    the factors of ``rentenfaktor_table.csv`` are read at, ``ret_age()`` on a start without a
+    shift."""
+    return issue_age() + rf_start_mth() // 12                       # noqa: F821
 
-    Read from ``rentenfaktor_table.csv`` at **``ret_age()``**, not at
-    ``age(proj_len() - 1)``, which is one lower: the annuity begins at the *end* of the
-    last projected month.  On the anchor cell 25.00 at age 67; the off-by-one would fetch
-    24.45.
+
+def rf_table_age():
+    """The age of ``rentenfaktor_table.csv`` the factors are read at: :func:`rf_age`, but
+    behind the last age the table holds for the point's ``rentenfaktor_id`` the factor of that
+    age; -1 before its first age, where the table gives no factor."""
+    table = data.rentenfaktor_table_dict_of(                         # noqa: F821
+        table_generation(data.rentenfaktor_table_generations()))     # noqa: F821
+    ages = [age for key, age in table["rentenfaktor_guar"] if key == rentenfaktor_id()]
+    if rf_age() < min(ages):
+        return -1
+    return min(rf_age(), max(ages))
+
+
+def rf_guar_pp():
+    """The guaranteed *Rentenfaktor* the contract states: the column ``rf_guar_pp`` where it
+    is above 0, else the factor of ``rentenfaktor_table.csv`` at the age at *Rentenbeginn*,
+    :func:`rentenfaktor_guar`, else 0.0 before the table's first age.
+
+    The core's ``rf_guar()`` takes it where it is above 0 and strikes the factor on the
+    bases of the contract at ``rf_int`` on its 0.
+
+    Override reason: the guaranteed factor of FRV is its table by the age at Rentenbeginn
+    where the point states none (docs/core.md, "The FRV on the payout of the core")
+    """
+    stated = float(model_point()["rf_guar_pp"])                      # noqa: F821
+    if stated > 0.0:
+        return stated
+    if rf_table_age() < 0:
+        return 0.0
+    return rentenfaktor_guar()
+
+
+def rentenfaktor_guar():
+    """The *garantierter Rentenfaktor* of the table: euro of monthly annuity per 10 000 EUR
+    of fund.
+
+    Read from ``rentenfaktor_table.csv`` at the age at *Rentenbeginn*, :func:`rf_table_age`
+    (``ret_age()`` on a start without a shift, the last age of the table behind it), not at
+    ``age(payout_t() - 1)``, which is one lower: the annuity begins at the *end* of the
+    last month of the *Aufschubzeit*.  On the anchor cell 25.00 at age 67; the off-by-one
+    would fetch 24.45.
 
     **[std]** and derived rather than observed — ``10 000 / (12 T_eff)`` at a 0 %
     *Rechnungszins* — and it is fixed for the life of the contract.  A reduction under
@@ -2140,35 +2318,36 @@ def rentenfaktor_guar():
     table = data.rentenfaktor_table_dict_of(                         # noqa: F821
         table_generation(data.rentenfaktor_table_generations()))     # noqa: F821
     return float(table["rentenfaktor_guar"][
-        (rentenfaktor_id(), ret_age())])
+        (rentenfaktor_id(), rf_table_age())])
 
 
 def rentenfaktor_curr():
-    """The *aktueller Rentenfaktor* on the insurer's tariff at *Rentenbeginn*.
+    """The *aktueller Rentenfaktor* of the table at *Rentenbeginn*, a diagnostic.
 
-    Equal to the guaranteed factor on ``std_2026``, so the ``max()`` is exercised without
-    injecting an unsourced uplift, and 12 % higher on ``rich_current``, where it visibly
-    bites.  Both are **[std]**.
+    Equal to the guaranteed factor on ``std_2026`` and 12 % higher on ``rich_current``.
+    Both are **[std]**.  The factor applied reads the core's current factor, struck on the
+    present value of the core (``rf_curr()``), not this column.
     """
     table = data.rentenfaktor_table_dict_of(                         # noqa: F821
         table_generation(data.rentenfaktor_table_generations()))     # noqa: F821
     return float(table["rentenfaktor_curr"][
-        (rentenfaktor_id(), ret_age())])
+        (rentenfaktor_id(), rf_table_age())])
 
 
 def rentenfaktor_applied():
-    """``max(rentenfaktor_guar(), rentenfaktor_curr())`` — the factor actually applied.
+    """The factor actually applied, the core's ``rf_applied()`` by ``rf_form``.
 
-    The German rule is a **guarantee with upside**: the guaranteed factor is a floor, and
-    where the insurer's current tariff is richer at *Rentenbeginn* the current one applies.
-    A model that applies only the guaranteed factor understates the benefit whenever that
-    happens.
+    ``guar_max``, the neutral value, is the **guarantee with upside**: the guaranteed factor
+    ``rf_guar()`` (:func:`rf_guar_pp`, the table) is a floor, and where the current factor
+    ``rf_curr()``, struck on the core's present value at the generation's interest and the
+    table of the annuity role, is richer it applies; ``guar_only`` and ``current_only`` take
+    the one.
 
     Note what is and is not guaranteed here.  Only the **conversion terms** are; the
     capital they multiply is the market's.  A guaranteed *Rentenfaktor* is therefore not a
     guaranteed pension, and any document implying otherwise is wrong.
     """
-    return max(rentenfaktor_guar(), rentenfaktor_curr())
+    return rf_applied()                                              # noqa: F821
 
 
 def av_maturity_pp():
@@ -2184,15 +2363,16 @@ def av_maturity_pp():
 def annuity_mth_pp():
     """The monthly annuity the *Fondsguthaben* buys at *Rentenbeginn*, per policy.
 
-    ``av_maturity_pp() / rf_unit x rentenfaktor_applied()``, the *Rentenfaktor* quoted per
-    ``rf_unit`` = 10 000 € of fund, a row of *param_tariff_type.csv*.
-
-    **This model stops here.**  The annuity is published, not projected: the payout phase —
-    the *Überschussrente*, the *Rentengarantiezeit*, the *Rentenbezugskosten* — belongs to
-    ``products/sofortrente/``.  Under the *Kapitalwahlrecht* the same capital is taken as a
-    lump sum instead, which is why that flag changes no cash flow here.
+    The capital annuitised times the factor per ``rf_unit``: ``av_maturity_pp() x
+    annuitised_share() x rentenfaktor_applied() / rf_unit``, the *Rentenfaktor* quoted per
+    ``rf_unit`` = 10 000 € of fund, a row of *param_tariff_type.csv*; 0.0 where nothing is
+    annuitised, without reading a factor.
     """
-    return av_maturity_pp() / param("rf_unit") * rentenfaktor_applied()       # noqa: F821
+    share = annuitised_share()
+    if share == 0.0:
+        return 0.0
+    return (av_maturity_pp() * share * rentenfaktor_applied()        # noqa: F821
+            / param("rf_unit"))                                      # noqa: F821
 
 
 def gross_return_ref():
@@ -2285,6 +2465,9 @@ def check_net_cf_resid(t):
     rebuilt from their payment and the fund they release where ``exit_other_columns()``
     names one.
 
+    In the payout the columns ``claims_annuity`` and ``claims_death``, the annuity and the
+    refund, are subtracted; ``premiums`` carries the capital annuitised.
+
     Override reason: the first two charges are rebuilt by another route, premiums less the
     premium to the unit fund, products/fondsgebundene_rentenversicherung/model.md:139
     """
@@ -2299,6 +2482,8 @@ def check_net_cf_resid(t):
         rebuilt = rebuilt - column_payment(t, "premiums")            # noqa: F821
     if exit_other_columns():                                         # noqa: F821
         rebuilt = rebuilt - (exit_other_paid(t) - exit_other_released(t))
+    if t >= payout_t():
+        rebuilt = rebuilt - (annuity_payments(t) + claims(t, "DEATH"))
     return net_cf(t) - rebuilt
 
 
@@ -2336,6 +2521,9 @@ def check_prem_split_resid(t):
         split = split + rider
     if "premiums" in payment_columns():                              # noqa: F821
         split = split + column_payment(t, "premiums")                # noqa: F821
+    conv = payout_premium(t)
+    if conv != 0.0:
+        split = split + conv
     return premiums(t) - split
 
 
@@ -2433,7 +2621,9 @@ def check_benefit_funding_resid(t):
     insurer's :func:`exit_other_strain`.
 
     At *Rentenbeginn* the fund released pays the capital, :func:`claims` ``"MATURITY"``, and
-    the *Fondsguthaben* annuitised, :func:`av_annuitised`, both counted here.
+    the *Fondsguthaben* annuitised, :func:`av_annuitised`, both counted here; in the payout
+    the annuity and the refund (``claims_annuity``, ``claims_death``) are funded by the
+    insurer out of the capital annuitised, :func:`payout_outgo`.
     """
     if exit_other_columns():                                         # noqa: F821
         paid = (claims(t, "DEATH") + claims(t, "LAPSE") + claims(t, "MATURITY")
@@ -2446,13 +2636,16 @@ def check_benefit_funding_resid(t):
     annuitised = av_annuitised(t)
     if annuitised != 0.0:
         paid = paid + annuitised
+    if t >= payout_t():
+        paid = paid + annuity_payments(t)
+        funded = funded + payout_outgo(t)
     return paid - funded
 
 
 def check_benefit_funding():
     """True when every benefit is funded from the fund or the insurer, in every month."""
     return all(abs(check_benefit_funding_resid(t))
-               <= param("check_tol") * max(1.0, abs(av_releases(t)))       # noqa: F821
+               <= param("check_tol") * max(1.0, abs(av_releases(t)) + abs(payout_outgo(t)))  # noqa: F821
                for t in range(t_start(), proj_len()))
 
 
@@ -2674,7 +2867,7 @@ def result_cf_columns():
         ("res_tariff", res_tariff),                                  # noqa: F821
         ("zzr", zzr),                                                # noqa: F821
         ("claims_rider", claims_rider),                              # noqa: F821
-        ("claims_annuity", claims_annuity),                          # noqa: F821
+        ("claims_annuity", annuity_payments),                        # noqa: F821
         ("fees_event", fees_event),                                  # noqa: F821
         ("av_conv", av_conv),                                        # noqa: F821
         ("av_guard", av_guard),                                      # noqa: F821

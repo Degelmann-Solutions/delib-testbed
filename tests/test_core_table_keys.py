@@ -339,9 +339,13 @@ def test_the_usage_scan_counts_the_rows_of_the_main_role(tmp_path):
     write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,-2,1.1")
     usage, items = _scan(folder, "TableKeysMainScan")
     assert usage.problems == []
-    assert usage.key_reads == {"mort_table": {"mort_table_access"}}
-    assert usage.reads["mort_table"] == {"mort_table_name", "mort_table_basis"}
-    assert all(usage.reads[item] == {"mort_table_access"} for item in items["dav2004r_proxy"])
+    # FRV's current Rentenfaktor reads the annuity role, its main table, at the generation
+    assert usage.key_reads == {"mort_table": {"mort_table_access", "annuity_mort_access_gen"}}
+    assert usage.reads["mort_table"] == {"mort_table_name", "mort_table_basis",
+                                         "annuity_mort_access_basis",
+                                         "annuity_mort_access_gen"}
+    assert all(usage.reads[item] == {"mort_table_access", "annuity_mort_access_gen"}
+               for item in items["dav2004r_proxy"])
     assert "dav2004r_proxy" not in param_usage.unchosen_tables([usage])
 
 

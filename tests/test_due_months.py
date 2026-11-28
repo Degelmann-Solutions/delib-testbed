@@ -54,11 +54,14 @@ RUN_CASES = {
     "rv-main-due": (RV, 1, {"main_due_month": "4"}, yearly(0, 17), yearly(3, 17)),
     # FRV's point 3, quarterly to month 443, 13 months in force: the instalments in the
     # rhythm of the policy months, from month 15, not from the valuation month.
-    "frv-year-begun": (FRV, 3, {"duration_m_init": "13"}, yearly(0, 148, 3),
-                       yearly(15, 143, 3)),
+    # FRV's premiums carry in the first month of the payout (t = 444 on point 3, 204 on point
+    # 2) the Fondsguthaben annuitised at Rentenbeginn, the single premium of the annuity.
+    "frv-year-begun": (FRV, 3, {"duration_m_init": "13"}, yearly(0, 148, 3) + [444],
+                       yearly(15, 143, 3) + [444]),
     # FRV's point 2, a single premium, 24 months in force: the Einmalbeitrag paid at
-    # conclusion does not fall again in the valuation month.
-    "frv-single-in-force": (FRV, 2, {"duration_m_init": "24"}, [0], []),
+    # conclusion does not fall again in the valuation month (and the copy, which states no
+    # units, has no Fondsguthaben to annuitise).
+    "frv-single-in-force": (FRV, 2, {"duration_m_init": "24"}, [0, 204], []),
     # RLV's point 1, annual, 25 premium years, issue in January: the premium on the main due
     # date in April.
     "rlv-main-due": (RLV, 1, {"main_due_month": "4"}, yearly(0, 25), yearly(3, 25)),

@@ -17,6 +17,16 @@ of the core").
   probability of living, computed a second time from the rates of the table of the annuity
   role read straight off the table factory, times ``annuity_mort_be_factor`` of
   ``param_tariff_type.csv``, split geometrically; at the end of the frame nobody lives.
+- *The annuity* (oracle 2): on every shipped point the instalment at *Rentenbeginn* is
+  computed a second time from the *Fondsguthaben* at the end of the deferment, the share
+  ``annuitize_share`` and the greater (``rf_form`` ``guar_max``) of the guaranteed factor
+  of ``rentenfaktor_table.csv`` at the age at *Rentenbeginn* and the current factor, itself
+  computed a second time from the rates of the table of the annuity role read straight off
+  the table factory and the interest of the generation of ``generation_table.csv``, monthly
+  in advance with the *Rentengarantiezeit* certain; the annuity paid (``claims_annuity``) is
+  the instalment on the annuitants alive and, inside the guarantee, on those who died in
+  payment; the capital annuitised is the premium of the first month of the payout and
+  ``net_cf`` takes it in and pays the annuity and the expenses out.
 - *The shift:* a scratch copy gives point 21 the values of ``helpers.FRV_PAYOUT_POINTS``, a
   start twelve months early inside its window: the payout starts a year earlier; a start
   outside the window raises.
@@ -56,7 +66,8 @@ def test_the_frame_runs_to_the_annuity_table_s_end_and_the_phase_turns_at_renten
         assert item.in_deferment(t) and item.claim_status_mth(t) in ("none", "call_phase"), t
     for t in (start, start + 1, item.proj_len() - 1):
         assert not item.in_deferment(t) and item.claim_status_mth(t) == "annuity", t
-        assert item.premiums(t) == 0.0 and item.charge_admin_fund(t) == 0.0, t
+        assert item.prem_inst_pp(t) == 0.0 and item.charge_admin_fund(t) == 0.0, t
+        assert (item.premiums(t) == 0.0) is (t != start or item.annuitised_share() == 0.0), t
         assert item.av_pp_at(t, "BEF_DECR") == 0.0 and item.claims(t, "MATURITY") == 0.0, t
     assert item.lapse_rate_mth(start - 1) == 0.0 == item.lapse_rate_mth(start)
 
@@ -143,3 +154,84 @@ def test_the_capital_choice_asks_for_the_share_nil(payout_copy):
         payout_copy.Projection[13].annuitised_share()
     message = str(raised.value)
     assert "ValueError" in message and "kapitalwahl" in message and "annuitize_share" in message
+
+
+def generation_rate(item) -> float:
+    """The Rechnungszins of the window of ``generation_table.csv`` that opens last among those
+    open in the calendar year of *Rentenbeginn*, read straight off the file."""
+    year = item.issue_year() + item.payout_t() // 12
+    with open(PRODUCTS_DIR / FRV / "generation_table.csv", newline="", encoding="utf-8") as f:
+        rows = [(int(row["first_issue_year"]), float(row["rechnungszins"]))
+                for row in csv.DictReader(f)]
+    open_rows = [row for row in rows if row[0] <= year] or [min(rows)]
+    return max(open_rows)[1]
+
+
+def table_factor(item, column: str) -> float:
+    """The factor of ``rentenfaktor_table.csv`` at the age at *Rentenbeginn*, behind the last
+    age of the point's ``rentenfaktor_id`` the factor of that age."""
+    with open(PRODUCTS_DIR / FRV / "rentenfaktor_table.csv", newline="", encoding="utf-8") as f:
+        rows = {int(row["annuity_age"]): float(row[column]) for row in csv.DictReader(f)
+                if row["factor_id"] == item.rentenfaktor_id()}
+    return rows[min(item.issue_age() + item.payout_t() // 12, max(rows))]
+
+
+def current_factor(model, item) -> float:
+    """The current *Rentenfaktor* a second time: ``10000 / (12 a)``, ``a`` the value of 1 euro
+    a year paid monthly in advance from *Rentenbeginn*, the *Rentengarantiezeit* certain, on
+    the unisex blend of the table of the annuity role read straight off the table factory and
+    the generation's interest."""
+    items = tariff_items()
+    table = items.get("annuity_mort_table", items["mort_table"])
+    w = float(items["unisex_mix_male"])
+    rate = generation_rate(item)
+    start, guarantee = item.payout_t(), item.guarantee_period_m()
+    value, alive, n = 0.0, 1.0, 0
+    while True:
+        weight = 1.0 if n < guarantee else alive
+        if weight == 0.0:
+            break
+        value += weight * (1.0 + rate) ** (-n / 12.0) / 12.0
+        m = start + n
+        q = (w * model.CoreTables.q(table, "M", item.issue_age() + m // 12)
+             + (1.0 - w) * model.CoreTables.q(table, "F", item.issue_age() + m // 12))
+        q = min(q, 1.0)
+        alive *= ((0.0 if m % 12 == 11 else 1.0) if q >= 1.0
+                  else (1.0 - q) ** (1.0 / 12.0))
+        n += 1
+    return 10000.0 / (12.0 * value)
+
+
+@pytest.mark.parametrize("point_id", POINTS)
+def test_the_annuity_is_the_capital_annuitised_times_the_factor(point_id, product_models):
+    """Oracle 2: the instalment at *Rentenbeginn* a second time from the *Fondsguthaben*, the
+    share and the greater of the factor of the table and the current factor."""
+    model = product_models(FRV)
+    item = model.Projection[point_id]
+    start = item.payout_t()
+    share = float(item.model_point()["annuitize_share"])
+    if share == 0.0:
+        assert item.payout_guar_pp() == 0.0 and item.annuity_mth_pp() == 0.0
+        assert all(item.annuity_payments(t) == 0.0 for t in (start, item.proj_len() - 1))
+        return
+    assert item.rf_form() == "guar_max" and item.annuity_freq() == "monthly"
+    assert item.annuity_timing() == "advance" and item.annuity_term_m() == 0
+    guaranteed = table_factor(item, "rentenfaktor_guar")
+    assert item.rf_guar() == guaranteed
+    current = current_factor(model, item)
+    assert item.rf_curr() == pytest.approx(current, rel=1e-9)
+    capital = item.av_pp_at(start - 1, "BEF_DECR")
+    instalment = capital * share * max(guaranteed, current) / 10000.0
+    assert item.payout_guar_inst_pp(start) == pytest.approx(instalment, rel=1e-9)
+    assert item.annuity_mth_pp() == pytest.approx(instalment, rel=1e-9)
+    assert item.premiums(start) == pytest.approx(capital * share * item.pols_if(start),
+                                                 rel=1e-12)
+    end = start + item.guarantee_period_m()
+    for t in (start, start + 1, end - 1, end, end + 1):
+        died = item.pols_if(start) - item.pols_if(t)
+        guarantee = died if t < end else 0.0
+        assert item.annuity_payments(t) == pytest.approx(
+            item.payout_guar_inst_pp(t) * (item.pols_if(t) + guarantee), rel=1e-9), t
+        assert item.claims(t, "DEATH") == 0.0, t
+        assert item.net_cf(t) == pytest.approx(
+            item.premiums(t) - item.expenses(t) - item.annuity_payments(t), rel=1e-9), t

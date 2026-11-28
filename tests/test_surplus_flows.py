@@ -29,6 +29,7 @@ import pytest
 
 from helpers import (MODELS, ROOT, TOOLS_DIR, edit_point, load_tool, once_per_session,
                      parse_output, product_copy, read_points)
+from test_core_surplus import rlv_rebate_at_issue_rate
 from test_event_form import add_cells, projection_file
 
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
@@ -36,6 +37,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 RV = "klassische_rentenversicherung"
 BASIS = "basisrente"
 FRV = "fondsgebundene_rentenversicherung"
+RLV = "risikolebensversicherung"
 
 # The fixtures a case puts into the product's Projection: the rate of a stream, and a base
 # where the product has no base of its own.
@@ -73,6 +75,9 @@ RUN_CASES = {
     # FRV: a cost surplus at a rate on the month's charges for costs, the product's base,
     # credited to the fund of every point whose use is fonds.
     "frv-cost": (FRV, {}, fixture("cost", RATE), "changed"),
+    # RLV: a risk surplus at a rate on the first-order risk premium of the policy year, the
+    # product's base, set against the premium of every point of the Beitragsverrechnung.
+    "rlv-risk": (RLV, {}, fixture("risk", RATE), "changed"),
 }
 
 
@@ -200,6 +205,29 @@ def test_frv_credits_the_cost_surplus_to_the_fund_as_rate_times_base():
                     assert item.surplus_credit_pp(t) == 0.0
                     assert item.av_pp_at(t, "BEF_DECR") == closing
         assert credited
+    finally:
+        model.close()
+
+
+@pytest.mark.parametrize("stream", ["risk", "cost"])
+def test_rlv_sets_the_stream_against_the_premium_as_rate_times_base(stream):
+    model = probe_model(RLV, f"SurplusFlowsRlv_{stream}", (stream, RATE, None))
+    try:
+        set_against = 0
+        for point_id in read_points(ROOT / "products" / RLV)[1]:
+            item = model.Projection[point_id]
+            for y in range(item.duration(item.t_start()), item.proj_len_y()):
+                t = 12 * y
+                base = getattr(item, f"surplus_{stream}_base_pp")(y)
+                assert item.surplus_total_pp(y) == RATE * base
+                fixed = rlv_rebate_at_issue_rate(item, t)
+                if (item.surplus_use() == "beitragsverrechnung"
+                        and item.prem_due(item.prem_year_due_mth(t)) and base != 0.0):
+                    set_against += 1
+                    assert item.prem_rebate_pp(t) == fixed + RATE * base
+                else:
+                    assert item.prem_rebate_pp(t) == fixed
+        assert set_against
     finally:
         model.close()
 

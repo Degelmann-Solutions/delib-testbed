@@ -1253,13 +1253,51 @@ def prem_rebate_pp(t):
     allocation looks like on a product with no account to credit.  Zero where
     ``surplus_use = none`` and zero once the paying term is over.  An annual amount,
     like :func:`prem_pp`; :func:`prem_rebate_inst_pp` is what is netted off each
-    instalment.
+    instalment.  The core's surplus of the policy year, :func:`surplus_total_pp` at
+    ``duration(t)``, the risk and the cost surplus, is set against the premium beside the
+    rate struck at issue, where it is not 0 and the use is ``beitragsverrechnung``.
     """
     if not prem_due(prem_year_due_mth(t)):
         return 0.0
     start = prem_year_start_mth(t)
-    return (beitragsverrechnung_rate() * prem_gross_level_pp_mth(start)  # noqa: F821
-            * prem_freq_load_mth(start))                             # noqa: F821
+    rebate = (beitragsverrechnung_rate() * prem_gross_level_pp_mth(start)  # noqa: F821
+              * prem_freq_load_mth(start))                           # noqa: F821
+    surplus = surplus_total_pp(duration(t))                          # noqa: F821
+    if surplus != 0.0 and surplus_use() == "beitragsverrechnung":
+        rebate = rebate + surplus
+    return rebate
+
+
+def surplus_risk_base_pp(y):
+    """The base of the risk surplus of policy year y, per policy: the first-order risk
+    premium, the sum at risk times the first-order death rate,
+    ``(benefit_pp(12 y) - res_pp_at(y + 1, "BEF_PREM")) x mort_rate_tariff(12 y, "res")``.
+
+    The sum at risk is the sum insured of the year less the first-order *Deckungskapital* at
+    its end, on the bases of the reserve, whose death rate the rate is.  RLV allocates by
+    policy year, the year of the annual tariff, so the core's period is y.
+
+    Override reason: the risk result of a term assurance arises on the first-order risk
+    premium, products/risikolebensversicherung/technical-notes.md:514
+    """
+    return ((benefit_pp(12 * y) - res_pp_at(y + 1, "BEF_PREM"))
+            * mort_rate_tariff(12 * y, "res"))                       # noqa: F821
+
+
+def surplus_cost_base_pp(y):
+    """The base of the cost surplus of policy year y, per policy: the costs of the tariff in
+    the year, the premium loading ``beta`` on the *Bruttobeitrag* of a premium-paying year
+    and the loading ``gamma`` on the sum insured of every year,
+    ``load_admin_prem_inst x prem_gross_level_pp_mth(12 y) + load_admin_sum_ann x
+    benefit_pp(12 y)``, on the bases of the premium; the acquisition loading, struck once at
+    issue, is no cost of a year.
+
+    Override reason: the cost result of a term assurance arises on the costs the tariff
+    loads, products/risikolebensversicherung/technical-notes.md:708
+    """
+    prem = prem_gross_level_pp_mth(12 * y) if y < prem_term() else 0.0   # noqa: F821
+    return (param_basis("prem", "load_admin_prem_inst") * prem          # noqa: F821
+            + param_basis("prem", "load_admin_sum_ann") * benefit_pp(12 * y))   # noqa: F821
 
 
 def prem_paid_pp(t):

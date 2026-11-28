@@ -16,6 +16,8 @@
   the premium, and its credit stays the declared rate whole.
 - FRV's bases of the risk and the cost surplus are the month's *Risikobeitrag* and charges
   for costs; on the neutral rates its use ``fonds`` credits nothing to the fund.
+- RLV's bases are the first-order risk premium and the costs of the tariff of the policy
+  year; on the neutral rates its *Beitragsverrechnung* is the rate struck at issue.
 - The use receives the total: in KLV, RV and Riester the interest surplus is the product's
   rate above the guarantee times its base, bit for bit as its own cells compute it, and
   the cell of the use (KLV's ``surplus_credit_pp``, RV's ``bonus_credited_pp``, Riester's
@@ -192,6 +194,37 @@ def test_frv_credits_no_surplus_to_the_fund_on_the_shipped_points(product_models
             assert item.av_pp_at(t, "BEF_DECR") == (
                 item.av_pp_at(t, "AFT_WD") - item.charge_risk_pp(t))
     assert months
+
+
+def rlv_rebate_at_issue_rate(item, t):
+    """RLV's Beitragsverrechnung of month t's policy year at the rate struck at issue."""
+    if not item.prem_due(item.prem_year_due_mth(t)):
+        return 0.0
+    start = item.prem_year_start_mth(t)
+    return (item.beitragsverrechnung_rate() * item.prem_gross_level_pp_mth(start)
+            * item.prem_freq_load_mth(start))
+
+
+def test_rlv_sets_no_stream_against_the_premium_on_the_shipped_points(product_models):
+    """RLV's bases are the first-order risk premium and the costs of the tariff of the policy
+    year, its streams 0 on the neutral rates, and its Beitragsverrechnung the rate struck at
+    issue."""
+    model = product_models("risikolebensversicherung")
+    years = 0
+    for point_id in read_points(PRODUCTS_DIR / "risikolebensversicherung")[1]:
+        item = model.Projection[point_id]
+        for y in periods_of(item):
+            years += 1
+            assert item.surplus_risk_base_pp(y) == (
+                (item.benefit_pp(12 * y) - item.res_pp_at(y + 1, "BEF_PREM"))
+                * item.mort_rate_tariff(12 * y, "res"))
+            prem = item.prem_gross_level_pp_mth(12 * y) if y < item.prem_term() else 0.0
+            assert item.surplus_cost_base_pp(y) == (
+                item.param_basis("prem", "load_admin_prem_inst") * prem
+                + item.param_basis("prem", "load_admin_sum_ann") * item.benefit_pp(12 * y))
+            assert item.surplus_total_pp(y) == 0.0
+            assert item.prem_rebate_pp(12 * y) == rlv_rebate_at_issue_rate(item, 12 * y)
+    assert years
 
 
 @pytest.mark.parametrize("product", WIRED)

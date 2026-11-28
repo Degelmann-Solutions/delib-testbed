@@ -565,12 +565,14 @@ def basis_purposes():
     ``prem``, the premium (*Beitrag*) and every price the tariff strikes on its bases;
     ``res``, the reserve (*Deckungsrückstellung*, the *Deckungskapital* of an account);
     ``surr``, the surrender value (*Rückkaufswert*) and the values built on it; ``bonus``, the
-    surplus (*Überschuss*) and what it buys.  Each purpose carries one set of interest,
-    mortality and costs, ``param_basis_sets()``; where the product's ``param_basis.csv``
-    gives a purpose no value of its own, the purpose reads the basis every purpose reads
-    without the file.
+    surplus (*Überschuss*) and what it buys; ``annuity``, the conversion of a capital into
+    an annuity (*Verrentung*), its present value and its *Rentenfaktor*.  Each purpose
+    carries one set of interest, mortality and costs, ``param_basis_sets()``; where the
+    product's ``param_basis.csv`` gives a purpose no value of its own, the purpose reads the
+    basis every purpose reads without the file, for ``annuity`` the contract's
+    *Rechnungszins* and the table of the annuity role.
     """
-    return ("prem", "res", "surr", "bonus")
+    return ("prem", "res", "surr", "bonus", "annuity")
 
 
 def param_basis_path():

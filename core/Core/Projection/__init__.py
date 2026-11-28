@@ -310,7 +310,8 @@ def basis_set(purpose):
     """The values the product gives the set of calculation bases of ``purpose``: ``{item: value}``.
 
     ``purpose`` is one of ``data.basis_purposes()``: ``prem`` (*Beitrag*), ``res``
-    (*Reserve*), ``surr`` (*Rückkaufswert*) or ``bonus`` (*Überschuss*).  The rows of the
+    (*Reserve*), ``surr`` (*Rückkaufswert*), ``bonus`` (*Überschuss*) or ``annuity``
+    (*Verrentung*).  The rows of the
     product's ``param_basis.csv`` for it, ``data.param_basis_sets()``, ``{}`` where the file
     gives the purpose none, as on every shipped product.  Raises ``ValueError`` for any
     other purpose.  Read by :func:`param_basis` and :func:`int_rate`, the reads of a basis
@@ -2209,6 +2210,127 @@ def annuity_mort_rate_table(sex_code, x):
     access's factor, capped at 1."""
     table, age_shift, factor = annuity_mort_access(sex_code)         # noqa: F821
     return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
+
+
+# --- the present value of an annuity on the bases of a purpose -------------------------
+
+def annuity_mort_access_basis(sex_code, purpose):
+    """The access of the annuity role in the set of calculation bases of ``purpose``:
+    ``(table, age_shift, factor)``.
+
+    Where the set of the purpose chooses a table of the role (``param_basis.csv``), that
+    table at age shift 0 and factor 1: the item ``annuity_mort_table`` where the tariff leads
+    it (:func:`annuity_role_led`), else ``mort_table``.  Else the role's keyed access,
+    :func:`annuity_mort_access`, its age shifts included.  The table of the purpose
+    ``annuity`` without a set of its own is the role's table.
+    """
+    values = basis_set(purpose)                                      # noqa: F821
+    if annuity_role_led():                                           # noqa: F821
+        if "annuity_mort_table" in values:
+            return (param_basis(purpose, "annuity_mort_table"), 0, 1.0)  # noqa: F821
+    elif "mort_table" in values:
+        return (param_basis(purpose, "mort_table"), 0, 1.0)          # noqa: F821
+    return annuity_mort_access(sex_code)                             # noqa: F821
+
+
+def annuity_mort_rate_of(x, access_m, access_f):
+    """The annual first-order death rate of the annuity at attained age x, on the accesses
+    ``access_m`` and ``access_f``, each ``(table, age_shift, factor)``, of the two sexes.
+
+    The unisex blend of the two rates, ``unisex_blend``, where :func:`mort_tariff_unisex` is
+    1, and the rate of the insured's own sex, :func:`sex`, where it is 0; each rate is
+    ``mort_rate_table_of`` at its access, at the insured's year of birth where the table is
+    generational.  Where both rates are 1 the blend is 1, a certainty and no rate.
+    """
+    table, age_shift, factor = access_m
+    q_m = mort_rate_table_of(table, "M", x, age_shift, factor)       # noqa: F821
+    table, age_shift, factor = access_f
+    q_f = mort_rate_table_of(table, "F", x, age_shift, factor)       # noqa: F821
+    if not mort_tariff_unisex():                                     # noqa: F821
+        return q_m if sex() == "M" else q_f                          # noqa: F821
+    if q_m >= 1.0 and q_f >= 1.0:
+        return 1.0
+    return unisex_blend(q_m, q_f)                                    # noqa: F821
+
+
+def annuity_mort_rate_mth_of(m, access_m, access_f):
+    """The monthly death rate of the annuity in the policy month that starts after ``m``
+    completed policy months, on the scale of :func:`duration_mth`.
+
+    The geometric twelfth ``1 - (1 - q)^(1/12)`` of the annual rate
+    :func:`annuity_mort_rate_of` at the attained age ``issue_age() + m // 12``, as
+    :func:`mort_rate_mth` takes it of the projection's rate; a rate of 1 is placed in the
+    last month of the policy year, ``m % 12 == 11``, and is 0 in the eleven before it.
+    """
+    q = annuity_mort_rate_of(issue_age() + m // 12, access_m, access_f)  # noqa: F821
+    if q >= 1.0:
+        return 1.0 if m % 12 == 11 else 0.0
+    return 1.0 - (1.0 - q) ** (1.0 / 12.0)
+
+
+def annuity_pv_of(start_m, cycle, timing, guarantee_m, term_m, esc_rate, rate, access_m,
+                  access_f):
+    """The present value at its start of an annuity of 1 euro a year (*Rentenbarwert*).
+
+    The annuity starts after ``start_m`` completed policy months, on the scale of
+    :func:`duration_mth`, and is paid in instalments of ``cycle / 12`` euros every ``cycle``
+    months (12, 6, 3 or 1, a divisor of 12), ``timing`` ``advance`` at the start of each
+    cycle or ``arrears`` at its end.  The instalment ``k`` falls in the month ``k cycle``
+    from the start (``advance``) or ``k cycle + cycle - 1`` (``arrears``), the pay month of
+    :func:`is_annuity_pay_month`; it is paid only before ``term_m`` months where
+    ``term_m`` is above 0 (*Zeitrente*), and rises by ``esc_rate`` at each anniversary of the
+    start, ``(1 + esc_rate) ** (k cycle // 12)``.  It is discounted at ``rate`` a year on the
+    month grid, ``(1 + rate) ** (-n / 12)`` for the payment at ``n`` months, ``k cycle`` in
+    advance and ``(k + 1) cycle`` in arrears, and weighted by the probability that the
+    annuitant lives at ``n``: the product of ``1 - q`` over the months from the start, the
+    monthly rates :func:`annuity_mort_rate_mth_of` on the accesses ``access_m`` and
+    ``access_f``.  An instalment whose pay month lies inside the first ``guarantee_m``
+    months (*Rentengarantiezeit*) is certain, weighted by 1.  The sum ends with the term,
+    or where nobody lives any more outside the guarantee.  Raises ``ValueError`` for a
+    cycle that does not divide 12 and for another timing.
+    """
+    if cycle < 1 or 12 % cycle != 0:
+        raise ValueError("invalid annuity cycle " + str(cycle))
+    if timing != "advance" and timing != "arrears":
+        raise ValueError("invalid annuity_timing " + str(timing))
+    total, alive, months, k = 0.0, 1.0, 0, 0
+    while True:
+        pay_m = k * cycle if timing == "advance" else k * cycle + cycle - 1
+        if term_m > 0 and pay_m >= term_m:
+            break
+        at = k * cycle if timing == "advance" else (k + 1) * cycle
+        while months < at and alive > 0.0:
+            alive *= 1.0 - annuity_mort_rate_mth_of(                 # noqa: F821
+                start_m + months, access_m, access_f)
+            months += 1
+        if pay_m < guarantee_m:
+            weight = 1.0
+        elif alive > 0.0:
+            weight = alive
+        else:
+            break
+        total += (cycle / 12.0 * (1.0 + esc_rate) ** (k * cycle // 12)
+                  * (1.0 + rate) ** (-at / 12.0) * weight)
+        k += 1
+    return total
+
+
+def annuity_pv(start_m, purpose):
+    """The *Rentenbarwert* at ``start_m`` of the point's annuity of 1 euro a year on the
+    interest and the table of ``purpose``.
+
+    :func:`annuity_pv_of` at the point's rhythm (:func:`annuity_cycle`,
+    :func:`annuity_timing`), its *Rentengarantiezeit* :func:`guarantee_period_m`, its term
+    :func:`annuity_term_m` and its escalation :func:`annuity_esc_rate`, at the interest
+    ``int_rate(purpose)`` and on the annuity role's accesses of the purpose,
+    :func:`annuity_mort_access_basis`.  On the purpose ``annuity`` without a set of its own
+    the bases of the contract: the point's *Rechnungszins* and the table of the annuity role.
+    """
+    return annuity_pv_of(start_m, annuity_cycle(), annuity_timing(),  # noqa: F821
+                         guarantee_period_m(), annuity_term_m(),     # noqa: F821
+                         annuity_esc_rate(), int_rate(purpose),      # noqa: F821
+                         annuity_mort_access_basis("M", purpose),    # noqa: F821
+                         annuity_mort_access_basis("F", purpose))    # noqa: F821
 
 
 def mort_rate_base(t):

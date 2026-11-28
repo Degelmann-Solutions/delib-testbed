@@ -1,6 +1,6 @@
 """The calculation bases per purpose (``docs/core.md``, "The calculation bases per purpose").
 
-- The purposes are ``prem``, ``res``, ``surr`` and ``bonus``, in that order.
+- The purposes are ``prem``, ``res``, ``surr``, ``bonus`` and ``annuity``, in that order.
 - Without a file ``param_basis.csv`` every purpose of every product has an empty set: on
   every shipped point ``int_rate`` gives every purpose the contract's ``rechnungszins()``,
   ``param_basis`` every item of the tariff-type file the value of ``param``, and
@@ -29,7 +29,7 @@ from helpers import CORE_MODEL, MODELS, product_copy, raised_value_error
 
 RLV = "risikolebensversicherung"
 BASIS_HEADER = "purpose,item,value,basis,provenance\n"
-PURPOSES = ("prem", "res", "surr", "bonus")
+PURPOSES = ("prem", "res", "surr", "bonus", "annuity")
 POINT = 1
 
 
@@ -116,7 +116,8 @@ def test_a_row_gives_its_value_to_its_purpose_alone(tmp_path, product_models):
         assert item.disc_factor_mth(36, "res") == item.disc_factor(3, "res")
         assert copy.Data.param_basis_sets() == {
             "prem": {}, "res": {"rechnungszins": 0.0175, "mort_nr_table": "dav2008t_proxy"},
-            "surr": {"load_acq_bsum_once": 0.04}, "bonus": {"rechnungszins": 0}}
+            "surr": {"load_acq_bsum_once": 0.04}, "bonus": {"rechnungszins": 0},
+            "annuity": {}}
     finally:
         copy.close()
 

@@ -302,6 +302,13 @@ CORE_CELLS = {
         "annuity_mort_table_name": dict.fromkeys(MODELS, "derived"),
         "annuity_mort_access": dict.fromkeys(MODELS, "derived"),
         "annuity_mort_rate_table": dict.fromkeys(MODELS, "derived"),
+        # The present value of an annuity (docs/core.md, "The present value of an annuity
+        # and the Rentenfaktor").
+        "annuity_mort_access_basis": dict.fromkeys(MODELS, "derived"),
+        "annuity_mort_rate_of": dict.fromkeys(MODELS, "derived"),
+        "annuity_mort_rate_mth_of": dict.fromkeys(MODELS, "derived"),
+        "annuity_pv_of": dict.fromkeys(MODELS, "derived"),
+        "annuity_pv": dict.fromkeys(MODELS, "derived"),
         "smoker_key": dict.fromkeys(MODELS, "derived"),
         "sum_assured": {"fondsgebundene_rentenversicherung": "derived",
                         "kapitallebensversicherung": "derived",

@@ -78,7 +78,10 @@ is read for a life through a literal ``age_shift_at("<item>", ...)`` or
 ``age_shift_of("<item>", ...)`` of a reachable cell, kept apart as ``shift_reads``; any other
 reference to the two is a read by a computed name, a problem, and so is an item of the file
 no reachable cell reads so.  ``param_has``, the question whether a layer holds an optional
-item, is a loader cell: it reads the layers and no value.
+item, is a loader cell: it reads the layers and no value; an item a reachable cell asks for
+with a literal ``param_has("<item>")`` is optional: where no layer holds it, its literal
+reads, of the layers, of a keyed access and of an age shift, are no reads of the product and
+no problem.
 ``tools/params.py``, the view of a tariff's parameters, builds on this scan.
 """
 import ast
@@ -226,6 +229,16 @@ def _key_reads(tree: ast.AST, loaders=KEY_LOADERS) -> tuple[list[str], bool]:
     return items, computed
 
 
+def _asked(tree: ast.AST) -> list[str]:
+    """The items of the literal ``param_has("<item>")`` calls in ``tree``, bare or as
+    ``data.param_has``: the optional items a cell asks for before it reads them."""
+    return [node.args[0].value for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and node.args
+            and ((isinstance(node.func, ast.Name) and node.func.id == "param_has")
+                 or (isinstance(node.func, ast.Attribute) and node.func.attr == "param_has"))
+            and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)]
+
+
 def _cells(model) -> dict[str, list]:
     """Every cell of the model's ``Projection`` and ``Data`` by name."""
     cells = {}
@@ -281,11 +294,13 @@ def scan(model) -> Usage:
     key_reads = {}
     shift_reads = {}
     pointless = {}
+    asked = set()
     for name in sorted(reachable):
         if name in LOADER_CELLS:
             continue
         indirect_ref = False
         for tree, projection in zip(trees[name], _in_projection(model, name)):
+            asked.update(_asked(tree))
             items, other = _param_reads(tree)
             indirect_ref = indirect_ref or other
             for item, bare in items:
@@ -307,6 +322,11 @@ def scan(model) -> Usage:
         if indirect_ref and name not in indirect:
             problems.append(f"cell {name} reads a parameter by a computed name and is not "
                             f"declared in param_indirect()")
+
+    for item in sorted(asked):
+        if not any(item in layer for layer in layers.values()):
+            for found in (reads, pointless, key_reads, shift_reads):
+                found.pop(item, None)
 
     for name, items in sorted(indirect.items()):
         if name not in cells:

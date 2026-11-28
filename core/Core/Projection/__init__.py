@@ -1739,6 +1739,149 @@ def payout_refund(t):
         return 0.0
     return refund * pols_payout_death(t)                             # noqa: F821
 
+
+# --- the payout phase: the survivor's annuity (*Hinterbliebenenrente*) --------------------
+
+def has_survivor():
+    """Whether the contract pays a survivor's annuity: :func:`survivor_share` above 0, a
+    second life (:func:`lives` 2) and that life alive at the valuation date
+    (:func:`life2_alive_init` 1)."""
+    if survivor_share() <= 0.0:                                      # noqa: F821
+        return False
+    return lives() == 2 and life2_alive_init() == 1                  # noqa: F821
+
+
+def annuity_mort_access2(sex_code):
+    """The access of the annuity role for the second life of ``sex_code``:
+    ``(table, age_shift, factor)``.
+
+    Where the tariff leads the item ``annuity_mort_table`` (:func:`annuity_role_led`), its
+    keyed access at the second life's smoker status, ``table_access_of("annuity_mort_table",
+    sex_code, smoker_key2())``, else the table of the item at age shift 0 and factor 1, the
+    second life's age shift by year of birth ``age_shift_at("annuity_mort_table", sex_code,
+    2)`` added to the shift, as :func:`annuity_mort_access` is the insured's.  Where it leads
+    none, the main role's access of the second life, :func:`mort_table_access2`.
+    """
+    if not annuity_role_led():                                       # noqa: F821
+        return mort_table_access2(sex_code)                          # noqa: F821
+    access = table_access_of("annuity_mort_table", sex_code, smoker_key2())  # noqa: F821
+    if not access:
+        access = (param("annuity_mort_table"), 0, 1.0)               # noqa: F821
+    table, age_shift, factor = access
+    return (table, age_shift + age_shift_at("annuity_mort_table", sex_code, 2),  # noqa: F821
+            factor)
+
+
+def survivor_mort_rate_mth2(t):
+    """The monthly best-estimate death rate of the second life in month t on the annuity role.
+
+    Where the tariff leads no annuity role, the second decrement order's
+    :func:`mort_rate_mth2`.  Else the geometric twelfth of ``min(1, q x mort_be_factor() x
+    mort_be_trend2(t))``, ``q`` the table rate :func:`mort_rate_table_of2` at
+    :func:`annuity_mort_access2` on the second life's own sex :func:`sex2`, its year of
+    birth and its attained age :func:`age2`, as :func:`mort_rate2` takes the main role's; a
+    rate of 1 falls whole in the last month of the policy year.
+    """
+    if not annuity_role_led():                                       # noqa: F821
+        return mort_rate_mth2(t)                                     # noqa: F821
+    table, age_shift, factor = annuity_mort_access2(sex2())          # noqa: F821
+    q = mort_rate_table_of2(table, sex2(), age2(t), age_shift, factor)  # noqa: F821
+    if q < 1.0:
+        q = min(1.0, q * mort_be_factor() * mort_be_trend2(t))       # noqa: F821
+    if q >= 1.0:
+        return 1.0 if is_anniv(t) else 0.0                           # noqa: F821
+    return 1.0 - (1.0 - q) ** (1.0 / 12.0)
+
+
+def prob_alive2_annuity(t):
+    """The probability that the second life is alive at the start of month t, on the annuity
+    role.
+
+    Where the tariff leads no annuity role, the second decrement order's
+    :func:`prob_alive2`; else the same recursion on :func:`survivor_mort_rate_mth2`:
+    ``life2_alive_init()`` at ``t_start()``, then times ``1 - survivor_mort_rate_mth2(t -
+    1)``, 0 outside ``t_start() .. proj_len()`` and without reading a rate once it is 0.
+    """
+    if not annuity_role_led():                                       # noqa: F821
+        return prob_alive2(t)                                        # noqa: F821
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if t == t_start():                                               # noqa: F821
+        return float(life2_alive_init())                             # noqa: F821
+    p = prob_alive2_annuity(t - 1)
+    if p == 0.0:
+        return 0.0
+    return p * (1.0 - survivor_mort_rate_mth2(t - 1))                # noqa: F821
+
+
+def is_survivor_pay_month(t):
+    """Whether an instalment of the survivor's annuity falls in month t.
+
+    The pay months of the annuity's rhythm from *Rentenbeginn* on, :func:`annuity_cycle` and
+    :func:`annuity_timing` as :func:`is_annuity_pay_month` counts them, without its end: the
+    survivor's annuity is lifelong, beyond a *Zeitrente* and a guarantee.
+    """
+    d = annuity_months(t)                                            # noqa: F821
+    if d < 0:
+        return False
+    c = annuity_cycle()                                              # noqa: F821
+    if annuity_timing() == "advance":                                # noqa: F821
+        return d % c == 0
+    return d % c == c - 1
+
+
+def survivor_guar_inst_pp(t):
+    """The guaranteed instalment of the survivor's annuity per policy in month t, in euros.
+
+    In a pay month of the survivor (:func:`is_survivor_pay_month`) :func:`survivor_share`
+    times the guaranteed annuity a month :func:`payout_guar_pp_mth`, the share annuitised,
+    the escalation and the months of the instalment, as :func:`payout_guar_inst_pp`; 0.0 at
+    once where the amount is 0.0, the neutral hook, so no column is read.
+    """
+    base = payout_guar_pp_mth(t)                                     # noqa: F821
+    if base == 0.0:
+        return 0.0
+    share = survivor_share()                                         # noqa: F821
+    if share == 0.0 or not is_survivor_pay_month(t):                 # noqa: F821
+        return 0.0
+    return (share * base * annuitised_share() * annuity_esc_factor(t)  # noqa: F821
+            * annuity_cycle())                                       # noqa: F821
+
+
+def survivor_sur_inst_pp(t):
+    """The instalment of the survivor's annuity from surplus per policy in month t:
+    :func:`survivor_guar_inst_pp` on the amount :func:`payout_sur_pp_mth`."""
+    base = payout_sur_pp_mth(t)                                      # noqa: F821
+    if base == 0.0:
+        return 0.0
+    share = survivor_share()                                         # noqa: F821
+    if share == 0.0 or not is_survivor_pay_month(t):                 # noqa: F821
+        return 0.0
+    return (share * base * annuitised_share() * annuity_esc_factor(t)  # noqa: F821
+            * annuity_cycle())                                       # noqa: F821
+
+
+def pols_survivor(t):
+    """The policies in the survivor's annuity at the start of month t.
+
+    Where the contract pays one (:func:`has_survivor`), from *Rentenbeginn* on: the policies
+    whose annuitant has died in payment before month t, :func:`pols_payout_died`, times the
+    probability that the second life is alive, :func:`prob_alive2_annuity`, the lives dying
+    independently; on a point in payment from the valuation date with one count in force and
+    no lapse that is ``pols_if_init() x prob_only2_alive(t)`` of the second decrement order.
+    0.0 while the guarantee runs on after the death (:func:`guarantee_runs_on`): the
+    survivor's annuity starts at its end.  A product whose survivors are counted otherwise
+    overrides it.
+    """
+    if not has_survivor():                                           # noqa: F821
+        return 0.0
+    if annuity_months(t) < 0 or guarantee_runs_on(t):                # noqa: F821
+        return 0.0
+    died = pols_payout_died(t)                                       # noqa: F821
+    if died == 0.0:
+        return 0.0
+    return died * prob_alive2_annuity(t)                             # noqa: F821
+
 def claim_duration_m_init():
     """The months since the onset of the claim at the valuation date; 0 = no claim runs.
 
@@ -4504,14 +4647,18 @@ def claims_guarantee(t):
 
 
 def claims_survivor(t):
-    """The survivors' benefits of month t; 0.
+    """The survivors' annuities of month t, ``(survivor_guar_inst_pp(t) +
+    survivor_sur_inst_pp(t)) * pols_survivor(t)``.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
-    A product that pays the kind already publishes a column of this label from its own
-    claim kind and does not read this cell.
+    A result column of the schema of the result tables: a product that carries the column
+    publishes this cell, zero in every month on the neutral hooks of the amounts, without a
+    question asked.  A product that pays the kind already publishes a column of this label
+    from its own claim kind and does not read this cell.
     """
-    return 0.0
+    inst = survivor_guar_inst_pp(t) + survivor_sur_inst_pp(t)        # noqa: F821
+    if inst == 0.0:
+        return 0.0
+    return inst * pols_survivor(t)                                   # noqa: F821
 
 
 def transfer_in(t):

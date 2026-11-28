@@ -524,6 +524,11 @@ BASIS_CHOICE_READERS = {
         "berufsunfaehigkeit", "fondsgebundene_rentenversicherung", "kapitallebensversicherung",
         "klassische_rentenversicherung", "sofortrente")},
     RLV: {item: {"mort_table_access_smoker_basis"} for item in ("mort_nr_table", "mort_r_table")}}
+# The annuity role's table is read for the second life too, by the core's access of the
+# survivor's annuity, ``annuity_mort_access2``, which the column ``claims_survivor`` reaches,
+# in the product that leads the role and publishes the column (docs/core.md, "The benefits
+# after a death in payment").
+SURVIVOR_CHOICE_READERS = {"riester_rente": {"annuity_mort_table": {"annuity_mort_access2"}}}
 
 
 def tables_file(folder: Path, product: str = RLV) -> Path:
@@ -4461,7 +4466,9 @@ def test_the_scan_of_a_shipped_product_holds_the_tables_and_no_problem(product, 
                     for item in SHIPPED_ITEMS[table]}
     for choice, table in choices.items():
         readers = usage.reads[choice]
-        expected = choice_readers(product, choice) | BASIS_CHOICE_READERS.get(product, {}).get(choice, set())
+        expected = (choice_readers(product, choice)
+                    | BASIS_CHOICE_READERS.get(product, {}).get(choice, set())
+                    | SURVIVOR_CHOICE_READERS.get(product, {}).get(choice, set()))
         assert readers == expected and readers <= usage.reachable
         for item in SHIPPED_ITEMS[table]:
             assert usage.reads[item] == readers, item

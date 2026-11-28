@@ -14,6 +14,13 @@ guarantee as a state of its own and the refund.
   payment and the monthly rate, above 0 in the guarantee and 0 from its end on; a point set
   into ``guarantee_runoff`` at the valuation date starts in the state with every policy and
   ends exactly at the end of the guarantee left; a refund form lets nothing run on.
+- *The survivor's annuity:* on a point ahead of its annuity with a second life alive and
+  ``survivor_share``, the survivor's payments are the share of the annuity times the deaths
+  in payment of the months before times the probability that the second life lives,
+  computed in the test from the count in payment, the insured's monthly rate and the rates
+  of the table factory for the second life on its own sex, year of birth and age, 0 while
+  the guarantee runs on and lifelong after it; on the main role's table as shipped and in a
+  copy whose tariff leads an annuity role of its own; nothing without a second life.
 - *The refund:* ``premium_refund_less_annuity`` and ``capital_less_annuity`` pay the
   premiums or the capital less the annuities paid, computed in the test month by month, not
   below 0 and 0 outside the payout; another value of the list raises with its name where a
@@ -39,7 +46,11 @@ POINTS = {
     6: {"claim_status": "guarantee_runoff", "annuity_duration_m_init": "24",
         "guarantee_m_left_init": "30"},
     7: {"annuity_death_form": "lump_sum"},
+    4: {"lives": "2", "issue_age2": "43", "birth_year2": "1984", "sex2": "M",
+        "survivor_share": "0.6"},
 }
+SURVIVOR_POINT, SHARE = 4, 0.6
+ROLE_TABLE = "dav2008t_proxy"
 GUARANTEE_POINT = 3          # as shipped: guarantee_period, 180 months, monthly in advance
 REFUND_FORMS = {1: "premium_refund_less_annuity", 2: "capital_less_annuity"}
 
@@ -74,16 +85,32 @@ def months(item) -> range:
     return range(item.t_start(), item.proj_len())
 
 
-@pytest.fixture(scope="module")
-def copy(tmp_path_factory):
-    """A scratch copy of RV with the fixture's points and hooks, read as a modelx model."""
-    folder = product_copy(tmp_path_factory.mktemp("annuity-death"), RV)
+def read_copy(base, name, role=False):
+    """A scratch copy of RV with the fixture's points and hooks, read as a modelx model; with
+    ``role`` its tariff leads an annuity role of its own."""
+    folder = product_copy(base, RV)
+    if role:
+        with (folder / "param_tariff_type.csv").open("a", encoding="utf-8") as handle:
+            handle.write(f"annuity_mort_table,{ROLE_TABLE},Setzung,[std] test fixture\n")
     for point_id, columns in POINTS.items():
         edit_point(folder, point_id, **columns)
-    paid = [*POINTS, GUARANTEE_POINT]
+    paid = [*POINTS, GUARANTEE_POINT, 22]
     add_cells(projection_file(folder, RV), HOOKS.format(
         guar=dict.fromkeys(paid, GUAR), sur=dict.fromkeys(paid, SUR), capital={2: CAPITAL}))
-    model = mx.read_model(folder / MODELS[RV], name="AnnuityDeathProbe")
+    return mx.read_model(folder / MODELS[RV], name=name)
+
+
+@pytest.fixture(scope="module")
+def copy(tmp_path_factory):
+    model = read_copy(tmp_path_factory.mktemp("annuity-death"), "AnnuityDeathProbe")
+    yield model
+    model.close()
+
+
+@pytest.fixture(scope="module")
+def role_copy(tmp_path_factory):
+    model = read_copy(tmp_path_factory.mktemp("annuity-death-role"), "AnnuityDeathRole",
+                      role=True)
     yield model
     model.close()
 
@@ -100,6 +127,7 @@ def test_the_read_cell_gives_the_form_and_no_guarantee_is_paid_without_a_hook(
             assert item.annuity_death_form() == stated, (product, point_id)
         for t in months(item):
             assert item.claims_guarantee(t) == 0.0, (product, point_id, t)
+            assert item.claims_survivor(t) == 0.0, (product, point_id, t)
 
 
 def test_the_shipped_points_of_rv_pay_no_refund(product_models):
@@ -177,3 +205,59 @@ def test_a_form_the_core_does_not_build_raises_with_its_name(copy):
         item.annuity_refund_pp(t)
     with pytest.raises(Exception, match="annuity_death_form lump_sum is not built"):
         item.pols_guar_runoff(t)
+
+
+def second_life_alive(model, item, table):
+    """The probability that the second life lives at the start of each month of the frame,
+    straight from the rates of the table factory: its own sex, year of birth and age, the
+    best-estimate factor, the geometric twelfth and a rate of 1 in the anniversary month."""
+    tables = model.CoreTables
+    generational = tables.definition(table)[1] is not None
+    alive = {item.t_start(): 1.0}
+    for t in months(item):
+        x = item.issue_age2() + item.duration_mth(t) // 12
+        q = tables.q(table, item.sex2(), x, item.birth_year2() if generational else None)
+        if q < 1.0:
+            q = min(1.0, q * item.mort_be_factor())
+        q_mth = ((1.0 if item.duration_mth(t) % 12 == 11 else 0.0) if q >= 1.0
+                 else 1.0 - (1.0 - q) ** (1.0 / 12.0))
+        alive[t + 1] = alive[t] * (1.0 - q_mth)
+    return alive
+
+
+@pytest.mark.parametrize("case", ["main_role", "annuity_role"])
+def test_the_survivor_s_annuity_follows_the_rates_of_both_lives(case, copy, role_copy):
+    model = copy if case == "main_role" else role_copy
+    item = model.Projection[SURVIVOR_POINT]
+    table = item.mort_table_name() if case == "main_role" else ROLE_TABLE
+    assert item.annuity_role_led() == (case == "annuity_role")
+    assert item.has_survivor() and item.sex2() != item.sex()
+    assert item.annuity_death_form() == "guarantee_period"
+    assert item.annuity_cycle() == 1 and item.annuity_esc_rate() == 0.0
+    start, end = item.annuity_start_mth(), item.guarantee_end_mth()
+    alive2 = second_life_alive(model, item, table)
+    died, paid = 0.0, []
+    for t in months(item):
+        stream = item.claims_survivor(t)
+        if t < end:
+            assert stream == 0.0, t
+        else:
+            expected = SHARE * (GUAR + SUR) * died * alive2[t]
+            assert stream == pytest.approx(expected, rel=1e-9, abs=0.0), t
+            assert item.prob_alive2_annuity(t) == pytest.approx(alive2[t], rel=1e-12)
+        if stream > 0.0:
+            paid.append(t)
+        died += item.pols_payout(t) * item.mort_rate_mth(t)
+    assert start < end == paid[0] and paid[-1] > end + 12
+
+
+def test_the_survivor_s_annuity_on_one_life_is_the_core_s_order_of_two(copy):
+    """Without an annuity role the survivor's state is ``prob_only2_alive`` of the second
+    decrement order, the first life's deaths in payment counted from Rentenbeginn on."""
+    item = copy.Projection[SURVIVOR_POINT]
+    for t in months(item):
+        assert item.prob_alive2_annuity(t) == item.prob_alive2(t)
+    item = copy.Projection[22]
+    assert item.survivor_share() > 0.0 and item.lives() == 1 and not item.has_survivor()
+    for t in months(item):
+        assert item.claims_survivor(t) == 0.0

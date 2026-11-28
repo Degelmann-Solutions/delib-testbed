@@ -37,6 +37,7 @@ import modelx as mx
 import pytest
 
 from helpers import MODELS, param_usage, product_copy
+from test_event_form import add_cells, projection_file
 
 KLV = "kapitallebensversicherung"
 RLV = "risikolebensversicherung"
@@ -212,15 +213,36 @@ def test_the_usage_scan_counts_a_keyed_read_and_the_tables_its_rows_name(tmp_pat
 
 
 def test_the_usage_scan_reports_an_item_of_the_file_no_cell_reads_so(tmp_path):
-    """Riester reads its annuitant table in a hook of its own that reads no keyed access."""
+    """Riester reads its annuitant table in a hook of its own that reads no keyed access; the
+    row is read by the core's access of the second life alone, which its column
+    ``claims_survivor`` reaches (docs/core.md, "The benefits after a death in payment"). In a
+    copy whose ``claims_survivor`` is a cell of its own no cell reads the row: a problem."""
     folder = product_copy(tmp_path, RIESTER)
     write_keys(folder, "annuity_mort_table,-,F,-,dav2008t_nr_proxy,0,1.0")
+    usage, _items = _scan(folder, "TableKeysRead")
+    assert usage.problems == []
+    assert usage.key_reads["annuity_mort_table"] == {"annuity_mort_access2"}
+    assert "dav2008t_nr_proxy" not in param_usage.unchosen_tables([usage])
+    folder = product_copy(tmp_path / "unread", RIESTER)
+    write_keys(folder, "annuity_mort_table,-,F,-,dav2008t_nr_proxy,0,1.0")
+    add_cells(projection_file(folder, RIESTER), SURVIVOR_ZERO)
     usage, _items = _scan(folder, "TableKeysUnread")
     assert len(usage.problems) == 1, usage.problems
     assert "'annuity_mort_table'" in usage.problems[0]
     assert "param_table_keys.csv" in usage.problems[0]
     assert "read by no reachable cell" in usage.problems[0]
     assert "dav2008t_nr_proxy" in param_usage.unchosen_tables([usage])
+
+
+SURVIVOR_ZERO = '''
+
+def claims_survivor(t):
+    """No survivor's annuity in this copy.
+
+    Override reason: the test reaches no survivor, tests/test_core_table_keys.py
+    """
+    return 0.0
+'''
 
 
 def test_the_usage_scan_reports_a_row_of_an_unknown_table(tmp_path):

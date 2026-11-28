@@ -450,6 +450,12 @@ CORE_CELLS = {
         "ret_shift_m": dict.fromkeys(MODELS, "derived"),
         "ret_age_earliest": dict.fromkeys(MODELS, "derived"),
         "ret_age_latest": dict.fromkeys(MODELS, "derived"),
+        # The klassische RV on the payout of the core: the extension of the deferment and the
+        # hook of a call (docs/core.md, "The klassische RV on the payout of the core").
+        "extend_m": dict.fromkeys(MODELS, "derived"),
+        "extend_term_m": dict.fromkeys(MODELS, "derived"),
+        "deferment_extension_m": dict.fromkeys(MODELS, "derived"),
+        "payout_call_mth": dict.fromkeys(MODELS, "derived"),
         "has_ret_start": dict.fromkeys(MODELS, "derived"),
         "ret_start_mth": dict.fromkeys(MODELS, "derived"),
         "annuity_sur_pp_init": dict.fromkeys(MODELS, "derived"),

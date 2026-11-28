@@ -547,26 +547,49 @@ def prem_pp(k):
 
 
 def aufschub_y():
-    """n: the deferment period in whole years, from inception to the *Rentenbeginn*.
+    """n: the policy years from inception to the *Rentenbeginn*, ``ret_start_mth() // 12``.
 
-    ``deferment_period_m() // 12``, the years of the core's :func:`deferment_period_m`, the
-    model point's period in months: the *Rentenbeginn* falls at the end of month
-    ``12 x aufschub_y() - 1``.  A period that is no whole number of years is rounded down.
+    The years of the core's *Rentenbeginn* :func:`ret_start_mth`, the end of the deferment
+    :func:`payout_start_mth` moved as the core moves it (``ret_shift_m``, a call in the call
+    phase), so the *Rentenbeginn* falls at the end of month ``12 x aufschub_y() - 1``.  The
+    annual accounts strike the capital at a policy anniversary: a start that is no whole
+    number of policy years raises ``ValueError`` with its month.
     """
-    return deferment_period_m() // 12
+    start = ret_start_mth()                                          # noqa: F821
+    if start % 12 != 0:
+        raise ValueError(f"Rentenbeginn at policy month {start} is no policy anniversary; "
+                         "the annual accounts strike the capital at one")
+    return start // 12
 
 
 def payout_start_mth():
-    """The completed policy months at *Rentenbeginn*, ``12 x aufschub_y()``.
+    """The completed policy months at the end of the deferment, ``deferment_period_m()``
+    lengthened by an agreed extension.
 
-    The core's phase of a month, ``claim_status_mth``, turns ``annuity`` here: the first
-    month after the deferment of ``aufschub_y`` whole years, ``t = 12 x aufschub_y()`` on
-    the inception clock.
+    The core's :func:`deferment_period_m`, the model point's deferment in months, plus the
+    core's :func:`deferment_extension_m` of it, the months of an extension agreed from
+    ``extend_m`` by ``extend_term_m``.  The core moves it by ``ret_shift_m`` and a call in
+    the call phase into :func:`ret_start_mth`, from which the phase of a month,
+    ``claim_status_mth``, turns ``annuity``.
 
-    Override reason: the *Rentenbeginn* is the end of the deferment period in whole years,
-    not the age ``ret_age``, products/klassische_rentenversicherung/technical-notes.md:85
+    Override reason: the *Rentenbeginn* is the end of the deferment period, not the age
+    ``ret_age``, products/klassische_rentenversicherung/technical-notes.md:85
     """
-    return 12 * aufschub_y()
+    months = deferment_period_m()                                    # noqa: F821
+    return months + deferment_extension_m(months)                    # noqa: F821
+
+
+def in_deferment(t):
+    """Whether month t lies before the *Rentenbeginn*: the core's phase of the month,
+    ``claim_status_mth(t)``, is no state of the payout.
+
+    The deferment and the call phase (``none``, ``call_phase``), which turn ``annuity`` at
+    the core's *Rentenbeginn*; ``annuity``, ``guarantee_runoff``, ``survivor_annuity`` and
+    ``payout_suspended`` are the payout.  The surrender, the level of the expenses and the
+    count the administration is borne on ask it.
+    """
+    return claim_status_mth(t) not in ("annuity", "guarantee_runoff",   # noqa: F821
+                                       "survivor_annuity", "payout_suspended")
 
 
 def beitragssumme():
@@ -1252,7 +1275,7 @@ def lapse_rate(t):
     at the surrender value, a rate of 1 in that year, and there is no surrender from
     *Rentenbeginn*, products/klassische_rentenversicherung/technical-notes.md:442
     """
-    if duration(t) >= aufschub_y():
+    if not in_deferment(t):
         return 0.0
     pup = pup_year()
     if pup > 0 and duration(t) == pup - 2 and pup_cashout():
@@ -1939,7 +1962,7 @@ def expenses_pp(t):
     leaves mid-year is now borne only for the months it was there, which is the refinement the
     finer grid buys here.
     """
-    level = (expense_admin_pp_ann() if duration(t) < aufschub_y()
+    level = (expense_admin_pp_ann() if in_deferment(t)
              else expense_annuity_pp_ann())
     return level / 12.0 * inflation_factor(t)
 
@@ -1972,8 +1995,7 @@ def expenses_maint(t):
     Override reason: the administration falls on the in-force before *Rentenbeginn* and on
     the annuitants after it, products/klassische_rentenversicherung/technical-notes.md:856
     """
-    n_mth = 12 * aufschub_y()
-    return expenses_pp(t) * (pols_if(t) if t < n_mth else pols_annuity(t))
+    return expenses_pp(t) * (pols_if(t) if in_deferment(t) else pols_annuity(t))
 
 
 def expenses_claim(t):

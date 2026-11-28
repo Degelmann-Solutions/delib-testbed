@@ -15,12 +15,20 @@ of a month.
   today: on the points the tables had, the points not in payment have no rest of a
   guarantee, no *Zeitrente* ends, the call phase of a point that states none never begins and
   the phase turns ``annuity`` at the hook.
-- *The questions of a month* follow the columns of the shipped schema points: RV's point 22,
-  quarterly in arrears, a *Zeitrente* of 240 months with a guarantee of 120, *Rentenbeginn*
-  moved twelve months earlier; Basis' point 22, in payment at the valuation date with 24
-  months paid and 36 of the guarantee left; RV's point 20, in the call phase at the
-  valuation date, and Basis' point 21, whose call phase begins in policy month 241, each
-  turning ``annuity`` at *Rentenbeginn*.
+- *The questions of a month* follow the columns: RV's point 22 in a scratch copy with the
+  values of ``helpers.RV_PAYOUT_POINTS`` (RV reads the columns of the payout, which its
+  schema points therefore take from the points they descend from), quarterly in arrears, a
+  *Zeitrente* of 240 months with a guarantee of 120, *Rentenbeginn* moved twelve months
+  earlier; Basis' point 22, in payment at the valuation date with 24 months paid and 36 of
+  the guarantee left; RV's point 20 of the copy, in the call phase at the valuation date,
+  and Basis' point 21, whose call phase begins in policy month 241, each turning ``annuity``
+  at *Rentenbeginn*.
+- *The extension and the call:* RV's point 21 of the copy agrees an extension of the
+  deferment by 60 months from policy month 229, which moves *Rentenbeginn*
+  (``deferment_extension_m``), and a call phase from policy month 241; a copy whose hook
+  ``payout_call_mth`` names a month of the call phase starts the annuity there, one outside
+  the phase or behind the agreed start leaves it, and a start that is no policy anniversary
+  raises in RV, whose annual accounts strike the capital at one.
 
 - *The annuity and its streams without a hook:* the hooks of the amounts are 0.0, so no
   instalment falls on any shipped point; the share annuitised is 1, but in FRV and Riester,
@@ -36,7 +44,9 @@ from __future__ import annotations
 import modelx as mx
 import pytest
 
-from helpers import MODELS, OLD_POINTS, PRODUCTS_DIR, edit_point, product_copy, read_points
+from helpers import (MODELS, OLD_POINTS, PRODUCTS_DIR, RV_PAYOUT_POINTS, edit_point, product_copy,
+                     read_points, set_points)
+from test_event_form import add_cells, projection_file
 
 RV = "klassische_rentenversicherung"
 BASIS = "basisrente"
@@ -54,6 +64,38 @@ PAYOUT_STATES = ("annuity", "guarantee_runoff")
 
 def months(item) -> range:
     return range(item.t_start(), item.proj_len())
+
+
+CALL_HOOK = '''
+
+def payout_call_mth():
+    """The month of a call a test sets on some points.
+
+    Override reason: the test sets the hook, tests/test_core_payout.py
+    """
+    return {calls}.get(point_id, -1)
+'''
+
+
+def rv_payout_copy(base, name, calls=None):
+    """A scratch copy of RV whose points carry the values of ``helpers.RV_PAYOUT_POINTS``,
+    with the hook of a call where ``calls`` names months, read as a modelx model."""
+    folder = product_copy(base, RV, name=name)
+    set_points(folder, RV_PAYOUT_POINTS)
+    if calls is not None:
+        add_cells(projection_file(folder, RV), CALL_HOOK.format(calls=calls))
+    return mx.read_model(folder / MODELS[RV], name=name)
+
+
+@pytest.fixture(scope="module")
+def rv_payout(tmp_path_factory):
+    model = rv_payout_copy(tmp_path_factory.mktemp("rv-payout"), "RvPayoutPoints")
+    yield model
+    model.close()
+
+
+def model_of(product, product_models, rv_payout):
+    return rv_payout if product == RV else product_models(product)
 
 
 @pytest.mark.parametrize("product", sorted(MODELS))
@@ -100,9 +142,9 @@ def test_without_a_state_in_payment_the_cells_are_the_constants_of_today(product
                 assert not item.is_guarantee_running(t) and item.annuity_months(t) == -1
 
 
-def test_the_questions_of_a_month_follow_a_point_ahead_of_its_annuity(product_models):
+def test_the_questions_of_a_month_follow_a_point_ahead_of_its_annuity(rv_payout):
     """RV's point 22: quarterly in arrears, a Zeitrente, a guarantee, a start moved earlier."""
-    item = product_models(RV).Projection[22]
+    item = rv_payout.Projection[22]
     assert item.claim_status() == "none" and item.ret_shift_m() < 0
     start = item.payout_start_mth() + item.ret_shift_m()
     assert item.annuity_start_mth() == start
@@ -148,10 +190,10 @@ def test_the_derived_rest_of_the_guarantee_is_the_period_less_the_months_paid(pr
 
 @pytest.mark.parametrize(("product", "point_id"), [(RV, 20), (BASIS, 21)])
 def test_a_call_phase_runs_up_to_rentenbeginn_and_turns_annuity(product, point_id,
-                                                                product_models):
+                                                                product_models, rv_payout):
     """RV's point 20 is in the call phase at the valuation date; Basis' point 21 agrees it
     from policy month 241, ``call_from_m``."""
-    item = product_models(product).Projection[point_id]
+    item = model_of(product, product_models, rv_payout).Projection[point_id]
     start = item.ret_start_mth()
     stated = item.claim_status() == "call_phase"
     call = item.duration_m_init() if stated else item.call_from_m() - 1
@@ -205,9 +247,9 @@ def test_without_a_hook_the_payout_pays_nothing(product, product_models):
             assert item.payout_guar_inst_pp(t) == 0.0 == item.payout_sur_inst_pp(t)
 
 
-def test_the_escalation_steps_at_each_anniversary_of_rentenbeginn(product_models):
+def test_the_escalation_steps_at_each_anniversary_of_rentenbeginn(product_models, rv_payout):
     """RV's point 22 ahead of its annuity, Basis' point 22 in payment, each at 1 % a year."""
-    ahead = product_models(RV).Projection[22]
+    ahead = rv_payout.Projection[22]
     paying = product_models(BASIS).Projection[22]
     for item, ref in ((ahead, 0), (paying, paying.annuity_duration_m_init())):
         rate = item.annuity_esc_rate()
@@ -233,3 +275,53 @@ def test_the_neutral_count_in_payment_is_the_count_in_force_in_the_months_in_pay
         assert item.pols_guar_runoff(t) == (item.pols_payout_died(t) if runoff else 0.0), t
         seen.add(paying)
     assert True in seen
+
+
+def test_an_agreed_extension_moves_rentenbeginn_and_the_call_phase_runs_up_to_it(rv_payout):
+    """RV's point 21: the deferment of 264 months lengthened by 60 from policy month 229 on,
+    the call phase from policy month 241."""
+    item = rv_payout.Projection[21]
+    assert (item.deferment_period_m(), item.extend_m(), item.extend_term_m()) == (264, 229, 60)
+    assert item.deferment_extension_m(264) == 60
+    assert item.deferment_extension_m(228) == 0
+    assert item.payout_start_mth() == 324 == item.ret_start_mth() == item.annuity_start_mth()
+    assert item.aufschub_y() == 27
+    for t in months(item):
+        expected = "annuity" if t >= 324 else "call_phase" if t >= 240 else "none"
+        assert item.claim_status_mth(t) == expected, t
+        assert item.in_deferment(t) == (t < 324), t
+    shipped = rv_payout.Projection[7]
+    assert shipped.deferment_extension_m(264) == 0 and shipped.payout_start_mth() == 264
+
+
+def test_a_call_in_the_call_phase_starts_the_annuity(tmp_path):
+    """A hook of the call on RV's point 21 in its call phase and on point 20 in the phase from
+    the valuation date start the annuity there; on points 1 and 3, without a phase, and on
+    point 7, behind its start, the start stays."""
+    calls = {21: 288, 20: 288, 1: 180, 7: 276, 3: 301}
+    copy = rv_payout_copy(tmp_path, "RvCall", calls=calls)
+    try:
+        projection = copy.Projection
+        assert projection[21].ret_start_mth() == 288 == projection[21].annuity_start_mth()
+        assert projection[21].aufschub_y() == 24
+        assert projection[21].claim_status_mth(287) == "call_phase"
+        assert projection[21].claim_status_mth(288) == "annuity"
+        item = projection[20]
+        assert item.claim_status() == "call_phase" and item.duration_m_init() <= 288
+        assert item.ret_start_mth() == 288
+        assert projection[1].ret_start_mth() == projection[1].payout_start_mth() == 204
+        assert projection[7].ret_start_mth() == 264
+        assert projection[3].ret_start_mth() == projection[3].payout_start_mth() == 324
+    finally:
+        copy.close()
+
+
+def test_a_start_off_the_anniversary_raises_in_rv(tmp_path):
+    copy = rv_payout_copy(tmp_path, "RvCallOff", calls={21: 290})
+    try:
+        item = copy.Projection[21]
+        assert item.ret_start_mth() == 290
+        with pytest.raises(Exception, match="policy month 290 is no policy anniversary"):
+            item.aufschub_y()
+    finally:
+        copy.close()

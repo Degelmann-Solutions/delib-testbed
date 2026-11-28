@@ -5,7 +5,9 @@
   ``rf_form`` are the columns; the generation of the current factor is the one whose window
   of ``generation_table.csv`` holds the calendar year of *Rentenbeginn*, the last one behind
   the last window, and without the table (KLV) the point's.
-- In scratch copies of RV whose point 22 states other values in the columns, the factors
+- In scratch copies of RV whose point 22 carries the values of ``helpers.RV_PAYOUT_POINTS``
+  (RV's schema points take the columns RV reads from their points of descent) and other
+  values in the columns, the factors
   follow ``rf_form``: the guaranteed factor is the stated one, or on 0 the factor of the
   present value on the bases of the contract at ``rf_int`` or the interest of the purpose
   ``annuity``; the current factor that of the present value on the generation's bases;
@@ -18,7 +20,7 @@
   literal ``table_access_at("<item>", ...)`` as a keyed read, and either by a computed name
   as a problem.
 
-The tests read shipped points only and change scratch copies only.
+The tests read shipped points and change scratch copies only.
 """
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ import ast
 import modelx as mx
 import pytest
 
-from helpers import MODELS, edit_point, param_usage, product_copy
+from helpers import MODELS, RV_PAYOUT_POINTS, edit_point, param_usage, product_copy, set_points
 
 RV = "klassische_rentenversicherung"
 KLV = "kapitallebensversicherung"
@@ -45,13 +47,24 @@ def factor(item, rate, access_m, access_f):
 
 
 def copy_with(tmp_path, name, **changes):
+    """A scratch copy of RV whose points carry the values of ``helpers.RV_PAYOUT_POINTS`` and
+    whose point 22 the ``changes`` besides."""
     folder = product_copy(tmp_path, RV, name=name)
-    edit_point(folder, POINT, **changes)
+    set_points(folder, RV_PAYOUT_POINTS)
+    if changes:
+        edit_point(folder, POINT, **changes)
     return mx.read_model(folder / MODELS[RV], name=name)
 
 
-def test_the_shipped_point_reads_its_columns_and_its_generation(product_models):
-    item = product_models(RV).Projection[POINT]
+def test_the_point_reads_its_columns_and_its_generation(tmp_path, product_models):
+    copy = copy_with(tmp_path, "rf_point")
+    try:
+        check_the_point(copy.Projection[POINT], product_models)
+    finally:
+        copy.close()
+
+
+def check_the_point(item, product_models):
     assert (item.rf_guar_pp(), item.rf_int(), item.rf_form()) == (28.0, 0.0125, "guar_only")
     year = item.rf_calendar_year()
     assert year == item.issue_year() + item.ret_start_mth() // 12 == 2058

@@ -408,7 +408,9 @@ CARRIED_COLUMNS = {
         "death_benefit_form", "db_incl_surplus", "guarantee_period_m", "kapitalwahl_rate", "pup_m",
         "dyn_rate", "surplus_use_payout", "av_pp_init", "av_sur_pp_init", "prem_cum_pp_init",
         "alpha_amort_pp_init", "birth_year", "prem_status", "tariff_generation", "issue_month",
-        "main_due_month", "paid_up_annuity_pp_init", "surplus_use"),
+        "main_due_month", "paid_up_annuity_pp_init", "surplus_use", "claim_status",
+        "call_from_m", "ret_shift_m", "ret_age_earliest", "ret_age_latest", "extend_m",
+        "extend_term_m"),
     "pflegerentenversicherung": (
         "sex", "issue_age", "duration_m_init", "claim_status", "rente_mth", "benefit_scale_id",
         "prem_end_age", "prem_form", "prem_freq", "premium_mth", "rating_factor", "wartezeit_m",
@@ -435,6 +437,30 @@ CARRIED_COLUMNS = {
         "surplus_use_payout", "annuity_pp_init", "duration_m_init", "pols_if_init", "prem_freq",
         "tariff_generation"),
 }
+
+
+# The values RV's schema points stated in columns of the payout before a formula of RV read
+# them (docs/core.md, "The klassische RV on the payout of the core"): the schema point now
+# takes those carried columns from the point it descends from, and a test of the payout form
+# sets these values on the points of a scratch copy (``set_points``).
+RV_PAYOUT_POINTS = {
+    20: {"claim_status": "call_phase"},
+    21: {"call_from_m": "241", "extend_m": "229", "extend_term_m": "60"},
+    22: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72",
+         "rf_form": "guar_only", "rf_int": "0.0125", "annuity_death_form": "capital_less_annuity",
+         "annuity_term_m": "240", "annuity_freq": "quarterly", "annuity_timing": "arrears",
+         "annuity_esc_rate": "0.01", "survivor_share": "0.6"},
+}
+
+
+def set_points(folder: Path, points: dict[int, dict[str, str]]) -> None:
+    """Set columns of points in a scratch copy, as text, where they differ from the table."""
+    for point_id, changes in points.items():
+        columns, rows = read_points(folder)
+        differ = {column: value for column, value in changes.items()
+                  if rows[point_id][columns.index(column)] != value}
+        if differ:
+            edit_point(folder, point_id, **differ)
 
 
 def read_points(folder: Path) -> tuple[list[str], dict[int, list[str]]]:

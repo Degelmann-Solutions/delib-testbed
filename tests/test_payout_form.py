@@ -11,10 +11,11 @@ number:
   amounts and the hooks of the counts ``pols_payout`` and ``pols_guar_runoff`` a fixed count
   in every month (RV counts its annuitants in a cell of its own, ``pols_annuity``) on three
   points: point 22 as shipped (quarterly in arrears, 1 % escalation, a
-  *Zeitrente* of 240 months, *Rentenbeginn* moved twelve months earlier), point 20 as shipped
-  (in the call phase at the valuation date) and point 6 set into the run-off of the
+  *Zeitrente* of 240 months), point 20 set into the call phase at the valuation date (RV
+  reads the phase, so its schema point takes the state from the point it descends from)
+  and point 6 set into the run-off of the
   guarantee (``guarantee_runoff``, 24 months paid, 30 of the guarantee left). The copy runs,
-  every check true; the frames of these three points alone differ from the run as shipped,
+  every check true; the frames of these three points alone differ from the copy with hooks of 0.0,
   in the two streams alone, also under the runner's ``--engine modelx``;
 - *the streams follow the fixture exactly:* each written value is the amount times the
   months of the instalment, the escalation of the anniversaries passed and the count the
@@ -22,7 +23,9 @@ number:
   escalation, the end of the *Zeitrente*, the end of the guarantee and the turn of the call phase into the
   annuity at *Rentenbeginn* are those of the columns;
 - *without a fixture nothing:* a copy whose hooks carry 0.0 writes the file of the run as
-  shipped.
+  shipped but for the point set into the run-off, which RV, reading the phase of a month,
+  no longer counts in its deferment; the copy with hooks differs from it in the streams
+  alone.
 
 The values of the fixtures are settings of this test; the copies change shipped points only.
 """
@@ -45,7 +48,9 @@ GUAR, SUR, COUNT = 100.0, 10.0, 2.0
 # point -> (guaranteed, surplus) annuity a month the hooks give
 AMOUNTS = {22: (GUAR, SUR), 20: (0.0, SUR), 6: (GUAR, 0.0)}
 POINTS = {6: {"claim_status": "guarantee_runoff", "annuity_duration_m_init": "24",
-              "guarantee_m_left_init": "30"}}
+              "guarantee_m_left_init": "30"},
+          20: {"claim_status": "call_phase"}}
+RUNOFF = (6,)
 STREAMS = ("claims_annuity_bonus", "claims_guarantee")
 
 HOOKS = '''
@@ -86,8 +91,8 @@ def pols_guar_runoff(t):
 def hooks(amounts) -> str:
     return HOOKS.format(guar={p: g for p, (g, _s) in amounts.items()},
                         sur={p: s for p, (_g, s) in amounts.items()},
-                        count={p: COUNT for p in amounts if p not in POINTS},
-                        runoff={p: COUNT for p in amounts if p in POINTS})
+                        count={p: COUNT for p in amounts if p not in RUNOFF},
+                        runoff={p: COUNT for p in amounts if p in RUNOFF})
 
 
 # case -> (hook amounts, the runner's further arguments)
@@ -137,13 +142,14 @@ def copy_model(tmp_path_factory):
 
 
 def test_a_copy_with_hooks_changes_its_points_in_the_streams_alone(runs, case_runs):
+    """Against the copy whose hooks carry 0.0, which sets the same points into their states."""
     code, output, stderr, path = case_runs["hooks"]
-    shipped_code, shipped_output, shipped_stderr, shipped_path = runs[RV]
-    assert shipped_code == 0, shipped_stderr
+    zero_code, zero_output, zero_stderr, zero_path = case_runs["zero"]
+    assert zero_code == 0, zero_stderr
     assert code == 0 and "FAILED" not in stderr, stderr
     assert output["checks"] == "all true"
-    assert output["model points"] == shipped_output["model points"]
-    shipped, copy = shipped_path.read_bytes(), path.read_bytes()
+    assert output["model points"] == zero_output["model points"]
+    shipped, copy = zero_path.read_bytes(), path.read_bytes()
     assert differing(frames(shipped), frames(copy)) == sorted(AMOUNTS)
     header = shipped.decode("ascii").split("\n", 1)[0].split(",")
     for point_id in AMOUNTS:
@@ -160,11 +166,14 @@ def test_the_exported_and_the_traced_model_write_one_file(case_runs):
     assert path.read_bytes() == case_runs["hooks"][3].read_bytes()
 
 
-def test_hooks_of_0_write_the_file_as_shipped(runs, case_runs):
+def test_hooks_of_0_write_the_file_as_shipped_but_for_the_point_in_the_run_off(runs, case_runs):
+    """RV reads the phase of a month, so the point set into ``guarantee_runoff`` is no longer
+    in its deferment (no surrender, the expenses of the payout); the point set into the call
+    phase is, and computes as shipped."""
     code, output, stderr, path = case_runs["zero"]
     assert code == 0 and "FAILED" not in stderr, stderr
-    assert path.read_bytes() == runs[RV][3].read_bytes()
-    assert output["sha256"] == runs[RV][1]["sha256"]
+    assert output["checks"] == "all true"
+    assert differing(frames(runs[RV][3].read_bytes()), frames(path.read_bytes())) == [*RUNOFF]
 
 
 def expected_stream(item, amount, start, end, cycle, arrears, rate, ref, last_m):
@@ -188,7 +197,7 @@ def expected_stream(item, amount, start, end, cycle, arrears, rate, ref, last_m)
 def cases(projection):
     """point -> {stream: expected values}, each derived from the point's columns."""
     out = {}
-    # Point 22: none, the hook of RV's deferment moved by ret_shift_m; quarterly in arrears,
+    # Point 22: none, the hook of RV's deferment, ret_shift_m 0; quarterly in arrears,
     # 1 % at each anniversary of Rentenbeginn, a Zeitrente; no guarantee run-off.
     p = projection[22]
     start = p.payout_start_mth() + int(p.model_point()["ret_shift_m"])

@@ -959,6 +959,53 @@ def ret_age_latest():
     return int(model_point()["ret_age_latest"])                      # noqa: F821
 
 
+def extend_m():
+    """The policy month from which an agreed extension holds, counted from 1; 0 = never.
+
+    From the model point's ``extend_m`` column, an agreed event: :func:`deferment_extension_m`
+    reads it where :func:`extend_term_m` is above 0.
+    """
+    return int(model_point()["extend_m"])                            # noqa: F821
+
+
+def extend_term_m():
+    """The months of an agreed extension of the term or the deferment; 0 = none.
+
+    From the model point's ``extend_term_m`` column, a number of months, not an event month.
+    """
+    return int(model_point()["extend_term_m"])                       # noqa: F821
+
+
+def deferment_extension_m(start_m):
+    """The months by which an agreed extension lengthens a deferment that ends after
+    ``start_m`` completed policy months: :func:`extend_term_m`, 0 = none.
+
+    The extension of :func:`extend_m` acts (:func:`event_acts`, set and not past: a past
+    extension is in the deferment the point states) and holds from a month before the end of
+    the deferment, ``extend_m() - 1 < start_m``; 0 where :func:`extend_term_m` is 0, without
+    reading the event.  A product whose *Rentenbeginn* is the end of a deferment period adds
+    it in its :func:`payout_start_mth`.
+    """
+    months = extend_term_m()                                         # noqa: F821
+    if months <= 0:
+        return 0
+    m = extend_m()                                                   # noqa: F821
+    if not event_acts(m) or m - 1 >= start_m:                        # noqa: F821
+        return 0
+    return months
+
+
+def payout_call_mth():
+    """The completed policy months at which the annuity is called in the call phase; -1 = none.
+
+    The hook of a call (*Abruf*) in the *Abrufphase*: the form assumes none, the annuity
+    starting at the agreed *Rentenbeginn*.  Where a product or a rule gives a month of the
+    call phase (``claim_status`` ``call_phase`` from the valuation date on, or the phase
+    agreed from :func:`call_from_m`) before the agreed start, :func:`ret_start_mth` takes it.
+    """
+    return -1
+
+
 def has_ret_start():
     """Whether the point has a *Rentenbeginn* on the month grid: ``payout_start_mth() >= 0``."""
     return payout_start_mth() >= 0                                   # noqa: F821
@@ -973,12 +1020,24 @@ def ret_start_mth():
     :func:`ret_age_earliest` is above 0 it may not lie before ``12 x`` that age, where
     :func:`ret_age_latest` is above 0 not after it: each raises ``ValueError`` with the name
     of the column.  A shift to before issue gives a start below 0, the annuity in payment
-    from the first month; a formula asks :func:`has_ret_start`, not the sign.  On the
-    neutral values, no shift and no bounds, it is the hook.
+    from the first month; a formula asks :func:`has_ret_start`, not the sign.  A call in the
+    call phase, the hook :func:`payout_call_mth` 0 or more, takes the place of the agreed
+    and moved start where it lies in the phase (``claim_status`` ``call_phase`` and not
+    before the valuation date, or from the month of :func:`call_from_m` on) and before that
+    start.  On the neutral values, no shift, no bounds and no call, it is the hook.
     """
     if not has_ret_start():                                          # noqa: F821
         return -1
     start = payout_start_mth() + ret_shift_m()                       # noqa: F821
+    call = payout_call_mth()                                         # noqa: F821
+    if 0 <= call < start:
+        if claim_status() == "call_phase":                           # noqa: F821
+            in_phase = call >= duration_m_init()                     # noqa: F821
+        else:
+            m = call_from_m()                                        # noqa: F821
+            in_phase = event_acts(m) and call >= m - 1               # noqa: F821
+        if in_phase:
+            start = call
     age_m = 12 * issue_age() + start                                 # noqa: F821
     earliest = ret_age_earliest()                                    # noqa: F821
     latest = ret_age_latest()                                        # noqa: F821

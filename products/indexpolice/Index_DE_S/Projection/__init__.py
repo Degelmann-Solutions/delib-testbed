@@ -533,6 +533,26 @@ def prem_due(t):
     return k < prem_term_y() and prem_flows(t)                       # noqa: F821
 
 
+def pup_start_mth():
+    """The first paid-up month of the agreed *Beitragsfreistellung*, on the scale of
+    ``duration_mth``: ``duration_mth(event_t(pup_m()))``, the policy months ``pup_m() - 1``.
+
+    The model point carries the election as its first paid-up policy month, the core's
+    ``pup_m()``, counted from 1 with 0 for never; the core's ``event_t`` translates it into
+    the month of the frame, and the core's state of a month, ``prem_status_mth``, reads the
+    hook, so that :func:`prem_due` asks through ``prem_flows`` whether the year's premium
+    flows: from the month of the election on no premium falls, the premium of a year whose
+    first month lies before it having been paid in advance.  -1 where ``pup_m()`` is 0,
+    never.  What the paid-up contract insures beside it (the *Beitragsgarantie* on the
+    premiums paid, the charges that stop with the premium) follows from the premium cells.
+
+    Override reason: the election takes effect in its policy month, the premium falling due
+    at the start of a policy year where it flows, products/indexpolice/technical-notes.md:289
+    """
+    m = pup_m()                                                      # noqa: F821
+    return duration_mth(event_t(m)) if event_is_set(m) else -1      # noqa: F821
+
+
 def prem_inst_pp(t):
     """P(k): the year's premium per policy in **month** t, or zero.
 

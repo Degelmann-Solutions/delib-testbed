@@ -386,6 +386,7 @@ CORE_CELLS = {
         "deferral_m_left": dict.fromkeys(MODELS, "derived"),
         "pause_m_left": dict.fromkeys(MODELS, "derived"),
         "pup_start_mth": {**dict.fromkeys(MODELS, "derived"),
+                          "indexpolice": "override",
                           "kapitallebensversicherung": "override",
                           "klassische_rentenversicherung": "override",
                           "fondsgebundene_rentenversicherung": "override",

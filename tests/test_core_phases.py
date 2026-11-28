@@ -311,6 +311,18 @@ def test_frv_asks_the_core_whether_the_premium_flows(product_models):
     assert item.prem_charged_inst_pp(120) == 0.0 < item.prem_charged_inst_pp(119)
 
 
+def test_index_asks_the_core_whether_the_premium_flows(product_models):
+    projection = product_models(INDEX).Projection
+    for point_id in read_points(PRODUCTS_DIR / INDEX)[1]:
+        item = projection[point_id]
+        m = item.pup_m()
+        assert m == 0, point_id
+        assert item.pup_start_mth() == -1, point_id
+        for t in frame_months(item):
+            assert item.prem_flows(t) == (item.prem_form() == "single"
+                                          or item.prem_status_mth(t) == "paying"), (point_id, t)
+
+
 def test_riester_asks_the_core_whether_the_contribution_flows(product_models):
     projection = product_models(RIESTER).Projection
     for point_id in read_points(PRODUCTS_DIR / RIESTER)[1]:

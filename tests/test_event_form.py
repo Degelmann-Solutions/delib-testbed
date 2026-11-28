@@ -41,6 +41,7 @@ RV = "klassische_rentenversicherung"
 BASIS = "basisrente"
 FRV = "fondsgebundene_rentenversicherung"
 RLV = "risikolebensversicherung"
+INDEX = "indexpolice"
 
 # The hook a case puts into the product's Projection: on the point ``point``, the premium of a
 # year is ``factor`` times the premium of today from the policy month ``month`` on; ``None``,
@@ -89,6 +90,12 @@ RUN_CASES = {
     "rv-paid-up-before": (RV, 14, {"pup_m": "61"}, None, "premiums", 120),
     "rv-paid-up-before-stated": (RV, 14, {"pup_m": "61", "paid_up_annuity_pp_init": "480.0"},
                                  None, "premiums", 120),
+    # The Indexpolice's point 1, annual, new business: a Beitragsfreistellung from policy
+    # month 61, the anniversary opening policy year 6, t = 60, and one from policy month 67,
+    # inside policy year 6, whose premium was paid at t = 60; from the month on no premium
+    # flows.
+    "index-paid-up": (INDEX, 1, {"pup_m": "61"}, None, "premiums", 60),
+    "index-paid-up-inside-year": (INDEX, 1, {"pup_m": "67"}, None, "premiums", 72),
 }
 
 
@@ -163,6 +170,17 @@ def test_the_quantity_changes_from_the_month_of_the_event_and_not_before(runs, c
     assert sorted(shipped) == sorted(copy) and t in shipped
     assert [m for m in sorted(shipped) if m < t and shipped[m] != copy[m]] == []
     assert shipped[t] != copy[t], (case, shipped[t])
+
+
+@pytest.mark.parametrize("case", ["index-paid-up", "index-paid-up-inside-year"])
+def test_the_index_pays_no_premium_from_the_month_of_the_election_on(runs, case_runs, case):
+    product, point_id, changes, _text, column, _t = RUN_CASES[case]
+    paid_up = int(changes["pup_m"]) - 1
+    shipped = column_of(runs[product][3].read_bytes(), point_id, column)
+    copy = column_of(case_runs[case][3].read_bytes(), point_id, column)
+    assert [m for m in sorted(shipped) if m < paid_up and shipped[m] != copy[m]] == []
+    assert [m for m in sorted(copy) if m >= paid_up and float(copy[m]) != 0.0] == []
+    assert any(float(shipped[m]) != 0.0 for m in shipped if m >= paid_up)
 
 
 # --------------------------------------------------------------------------- the cells of the state

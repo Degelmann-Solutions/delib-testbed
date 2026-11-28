@@ -68,7 +68,7 @@ uv run --with pytest-xdist pytest -q -n 12 --dist load \
   --ignore=tests/test_schema_columns_read.py --ignore=tests/test_run_cache.py \
   --ignore=tests/test_generation_tables.py --ignore=tests/test_due_months.py \
   --ignore=tests/test_table_roles.py --ignore=tests/test_event_form.py \
-  --ignore=tests/test_surplus_flows.py \
+  --ignore=tests/test_surplus_flows.py --ignore=tests/test_rider_flows.py \
   --deselect "tests/test_schema_points.py::test_every_shipped_point_runs_with_neutral_values_and_with_others" \
   --deselect "tests/test_vorbau_report.py::test_the_rows_of_the_result_columns_are_the_columns_a_product_writes"
 uv run python tools/run_baseline.py basisrente            # one product: hash and checks

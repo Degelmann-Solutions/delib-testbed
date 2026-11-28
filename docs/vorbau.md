@@ -720,7 +720,7 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `liability_cf` | before the build | The same stream outgo positive, −`net_cf` |
 | `res_tariff` | new, zero; a cell of the core | The *Deckungskapital* on the tariff's own bases at month t |
 | `zzr` | new, zero; a cell of the core | The *Zinszusatzreserve* at month t |
-| `claims_rider` | new, zero; a cell of the core | The benefits of the riders (*Zusatzbausteine*) in month t |
+| `claims_rider` | new, zero; a cell of the core, the riders' benefits, an outgo of `net_cf` from block 19 of phase B, zero on the core's hooks | The benefits of the riders (*Zusatzbausteine*) in month t, the premium the disability rider pays in the waiver among them |
 | `claims_annuity` | new, zero; a cell of the core | The annuity payments of month t |
 | `fees_event` | new, zero; a cell of the core | The fees charged per event in month t |
 | `av_conv` | new, zero; a cell of the product | The conventional pot of the account at month t |
@@ -2489,3 +2489,23 @@ Asked for: the products RV, Basis, FRV and RLV connected to the surplus in strea
 - FRV credits under `fonds` alone; another use of its list receives nothing, and FRV has no interest stream.
 - RLV sets no stream of a year without a premium against anything; the acquisition loading is not in its cost base.
 - All rates of the risk and the cost surplus are 0; no rule gives one.
+
+### Block 19: the riders and the waiver in FRV, Pflege and Riester
+
+Asked for: the riders of block 11 (`docs/core.md`, "The riders") booked in three products, one commit each, Riester two: in FRV `net_cf` and every check that balances the payments or the account take the riders' premium and benefit, and in the state `waiver` the insurer pays the premium on into the fund as the benefit of the rider; in Pflege `premiums` and `net_cf` take the riders, the states in which a rider takes a premium follow the premium state of the month, and a waiver in the care case ends the riders as before; in Riester the class's own column of the rider premium stays the deduction from the contribution and the core's rider premium comes beside it, 0 on the neutral values, and Riester overrides `prem_flows`, so that in the state `waiver` the contribution flows (the insurer pays, the *Zulage* runs on), as BU and Pflege do. Only the form is built: no rider has a premium or a benefit, no point, table or parameter file changed. Each amount of a rider is added only where it is not 0. The comparison with the parent commit was run before and after every commit, for all ten products.
+
+**What is built** (`docs/core.md`, "The riders", "Who books the riders")
+
+- **FRV:** `premiums(t)` overrides the core's cell with the riders' premiums added; `check_prem_split_resid` counts them beside the *Anlagebeitrag* and the charges withheld; `net_cf(t)` adds them and subtracts `claims_rider(t)`, `check_net_cf_resid` rebuilds both. `prem_flows(t)` overrides the core's question: the state `waiver` lets the premium flow where the disability rider `di` is agreed, and raises `ValueError` where it is not; `rider_prem_states("di")` adds `waiver`, and `rider_benefit_pp("di", t)` is the new `waiver_prem_pp(t)`, the month's instalment in a waived month, so the rider's benefit in `claims_rider` is the premium it pays.
+- **Tests:** `tests/test_rider_flows.py`, in the `--ignore` list of the slim set in `README.md`, the oracle the task names: per case a scratch copy of the core and the product with a fixture, run beside the product as shipped: FRV with a premium of the term rider runs, every check true, with another file; FRV's point 1 in the waiver with the disability rider runs, every check true, with another file; FRV's point 1 in the waiver without it ends that point with the error that names the rider. Read as a model with a fixture premium and benefit, every month of every shipped point of FRV carries the premium in `premiums` and the premium less the benefit in `net_cf` beside the product as shipped, the fund unchanged; read with point 1 in the waiver, the premium falls in every month as on the paying point, the rider's benefit is it times the policies in force, `net_cf` is the shipped one less it, and every check holds. `CORE_CELLS` in `tests/test_core.py` lists the overrides, and `tests/test_core_phases.py` FRV's states in which the premium flows.
+
+**Decisions**
+
+1. *A rider's premium in FRV is the insurer's.* It is paid beside the contract's premium and buys no units, so it stands in `premiums`, the column of what is paid, and in the non-unit `net_cf` as income, like the charges withheld; the checks of the units, of the account and of the funding of the benefits see no rider. A rider's premium that buys units is a rule of the account.
+2. *The waiver is a benefit of the disability rider.* The premium of a waived month is due, bought into units and charged as a paid premium, so fund, units and charges are those of a paying contract, and the rider `di` pays it: its benefit is the instalment of the month per policy in force, in `claims_rider`, which `net_cf` subtracts. The state `waiver` without that rider has nobody to pay the premium; FRV refuses it, as KLV does, rather than let the policyholder pay it unseen.
+
+**What stays open** (`docs/core.md`, "The riders", "Who books the riders", "What stays open")
+
+- FRV's reduction in yield counts the premium the rider pays as the policyholder's money, and the renewal commission falls on it.
+- No rider has a premium or a benefit; no rule gives one.
+

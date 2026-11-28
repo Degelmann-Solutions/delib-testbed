@@ -385,13 +385,25 @@ A rider (*Zusatzversicherung*, *Baustein*) is a premium and a benefit stream of 
 
 **What stays open.**
 
-- *The premium stream in the statement.* The schema of the result tables has no column for the riders' premiums, and no cell reads `rider_premiums`; where a premium stands inside or beside the contract's is the rule's (rule 1).
-- *`claims_rider` in the statement:* it enters neither `net_cf` nor a check (rule 2).
+- *The premium stream in the statement.* The schema of the result tables has no column for the riders' premiums; outside the products of "Who books the riders" below and KLV no cell reads `rider_premiums`, and where a premium stands inside or beside the contract's is the rule's (rule 1).
+- *`claims_rider` in the statement:* outside the products of "Who books the riders" and KLV it enters neither `net_cf` nor a check (rule 2).
 - *BU* publishes no `claims_rider`; its components' benefits stand in columns of their own, and the core's rider cells are unused there.
 - *The state of the contract, not of a life.* A rider stands by the premium state of the contract's month; in BU and Pflege a point in claim is `waiver` while its other lives pay (their `prem_flows`), so a rider ends there for every life (rule 3).
 - *A benefit that outlasts the rider:* an annuity of a claim that arose while the rider stood and runs on after the premium ends (a disability annuity under its own waiver) is the rule's ledger; the form weights a benefit by the month the rider stands in.
 - *A rider contract of its own row* (`host_policy_id`, BU's `benefit_form` `waiver_only`) is a point of its own; it reads neither the host's state nor its riders. The form is the rider on the columns of the contract's own point.
 - *The premiums of the riders paid to date,* `prem_rider_cum_pp_init`, which a refund or a guarantee base leaves out, are read by no cell; the riders of one class are not in `riders()` (rule 4).
+
+### Who books the riders
+
+The products below take the riders' streams into their statement and their checks (phase B, [vorbau.md](vorbau.md), "Block 19"). On every shipped point no rider has a premium or a benefit, so each amount is added only where it is not 0 and every product computes as before; with a rule's hook, or a point in the state `waiver` where a product names it, they act. `tests/test_rider_flows.py` runs a scratch copy of the core and the product with a fixture rider or a point in the waiver beside the product as shipped: the copy runs with every check true, and read as a model the statement carries the premium and the benefit as below.
+
+- *FRV.* `premiums(t)` is the core's `prem_inst_pp(t) x pols_prem(t)` plus `rider_premiums(t)`: a rider's premium is paid beside the contract's and is the insurer's, outside the unit fund, so `check_prem_split_resid` counts it as a fourth part beside the *Anlagebeitrag* and the two charges withheld; `net_cf(t)`, the non-unit cash flow, adds `rider_premiums(t)` and subtracts `claims_rider(t)`, and `check_net_cf_resid` rebuilds both, the premium inside `premiums - prem_to_av`. The roll-forwards of the units and of the account and `check_benefit_funding` stay as they are: no rider's stream passes through the fund. *The waiver* (`prem_status` = `waiver`, the core's `is_prem_waived(t)`): FRV's `prem_flows(t)` lets the premium flow, so it is due, bought into units and charged as a paid premium, and the disability rider `di` pays it: `rider_prem_states("di")` is `paying` and `waiver`, and `rider_benefit_pp("di", t)` is `waiver_prem_pp(t)`, the month's instalment `prem_charged_inst_pp(t)` in a waived month, 0 otherwise, so `claims_rider` carries it and `net_cf` subtracts it while the fund, the units and the charges are those of a paying contract. A waiver without the rider (`di_waiver` 0 and `di_rider_annuity` 0) raises `ValueError` in `prem_flows`; the rider's columns are read only in a waived month.
+
+**How a rule uses it.** A rider's premium or benefit is the hook of the core ("How a rule uses the form", rules 1 and 2); the products above book it without a further change. In FRV a benefit of the disability rider beside the waiver (an annuity) adds its amount to FRV's `rider_benefit_pp("di", t)`, keeping `waiver_prem_pp(t)`; a premium of the disability rider in a waived month is the rule's (the hook returns 0.0 there where the waiver frees it too, since the rider stands in `waiver`); a rider whose premium buys units, or a benefit paid into the fund, is a rule of FRV's account and its checks.
+
+**What stays open.**
+
+- *FRV's reduction in yield* (`irr_ann`) counts the premium the rider pays in the waiver as the policyholder's money; its commission `comm_renew` is paid on it.
 
 ## The reserve and the Zinszusatzreserve
 

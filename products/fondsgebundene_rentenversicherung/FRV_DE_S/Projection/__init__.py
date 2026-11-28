@@ -722,12 +722,75 @@ def prem_due(t):
     return duration_mth(t) % prem_cycle() == 0                       # noqa: F821
 
 
+def prem_flows(t):
+    """Whether the premium that falls due in month t flows: in the state ``paying``, for a
+    single premium, and in the state ``waiver``, where the disability rider pays it.
+
+    The core's question, ``prem_form() == "single" or is_prem_paying(t)``, and beside it the
+    *Beitragsbefreiung*: in a month the core's ``is_prem_waived(t)`` names, the premium keeps
+    falling into the fund, bought into units and charged as a premium the policyholder pays,
+    and the insurer pays it as the benefit of the rider ``di``, :func:`rider_benefit_pp`.  A
+    waiver without that rider has nobody to pay the premium: ``ValueError``.  The rider's
+    columns are read only in a waived month.
+
+    Override reason: the waiver of premium is a benefit of the disability rider, which pays
+    the premium into the fund while the waiver holds, docs/core.md ("The riders")
+    """
+    if prem_form() == "single" or is_prem_paying(t):                 # noqa: F821
+        return True
+    if not is_prem_waived(t):                                        # noqa: F821
+        return False
+    if not rider_agreed("di"):                                       # noqa: F821
+        raise ValueError("prem_status waiver needs the disability rider di "
+                         "(di_waiver 1 or di_rider_annuity above 0)")
+    return True
+
+
+def rider_prem_states(rider):
+    """The premium states in which a rider stands: ``paying`` and, for the disability rider
+    ``di``, ``waiver``, the state in which it pays the premium.
+
+    Override reason: the disability rider stands in the waiver it pays, docs/core.md
+    ("The riders")
+    """
+    if rider == "di":
+        return ("paying", "waiver")
+    return ("paying",)
+
+
+def rider_benefit_pp(rider, t):
+    """The expected benefit of a rider in month t per policy in force: for the disability
+    rider ``di`` the premium it pays in a waived month, :func:`waiver_prem_pp`; 0 for every
+    other rider and month.
+
+    Override reason: the waiver of premium is a benefit of the disability rider, the premium
+    it pays into the fund, docs/core.md ("The riders")
+    """
+    if rider != "di":
+        return 0.0
+    return waiver_prem_pp(t)
+
+
+def waiver_prem_pp(t):
+    """The premium the disability rider pays per policy in month t: the instalment of the
+    month, :func:`prem_charged_inst_pp`, where the core's ``is_prem_waived(t)`` holds; 0 in
+    every other month.
+
+    The premium is read only in a waived month, so on a contract that pays its premium this
+    cell reads the state of the month and nothing else.
+    """
+    if not is_prem_waived(t):                                        # noqa: F821
+        return 0.0
+    return prem_charged_inst_pp(t)
+
+
 def prem_charged_inst_pp(t):
     """The gross *Beitrag* per policy due in month t; zero in a month with no instalment.
 
     A premium falls where :func:`prem_due` makes one payable — the frequency says so and
-    the premium term has not expired — and where it flows, the core's ``prem_flows(t)``:
-    the contract is not yet *beitragsfrei* nor in another state that stops the premium.  On a
+    the premium term has not expired — and where it flows, :func:`prem_flows`: the contract
+    is not yet *beitragsfrei* nor in another state that stops the premium, and in a waiver the
+    disability rider pays it.  On a
     single-premium contract the whole *Einmalbeitrag* falls at ``t_start()`` of new
     business and nothing after it.
 
@@ -1445,6 +1508,25 @@ def prem_inst_pp(t):
     return prem_charged_inst_pp(t) + topup_pp(t)
 
 
+def premiums(t):
+    """Premium income at the **start** of month t: the core's ``prem_inst_pp(t) x
+    pols_prem(t)``, and the premiums of the riders, the core's ``rider_premiums(t)``, where
+    they are not 0.
+
+    A rider's premium is paid beside the contract's and is the insurer's, like a charge: it
+    buys no units, so :func:`check_prem_split` counts it beside the *Anlagebeitrag* and the
+    charges withheld, and :func:`net_cf` takes it as income.
+
+    Override reason: a rider's premium is paid beside the contract's premium and kept by the
+    insurer outside the unit fund, docs/core.md ("The riders")
+    """
+    out = prem_inst_pp(t) * pols_prem(t)                             # noqa: F821
+    rider = rider_premiums(t)                                        # noqa: F821
+    if rider != 0.0:
+        out = out + rider
+    return out
+
+
 def prem_to_av(t):
     """The *Anlagebeitrag* credited to the unit fund in month t, in force."""
     return prem_to_av_pp(t) * pols_if(t)
@@ -1701,13 +1783,27 @@ def net_cf(t):
     funds them arrives over sixty months — after which the margin turns positive and grows
     with the fund.
 
+    The riders' premiums, the core's ``rider_premiums(t)``, are income beside the charges and
+    their benefits, the result column ``claims_rider(t)``, outgo beside the death strain, each
+    added only where it is not 0: both are the insurer's own, outside the unit fund.  The
+    premium the disability rider pays in a waiver is such a benefit; the charges withheld from
+    it stay income.
+
     Override reason: the non-unit cash flow is the charges and the *Stornoabzug* less
     expenses, commissions and the death strain; the premium and the benefits pass through the
-    unit fund, products/fondsgebundene_rentenversicherung/technical-notes.md:755
+    unit fund, products/fondsgebundene_rentenversicherung/technical-notes.md:755; a rider's
+    premium and benefit are the insurer's, docs/core.md ("The riders")
     """
-    return (charge_acq(t) + charge_admin_prem(t) + charge_admin_fund(t)
-            + charge_policy_fee(t) + charge_risk(t) + stornoabzug(t)
-            - expenses(t) - commissions(t) - death_strain(t))
+    out = (charge_acq(t) + charge_admin_prem(t) + charge_admin_fund(t)
+           + charge_policy_fee(t) + charge_risk(t) + stornoabzug(t)
+           - expenses(t) - commissions(t) - death_strain(t))
+    rider = rider_premiums(t)                                        # noqa: F821
+    if rider != 0.0:
+        out = out + rider
+    benefit = claims_rider(t)                                        # noqa: F821
+    if benefit != 0.0:
+        out = out - benefit
+    return out
 
 
 # ----------------------------------------  Rentenbeginn and the reduction in yield
@@ -1862,7 +1958,9 @@ def check_net_cf_resid(t):
     ``premiums - prem_to_av``, which is what the *Beitragsverrechnung* leaves behind —
     so the check crosses the unit / non-unit boundary rather than restating the formula.
     A charge added to the ledger and not to ``net_cf``, or an account-value benefit
-    wrongly booked as an insurer outgo, fails here.
+    wrongly booked as an insurer outgo, fails here.  The riders' premiums are in ``premiums``
+    and so in ``premiums - prem_to_av``; the riders' benefits, the column ``claims_rider``,
+    are subtracted where they are not 0.
 
     Override reason: the first two charges are rebuilt by another route, premiums less the
     premium to the unit fund, products/fondsgebundene_rentenversicherung/model.md:139
@@ -1871,6 +1969,9 @@ def check_net_cf_resid(t):
                + charge_admin_fund(t) + charge_policy_fee(t)
                + charge_risk(t) + stornoabzug(t)
                - expenses(t) - commissions(t) - death_strain(t))
+    benefit = claims_rider(t)                                        # noqa: F821
+    if benefit != 0.0:
+        rebuilt = rebuilt - benefit
     return net_cf(t) - rebuilt
 
 
@@ -1896,10 +1997,15 @@ def check_prem_split_resid(t):
     German unit-linked premium is the acquisition instalment and the premium-based
     administration charge, and what is left buys units: nothing else may come out of the
     premium.  A model that also netted the *Stückkosten* or the fund-based charge out of
-    the *Beitrag* — the single most common way to get this product wrong — fails here.
+    the *Beitrag* — the single most common way to get this product wrong — fails here.  The
+    riders' premiums, paid beside the contract's in ``premiums``, are the fourth part, where
+    they are not 0.
     """
-    return premiums(t) - (prem_to_av(t) + charge_acq(t)
-                          + charge_admin_prem(t))
+    split = prem_to_av(t) + charge_acq(t) + charge_admin_prem(t)
+    rider = rider_premiums(t)                                        # noqa: F821
+    if rider != 0.0:
+        split = split + rider
+    return premiums(t) - split
 
 
 def check_prem_split():
@@ -2167,7 +2273,9 @@ def result_cf_columns():
     ``claims_rider``, ``claims_annuity``, ``fees_event``, ``av_conv``, ``av_guard``,
     ``guar_value``, ``guar_shortfall``, ``surplus_credit``, ``kickback_cf``, ``guarantee_fee``,
     ``annuity_guar_pp`` and ``annuity_curr_pp``: each is zero in every month, since no formula
-    computes it yet, and none enters ``net_cf`` or a check.
+    computes it yet, and none enters ``net_cf`` or a check, but ``claims_rider``, the riders'
+    benefits, which ``net_cf`` and ``check_net_cf_resid`` subtract where it is not 0, and
+    ``surplus_credit``, which the use ``fonds`` computes.
 
     Override reason: the statement carries the premium split into the unit fund, the
     charges, the *Stornoabzug*, the unit-fund outgo and the death strain,

@@ -28,7 +28,9 @@
   start of the policy year of the election ``pup_year()`` as before, and ``prem_pp(k)`` is
   the schedule where the premium flows, the single premium of a ``complete`` point too.
   FRV: ``prem_charged_inst_pp(t)`` falls where the premium flows, from the agreed month
-  ``event_t(pup_m())`` on no more, and the single premium of a ``complete`` point falls.
+  ``event_t(pup_m())`` on no more, and the single premium of a ``complete`` point falls;
+  FRV overrides ``prem_flows`` so that the state ``waiver`` lets the premium flow, the
+  disability rider paying it (``tests/test_rider_flows.py``).
   Riester: the contributions of a projection year flow where ``prem_flows(12 k)`` says
   so, before the start of the projection year of the election ``bfs_year()`` as before.
   Basis: ``prem_status()`` is ``paid_up`` where the class column ``paidup_at_init`` says
@@ -71,6 +73,7 @@ QUESTIONS = {"is_prem_paying": "paying", "is_prem_paid_up": "paid_up",
 
 # The states in which a premium flows where a product overrides ``prem_flows``.
 FLOWING = {"berufsunfaehigkeit": ("paying", "waiver"),
+           "fondsgebundene_rentenversicherung": ("paying", "waiver"),
            "pflegerentenversicherung": ("paying", "waiver")}
 
 

@@ -518,11 +518,16 @@ def choice_readers(product: str, item: str) -> set[str]:
 # The main role's table is read for a purpose too, by the core's ``mort_table_basis``, where a
 # formula reads the core's first-order rate on the table: BU, FRV, KLV and RV, and Sofort's
 # first-order surface of a life, ``mort_table_access_basis``; RLV's smoker
-# roles by the access of a life's role in the set of a purpose, ``mort_table_access_smoker_basis``.
+# roles by the access of a life's role in the set of a purpose, ``mort_table_access_smoker_basis``;
+# RV's table of the annuity role for the purpose ``annuity`` too, ``annuity_mort_access_basis``,
+# which its present value at Rentenbeginn reads (docs/core.md, "The klassische RV on the payout
+# of the core").
 BASIS_CHOICE_READERS = {
     **{product: {"mort_table": {"mort_table_basis"}} for product in (
         "berufsunfaehigkeit", "fondsgebundene_rentenversicherung", "kapitallebensversicherung",
-        "klassische_rentenversicherung", "sofortrente")},
+        "sofortrente")},
+    "klassische_rentenversicherung": {"mort_table": {"mort_table_basis",
+                                                     "annuity_mort_access_basis"}},
     RLV: {item: {"mort_table_access_smoker_basis"} for item in ("mort_nr_table", "mort_r_table")}}
 # The annuity role's table is read for the second life too, by the core's access of the
 # survivor's annuity, ``annuity_mort_access2``, which the column ``claims_survivor`` reaches,

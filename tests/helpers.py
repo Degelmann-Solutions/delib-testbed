@@ -411,7 +411,7 @@ CARRIED_COLUMNS = {
         "main_due_month", "paid_up_annuity_pp_init", "surplus_use", "claim_status",
         "call_from_m", "ret_shift_m", "ret_age_earliest", "ret_age_latest", "extend_m",
         "extend_term_m", "annuity_freq", "annuity_timing", "annuity_term_m", "annuity_esc_rate",
-        "annuity_death_form", "survivor_share"),
+        "annuity_death_form", "survivor_share", "rf_form"),
     "pflegerentenversicherung": (
         "sex", "issue_age", "duration_m_init", "claim_status", "rente_mth", "benefit_scale_id",
         "prem_end_age", "prem_form", "prem_freq", "premium_mth", "rating_factor", "wartezeit_m",

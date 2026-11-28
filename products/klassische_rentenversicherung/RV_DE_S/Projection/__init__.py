@@ -1490,7 +1490,7 @@ def pup_annuity_mth_pp():
         return paid_up_annuity_pp_init() / 12.0                      # noqa: F821
     if not pup_at_valuation() and pup_year() <= 0:
         return 0.0
-    return pup_value_pp() / param("rf_unit") * rf_guar_pp()          # noqa: F821
+    return pup_value_pp() / param("rf_unit") * rf_guar()             # noqa: F821
 
 
 def pup_cashout():
@@ -1760,19 +1760,33 @@ def annuity_rate_curr():
         (mp["rf_scenario_id"], issue_age() + aufschub_y())])
 
 
-def annuity_rate_appl():
-    """f: the applied *Rentenfaktor*, ``max(rf_guar_pp(), annuity_rate_curr())``.
+def rf_curr():
+    """The current *Rentenfaktor* of the core: RV's own, :func:`annuity_rate_curr`.
 
-    At the start of annuity payments a second *Rentenfaktor* is compared with the guaranteed
-    one and **the higher of the two is guaranteed for the annuity payment period**.  That
-    ``max`` is a written option on the insurer's own future annuity tariff, and the
-    deterministic path does not price it.
+    The factor of *rentenfaktor_table.csv* at the attained age at *Rentenbeginn*, which the
+    core's applied factor ``rf_applied`` compares with the guaranteed one by ``rf_form``.
+
+    Override reason: the current factor is the tariff's table for immediately beginning
+    annuities, products/klassische_rentenversicherung/technical-notes.md:85
+    """
+    return annuity_rate_curr()
+
+
+def annuity_rate_appl():
+    """f: the applied *Rentenfaktor*, the core's ``rf_applied()``.
+
+    By ``rf_form``: ``guar_max``, the form of every shipped point, the greater of the
+    guaranteed ``rf_guar()`` (``rf_guar_pp``) and the current :func:`rf_curr`; ``guar_only``
+    the guaranteed, ``current_only`` the current.  At the start of annuity payments a
+    second *Rentenfaktor* is compared with the guaranteed one and **the higher of the two is
+    guaranteed for the annuity payment period**.  That ``max`` is a written option on the
+    insurer's own future annuity tariff, and the deterministic path does not price it.
 
     Both branches ship: 32,00 € on the anchor cell, where the current factor wins over a
     guaranteed 28,00 €, and the guarantee binding on point 13.  A model applying the
     guaranteed factor alone understates the anchor cell's annuity by 12,5 %.
     """
-    return max(rf_guar_pp(), annuity_rate_curr())
+    return rf_applied()                                              # noqa: F821
 
 
 def annuity_guar_mth_pp():
@@ -1957,33 +1971,22 @@ def annuity_payments(t):
 
 
 def annuity_due_factor():
-    """A **diagnostic**: the annuity-due factor on the shipped proxy at the guarantee basis.
+    """A **diagnostic**: the present value of the point's annuity of 1 euro a month at
+    *Rentenbeginn*, ``12 x annuity_pv(annuity_start_mth(), "annuity")``.
 
-    ``sum over the payout **months** of v^(s/12) x s/12 p_x`` with
-    ``v = 1 / (1 + int_rate("prem"))`` and survivorship from :func:`mort_rate_mth`, evaluated at
-    the annuitant's attained age at *Rentenbeginn*.  **No cash flow reads it.**
-
-    It is a **monthly** annuity-due factor because the annuity is monthly, which is what the
-    monthly grid finally lets it be: the implied *Rentenfaktor* is now
-    ``10 000 / annuity_due_factor()`` with no twelve in it, where the annual-step model needed
-    ``10 000 / (12 x annuity_due_factor())`` and carried the in-advance approximation the
-    twelve stood for.
+    The core's present value on the bases of the purpose ``annuity`` (the contract's where
+    the tariff gives the purpose no set of its own): the table of the annuity role, its
+    interest, the frequency, the timing, the *Rentengarantiezeit*, a *Zeitrente* and the
+    escalation of the point.  **No cash flow reads it.**  The implied *Rentenfaktor* is
+    ``10 000 / annuity_due_factor()``.
 
     It exists because this model publishes a **[std]** *Rentenfaktor* and a **[std]** annuity
     table, and those two are **not calibrated to each other**.  The *Rentenfaktor* is
     authoritative: it fixes the benefit amount, while the mortality proxy fixes only how long
     that amount is paid.  Publishing the factor the proxy would imply makes the gap visible
-    rather than hidden.  Anyone substituting a real DAV 2004 R must re-strike the
-    *Rentenfaktoren* with it or accept an inconsistency the model will not flag.
+    rather than hidden.
     """
-    n_mth = 12 * aufschub_y()
-    disc = (1.0 / (1.0 + int_rate("prem"))) ** (1.0 / 12.0)
-    surv = 1.0
-    total = 0.0
-    for s in range(n_mth, proj_len()):
-        total = total + surv * disc ** (s - n_mth)
-        surv = surv * (1.0 - mort_rate_mth(s))
-    return total
+    return 12.0 * annuity_pv(annuity_start_mth(), "annuity")         # noqa: F821
 
 
 # ----------------------------------------
@@ -2363,19 +2366,24 @@ def check_annuity_conv_resid(t):
     """The conversion residual: ``annuity_guar_mth_pp x rf_unit - capital_conv_pp x f``.
 
     A scalar identity — the conversion is struck once, at the *Rentenbeginn* — evaluated at
-    every ``t`` so that it has the same shape as the other checks.  ``f`` is rebuilt here as
-    ``max(rf_guar_pp(), annuity_rate_curr())`` rather than read from
-    :func:`annuity_rate_appl`, so the check is independent of the cells it is checking.
+    every ``t`` so that it has the same shape as the other checks.  ``f`` is rebuilt here
+    from ``rf_form`` and the two factors, ``rf_guar_pp()`` and :func:`annuity_rate_curr`,
+    rather than read from :func:`annuity_rate_appl`, so the check is independent of the
+    cells it is checking.
     """
+    guar, curr = rf_guar_pp(), annuity_rate_curr()                  # noqa: F821
+    form = rf_form()                                                 # noqa: F821
+    f = guar if form == "guar_only" else curr if form == "current_only" else max(guar, curr)
     return (annuity_guar_mth_pp() * param("rf_unit")                  # noqa: F821
-            - capital_conv_pp() * max(rf_guar_pp(), annuity_rate_curr()))
+            - capital_conv_pp() * f)
 
 
 def check_annuity_conv():
     """True when the *Rentenbeginn* conversion obeys all three of its rules.
 
     The conversion arithmetic itself; that the applied *Rentenfaktor* is never below the
-    guaranteed one, which is the whole content of ``max(garantierter, aktueller)``; and that
+    guaranteed one, which is the whole content of ``max(garantierter, aktueller)``, where
+    ``rf_form`` is not ``current_only``; and that
     the conversion capital is never below the minimum guaranteed contract value stated in the
     general contract data.  True on a point in payment at the valuation date, whose
     conversion lies before the frame.
@@ -2386,7 +2394,7 @@ def check_annuity_conv():
     tol = roll_fwd_tol() * scale * param("rf_unit")                  # noqa: F821
     if abs(check_annuity_conv_resid(result_cf().index[0])) > tol:
         return False
-    if annuity_rate_appl() < rf_guar_pp() - roll_fwd_tol():
+    if rf_form() != "current_only" and annuity_rate_appl() < rf_guar_pp() - roll_fwd_tol():  # noqa: F821
         return False
     if capital_conv_pp() < float(model_point()["guar_capital_pp"]) - roll_fwd_tol() * scale:
         return False

@@ -10,7 +10,8 @@
   values in the columns, the factors
   follow ``rf_form``: the guaranteed factor is the stated one, or on 0 the factor of the
   present value on the bases of the contract at ``rf_int`` or the interest of the purpose
-  ``annuity``; the current factor that of the present value on the generation's bases;
+  ``annuity``; the current factor RV's own, the factor of its table (RV overrides
+  ``rf_curr``, its table staying the current factor);
   ``guar_max`` takes the greater, ``guar_only`` and ``current_only`` the one they name, and
   another value of the list raises with its name. The monthly annuity is the capital times
   the share times the factor over 10 000.
@@ -110,10 +111,7 @@ def test_the_applied_factor_follows_rf_form(stated, form, tmp_path):
     copy = copy_with(tmp_path, f"rf_{form}_{stated.split('.')[0]}", **changes)
     try:
         item = copy.Projection[POINT]
-        generation = item.rf_generation()
-        current = factor(item, item.generation_rate(generation),
-                         item.annuity_mort_access_gen("M", generation),
-                         item.annuity_mort_access_gen("F", generation))
+        current = item.annuity_rate_curr()
         assert item.rf_curr() == current
         assert 1.0 < current < 99.0
         assert item.rf_guar() == float(stated)
@@ -147,8 +145,7 @@ def test_the_generation_is_the_one_whose_window_holds_the_year(tmp_path):
         item = copy.Projection[POINT]
         assert item.rf_generation() == "2017"
         assert item.rf_curr_rate() == 0.009
-        assert item.rf_curr() == factor(item, 0.009, item.annuity_mort_access_gen("M", "2017"),
-                                        item.annuity_mort_access_gen("F", "2017"))
+        assert item.rf_curr() == item.annuity_rate_curr()
     finally:
         copy.close()
     folder = product_copy(tmp_path, RV, name="rv_before")

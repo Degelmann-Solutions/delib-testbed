@@ -7,6 +7,9 @@ payout of the core").
   greater of the guaranteed and the current factor of the columns and the table, per
   10 000 of capital; the guaranteed annuity paid is it times the policies converting, the
   in-force at *Rentenbeginn* over the share.
+- *The factor and the present value:* RV's applied factor is the core's ``rf_applied``,
+  the current factor ``rf_curr`` RV's table; the diagnostic ``annuity_due_factor`` is twelve
+  times the core's present value at *Rentenbeginn* on the purpose ``annuity``.
 - *The decomposition:* in every month the annuity payments are the guaranteed annuity of the
   living annuitants, their *Überschussrente* and the guarantee paid on after a death in
   payment; inside the *Rentengarantiezeit* the count paid on stays the count at its start,
@@ -114,3 +117,15 @@ def test_a_point_in_payment_opens_from_its_stated_values(in_payment):
             assert item.claims_guarantee(t) == 0.0 and item.pols_guar_runoff(t) == 0.0, t
     assert item.claims_guarantee(end - 1) > 0.0
     assert item.check_annuity_guarantee() and item.check_av_roll_fwd()
+
+
+@pytest.mark.parametrize("point_id", range(1, OLD_POINTS[RV] + 1))
+def test_the_factor_and_the_present_value_are_the_core_s(point_id, product_models):
+    item = product_models(RV).Projection[point_id]
+    assert item.rf_form() == "guar_max" and item.rf_guar() == item.rf_guar_pp()
+    assert item.rf_curr() == item.annuity_rate_curr()
+    assert item.annuity_rate_appl() == item.rf_applied() == max(item.rf_guar_pp(),
+                                                                 item.annuity_rate_curr())
+    assert item.annuity_due_factor() == 12.0 * item.annuity_pv(item.annuity_start_mth(),
+                                                               "annuity")
+    assert item.annuity_due_factor() > 0.0

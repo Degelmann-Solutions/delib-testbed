@@ -34,6 +34,30 @@ from test_event_form import add_cells, projection_file
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 RV = "klassische_rentenversicherung"
+BASIS = "basisrente"
+
+# The fixtures a case puts into the product's Projection: the rate of a stream, and a base
+# where the product has no base of its own.
+STREAM_CELL = '''
+
+def surplus_{stream}_{cell}(k):
+    """The {cell} of the {stream} surplus a test sets.
+
+    Override reason: the test sets a {cell} of the {stream} surplus, tests/test_surplus_flows.py
+    """
+    return {value!r}
+'''
+
+
+def fixture(stream: str, rate: float, base: float | None = None) -> str:
+    text = STREAM_CELL.format(stream=stream, cell="rate", value=rate)
+    if base is not None:
+        text += STREAM_CELL.format(stream=stream, cell="base_pp", value=base)
+    return text
+
+
+# The rates and bases of the cases.
+RATE, BASE = 0.25, 40.0
 
 # case -> (product, {point: changed columns}, the cells put into the Projection, what the
 # run gives: ``"changed"``, every check true and another file; or the text of the failure
@@ -42,6 +66,9 @@ RUN_CASES = {
     # RV's point 1 states the Bonusrente, a use of the class's list RV does not compute.
     "rv-bonusrente": (RV, {1: {"surplus_use": "bonusrente"}}, "",
                       "surplus_use bonusrente is not computed by this product"),
+    # Basis: a risk surplus of a rate and a base, credited to the account of every paying
+    # point in every year of the accumulation.
+    "basis-risk": (BASIS, {}, fixture("risk", RATE, BASE), "changed"),
 }
 
 
@@ -116,6 +143,36 @@ def test_rv_computes_the_ansammlung_on_every_shipped_point(product_models):
         assert item.surplus_use() == "ansammlung"
         k = item.k_start()
         assert item.av_sur_pp_at(k, "AFT_INT") == item.av_sur_pp(k) + item.bonus_credited_pp(k)
+
+
+def probe_model(product, name, *fixtures):
+    """The product as shipped read as a model of the test alone, with the cells of the
+    fixtures ``(stream, rate, base or None)`` set on its Projection."""
+    model = mx.read_model(product_copy_path(product), name=name)
+    for stream, rate, base in fixtures:
+        model.Projection.cells[f"surplus_{stream}_rate"].formula = f"lambda k: {rate!r}"
+        if base is not None:
+            model.Projection.cells[f"surplus_{stream}_base_pp"].formula = f"lambda k: {base!r}"
+    return model
+
+
+def test_basis_credits_the_risk_surplus_to_the_account_as_rate_times_base():
+    model = probe_model(BASIS, "SurplusFlowsBasis", ("risk", RATE, BASE))
+    try:
+        allocating = 0
+        for point_id in read_points(ROOT / "products" / BASIS)[1]:
+            item = model.Projection[point_id]
+            gamma = item.param("charge_admin_av_ann")
+            for k in range(item.k_start(), item.k_conv()):
+                allocating += 1
+                assert item.surplus_risk_pp(k) == RATE * BASE
+                assert item.surplus_total_pp(k) == item.surplus_int_pp(k) + RATE * BASE
+                assert item.av_pp_at(k, "AFT_INT") == (
+                    item.av_pp_at(k, "AFT_PREM") * (1.0 + item.cred_rate(k) - gamma)
+                    + RATE * BASE)
+        assert allocating
+    finally:
+        model.close()
 
 
 def product_copy_path(product):

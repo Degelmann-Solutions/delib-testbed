@@ -11,7 +11,9 @@
   times its base; the total is the sum of the three streams in their order, bit for bit, the
   interest surplus where the other two are 0.
 - The core allocates no interest surplus: on every shipped point of a product that does not
-  read the streams the interest surplus is 0 too.
+  read the streams the interest surplus is 0 too. Basis shows its interest surplus as a
+  stream beside the credit, the declared rate above the *Rechnungszins* on the account after
+  the premium, and its credit stays the declared rate whole.
 - The use receives the total: in KLV, RV and Riester the interest surplus is the product's
   rate above the guarantee times its base, bit for bit as its own cells compute it, and
   the cell of the use (KLV's ``surplus_credit_pp``, RV's ``bonus_credited_pp``, Riester's
@@ -127,7 +129,12 @@ def received(product, item, k):
     return item.int_surplus_pp(k) - item.decl_rate(k) * item.surplus_acct_pp(k)
 
 
-@pytest.mark.parametrize("product", [p for p in PRODUCTS if p not in WIRED])
+# The products whose interest surplus is a stream beside the credit, which credits the
+# declared rate whole: Basis.
+BESIDE = ("basisrente",)
+
+
+@pytest.mark.parametrize("product", [p for p in PRODUCTS if p not in WIRED + BESIDE])
 def test_the_core_allocates_no_interest_surplus(product, product_models):
     model = product_models(product)
     for point_id in read_points(PRODUCTS_DIR / product)[1]:
@@ -135,6 +142,33 @@ def test_the_core_allocates_no_interest_surplus(product, product_models):
         for k in periods_of(item):
             assert stream(item, "int", k) == (0.0, 0.0, 0.0)
             assert item.surplus_total_pp(k) == 0.0
+
+
+def accumulation_periods(item):
+    """The first and the last projection year of Basis' accumulation on a point."""
+    ks = range(item.k_start(), item.k_conv())
+    return sorted({ks[0], ks[-1]}) if len(ks) else []
+
+
+def test_basis_shows_its_interest_surplus_beside_the_credit(product_models):
+    """Basis' interest surplus is the declared rate above the Rechnungszins on the account
+    after the premium; the credit stays the declared rate whole and takes no stream of the
+    shipped points."""
+    model = product_models("basisrente")
+    allocating = 0
+    for point_id in read_points(PRODUCTS_DIR / "basisrente")[1]:
+        item = model.Projection[point_id]
+        gamma = item.param("charge_admin_av_ann")
+        for k in accumulation_periods(item):
+            allocating += 1
+            rate = max(0.0, item.decl_rate(k) - item.int_rate("res"))
+            assert type(item.surplus_int_rate(k)) is float
+            assert stream(item, "int", k) == (rate, item.av_pp_at(k, "AFT_PREM"),
+                                              rate * item.av_pp_at(k, "AFT_PREM"))
+            assert item.cred_rate(k) == max(item.int_rate("res"), item.decl_rate(k))
+            assert item.av_pp_at(k, "AFT_INT") == (
+                item.av_pp_at(k, "AFT_PREM") * (1.0 + item.cred_rate(k) - gamma))
+    assert allocating
 
 
 @pytest.mark.parametrize("product", WIRED)

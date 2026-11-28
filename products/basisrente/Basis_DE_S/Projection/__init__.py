@@ -145,6 +145,7 @@ A(k, .)                    av_at(k, timing)                Whole Deckungskapital
 A(k)                       av(k)                           Its start-of-year value
 (declared)                 decl_rate(k)                    Declared laufende Verzinsung
 i(k)                       cred_rate(k)                    max(rechnungszins, decl_rate(k))
+(stream)                   surplus_int_rate(k)             max(0, decl_rate(k) - rechnungszins)
 (generation)               generation_rechnungszins()      Rechnungszins of the generation
 g                          birth_year()                    Year of birth the table is read at
 q^t(x)                     mort_rate_at_age(x)             First-order table rate, own sex
@@ -1110,6 +1111,32 @@ def cred_rate(k):
     return max(int_rate("res"), decl_rate(k))
 
 
+def surplus_int_rate(k):
+    """The rate of the interest surplus (*Zinsüberschuss*) of projection year k,
+    ``max(0, decl_rate(k) - rechnungszins)``: the declared rate above the guarantee.
+
+    A stream **beside** the credit, not in it: :func:`cred_rate` credits the declared rate
+    whole, ``max(rechnungszins, decl_rate(k))``, which is the guarantee plus this rate, so the
+    account takes the interest surplus through the credited rate and the stream shows its
+    part of it.
+
+    Override reason: the interest surplus is the declared rate above the Rechnungszins,
+    products/basisrente/technical-notes.md:564
+    """
+    return max(0.0, decl_rate(k) - int_rate("res"))
+
+
+def surplus_int_base_pp(k):
+    """The base of the interest surplus of projection year k, the *Deckungskapital* per
+    premium-paying policy after the year's premium, ``av_pp_at(k, "AFT_PREM")``, the
+    balance the credited rate applies to.
+
+    Override reason: the declared rate is credited on the post-premium Deckungskapital,
+    products/basisrente/technical-notes.md:494
+    """
+    return av_pp_at(k, "AFT_PREM")
+
+
 def generation_rechnungszins():
     """The *Rechnungszins* of the point's tariff generation, from *generation_table.csv*.
 
@@ -1160,7 +1187,9 @@ def av_pp_at(k, timing):
         after interest, credited at the **end** of the year net of the reserve charge:
         ``av_pp_at(k, "AFT_PREM") x (1 + cred_rate(k) - charge_admin_av_ann)``.  A policy
         that dies during the year has been credited a full year's interest, because deaths
-        fall after crediting.
+        fall after crediting.  The core's risk and cost surplus of the year,
+        :func:`surplus_risk_pp` and :func:`surplus_cost_pp`, are added to it, each only
+        where it is not 0: the interest surplus is in ``cred_rate`` already.
 
     All three are zero from ``k = k_conv()`` except ``"BEF_PREM"`` at ``k = k_conv()``
     itself, which is the fund the annuity is struck on.
@@ -1177,7 +1206,14 @@ def av_pp_at(k, timing):
         return av_pp_at(k, "BEF_PREM") + prem_to_av_pp(k)
     if timing == "AFT_INT":
         gamma = param("charge_admin_av_ann")                         # noqa: F821
-        return av_pp_at(k, "AFT_PREM") * (1.0 + cred_rate(k) - gamma)
+        credited = av_pp_at(k, "AFT_PREM") * (1.0 + cred_rate(k) - gamma)
+        risk = surplus_risk_pp(k)                                    # noqa: F821
+        if risk != 0.0:
+            credited = credited + risk
+        cost = surplus_cost_pp(k)                                    # noqa: F821
+        if cost != 0.0:
+            credited = credited + cost
+        return credited
     raise ValueError("invalid timing")
 
 

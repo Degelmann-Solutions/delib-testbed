@@ -1529,6 +1529,10 @@ def pols_if(t):
     projected month leave as :func:`pols_maturity` and there is nothing after
     *Rentenbeginn* in this model.
 
+    Where the core's ``exit_other_columns()`` names an exit, the further exits of the month
+    before, the core's ``pols_exit_other(t - 1)``, taken from the survivors of the deaths and
+    the lapses, are subtracted after the two factors.
+
     Override reason: the recursion multiplies the survival factors, ``l(t) (1 - q^m(t)) (1 -
     w^m(t))``, another float order than the subtraction of the exits,
     products/fondsgebundene_rentenversicherung/technical-notes.md:719
@@ -1537,6 +1541,10 @@ def pols_if(t):
         return pols_if_init()
     if t >= proj_len():
         return 0.0
+    if exit_other_columns():                                         # noqa: F821
+        return (pols_if(t - 1) * (1.0 - mort_rate_mth(t - 1))
+                * (1.0 - lapse_rate_mth(t - 1))
+                - pols_exit_other(t - 1))                            # noqa: F821
     return (pols_if(t - 1) * (1.0 - mort_rate_mth(t - 1))
             * (1.0 - lapse_rate_mth(t - 1)))
 
@@ -1552,7 +1560,8 @@ def pols_if_at(t, timing):
         after both, which for ``t < proj_len() - 1`` is ``pols_if(t + 1)``.  At
         ``t = proj_len() - 1`` it is the surviving cohort **before** the maturity sweep,
         and so equals ``pols_maturity(proj_len() - 1)`` rather than ``pols_if(proj_len())``,
-        which is zero.
+        which is zero.  Where the core's ``exit_other_columns()`` names an exit, the
+        month's further exits are taken from it too.
 
     Override reason: ``"AFT_DECR"`` is the cohort after both decrements and before the
     maturity sweep, not ``pols_if(t + 1)``, which is zero after the last month,
@@ -1563,6 +1572,9 @@ def pols_if_at(t, timing):
     elif timing == "AFT_DEATH":
         return pols_if(t) * (1.0 - mort_rate_mth(t))
     elif timing == "AFT_DECR":
+        if exit_other_columns():                                     # noqa: F821
+            return (pols_if_at(t, "AFT_DEATH") * (1.0 - lapse_rate_mth(t))
+                    - pols_exit_other(t))                            # noqa: F821
         return pols_if_at(t, "AFT_DEATH") * (1.0 - lapse_rate_mth(t))
     else:
         raise ValueError("invalid timing")
@@ -1715,10 +1727,48 @@ def av_releases(t):
     Every exit's closing balance plus any *Teilentnahme*.  It is the unit-side total that
     :func:`check_benefit_funding` reconciles against the benefits actually paid: the two
     differ by exactly the death strain, which the insurer funds, and by the *Stornoabzug*,
-    which it retains.
+    which it retains.  Where the core's ``exit_other_columns()`` names an exit, the fund the
+    further exits release, :func:`exit_other_released`, is added.
     """
+    if exit_other_columns():                                         # noqa: F821
+        return ((pols_death(t) + pols_lapse(t) + pols_maturity(t))
+                * av_pp_at(t, "BEF_DECR") + withdrawals(t) + exit_other_released(t))
     return ((pols_death(t) + pols_lapse(t) + pols_maturity(t))
             * av_pp_at(t, "BEF_DECR") + withdrawals(t))
+
+
+def exit_other_released(t):
+    """The *Fondsguthaben* the further exits of month t take out of the unit fund: the
+    core's ``pols_exit_other(t)`` times the closing balance ``av_pp_at(t, "BEF_DECR")``, as
+    every exit of the month releases it.
+
+    Read only where the core's ``exit_other_columns()`` names an exit.
+    """
+    return pols_exit_other(t) * av_pp_at(t, "BEF_DECR")              # noqa: F821
+
+
+def exit_other_paid(t):
+    """What the further exits of month t are paid, every exit's payment per exit times its
+    count, the core's ``pols_exit_other(t, name)``, whatever its result column.
+
+    Read only where the core's ``exit_other_columns()`` names an exit.
+    """
+    total = 0.0
+    for name, _rate, payment, _column in exit_other_columns():       # noqa: F821
+        total = total + payment(t) * pols_exit_other(t, name)        # noqa: F821
+    return total
+
+
+def exit_other_strain(t):
+    """The insurer's own cost of the further exits of month t: what they are paid,
+    :func:`exit_other_paid`, less the fund they release, :func:`exit_other_released`.
+
+    As the death strain is the part of a death benefit beyond the fund, this is the part of
+    an exit's payment the fund does not carry, negative where the payment is less (a
+    deduction the insurer keeps).  :func:`net_cf` subtracts it where the core's
+    ``exit_other_columns()`` names an exit.
+    """
+    return exit_other_paid(t) - exit_other_released(t)
 
 
 def death_strain(t):
@@ -1873,6 +1923,10 @@ def net_cf(t):
     premium the disability rider pays in a waiver is such a benefit; the charges withheld from
     it stay income.
 
+    Where the core's ``exit_other_columns()`` names an exit, its strain,
+    :func:`exit_other_strain`, the payment beyond the fund released, is subtracted; the
+    payments of the account movements pass through the fund and are no part of it.
+
     Override reason: the non-unit cash flow is the charges and the *Stornoabzug* less
     expenses, commissions and the death strain; the premium and the benefits pass through the
     unit fund, products/fondsgebundene_rentenversicherung/technical-notes.md:755; a rider's
@@ -1887,6 +1941,8 @@ def net_cf(t):
     benefit = claims_rider(t)                                        # noqa: F821
     if benefit != 0.0:
         out = out - benefit
+    if exit_other_columns():                                         # noqa: F821
+        out = out - exit_other_strain(t)
     return out
 
 
@@ -2049,7 +2105,9 @@ def check_net_cf_resid(t):
     The payments of the core's account movements pass through the unit fund and are no part
     of the non-unit ``net_cf``: a payment into ``premiums`` (``column_payment(t,
     "premiums")``) buys units beside the *Anlagebeitrag*, so it is taken from ``premiums``
-    here where ``payment_columns()`` names the column.
+    here where ``payment_columns()`` names the column.  The strain of the further exits is
+    rebuilt from their payment and the fund they release where ``exit_other_columns()``
+    names one.
 
     Override reason: the first two charges are rebuilt by another route, premiums less the
     premium to the unit fund, products/fondsgebundene_rentenversicherung/model.md:139
@@ -2063,6 +2121,8 @@ def check_net_cf_resid(t):
         rebuilt = rebuilt - benefit
     if "premiums" in payment_columns():                              # noqa: F821
         rebuilt = rebuilt - column_payment(t, "premiums")            # noqa: F821
+    if exit_other_columns():                                         # noqa: F821
+        rebuilt = rebuilt - (exit_other_paid(t) - exit_other_released(t))
     return net_cf(t) - rebuilt
 
 
@@ -2191,7 +2251,15 @@ def check_benefit_funding_resid(t):
     first-order failure mode — booking the whole account value as an insurer outgo, which
     would leave every column in the frame looking reasonable and the liability overstated
     by the entire fund.
+
+    Where the core's ``exit_other_columns()`` names an exit, its payment stands beside the
+    benefits, funded by the fund it releases, inside :func:`av_releases`, and by the
+    insurer's :func:`exit_other_strain`.
     """
+    if exit_other_columns():                                         # noqa: F821
+        return ((claims(t, "DEATH") + claims(t, "LAPSE") + claims(t, "MATURITY")
+                 + withdrawals(t) + stornoabzug(t) + exit_other_paid(t))
+                - (av_releases(t) + death_strain(t) + exit_other_strain(t)))
     return ((claims(t, "DEATH") + claims(t, "LAPSE") + claims(t, "MATURITY")
              + withdrawals(t) + stornoabzug(t))
             - (av_releases(t) + death_strain(t)))
@@ -2212,8 +2280,13 @@ def check_pols_roll_fwd_resid(t):
     still there at the start of the next one.  Summed over the projection it is the
     closure identity — the three exits account for the whole opening cohort — and at
     ``t = proj_len() - 1`` it is what the ``lapse_rate_mth(proj_len() - 1) = 0``
-    convention closes.
+    convention closes.  Where the core's ``exit_other_columns()`` names an exit, the further
+    exits of the month are a fourth exit.
     """
+    if exit_other_columns():                                         # noqa: F821
+        return pols_if(t) - (pols_death(t) + pols_lapse(t)
+                             + pols_exit_other(t)                    # noqa: F821
+                             + pols_maturity(t) + pols_if(t + 1))
     return pols_if(t) - (pols_death(t) + pols_lapse(t) + pols_maturity(t)
                          + pols_if(t + 1))
 

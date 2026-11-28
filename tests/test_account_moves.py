@@ -59,11 +59,15 @@ them and ``claims_partial`` carries their payment; and every check is true.
 
 The fondsgebundene RV runs it on its monthly account, the period a month of the frame, with
 a *Zuzahlung* into the *Fondsguthaben* in the first projected month paid into ``premiums``
-and moving the *Beitragsrückgewähr*, a fee at its end, under both engines, and a copy whose
-lists are named empty; read as a model, on every shipped point the fund after the premium
-rises by the *Zuzahlung* with the month's return, after the *Teilentnahme* by it less the
-fund-based charge and the fee, the premiums paid back on death and the premium of the month
-by the *Zuzahlung*, the latter times the count, and every check is true.
+and moving the *Beitragsrückgewähr*, a fee at its end and a further exit paid into
+``transfer_out``, under both engines, and a copy whose lists are named empty; read as a
+model, on every shipped point the fund after the premium rises by the *Zuzahlung* with the
+month's return, after the *Teilentnahme* by it less the fund-based charge and the fee, the
+premiums paid back on death and the premium of the month by the *Zuzahlung*, the latter
+times the count, the exits are the survivors of the deaths and the lapses times the rate,
+the count of the next month falls by them, they release the closing fund, ``transfer_out``
+carries their payment and the insurer's strain is the payment less the fund; and every check
+is true.
 
 The amounts of the fixtures are settings of this test; the copies change no shipped point.
 """
@@ -152,7 +156,7 @@ INDEX_ALL = AMOUNTS + lists(moves=(TOPUP_ENTRY, FEE_ENTRY), exits=(EXIT_ENTRY,))
 FRV_AMOUNTS = AMOUNTS.replace("k == k_start()", "k == t_start()").replace(
     "first projected policy year", "first projected month").replace(
     "end of the first projected year", "end of the first projected month")
-FRV_ALL = FRV_AMOUNTS + lists(moves=(TOPUP_ENTRY, FEE_ENTRY))
+FRV_ALL = FRV_AMOUNTS + lists(moves=(TOPUP_ENTRY, FEE_ENTRY), exits=(BASIS_EXIT,))
 BASIS_ALL = AMOUNTS + lists(moves=(BASIS_TOPUP, BASIS_FEE), exits=(BASIS_EXIT,))
 RIESTER_ALL = AMOUNTS + lists(moves=(RIESTER_TOPUP, RIESTER_POOL, RIESTER_FEE),
                               exits=(EXIT_ENTRY,))
@@ -431,7 +435,7 @@ def test_frv_s_fund_guarantee_and_statement_take_the_entries(product_models):
             item, as_shipped = space[point_id], shipped[point_id]
             t = item.t_start()
             assert item.account_move_period(t, "start") == t == item.account_move_month(t, "end")
-            assert item.payment_columns() == ("premiums",)
+            assert item.payment_columns() == ("premiums", "transfer_out")
             grown = TOPUP * (1.0 + item.fund_return_net_mth(t))
             before = as_shipped.av_pp_at(t, "BEF_CHARGE")
             assert close(item.av_pp_at(t, "BEF_CHARGE") - before, grown, before)
@@ -442,9 +446,19 @@ def test_frv_s_fund_guarantee_and_statement_take_the_entries(product_models):
                          as_shipped.prem_cum_end_pp(t))
             assert close(item.premiums(t) - as_shipped.premiums(t), TOPUP * item.pols_if(t),
                          as_shipped.premiums(t))
-            assert item.premiums(t + 1) == as_shipped.premiums(t + 1)
+            assert item.prem_inst_pp(t + 1) == as_shipped.prem_inst_pp(t + 1)
             assert item.prem_to_av(t) == as_shipped.prem_to_av(t)
-            assert item.pols_if(t + 1) == as_shipped.pols_if(t + 1)
+            assert item.pols_if(t) == as_shipped.pols_if(t)
+            left = item.pols_if_at(t, "AFT_DEATH") - item.pols_lapse(t)
+            exits = item.pols_exit_other(t)
+            assert exits == left * RATE
+            assert close(as_shipped.pols_if(t + 1) - item.pols_if(t + 1), exits)
+            assert item.transfer_out(t) == PAYMENT * exits
+            assert item.transfer_out(t + 1) == 0.0
+            fund = item.av_pp_at(t, "BEF_DECR")
+            assert item.exit_other_released(t) == exits * fund
+            assert close(item.exit_other_strain(t), (PAYMENT - fund) * exits, PAYMENT * exits)
+            assert "check_benefit_funding" in check_cells(item)
             for check in check_cells(item):
                 assert item.cells[check](), (point_id, check)
     finally:

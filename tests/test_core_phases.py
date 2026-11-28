@@ -32,7 +32,9 @@
   FRV overrides ``prem_flows`` so that the state ``waiver`` lets the premium flow, the
   disability rider paying it (``tests/test_rider_flows.py``).
   Riester: the contributions of a projection year flow where ``prem_flows(12 k)`` says
-  so, before the start of the projection year of the election ``bfs_year()`` as before.
+  so, before the start of the projection year of the election ``bfs_year()`` as before;
+  Riester overrides ``prem_flows`` so that in the state ``waiver`` the contribution flows,
+  the insurer paying it (``tests/test_rider_flows.py``).
   Basis: ``prem_status()`` is ``paid_up`` where the class column ``paidup_at_init`` says
   so, the column elsewhere; the paying and the paid-up cohort open by the paid-up state of
   the valuation month, and the year's premium and *Zuzahlung* fall where the premium flows.
@@ -74,7 +76,8 @@ QUESTIONS = {"is_prem_paying": "paying", "is_prem_paid_up": "paid_up",
 # The states in which a premium flows where a product overrides ``prem_flows``.
 FLOWING = {"berufsunfaehigkeit": ("paying", "waiver"),
            "fondsgebundene_rentenversicherung": ("paying", "waiver"),
-           "pflegerentenversicherung": ("paying", "waiver")}
+           "pflegerentenversicherung": ("paying", "waiver"),
+           "riester_rente": ("paying", "waiver")}
 
 
 def frame_months(item) -> list[int]:

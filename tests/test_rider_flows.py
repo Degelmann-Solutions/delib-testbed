@@ -70,7 +70,8 @@ def rider_benefit_pp(rider, t):
 WAIVER = {"prem_status": "waiver", "di_waiver": "1"}
 
 # case -> (product, {point: changed columns}, the cells put into the Projection, what the
-# run gives: ``"changed"``, every check true and another file; or the text of the failure
+# run gives: ``"changed"``, every check true and another file; ``"same"``, every check true
+# and the file of the run as shipped; or the text of the failure
 # line of the point that ends).
 RUN_CASES = {
     # FRV: a premium of the term rider, booked beside the charges; FRV's hook of the benefit
@@ -87,6 +88,9 @@ RUN_CASES = {
     # Riester: the core's rider premium beside the contribution and a benefit, booked in
     # premiums and net_cf; the class's column rider_prem_pp stays the carve-out.
     "riester-rider": (RIESTER, {}, PREMIUM_CELL + BENEFIT_CELL, "changed"),
+    # Riester's point 1 in the waiver: the insurer pays the contribution, which flows as on
+    # the paying point, the Zulage running on, so the copy writes the file as shipped.
+    "riester-waiver": (RIESTER, {1: {"prem_status": "waiver"}}, "", "same"),
 }
 
 
@@ -126,6 +130,10 @@ def test_a_copy_with_a_fixture_runs_as_its_case_says(runs, case_runs, case):
         assert code == 0 and "FAILED" not in stderr, stderr
         assert output["checks"] == "all true"
         assert path.read_bytes() != shipped_path.read_bytes()
+    elif what == "same":
+        assert code == 0 and "FAILED" not in stderr, stderr
+        assert output["checks"] == "all true"
+        assert path.read_bytes() == shipped_path.read_bytes()
     else:
         assert code == 1
         failed = [line for line in stderr.splitlines() if line.startswith("FAILED")]
@@ -319,5 +327,28 @@ def test_riester_books_the_core_s_rider_beside_the_contribution(product_models):
             if any(item.rider_agreed(r) for r in ("risk", "accident")):
                 assert item.check_net_cf() and item.check_guar_roll_fwd()
         assert booked
+    finally:
+        model.close()
+
+
+def test_riester_s_contribution_flows_in_the_waiver(product_models):
+    shipped = product_models(RIESTER).Projection
+    model = mx.read_model(ROOT / "products" / RIESTER / MODELS[RIESTER],
+                          name="RiderFlowsRiesterWaiver")
+    try:
+        model.Projection.model_point.formula = changed_model_point(
+            {1: {"prem_status": "waiver"}})
+        item, as_shipped = model.Projection[1], shipped[1]
+        flowing = 0
+        for k in range(item.proj_len_y()):
+            assert item.is_prem_waived(12 * k) and item.prem_flows(12 * k)
+            assert item.eigenbeitrag_pp(k) == as_shipped.eigenbeitrag_pp(k)
+            assert item.zulage_pp(k) == as_shipped.zulage_pp(k)
+            assert item.guar_pp(k) == as_shipped.guar_pp(k)
+            flowing += item.eigenbeitrag_pp(k) > 0.0
+        assert flowing
+        for t in months(item):
+            assert item.premiums(t) == as_shipped.premiums(t)
+            assert item.net_cf(t) == as_shipped.net_cf(t)
     finally:
         model.close()

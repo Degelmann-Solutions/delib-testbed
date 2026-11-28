@@ -488,6 +488,23 @@ def pup_start_mth():
     return clock_offset_mth() + 12 * bfs_year() if bfs_year() >= 0 else -1
 
 
+def prem_flows(t):
+    """Whether the contribution that falls due in month t flows: in the state ``paying``, for a
+    single premium, and in the state ``waiver``.
+
+    The *Beitragsbefreiung* of a Riester contract is paid by the biometric rider: the
+    contribution keeps falling due and is credited as an *Eigenbeitrag* paid, so the
+    *Mindesteigenbeitrag* is met and the *Zulage* runs on; the rider's own liability lies
+    outside this model, as :func:`rider_prem_pp` says.  Every other state is the core's.
+
+    Override reason: in the waiver the insurer pays the contribution, so it flows and the
+    Zulage runs on, as the waiver of BU and Pflege lets the premium flow, docs/core.md ("The
+    riders", "Who books the riders")
+    """
+    return (prem_form() == "single"                                  # noqa: F821
+            or prem_status_mth(t) in ("paying", "waiver"))           # noqa: F821
+
+
 def guar_pp_init():
     """G(0): the *Beitragsgarantie* accumulator per policy at the valuation date.
 

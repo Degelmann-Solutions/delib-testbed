@@ -1321,7 +1321,8 @@ def generation_rechnungszins():
     the neutral ``2025`` (decision of the owner, 2026-11-27; technical-notes.md, "The tariff
     generations").  The rate a point of the generation is given and the ceiling of the
     point's own ``rechnungszins``, kept as a cell for the later rules of the generations;
-    **no formula reads it yet**, so the results do not depend on it.  The contract's own
+    the diagnostic :func:`annuity_pv_first` alone reads it, so the results do not depend on
+    it.  The contract's own
     rate stays the column ``rechnungszins``, read by :func:`cred_rate` through ``int_rate``.
     A generation outside the table raises ``KeyError``.
     """
@@ -1537,10 +1538,26 @@ def rf_option_factor():
             * float(factor[("survivor", s)]))
 
 
+def rf_curr():
+    """The current *Rentenfaktor* of the core's form: the insurer's table,
+    :func:`rentenfaktor_curr`, at the age at *Rentenbeginn*.
+
+    The core's :func:`rf_applied` compares it with the guaranteed factor :func:`rf_guar`,
+    the column ``rf_guar_pp``, by ``rf_form``.
+
+    Override reason: the current factor is the insurer's table at the age at Rentenbeginn,
+    not a factor struck on the bases of a generation, products/basisrente/technical-notes.md:567
+    """
+    return rentenfaktor_curr()
+
+
 def rentenfaktor_applied():
     """R: the *Rentenfaktor* actually applied at *Rentenbeginn*.
 
-    ``max(rf_guar_pp, rentenfaktor_curr()) x rf_option_factor()``.
+    ``rf_applied() x rf_option_factor()``: the core's applied factor by ``rf_form``, on the
+    neutral ``guar_max`` the greater of the guaranteed factor :func:`rf_guar`, the column
+    ``rf_guar_pp``, and the current factor :func:`rf_curr`, the insurer's table, times the
+    reduction the two options buy.
 
     The ``max`` is the contract's own rule and it is a genuine discontinuity: the
     projection is sensitive to whichever factor is higher and completely insensitive to the
@@ -1553,8 +1570,39 @@ def rentenfaktor_applied():
     prudential margin and a conservative interest basis; it is not, and must not be, the
     projection's own best-estimate basis.
     """
-    return max(float(model_point()["rf_guar_pp"]),
-               rentenfaktor_curr()) * rf_option_factor()
+    return rf_applied() * rf_option_factor()                         # noqa: F821
+
+
+def mort_tariff_unisex():
+    """Whether the first-order rate reads the unisex blend of the two sexes (1) or the table
+    of the insured's own sex (0): 1 where the tariff leads the item ``unisex_mix_male``, the
+    male share of the blend, 0 where it leads none.
+
+    Basis leads none: the first-order rate of the annuity role, which the diagnostic
+    :func:`annuity_pv_first` reads, is then the rate of the insured's own sex, and no other
+    formula of Basis reads a first-order rate.
+
+    Override reason: the tariff leads no male share of a unisex blend, so the first-order
+    rate reads the own sex unless the item is led, docs/core.md
+    """
+    return 1 if data.param_has("unisex_mix_male") else 0             # noqa: F821
+
+
+def annuity_pv_first():
+    """ä: the present value of first order of an annuity of 1 euro a year at *Rentenbeginn*.
+
+    The core's :func:`annuity_pv_of` at the core's *Rentenbeginn* :func:`annuity_start_mth`,
+    at the point's rhythm, *Rentengarantiezeit*, term and escalation, at the *Rechnungszins*
+    of the point's tariff generation :func:`generation_rechnungszins`, on the annuity role's
+    table of the purpose ``annuity``, ``annuity_mort_access_basis``.  A diagnostic: no cash
+    flow and no check reads it; the conversion stays the *Rentenfaktor*.
+    """
+    return annuity_pv_of(annuity_start_mth(), annuity_cycle(),       # noqa: F821
+                         annuity_timing(), guarantee_period_m(),     # noqa: F821
+                         annuity_term_m(), annuity_esc_rate(),       # noqa: F821
+                         generation_rechnungszins(),
+                         annuity_mort_access_basis("M", "annuity"),  # noqa: F821
+                         annuity_mort_access_basis("F", "annuity"))  # noqa: F821
 
 
 def fund_at_conv():

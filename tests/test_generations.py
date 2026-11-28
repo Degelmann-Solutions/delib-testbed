@@ -151,7 +151,8 @@ def test_the_basisrente_reads_the_rate_of_the_generation_of_each_point(product_m
         assert value == table[item.tariff_generation()][0], point_id
     for space in (model.Projection, model.Data):
         for name, cell in space.cells.items():
-            if name != "generation_rechnungszins":
+            # the diagnostic first-order present value alone reads it
+            if name not in ("generation_rechnungszins", "annuity_pv_first"):
                 assert "generation_rechnungszins" not in names_read(cell), name
     readers = sorted(name for space in (model.Projection, model.Data)
                      for name, cell in space.cells.items()

@@ -531,6 +531,9 @@ BASIS_CHOICE_READERS = {
                                    "annuity_mort_access_basis2"}},
     "klassische_rentenversicherung": {"mort_table": {"mort_table_basis",
                                                      "annuity_mort_access_basis"}},
+    # Basis' first-order present value at Rentenbeginn, its diagnostic ``annuity_pv_first``
+    # (docs/core.md, "The Basisrente on the payout of the core")
+    "basisrente": {"mort_table": {"annuity_mort_access_basis"}},
     RLV: {item: {"mort_table_access_smoker_basis"} for item in ("mort_nr_table", "mort_r_table")}}
 # The annuity role's table is read for the second life too, by the core's access of the
 # survivor's annuity, ``annuity_mort_access2``, which the column ``claims_survivor`` reaches,
@@ -3329,7 +3332,9 @@ def test_basis_holds_no_mortality_file_item_reference_or_formula(product_models)
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if name.startswith("mort") and cell._is_defined())
-    assert own == ["mort_be_factor"]
+    # beside its best-estimate factor the choice of the own sex for its first-order rate,
+    # since it leads no male share of a unisex blend
+    assert own == ["mort_be_factor", "mort_tariff_unisex"]
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & set(model.Data.cells)

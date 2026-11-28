@@ -13,6 +13,22 @@ payout of the core").
   ``param_tariff_type.csv``, month by month the probability of living times the discount,
   monthly in advance with the *Rentengarantiezeit* certain; the applied factor is the greater
   of it and ``rf_guar_pp``.
+- *The decomposition:* on every shipped point the annuity paid (``claims_annuity``) is the
+  core's guaranteed instalment on the annuitants alive and on the run-off of the guarantee,
+  their count ``pols_annuity_pay``; the instalment at *Rentenbeginn* is the capital less the
+  *Teilkapital* times the applied factor per 10 000; inside the guarantee the count is the
+  policies converting, after it the annuitants alive; no surplus and no survivor's annuity
+  is paid.
+- *A Rentner at the valuation date* (oracle 3): a scratch copy states point 8 in payment
+  (``claim_status`` ``annuity``): from the first month it pays ``annuity_pp_init`` a year in
+  monthly instalments and its *Überschussrente* ``annuity_sur_pp_init``, its guarantee runs
+  out after ``guarantee_m_left_init`` months, and it has no account, no contribution, no
+  Zulage and no lump sum. The trigger is the state alone: schema point 21 states an annuity
+  in ``annuity_pp_init`` with ``claim_status`` ``none`` and accumulates as point 8.
+- *The survivor's annuity:* the copy gives point 12 (no guarantee) a second life and a
+  survivor's share: after the annuitant's death in payment the second life is paid the share
+  of the instalment, on the annuitant's deaths in payment and its own probability of living
+  on the annuitant table at ``annuity_mort_be_factor``, read straight off the table factory.
 - *The shift:* a scratch copy gives point 21 the values of ``helpers.RIESTER_PAYOUT_POINTS``,
   a start twelve months early inside its window: the account converts a year earlier, and a
   start off a policy anniversary raises with its month.
@@ -139,3 +155,124 @@ def test_the_rentenfaktor_is_struck_on_table_interest_and_margin(point_id, produ
     assert item.rentenfaktor_curr() == item.rf_curr()
     assert mp["rf_form"] == "guar_max"
     assert item.rentenfaktor_applied() == max(float(mp["rf_guar_pp"]), item.rf_curr())
+
+
+AHEAD = [p for p in POINTS]
+
+
+@pytest.mark.parametrize("point_id", AHEAD)
+def test_the_annuity_is_the_core_s_guaranteed_instalment_on_the_count_paid(point_id,
+                                                                          product_models):
+    item = product_models(RIESTER).Projection[point_id]
+    t_conv = item.t_conv()
+    commuted = item.is_kleinbetrag()
+    expected = 0.0 if commuted else ((item.capital_conv_pp() - item.teilkapital_pp())
+                                     * item.rentenfaktor_applied() / 10000.0)
+    assert item.payout_guar_inst_pp(t_conv) == pytest.approx(expected, rel=1e-12, abs=0.0)
+    assert item.annuity_month_pp() == pytest.approx(expected, rel=1e-12, abs=0.0)
+    end = t_conv + item.guarantee_period_m()
+    for t in months(item):
+        paid = item.claims(t, "ANNUITY")
+        assert paid == item.claims_annuity(t) + item.claims_guarantee(t), t
+        assert item.claims_annuity_bonus(t) == 0.0 == item.claims_survivor(t), t
+        assert item.annuity_outgo(t) == 0.0, t
+        count = item.pols_annuity_pay(t)
+        if t < t_conv or commuted:
+            assert paid == 0.0 and count == 0.0, t
+            continue
+        assert count == item.pols_payout(t) + item.pols_guar_runoff(t), t
+        assert item.pols_payout(t) == item.pols_if(t), t
+        if t < end:
+            assert count == pytest.approx(item.pols_conv(), rel=1e-12), t
+        else:
+            assert item.pols_guar_runoff(t) == 0.0, t
+        assert paid == pytest.approx(expected * count, rel=1e-12, abs=1e-12), t
+
+
+# point 8 in payment at the valuation date; point 12, without a guarantee, with a second life
+RENTNER = (8, {"claim_status": "annuity", "annuity_pp_init": "2400.0",
+               "annuity_sur_pp_init": "120.0", "guarantee_m_left_init": "36",
+               "annuity_duration_m_init": "24"})
+SURVIVOR = (12, {"survivor_share": "0.6", "lives": "2", "issue_age2": "45",
+                 "birth_year2": "1979", "sex2": "M"})
+
+
+@pytest.fixture(scope="module")
+def payout_copy(tmp_path_factory):
+    folder = product_copy(tmp_path_factory.mktemp("riester-payout"), RIESTER)
+    for point_id, changes in (RENTNER, SURVIVOR):
+        edit_point(folder, point_id, **changes)
+    model = mx.read_model(folder / MODELS[RIESTER], name="RiesterPayoutProbe")
+    yield model
+    model.close()
+
+
+def test_a_rentner_pays_its_stated_annuity_from_the_first_month_and_has_no_account(
+        payout_copy):
+    item = payout_copy.Projection[RENTNER[0]]
+    changes = RENTNER[1]
+    annual, surplus = float(changes["annuity_pp_init"]), float(changes["annuity_sur_pp_init"])
+    left = int(changes["guarantee_m_left_init"])
+    assert item.is_payout_init() and item.k_conv() < 0 and item.annuitised_share() == 1.0
+    assert item.guarantee_m_left() == left
+    for t in months(item):
+        assert not item.is_accum(t), t
+        assert item.payout_guar_inst_pp(t) == annual / 12.0, t
+        assert item.payout_sur_inst_pp(t) == surplus / 12.0, t
+        assert item.premiums(t) == 0.0 == item.zulagen(t), t
+        for kind in ("DEATH", "LAPSE", "TRANSFER", "LUMPSUM", "COMMUTATION"):
+            assert item.claims(t, kind) == 0.0, (t, kind)
+        assert item.claims(t, "ANNUITY") == pytest.approx(
+            annual / 12.0 * item.pols_annuity_pay(t), rel=1e-12), t
+        assert item.claims_annuity_bonus(t) == pytest.approx(
+            surplus / 12.0 * item.pols_if(t), rel=1e-12), t
+        if t < left:
+            assert item.pols_annuity_pay(t) == pytest.approx(item.pols_if_init(), rel=1e-12), t
+        else:
+            assert item.pols_annuity_pay(t) == item.pols_if(t), t
+    assert sum(item.payout_guar_inst_pp(t) for t in range(12)) == pytest.approx(annual,
+                                                                                rel=1e-12)
+    assert item.claims(0, "ANNUITY") == annual / 12.0 * item.pols_if_init()
+    for k in range(item.proj_len_y()):
+        assert item.av_total_pp(k) == 0.0 and item.zulage_pp(k) == 0.0, k
+        assert item.prem_to_av_pp(k) == 0.0, k
+    for check in ("check_net_cf", "check_av_roll_fwd", "check_guar_roll_fwd",
+                  "check_pols_roll_fwd", "check_conversion", "check_zulage_lag"):
+        assert item.cells[check](), check
+
+
+def test_the_trigger_of_a_rentner_is_the_state_alone(product_models):
+    """Schema point 21 states an annuity with ``claim_status`` ``none``: it accumulates as
+    point 8, whose frame it gives."""
+    projection = product_models(RIESTER).Projection
+    item, origin = projection[21], projection[8]
+    assert item.claim_status() == "none" and float(item.model_point()["annuity_pp_init"]) > 0.0
+    assert not item.is_payout_init() and item.k_conv() == origin.k_conv()
+    assert item.payout_guar_pp() == origin.payout_guar_pp() and item.payout_sur_pp() == 0.0
+
+
+def test_the_survivor_is_paid_the_share_on_the_annuitant_table(payout_copy):
+    model = payout_copy
+    item = model.Projection[SURVIVOR[0]]
+    tables = model.CoreTables
+    share = float(SURVIVOR[1]["survivor_share"])
+    table = tariff_items()["annuity_mort_table"]
+    factor = float(tariff_items()["annuity_mort_be_factor"])
+    assert item.has_survivor() and item.guarantee_period_m() == 0
+    t_conv = item.t_conv()
+    alive, died, seen = 1.0, 0.0, False
+    for t in months(item):
+        if t >= t_conv:
+            inst = item.payout_guar_inst_pp(t)
+            assert item.survivor_guar_inst_pp(t) == pytest.approx(share * inst, rel=1e-12), t
+            expected = share * inst * died * alive
+            assert item.claims_survivor(t) == pytest.approx(expected, rel=1e-10, abs=1e-12), t
+            assert item.annuity_outgo(t) == item.claims_annuity_bonus(t) + item.claims_survivor(t)
+            seen = seen or expected > 0.0
+            died += item.pols_payout(t) * item.mort_rate_mth(t)
+        q = tables.q(table, "M", item.age2(t), int(SURVIVOR[1]["birth_year2"]))
+        q = q if q >= 1.0 else min(1.0, q * factor)
+        q_mth = (1.0 if item.is_anniv(t) else 0.0) if q >= 1.0 else 1.0 - (1.0 - q) ** (1 / 12)
+        assert item.survivor_mort_rate_mth2(t) == pytest.approx(q_mth, rel=1e-12), t
+        alive *= 1.0 - q_mth
+    assert seen

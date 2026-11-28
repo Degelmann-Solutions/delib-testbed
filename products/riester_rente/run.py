@@ -49,10 +49,10 @@ print("            Kleinbetragsrente {}  Teilkapital {:,.2f}  "
           proj.is_kleinbetrag(), proj.teilkapital_pp(),
           proj.commutation_pp(), proj.annuity_month_pp(),
           proj.annuity_pp(proj.k_conv())))
-if proj.rentengarantie_years() > 0 and not proj.is_kleinbetrag():
-    print("            Rentengarantiezeit {} y = {} instalments, t = {} .. {}".format(
-        proj.rentengarantie_years(), 12 * proj.rentengarantie_years(),
-        proj.t_conv(), proj.t_conv() + 12 * proj.rentengarantie_years() - 1))
+if proj.guarantee_period_m() > 0 and not proj.is_kleinbetrag():
+    print("            Rentengarantiezeit {} months, t = {} .. {}".format(
+        proj.guarantee_period_m(), proj.t_conv(),
+        proj.guarantee_end_mth() - proj.clock_offset_mth() - 1))
 print()
 
 df = proj.result_cf()

@@ -155,7 +155,7 @@ theta_mth(t)               transfer_rate_mth(t)            Its geometric twelfth
 (none)                     pols_lapse(t)                   Expected surrenders in month t
 (none)                     pols_transfer(t)                Expected transfers out in month t
 l(T)                       pols_conv()                     Policies reaching Rentenbeginn
-(none)                     pols_annuity_pay(t)             Policies paid an instalment
+(none)                     pols_annuity_pay(t)             Paid: alive plus guarantee
 Y(k)                       income_ref(k)                   Previous year's earnings
 Z*(k)                      zulage_entitlement_pp(k)        Full Sec. 84/85 entitlement
 Zhat(k)                    zulage_granted_pp(k)            After the Sec. 86 Kuerzung
@@ -271,13 +271,13 @@ at every ``k`` because it is positive in the early durations of any charged cont
 reader should see that, but it is a **diagnostic**: :func:`db_pp`, :func:`cv_pp` and
 :func:`transfer_value_pp` are *not* floored at it, and flooring them is a listed pitfall.
 
-``pols_annuity_pay(t)`` is the whole of the *Rentengarantiezeit*. During the guarantee
-period the instalment is paid on ``pols_conv()`` rather than on ``pols_if(t)``, because
-payments continue to beneficiaries; afterwards it is paid on the survivors. On this grid the
-window is ``12m`` guaranteed **instalments**, which is what the contract says. The guarantee
-period changes **who is paid**, never **how much**, so :func:`annuity_pp` does not read
-``rentengarantie_years`` at all — and what is paid is :func:`annuity_month_pp`, one
-instalment a month, :func:`annuity_pp` being the annual reporting figure it sums to.
+``pols_annuity_pay(t)`` is the whole of the *Rentengarantiezeit*: the core's count in payment
+plus its run-off of the guarantee, the policies whose annuitant has died inside the
+``guarantee_period_m`` months, because payments continue to beneficiaries; afterwards it is
+paid on the survivors. The guarantee period changes **who is paid**, never **how much**, so
+:func:`annuity_pp` does not read it — and what is paid is the core's instalment of the
+payout, :func:`annuity_month_pp` a month on the neutral rhythm, :func:`annuity_pp` being the
+annual reporting figure it sums to.
 
 .. rubric:: The Zulage is a contribution, not a benefit
 
@@ -531,28 +531,19 @@ def teilkapital_share():
 
 def annuitised_share():
     """The share of the conversion capital converted into the annuity at *Rentenbeginn*,
-    ``1 - teilkapital_share()``, the capital less the elected *Teilkapitalauszahlung*.
+    ``1 - teilkapital_share()``, the capital less the elected *Teilkapitalauszahlung*; 1 on a
+    point in payment at the valuation date, whose stated annuity is the one paid.
 
-    Read by the core's instalments of the payout phase alone, which no formula of this
-    product reads.
+    One fact in two columns: ``teilkapital_share`` leads, and ``annuitize_share`` is read by
+    no formula.  The core's instalments :func:`payout_guar_inst_pp` and
+    :func:`payout_sur_inst_pp` take this share of the annuity a month the whole capital buys.
 
     Override reason: the capital choice of Riester is its class column teilkapital_share,
     which leads (docs/core.md, "The payout phase")
     """
+    if is_payout_init():                                             # noqa: F821
+        return 1.0
     return 1.0 - teilkapital_share()
-
-
-def rentengarantie_years():
-    """The *Rentengarantiezeit* in years from *Rentenbeginn*; 0 for a pure lifelong annuity.
-
-    It changes **who is paid** — payments continue to beneficiaries — and never **how
-    much**.  :func:`annuity_pp` does not read it.
-
-    ``guarantee_period_m() // 12``, the whole years of the core's
-    :func:`guarantee_period_m`, the model point's period in months: a period that is no
-    whole number of years is rounded down, a period below twelve months to none.
-    """
-    return guarantee_period_m() // 12
 
 
 # === the time axis and the two phases
@@ -630,14 +621,20 @@ def k_conv():
     :func:`payout_start_mth` moved by ``ret_shift_m`` within ``ret_age_earliest`` and
     ``ret_age_latest``, so ``t_conv() = 12 x k_conv()`` is the month in which the phase
     :func:`claim_status_mth` turns ``annuity``; on the neutral values it is ``ret_age -
-    age(0)``.  Negative where the start lies before the valuation date.  A start ahead that
-    falls on no policy anniversary raises ``ValueError`` with its month: the account
-    converts at the start of a *Versicherungsjahr*.
+    age(0)``.  Negative where the start lies before the valuation date, and at most -1 on a
+    point in payment at the valuation date (:func:`is_payout_init`, the core's
+    ``claim_status`` ``annuity`` or ``guarantee_runoff``), whose conversion lies before the
+    frame also where the annuity starts in its first month: such a point has no account and
+    no Zulage in the frame.  A start ahead that falls on no policy anniversary raises
+    ``ValueError`` with its month: the account converts at the start of a
+    *Versicherungsjahr*.
 
     Override reason: the annual account converts at the core's Rentenbeginn, counted on
     the valuation clock in projection years, products/riester_rente/technical-notes.md:64
     """
     m = annuity_start_mth() - clock_offset_mth()                     # noqa: F821
+    if is_payout_init():                                             # noqa: F821
+        return min(-1, m // 12)
     if m >= 0 and m % 12 != 0:
         raise ValueError("Rentenbeginn in month " + str(m)
                          + " of the frame falls on no policy anniversary")
@@ -875,29 +872,29 @@ def pols_transfer(t):
 def pols_conv():
     """l(T): the policies that reach *Rentenbeginn* and convert, ``pols_if(t_conv())``.
 
-    Struck once.  It is the count the lump sum, the commutation and — during the
-    *Rentengarantiezeit* — the monthly annuity instalment are paid on.
+    Struck once.  It is the count the lump sum and the commutation are paid on.
     """
     return pols_if(t_conv())
 
 
 def pols_annuity_pay(t):
-    """The policies a monthly annuity instalment is actually paid on in month t.
+    """The policies an annuity instalment is paid on in month t: the core's count in payment
+    :func:`pols_payout`, the annuitants alive, plus its run-off of the guarantee
+    :func:`pols_guar_runoff`, the policies whose annuitant has died in payment inside the
+    *Rentengarantiezeit*, where the form ``annuity_death_form`` lets the annuity run on.
 
-    ``pols_conv()`` while ``0 <= t - t_conv() < 12 x rentengarantie_years``, because during
-    the *Rentengarantiezeit* the instalment continues to a deceased annuitant's
-    beneficiaries; ``pols_if(t)`` afterwards.  Zero before *Rentenbeginn* and zero on a
-    commuted contract, which pays no annuity at all.
-
-    On this grid the guarantee window is what the contract says it is — ``12m`` guaranteed
-    monthly **instalments** — where the annual grid could only offer ``m`` payments of a
-    whole year's annuity each.
+    The guarantee window is the core's (:func:`is_guarantee_running`, up to
+    :func:`guarantee_end_mth`), ``guarantee_period_m`` months from *Rentenbeginn*, or on a
+    point in payment at the valuation date the rest ``guarantee_m_left_init``.  Zero before
+    *Rentenbeginn*, outside the frame and where the contract pays no annuity: a commuted
+    contract, or a point whose start lies before the valuation date without a state in
+    payment.
     """
-    if not is_payout(t) or t >= proj_len() or is_kleinbetrag():
+    if t < 0 or t >= proj_len():
         return 0.0
-    if t - t_conv() < 12 * rentengarantie_years():
-        return pols_conv()
-    return pols_if(t)
+    if payout_guar_pp() == 0.0 and payout_sur_pp() == 0.0:          # noqa: F821
+        return 0.0
+    return pols_payout(t) + pols_guar_runoff(t)                      # noqa: F821
 
 
 def income_ref(k):
@@ -1536,14 +1533,76 @@ def rentenfaktor_applied():
 
 
 def annuity_month_pp():
-    """The monthly annuity instalment per policy, in euros.
+    """The monthly annuity instalment per policy at *Rentenbeginn*, in euros: the core's hook
+    :func:`payout_guar_pp` times the share annuitised.
 
-    ``annuity_capital_pp() / rf_unit x rentenfaktor_applied()`` — the *Rentenfaktor* is
-    quoted per ``rf_unit`` = 10 000 € of capital (a row of *param_tariff_type.csv*), which
-    is the German market's convention and the reason a factor of 29,00 is a monthly and not
-    an annual amount.  Zero on a commuted contract.
+    ``capital_conv_pp() x (1 - teilkapital_share) x rentenfaktor_applied() / rf_unit`` — the
+    *Rentenfaktor* is quoted per ``rf_unit`` = 10 000 € of capital (a row of
+    *param_tariff_type.csv*), which is the German market's convention and the reason a
+    factor of 29,00 is a monthly and not an annual amount.  Zero on a commuted contract.
     """
-    return annuity_capital_pp() / param("rf_unit") * rentenfaktor_applied()       # noqa: F821
+    return payout_guar_pp() * annuitised_share()                     # noqa: F821
+
+
+def payout_guar_pp():
+    """The guaranteed annuity per policy and month the payout of the core pays, before the
+    share annuitised: on a point in payment at the valuation date (:func:`is_payout_init`)
+    the stated annuity ``annuity_pp_init() / 12``; on a point that converts in the frame,
+    ``k_conv() >= 0``, the whole conversion capital times the applied factor,
+    ``capital_conv_pp() x rentenfaktor_applied() / rf_unit``; 0.0 on a commuted contract and
+    on a point whose start lies before the valuation date without a state in payment, which
+    pays no annuity.
+
+    The core's instalments :func:`payout_guar_inst_pp` take :func:`annuitised_share` of it,
+    the escalation ``annuity_esc_rate`` and the months of the rhythm ``annuity_freq``.
+
+    Override reason: Riester pays the annuity its conversion strikes, or a Rentner's stated
+    annuity, through the payout of the core, docs/core.md ("The Riester-Rente on the payout
+    of the core")
+    """
+    if is_payout_init():                                             # noqa: F821
+        return annuity_pp_init() / 12.0                              # noqa: F821
+    if k_conv() < 0 or is_kleinbetrag():
+        return 0.0
+    return capital_conv_pp() * rentenfaktor_applied() / param("rf_unit")  # noqa: F821
+
+
+def payout_sur_pp():
+    """The annuity from surplus per policy and month: ``annuity_sur_pp_init() / 12`` on a point
+    in payment at the valuation date, 0.0 elsewhere, since this model declares no surplus in
+    payment.
+
+    Override reason: a Rentner opens with its stated Ueberschussrente, docs/core.md ("The
+    Riester-Rente on the payout of the core")
+    """
+    if is_payout_init():                                             # noqa: F821
+        return annuity_sur_pp_init() / 12.0                          # noqa: F821
+    return 0.0
+
+
+def payout_capital_pp():
+    """The capital at *Rentenbeginn*, the base of the refund ``capital_less_annuity``: the
+    stated ``capital_conv_pp_init()`` on a point in payment at the valuation date, the capital
+    annuitised :func:`annuity_capital_pp` on a point that converts in the frame, else 0.0.
+
+    Override reason: Riester converts its capital at Rentenbeginn, docs/core.md ("The
+    benefits after a death in payment", rule 1)
+    """
+    if is_payout_init():                                             # noqa: F821
+        return capital_conv_pp_init()                                # noqa: F821
+    if k_conv() < 0:
+        return 0.0
+    return annuity_capital_pp()
+
+
+def survivor_be_factor():
+    """The step from the annuitant table to the best estimate of the second life,
+    ``annuity_mort_be_factor``, as the annuitant's own in payment (:func:`mort_rate`).
+
+    Override reason: the annuitant table steps up to the best estimate, the item
+    annuity_mort_be_factor, products/riester_rente/technical-notes.md:845
+    """
+    return param("annuity_mort_be_factor")                           # noqa: F821
 
 
 def is_kleinbetrag():
@@ -1562,8 +1621,11 @@ def is_kleinbetrag():
     The commutation is **computed, not assumed**: the model tests the annuity it has
     actually produced, so the commutation rate on a book is an output rather than an input.
     Given how much of the German Riester book runs at the *Sockelbeitrag*, that is the right
-    way round.
+    way round.  A point in payment at the valuation date converted before the frame and is
+    never commuted here.
     """
+    if is_payout_init():                                             # noqa: F821
+        return False
     test = ((1.0 - min(teilkapital_share(), param("teilkapital_cap")))       # noqa: F821
             * capital_conv_pp() / param("rf_unit")                   # noqa: F821
             * rentenfaktor_applied())
@@ -1613,7 +1675,7 @@ def annuity_pp(k):
     """a(k): the **annual** annuity per policy in payout year k — twelve monthly instalments.
 
     ``ann_freq x annuity_month_pp()``, ``ann_freq = 12``, level for life.  It does **not** read
-    :func:`rentengarantie_years`: the guarantee period changes who is paid and never how
+    the *Rentengarantiezeit*: the guarantee period changes who is paid and never how
     much, and a model point with no guarantee period pays the *same* annuity to a smaller
     count.  Zero before *Rentenbeginn* and zero on a commuted contract.
 
@@ -1702,14 +1764,18 @@ def claim_kinds():
 
 
 def benefit_death_pp(t):
-    """The account value paid at the end of the month of death, ``db_pp(proj_year(t))``.
-
-    Gross of the *Rückzahlungsbetrag*.  Zero in payout.
+    """The benefit paid at the end of the month of death: in accumulation the account value
+    ``db_pp(proj_year(t))``, gross of the *Rückzahlungsbetrag*; in payout the core's refund
+    :func:`annuity_refund_pp` by ``annuity_death_form``, 0 for ``guarantee_period`` and
+    ``none``, whose guarantee runs on in :func:`pols_annuity_pay` instead.
 
     Override reason: a death pays the contract year's ``db_pp(k)``,
-    products/riester_rente/technical-notes.md:877
+    products/riester_rente/technical-notes.md:877, and in payment the refund of the core's
+    form, docs/core.md ("The benefits after a death in payment")
     """
-    return db_pp(proj_year(t))
+    if is_accum(t):
+        return db_pp(proj_year(t))
+    return annuity_refund_pp(t)                                      # noqa: F821
 
 
 def benefit_lapse_pp(t):
@@ -1740,16 +1806,17 @@ def claims_other(t, kind):
         both.
 
     ``"ANNUITY"``
-        **one** monthly instalment, on ``pols_annuity_pay(t)`` — which is ``pols_conv()``
-        inside the *Rentengarantiezeit* and ``pols_if(t)`` afterwards.  The annual-step model
-        booked twelve of them together at the start of each payout year on that year's
-        opening count, which paid a life that died in the first month of a year for the whole
-        of it; that approximation is gone.
+        the guaranteed instalment of the core's payout, ``claims_annuity(t) +
+        claims_guarantee(t)``: the instalment :func:`payout_guar_inst_pp` on the annuitants
+        alive, :func:`pols_payout`, and on the run-off of the *Rentengarantiezeit*,
+        :func:`pols_guar_runoff`, together :func:`pols_annuity_pay`.  The instalment from
+        surplus and the survivor's annuity are the columns ``claims_annuity_bonus`` and
+        ``claims_survivor``, which :func:`annuity_outgo` pays.
 
     Raises ``ValueError`` for any other kind.
 
     Override reason: the transfer, the lump sum, the commutation and the annuity are paid on
-    their own counts, ``pols_transfer``, ``pols_conv`` and ``pols_annuity_pay``,
+    their own counts, ``pols_transfer``, ``pols_conv`` and the core's count in payment,
     products/riester_rente/technical-notes.md:879, :668, :669 and :670
     """
     if kind == "TRANSFER":
@@ -1759,7 +1826,7 @@ def claims_other(t, kind):
     if kind == "COMMUTATION":
         return commutation_pp() * pols_conv() if t == t_conv() else 0.0
     if kind == "ANNUITY":
-        return annuity_month_pp() * pols_annuity_pay(t)
+        return claims_annuity(t) + claims_guarantee(t)               # noqa: F821
     raise ValueError("invalid kind")
 
 
@@ -1839,6 +1906,21 @@ def net_cf(t):
         if column != "premiums":
             out = out + payment_cf(t, column)                        # noqa: F821
     return out
+
+
+def annuity_outgo(t):
+    """The annuity outgo beside the claim kinds: the core's instalment from surplus
+    ``claims_annuity_bonus(t)`` and its survivor's annuity ``claims_survivor(t)``.
+
+    Both are 0 in every month on a point ahead of its annuity, which converts no surplus in
+    payment and states no second life; a Rentner's *Überschussrente* and a survivor's annuity
+    enter :func:`net_cf` here.
+
+    Override reason: the Ueberschussrente and the survivor's annuity of the core's payout are
+    outgo beside the six claim kinds, docs/core.md ("The Riester-Rente on the payout of the
+    core")
+    """
+    return claims_annuity_bonus(t) + claims_survivor(t)              # noqa: F821
 
 
 def zulagen(t):
@@ -2072,14 +2154,16 @@ def net_cf_income_columns():
 
 def net_cf_outgo_columns():
     """The outgo columns :func:`check_net_cf_resid` subtracts: the core's, one ``claims_<kind>``
-    column per kind of ``claim_kinds()``, ``expenses`` and ``commissions``, then
+    column per kind of ``claim_kinds()``, the two columns of :func:`annuity_outgo`,
+    ``claims_annuity_bonus`` and ``claims_survivor``, ``expenses`` and ``commissions``, then
     ``claims_rider``, the riders' benefits, which :func:`net_cf` subtracts last.
 
     Override reason: a rider's benefit is an outgo of the statement beside the claims,
     docs/core.md ("The riders")
     """
     return tuple("claims_" + kind.lower()                            # noqa: F821
-                 for kind in claim_kinds()) + ("expenses", "commissions", "claims_rider")  # noqa: F821
+                 for kind in claim_kinds()) + ("claims_annuity_bonus", "claims_survivor",
+                                               "expenses", "commissions", "claims_rider")  # noqa: F821
 
 
 def check_net_cf_scale(t):
@@ -2299,11 +2383,11 @@ def check_zulage_lag_resid(k):
     provider once in the following one; the finer grid gives the payment a month, not a
     different lag.
     """
+    if k > k_conv():
+        return zulage_pp(k)
     if k == 0:
         return zulage_pp(0) - zulage_init_pp()
-    if k <= k_conv():
-        return zulage_pp(k) - zulage_granted_pp(k - 1)
-    return zulage_pp(k)
+    return zulage_pp(k) - zulage_granted_pp(k - 1)
 
 
 def check_zulage_lag():

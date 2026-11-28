@@ -1875,7 +1875,7 @@ def survivor_mort_rate_mth2(t):
     """The monthly best-estimate death rate of the second life in month t on the annuity role.
 
     Where the tariff leads no annuity role, the second decrement order's
-    :func:`mort_rate_mth2`.  Else the geometric twelfth of ``min(1, q x mort_be_factor() x
+    :func:`mort_rate_mth2`.  Else the geometric twelfth of ``min(1, q x survivor_be_factor() x
     mort_be_trend2(t))``, ``q`` the table rate :func:`mort_rate_table_of2` at
     :func:`annuity_mort_access2` on the second life's own sex :func:`sex2`, its year of
     birth and its attained age :func:`age2`, as :func:`mort_rate2` takes the main role's; a
@@ -1886,10 +1886,20 @@ def survivor_mort_rate_mth2(t):
     table, age_shift, factor = annuity_mort_access2(sex2())          # noqa: F821
     q = mort_rate_table_of2(table, sex2(), age2(t), age_shift, factor)  # noqa: F821
     if q < 1.0:
-        q = min(1.0, q * mort_be_factor() * mort_be_trend2(t))       # noqa: F821
+        q = min(1.0, q * survivor_be_factor() * mort_be_trend2(t))   # noqa: F821
     if q >= 1.0:
         return 1.0 if is_anniv(t) else 0.0                           # noqa: F821
     return 1.0 - (1.0 - q) ** (1.0 / 12.0)
+
+
+def survivor_be_factor():
+    """The step from the table of the annuity role to the best estimate of the second life in
+    the survivor's annuity: :func:`mort_be_factor`, the product's factor of the main role.
+
+    A product whose best estimate of the annuitants has a factor of its own (an annuitant
+    table steps up where a death table steps down) overrides it with its item.
+    """
+    return mort_be_factor()                                          # noqa: F821
 
 
 def prob_alive2_annuity(t):

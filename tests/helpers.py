@@ -429,7 +429,7 @@ CARRIED_COLUMNS = {
         "teilkapital_share", "rf_guar_pp", "guarantee_period_m", "scenario_id", "prem_form",
         "birth_year", "prem_status", "tariff_generation", "ret_shift_m", "ret_age_earliest",
         "ret_age_latest", "rf_form", "annuity_freq", "annuity_timing", "annuity_term_m",
-        "annuity_esc_rate"),
+        "annuity_esc_rate", "annuity_death_form", "survivor_share"),
     "risikolebensversicherung": (
         "issue_age", "sex", "smoker", "sum_assured", "policy_term_m", "prem_term_m", "prem_form",
         "prem_freq", "benefit_schedule_id", "nvg_schedule_id", "surplus_use", "lives", "issue_age2",
@@ -496,7 +496,8 @@ BASIS_PAYOUT_POINTS = {
 RIESTER_PAYOUT_POINTS = {
     21: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72",
          "rf_form": "guar_only", "annuity_freq": "quarterly", "annuity_timing": "arrears",
-         "annuity_term_m": "240", "annuity_esc_rate": "0.01"},
+         "annuity_term_m": "240", "annuity_esc_rate": "0.01",
+         "annuity_death_form": "capital_less_annuity", "survivor_share": "0.6"},
 }
 
 

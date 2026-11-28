@@ -256,13 +256,13 @@ SHARE_COLUMN = {"fondsgebundene_rentenversicherung": lambda item: 0.0 if item.ka
                 "riester_rente": lambda item: 1.0 - item.teilkapital_share()}
 
 
-@pytest.mark.parametrize("product", sorted(set(MODELS) - {RV, SOFORT, BASIS}))
+@pytest.mark.parametrize("product", sorted(set(MODELS) - {RV, SOFORT, BASIS, "riester_rente"}))
 def test_without_a_hook_the_payout_pays_nothing(product, product_models):
     """The neutral hooks of the amounts are 0.0: no instalment and no stream of the core in
     any month of any shipped point, and the share annuitised is 1 but where a product with a
-    capital choice reads its own column. RV, Sofort and Basis pay their annuity through the
-    form (``tests/test_rv_payout.py``, ``tests/test_sofort_payout.py``,
-    ``tests/test_basis_payout.py``)."""
+    capital choice reads its own column. RV, Sofort, Basis and Riester pay their annuity
+    through the form (``tests/test_rv_payout.py``, ``tests/test_sofort_payout.py``,
+    ``tests/test_basis_payout.py``, ``tests/test_riester_payout.py``)."""
     _, rows = read_points(PRODUCTS_DIR / product)
     projection = product_models(product).Projection
     for point_id in rows:

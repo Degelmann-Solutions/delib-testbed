@@ -510,6 +510,7 @@ CORE_CELLS = {
         "has_survivor": dict.fromkeys(MODELS, "derived"),
         "annuity_mort_access2": dict.fromkeys(MODELS, "derived"),
         "survivor_mort_rate_mth2": dict.fromkeys(MODELS, "derived"),
+        "survivor_be_factor": dict.fromkeys(MODELS, "derived"),
         "prob_alive2_annuity": dict.fromkeys(MODELS, "derived"),
         "is_survivor_pay_month": dict.fromkeys(MODELS, "derived"),
         "survivor_guar_inst_pp": dict.fromkeys(MODELS, "derived"),

@@ -294,23 +294,42 @@ _spaces = []
 # ---------------------------------------------------------------------------
 # Cells
 
+def claim_status_origin():
+    """The state at the projection start as the model point states it, before the reading.
+
+    The model point's ``claim_status``, as text: ``none``, a *Pflegegrad* ``pg1`` up to the
+    top grade, a *Pflegestufe* of a contract from before 2017, ``ps1`` to ``ps3``, or
+    ``claim_pending``.  :func:`claim_status` maps a *Pflegestufe* to its grade; this cell
+    keeps where the state came from, for a rule that treats the contracts of the old law
+    otherwise (a *Besitzstand*, a re-assessment).  A rule reads it, never the column.
+    """
+    return str(model_point()["claim_status"])                        # noqa: F821
+
+
 def claim_status():
-    """The state at the projection start: ``none`` or ``pg1`` up to the top grade of
-    ``care_table.csv``, ``pg<n>`` with ``n = data.pflegegrad_count()``.
+    """The state at the projection start: ``none``, ``claim_pending``, or ``pg1`` up to the top
+    grade of ``care_table.csv``, ``pg<n>`` with ``n = data.pflegegrad_count()``.
 
-    A ``none`` point, an active life, seeds :func:`pols_act`; a point in claim seeds :func:`pols_pg` at
-    its grade with the *Karenzzeit* already served, because a life in payment at the
-    valuation date has served whatever deferral its contract carried; a claim whose
-    *Karenzzeit* still runs, :func:`seed_karenz_m_left` above 0, seeds the *Karenz* ledger
-    instead.  Model point 12 is the in-claim case.  Any other status raises ``ValueError``.
+    A *Pflegestufe* of an old contract, :func:`claim_status_origin` ``ps1`` to ``ps3``, is
+    read as the grade one step up, ``ps1`` as ``pg2``, ``ps2`` as ``pg3``, ``ps3`` as ``pg4``
+    (the simple step of the transition of 2017).  A ``none`` point, an active life, seeds
+    :func:`pols_act`, and so does a ``claim_pending`` point, a claim reported and not
+    decided, which counts as active and pays its *Beitrag*; a point in claim seeds
+    :func:`pols_pg` at its grade with the *Karenzzeit* already served, because a life in
+    payment at the valuation date has served whatever deferral its contract carried; a
+    claim whose *Karenzzeit* still runs, :func:`seed_karenz_m_left` above 0, seeds the
+    *Karenz* ledger instead.  Model point 12 is the in-claim case.  Any other status, and a
+    grade above the top grade of the table, raises ``ValueError``.
 
-    Override reason: the product computes ``none`` and the grades of its care table alone
-    and refuses every other state of its class,
-    products/pflegerentenversicherung/technical-notes.md:102
+    Override reason: the product computes ``none``, ``claim_pending`` and the grades of its
+    care table, the *Pflegestufen* mapped to them, and refuses every other state of its
+    class, products/pflegerentenversicherung/technical-notes.md:102
     """
     n = data.pflegegrad_count()                                      # noqa: F821
-    v = str(model_point()["claim_status"])
-    if v not in ("none",) + tuple("pg%d" % g for g in range(1, n + 1)):
+    v = claim_status_origin()
+    if v.startswith("ps") and v[2:].isdigit():
+        v = "pg%d" % (int(v[2:]) + 1)
+    if v not in ("none", "claim_pending") + tuple("pg%d" % g for g in range(1, n + 1)):
         raise ValueError("invalid claim_status %r" % v)
     return v
 
@@ -870,7 +889,7 @@ def pols_ledger(t):
     if t <= t_start():
         status = claim_status()
         left = seed_karenz_m_left()
-        act = pols_if_init() if status == "none" else 0.0
+        act = pols_if_init() if status in ("none", "claim_pending") else 0.0
         pg = tuple(pols_if_init() if status == "pg%d" % g and left == 0 else 0.0
                    for g in range(1, n + 1))
         kar = tuple(tuple(pols_if_init() if status == "pg%d" % g and z == k - left + 1

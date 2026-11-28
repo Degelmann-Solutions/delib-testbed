@@ -20,7 +20,13 @@ one shipped point changed, run against run, never against a stored number:
 - *a waiver of the whole contract:* point 1, new business struck by the equivalence, in the
   state ``waiver`` with ``claim_status`` ``none``: the frame of point 1 alone another one,
   every check true, also under ``--engine modelx``;
-- *read as a model:* the waiver of the whole contract stops every premium, while the tariff
+- *the states of the old law and the pending claim:* point 12 in the *Pflegestufe* ``ps2`` and
+  point 1 in ``claim_pending``: the copy writes the file of the product as shipped, ``ps2``
+  computing as ``pg3`` and the pending claim as an active life with premium, also under
+  ``--engine modelx``;
+- *read as a model:* the read cell of the origin keeps ``ps1`` to ``ps3`` and
+  ``claim_pending``, ``claim_status`` maps the *Pflegestufen* one grade up; the waiver of the
+  whole contract stops every premium, while the tariff
   strikes the *Beitrag* of the point as shipped on its own due dates and the benefits are
   those of the point as shipped; the claim in its *Karenzzeit* opens in the *Karenz* ledger at the clock
   of the months left, is paid nothing and pays its premium in those months, graduates after
@@ -58,6 +64,8 @@ FIXTURES = {
     "karenz6": {CLAIM_POINT: {"karenz_m": "6"}},
     "karenz": {CLAIM_POINT: {"karenz_m": "6", "karenz_m_left_init": "2"}},
     "waiver": {1: {"prem_status": "waiver"}},
+    "old-states": {CLAIM_POINT: {"claim_status": "ps2"},
+                   1: {"claim_status": "claim_pending", "claim_pending_m_init": "2"}},
 }
 # case -> (fixture, the runner's further arguments)
 RUN_CASES = {
@@ -65,7 +73,10 @@ RUN_CASES = {
     "durations-modelx": ("durations", ["--engine", "modelx"]),
     "karenz-modelx": ("karenz", ["--engine", "modelx"]),
     "waiver-modelx": ("waiver", ["--engine", "modelx"]),
+    "old-states-modelx": ("old-states", ["--engine", "modelx"]),
 }
+# the cases whose copy writes the file of the product as shipped
+AS_SHIPPED = ("old-states", "old-states-modelx")
 # case -> the case whose file it writes
 SAME_FILE = {"durations": "pg2", "durations-modelx": "pg2", "karenz-modelx": "karenz",
              "waiver-modelx": "waiver"}
@@ -94,7 +105,7 @@ def case_runs(tmp_path_factory):
     return once_per_session(tmp_path_factory, "pflege-states", run)
 
 
-@pytest.mark.parametrize("case", sorted(RUN_CASES))
+@pytest.mark.parametrize("case", sorted(set(RUN_CASES) - set(AS_SHIPPED)))
 def test_a_copy_with_a_fixture_changes_its_point_alone(runs, case_runs, case):
     fixture, _args = RUN_CASES[case]
     code, output, stderr, path = case_runs[case]
@@ -105,6 +116,17 @@ def test_a_copy_with_a_fixture_changes_its_point_alone(runs, case_runs, case):
     assert output["model points"] == shipped_output["model points"]
     assert differing(frames(shipped_path.read_bytes()), frames(path.read_bytes())) == sorted(
         FIXTURES[fixture])
+
+
+@pytest.mark.parametrize("case", AS_SHIPPED)
+def test_a_pflegestufe_and_a_pending_claim_compute_as_their_states(runs, case_runs, case):
+    code, output, stderr, path = case_runs[case]
+    shipped_code, shipped_output, shipped_stderr, shipped_path = runs[PFLEGE]
+    assert shipped_code == 0, shipped_stderr
+    assert code == 0 and "FAILED" not in stderr, stderr
+    assert output["checks"] == "all true"
+    assert path.read_bytes() == shipped_path.read_bytes()
+    assert output["sha256"] == shipped_output["sha256"]
 
 
 @pytest.mark.parametrize("case", sorted(SAME_FILE))
@@ -275,3 +297,25 @@ def test_the_tariff_s_due_dates_are_the_schedule_of_the_contract(product_models)
         for t in range(0, item.proj_len(), 7):
             assert item.prem_due(t) == (item.prem_due_tariff(t) and item.prem_flows(t)), (
                 point_id, t)
+
+
+@pytest.mark.parametrize("stage, grade", [("ps1", "pg2"), ("ps2", "pg3"), ("ps3", "pg4")])
+def test_a_pflegestufe_is_read_as_the_grade_one_step_up(copy_of, stage, grade):
+    item = copy_of({CLAIM_POINT: {"claim_status": stage}})[CLAIM_POINT]
+    assert item.claim_status_origin() == stage and item.claim_status() == grade
+    assert item.claim_status_mth(item.t_start()) == grade and item.waiver_from_claim()
+    g = int(grade[2:])
+    assert item.pols_pg(item.t_start(), g) == item.pols_if_init()
+
+
+def test_a_pending_claim_counts_as_active_with_premium(product_models, copy_of):
+    shipped = product_models(PFLEGE).Projection[1]
+    item = copy_of(FIXTURES["old-states"])[1]
+    assert item.claim_status_origin() == "claim_pending" == item.claim_status()
+    assert item.claim_pending_m_init() == 2 and not item.waiver_from_claim()
+    assert item.pols_act(0) == item.pols_if_init() == shipped.pols_act(0)
+    assert item.premiums(0) == shipped.premiums(0) > 0.0
+    for check in check_cells(item):
+        assert item.cells[check](), check
+    shipped_claim = product_models(PFLEGE).Projection[CLAIM_POINT]
+    assert shipped_claim.claim_status_origin() == "pg3" == shipped_claim.claim_status()

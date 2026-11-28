@@ -1361,8 +1361,9 @@ def prem_due(t):
 
     The core's ``is_instalment_due(t)``, every ``prem_cycle()`` months counted from the main
     due date (*Hauptfälligkeit*), inside the premium term, and for the *Einmalbeitrag* only
-    at conclusion, the first policy month, ``duration_mth(t) == 0``: the contract's schedule,
-    which the tariff's equivalence reads from inception on; whether the *Einmalbeitrag*
+    at conclusion, the first policy month, ``duration_mth(t) == 0``: the contract's schedule
+    :func:`prem_due_tariff`, which the tariff's equivalence reads from inception on, where
+    the state lets the premium flow, :func:`prem_flows`; whether the *Einmalbeitrag*
     falls in the frame is :func:`prem_charged_inst_pp`'s.  The instalment months key off the
     main due date, the anniversary of **issue** where it is the month of issue, not off the
     frame's first row, so an in-force quarterly point opening at ``t = 240`` still pays in
@@ -1373,11 +1374,27 @@ def prem_due(t):
     contract; the alternative — refunding the unearned instalment — is a different and
     equally arguable rule the model does not implement.
     """
+    return prem_due_tariff(t) and prem_flows(t)                      # noqa: F821
+
+
+def prem_due_tariff(t):
+    """Whether an instalment falls due at the start of month ``t`` on the contract's schedule,
+    whatever the state of the contract.
+
+    The schedule of :func:`prem_due` without the question of the state, :func:`prem_flows`:
+    the core's ``is_instalment_due(t)`` up to the premium end age, and the *Einmalbeitrag*
+    at conclusion, ``duration_mth(t) == 0``.  The tariff's equivalence reads it
+    (:func:`tariff_annuity`, :func:`check_prem_equiv_resid`): the *Beitrag* is struck at
+    conclusion on the premiums the contract agrees, from inception on, so a state of the
+    valuation date that stops the premium (a waiver of the whole contract, a paid-up
+    contract, arrears) stops what flows from the valuation month on and leaves the price
+    as it was struck.
+    """
     if age(t) >= prem_end_age():
         return False
     if prem_form() == "single":
         return duration_mth(t) == 0                                  # noqa: F821
-    return is_instalment_due(t) and prem_flows(t)                    # noqa: F821
+    return is_instalment_due(t)                                      # noqa: F821
 
 
 def prem_flows(t):
@@ -2128,7 +2145,7 @@ def tariff_benefit_pv(purpose):
 def tariff_annuity(purpose):
     """U: the expected present value of the premium stream **in units of P**.
 
-    ``sum_{t : prem_due(t)} v**t m tar_pols_prem(t)``, discounted at the interest of
+    ``sum_{t : prem_due_tariff(t)} v**t m tar_pols_prem(t)``, discounted at the interest of
     ``purpose``.  Dividing the benefit and expense
     values by this is what strikes the level premium, so it is the annuity factor of the
     equivalence and the quantity a reader recomputes to check the premium by hand.
@@ -2140,7 +2157,7 @@ def tariff_annuity(purpose):
     mult = 1 if prem_form() == "single" else prem_cycle()
     total = 0.0
     for t in range(proj_len()):
-        if prem_due(t):
+        if prem_due_tariff(t):
             total += disc_factor_mth(t, purpose) * mult * tar_pols_prem(t)
     return total
 
@@ -2428,7 +2445,7 @@ def check_prem_equiv_resid(t):
     per_payment = param_basis("prem", "load_claim_pp_inst")          # noqa: F821
     acq_load = param_basis("prem", "load_acq_bsum_once")             # noqa: F821
 
-    prem_leg = p0 * mult * tar_pols_prem(t) if prem_due(t) else 0.0
+    prem_leg = p0 * mult * tar_pols_prem(t) if prem_due_tariff(t) else 0.0
 
     state = tar_ledger(t)
     ben_leg = 0.0

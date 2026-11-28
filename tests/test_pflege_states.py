@@ -17,7 +17,12 @@ one shipped point changed, run against run, never against a stored number:
 - *a claim in its Karenzzeit:* point 12 with a *Karenzzeit* of six months of which two are
   left, beside the copy with the six months alone: the frame of point 12 alone another one,
   every check true, also under ``--engine modelx``;
-- *read as a model:* the claim in its *Karenzzeit* opens in the *Karenz* ledger at the clock
+- *a waiver of the whole contract:* point 1, new business struck by the equivalence, in the
+  state ``waiver`` with ``claim_status`` ``none``: the frame of point 1 alone another one,
+  every check true, also under ``--engine modelx``;
+- *read as a model:* the waiver of the whole contract stops every premium, while the tariff
+  strikes the *Beitrag* of the point as shipped on its own due dates and the benefits are
+  those of the point as shipped; the claim in its *Karenzzeit* opens in the *Karenz* ledger at the clock
   of the months left, is paid nothing and pays its premium in those months, graduates after
   them into the paying ledger at the months of the *Karenzzeit* since onset, its counts those
   of the twin; more months left than the *Karenzzeit* are refused; the counters stand in the classes of the fixture at the valuation month,
@@ -52,15 +57,18 @@ FIXTURES = {
                                 "grade_duration_m_init": "7"}},
     "karenz6": {CLAIM_POINT: {"karenz_m": "6"}},
     "karenz": {CLAIM_POINT: {"karenz_m": "6", "karenz_m_left_init": "2"}},
+    "waiver": {1: {"prem_status": "waiver"}},
 }
 # case -> (fixture, the runner's further arguments)
 RUN_CASES = {
     **{case: (case, []) for case in FIXTURES},
     "durations-modelx": ("durations", ["--engine", "modelx"]),
     "karenz-modelx": ("karenz", ["--engine", "modelx"]),
+    "waiver-modelx": ("waiver", ["--engine", "modelx"]),
 }
 # case -> the case whose file it writes
-SAME_FILE = {"durations": "pg2", "durations-modelx": "pg2", "karenz-modelx": "karenz"}
+SAME_FILE = {"durations": "pg2", "durations-modelx": "pg2", "karenz-modelx": "karenz",
+             "waiver-modelx": "waiver"}
 
 
 @pytest.fixture(scope="module")
@@ -241,3 +249,29 @@ def test_more_months_left_than_the_karenzzeit_are_refused(copy_of):
     item = copy_of({CLAIM_POINT: {"karenz_m": "6", "karenz_m_left_init": "7"}})[CLAIM_POINT]
     with pytest.raises(Exception, match="karenz_m_left_init"):
         item.pols_if(item.t_start())
+
+
+def test_a_waiver_without_a_claim_frees_the_whole_contract(product_models, copy_of):
+    shipped = product_models(PFLEGE).Projection[1]
+    item = copy_of(FIXTURES["waiver"])[1]
+    assert shipped.premium_mth() == 0.0 and shipped.is_new_business()
+    assert item.is_prem_waived(0) and not item.waiver_from_claim()
+    assert item.premium_mth_pp() == shipped.premium_mth_pp() > 0.0
+    assert item.tariff_annuity("prem") == shipped.tariff_annuity("prem")
+    assert any(shipped.premiums(t) > 0.0 for t in range(24))
+    for t in range(item.t_start(), item.proj_len()):
+        assert item.prem_due_tariff(t) == shipped.prem_due_tariff(t), t
+        assert not item.prem_due(t) and item.premiums(t) == 0.0, t
+        assert item.claims(t, "ANNUITY") == shipped.claims(t, "ANNUITY"), t
+        assert item.pols_if(t) == shipped.pols_if(t), t
+    for check in check_cells(item):
+        assert item.cells[check](), check
+
+
+def test_the_tariff_s_due_dates_are_the_schedule_of_the_contract(product_models):
+    projection = product_models(PFLEGE).Projection
+    for point_id in projection.data.model_point_table().index:
+        item = projection[point_id]
+        for t in range(0, item.proj_len(), 7):
+            assert item.prem_due(t) == (item.prem_due_tariff(t) and item.prem_flows(t)), (
+                point_id, t)

@@ -1882,6 +1882,170 @@ def pols_survivor(t):
         return 0.0
     return died * prob_alive2_annuity(t)                             # noqa: F821
 
+
+# --- the payout phase: the values of the benefits after a death for the reserve -----------
+
+def annuity_mort_access_basis2(sex_code, purpose):
+    """The access of the annuity role for the second life in the set of calculation bases of
+    ``purpose``: ``(table, age_shift, factor)``.
+
+    As :func:`annuity_mort_access_basis` is the insured's: the table the set of the purpose
+    chooses for the role's item at age shift 0 and factor 1, else the second life's access
+    :func:`annuity_mort_access2`, its age shifts included.
+    """
+    values = basis_set(purpose)                                      # noqa: F821
+    if annuity_role_led():                                           # noqa: F821
+        if "annuity_mort_table" in values:
+            return (param_basis(purpose, "annuity_mort_table"), 0, 1.0)  # noqa: F821
+    elif "mort_table" in values:
+        return (param_basis(purpose, "mort_table"), 0, 1.0)          # noqa: F821
+    return annuity_mort_access2(sex_code)                            # noqa: F821
+
+
+def annuity_mort_rate_of2(x, access_m, access_f):
+    """The annual first-order death rate of the second life at attained age x on the accesses
+    of the two sexes: :func:`annuity_mort_rate_of` at the second life's year of birth
+    (:func:`mort_rate_table_of2`) and, where :func:`mort_tariff_unisex` is 0, its own sex
+    :func:`sex2`."""
+    table, age_shift, factor = access_m
+    q_m = mort_rate_table_of2(table, "M", x, age_shift, factor)      # noqa: F821
+    table, age_shift, factor = access_f
+    q_f = mort_rate_table_of2(table, "F", x, age_shift, factor)      # noqa: F821
+    if not mort_tariff_unisex():                                     # noqa: F821
+        return q_m if sex2() == "M" else q_f                         # noqa: F821
+    if q_m >= 1.0 and q_f >= 1.0:
+        return 1.0
+    return unisex_blend(q_m, q_f)                                    # noqa: F821
+
+
+def annuity_mort_rate_mth_of2(m, access_m, access_f):
+    """The monthly first-order death rate of the second life in the policy month after ``m``
+    completed policy months: the geometric twelfth of :func:`annuity_mort_rate_of2` at the
+    age ``issue_age2() + m // 12``, a rate of 1 in the last month of the policy year."""
+    q = annuity_mort_rate_of2(issue_age2() + m // 12, access_m, access_f)  # noqa: F821
+    if q >= 1.0:
+        return 1.0 if m % 12 == 11 else 0.0
+    return 1.0 - (1.0 - q) ** (1.0 / 12.0)
+
+
+def prob_alive2_basis(t, purpose):
+    """The first-order probability that the second life lives at the start of month t, on the
+    annuity role's table of ``purpose`` (:func:`annuity_mort_access_basis2`).
+
+    ``life2_alive_init()`` at ``t_start()``, then times ``1 -`` the monthly rate
+    :func:`annuity_mort_rate_mth_of2` of the month before; 0 outside ``t_start() ..
+    proj_len()`` and without reading a rate once it is 0.
+    """
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if t == t_start():                                               # noqa: F821
+        return float(life2_alive_init())                             # noqa: F821
+    p = prob_alive2_basis(t - 1, purpose)
+    if p == 0.0:
+        return 0.0
+    return p * (1.0 - annuity_mort_rate_mth_of2(                     # noqa: F821
+        duration_mth(t - 1), annuity_mort_access_basis2("M", purpose),  # noqa: F821
+        annuity_mort_access_basis2("F", purpose)))                   # noqa: F821
+
+
+def res_guarantee_rest_values():
+    """The values per policy of the guaranteed instalments left in the *Rentengarantiezeit*,
+    one per month ``t_start() .. proj_len() - 1``, at the start of the month.
+
+    The instalments :func:`payout_guar_inst_pp` of the month and after up to
+    :func:`guarantee_end_mth`, certain, discounted at the interest of the purpose ``res`` on
+    the month grid, ``v = (1 + int_rate("res")) ** (-1 / 12)``: an instalment in advance at
+    the start of its month, one in arrears at its end.
+    """
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    advance = annuity_timing() == "advance"                          # noqa: F821
+    end = guarantee_end_mth()                                        # noqa: F821
+    values = []
+    value = 0.0
+    for t in range(proj_len() - 1, t_start() - 1, -1):               # noqa: F821
+        inst = payout_guar_inst_pp(t) if duration_mth(t) < end else 0.0  # noqa: F821
+        value = inst + v * value if advance else v * (inst + value)
+        values.append(value)
+    values.reverse()
+    return tuple(values)
+
+
+def res_guarantee_rest_pp(t):
+    """The value at the end of month t of the guarantee left after a death of the annuitant
+    in it, per death, on the bases of the purpose ``res``.
+
+    In a month in payment whose annuitant lives at its start (the phase ``annuity`` and
+    :func:`is_in_payout`) and whose guarantee runs, where the form lets the annuity run on
+    (:func:`guarantee_runs_on_death`): :func:`res_guarantee_rest_values` at month t + 1, 0.0
+    behind the frame; 0.0 in every other month.
+    """
+    if claim_status_mth(t) != "annuity" or not is_in_payout(t):      # noqa: F821
+        return 0.0
+    if not is_guarantee_running(t) or not guarantee_runs_on_death():  # noqa: F821
+        return 0.0
+    if t + 1 >= proj_len():                                          # noqa: F821
+        return 0.0
+    return res_guarantee_rest_values()[t + 1 - t_start()]            # noqa: F821
+
+
+def res_survivor_values():
+    """The values per policy of the survivor's guaranteed annuity from each month on, one per
+    month ``t_start() .. proj_len() - 1``, at the start of the month.
+
+    The instalments :func:`survivor_guar_inst_pp` of the month and after, each weighted by the
+    first-order probability that the second life lives at its payment,
+    :func:`prob_alive2_basis` at ``res``, at the start of its month in advance and at its end
+    in arrears, discounted at ``int_rate("res")`` on the month grid.
+    """
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    advance = annuity_timing() == "advance"                          # noqa: F821
+    values = []
+    value = 0.0
+    for t in range(proj_len() - 1, t_start() - 1, -1):               # noqa: F821
+        inst = survivor_guar_inst_pp(t)                              # noqa: F821
+        if inst != 0.0:
+            inst = inst * prob_alive2_basis(t if advance else t + 1, "res")  # noqa: F821
+        value = inst + v * value if advance else v * (inst + value)
+        values.append(value)
+    values.reverse()
+    return tuple(values)
+
+
+def res_survivor_pp(t):
+    """The value at the end of month t of the survivor's annuity after a death of the
+    annuitant in it, per death, on the bases of the purpose ``res``.
+
+    Where the contract pays one (:func:`has_survivor`), in a month in payment whose annuitant
+    lives at its start: :func:`res_survivor_values` at the month the survivor's annuity
+    starts, t + 1, or the end of the guarantee where it runs on after the death
+    (:func:`guarantee_runs_on` at t + 1), discounted to the end of month t; the survivor's
+    probability counts from the valuation date, the lives dying independently.  0.0 behind
+    the frame and in every other month.
+    """
+    if not has_survivor():                                           # noqa: F821
+        return 0.0
+    if claim_status_mth(t) != "annuity" or not is_in_payout(t):      # noqa: F821
+        return 0.0
+    start = t + 1
+    if guarantee_runs_on(start):                                     # noqa: F821
+        start = guarantee_end_mth() - clock_offset_mth()             # noqa: F821
+    if start >= proj_len():                                          # noqa: F821
+        return 0.0
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    return v ** (start - t - 1) * res_survivor_values()[start - t_start()]  # noqa: F821
+
+
+def res_payout_death_pp(t):
+    """The value at the end of month t of what a death of the annuitant in payment in month t
+    leaves to pay, per death, on the bases of the purpose ``res``.
+
+    :func:`res_guarantee_rest_pp` plus :func:`res_survivor_pp` plus the refund
+    :func:`annuity_refund_pp`, paid at the end of the month: the value of the states beside
+    alive and dead that the reserve takes at the end of the month of the event, which a
+    product's override of :func:`res_death_pp` reads.
+    """
+    return res_guarantee_rest_pp(t) + res_survivor_pp(t) + annuity_refund_pp(t)  # noqa: F821
+
 def claim_duration_m_init():
     """The months since the onset of the claim at the valuation date; 0 = no claim runs.
 

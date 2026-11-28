@@ -21,6 +21,10 @@ guarantee as a state of its own and the refund.
   of the table factory for the second life on its own sex, year of birth and age, 0 while
   the guarantee runs on and lifelong after it; on the main role's table as shipped and in a
   copy whose tariff leads an annuity role of its own; nothing without a second life.
+- *The values for the reserve:* per death in a month in payment the value at its end of the
+  guarantee left, of the survivor's annuity and of the refund, on the bases of the purpose
+  ``res``, computed in the test from the instalments, the interest and the first-order rates
+  of the second life read off the table factory.
 - *The refund:* ``premium_refund_less_annuity`` and ``capital_less_annuity`` pay the
   premiums or the capital less the annuities paid, computed in the test month by month, not
   below 0 and 0 outside the payout; another value of the list raises with its name where a
@@ -261,3 +265,52 @@ def test_the_survivor_s_annuity_on_one_life_is_the_core_s_order_of_two(copy):
     assert item.survivor_share() > 0.0 and item.lives() == 1 and not item.has_survivor()
     for t in months(item):
         assert item.claims_survivor(t) == 0.0
+
+
+def first_order_alive2(model, item, table):
+    """The first-order probability that the second life lives, straight from the table
+    factory: the unisex blend at its year of birth and age, the geometric twelfth."""
+    tables = model.CoreTables
+    w = model.Data.param("unisex_mix_male")
+    generational = tables.definition(table)[1] is not None
+    year = item.birth_year2() if generational else None
+    alive = {item.t_start(): 1.0}
+    for t in months(item):
+        m = item.duration_mth(t)
+        x = item.issue_age2() + m // 12
+        q_m, q_f = tables.q(table, "M", x, year), tables.q(table, "F", x, year)
+        q = 1.0 if q_m >= 1.0 and q_f >= 1.0 else w * q_m + (1.0 - w) * q_f
+        q_mth = (1.0 if m % 12 == 11 else 0.0) if q >= 1.0 else 1.0 - (1.0 - q) ** (1.0 / 12.0)
+        alive[t + 1] = alive[t] * (1.0 - q_mth)
+    return alive
+
+
+@pytest.mark.parametrize("case", ["main_role", "annuity_role"])
+def test_the_reserve_values_the_guarantee_left_and_the_survivor_s_annuity(case, copy,
+                                                                         role_copy):
+    model = copy if case == "main_role" else role_copy
+    item = model.Projection[SURVIVOR_POINT]
+    table = item.mort_table_name() if case == "main_role" else ROLE_TABLE
+    assert item.mort_tariff_unisex() == 1 and item.basis_set("res") == {}
+    v = (1.0 + item.int_rate("res")) ** (-1.0 / 12)
+    start, end, last = item.annuity_start_mth(), item.guarantee_end_mth(), item.proj_len()
+    alive2 = first_order_alive2(model, item, table)
+    for t in (start - 1, start, start + 50, end - 1, end, end + 100, last - 1):
+        rest = sum(GUAR * v ** (u - t - 1) for u in range(t + 1, min(end, last)))
+        first = max(t + 1, end)
+        survivor = sum(SHARE * GUAR * alive2[u] * v ** (u - t - 1) for u in range(first, last))
+        if t < start:
+            rest = survivor = 0.0
+        assert item.res_guarantee_rest_pp(t) == pytest.approx(rest, rel=1e-12, abs=1e-12), t
+        assert item.res_survivor_pp(t) == pytest.approx(survivor, rel=1e-12, abs=1e-12), t
+        assert item.res_payout_death_pp(t) == pytest.approx(rest + survivor, rel=1e-12,
+                                                            abs=1e-12), t
+    assert item.res_guarantee_rest_pp(start) > 0.0 and item.res_survivor_pp(end) > 0.0
+
+
+def test_the_reserve_values_the_refund_at_the_end_of_the_month_of_death(copy):
+    for point_id in REFUND_FORMS:
+        item = copy.Projection[point_id]
+        for t in months(item):
+            assert item.res_payout_death_pp(t) == item.annuity_refund_pp(t), (point_id, t)
+            assert item.res_guarantee_rest_pp(t) == 0.0 == item.res_survivor_pp(t)

@@ -3575,7 +3575,9 @@ called in each policy year. The rate is the item `call_rate_pa` = 0,20 of `param
 
 The phase has a second start. Where the model point's `claim_status` is `call_phase`, the phase holds from the Stichtag, the
 valuation date, which is the start of the frame (`t_start()`): `claim_status_mth(t)` carries the state of the valuation date over
-the month grid, so the phase holds in every month of the frame. The call then runs by the same mechanic from that date, one fifth a
+the month grid, so the phase holds in every month of the frame. The core ends a call phase at *Rentenbeginn* (`docs/core.md`, "The
+payout phase"); this product has none, and its `payout_start_mth()` is -1, so the phase holds to the end of the frame whatever
+`ret_age` a point states. `call_from_m()` is the core's read cell of the column. The call then runs by the same mechanic from that date, one fifth a
 year, with no change to the amount. The two starts are alternatives (`call_from_m` 0 and `claim_status` `none` is the neutral case,
 which changes nothing and raises no error).
 

@@ -378,6 +378,9 @@ def annuity_freq():
     ``monthly``, ``quarterly``, ``half_yearly`` or ``annual``, from the model point's
     ``annuity_freq`` column.  Raises ``ValueError`` for a frequency the table has no row
     for.
+
+    Override reason: the frequency is checked against the product's own
+    *ann_freq_table.csv*, whose instalments its formulas read (``ann_freq``)
     """
     v = model_point()["annuity_freq"]
     if v not in data.ann_freq_table_dict()["instalments"]:           # noqa: F821
@@ -404,6 +407,9 @@ def annuity_timing():
     it in terms**.  It is worth about 5 % of the annuity, which is larger than most
     assumption changes anyone would argue about, so model point 9 is the anchor cell in
     arrears and exists to make the difference measurable rather than assumed.
+
+    Override reason: the product's own check of the convention, with the reasoning of its
+    research file above, products/sofortrente/technical-notes.md
     """
     v = str(model_point()["annuity_timing"])
     if v not in ("advance", "arrears"):

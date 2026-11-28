@@ -5813,16 +5813,19 @@ def bfz_fails():
 
 # --- the call phase (Abrufphase) -------------------------------------------
 
-def call_from_m():
-    """The policy month from which the *Abrufphase* runs, counted from 1; 0 = never.
+def payout_start_mth():
+    """The completed policy months at *Rentenbeginn*: -1, none.
 
-    From the model point's column ``call_from_m``, an agreed event (:func:`event_in_effect`): the
-    phase holds in every month from :func:`event_t` of it on, to the end of the frame. The column
-    is not in ``CARRIED_COLUMNS`` of ``tests/helpers.py`` (not changed, as instructed), so a schema
-    point does not take it from the point it descends from (technical-notes.md, "The call phase").
-    Decision of 2026-11-27, product-spec.md footnote 62.
+    A *Kapitallebensversicherung* pays its sum at maturity and has no payout phase, so the
+    phase of a month, the core's ``claim_status_mth``, never turns ``annuity`` here and the
+    *Abrufphase* of a point stated ``call_phase`` holds to the end of the frame, as
+    :func:`call_active` reads it; the column ``ret_age`` of a point is read by no formula of
+    this product.
+
+    Override reason: KLV has no Rentenbeginn; the core counts it from ret_age, which a KLV
+    point need not leave at 0 (technical-notes.md, "The call phase (*Abrufphase*)")
     """
-    return int(model_point()["call_from_m"])                         # noqa: F821
+    return -1
 
 
 def call_rate():

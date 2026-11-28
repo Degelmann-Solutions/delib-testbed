@@ -13,12 +13,14 @@
   the valuation month a point in force is ``paying``, as concluded, but where the agreed
   paid-up month lies before it.
 - The phase of a month, ``claim_status_mth(t)``: on every shipped point of every product
-  it is the state of the valuation date, but ``none``, which turns ``annuity`` at
-  *Rentenbeginn*, ``payout_start_mth()``, the attained age ``ret_age`` in the core and
-  the deferment period in RV and Sofort; in Basis, Riester, RV and Sofort that is the
-  month their own formulas start the annuity in (``t_conv()``, ``12 x aufschub_y()``,
-  ``defer_mths()``), and on the points the tables had the classes without a
-  *Rentenbeginn* have none, -1.
+  it is the state of the valuation date, but ``none``, which turns ``call_phase`` where the
+  agreed call phase of ``call_from_m`` is in effect, and ``none`` and ``call_phase``, which
+  turn ``annuity`` at *Rentenbeginn*, ``ret_start_mth()``, the hook ``payout_start_mth()``
+  (the attained age ``ret_age`` in the core and the deferment period in RV and Sofort)
+  moved by ``ret_shift_m``; on a point without a shift that hook is, in Basis, Riester, RV
+  and Sofort, the month their own formulas start the annuity in (``t_conv()``,
+  ``12 x aufschub_y()``, ``defer_mths()``), and on the points the tables had the classes
+  without a *Rentenbeginn* have none, -1 (KLV overrides the hook with -1).
 - The cells that decide the premium and the paid-up state ask the core. KLV: ``is_paid_up(k)``
   is the paid-up state in the first month of policy year k and the minimum benefit, the
   agreed election ``bfz_year()`` as before on every shipped point, and ``prem_pp(k)`` falls
@@ -208,13 +210,16 @@ def test_the_phase_of_a_month_is_the_state_but_none_turns_annuity(product, produ
     projection = product_models(product).Projection
     for point_id in rows:
         item = projection[point_id]
-        start = item.payout_start_mth()
+        state = item.claim_status()
         for t in frame_months(item):
             phase = item.claim_status_mth(t)
-            if item.claim_status() == "none" and 0 <= start <= item.duration_mth(t):
-                assert phase == "annuity", (product, point_id, t)
-            else:
-                assert phase == item.claim_status(), (product, point_id, t)
+            expected = state
+            if state == "none" and item.event_in_effect(item.call_from_m(), t):
+                expected = "call_phase"
+            if (expected in ("none", "call_phase") and item.has_ret_start()
+                    and item.ret_start_mth() <= item.duration_mth(t)):
+                expected = "annuity"
+            assert phase == expected, (product, point_id, t)
 
 
 # The month a product's own formulas start the annuity in, on its clock.
@@ -234,8 +239,11 @@ def test_the_payout_phase_starts_where_the_formulas_start_the_annuity(product, p
             continue
         start = ANNUITY_START[product](item)
         assert item.duration_mth(start) == item.payout_start_mth(), (product, point_id)
+        if item.ret_shift_m() != 0:
+            continue
+        assert item.ret_start_mth() == item.payout_start_mth()
         if start > 0:
-            assert item.claim_status_mth(start - 1) == "none"
+            assert item.claim_status_mth(start - 1) in ("none", "call_phase")
         assert item.claim_status_mth(start) == "annuity"
 
 

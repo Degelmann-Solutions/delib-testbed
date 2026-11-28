@@ -1,0 +1,175 @@
+"""The payout phase in the core (``docs/core.md``, "The payout phase"): *Rentenbeginn* as a
+date, the call phase up to it, the state in payment at the valuation date and the questions
+of a month.
+
+- *The read cells* of the columns of the annuity phase (``ret_month``, ``ret_shift_m``,
+  ``ret_age_earliest``, ``ret_age_latest``, ``call_from_m``, ``annuity_sur_pp_init``,
+  ``annuity_duration_m_init``, ``guarantee_m_left_init``, ``annuity_paid_cum_pp_init``,
+  ``capital_conv_pp_init``, ``annuity_term_m``, ``annuity_freq``, ``annuity_timing``) give
+  the columns of their names on every shipped point of every product.
+- *Rentenbeginn as a date:* ``ret_start_mth()`` is the hook ``payout_start_mth()`` moved by
+  ``ret_shift_m`` where the point has one, -1 where it has none; on the points the tables had
+  it is the hook. A start before ``ret_age_earliest`` or after ``ret_age_latest`` raises
+  with the name of the column, in a scratch copy of RV.
+- *Without a state in payment, a shift or an agreed call phase* every cell is the constant of
+  today: on the points the tables had, the points not in payment have no rest of a
+  guarantee, no *Zeitrente* ends, the call phase of a point that states none never begins and
+  the phase turns ``annuity`` at the hook.
+- *The questions of a month* follow the columns of the shipped schema points: RV's point 22,
+  quarterly in arrears, a *Zeitrente* of 240 months with a guarantee of 120, *Rentenbeginn*
+  moved twelve months earlier; Basis' point 22, in payment at the valuation date with 24
+  months paid and 36 of the guarantee left; RV's point 20, in the call phase at the
+  valuation date, and Basis' point 21, whose call phase begins in policy month 241, each
+  turning ``annuity`` at *Rentenbeginn*.
+
+The tests read shipped points and change a scratch copy only.
+"""
+from __future__ import annotations
+
+import modelx as mx
+import pytest
+
+from helpers import MODELS, OLD_POINTS, PRODUCTS_DIR, edit_point, product_copy, read_points
+
+RV = "klassische_rentenversicherung"
+BASIS = "basisrente"
+
+# read cell -> the type the cell gives the column as
+READ_CELLS = {
+    "ret_month": int, "ret_shift_m": int, "ret_age_earliest": int, "ret_age_latest": int,
+    "call_from_m": int, "annuity_sur_pp_init": float, "annuity_duration_m_init": int,
+    "guarantee_m_left_init": int, "annuity_paid_cum_pp_init": float,
+    "capital_conv_pp_init": float, "annuity_term_m": int, "annuity_freq": str,
+    "annuity_timing": str,
+}
+PAYOUT_STATES = ("annuity", "guarantee_runoff")
+
+
+def months(item) -> range:
+    return range(item.t_start(), item.proj_len())
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_the_read_cells_of_the_payout_phase_give_their_columns(product, product_models):
+    columns, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    for point_id, fields in rows.items():
+        item = projection[point_id]
+        for cell, kind in READ_CELLS.items():
+            stated = kind(fields[columns.index(cell)])
+            assert item.cells[cell]() == stated, (product, point_id, cell)
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_rentenbeginn_is_the_hook_moved_by_the_shift(product, product_models):
+    _, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    for point_id in rows:
+        item = projection[point_id]
+        hook = item.payout_start_mth()
+        assert item.has_ret_start() == (hook >= 0)
+        expected = hook + item.ret_shift_m() if hook >= 0 else -1
+        assert item.ret_start_mth() == expected, (product, point_id)
+        if point_id <= OLD_POINTS[product]:
+            assert item.ret_start_mth() == hook
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_without_a_state_in_payment_the_cells_are_the_constants_of_today(product,
+                                                                        product_models):
+    projection = product_models(product).Projection
+    for point_id in range(1, OLD_POINTS[product] + 1):
+        item = projection[point_id]
+        assert item.is_payout_init() == (item.claim_status() in PAYOUT_STATES)
+        assert item.annuity_end_mth() == -1
+        assert item.call_from_m() == 0
+        assert item.has_annuity_start() == (item.is_payout_init() or item.has_ret_start())
+        if not item.is_payout_init():
+            assert item.guarantee_m_left() == 0 and item.annuity_start_mth_init() == -1
+            assert item.annuity_start_mth() == item.payout_start_mth()
+        if not item.has_annuity_start():
+            for t in (item.t_start(), item.proj_len() - 1):
+                assert not item.is_in_payout(t) and not item.is_annuity_pay_month(t)
+                assert not item.is_guarantee_running(t) and item.annuity_months(t) == -1
+
+
+def test_the_questions_of_a_month_follow_a_point_ahead_of_its_annuity(product_models):
+    """RV's point 22: quarterly in arrears, a Zeitrente, a guarantee, a start moved earlier."""
+    item = product_models(RV).Projection[22]
+    assert item.claim_status() == "none" and item.ret_shift_m() < 0
+    start = item.payout_start_mth() + item.ret_shift_m()
+    assert item.annuity_start_mth() == start
+    assert item.annuity_cycle() == 3 and item.annuity_timing() == "arrears"
+    end = start + item.annuity_term_m()
+    guarantee_end = start + item.guarantee_period_m()
+    assert item.annuity_end_mth() == end and item.guarantee_end_mth() == guarantee_end
+    assert start < guarantee_end < end < item.proj_len()
+    for t in months(item):
+        m = item.duration_mth(t)
+        assert item.claim_status_mth(t) == ("annuity" if m >= start else "none")
+        assert item.annuity_months(t) == (m - start if m >= start else -1)
+        assert item.is_in_payout(t) == (start <= m < end), t
+        assert item.is_annuity_pay_month(t) == (start <= m < end and (m - start) % 3 == 2), t
+        assert item.is_guarantee_running(t) == (start <= m < guarantee_end), t
+
+
+def test_the_questions_of_a_month_follow_a_point_in_payment(product_models):
+    """Basis' point 22: in payment at the valuation date, its guarantee left as stated."""
+    item = product_models(BASIS).Projection[22]
+    assert item.is_payout_init() and item.guarantee_m_left_init() >= 0
+    start = item.duration_m_init() - item.annuity_duration_m_init()
+    assert item.annuity_start_mth_init() == start == item.annuity_start_mth()
+    assert item.guarantee_m_left() == item.guarantee_m_left_init()
+    guarantee_end = item.duration_m_init() + item.guarantee_m_left_init()
+    end = start + item.annuity_term_m()
+    assert item.guarantee_end_mth() == guarantee_end and item.annuity_end_mth() == end
+    for t in months(item):
+        m = item.duration_mth(t)
+        assert item.claim_status_mth(t) == "annuity"
+        assert item.is_in_payout(t) == (m < end), t
+        assert item.is_annuity_pay_month(t) == (m < end and (m - start) % 3 == 2), t
+        assert item.is_guarantee_running(t) == (m < guarantee_end), t
+
+
+def test_the_derived_rest_of_the_guarantee_is_the_period_less_the_months_paid(product_models):
+    """Sofort's point 10, in payment, with the neutral -1 in ``guarantee_m_left_init``."""
+    item = product_models("sofortrente").Projection[10]
+    assert item.is_payout_init() and item.guarantee_m_left_init() == -1
+    assert item.guarantee_m_left() == max(
+        0, item.guarantee_period_m() - item.annuity_duration_m_init())
+
+
+@pytest.mark.parametrize(("product", "point_id"), [(RV, 20), (BASIS, 21)])
+def test_a_call_phase_runs_up_to_rentenbeginn_and_turns_annuity(product, point_id,
+                                                                product_models):
+    """RV's point 20 is in the call phase at the valuation date; Basis' point 21 agrees it
+    from policy month 241, ``call_from_m``."""
+    item = product_models(product).Projection[point_id]
+    start = item.ret_start_mth()
+    stated = item.claim_status() == "call_phase"
+    call = item.duration_m_init() if stated else item.call_from_m() - 1
+    assert item.t_start() <= item.duration_mth(item.t_start()) <= call < start
+    seen = set()
+    for t in months(item):
+        m = item.duration_mth(t)
+        expected = "annuity" if m >= start else "call_phase" if m >= call else "none"
+        assert item.claim_status_mth(t) == expected, t
+        seen.add(expected)
+    assert seen == ({"call_phase", "annuity"} if stated else {"none", "call_phase", "annuity"})
+
+
+def test_a_start_outside_its_bounds_raises_with_the_name_of_the_column(tmp_path):
+    """RV's point 22 moved past its latest age, and point 1 before its earliest."""
+    folder = product_copy(tmp_path, RV)
+    edit_point(folder, 22, ret_age_latest="65")
+    edit_point(folder, 1, ret_age_earliest="68")
+    model = mx.read_model(folder / MODELS[RV], name="PayoutBoundsProbe")
+    try:
+        projection = model.Projection
+        with pytest.raises(Exception, match="ret_age_latest 65"):
+            projection[22].ret_start_mth()
+        with pytest.raises(Exception, match="ret_age_earliest 68"):
+            projection[1].ret_start_mth()
+        assert projection[2].ret_start_mth() == projection[2].payout_start_mth()
+    finally:
+        model.close()

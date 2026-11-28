@@ -847,17 +847,103 @@ def claim_status_mth(t):
     :func:`claim_status`.
 
     The state of the valuation date carried over the month grid: ``none`` turns
-    ``annuity`` from :func:`payout_start_mth` on, where that is 0 or more, and every other
-    state holds over the frame, a phase of the deferment, a benefit in payment and a claim
-    alike.  On the neutral value ``none`` the phase is ``none`` before *Rentenbeginn* and
+    ``call_phase`` where the agreed call phase of :func:`call_from_m` is in effect
+    (:func:`event_in_effect`), and ``none`` and ``call_phase`` turn ``annuity`` from
+    *Rentenbeginn* on, :func:`ret_start_mth`, the hook :func:`payout_start_mth` moved by
+    :func:`ret_shift_m`, where the point has one (:func:`has_ret_start`): a call phase, stated
+    at the valuation date or agreed, runs up to *Rentenbeginn*.  Every other state holds over
+    the frame, a benefit in payment and a claim alike.  On the neutral values, ``none``,
+    ``call_from_m`` 0 and ``ret_shift_m`` 0, the phase is ``none`` before *Rentenbeginn* and
     ``annuity`` from it, as the formulas of the deferred annuities count it.
     """
     s = claim_status()                                               # noqa: F821
-    if s == "none":
-        start = payout_start_mth()                                   # noqa: F821
-        if start >= 0 and duration_mth(t) >= start:                  # noqa: F821
+    if s == "none" and event_in_effect(call_from_m(), t):            # noqa: F821
+        s = "call_phase"
+    if s == "none" or s == "call_phase":
+        if has_ret_start() and duration_mth(t) >= ret_start_mth():   # noqa: F821
             return "annuity"
     return s
+
+
+def call_from_m():
+    """The policy month from which the *Abrufphase* runs, counted from 1; 0 = never.
+
+    From the model point's ``call_from_m`` column, an agreed event (:func:`event_in_effect`):
+    :func:`claim_status_mth` is ``call_phase`` from :func:`event_t` of it on, up to
+    *Rentenbeginn*, on a point whose state is ``none``.  A past month is without effect, the
+    point stating the phase it agreed.
+    """
+    return int(model_point()["call_from_m"])                         # noqa: F821
+
+
+def ret_month():
+    """The calendar month in which the annuity starts, 1 to 12, from the ``ret_month`` column.
+
+    The read cell of the column, which no formula reads: *Rentenbeginn* on the month grid is
+    :func:`ret_start_mth`, the policy months of the hook :func:`payout_start_mth`.  A rule
+    that places the start in a calendar month reads this cell in the product's override of
+    the hook.
+    """
+    return int(model_point()["ret_month"])                           # noqa: F821
+
+
+def ret_shift_m():
+    """The whole months by which *Rentenbeginn* is moved; negative for earlier, 0 = none.
+
+    From the model point's ``ret_shift_m`` column, a number of months, not an event month:
+    :func:`ret_start_mth` adds it to the hook :func:`payout_start_mth`.
+    """
+    return int(model_point()["ret_shift_m"])                         # noqa: F821
+
+
+def ret_age_earliest():
+    """The earliest age at which the annuity may start, in years; 0 = the agreed age.
+
+    From the model point's ``ret_age_earliest`` column; :func:`ret_start_mth` refuses a start
+    before it.
+    """
+    return int(model_point()["ret_age_earliest"])                    # noqa: F821
+
+
+def ret_age_latest():
+    """The latest age at which the annuity may start, in years; 0 = the agreed age.
+
+    From the model point's ``ret_age_latest`` column; :func:`ret_start_mth` refuses a start
+    after it.
+    """
+    return int(model_point()["ret_age_latest"])                      # noqa: F821
+
+
+def has_ret_start():
+    """Whether the point has a *Rentenbeginn* on the month grid: ``payout_start_mth() >= 0``."""
+    return payout_start_mth() >= 0                                   # noqa: F821
+
+
+def ret_start_mth():
+    """The completed policy months at *Rentenbeginn* as agreed and moved; -1, none.
+
+    ``payout_start_mth() + ret_shift_m()``, on the scale of :func:`duration_mth`, where the
+    point has a *Rentenbeginn* (:func:`has_ret_start`), -1 where it has none.  The start lies
+    at the attained age of ``12 x issue_age()`` plus these months; where
+    :func:`ret_age_earliest` is above 0 it may not lie before ``12 x`` that age, where
+    :func:`ret_age_latest` is above 0 not after it: each raises ``ValueError`` with the name
+    of the column.  A shift to before issue gives a start below 0, the annuity in payment
+    from the first month; a formula asks :func:`has_ret_start`, not the sign.  On the
+    neutral values, no shift and no bounds, it is the hook.
+    """
+    if not has_ret_start():                                          # noqa: F821
+        return -1
+    start = payout_start_mth() + ret_shift_m()                       # noqa: F821
+    age_m = 12 * issue_age() + start                                 # noqa: F821
+    earliest = ret_age_earliest()                                    # noqa: F821
+    latest = ret_age_latest()                                        # noqa: F821
+    if earliest > 0 and age_m < 12 * earliest:
+        raise ValueError(f"Rentenbeginn at {age_m} months of age lies before "
+                         f"ret_age_earliest {earliest}")
+    if latest > 0 and age_m > 12 * latest:
+        raise ValueError(f"Rentenbeginn at {age_m} months of age lies after "
+                         f"ret_age_latest {latest}")
+    return start
 
 
 def guarantee_period_m():
@@ -1084,6 +1170,235 @@ def annuity_esc_rate():
     steps with it, and on which clock, stays the product's.
     """
     return float(model_point()["annuity_esc_rate"])                  # noqa: F821
+
+
+# --- the payout phase: the annuity in payment -------------------------------------------
+
+def annuity_sur_pp_init():
+    """The annuity from surplus per policy in payment at the valuation date, in euros a year.
+
+    From the model point's ``annuity_sur_pp_init`` column, beside the guaranteed
+    :func:`annuity_pp_init`; of meaning on a point in payment (:func:`is_payout_init`).
+    """
+    return float(model_point()["annuity_sur_pp_init"])               # noqa: F821
+
+
+def annuity_duration_m_init():
+    """The completed months since *Rentenbeginn* at the valuation date; 0 = none.
+
+    From the model point's ``annuity_duration_m_init`` column; on a point in payment
+    (:func:`is_payout_init`) it places *Rentenbeginn*, :func:`annuity_start_mth_init`.
+    """
+    return int(model_point()["annuity_duration_m_init"])             # noqa: F821
+
+
+def guarantee_m_left_init():
+    """The months of the *Rentengarantiezeit* left at the valuation date; -1 = derived.
+
+    From the model point's ``guarantee_m_left_init`` column: -1, the neutral value, for the
+    months :func:`guarantee_m_left` derives from the period and the months in payment.
+    """
+    return int(model_point()["guarantee_m_left_init"])               # noqa: F821
+
+
+def annuity_paid_cum_pp_init():
+    """The annuities paid per policy up to the valuation date, in euros; 0 = none.
+
+    From the model point's ``annuity_paid_cum_pp_init`` column.  What it is the base of (a
+    refund on death, a guarantee of the capital) stays the product's.
+    """
+    return float(model_point()["annuity_paid_cum_pp_init"])          # noqa: F821
+
+
+def capital_conv_pp_init():
+    """The capital per policy converted at *Rentenbeginn*, in euros; 0 = none.
+
+    From the model point's ``capital_conv_pp_init`` column, of a point in payment.  What it
+    is the base of stays the product's.
+    """
+    return float(model_point()["capital_conv_pp_init"])              # noqa: F821
+
+
+def annuity_term_m():
+    """The term of a temporary annuity (*Zeitrente*) in months; 0 = lifelong.
+
+    From the model point's ``annuity_term_m`` column: the payment ends after these months
+    from *Rentenbeginn*, :func:`annuity_end_mth`.
+    """
+    return int(model_point()["annuity_term_m"])                      # noqa: F821
+
+
+def annuity_freq():
+    """The payment frequency of the annuity: ``annual``, ``half_yearly``, ``quarterly`` or
+    ``monthly``, from the model point's ``annuity_freq`` column.
+
+    :func:`annuity_cycle` gives its months; it raises ``ValueError`` for another value.
+    """
+    return str(model_point()["annuity_freq"])                        # noqa: F821
+
+
+def annuity_timing():
+    """``advance`` (*vorschüssig*) or ``arrears`` (*nachschüssig*), from the model point's
+    ``annuity_timing`` column; raises ``ValueError`` for another value."""
+    v = str(model_point()["annuity_timing"])                         # noqa: F821
+    if v != "advance" and v != "arrears":
+        raise ValueError("invalid annuity_timing " + v)
+    return v
+
+
+def annuity_cycle():
+    """The months between the instalments of the annuity: 12, 6, 3 or 1.
+
+    ``12 // n``, n the instalments a year of :func:`annuity_freq`, 1, 2, 4 or 12: arithmetic
+    of the frequency, as :func:`prem_cycle`, read off no table, since the frequencies of an
+    annuity are the four of the schema in every class.  Raises ``ValueError`` for another
+    frequency.
+    """
+    n = {"annual": 1, "half_yearly": 2, "quarterly": 4, "monthly": 12}.get(
+        annuity_freq(), 0)                                           # noqa: F821
+    if n == 0:
+        raise ValueError("invalid annuity_freq " + annuity_freq())   # noqa: F821
+    return 12 // n
+
+
+def is_payout_init():
+    """Whether the point is in payment at the valuation date: :func:`claim_status` is
+    ``annuity`` or ``guarantee_runoff`` (the annuitant has died, the guarantee period runs).
+
+    Such a point opens in payment from the columns of the state, :func:`annuity_pp_init`,
+    :func:`annuity_sur_pp_init`, :func:`annuity_duration_m_init`,
+    :func:`guarantee_m_left_init`, :func:`annuity_paid_cum_pp_init` and
+    :func:`capital_conv_pp_init`; its *Rentenbeginn* is :func:`annuity_start_mth_init`.
+    """
+    s = claim_status()                                               # noqa: F821
+    return s == "annuity" or s == "guarantee_runoff"
+
+
+def annuity_start_mth_init():
+    """The completed policy months at *Rentenbeginn* of a point in payment at the valuation
+    date, ``duration_m_init() - annuity_duration_m_init()``; -1 on a point not in payment.
+
+    Below 0 where the point states more months in payment than in force: the annuity began
+    before the technical start, and the months count on.
+    """
+    if not is_payout_init():                                         # noqa: F821
+        return -1
+    return duration_m_init() - annuity_duration_m_init()            # noqa: F821
+
+
+def guarantee_m_left():
+    """The months of the *Rentengarantiezeit* left at the valuation date of a point in payment.
+
+    :func:`guarantee_m_left_init` where it is 0 or more; on its neutral value -1 the period
+    :func:`guarantee_period_m` less the months in payment :func:`annuity_duration_m_init`, not
+    below 0.  0 on a point not in payment, whose guarantee period has not begun.
+    """
+    if not is_payout_init():                                         # noqa: F821
+        return 0
+    left = guarantee_m_left_init()                                   # noqa: F821
+    if left >= 0:
+        return left
+    return max(0, guarantee_period_m() - annuity_duration_m_init())  # noqa: F821
+
+
+def has_annuity_start():
+    """Whether the point has a *Rentenbeginn*: it is in payment at the valuation date
+    (:func:`is_payout_init`) or has one ahead (:func:`has_ret_start`)."""
+    return is_payout_init() or has_ret_start()                       # noqa: F821
+
+
+def annuity_start_mth():
+    """The completed policy months at *Rentenbeginn*, on the scale of :func:`duration_mth`.
+
+    :func:`annuity_start_mth_init` on a point in payment at the valuation date,
+    :func:`ret_start_mth` elsewhere; -1 where the point has none
+    (:func:`has_annuity_start`), which a formula asks first, since the start of a point in
+    payment may lie below 0.
+    """
+    if is_payout_init():                                             # noqa: F821
+        return annuity_start_mth_init()                              # noqa: F821
+    return ret_start_mth()                                           # noqa: F821
+
+
+def guarantee_end_mth():
+    """The completed policy months at which the *Rentengarantiezeit* ends, the first month
+    outside it; -1 where the point has no *Rentenbeginn*.
+
+    ``duration_m_init() + guarantee_m_left()`` on a point in payment at the valuation date,
+    ``annuity_start_mth() + guarantee_period_m()`` on one whose annuity lies ahead; the start
+    itself where the period is 0.
+    """
+    if not has_annuity_start():                                      # noqa: F821
+        return -1
+    if is_payout_init():                                             # noqa: F821
+        return duration_m_init() + guarantee_m_left()                # noqa: F821
+    return annuity_start_mth() + guarantee_period_m()                # noqa: F821
+
+
+def annuity_end_mth():
+    """The completed policy months at which a *Zeitrente* ends, the first month without
+    payment: ``annuity_start_mth() + annuity_term_m()``; -1 for a lifelong annuity or where
+    the point has no *Rentenbeginn*."""
+    if annuity_term_m() <= 0 or not has_annuity_start():             # noqa: F821
+        return -1
+    return annuity_start_mth() + annuity_term_m()                    # noqa: F821
+
+
+def annuity_months(t):
+    """The completed months since *Rentenbeginn* at the start of month t; -1 before it or
+    where the point has none.  0 in the first month of the payment."""
+    if not has_annuity_start():                                      # noqa: F821
+        return -1
+    d = duration_mth(t) - annuity_start_mth()                        # noqa: F821
+    if d < 0:
+        return -1
+    return d
+
+
+def is_guarantee_running(t):
+    """Whether the *Rentengarantiezeit* runs in month t: from *Rentenbeginn* to
+    :func:`guarantee_end_mth`, the end excluded."""
+    if annuity_months(t) < 0:                                        # noqa: F821
+        return False
+    return duration_mth(t) < guarantee_end_mth()                     # noqa: F821
+
+
+def is_in_payout(t):
+    """Whether the annuity is in payment in month t.
+
+    The phase :func:`claim_status_mth` is ``annuity`` or ``guarantee_runoff`` and *Rentenbeginn*
+    has come (:func:`annuity_months` 0 or more); a *Zeitrente* ends at
+    :func:`annuity_end_mth`, and the run-off of the guarantee after the annuitant's death at
+    :func:`guarantee_end_mth`.  Whether the annuitant lives is the count's, not the phase's.
+    """
+    phase = claim_status_mth(t)                                      # noqa: F821
+    if phase != "annuity" and phase != "guarantee_runoff":
+        return False
+    if annuity_months(t) < 0:                                        # noqa: F821
+        return False
+    end = annuity_end_mth()                                          # noqa: F821
+    if end >= 0 and duration_mth(t) >= end:                          # noqa: F821
+        return False
+    if phase == "guarantee_runoff":
+        return is_guarantee_running(t)                               # noqa: F821
+    return True
+
+
+def is_annuity_pay_month(t):
+    """Whether an instalment of the annuity falls in month t (*Zahlmonat*).
+
+    In payment (:func:`is_in_payout`), every :func:`annuity_cycle` months counted from
+    *Rentenbeginn*: in its first month and every cycle after for ``advance``, in the last
+    month of each cycle for ``arrears`` (:func:`annuity_timing`).  Every month for a monthly
+    annuity in advance.
+    """
+    if not is_in_payout(t):                                          # noqa: F821
+        return False
+    c = annuity_cycle()                                              # noqa: F821
+    d = annuity_months(t)                                            # noqa: F821
+    if annuity_timing() == "advance":                                # noqa: F821
+        return d % c == 0
+    return d % c == c - 1
 
 
 def claim_duration_m_init():

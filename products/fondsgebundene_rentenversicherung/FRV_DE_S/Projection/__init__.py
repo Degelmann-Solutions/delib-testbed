@@ -2313,18 +2313,19 @@ def check_acq_charge_resid(t):
     exactly, which on the anchor is 1 800,00 EUR.
 
     The instalment dates are counted in the rhythm of :func:`prem_due`, from the first
-    projected month whose policy months are a multiple of ``prem_cycle()``, ``first``; on a
-    single-premium contract the one charge of the *Einmalbeitrag* on new business alone.
+    projected month whose policy months are a multiple of ``prem_cycle()``, ``first``, each
+    where the premium flows, :func:`prem_flows`, the core's state of the month: an agreed
+    *Beitragsfreistellung*, a pause, a deferral or arrears stop the count where they stop the
+    premium, and the waiver, in which the rider pays it, does not; on a single-premium
+    contract the one charge of the *Einmalbeitrag* on new business alone.
     """
     if prem_form() == "single":
         elapsed = 1 if t >= t_start() and is_new_business() else 0  # noqa: F821
     else:
         hi = min(t, acq_window_months() - 1)
-        if event_is_set(pup_m()):                                    # noqa: F821
-            hi = min(hi, event_t(pup_m()) - 1)                       # noqa: F821
         first = t_start() + (-duration_mth(t_start())) % prem_cycle()  # noqa: F821
-        elapsed = 0 if hi < first else (
-            (hi - first) // prem_cycle() + 1)
+        elapsed = sum(1 for m in range(first, hi + 1, prem_cycle())  # noqa: F821
+                      if prem_flows(m))
     instalment = (zillmer_amount("res") / acq_instalments()
                   if acq_instalments() else 0.0)
     topups = topup_amount() if event_in_effect(topup_m(), t) else 0.0  # noqa: F821

@@ -40,6 +40,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 FRV = "fondsgebundene_rentenversicherung"
 PFLEGE = "pflegerentenversicherung"
+RIESTER = "riester_rente"
 
 # The amounts of the fixture riders, per policy in every month: the term rider's premium and
 # the accident rider's benefit.
@@ -83,6 +84,9 @@ RUN_CASES = {
     # Pflege: a premium of the term rider and a benefit of the accident rider, booked in
     # premiums and net_cf.
     "pflege-rider": (PFLEGE, {}, PREMIUM_CELL + BENEFIT_CELL, "changed"),
+    # Riester: the core's rider premium beside the contribution and a benefit, booked in
+    # premiums and net_cf; the class's column rider_prem_pp stays the carve-out.
+    "riester-rider": (RIESTER, {}, PREMIUM_CELL + BENEFIT_CELL, "changed"),
 }
 
 
@@ -282,5 +286,38 @@ def test_pflege_s_waiver_in_the_care_case_ends_the_riders(product_models):
             assert item.rider_premiums(t) == 0.0 == item.claims_rider(t)
             assert item.premiums(t) == as_shipped.premiums(t)
             assert item.net_cf(t) == as_shipped.net_cf(t)
+    finally:
+        model.close()
+
+
+def test_riester_books_the_core_s_rider_beside_the_contribution(product_models):
+    shipped = product_models(RIESTER).Projection
+    model = probe_model(RIESTER, "RiderFlowsRiester")
+    try:
+        booked = 0
+        for point_id in read_points(ROOT / "products" / RIESTER)[1]:
+            item, as_shipped = model.Projection[point_id], shipped[point_id]
+            assert item.rider_prem_pp() == as_shipped.rider_prem_pp()
+            for t in months(item):
+                premium = item.rider_premiums(t)
+                benefit = item.claims_rider(t)
+                assert premium == (PREMIUM * item.pols_prem(t)
+                                   if item.rider_in_force("risk", t) else 0.0)
+                assert benefit == (BENEFIT * item.pols_if(t)
+                                   if item.rider_in_force("accident", t) else 0.0)
+                booked += premium != 0.0 and benefit != 0.0
+                assert item.premiums(t) == plus(as_shipped.premiums(t), premium)
+                assert item.zulagen(t) == as_shipped.zulagen(t)
+                out = item.premiums(t) + item.income_other(t)
+                for kind in item.claim_kinds():
+                    out = out - item.claims(t, kind)
+                out = out - item.annuity_outgo(t) - item.expenses(t) - item.commissions(t)
+                assert item.net_cf(t) == minus(out, benefit)
+            for k in range(item.proj_len_y()):
+                assert item.av_total_pp(k) == as_shipped.av_total_pp(k)
+                assert item.guar_pp(k) == as_shipped.guar_pp(k)
+            if any(item.rider_agreed(r) for r in ("risk", "accident")):
+                assert item.check_net_cf() and item.check_guar_roll_fwd()
+        assert booked
     finally:
         model.close()

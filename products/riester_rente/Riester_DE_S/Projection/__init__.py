@@ -1664,6 +1664,48 @@ def prem_inst_pp(t):
     return eigenbeitrag_paid_pp(k) + extra
 
 
+def premiums(t):
+    """Premium income at the **start** of month t: the core's ``prem_inst_pp(t) x
+    pols_prem(t)``, and the premiums of the riders, the core's ``rider_premiums(t)``, where
+    they are not 0.
+
+    The class's own column :func:`rider_prem_pp` stays what it is, the part of the
+    contribution applied to a biometric rider, which the *Beitragsgarantie* carves out
+    (:func:`guar_carve_out_pp`); it is inside the contribution and no premium beside it.  The
+    core's rider premium is a premium paid beside the contribution, 0 on the core's hook: it
+    enters no account and no guarantee, and ``net_cf`` takes it as income through this column.
+
+    Override reason: a rider's premium of the core is paid beside the contribution,
+    docs/core.md ("The riders")
+    """
+    out = prem_inst_pp(t) * pols_prem(t)                             # noqa: F821
+    rider = rider_premiums(t)                                        # noqa: F821
+    if rider != 0.0:
+        out = out + rider
+    return out
+
+
+def net_cf(t):
+    """The net liability cash flow of month t, **income positive**: the core's statement,
+    less the riders' benefits ``claims_rider(t)`` where they are not 0.
+
+    ``premiums(t) + income_other(t)``, the riders' premiums inside ``premiums``, less each of
+    ``claims(t, kind)``, ``annuity_outgo(t)``, ``expenses(t)`` and ``commissions(t)`` in the
+    core's order, then less ``claims_rider(t)``, which :func:`net_cf_outgo_columns` names last.
+
+    Override reason: a rider's benefit is an outgo of the statement beside the claims,
+    docs/core.md ("The riders")
+    """
+    out = premiums(t) + income_other(t)                              # noqa: F821
+    for kind in claim_kinds():                                       # noqa: F821
+        out = out - claims(t, kind)                                  # noqa: F821
+    out = out - annuity_outgo(t) - expenses(t) - commissions(t)      # noqa: F821
+    benefit = claims_rider(t)                                        # noqa: F821
+    if benefit != 0.0:
+        out = out - benefit
+    return out
+
+
 def zulagen(t):
     """The state *Zulage* income in month t, an inflow: ``zulage_pp(k) x l(t)``, once a year.
 
@@ -1822,6 +1864,18 @@ def net_cf_income_columns():
     products/riester_rente/technical-notes.md:950
     """
     return ("premiums", "zulagen")
+
+
+def net_cf_outgo_columns():
+    """The outgo columns :func:`check_net_cf_resid` subtracts: the core's, one ``claims_<kind>``
+    column per kind of ``claim_kinds()``, ``expenses`` and ``commissions``, then
+    ``claims_rider``, the riders' benefits, which :func:`net_cf` subtracts last.
+
+    Override reason: a rider's benefit is an outgo of the statement beside the claims,
+    docs/core.md ("The riders")
+    """
+    return tuple("claims_" + kind.lower()                            # noqa: F821
+                 for kind in claim_kinds()) + ("expenses", "commissions", "claims_rider")  # noqa: F821
 
 
 def check_net_cf_scale(t):
@@ -2101,7 +2155,8 @@ def result_cf_columns():
     ``claims_partial``, ``claims_rider``, ``claims_annuity_bonus``, ``claims_survivor``,
     ``transfer_in``, ``claims_va``, ``zulagen_reclaimed``, ``subsidy_withheld`` and
     ``garantieluecke_cf``: each is zero in every month, since no formula computes it yet, and
-    none enters ``net_cf`` or a check.
+    none enters ``net_cf`` or a check, but ``claims_rider``, the riders' benefits, which
+    ``net_cf`` subtracts where it is not 0 and :func:`net_cf_outgo_columns` names.
 
     Override reason: the statement carries the annuity-paying count, the *Zulagen* and the
     six claim kinds, products/riester_rente/technical-notes.md:913-915

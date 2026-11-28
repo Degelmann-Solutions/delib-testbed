@@ -2205,7 +2205,9 @@ def pols_if(t):
 
     ``pols_if_init()`` at ``t_start()``, then
     ``l(t) = l(t-1) - pols_death(t-1) - pols_lapse(t-1) - pols_maturity(t-1)``, the exits of
-    the month before subtracted; 0 outside ``t_start() .. proj_len()``.  ``pols_if(proj_len())``
+    the month before subtracted, and the further exits :func:`pols_exit_other` after the
+    lapses where :func:`exit_other_columns` names one (with none, no term is added); 0
+    outside ``t_start() .. proj_len()``.  ``pols_if(proj_len())``
     is the state one past the last month: every exit lands inside the frame, so it is 0
     exactly where the survivors leave as maturities.
     """
@@ -2213,8 +2215,10 @@ def pols_if(t):
         return 0.0
     if t == t_start():                                               # noqa: F821
         return pols_if_init()
-    return (pols_if(t - 1) - pols_death(t - 1) - pols_lapse(t - 1)
-            - pols_maturity(t - 1))
+    left = pols_if(t - 1) - pols_death(t - 1) - pols_lapse(t - 1)   # noqa: F821
+    if exit_other_columns():                                         # noqa: F821
+        left = left - pols_exit_other(t - 1)                         # noqa: F821
+    return left - pols_maturity(t - 1)                               # noqa: F821
 
 
 def pols_if_at(t, timing):
@@ -2266,12 +2270,256 @@ def pols_maturity(t):
     There the survivors of both decrements, ``pols_if_at(t, "AFT_DEATH") x (1 -
     lapse_rate_mth(t))``, and 0 in every month before; where the lapse is closed in the
     final month, the factor is exactly 1.  The count whose cover ends at the scheduled end
-    of the contract, whether or not anything is paid for it.
+    of the contract, whether or not anything is paid for it.  Where
+    :func:`exit_other_columns` names an exit, the month's further exits
+    :func:`pols_exit_other` are taken from them first.
     """
     if t != proj_len() - 1:                                          # noqa: F821
         return 0.0
-    return (pols_if_at(t, "AFT_DEATH")                               # noqa: F821
+    left = (pols_if_at(t, "AFT_DEATH")                               # noqa: F821
             * (1.0 - lapse_rate_mth(t)))                             # noqa: F821
+    if exit_other_columns():                                         # noqa: F821
+        return left - pols_exit_other(t)                             # noqa: F821
+    return left
+
+
+# ----------------------------------------
+# The movements of the accounts and the further exits
+
+
+def account_move_columns():
+    """The movements of the contract's accounts, an open list of entries; none.
+
+    Each entry is a tuple ``(name, amount, account, timing, column, moves_guarantee)``:
+
+    ``name``
+        the movement's name, text.
+    ``amount``
+        the cell of the amount per policy and period of the account, ``amount(k)``,
+        positive into the account and negative out of it; ``k`` is the period the product's
+        accounts count in (the policy year on the core's grid, :func:`account_move_month`).
+    ``account``
+        the account it moves, one of the product's :func:`accounts`.
+    ``timing``
+        ``"start"``, before the interest of the period and credited with it, or ``"end"``,
+        after the interest of the period.
+    ``column``
+        the result column the amount goes to as a payment across the contract's boundary,
+        ``""`` for none (a booking inside the contract: a fee kept from the account, a
+        shift between two accounts); see :func:`account_move_cf`.
+    ``moves_guarantee``
+        ``True`` where the amount moves the guaranteed benefit too
+        (:func:`account_move_guar_pp`), ``False``, neutral, where it does not.
+
+    A rule overrides the tuple in the product's ``Projection`` with its entry added; the
+    product's accounts, counts and checks read the sums below, so a new entry closes every
+    check without a change to a check.  With none, as here, no cell adds a term.  The name
+    ends in ``_columns`` as that of every tuple of cells: the runner releases a point's
+    cached tuples by that ending, since their cells refer back to the point.
+    """
+    return ()
+
+
+def accounts():
+    """The names of the accounts the entries of :func:`account_move_columns` may move; none.
+
+    A product with accounts that take the movements overrides it with their names; an
+    entry naming another account raises ``ValueError`` where its sum is read.
+    """
+    return ()
+
+
+def accounts_open(k):
+    """Whether the accounts take movements in period k; True.
+
+    A product whose accounts close (the accumulation ends at *Rentenbeginn*) overrides it:
+    in a closed period no sum of a movement and no payment of one is read.
+    """
+    return True
+
+
+def account_move_pp(k, account, timing):
+    """The movements of an account in period k at a timing, per policy: the sum of the
+    amounts of the entries of :func:`account_move_columns` for that account and timing,
+    from 0.0, in their order.
+
+    0.0 in a period :func:`accounts_open` closes.  An account outside :func:`accounts`, a
+    timing other than ``"start"`` and ``"end"``, and an entry naming either raise
+    ``ValueError``.  The product's account adds it where the list is not empty: a ``start``
+    sum before the period's interest, which it bears, an ``end`` sum after it.
+    """
+    names = accounts()                                               # noqa: F821
+    if account not in names:
+        raise ValueError("invalid account")
+    if timing not in ("start", "end"):
+        raise ValueError("invalid timing")
+    total = 0.0
+    for _name, amount, acct, when, _column, _guar in account_move_columns():  # noqa: F821
+        if acct not in names:
+            raise ValueError("invalid account " + str(acct))
+        if when not in ("start", "end"):
+            raise ValueError("invalid timing " + str(when))
+        if acct == account and when == timing and accounts_open(k):  # noqa: F821
+            total = total + amount(k)
+    return total
+
+
+def account_move_guar_pp(k):
+    """The movements of period k that move the guaranteed benefit, per policy: the sum of
+    the amounts of the entries whose ``moves_guarantee`` is true, from 0.0, every account
+    and timing; 0.0 in a period :func:`accounts_open` closes.
+
+    The product's guarantee base adds it where the list is not empty.
+    """
+    total = 0.0
+    for _name, amount, _acct, _when, _column, guar in account_move_columns():  # noqa: F821
+        if guar and accounts_open(k):                                # noqa: F821
+            total = total + amount(k)
+    return total
+
+
+def account_move_month(k, timing):
+    """The month of the frame in which the movements of period k at a timing fall.
+
+    On the core's grid the period is the policy year: ``start`` its first month,
+    ``12 k - clock_offset_mth()``, ``end`` its last, eleven months later.  A product whose
+    accounts count in other periods (months) overrides it and :func:`account_move_period`.
+    Any other timing raises ``ValueError``.
+    """
+    first = 12 * k - clock_offset_mth()                              # noqa: F821
+    if timing == "start":
+        return first
+    if timing == "end":
+        return first + 11
+    raise ValueError("invalid timing")
+
+
+def account_move_period(t, timing):
+    """The period whose movements at a timing fall in month t, -1 for none.
+
+    ``duration(t)`` where :func:`account_move_month` of it at the timing is t and
+    :func:`accounts_open` holds for it, else -1.
+    """
+    k = duration(t)                                                  # noqa: F821
+    if account_move_month(k, timing) != t or not accounts_open(k):  # noqa: F821
+        return -1
+    return k
+
+
+def account_move_pols(k, timing):
+    """The count the movements of period k at a timing are paid on: the policies in force at
+    the start of their month, ``pols_if(account_move_month(k, timing))``.
+
+    A product whose accounts are weighted at another count (the count of the period's start
+    for an annual account) overrides it.
+    """
+    return pols_if(account_move_month(k, timing))                    # noqa: F821
+
+
+def account_move_cf(t, column):
+    """The payments of month t of the movements whose result column is ``column``, the cash
+    flow into the contract, income positive.
+
+    For each entry of :func:`account_move_columns` with that column, at the period whose
+    movements fall in month t at its timing (:func:`account_move_period`), its amount times
+    :func:`account_move_pols`; summed from 0.0.  Money into an account came in from outside
+    (a *Zuzahlung*, a *Zulage*, a transfer in), money out of it was paid out (a withdrawal,
+    a transfer out).
+    """
+    total = 0.0
+    for _name, amount, _acct, when, col, _guar in account_move_columns():  # noqa: F821
+        if col == column:
+            k = account_move_period(t, when)                         # noqa: F821
+            if k >= 0:
+                total = total + amount(k) * account_move_pols(k, when)  # noqa: F821
+    return total
+
+
+def exit_other_columns():
+    """The exits of the contract beside death, lapse and maturity, an open list; none.
+
+    Each entry is a tuple ``(name, rate, payment, column)``: the exit's name, text; the cell
+    of its monthly rate, ``rate(t)``; the cell of the payment per exit, ``payment(t)``; and
+    the result column the payment goes to, ``""`` for none.  The count recursion takes the
+    exits after the deaths and the lapses (:func:`pols_exit_other`).  A rule overrides the
+    tuple with its entry added (a change of provider, a whole *Versorgungsausgleich*, a
+    *Kleinbetragsabfindung*); with none, as here, no cell adds a term.
+    """
+    return ()
+
+
+def exit_other_rate_mth(t):
+    """The sum of the monthly rates of the further exits in month t, from 0.0, in their order."""
+    total = 0.0
+    for _name, rate, _payment, _column in exit_other_columns():      # noqa: F821
+        total = total + rate(t)
+    return total
+
+
+def pols_exit_other(t, name=None):
+    """The further exits in month t, taken from the survivors of the deaths and the lapses.
+
+    ``(pols_if_at(t, "AFT_DEATH") - pols_lapse(t))`` times the exit's rate; without a name
+    the total, the survivors times :func:`exit_other_rate_mth`.  A name outside
+    :func:`exit_other_columns` raises ``ValueError``.
+    """
+    left = pols_if_at(t, "AFT_DEATH") - pols_lapse(t)                # noqa: F821
+    if name is None:
+        return left * exit_other_rate_mth(t)                         # noqa: F821
+    for exit_name, rate, _payment, _column in exit_other_columns():  # noqa: F821
+        if exit_name == name:
+            return left * rate(t)
+    raise ValueError("invalid exit")
+
+
+def exit_other_payment(t, column):
+    """The payments of month t of the further exits whose result column is ``column``,
+    outgo positive: each exit's payment per exit times its count, summed from 0.0."""
+    total = 0.0
+    for exit_name, _rate, payment, col in exit_other_columns():      # noqa: F821
+        if col == column:
+            total = total + payment(t) * pols_exit_other(t, exit_name)  # noqa: F821
+    return total
+
+
+def payment_columns():
+    """The result columns the entries of both lists pay into, in the order they first
+    appear, the account movements first; ``""`` left out.  ``()`` where both lists are
+    empty."""
+    out = ()
+    for _name, _amount, _acct, _when, column, _guar in account_move_columns():  # noqa: F821
+        if column != "" and column not in out:
+            out = out + (column,)
+    for _name, _rate, _payment, column in exit_other_columns():      # noqa: F821
+        if column != "" and column not in out:
+            out = out + (column,)
+    return out
+
+
+def payment_income_columns():
+    """The result columns that publish a payment as income: ``premiums`` and
+    ``transfer_in``.
+
+    Every other column of :func:`payment_columns` publishes it as outgo, positive
+    (``claims_partial``, ``transfer_out``, ``fees_event``).  A product with an income column
+    of its own (a column of its subsidies) overrides the tuple with it added.
+    """
+    return ("premiums", "transfer_in")
+
+
+def payment_cf(t, column):
+    """The net cash flow of month t in a result column of the lists, income positive: the
+    account movements' :func:`account_move_cf` less the exits' :func:`exit_other_payment`."""
+    return account_move_cf(t, column) - exit_other_payment(t, column)  # noqa: F821
+
+
+def column_payment(t, column):
+    """The value a result column of the lists publishes in month t: :func:`payment_cf` in a
+    column of :func:`payment_income_columns`, its negation in any other, an outgo positive."""
+    flow = payment_cf(t, column)                                     # noqa: F821
+    if column in payment_income_columns():                           # noqa: F821
+        return flow
+    return 0.0 - flow
 
 
 def rechnungszins():
@@ -2568,9 +2816,14 @@ def premiums(t):
     """Premium income at the **start** of month t, an inflow: ``prem_inst_pp(t) x pols_prem(t)``.
 
     Not further multiplied by a survival factor: the decrements fall at the end of the
-    month, so a policy that leaves in it has already paid what fell due at its start.
+    month, so a policy that leaves in it has already paid what fell due at its start.  Where
+    an entry of :func:`account_move_columns` pays into ``premiums`` (a *Zuzahlung*), its
+    payment :func:`column_payment` is added; with none, no term is added.
     """
-    return prem_inst_pp(t) * pols_prem(t)                            # noqa: F821
+    paid = prem_inst_pp(t) * pols_prem(t)                            # noqa: F821
+    if "premiums" in payment_columns():                              # noqa: F821
+        return paid + column_payment(t, "premiums")                  # noqa: F821
+    return paid
 
 
 def claim_kinds():
@@ -2737,12 +2990,18 @@ def net_cf(t):
     ``claim_kinds()`` in turn, less ``annuity_outgo(t)``, ``expenses(t)`` and
     ``commissions(t)``: each outgo subtracted exactly once, the commission apart from the
     expenses.  The library-wide sign; :func:`liability_cf` publishes the same stream
-    outgo-positive.
+    outgo-positive.  Behind them, the payments of the account movements and the further
+    exits, :func:`payment_cf` of each column of :func:`payment_columns` but ``premiums``,
+    which :func:`premiums` carries; with no entry, no term is added.
     """
     out = premiums(t) + income_other(t)                              # noqa: F821
     for kind in claim_kinds():                                       # noqa: F821
         out = out - claims(t, kind)                                  # noqa: F821
-    return out - annuity_outgo(t) - expenses(t) - commissions(t)     # noqa: F821
+    out = out - annuity_outgo(t) - expenses(t) - commissions(t)      # noqa: F821
+    for column in payment_columns():                                 # noqa: F821
+        if column != "premiums":
+            out = out + payment_cf(t, column)                        # noqa: F821
+    return out
 
 
 def liability_cf(t):
@@ -3062,9 +3321,13 @@ def zzr(t):
 def claims_partial(t):
     """The partial payouts of month t (*Teilauszahlung*, withdrawal, call of capital); 0.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+    A result column of the schema of the result tables: a product that carries the column
+    publishes this cell, zero in every month, but where an entry of the account movements or
+    the further exits pays into it (:func:`payment_columns`), the payment
+    :func:`column_payment`.
     """
+    if "claims_partial" in payment_columns():                         # noqa: F821
+        return column_payment(t, "claims_partial")                    # noqa: F821
     return 0.0
 
 
@@ -3144,9 +3407,13 @@ def claims_survivor(t):
 def transfer_in(t):
     """The capital received from another provider (*Anbieterwechsel*) in month t; 0.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+    A result column of the schema of the result tables: a product that carries the column
+    publishes this cell, zero in every month, but where an entry of the account movements or
+    the further exits pays into it (:func:`payment_columns`), the payment
+    :func:`column_payment`.
     """
+    if "transfer_in" in payment_columns():                         # noqa: F821
+        return column_payment(t, "transfer_in")                    # noqa: F821
     return 0.0
 
 
@@ -3154,18 +3421,26 @@ def transfer_out(t):
     """The capital paid out in month t by a transfer to another provider or by a
     *Versorgungsausgleich*; 0.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+    A result column of the schema of the result tables: a product that carries the column
+    publishes this cell, zero in every month, but where an entry of the account movements or
+    the further exits pays into it (:func:`payment_columns`), the payment
+    :func:`column_payment`.
     """
+    if "transfer_out" in payment_columns():                         # noqa: F821
+        return column_payment(t, "transfer_out")                    # noqa: F821
     return 0.0
 
 
 def fees_event(t):
     """The fees charged per event in month t; 0.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+    A result column of the schema of the result tables: a product that carries the column
+    publishes this cell, zero in every month, but where an entry of the account movements or
+    the further exits pays into it (:func:`payment_columns`), the payment
+    :func:`column_payment`.
     """
+    if "fees_event" in payment_columns():                         # noqa: F821
+        return column_payment(t, "fees_event")                    # noqa: F821
     return 0.0
 
 
@@ -3371,7 +3646,10 @@ def check_net_cf_resid(t):
 
     ``net_cf`` less the cash flow rebuilt **from :func:`result_cf`'s own published columns**
     rather than from the cells behind them: the columns of ``net_cf_income_columns()``
-    added left to right, less each column of ``net_cf_outgo_columns()`` in turn.  Reading the
+    added left to right, less each column of ``net_cf_outgo_columns()`` in turn, then each
+    column of :func:`payment_columns` that neither names, added where it is a column of
+    :func:`payment_income_columns` and subtracted where it is not; so an entry of the account
+    movements or the further exits closes the identity without a change here.  Reading the
     frame is the point: the identity then holds of what the model publishes, so a column
     dropped, renamed or mis-signed on the way into the frame, or a benefit kind missing from
     the statement, fails here.  The columns are read through :func:`result_cf_dict`, the
@@ -3382,8 +3660,16 @@ def check_net_cf_resid(t):
     rebuilt = columns[income[0]][t]
     for label in income[1:]:
         rebuilt = rebuilt + columns[label][t]
-    for label in net_cf_outgo_columns():                             # noqa: F821
+    outgo = net_cf_outgo_columns()                                   # noqa: F821
+    for label in outgo:
         rebuilt = rebuilt - columns[label][t]
+    for label in payment_columns():                                  # noqa: F821
+        if label in income or label in outgo:
+            continue
+        if label in payment_income_columns():                         # noqa: F821
+            rebuilt = rebuilt + columns[label][t]
+        else:
+            rebuilt = rebuilt - columns[label][t]
     return float(columns["net_cf"][t] - rebuilt)
 
 

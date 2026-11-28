@@ -758,6 +758,12 @@ def p_act_age(x, waiting):
     inside the *Wartezeit*; the grade entered is then split by :func:`inc_share`.  Keyed by
     age and the gate, so it is evaluated about once per year of age; the ledger and the
     decrement counts read it at ``age(t)``.
+
+    The key is the whole of what a rate here may depend on.  A rate that depends on a
+    duration (the months in force, the months since a reactivation) does not belong in this
+    cell: modelx keeps one value per ``(x, waiting)``, so the rate of whichever month first
+    evaluated an age would stand silently for every month of that age.  Such a rate takes the
+    duration into its key, or is applied in the recursion of :func:`pols_ledger` itself.
     """
     mu = mort_force(age_month(x))
     iota = 0.0 if waiting else inc_force_age(x)
@@ -785,6 +791,15 @@ def p_pg_age(x, g):
     force is read at :func:`age_month`, the first month of that age.  If
     :func:`mort_rate_care` ever depends on the month beyond the age, this keying is wrong and has to
     go back to ``t`` (Moritz, 2026-10-29, lifting story 2.7's choice to keep ``t``).
+
+    The same holds for a duration: the transitions are one value per ``(x, g)`` for every
+    life in the grade, whatever its months since onset or in the grade, the counters of
+    :func:`pols_dur`.  A rate by duration (a recovery that falls with the months in care, a
+    mortality selected by the months since onset) must not be put in here, where it would be
+    cached at the duration of the month that first evaluated the age and be silently wrong
+    in every other; it is a cell keyed by ``(x, g, d)`` applied per duration class, and the
+    ledger of the grade then is the sum of its classes, :func:`pols_ledger` rolling the
+    classes where it now rolls the aggregate.
 
     Three forces compete out of a paying state, not one — death, deterioration and
     recovery — which is the arithmetic form of the product's central structural fact: **the
@@ -1031,6 +1046,133 @@ def esc_pg(t, g):
     and no total in the frame would look wrong.
     """
     return pols_ledger(t)[2][g - 1]
+
+
+def grade_duration_m_init():
+    """The months in the present *Pflegegrad* at the valuation date; 0 = none.
+
+    From the model point's class column ``grade_duration_m_init``, completed months; of
+    meaning on a point in claim alone, where :func:`pols_dur` seeds the counter of the months
+    in the grade with it.  A rule reads the counters, never the column.
+    """
+    return int(model_point()["grade_duration_m_init"])               # noqa: F821
+
+
+def dur_cap_m():
+    """The top class of the duration counters of :func:`pols_dur`: 60 months.
+
+    The counters run over the classes ``0 .. dur_cap_m()``, the completed months, and the
+    top class collects every life of ``dur_cap_m()`` months and more (*Sammelklasse*).  A
+    size of the counting grid, not a tariff's value: a rule that needs a duration beyond it
+    widens the grid here.
+    """
+    return 60
+
+
+def pols_dur(t):
+    """The paying ledger of each *Pflegegrad* by duration at the start of month ``t``.
+
+    ``(onset, in_grade)``: for ``g = 1 .. n`` a tuple of ``dur_cap_m() + 1`` counts each,
+    the lives of :func:`pols_pg` by their completed months since the onset of the claim
+    (*Eintritt des Pflegefalls*) and by their completed months in the grade, the class
+    ``dur_cap_m()`` collecting the longer durations.  The counts of a grade sum to
+    :func:`pols_pg` of the grade, up to the order of the additions.
+
+    Seeded at ``t_start()`` from a point in claim at its grade, in the class
+    ``claim_duration_m_init()`` of the onset counter and ``grade_duration_m_init()`` of the
+    grade counter, each capped at ``dur_cap_m()``; an active point opens empty.  Rolled
+    forward by the transitions of :func:`p_pg_age` that roll :func:`pols_pg`: a life that
+    stays moves up one class in both counters; a life that moves to the next grade up or
+    down moves up one class since onset and opens the grade counter at 0; a life that
+    recovers out of grade 1 leaves the ledger; a graduate of the month, :func:`pols_grad`,
+    joins at ``karenz_m()`` months since onset and as many in the grade, the *Karenz* ledger
+    keeping its clock from onset and no clock of the grade (on ``karenz_m() = 0`` both are
+    0, the onset in the month before).
+
+    The counters change no rate and no payment: nothing of the projection reads them, and
+    the runner does not evaluate them.  They are the form on which a rule by duration
+    acts (a *Dauerhaftigkeit* of the grade, a dynamic of the annuity in its first months, a
+    rate by the months in care); such a rule reads :func:`pols_pg_onset` or
+    :func:`pols_pg_ingrade`, never the columns, and a rate by duration does not go into
+    :func:`p_pg_age` or :func:`p_act_age`, whose values are kept by age alone.
+
+    One recursion beside :func:`pols_ledger`, of the same depth: the cell reads its own
+    month before and the ledger of month ``t``, whose month before the counters of
+    ``t - 1`` have read.
+    """
+    n = data.pflegegrad_count()                                      # noqa: F821
+    c = dur_cap_m()
+    if t <= t_start():
+        status = claim_status()
+        onset = []
+        in_grade = []
+        for g in range(1, n + 1):
+            a = [0.0] * (c + 1)
+            b = [0.0] * (c + 1)
+            if status == "pg%d" % g:
+                a[min(claim_duration_m_init(), c)] = pols_if_init()  # noqa: F821
+                b[min(grade_duration_m_init(), c)] = pols_if_init()  # noqa: F821
+            onset.append(tuple(a))
+            in_grade.append(tuple(b))
+        return (tuple(onset), tuple(in_grade))
+    on0, in0 = pols_dur(t - 1)
+    grad = pols_ledger(t)[5]
+    x = age(t - 1)
+    p = tuple(p_pg_age(x, g) for g in range(1, n + 1))
+    k = min(karenz_m(), c)
+    onset = []
+    in_grade = []
+    for g in range(1, n + 1):
+        a = [0.0] * (c + 1)
+        b = [0.0] * (c + 1)
+        stay = p[g - 1][0]
+        for d in range(c + 1):
+            w = on0[g - 1][d]
+            if w != 0.0:
+                a[min(d + 1, c)] += w * stay
+            w = in0[g - 1][d]
+            if w != 0.0:
+                b[min(d + 1, c)] += w * stay
+        moves = []
+        if g > 1:
+            moves.append((g - 1, p[g - 2][2]))
+        if g < n:
+            moves.append((g + 1, p[g][3]))
+        for h, q in moves:
+            for d in range(c + 1):
+                w = on0[h - 1][d]
+                if w != 0.0:
+                    a[min(d + 1, c)] += w * q
+                w = in0[h - 1][d]
+                if w != 0.0:
+                    b[0] += w * q
+        a[k] += grad[g - 1]
+        b[k] += grad[g - 1]
+        onset.append(tuple(a))
+        in_grade.append(tuple(b))
+    return (tuple(onset), tuple(in_grade))
+
+
+def pols_pg_onset(t, g, d):
+    """Lives of :func:`pols_pg` in grade ``g`` at the start of month ``t`` whose claim began
+    ``d`` completed months ago; ``d = dur_cap_m()`` counts ``d`` months and more.
+
+    The onset counter of :func:`pols_dur`; 0 for ``d`` outside ``0 .. dur_cap_m()``.
+    """
+    if d < 0 or d > dur_cap_m():
+        return 0.0
+    return pols_dur(t)[0][g - 1][d]
+
+
+def pols_pg_ingrade(t, g, d):
+    """Lives of :func:`pols_pg` in grade ``g`` at the start of month ``t`` that have been
+    ``d`` completed months in the grade; ``d = dur_cap_m()`` counts ``d`` months and more.
+
+    The grade counter of :func:`pols_dur`; 0 for ``d`` outside ``0 .. dur_cap_m()``.
+    """
+    if d < 0 or d > dur_cap_m():
+        return 0.0
+    return pols_dur(t)[1][g - 1][d]
 
 
 def pols_care(t):

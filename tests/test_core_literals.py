@@ -400,7 +400,7 @@ STRUCTURAL_LITERALS = {
     "kapitallebensversicherung": {"0.5", "2", "2.0", "3", "4", "10", "11", "12", "12.0",
                                   "100.0", "1000.0"},
     "klassische_rentenversicherung": {"2", "12", "12.0"},
-    "pflegerentenversicherung": {"2", "3", "4", "5", "12", "12.0"},
+    "pflegerentenversicherung": {"2", "3", "4", "5", "12", "12.0", "60"},
     "riester_rente": {"12", "12.0"},
     "risikolebensversicherung": {"2", "12", "12.0"},
     "sofortrente": {"0.5", "1e-10", "2", "12", "12.0", "200"},

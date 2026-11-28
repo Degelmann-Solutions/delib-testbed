@@ -1462,6 +1462,15 @@ In rough order of leverage for a German *Pflegerente* block.
     facts. Moving the annuity to arrears would shift the benefit stream a month and break the
     waiver's alignment with it.
 
+## The opening states and the durations
+
+Phase B, block 24 (`docs/vorbau.md`). The state of the valuation date seeds the ledger it names; on the shipped points, `none` and `pg3`, every ledger opens as before.
+
+- **The duration counters.** `pols_dur(t)` counts the paying ledger `pols_pg(t, g)` of each grade by its completed months since the onset of the claim and by its completed months in the grade, the classes `0 .. dur_cap_m()`, 60, the top class collecting the longer durations; `pols_pg_onset(t, g, d)` and `pols_pg_ingrade(t, g, d)` read them. A point in claim seeds them at its grade in the classes `claim_duration_m_init()` and `grade_duration_m_init()`, the read cell of the class column; the lives move with the transitions of `p_pg_age`: a life that stays moves up a class in both, one that changes its grade moves up since onset and opens the grade counter at 0, a graduate of the *Karenz* ledger joins at `karenz_m()` months in both (the *Karenz* ledger keeps the clock of the onset and none of the grade), and a recovery out of grade 1 leaves. The counts of a grade sum to `pols_pg` of the grade. They change no rate and no payment: nothing of the projection reads them and the runner evaluates none of them. The recursion stands beside `pols_ledger`, one month per call, so its depth is that of the ledger.
+- **The caches by age.** `p_act_age(x, waiting)` and `p_pg_age(x, g)` keep one value per key, the age and the gate or the grade. A rate that depends on a duration is not put into them: it would stand at the duration of the month that first evaluated the age for every life of that age. A rate by duration is a cell keyed by the duration as well, applied per class of `pols_dur`, and the ledger of the grade then rolls by class and is the sum of its classes.
+
+**How a rule uses it.** A rule by the duration of a state (a *Dauerhaftigkeit* of a grade after some months in it, a dynamic of the annuity in its first months or of the active lives alone, a recovery or mortality by the months in care) reads `pols_pg_onset(t, g, d)` or `pols_pg_ingrade(t, g, d)`, never the columns `claim_duration_m_init` and `grade_duration_m_init`; a threshold or a rate the tariff fixes is an item of `param_tariff_type.csv`, a value per tariff or generation a row of `param_keyed.csv`, read through `param("<item>")`. A rule that needs more than 60 months widens `dur_cap_m()`.
+
 <!-- BEGIN generated citation links -- regenerate with tools/gen_citation_links.py -->
 [R11]: #delib-pflegerentenversicherung-r11
 [R12]: #delib-pflegerentenversicherung-r12

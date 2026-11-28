@@ -1095,6 +1095,43 @@ def claim_duration_m_init():
     return int(model_point()["claim_duration_m_init"])               # noqa: F821
 
 
+def karenz_m_left_init():
+    """The months of the *Karenzzeit* still to run at the valuation date for a claim that has
+    begun; 0 = none left.
+
+    From the model point's ``karenz_m_left_init`` column, whole months, at most
+    :func:`karenz_m`; of meaning only with a state of :func:`claim_status` in claim, whose
+    claim has occurred and whose payment begins after these months.  Which state reads it
+    stays the product's.
+    """
+    return int(model_point()["karenz_m_left_init"])                  # noqa: F821
+
+
+def claim_pending_m_init():
+    """The months a reported claim has been pending at the valuation date; 0 = none.
+
+    From the model point's ``claim_pending_m_init`` column, whole months; of meaning only with
+    ``claim_status`` = ``claim_pending``.  Which state reads it stays the product's.
+    """
+    return int(model_point()["claim_pending_m_init"])                # noqa: F821
+
+
+def waiver_from_claim():
+    """Whether the *Beitragsbefreiung* of the valuation date stems from the claim.
+
+    ``True`` where :func:`prem_status` is ``waiver`` and :func:`claim_status` is a state other
+    than ``none``: the waiver comes with the claim and holds for the lives in claim, so a
+    product that keeps the lives in ledgers lets the premium of the lives not in claim flow
+    and waives it on the others.  ``False`` where the state is ``waiver`` with
+    ``claim_status`` = ``none``: the waiver has another reason, a rider (*Baustein*) that pays
+    the premium among them, and holds for the whole contract; and ``False`` where the state is
+    no waiver at all.  A question of the valuation date: in which months the waiver holds is
+    :func:`is_prem_waived`.  On the neutral values, ``paying`` and ``none``, it is ``False``.
+    """
+    return (prem_status() == "waiver"                                # noqa: F821
+            and claim_status() != "none")                            # noqa: F821
+
+
 def occupation_class():
     """The occupational rating class of the insured person, a key of the product's table.
 

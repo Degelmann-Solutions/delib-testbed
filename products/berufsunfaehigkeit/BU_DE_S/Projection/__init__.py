@@ -1091,19 +1091,22 @@ def in_prem_term(t):
 
 
 def prem_flows(t):
-    """Whether the premium that falls due in month t flows: in the state ``paying`` and in
-    the state ``waiver``.
+    """Whether the premium that falls due in month t flows: in the state ``paying``, and in
+    the state ``waiver`` where the waiver stems from the claim.
 
     The *Beitragsbefreiung* acts on the lives in claim past the *Karenzzeit*, which
     :func:`pols_prem` takes out of the premium-paying count, and ends with the claim: a
-    contract in the state ``waiver``, a point in claim, lets the premium of its lives that
-    are active or reactivated flow.  Every other state is the core's.
+    contract in the state ``waiver`` whose waiver stems from the claim, the core's
+    :func:`waiver_from_claim`, a point in claim, lets the premium of its lives that are
+    active or reactivated flow.  A waiver with ``claim_status`` = ``none`` holds for the
+    whole contract and stops the premium, as every other state does; those are the core's.
 
     Override reason: the waiver of premium acts on the lives in claim, in the count
     ``pols_prem``, and not on the contract, products/berufsunfaehigkeit/technical-notes.md:403
     """
     return (prem_form() == "single"                                  # noqa: F821
-            or prem_status_mth(t) in ("paying", "waiver"))           # noqa: F821
+            or is_prem_paying(t)                                     # noqa: F821
+            or (is_prem_waived(t) and waiver_from_claim()))          # noqa: F821
 
 
 def prem_charged_inst_pp(t):

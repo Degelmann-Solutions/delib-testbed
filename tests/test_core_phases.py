@@ -47,6 +47,13 @@
   flow, the count ``pols_prem`` taking out the waived as before; it holds in every month
   of every shipped point, and a scratch point of BU paid-up at the valuation date pays
   no premium.
+- The cells of a claim's past and the origin of the waiver: ``karenz_m_left_init()`` and
+  ``claim_pending_m_init()`` give the columns of their names on every shipped point of
+  every product; ``waiver_from_claim()`` holds where the point states ``waiver`` with a
+  ``claim_status`` other than ``none`` (the points of BU and Pflege in claim) and nowhere
+  else. A scratch point of BU and of Pflege in the state ``waiver`` with ``claim_status``
+  = ``none``, a waiver of the whole contract, pays no premium, where the points in claim
+  let the premium of the lives not in claim flow.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -394,6 +401,48 @@ def test_a_paid_up_state_stops_the_premium_of_bu(tmp_path, product_models):
     model = mx.read_model(folder / MODELS[BU], name="BuPaidUpProbe")
     try:
         item = model.Projection[1]
+        assert not item.prem_flows(0) and not item.prem_due(0)
+        assert item.premiums(0) == 0.0
+    finally:
+        model.close()
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_the_read_cells_of_a_claim_s_past_give_their_columns(product, product_models):
+    columns, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    for point_id, fields in rows.items():
+        item = projection[point_id]
+        for column in ("karenz_m_left_init", "claim_pending_m_init"):
+            assert item.cells[column]() == int(fields[columns.index(column)]), (
+                product, point_id, column)
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_the_waiver_stems_from_the_claim_where_a_claim_runs(product, product_models):
+    columns, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    found = []
+    for point_id, fields in rows.items():
+        waiver = fields[columns.index("prem_status")] == "waiver"
+        in_claim = fields[columns.index("claim_status")] != "none"
+        assert projection[point_id].waiver_from_claim() == (waiver and in_claim), point_id
+        found.append(waiver and in_claim)
+    assert any(found) == (product in (BU, PFLEGE))
+
+
+@pytest.mark.parametrize("product", [BU, PFLEGE])
+def test_a_waiver_without_a_claim_stops_the_premium_of_the_contract(tmp_path, product,
+                                                                     product_models):
+    shipped = product_models(product).Projection[1]
+    assert shipped.claim_status() == "none" and shipped.prem_due(0)
+    assert shipped.premiums(0) > 0.0
+    folder = product_copy(tmp_path, product)
+    edit_point(folder, 1, prem_status="waiver")
+    model = mx.read_model(folder / MODELS[product], name=f"WaiverProbe{product[:4]}")
+    try:
+        item = model.Projection[1]
+        assert item.is_prem_waived(0) and not item.waiver_from_claim()
         assert not item.prem_flows(0) and not item.prem_due(0)
         assert item.premiums(0) == 0.0
     finally:

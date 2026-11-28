@@ -542,6 +542,19 @@ def kapitalwahl():
     return bool(model_point()["kapitalwahl"])
 
 
+def annuitised_share():
+    """The share of the capital converted into the annuity at *Rentenbeginn*: 0.0 where the
+    *Kapitalwahlrecht* is elected (:func:`kapitalwahl`), 1.0 otherwise.
+
+    Read by the core's instalments of the payout phase alone, which no formula of this
+    product reads: its frame ends at *Rentenbeginn*.
+
+    Override reason: the capital choice of FRV is its class column kapitalwahl, which leads
+    (docs/core.md, "The payout phase")
+    """
+    return 0.0 if kapitalwahl() else 1.0
+
+
 # ----------------------------------------  the frame
 
 def horizon_age():

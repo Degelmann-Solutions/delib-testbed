@@ -22,6 +22,13 @@ of a month.
   valuation date, and Basis' point 21, whose call phase begins in policy month 241, each
   turning ``annuity`` at *Rentenbeginn*.
 
+- *The annuity and its streams without a hook:* the hooks of the amounts are 0.0, so no
+  instalment falls on any shipped point; the share annuitised is 1, but in FRV and Riester,
+  which read their columns of the capital choice; the escalation steps at each anniversary
+  of *Rentenbeginn*, from the valuation date on a point in payment; the neutral count in
+  payment is the count in force in the months in payment. The streams with hooks set stand
+  in ``tests/test_payout_form.py``.
+
 The tests read shipped points and change a scratch copy only.
 """
 from __future__ import annotations
@@ -173,3 +180,55 @@ def test_a_start_outside_its_bounds_raises_with_the_name_of_the_column(tmp_path)
         assert projection[2].ret_start_mth() == projection[2].payout_start_mth()
     finally:
         model.close()
+
+
+# --------------------------------------------------------------------------- the annuity and its streams
+
+SHARE_COLUMN = {"fondsgebundene_rentenversicherung": lambda item: 0.0 if item.kapitalwahl() else 1.0,
+                "riester_rente": lambda item: 1.0 - item.teilkapital_share()}
+
+
+@pytest.mark.parametrize("product", sorted(MODELS))
+def test_without_a_hook_the_payout_pays_nothing(product, product_models):
+    """The neutral hooks of the amounts are 0.0: no instalment and no stream of the core in
+    any month of any shipped point, and the share annuitised is 1 but where a product with a
+    capital choice reads its own column."""
+    _, rows = read_points(PRODUCTS_DIR / product)
+    projection = product_models(product).Projection
+    for point_id in rows:
+        item = projection[point_id]
+        assert item.payout_guar_pp() == 0.0 == item.payout_sur_pp()
+        assert item.payout_guar_pp_changes() == () == item.payout_sur_pp_changes()
+        share = SHARE_COLUMN.get(product, lambda item: 1.0)(item)
+        assert item.annuitised_share() == share, (product, point_id)
+        for t in (item.t_start(), item.proj_len() - 1):
+            assert item.payout_guar_inst_pp(t) == 0.0 == item.payout_sur_inst_pp(t)
+
+
+def test_the_escalation_steps_at_each_anniversary_of_rentenbeginn(product_models):
+    """RV's point 22 ahead of its annuity, Basis' point 22 in payment, each at 1 % a year."""
+    ahead = product_models(RV).Projection[22]
+    paying = product_models(BASIS).Projection[22]
+    for item, ref in ((ahead, 0), (paying, paying.annuity_duration_m_init())):
+        rate = item.annuity_esc_rate()
+        assert rate > 0.0
+        start = item.annuity_start_mth()
+        for t in months(item):
+            d = item.duration_mth(t) - start
+            steps = max(0, d // 12 - ref // 12) if d >= 0 else 0
+            assert item.annuity_esc_steps(t) == steps, t
+            assert item.annuity_esc_factor(t) == (1.0 + rate) ** steps
+
+
+@pytest.mark.parametrize(("product", "point_id"), [(RV, 22), (BASIS, 22), (RV, 20),
+                                                   ("sofortrente", 10)])
+def test_the_neutral_count_in_payment_is_the_count_in_force_in_the_months_in_payment(
+        product, point_id, product_models):
+    item = product_models(product).Projection[point_id]
+    seen = set()
+    for t in months(item):
+        paying = item.is_in_payout(t) and item.claim_status_mth(t) == "annuity"
+        assert item.pols_payout(t) == (item.pols_if(t) if paying else 0.0), t
+        assert item.pols_guar_runoff(t) == 0.0
+        seen.add(paying)
+    assert True in seen

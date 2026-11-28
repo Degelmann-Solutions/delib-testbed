@@ -529,6 +529,19 @@ def teilkapital_share():
     return float(model_point()["teilkapital_share"])
 
 
+def annuitised_share():
+    """The share of the conversion capital converted into the annuity at *Rentenbeginn*,
+    ``1 - teilkapital_share()``, the capital less the elected *Teilkapitalauszahlung*.
+
+    Read by the core's instalments of the payout phase alone, which no formula of this
+    product reads.
+
+    Override reason: the capital choice of Riester is its class column teilkapital_share,
+    which leads (docs/core.md, "The payout phase")
+    """
+    return 1.0 - teilkapital_share()
+
+
 def rentengarantie_years():
     """The *Rentengarantiezeit* in years from *Rentenbeginn*; 0 for a pure lifelong annuity.
 

@@ -1401,6 +1401,143 @@ def is_annuity_pay_month(t):
     return d % c == c - 1
 
 
+
+def annuitised_share():
+    """The share of the capital converted into the annuity at *Rentenbeginn*, 0 to 1: 1.
+
+    1 in the core, the whole capital annuitised.  A product with a *Kapitalwahl* overrides it
+    with its own leading column of the capital choice (a share of a partial capital, an
+    election of the capital); the instalments of the payout, :func:`payout_guar_inst_pp` and :func:`payout_sur_inst_pp`,
+    take this share of the annuity.
+    """
+    return 1.0
+
+
+def payout_guar_pp():
+    """The guaranteed annuity per policy and month at *Rentenbeginn*, in euros; 0.0.
+
+    The hook of the guaranteed annuity of the payout phase: on a point in payment at the
+    valuation date the amount of the valuation month (a product maps
+    :func:`annuity_pp_init`, a year's amount, to it), on one ahead the amount at
+    *Rentenbeginn*, both before the escalation of :func:`annuity_esc_factor`.  0.0 in the
+    core, which pays no annuity of its own; a product that pays its annuity through the form
+    overrides it.
+    """
+    return 0.0
+
+
+def payout_guar_pp_changes():
+    """The agreed changes of :func:`payout_guar_pp`: pairs ``(m, amount)``, the event month
+    from which the guaranteed annuity a month is ``amount``; ``()``, none.  The hook of
+    :func:`payout_guar_pp_mth`, read through :func:`event_value`."""
+    return ()
+
+
+def payout_sur_pp():
+    """The annuity from surplus per policy and month at *Rentenbeginn*, in euros; 0.0.
+
+    The hook of the *Überschussrente*, as :func:`payout_guar_pp` for the guaranteed one (a
+    product maps :func:`annuity_sur_pp_init` to it on a point in payment).  0.0 in the core.
+    """
+    return 0.0
+
+
+def payout_sur_pp_changes():
+    """The agreed changes of :func:`payout_sur_pp`, pairs ``(m, amount)``; ``()``, none."""
+    return ()
+
+
+def payout_guar_pp_mth(t):
+    """The guaranteed annuity a month in month t before escalation: :func:`payout_guar_pp`
+    changed from an event month on by :func:`payout_guar_pp_changes`, ``event_value``."""
+    return event_value(payout_guar_pp(), payout_guar_pp_changes(), t)  # noqa: F821
+
+
+def payout_sur_pp_mth(t):
+    """The annuity from surplus a month in month t before escalation: :func:`payout_sur_pp`
+    changed from an event month on by :func:`payout_sur_pp_changes`, ``event_value``."""
+    return event_value(payout_sur_pp(), payout_sur_pp_changes(), t)    # noqa: F821
+
+
+def annuity_esc_steps(t):
+    """The anniversaries of *Rentenbeginn* passed from the reference month to month t.
+
+    An anniversary falls where :func:`annuity_months` reaches a multiple of 12 above 0.  The
+    reference is *Rentenbeginn* for a point whose annuity lies ahead, and the valuation date
+    for a point in payment, whose stated amount holds the steps before it: the steps are
+    ``annuity_months(t) // 12`` less ``annuity_duration_m_init() // 12`` there.  0 outside
+    the payout.
+    """
+    d = annuity_months(t)                                            # noqa: F821
+    if d < 0:
+        return 0
+    ref = annuity_duration_m_init() if is_payout_init() else 0       # noqa: F821
+    return max(0, d // 12 - ref // 12)
+
+
+def annuity_esc_factor(t):
+    """The escalation of the annuity in month t, ``(1 + annuity_esc_rate()) ** steps``.
+
+    The annuity rises by :func:`annuity_esc_rate` at each anniversary of *Rentenbeginn*,
+    :func:`annuity_esc_steps`; 1.0 where the rate is 0 or no anniversary has passed.
+    """
+    return (1.0 + annuity_esc_rate()) ** annuity_esc_steps(t)       # noqa: F821
+
+
+def payout_guar_inst_pp(t):
+    """The guaranteed instalment of the annuity per policy paid in month t, in euros.
+
+    In a pay month (:func:`is_annuity_pay_month`) the guaranteed annuity a month of the month,
+    :func:`payout_guar_pp_mth`, times the share annuitised :func:`annuitised_share`, the
+    escalation :func:`annuity_esc_factor` and the months of the instalment
+    :func:`annuity_cycle`; 0.0 in every other month.  0.0 at once where the amount is 0.0, the
+    neutral hook, so no question of the payout is asked.
+    """
+    base = payout_guar_pp_mth(t)                                     # noqa: F821
+    if base == 0.0:
+        return 0.0
+    if not is_annuity_pay_month(t):                                  # noqa: F821
+        return 0.0
+    return (base * annuitised_share() * annuity_esc_factor(t)        # noqa: F821
+            * annuity_cycle())                                       # noqa: F821
+
+
+def payout_sur_inst_pp(t):
+    """The instalment of the annuity from surplus per policy paid in month t, in euros:
+    :func:`payout_guar_inst_pp` on the amount of :func:`payout_sur_pp_mth`."""
+    base = payout_sur_pp_mth(t)                                      # noqa: F821
+    if base == 0.0:
+        return 0.0
+    if not is_annuity_pay_month(t):                                  # noqa: F821
+        return 0.0
+    return (base * annuitised_share() * annuity_esc_factor(t)        # noqa: F821
+            * annuity_cycle())                                       # noqa: F821
+
+
+def pols_payout(t):
+    """The policies in payment in month t whose annuitant lives.
+
+    The hook of the count of the payout: :func:`pols_if` in the months the phase is
+    ``annuity`` and the annuity in payment (:func:`is_in_payout`), 0.0 in every other month.
+    A product whose count of the annuitants is its own (a ledger, an exit at *Rentenbeginn*)
+    overrides it.
+    """
+    if claim_status_mth(t) == "annuity" and is_in_payout(t):        # noqa: F821
+        return pols_if(t)                                            # noqa: F821
+    return 0.0
+
+
+def pols_guar_runoff(t):
+    """The policies in the run-off of the guarantee in month t: annuitant dead, guarantee running.
+
+    The hook of the count of the guarantee payments: :func:`pols_if` in the months the phase
+    is ``guarantee_runoff`` and the guarantee runs (:func:`is_in_payout`), 0.0 in every
+    other month.  A product that carries the deaths in payment into a run-off overrides it.
+    """
+    if claim_status_mth(t) == "guarantee_runoff" and is_in_payout(t):  # noqa: F821
+        return pols_if(t)                                            # noqa: F821
+    return 0.0
+
 def claim_duration_m_init():
     """The months since the onset of the claim at the valuation date; 0 = no claim runs.
 
@@ -3729,34 +3866,47 @@ def claims_commutation(t):
 
 
 def claims_annuity(t):
-    """The annuity payments of month t; 0.
+    """The guaranteed annuity payments of month t, ``payout_guar_inst_pp(t) * pols_payout(t)``.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+    A result column of the schema of the result tables: a product that carries the column
+    publishes this cell, the instalment of the payout phase times the count in payment, zero
+    in every month on the neutral hook :func:`payout_guar_pp`, without a question asked.
     A product that pays the kind already publishes a column of this label from its own
     claim kind and does not read this cell.
     """
-    return 0.0
+    inst = payout_guar_inst_pp(t)                                    # noqa: F821
+    if inst == 0.0:
+        return 0.0
+    return inst * pols_payout(t)                                     # noqa: F821
 
 
 def claims_annuity_bonus(t):
-    """The annuity or benefit paid from surplus in month t; 0.
+    """The annuity paid from surplus in month t, ``payout_sur_inst_pp(t) * pols_payout(t)``.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+    A result column of the schema of the result tables: a product that carries the column
+    publishes this cell, zero in every month on the neutral hook :func:`payout_sur_pp`,
+    without a question asked.
     """
-    return 0.0
+    inst = payout_sur_inst_pp(t)                                     # noqa: F821
+    if inst == 0.0:
+        return 0.0
+    return inst * pols_payout(t)                                     # noqa: F821
 
 
 def claims_guarantee(t):
-    """The payments of the guarantee period after a death in month t; 0.
+    """The payments of the guarantee period after a death in month t,
+    ``payout_guar_inst_pp(t) * pols_guar_runoff(t)``.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+    A result column of the schema of the result tables: a product that carries the column
+    publishes this cell, zero in every month on the neutral hook :func:`payout_guar_pp`,
+    without a question asked.
     A product that pays the kind already publishes a column of this label from its own
     claim kind and does not read this cell.
     """
-    return 0.0
+    inst = payout_guar_inst_pp(t)                                    # noqa: F821
+    if inst == 0.0:
+        return 0.0
+    return inst * pols_guar_runoff(t)                                # noqa: F821
 
 
 def claims_survivor(t):

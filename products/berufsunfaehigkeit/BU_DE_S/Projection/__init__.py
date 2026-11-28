@@ -422,10 +422,27 @@ def dis_in_karenz(t):
 def dis_in_payment(t):
     """Which cohorts of :func:`dis_cohorts` at month t are paid the *BU-Rente*, a bool array.
 
-    Every cohort outside the *Karenzzeit* of :func:`dis_in_karenz`.  Read where
-    :func:`seed_karenz_m_left` is above 0.
+    Every cohort outside the *Karenzzeit* of :func:`dis_in_karenz` and not past its longest
+    benefit term, :func:`dis_past_max`.  Read where :func:`seed_karenz_m_left` is above 0.
     """
-    return ~dis_in_karenz(t)
+    return ~dis_in_karenz(t) & ~dis_past_max(t)
+
+
+def dis_past_max(t):
+    """Which cohorts of :func:`dis_cohorts` at month t are past their longest benefit term.
+
+    The cohorts of index ``paid_dur_end()`` and above, none where
+    :func:`benefit_term_max_m` is 0; the seeded cohort of a point with
+    :func:`seed_karenz_m_left` above 0 counts its term from the end of that *Karenzzeit*:
+    past it from ``t >= seed_karenz_m_left() + benefit_term_max_m()``.
+    """
+    n = cohort_len(t)
+    mask = np.arange(n) >= paid_dur_end()                            # noqa: F821
+    zs = seed_claim_dur() - 1 + t
+    if seed_karenz_m_left() and 0 <= zs < n:
+        mask[zs] = (benefit_term_max_m() > 0
+                    and t >= seed_karenz_m_left() + benefit_term_max_m())
+    return mask
 
 
 def runoff_seed_rente_pp():
@@ -488,6 +505,83 @@ def benefit_end_age():
     so both state identities still close.
     """
     return int(model_point()["benefit_end_age"])
+
+
+def benefit_term_max_m():
+    """The longest time a cohort is paid the *BU-Rente*, in months; 0 = to the
+    *Leistungsendalter*.
+
+    From the model point's ``benefit_term_max_m`` column, a column of the class.  A cohort
+    is paid from the end of its *Karenzzeit* for at most these months, ``karenz_m() < z <=
+    karenz_m() + benefit_term_max_m()`` (:func:`paid_dur_end`), on both orders; past them it
+    is held in the disabled ledger, unpaid, waived and carrying no value into the run-off.
+    """
+    return int(model_point()["benefit_term_max_m"])
+
+
+def cover_end_month():
+    """The calendar month in which the cover ends, 1 to 12; 0 = on the policy anniversary.
+
+    From the model point's ``cover_end_month`` column, a column of the class: it refines
+    :func:`cover_end_age`, read by :func:`horizon_rest_mth`.
+    """
+    return int(model_point()["cover_end_month"])
+
+
+def benefit_end_month():
+    """The calendar month in which the benefit ends, 1 to 12; 0 = on the policy anniversary.
+
+    From the model point's ``benefit_end_month`` column, a column of the class: it refines
+    :func:`benefit_end_age`, read by :func:`benefit_end_mth`.
+    """
+    return int(model_point()["benefit_end_month"])
+
+
+def end_month_offset(month):
+    """The months from a policy anniversary to the start of calendar month ``month``, 0 to 11.
+
+    ``(month - issue_month()) % 12`` for a calendar month 1 to 12, 0 for ``month`` 0, the
+    anniversary itself: an end in calendar month ``month`` falls at the start of the first
+    such month on or after the anniversary of its age, so the month of issue is the
+    anniversary, as 0.
+    """
+    if month == 0:
+        return 0
+    return (month - issue_month()) % 12                              # noqa: F821
+
+
+def benefit_end_mth():
+    """The completed policy months at which the benefit ends.
+
+    ``12 x (benefit_end_age() - issue_age()) + end_month_offset(benefit_end_month())``:
+    the anniversary of the *Leistungsendalter*, or the start of the calendar month
+    :func:`benefit_end_month` on or after it.  From these months on no *BU-Rente* is paid
+    and no claim-maintenance cost falls, on the clock of :func:`duration_mth` and in the
+    first-order run from inception; the disabled mass is held.
+    """
+    return (12 * (benefit_end_age() - issue_age())                   # noqa: F821
+            + end_month_offset(benefit_end_month()))
+
+
+def benefit_ended(t):
+    """Whether the benefit has ended in month t: ``duration_mth(t) >= benefit_end_mth()``.
+
+    On the anniversary, ``benefit_end_month()`` 0, this is ``age(t) >= benefit_end_age()``.
+    """
+    return duration_mth(t) >= benefit_end_mth()                      # noqa: F821
+
+
+def paid_dur_end():
+    """The exclusive end of the claim durations in payment, as an index of the cohort arrays.
+
+    ``karenz_m() + benefit_term_max_m()`` where :func:`benefit_term_max_m` is above 0: the
+    cohorts ``z - 1`` from ``karenz_m()`` below it are paid.  Where it is 0 an index past
+    every cohort array of both orders, ``max_claim_dur() + first_len() + 1``, so that a slice
+    to it is the slice to the end.
+    """
+    if benefit_term_max_m():
+        return karenz_m() + benefit_term_max_m()                     # noqa: F821
+    return max_claim_dur() + first_len() + 1
 
 
 def premium_form():
@@ -587,12 +681,16 @@ def horizon_age():
 
 
 def horizon_rest_mth():
-    """The months of a policy year begun at which the frame ends: 0.
+    """The months past the anniversary of the *Endalter* at which the frame ends.
+
+    ``end_month_offset(cover_end_month())``: 0 where the cover ends on the anniversary of
+    :func:`cover_end_age`, the neutral value; else the months to the start of the calendar
+    month :func:`cover_end_month` on or after it, where the cover ends.
 
     Override reason: the horizon is an age, reached on a policy anniversary, not the policy
-    term, so no months of a year begun follow it, docs/core.md
+    term, and the calendar month of the cover's end moves it, docs/core.md
     """
-    return 0
+    return end_month_offset(cover_end_month())
 
 
 def first_len():
@@ -604,9 +702,10 @@ def first_len():
     exactly as the roll-forward checks read ``t == proj_len()`` on the main frame.  The
     shadow ledgers run over the contract's original term whatever duration the model point
     has already run, because the *Bruttobeitrag* was struck at inception and does not
-    change afterwards.
+    change afterwards.  The months :func:`horizon_rest_mth` past the anniversary of the
+    *Endalter* are added where the cover ends in a calendar month.
     """
-    return 12 * (cover_end_age() - issue_age())
+    return 12 * (cover_end_age() - issue_age()) + horizon_rest_mth()
 
 
 def clock_offset_mth():
@@ -1339,6 +1438,8 @@ def dis_cohorts_first(s):
     inc = pols_inception_first(s - 1)
     pols[0] = inc
     val[0] = inc * bu_rente_pp_first(s - 1)
+    if benefit_term_max_m():
+        val[paid_dur_end():] = 0.0
     return pols, val
 
 
@@ -1458,10 +1559,10 @@ def pv_rente_first():
     """
     total = 0.0
     for s in range(0, first_len()):
-        if age_first(s) >= benefit_end_age():
+        if s >= benefit_end_mth():
             continue
         val = dis_cohorts_first(s)[1]
-        total += disc_factor_mth(s, "prem") * (sum(val[karenz_m():].tolist())
+        total += disc_factor_mth(s, "prem") * (sum(val[karenz_m():paid_dur_end()].tolist())
                                           + sum(runoff_cohorts_first(s)[1]))
     return total
 
@@ -1495,11 +1596,12 @@ def pv_claim_cost_first():
         total += (disc_factor_mth(s, "prem")
                   * param_basis("prem", "load_claim_assess_pp_once")     # noqa: F821
                   * pols_inception_first(s))
-        if age_first(s) < benefit_end_age():
-            if karenz_m() == 0:
+        if s < benefit_end_mth():
+            if karenz_m() == 0 and not benefit_term_max_m():
                 in_payment = pols_dis_first(s)
             else:
-                in_payment = sum(dis_cohorts_first(s)[0][karenz_m():].tolist())
+                in_payment = sum(
+                    dis_cohorts_first(s)[0][karenz_m():paid_dur_end()].tolist())
             paying = in_payment + pols_runoff_first(s)
             total += (disc_factor_mth(s, "prem")
                       * param_basis("prem", "load_claim_admin_pp_mth")   # noqa: F821
@@ -1613,6 +1715,8 @@ def dis_cohorts(t):
         if z0 and z0 <= n:
             pols[z0 - 1] = pols_if_init()
             val[z0 - 1] = pols_if_init() * rente_pay_pp(t, z0)
+        if benefit_term_max_m():
+            val[dis_past_max(t)] = 0.0
         return pols, val
     ppols, pval = dis_cohorts(t - 1)
     m = min(len(ppols), n - 1)
@@ -1627,6 +1731,8 @@ def dis_cohorts(t):
     inc = pols_inception(t - 1)
     pols[0] = inc
     val[0] = inc * bu_rente_pp(t - 1)
+    if benefit_term_max_m():
+        val[dis_past_max(t)] = 0.0
     return pols, val
 
 
@@ -1926,12 +2032,13 @@ def claims_other(t, kind):
     decrement
     """
     if kind == "BU_RENTE":
-        if age(t) >= benefit_end_age():
+        if benefit_ended(t):
             return 0.0
         val = dis_cohorts(t)[1]
         if seed_karenz_m_left():
             return sum(val[dis_in_payment(t)].tolist()) + sum(runoff_cohorts(t)[1])
-        return sum(val[karenz_m():].tolist()) + sum(runoff_cohorts(t)[1])
+        return (sum(val[karenz_m():paid_dur_end()].tolist())
+                + sum(runoff_cohorts(t)[1]))
     if kind == "REINTEGRATION":
         if wiedereingliederung_m() == 0:
             return 0.0
@@ -2002,13 +2109,13 @@ def claim_expenses(t):
     """
     assess = param_basis("prem", "load_claim_assess_pp_once") * pols_inception(t)  # noqa: F821
     maint = 0.0
-    if age(t) < benefit_end_age():
+    if not benefit_ended(t):
         if seed_karenz_m_left():
             in_payment = sum(dis_cohorts(t)[0][dis_in_payment(t)].tolist())
-        elif karenz_m() == 0:
+        elif karenz_m() == 0 and not benefit_term_max_m():
             in_payment = pols_dis(t)
         else:
-            in_payment = sum(dis_cohorts(t)[0][karenz_m():].tolist())
+            in_payment = sum(dis_cohorts(t)[0][karenz_m():paid_dur_end()].tolist())
         paying = in_payment + pols_runoff(t)
         maint = param_basis("prem", "load_claim_admin_pp_mth") * paying  # noqa: F821
     return assess + maint
@@ -2221,9 +2328,9 @@ def check_cover_end_resid(t):
     still close across the boundary.
     """
     resid = 0.0
-    if age(t) >= benefit_end_age():
+    if benefit_ended(t):
         resid += claims(t, "BU_RENTE")
-    if age(t) >= cover_end_age():
+    if duration_mth(t) >= first_len():                               # noqa: F821
         resid += premiums(t)
     return resid
 

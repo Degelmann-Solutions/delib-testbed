@@ -5,13 +5,18 @@ BU seeds a point into the ledger of its state at the valuation date: ``none`` in
 *aktiv* ledger, ``claim`` and ``claim_limited`` into the disabled ledger at the duration of the
 claim, ``runoff`` into the § 174 run-off at the slot after the months already paid; a limited
 acknowledgement runs ``claim_ack_m_left`` months without reactivation, and a ``claim`` whose
-*Karenzzeit* still runs ``karenz_m_left_init`` months is paid after them. The oracle runs a
+*Karenzzeit* still runs ``karenz_m_left_init`` months is paid after them. Three durations
+bound the benefit and the cover: a cohort is paid at most ``benefit_term_max_m`` months, and
+the cover and the benefit end at the start of the calendar month ``cover_end_month`` and
+``benefit_end_month`` on or after the anniversary of their ages. The oracle runs a
 scratch copy of the core and BU (the copy of the product folder follows the core's
 symlinks) with one shipped point changed, run against run, never against a stored number:
 
 - *a fixture per state:* a copy with point 7, the point in claim, stated ``runoff`` with one
   month of the run-off paid, or ``claim_limited`` with three months of the acknowledgement
-  left, or ``claim`` with two months of its *Karenzzeit* left; each copy runs, every check true, the frame of the changed point is another one and
+  left, or ``claim`` with two months of its *Karenzzeit* left, or with a longest benefit term
+  of 24 months; point 1 with the cover and point 9 with the benefit ending in calendar month
+  6; each copy runs, every check true, the frame of the changed point is another one and
   the frame of every other point the one it has as shipped (*without the fixture nothing*),
   also under the runner's ``--engine modelx``;
 - *read as a model:* the counts and the payments of the changed point follow the fixture:
@@ -20,7 +25,12 @@ symlinks) with one shipped point changed, run against run, never against a store
   *Wiedereingliederungshilfe*; the limited claim loses its deaths alone in its three months
   and reactivates from the fourth on the product's rates; the claim in its *Karenzzeit*
   keeps the counts of the point as shipped, is paid nothing of its cohort and pays premium
-  in its two months, and from the third is paid as shipped and waived; every check is true;
+  in its two months, and from the third is paid as shipped and waived; the claim of a
+  longest term keeps the counts as shipped and its payments to the 24th month of the claim,
+  and from then on its seeded cohort is paid nothing and carries no value; the cover of point
+  1 runs five months past its *Endalter*, premiums flowing and no benefit after the
+  anniversary of the *Leistungsendalter*; the benefit of point 9 runs five months past its
+  anniversary with the counts as shipped; every check is true;
 - *the refused states:* ``claim_pending`` and ``au_claim`` raise, and so does a run-off
   whose months are all paid.
 
@@ -47,12 +57,17 @@ FIXTURES = {
     "runoff": {CLAIM_POINT: {"claim_status": "runoff", "runoff_m_init": "1"}},
     "limited": {CLAIM_POINT: {"claim_status": "claim_limited", "claim_ack_m_left": "3"}},
     "karenz": {CLAIM_POINT: {"karenz_m_left_init": "2"}},
+    "max-term": {CLAIM_POINT: {"benefit_term_max_m": "24"}},
+    "cover-end": {1: {"cover_end_month": "6"}},
+    "benefit-end": {9: {"benefit_end_month": "6"}},
 }
 RUN_CASES = {
     **{case: (changes, []) for case, changes in FIXTURES.items()},
     "runoff-modelx": (FIXTURES["runoff"], ["--engine", "modelx"]),
     "limited-modelx": (FIXTURES["limited"], ["--engine", "modelx"]),
     "karenz-modelx": (FIXTURES["karenz"], ["--engine", "modelx"]),
+    "durations-modelx": ({**FIXTURES["max-term"], **FIXTURES["cover-end"],
+                          **FIXTURES["benefit-end"]}, ["--engine", "modelx"]),
 }
 
 
@@ -207,5 +222,67 @@ def test_a_claim_in_its_karenzzeit_is_paid_after_the_months_left(product_models,
             assert item.pols_prem(t) == shipped.pols_prem(t), t
     assert shipped.claims(0, "BU_RENTE") > 0.0 == item.claims(0, "BU_RENTE")
     assert item.premiums(0) == item.prem_inst_pp(0) * item.pols_if(0) > 0.0
+    for check in check_cells(item):
+        assert item.cells[check](), check
+
+
+def test_a_cohort_is_paid_its_longest_benefit_term_and_no_more(product_models, copy_of):
+    shipped = product_models(BU).Projection[CLAIM_POINT]
+    item = copy_of(FIXTURES["max-term"])[CLAIM_POINT]
+    assert item.benefit_term_max_m() == 24 and item.karenz_m() == 0
+    z0 = item.seed_claim_dur()
+    last = 24 - z0                                   # the seeded cohort's last paid month
+    for t in range(0, 48):
+        for cell in ("pols_if", "pols_actv", "pols_dis", "pols_runoff", "pols_recovery"):
+            assert item.cells[cell](t) == shipped.cells[cell](t), (cell, t)
+        val = item.dis_cohorts(t)[1]
+        assert val[:24].tolist() == shipped.dis_cohorts(t)[1][:24].tolist(), t
+        assert not val[24:].any(), t
+        if t <= last:
+            assert item.claims(t, "BU_RENTE") == shipped.claims(t, "BU_RENTE"), t
+        else:
+            paid = (sum(shipped.dis_cohorts(t)[1][:24].tolist())
+                    + sum(item.runoff_cohorts(t)[1]))
+            assert close(item.claims(t, "BU_RENTE"), paid, paid), t
+    assert item.claims(last + 1, "BU_RENTE") < shipped.claims(last + 1, "BU_RENTE")
+    assert item.prem_gross_level_pp() < shipped.prem_gross_level_pp()
+    for check in check_cells(item):
+        assert item.cells[check](), check
+
+
+def test_the_cover_ends_in_its_calendar_month(product_models, copy_of):
+    shipped = product_models(BU).Projection[1]
+    item = copy_of(FIXTURES["cover-end"])[1]
+    assert item.issue_month() == 1 and item.duration_m_init() == 0
+    end = shipped.proj_len()
+    assert item.horizon_rest_mth() == 5 and item.proj_len() == end + 5
+    assert item.first_len() == shipped.first_len() + 5
+    assert item.calendar_month(item.proj_len()) == 6
+    for t in range(end - 12, end + 1):
+        assert item.pols_if(t) == shipped.pols_if(t), t
+    assert item.claims(end - 1, "BU_RENTE") > 0.0
+    for t in range(end, end + 5):
+        assert item.premiums(t) > 0.0 and item.claims(t, "BU_RENTE") == 0.0, t
+    for check in check_cells(item):
+        assert item.cells[check](), check
+
+
+def test_the_benefit_ends_in_its_calendar_month(product_models, copy_of):
+    shipped = product_models(BU).Projection[9]
+    item = copy_of(FIXTURES["benefit-end"])[9]
+    end = 12 * (item.benefit_end_age() - item.issue_age())
+    assert item.benefit_end_mth() == end + 5 and shipped.benefit_end_mth() == end
+    assert item.proj_len() == shipped.proj_len() > end + 5
+    for t in range(end - 12, end + 12):
+        assert item.pols_if(t) == shipped.pols_if(t) and item.pols_dis(t) == shipped.pols_dis(t)
+        if t >= end:
+            assert shipped.claims(t, "BU_RENTE") == 0.0, t
+        if t < end:
+            assert item.claims(t, "BU_RENTE") == shipped.claims(t, "BU_RENTE"), t
+        elif t < end + 5:
+            assert item.claims(t, "BU_RENTE") > 0.0, t
+        else:
+            assert item.claims(t, "BU_RENTE") == 0.0, t
+    assert item.prem_gross_level_pp() > shipped.prem_gross_level_pp()
     for check in check_cells(item):
         assert item.cells[check](), check

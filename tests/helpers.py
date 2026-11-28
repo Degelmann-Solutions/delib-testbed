@@ -365,7 +365,8 @@ CARRIED_COLUMNS = {
         "prem_current_pp", "beitragsverrechnung", "rating_factor", "au_klausel", "au_uplift",
         "wiedereingliederung_m", "duration_m_init", "claim_duration_m_init", "rechnungszins",
         "pols_if_init", "prem_form", "issue_year", "prem_gross_level_pp", "prem_status",
-        "tariff_generation", "issue_month", "main_due_month", "karenz_m_left_init"),
+        "tariff_generation", "issue_month", "main_due_month", "karenz_m_left_init",
+        "benefit_term_max_m", "cover_end_month", "benefit_end_month"),
     "fondsgebundene_rentenversicherung": (
         "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
         "prem_charged_inst_level_pp", "prem_freq", "prem_term_m", "dyn_rate", "pup_m",

@@ -101,7 +101,7 @@ German ones, and each now carries a document that was read.
 | Attribute | Type | Meaning | Exercised by |
 |---|---|---|---|
 | `point_id` | int | Index of `model_point_table.csv`; `Projection.parameters == ("point_id",)` | all |
-| `claim_status` | enum {`none`, `claim`} | State at `t = 0`: `none` an active life, `claim` a claim in payment | 7 (`claim`) |
+| `claim_status` | enum {`none`, `claim`, `claim_limited`, `runoff`} | State at `t = 0`: `none` an active life, `claim` a claim in payment, `claim_limited` a claim on a limited acknowledgement, `runoff` the § 174 run-off of a claim that ended ("The opening states and the durations"); `claim_pending` and `au_claim` are refused | 7 (`claim`) |
 | `issue_age` | int | *Eintrittsalter*, age last birthday at inception | all; 25 – 50 across the table |
 | `sex` | enum {M, F} | Decrement and reporting only — **never prices** [REG-R34] | 1 / 2 (the unisex twin) |
 | `occupation_class` | str | Key into `occupation_table.csv`; BG1 … BG5 | 1 / 3 (BG1 vs BG4), 5, 8, 9, 11 |
@@ -328,8 +328,8 @@ German ones, and each now carries a document that was read.
 | `rating_inc_factor` | number ≥ 1 | The factor of a substandard risk on the incidence; 1 at standard rates. Neutral value `1.0` on every point | none |
 | `job_change_option` | int, 0 to 1 | 1 where the occupation class may be reviewed on a change of occupation, 0 otherwise. Neutral value `0` on every point | none |
 | `extension_option` | int, 0 to 1 | 1 where the cover may be extended, 0 otherwise. Neutral value `0` on every point | none |
-| `claim_ack_m_left` | int ≥ 0 | Months a limited acknowledgement of the claim still runs; 0 for none. Neutral value `0` on every point | none |
-| `runoff_m_init` | int, 0 to 3 | Months of the payment after the end of the claim already paid at the valuation date. Neutral value `0` on every point | none |
+| `claim_ack_m_left` | int ≥ 0 | Months a limited acknowledgement of the claim still runs; 0 for none. Neutral value `0` on every point. Read by `seed_ack_m_left()` on a `claim_limited` point alone | none |
+| `runoff_m_init` | int, 0 to 3 | Months of the payment after the end of the claim already paid at the valuation date. Neutral value `0` on every point. Read by `seed_runoff_slot()` on a `runoff` point alone | none |
 | `recovery_m_init` | int ≥ 0 | Months since the reactivation at the valuation date; 0 for none. Neutral value `0` on every point | none |
 | `assist_count_init` | int ≥ 0 | The number of assistance benefits paid up to the valuation date. Neutral value `0` on every point | none |
 | `assist_paid_pp_init` | number ≥ 0 | The amount of assistance benefits paid up to the valuation date, per policy. Neutral value `0.0` on every point | none |
@@ -1408,3 +1408,13 @@ In rough order of leverage for a German BU block:
 [std]: #delib-std
 [unverified]: #delib-unverified
 <!-- END generated citation links -->
+
+## The opening states and the durations
+
+Phase B, block 23 (`docs/vorbau.md`). The state of the valuation date seeds the ledger it names; on the shipped points, `none` and `claim`, every ledger opens as before.
+
+- **`claim_limited`**, a limited acknowledgement (*befristetes Anerkenntnis*), is seeded as `claim`, at cohort `seed_claim_dur()`. For the months `t < seed_ack_m_left()`, the column `claim_ack_m_left` read by the cell `claim_ack_m_left()`, the seeded cohort reactivates at no rate: `dis_exits(t)` sets its reactivation to 0 and `dis_cohorts(t + 1)` rolls it at `1 - q` alone. From month `seed_ack_m_left()` on it is an unlimited claim at the reactivation rate of its claim duration.
+- **`runoff`**, the § 174 payment after the end of a claim, is seeded into the run-off at slot `seed_runoff_slot()`, `runoff_m_init() + 1`: the months already paid move it on, and it is paid its remaining months, returns with the *Wiedereingliederungshilfe* after the last slot and pays premium from then on as every run-off does. Its value is `runoff_seed_rente_pp()`, the *BU-Rente* a point in claim of the same `claim_duration_m_init` would be paid at `t = 0`, frozen. A run-off whose months are all paid, `runoff_m_init` of `runoff_months` or more, raises `ValueError`.
+- `claim_pending` and `au_claim` stay refused by `claim_status()`.
+
+**How a rule uses it.** A rule of the end of a limited acknowledgement (a re-assessment, a decision after the months) reads `seed_ack_m_left()` and acts in `dis_exits` and `dis_cohorts` at the seeded cohort `seed_claim_dur() - 1 + t`; a rate it needs is an item of `param_tariff_type.csv`. A rule of the run-off (another length, a payment of the months at once) reads `seed_runoff_slot()` and the item `runoff_months`.

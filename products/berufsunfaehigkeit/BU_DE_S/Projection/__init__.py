@@ -316,21 +316,86 @@ _spaces = []
 # Cells
 
 def claim_status():
-    """The state at ``t = 0``: ``none`` (active) or ``claim``.
+    """The state at ``t = 0``: ``none`` (active), ``claim``, ``claim_limited`` or ``runoff``.
 
     ``none`` seeds the whole policy into :func:`pols_actv`; ``claim`` seeds it into
     the disabled ledger at duration :func:`seed_claim_dur` instead, which is how an
-    in-force claim is valued.  It does **not** affect the first-order shadow used to
-    price the contract: that always runs from inception as an active life, because the
-    *Bruttobeitrag* was struck there.
+    in-force claim is valued; ``claim_limited``, a limited acknowledgement
+    (*befristetes Anerkenntnis*), seeds it there too, its cohort running
+    :func:`seed_ack_m_left` months without reactivation (:func:`dis_cohorts`,
+    :func:`dis_exits`); ``runoff``, the payment after the end of a claim already paid, seeds
+    it into the § 174 run-off at slot :func:`seed_runoff_slot` (:func:`runoff_cohorts`).
+    ``claim_pending`` and ``au_claim`` are refused.  It does **not** affect the first-order
+    shadow used to price the contract: that always runs from inception as an active life,
+    because the *Bruttobeitrag* was struck there.
 
-    Override reason: the product computes the states ``none`` and ``claim`` alone and refuses
-    every other state of its class, products/berufsunfaehigkeit/technical-notes.md:104
+    Override reason: the product computes the states ``none``, ``claim``, ``claim_limited`` and
+    ``runoff`` alone and refuses every other state of its class,
+    products/berufsunfaehigkeit/technical-notes.md:104
     """
     v = model_point()["claim_status"]
-    if v not in ("none", "claim"):
+    if v not in ("none", "claim", "claim_limited", "runoff"):
         raise ValueError("invalid claim_status")
     return v
+
+
+def claim_ack_m_left():
+    """The months a limited acknowledgement of the claim still runs at the valuation date;
+    0 = none.
+
+    From the model point's ``claim_ack_m_left`` column, a column of the class; of meaning
+    only with ``claim_status`` = ``claim_limited``, where :func:`seed_ack_m_left` reads it.
+    """
+    return int(model_point()["claim_ack_m_left"])
+
+
+def runoff_m_init():
+    """The months of the § 174 run-off already paid at the valuation date; 0 = none.
+
+    From the model point's ``runoff_m_init`` column, a column of the class, 0 to 3; of
+    meaning only with ``claim_status`` = ``runoff``, where :func:`seed_runoff_slot` reads it.
+    """
+    return int(model_point()["runoff_m_init"])
+
+
+def seed_ack_m_left():
+    """The months from ``t = 0`` in which the seeded claim cohort does not reactivate.
+
+    :func:`claim_ack_m_left` on a ``claim_limited`` point, 0 on every other: the limited
+    acknowledgement runs these months without reactivation, the cohort's deaths taken as
+    in every month, and from month ``seed_ack_m_left()`` on the claim is an unlimited one
+    on the product's reactivation rates at its duration.
+    """
+    if claim_status() == "claim_limited":
+        return claim_ack_m_left()
+    return 0
+
+
+def seed_runoff_slot():
+    """The run-off slot the initial population occupies, or 0 if it is not seeded there.
+
+    ``runoff_m_init() + 1`` on a ``runoff`` point, 0 on every other: a run-off of which
+    ``runoff_m_init()`` monthly payments have been made stands in its next slot at the
+    start of the valuation month, paid in it, and returns to the *aktiv* ledger after the
+    last slot as every run-off does.  A run-off whose payments are all made has ended, so a
+    ``runoff_m_init()`` of ``runoff_months`` or more raises ``ValueError``.
+    """
+    if claim_status() != "runoff":
+        return 0
+    k = runoff_m_init() + 1
+    if k > param("runoff_months"):                                   # noqa: F821
+        raise ValueError("invalid runoff_m_init")
+    return k
+
+
+def runoff_seed_rente_pp():
+    """The monthly *BU-Rente* the seeded run-off is paid, frozen as every run-off's.
+
+    ``rente_pay_pp(0, claim_duration_m_init() + 1)``: the amount a point in claim with the
+    point's ``claim_duration_m_init`` would be paid at ``t = 0``, the *BU-Rente* of the
+    claim that ended, with no further *Leistungsdynamik*.
+    """
+    return rente_pay_pp(0, claim_duration_m_init() + 1)              # noqa: F821
 
 
 def occ_factor():
@@ -570,9 +635,10 @@ def seed_claim_dur():
 
     ``claim_duration_m_init()`` is the core's read of the model point's column of that
     name, the months since the onset of the BU at ``t = 0``; the column is zero on every
-    ``none`` point.
+    ``none`` point.  A ``claim_limited`` point is seeded as a ``claim`` one.
     """
-    return claim_duration_m_init() + 1 if claim_status() == "claim" else 0
+    return (claim_duration_m_init() + 1
+            if claim_status() in ("claim", "claim_limited") else 0)
 
 
 def max_claim_dur():
@@ -1480,9 +1546,12 @@ def dis_cohorts(t):
     factors and is stepped by ``1 + annuity_esc_rate()`` exactly when a cohort crosses an
     anniversary of its own onset, which is when ``z`` is a multiple of 12.
 
-    At ``t <= 0`` the vectors are the seeded state: all zeros on a ``none`` model point,
-    and :func:`pols_if_init` at cohort :func:`seed_claim_dur` on a ``claim`` one, whose
-    value is the *BU-Rente* that claim came into payment on.  Thereafter cohort 1 is the
+    At ``t <= 0`` the vectors are the seeded state: all zeros on a ``none`` or ``runoff``
+    model point, and :func:`pols_if_init` at cohort :func:`seed_claim_dur` on a ``claim`` or
+    ``claim_limited`` one, whose value is the *BU-Rente* that claim came into payment on.
+    On a ``claim_limited`` point the seeded cohort survives the months before
+    :func:`seed_ack_m_left` at its mortality alone, ``1 - q``, the limited acknowledgement
+    letting no reactivation end it.  Thereafter cohort 1 is the
     previous month's inceptions and every other cohort is the previous cohort survived one
     month of disabled-lives mortality and one month of reactivation; the survival factor
     ``(1 - q) x (1 - r)`` is formed once per claim year, eleven numbers a month, and
@@ -1508,6 +1577,10 @@ def dis_cohorts(t):
     ppols, pval = dis_cohorts(t - 1)
     m = min(len(ppols), n - 1)
     keep = dis_keep_year(age(t - 1))[cohort_year_idx(max_claim_dur())[:m]]
+    if t - 1 < seed_ack_m_left():
+        zs = seed_claim_dur() - 1 + t - 1
+        cy = cohort_year_idx(max_claim_dur())[zs]
+        keep[zs] = 1.0 - dis_q_year(age(t - 1))[cy]
     step = cohort_anniv_step(max_claim_dur())[:m]
     pols[1:m + 1] = ppols[:m] * keep
     val[1:m + 1] = pval[:m] * keep * step
@@ -1528,12 +1601,16 @@ def dis_exits(t):
     and is what the run-off goes on paying.
 
     Published as one cells because the three totals come from the same pass and because
-    :func:`dis_cohorts` would otherwise have to be walked three times a month.
+    :func:`dis_cohorts` would otherwise have to be walked three times a month.  In a month
+    before :func:`seed_ack_m_left` the seeded cohort of a ``claim_limited`` point does not
+    reactivate: its rate is 0 there.
     """
     pols, val = dis_cohorts(t)
     idx = cohort_year_idx(max_claim_dur())[:len(pols)]
     q = dis_q_year(age(t))[idx]
     r = recov_year()[idx]
+    if 0 <= t < seed_ack_m_left():
+        r[seed_claim_dur() - 1 + t] = 0.0
     surv = 1.0 - q
     totals = np.add.accumulate(np.array([pols * q, pols * surv * r, val * surv * r]), axis=1)
     return (float(totals[0, -1]), float(totals[1, -1]), float(totals[2, -1]))
@@ -1550,13 +1627,19 @@ def runoff_cohorts(t):
     still being paid, frozen at the *Nachpruefung* date and receiving no further
     *Leistungsdynamik* **[std]**.
 
-    Empty at ``t <= 0`` on every model point, including the in-force claim: a claim in
-    payment is *leistungspflichtig*, not in run-off.
+    Empty at ``t <= 0`` on every model point but a ``runoff`` one, including the in-force
+    claim: a claim in payment is *leistungspflichtig*, not in run-off.  A ``runoff`` point
+    seeds :func:`pols_if_init` at slot :func:`seed_runoff_slot`, its value the frozen
+    *BU-Rente* :func:`runoff_seed_rente_pp`.
     """
     n = param("runoff_months")                                       # noqa: F821
     pols = [0.0] * n
     val = [0.0] * n
     if t <= 0:
+        k0 = seed_runoff_slot()
+        if k0:
+            pols[k0 - 1] = pols_if_init()
+            val[k0 - 1] = pols_if_init() * runoff_seed_rente_pp()
         return pols, val
     ppols, pval = runoff_cohorts(t - 1)
     surv = 1.0 - mort_rate_mth(t - 1)

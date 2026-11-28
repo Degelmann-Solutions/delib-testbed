@@ -765,7 +765,10 @@ def pols_if(t):
     Because the three monthly rates are geometric twelfths, ``pols_if(12k)`` is the
     annual-step model's ``pols_if(k)`` to the last bit.  What the finer grid changes is not
     the survivorship but the **split** of a year's exits between the three decrements, which
-    now compete month by month instead of running in sequence inside one year end.
+    now compete month by month instead of running in sequence inside one year end.  The
+    further exits of the core, ``pols_exit_other(t - 1)``, the survivors of the deaths and
+    the lapses times their rate, beside the transfers, are subtracted where
+    ``exit_other_columns()`` names one.
 
     Override reason: the *Anbieterwechsel* is a third exit beside deaths and lapses,
     products/riester_rente/technical-notes.md:835, and a commuted contract leaves whole in
@@ -777,8 +780,11 @@ def pols_if(t):
         return pols_if_init()
     if t - 1 == t_conv() and is_kleinbetrag():
         return 0.0
-    return (pols_if(t - 1) - pols_death(t - 1) - pols_lapse(t - 1)
+    left = (pols_if(t - 1) - pols_death(t - 1) - pols_lapse(t - 1)
             - pols_transfer(t - 1))
+    if exit_other_columns():                                         # noqa: F821
+        return left - pols_exit_other(t - 1)                         # noqa: F821
+    return left
 
 
 def pols_death(t):
@@ -1088,11 +1094,16 @@ def int_guar_pp(k):
 
     Credited on the *Deckungskapital* **plus the year's Sparbeitrag**, so a contribution
     earns a full year's interest in the year it is paid: contributions fall at the start of
-    the year and interest at the end of it.
+    the year and interest at the end of it.  The movements of the *Deckungskapital* at the
+    year's start, the core's ``account_move_pp(k, "dk", "start")``, bear it too where
+    ``account_move_columns()`` names one.
     """
     if not is_accum_y(k):
         return 0.0
-    return int_rate("res") * (dk_pp(k) + prem_to_av_pp(k))
+    base = dk_pp(k) + prem_to_av_pp(k)
+    if account_move_columns():                                       # noqa: F821
+        base = base + account_move_pp(k, "dk", "start")              # noqa: F821
+    return int_rate("res") * base
 
 
 def int_surplus_pp(k):
@@ -1106,11 +1117,16 @@ def int_surplus_pp(k):
 
     The first term is the core's :func:`surplus_total_pp`, the interest, the risk and the
     cost surplus of the period, the risk and the cost surplus 0; the second is the interest
-    the *Überschussguthaben* earns, which the use pays on the balance.
+    the *Überschussguthaben* earns, which the use pays on the balance, with the movements of
+    that account at the year's start, ``account_move_pp(k, "surplus_acct", "start")``, where
+    ``account_move_columns()`` names one.
     """
     if not is_accum_y(k):
         return 0.0
-    return surplus_total_pp(k) + decl_rate(k) * surplus_acct_pp(k)
+    balance = surplus_acct_pp(k)
+    if account_move_columns():                                       # noqa: F821
+        balance = balance + account_move_pp(k, "surplus_acct", "start")  # noqa: F821
+    return surplus_total_pp(k) + decl_rate(k) * balance
 
 
 def surplus_int_rate(k):
@@ -1127,10 +1143,17 @@ def surplus_int_base_pp(k):
     """The base of the interest surplus of period k, ``dk_pp(k) + prem_to_av_pp(k)``, the
     *Deckungskapital* and the period's savings premium.
 
+    The movements of the *Deckungskapital* at the period's start,
+    ``account_move_pp(k, "dk", "start")``, are added where ``account_move_columns()`` names
+    one, so the declared rate is credited on them.
+
     Override reason: the interest surplus applies to the Deckungskapital and the savings
     premium, products/riester_rente/technical-notes.md:751
     """
-    return dk_pp(k) + prem_to_av_pp(k)
+    base = dk_pp(k) + prem_to_av_pp(k)
+    if account_move_columns():                                       # noqa: F821
+        return base + account_move_pp(k, "dk", "start")              # noqa: F821
+    return base
 
 
 def int_credited_pp(k):
@@ -1148,12 +1171,19 @@ def dk_pp(k):
 
     ``(D(k-1) + S(k-1)) x (1 + i)``: the part of the account the *Rechnungszins*
     guarantees.  Extinguished from ``k_conv() + 1``, where the capital has become an
-    annuity.
+    annuity.  Where the core's ``account_move_columns()`` names a movement of the account
+    ``dk``, ``account_move_pp(k - 1, "dk", "start")`` is added to the base the *Rechnungszins*
+    is credited on and ``account_move_pp(k - 1, "dk", "end")`` after it.
     """
     if k < 0 or k > k_conv():
         return 0.0
     if k == 0:
         return av_pp_init()
+    if account_move_columns():                                       # noqa: F821
+        base = (dk_pp(k - 1) + prem_to_av_pp(k - 1)
+                + account_move_pp(k - 1, "dk", "start"))             # noqa: F821
+        return (base * (1.0 + int_rate("res"))
+                + account_move_pp(k - 1, "dk", "end"))               # noqa: F821
     return (dk_pp(k - 1) + prem_to_av_pp(k - 1)) * (1.0 + int_rate("res"))
 
 
@@ -1162,11 +1192,18 @@ def surplus_acct_pp(k):
 
     *Verzinsliche Ansammlung*: the declared surplus accrues in a second account beside the
     *Deckungskapital* and bears the declared rate.  Extinguished from ``k_conv() + 1``.
+    Where the core's ``account_move_columns()`` names a movement of the account
+    ``surplus_acct``, the year's ``start`` movements, which bear the declared rate in
+    :func:`int_surplus_pp`, and its ``end`` movements are added.
     """
     if k < 0 or k > k_conv():
         return 0.0
     if k == 0:
         return av_sur_pp_init()
+    if account_move_columns():                                       # noqa: F821
+        return (surplus_acct_pp(k - 1) + account_move_pp(k - 1, "surplus_acct", "start")  # noqa: F821
+                + int_surplus_pp(k - 1)
+                + account_move_pp(k - 1, "surplus_acct", "end"))     # noqa: F821
     return surplus_acct_pp(k - 1) + int_surplus_pp(k - 1)
 
 
@@ -1197,7 +1234,8 @@ def av_total_pp_at(k, timing):
 
     ``"AFT_PREM"``
         A(k) + S(k), after the *Sparbeitrag* and before interest — the base the year's
-        interest is credited on.
+        interest is credited on — and the movements of both accounts at the year's start
+        where the core's ``account_move_columns()`` names one.
 
     ``"AFT_INT"``
         A(k+1), after interest and before the decrements act.  This is what a death,
@@ -1208,6 +1246,10 @@ def av_total_pp_at(k, timing):
     if timing == "BEF_PREM":
         return av_total_pp(k)
     if timing == "AFT_PREM":
+        if account_move_columns():                                   # noqa: F821
+            return (av_total_pp(k) + prem_to_av_pp(k)
+                    + account_move_pp(k, "dk", "start")              # noqa: F821
+                    + account_move_pp(k, "surplus_acct", "start"))   # noqa: F821
         return av_total_pp(k) + prem_to_av_pp(k)
     if timing == "AFT_INT":
         return av_total_pp(k + 1)
@@ -1251,7 +1293,9 @@ def guar_pp(k):
     year they are credited, not entitlements in the year they are earned.  It counts
     **unsubsidised** contributions too, because the undertaking is on the
     *Altersvorsorgebeiträge* paid in and does not distinguish the pools.  And it never
-    counts interest: the guarantee is nominal.
+    counts interest: the guarantee is nominal.  The movements of period ``k - 1`` that move
+    the guarantee, the core's ``account_move_guar_pp(k - 1)``, are added where
+    ``account_move_columns()`` names one.
     """
     if k < 0:
         return 0.0
@@ -1261,8 +1305,11 @@ def guar_pp(k):
         return guar_pp(k - 1)
     extra = (contrib_extra_pp() if (prem_due(12 * (k - 1)) and prem_flows(12 * (k - 1)))
              else 0.0)
-    return (guar_pp(k - 1) + eigenbeitrag_pp(k - 1) + zulage_pp(k - 1)
-            + extra - guar_carve_out_pp(k - 1))
+    out = (guar_pp(k - 1) + eigenbeitrag_pp(k - 1) + zulage_pp(k - 1)
+           + extra - guar_carve_out_pp(k - 1))
+    if account_move_columns():                                       # noqa: F821
+        return out + account_move_guar_pp(k - 1)                     # noqa: F821
+    return out
 
 
 def garantieluecke_pp(k):
@@ -1284,11 +1331,15 @@ def pool_gefoerdert_pp(k):
     The saver's own contribution plus the Zulagen — the money whose benefit is taxed in
     full under § 22 Nr. 5 with no *Ertragsanteil*.  **Contributions only**: the model does
     not apportion investment return between the two pools, which a real
-    *Leistungsmitteilung* must do, and says so rather than pretending otherwise.
+    *Leistungsmitteilung* must do, and says so rather than pretending otherwise.  The
+    movements of the core's account ``pool_gefoerdert`` in period k,
+    :func:`account_moved_pp`, are added where ``account_move_columns()`` names one.
     """
     if k < 0:
         return 0.0
     add = eigenbeitrag_pp(k) + zulage_pp(k)
+    if account_move_columns():                                       # noqa: F821
+        add = add + account_moved_pp(k, "pool_gefoerdert")
     return add if k == 0 else pool_gefoerdert_pp(k - 1) + add
 
 
@@ -1299,11 +1350,15 @@ def pool_ungefoerdert_pp(k):
     the *Beitragsgarantie* but draws no Zulage, and its benefit falls under the ordinary
     private-annuity rules rather than § 22 Nr. 5 — so a single Riester contract can carry
     two tax regimes at once and the provider must track the pools for the life of the
-    contract.  Model point 8 is the cell that exercises it.
+    contract.  Model point 8 is the cell that exercises it.  The movements of the core's
+    account ``pool_ungefoerdert`` in period k, :func:`account_moved_pp`, are added where
+    ``account_move_columns()`` names one.
     """
     if k < 0:
         return 0.0
     add = (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k)) else 0.0)
+    if account_move_columns():                                       # noqa: F821
+        add = add + account_moved_pp(k, "pool_ungefoerdert")
     return add if k == 0 else pool_ungefoerdert_pp(k - 1) + add
 
 
@@ -1691,6 +1746,8 @@ def premiums(t):
     (:func:`guar_carve_out_pp`); it is inside the contribution and no premium beside it.  The
     core's rider premium is a premium paid beside the contribution, 0 on the core's hook: it
     enters no account and no guarantee, and ``net_cf`` takes it as income through this column.
+    Where an entry of the core's account movements or further exits pays into ``premiums``
+    (a *Zuzahlung*), its payment ``column_payment(t, "premiums")`` is added, as in the core.
 
     Override reason: a rider's premium of the core is paid beside the contribution,
     docs/core.md ("The riders")
@@ -1699,6 +1756,8 @@ def premiums(t):
     rider = rider_premiums(t)                                        # noqa: F821
     if rider != 0.0:
         out = out + rider
+    if "premiums" in payment_columns():                              # noqa: F821
+        return out + column_payment(t, "premiums")                   # noqa: F821
     return out
 
 
@@ -1708,7 +1767,10 @@ def net_cf(t):
 
     ``premiums(t) + income_other(t)``, the riders' premiums inside ``premiums``, less each of
     ``claims(t, kind)``, ``annuity_outgo(t)``, ``expenses(t)`` and ``commissions(t)`` in the
-    core's order, then less ``claims_rider(t)``, which :func:`net_cf_outgo_columns` names last.
+    core's order, then less ``claims_rider(t)``, which :func:`net_cf_outgo_columns` names last;
+    behind it, as in the core, the payments of the account movements and the further exits,
+    ``payment_cf`` of each column of ``payment_columns()`` but ``premiums``, which
+    :func:`premiums` carries, and with no entry no term.
 
     Override reason: a rider's benefit is an outgo of the statement beside the claims,
     docs/core.md ("The riders")
@@ -1720,6 +1782,9 @@ def net_cf(t):
     benefit = claims_rider(t)                                        # noqa: F821
     if benefit != 0.0:
         out = out - benefit
+    for column in payment_columns():                                 # noqa: F821
+        if column != "premiums":
+            out = out + payment_cf(t, column)                        # noqa: F821
     return out
 
 
@@ -1856,6 +1921,75 @@ def income_other(t):
     return zulagen(t)
 
 
+def accounts():
+    """The accounts the movements of the core's ``account_move_columns()`` move: ``dk``, the
+    *Deckungskapital* :func:`dk_pp`, ``surplus_acct``, the *Überschussguthaben*
+    :func:`surplus_acct_pp`, and the two pools of the contributions, ``pool_gefoerdert`` and
+    ``pool_ungefoerdert`` (:func:`pool_gefoerdert_pp`, :func:`pool_ungefoerdert_pp`).
+
+    A movement of ``dk`` or ``surplus_acct`` moves money: the timing ``start`` bears the
+    year's interest, ``end`` falls after it.  A pool records which tax regime a contribution
+    falls under and holds no money: a movement that is a contribution (a *Zuzahlung*, a
+    *Zulage* booked by a rule) adds a second entry of the same amount into its pool, with no
+    column and without moving the guarantee, at either timing.
+
+    Override reason: the contract keeps the Deckungskapital and the Überschussguthaben and
+    tracks the subsidised and the unsubsidised pool, products/riester_rente/technical-notes.md:751
+    """
+    return ("dk", "surplus_acct", "pool_gefoerdert", "pool_ungefoerdert")
+
+
+def accounts_open(k):
+    """Whether the accounts take movements in projection year k: in accumulation,
+    ``0 <= k < k_conv()``.
+
+    The conversion year credits no interest and converts the account at its start, so no
+    movement and no payment of one falls from ``k_conv()`` on.
+
+    Override reason: the account runs in the accumulation phase only,
+    products/riester_rente/technical-notes.md:751
+    """
+    return 0 <= k and is_accum_y(k)
+
+
+def account_move_origin_mth():
+    """The month of the frame in which period 0 of the accounts starts: 0.
+
+    The accounts count projection years ``k = t // 12`` from ``t = 0``, the anniversary on
+    this clock, so a movement of year k falls in month ``12 k`` (``start``) or ``12 k + 11``
+    (``end``).
+
+    Override reason: ``t`` counts months from the valuation date and the accounts' years
+    from ``t = 0``, products/riester_rente/technical-notes.md:35
+    """
+    return 0
+
+
+def account_move_pols(k, timing):
+    """The count the movements of projection year k are paid on: the in-force at the year's
+    start, ``pols_if(12 k)``, at either timing.
+
+    The accounts are annual and weighted at the count of the year's start
+    (:func:`av_total_at`), a policy leaving inside the year taking the account struck at its
+    end, the ``end`` movements included.
+
+    Override reason: the population of the annual account is pols_if(12k),
+    products/riester_rente/technical-notes.md:751
+    """
+    return pols_if(12 * k)
+
+
+def account_moved_pp(k, account):
+    """The movements of an account in projection year k, per policy: the core's
+    ``account_move_pp`` at ``start`` and at ``end``.
+
+    Read by the pools and by :func:`check_av_roll_fwd`, and only where
+    ``account_move_columns()`` names a movement.
+    """
+    return (account_move_pp(k, account, "start")                     # noqa: F821
+            + account_move_pp(k, account, "end"))                    # noqa: F821
+
+
 # === the check identities
 
 
@@ -1934,15 +2068,27 @@ def check_av_roll_fwd_resid(k):
 
     From ``k_conv()`` the identity becomes the assertion that the account is **gone**: the
     residual is ``av_total_pp(k + 1)``, which is zero because conversion extinguishes it.
+
+    The movements of the core's ``account_move_columns()`` in both accounts,
+    :func:`account_moved_pp` of ``dk`` and ``surplus_acct`` times ``pols_if(12 k)``, come in
+    beside the *Sparbeitrag*, and the further exits of ``exit_other_columns()`` release the
+    year's end-of-year account ``av_total_pp_at(k, "AFT_INT")`` each, beside the three exit
+    benefits, so that an entry closes the identity without a change here; with none, no term.
     """
     if k >= k_conv():
         return av_total_pp(k + 1)
     months = range(12 * k, 12 * k + 12)
     out = sum(claims(t, "DEATH") + claims(t, "LAPSE") + claims(t, "TRANSFER")
               + exit_charge_pp(t) for t in months)
+    inflow = prem_to_av_pp(k) * pols_if(12 * k)
+    if account_move_columns():                                       # noqa: F821
+        inflow = inflow + (account_moved_pp(k, "dk")
+                           + account_moved_pp(k, "surplus_acct")) * pols_if(12 * k)
+    if exit_other_columns():                                         # noqa: F821
+        out = out + av_total_pp_at(k, "AFT_INT") * sum(pols_exit_other(t)  # noqa: F821
+                                                        for t in months)
     return (av_total_at(k + 1, "BEF_PREM")
-            - (av_total_at(k, "BEF_PREM") + prem_to_av_pp(k) * pols_if(12 * k)
-               + int_credited(k) - out))
+            - (av_total_at(k, "BEF_PREM") + inflow + int_credited(k) - out))
 
 
 def check_av_roll_fwd():
@@ -1965,13 +2111,17 @@ def check_guar_roll_fwd_resid(k):
 
     Stated per projection **year**, because the accumulator counts contributions and a
     contribution is an annual event; the guarantee is nominal and never accrues, so there is
-    nothing for a month to do here.
+    nothing for a month to do here.  The movements that move the guarantee, the core's
+    ``account_move_guar_pp(k)``, are subtracted where ``account_move_columns()`` names one.
     """
     if k > k_conv():
         return guar_pp(k + 1) - guar_pp(k)
     extra = (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k)) else 0.0)
-    return (guar_pp(k + 1) - guar_pp(k) - eigenbeitrag_pp(k)
-            - zulage_pp(k) - extra + guar_carve_out_pp(k))
+    resid = (guar_pp(k + 1) - guar_pp(k) - eigenbeitrag_pp(k)
+             - zulage_pp(k) - extra + guar_carve_out_pp(k))
+    if account_move_columns():                                       # noqa: F821
+        return resid - account_move_guar_pp(k)                       # noqa: F821
+    return resid
 
 
 def check_guar_roll_fwd():
@@ -2003,11 +2153,16 @@ def check_pols_roll_fwd_resid(t):
     recursion — rolling forward with ``w(t-1)`` or ``q(t+1)`` — a transfer decrement
     that moves ``pols_if`` without being counted, which is how collapsing transfer into
     surrender usually shows up, and a recursion that applied the **annual** rate where the
-    monthly one belongs, which would project twelve years of decrement in one.
+    monthly one belongs, which would project twelve years of decrement in one.  The further
+    exits of the core, ``pols_exit_other(t)``, are subtracted where ``exit_other_columns()``
+    names one.
     """
     commuted = (pols_conv() if (t == t_conv() and is_kleinbetrag()) else 0.0)
-    return (pols_if(t) - pols_if(t + 1) - pols_death(t) - pols_lapse(t)
-            - pols_transfer(t) - commuted)
+    resid = (pols_if(t) - pols_if(t + 1) - pols_death(t) - pols_lapse(t)
+             - pols_transfer(t) - commuted)
+    if exit_other_columns():                                         # noqa: F821
+        return resid - pols_exit_other(t)                            # noqa: F821
+    return resid
 
 
 def check_pols_roll_fwd():
@@ -2019,7 +2174,8 @@ def check_pols_roll_fwd():
     The second is built by
     direct summation over the exit cells with no reference to the recursion that produced
     ``pols_if``, so it catches a wrong starting cohort and an exit counted in two places,
-    which the telescoping first condition cannot.  ``mort_rate`` is 1 at ``omega_age() - 1``, so
+    which the telescoping first condition cannot.  The further exits of the core count among
+    the exits where ``exit_other_columns()`` names one.  ``mort_rate`` is 1 at ``omega_age() - 1``, so
     the survivor term is exactly zero and the identity is exact rather than approximate.
     """
     n = proj_len()
@@ -2028,6 +2184,8 @@ def check_pols_roll_fwd():
                for t in range(n))
     exits = sum(pols_death(s) + pols_lapse(s) + pols_transfer(s)
                 for s in range(n))
+    if exit_other_columns():                                         # noqa: F821
+        exits += sum(pols_exit_other(s) for s in range(n))           # noqa: F821
     if is_kleinbetrag():
         exits += pols_conv()
     closure = abs(exits + pols_if(n) - pols_if_init()) <= (

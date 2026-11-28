@@ -1,5 +1,5 @@
-"""The account movements and the further exits in the klassische Rentenversicherung and
-the Basisrente (``docs/core.md``, "The account movements and the further exits", "Who books
+"""The account movements and the further exits in the klassische Rentenversicherung, the
+Basisrente and the Riester-Rente (``docs/core.md``, "The account movements and the further exits", "Who books
 the movements").
 
 The core holds both as open lists, empty on every shipped point
@@ -36,6 +36,17 @@ survivors of the deaths times the rate and sum to the core's exits, the count of
 month falls by them and ``transfer_out`` carries their payment; on a point in payment no
 movement falls; and every check is true.
 
+The Riester-Rente runs it with a *Zuzahlung* into the *Deckungskapital* at the start of the
+first projected year paid into ``premiums`` and moving the *Beitragsgarantie*, booked beside
+it in the unsubsidised pool, a fee at its end and a further exit paid into
+``claims_partial``, under both engines, and a copy whose lists are named empty; read as a
+model, on every shipped point in accumulation the *Deckungskapital* of the next year rises
+by the *Zuzahlung* with the *Rechnungszins* less the fee, the whole account by it with the
+declared rate less the fee, the guarantee and the unsubsidised pool by the *Zuzahlung*, the
+premium of the first month by it times the count, the exits are the survivors of the deaths
+and the lapses times the rate, the count of the next month falls by them and
+``claims_partial`` carries their payment; and every check is true.
+
 The amounts of the fixtures are settings of this test; the copies change no shipped point.
 """
 from __future__ import annotations
@@ -53,6 +64,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 RV = "klassische_rentenversicherung"
 BASIS = "basisrente"
+RIESTER = "riester_rente"
 
 # The fixture amounts: the Zuzahlung and the fee per policy, the monthly rate of the exit and
 # its payment per exit.
@@ -88,6 +100,10 @@ BASIS_TOPUP = '("topup", fixture_topup_pp, "av", "start", "premiums", True)'
 BASIS_FEE = '("fee", fixture_fee_pp, "av", "end", "", False)'
 BASIS_EXIT = '("exit", fixture_exit_rate, fixture_exit_payment, "transfer_out")'
 
+RIESTER_TOPUP = '("topup", fixture_topup_pp, "dk", "start", "premiums", True)'
+RIESTER_POOL = '("topup_pool", fixture_topup_pp, "pool_ungefoerdert", "start", "", False)'
+RIESTER_FEE = '("fee", fixture_fee_pp, "dk", "end", "", False)'
+
 
 def lists(moves=(), exits=()):
     """The cells of the two lists with the entries named."""
@@ -111,6 +127,8 @@ def exit_other_columns():
 
 
 BASIS_ALL = AMOUNTS + lists(moves=(BASIS_TOPUP, BASIS_FEE), exits=(BASIS_EXIT,))
+RIESTER_ALL = AMOUNTS + lists(moves=(RIESTER_TOPUP, RIESTER_POOL, RIESTER_FEE),
+                              exits=(EXIT_ENTRY,))
 
 
 # case -> (the product, the cells put into its Projection, the runner's further arguments,
@@ -128,6 +146,9 @@ RUN_CASES = {
     "basis-all": (BASIS, BASIS_ALL, [], "changed"),
     "basis-all-modelx": (BASIS, BASIS_ALL, ["--engine", "modelx"], "changed"),
     "basis-empty": (BASIS, lists(), [], "same"),
+    "riester-all": (RIESTER, RIESTER_ALL, [], "changed"),
+    "riester-all-modelx": (RIESTER, RIESTER_ALL, ["--engine", "modelx"], "changed"),
+    "riester-empty": (RIESTER, lists(), [], "same"),
 }
 
 
@@ -275,6 +296,50 @@ def test_basis_s_stocks_count_and_statement_take_the_entries(product_models):
             assert close(as_shipped.pols_if(t + 1) - item.pols_if(t + 1), exits)
             assert item.transfer_out(t) == PAYMENT * exits
             assert item.transfer_out(t + 1) == 0.0
+            n = max(item.k_conv(), 0)
+            assert not item.accounts_open(n)
+            assert item.account_move_period(12 * n, "start") == -1
+            for check in check_cells(item):
+                assert item.cells[check](), (point_id, check)
+    finally:
+        model.close()
+
+
+def test_riester_s_accounts_guarantee_pools_count_and_statement_take_the_entries(
+        product_models):
+    shipped = product_models(RIESTER).Projection
+    model = read_with(RIESTER, "AccountMovesRiester", RIESTER_ALL)
+    try:
+        space = model.Projection
+        for point_id in read_points(ROOT / "products" / RIESTER)[1]:
+            item, as_shipped = space[point_id], shipped[point_id]
+            assert item.t_start() == 0 and item.k_start() == 0
+            assert item.payment_columns() == ("premiums", "claims_partial")
+            t = 0
+            if item.k_conv() > 0:
+                after = as_shipped.dk_pp(1)
+                dk = TOPUP * (1.0 + item.int_rate("res")) - FEE
+                assert close(item.dk_pp(1) - after, dk, after)
+                after = as_shipped.av_total_pp(1)
+                total = TOPUP * (1.0 + item.decl_rate(0)) - FEE
+                assert close(item.av_total_pp(1) - after, total, after)
+                assert close(item.guar_pp(1) - as_shipped.guar_pp(1), TOPUP,
+                             as_shipped.guar_pp(1))
+                assert close(item.pool_ungefoerdert_pp(0) - as_shipped.pool_ungefoerdert_pp(0),
+                             TOPUP, as_shipped.pool_ungefoerdert_pp(0))
+                assert item.pool_gefoerdert_pp(0) == as_shipped.pool_gefoerdert_pp(0)
+                assert close(item.premiums(t) - as_shipped.premiums(t),
+                             TOPUP * item.pols_if(t), as_shipped.premiums(t))
+            else:
+                assert not item.accounts_open(0)
+                assert item.premiums(t) == as_shipped.premiums(t)
+            assert item.pols_if(t) == as_shipped.pols_if(t)
+            left = item.pols_if_at(t, "AFT_DEATH") - item.pols_lapse(t)
+            exits = item.pols_exit_other(t)
+            assert exits == left * RATE
+            assert close(as_shipped.pols_if(t + 1) - item.pols_if(t + 1), exits)
+            assert item.claims_partial(t) == PAYMENT * exits
+            assert item.claims_partial(t + 1) == 0.0
             n = max(item.k_conv(), 0)
             assert not item.accounts_open(n)
             assert item.account_move_period(12 * n, "start") == -1

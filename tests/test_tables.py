@@ -521,11 +521,14 @@ def choice_readers(product: str, item: str) -> set[str]:
 # roles by the access of a life's role in the set of a purpose, ``mort_table_access_smoker_basis``;
 # RV's table of the annuity role for the purpose ``annuity`` too, ``annuity_mort_access_basis``,
 # which its present value at Rentenbeginn reads (docs/core.md, "The klassische RV on the payout
-# of the core").
+# of the core"), and Sofort's for both lives, ``annuity_mort_access_basis`` and
+# ``annuity_mort_access_basis2``, which its pricing reads (docs/core.md, "The Sofortrente on the
+# payout of the core").
 BASIS_CHOICE_READERS = {
     **{product: {"mort_table": {"mort_table_basis"}} for product in (
-        "berufsunfaehigkeit", "fondsgebundene_rentenversicherung", "kapitallebensversicherung",
-        "sofortrente")},
+        "berufsunfaehigkeit", "fondsgebundene_rentenversicherung", "kapitallebensversicherung")},
+    "sofortrente": {"mort_table": {"mort_table_basis", "annuity_mort_access_basis",
+                                   "annuity_mort_access_basis2"}},
     "klassische_rentenversicherung": {"mort_table": {"mort_table_basis",
                                                      "annuity_mort_access_basis"}},
     RLV: {item: {"mort_table_access_smoker_basis"} for item in ("mort_nr_table", "mort_r_table")}}
@@ -3862,7 +3865,7 @@ def test_sofort_holds_no_mortality_file_item_reference_or_formula(product_models
                  if ("mort" in name or "improve" in name) and cell._is_defined())
     assert own == ["mort_be_factor", "mort_be_trend", "mort_rate", "mort_rate2", "mort_rate_gen",
                    "mort_rate_gen_at", "mort_rate_gen_basis", "mort_rate_mth", "mort_rate_mth2",
-                   "mort_rate_tariff", "mort_rate_tariff_mth", "mort_table_access_basis",
+                   "mort_rate_tariff", "mort_table_access_basis",
                    "mort_table_access_life", "mort_tariff_sex"]
     assert not [name for name, cell in model.Data.cells.items()
                 if ("mort" in name or "improve" in name) and cell._is_defined()]

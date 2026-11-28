@@ -99,8 +99,8 @@ repeated in prose.
 | `issue_year` | int | Calendar year of *Vertragsbeginn*; the *Höchstrechnungszins* vintage | 10 |
 | `birth_year` | int | Annuitant's *Geburtsjahr* — the generational table key | all |
 | `sex` | enum {M, F} | **Decrement only**; the tariff is unisex [REG-R34] | 11, 12 (F) |
-| `deferment_period_m` | int | *Aufschubzeit* in **months**, 0 for a pure *Sofortrente*. The model counts it in whole years, `defer_mths = 12 × (deferment_period_m // 12)`; a period that is no whole number of years is rounded down | 6 (60, 5 years) |
-| `guarantee_period_m` | int | *Rentengarantiezeit* in **months**, 0 = none. The model counts it in whole years, `guar_years = guarantee_period_m // 12`; a period that is no whole number of years is rounded down | 1, 5, 7–10, 12–14 (120 to 360) |
+| `deferment_period_m` | int | *Aufschubzeit* in **months**, 0 for a pure *Sofortrente*. The model counts it in months on the month clock, `defer_mths = deferment_period_m`, the hook of the core's *Rentenbeginn* | 6 (60, 5 years) |
+| `guarantee_period_m` | int | *Rentengarantiezeit* in **months**, 0 = none. The model counts it in months, the core's `guarantee_period_m()` and `guarantee_end_mth()` | 1, 5, 7–10, 12–14 (120 to 360) |
 | `annuity_death_form` | enum {none, premium_refund_less_annuity} | the benefit on death in the annuity phase: none, or the *Kapital-/Beitragsrückgewähr*, the *Einmalbeitrag* less the guaranteed instalments paid | 3, 6 |
 | `survivor_share` | float 0–1 | *Hinterbliebenenrente* as a fraction of the annuitant's annuity; 0 = rider off | 4, 5 |
 | `issue_age2` | int | Second life's age last birthday at *Vertragsbeginn* | 4, 5 |
@@ -375,21 +375,22 @@ basis would give 0,946156 over the same months, and the point is not re-struck o
 | `calendar_year(t)` | `issue_year() + t // 12`; reporting and the cohort cross-check | monthly |
 | `mort_rate(t, life)` | **Annual** second-order rate at `age(t, life)` for that life's cohort and sex | monthly |
 | `mort_rate_mth(t, life)` | `1 − (1 − mort_rate)^(1/12)` **[std]** | monthly |
-| `mort_rate_tariff(t, life)` | **Annual** first-order rate on the **unisex** blend, used only for pricing | monthly |
+| `mort_rate_tariff(t, life)` | **Annual** first-order rate on the **unisex** blend, the rate of the pricing | monthly |
+| `tariff_rate_mth(m, life)` | Its monthly rate on the core's annuity role, `annuity_mort_rate_mth_of` and `annuity_mort_rate_mth_of2` at the purpose `prem`, which the pricing reads | monthly |
 | `lives_if(t, life)` | Second-order probability alive at the **start** of month `t`; `lives_if(t₀) = 1` | recursion |
 | `lives_death(t, life)` | `lives_if(t) − lives_if(t + 1)`, deaths **during** month `t` | monthly |
 | `tariff_lives(k, life)` | First-order survival to the start of month `k`, used only inside the pricing sums | recursion |
-| `first_pay_mth()` | `defer_mths()` under `advance`, `defer_mths() + pay_period_mths()` under `arrears` | once |
-| `guar_end_mth()` | `first_pay_mth() + 12 × guar_years()`; the first month after the guarantee | once |
-| `certain_floor(t)` | 1 while the *Rentengarantiezeit* runs, else 0 | monthly |
-| `is_payment_mth(t)` | Whether an instalment falls due at the start of month `t` | monthly |
+| `annuity_start_mth()` | The core's *Rentenbeginn*: `defer_mths()` moved by `ret_shift_m`, or on a point in payment `duration_m_init − annuity_duration_m_init` | once |
+| `guarantee_end_mth()` | The core's end of the guarantee, `annuity_start_mth() + guarantee_period_m()`, on a point in payment `duration_m_init + guarantee_m_left` | once |
+| `certain_floor(t)` | 1 while the *Rentengarantiezeit* runs on after a death (the core's `guarantee_runs_on`), else 0 | monthly |
+| `is_payment_mth(t)` | Whether an instalment falls in month `t`: the core's pay month of the annuity (in advance the first month of each cycle, in arrears its last) or of the survivor's annuity | monthly |
 | `annuity_pp_derived()` | The guaranteed instalment struck by equivalence from `SP` | once |
 | `annuity_guar_inst_pp(t)` | The *garantierte Rente* in force in month `t`, an instalment; level for life; the column `annuity_guar_pp` of `result_pols()` | monthly |
 | `annuity_surp_pp(t)` | The *Überschussrente* instalment in month `t`; steps at the anniversary | monthly |
-| `annuity_pp(t)` | `annuity_guar_inst_pp(t) + annuity_surp_pp(t)`, the total instalment | monthly |
+| `annuity_pp(t)` | `(annuity_guar_inst_pp(t) + annuity_surp_pp(t))` times the core's escalation, the total instalment; the streams pay the core's `payout_guar_inst_pp` and `payout_sur_inst_pp` | monthly |
 | `cum_annuity_guar_pp(t)` | Cumulative **guaranteed** instalments paid to and including month `t` | recursion |
-| `refund_pp(t)` | `max(SP − cum_annuity_guar_pp(t), 0)` where the refund is elected, else 0 | monthly |
-| `payment_factor(t)` | `max(certain_floor, l_a) + δ (1 − l_a) l_s (1 − certain_floor)` at the payment instant | monthly |
+| `refund_pp(t)` | In payment the core's `annuity_refund_pp(t)`, `max(SP − cum_annuity_guar_pp(t), 0)`, in the deferment SP, where the refund is elected, else 0 | monthly |
+| `payment_factor(t)` | `l_a + certain_floor D + δ D l_s (1 − certain_floor)` in the pay months, `D` the deaths in payment; the rebuild the checks hold the core's streams to | monthly |
 | `inflation_factor(t)` | `(1 + expense_infl)^(t // 12)`, the core's factor at `inflation_years(t) = duration(t)` **[std]**, stepping at the policy anniversary | monthly |
 | `pols_if(t)` | Probability that any payment obligation remains at the start of month `t` | monthly |
 
@@ -635,6 +636,8 @@ tagged in the tables above.
 ---
 
 ## Cash flow components and recursions
+
+**On the payout of the core (phase B).** The recursions of this section derive the product; since phase B the formulas stand on the core's form of the payout (`docs/core.md`, "The Sofortrente on the payout of the core"), and where the two differ the formulas hold. *Rentenbeginn* is the core's `annuity_start_mth()`, the deferment `deferment_period_m` in months moved by `ret_shift_m`, or on a point in payment the valuation date less `annuity_duration_m_init` (derived from the duration where it is 0); the guarantee ends at the core's `guarantee_end_mth()`, its months counted in months, not whole years. The instalments are the core's `payout_guar_inst_pp(t)` and `payout_sur_inst_pp(t)` in the core's pay months (`is_annuity_pay_month`): in advance the first month of each cycle, **in arrears its last month**, valued at its end, where the recursions below place an arrears instalment at the start of the next month; the escalation `annuity_esc_rate` and a *Zeitrente* `annuity_term_m` act through them. The annuitant's payments go to `pols_payout(t) = pols_if_init · l_a(t)`, the guarantee to the core's run-off `pols_guar_runoff(t)`, the deaths in payment of the months before (the beneficiaries are paid the instalment from surplus too), the *Hinterbliebenenrente* to the core's `pols_survivor(t)`, the deaths in payment times `l_s(t)` from the end of a guarantee running on, and the refund in payment is the core's `annuity_refund_pp(t)` on the *Einmalbeitrag* and the guaranteed instalments paid; in the deferment the refund is the *Einmalbeitrag*. A death in the deferment is no death in payment: the guarantee and the survivor's annuity follow the deaths in payment alone. The pricing values the annuitant's leg with the core's `annuity_pv_of` at *Rentenbeginn* on the first-order rates of the annuity role (`tariff_rate_mth`, a rate of 1 placed in the last month of the policy year), the survivor's leg and the refund leg with the same rates; the bisection of the refund is the product's. `payment_factor(t)` rebuilds the instalments expected from the survival paths, `l_a + γ D + δ D l_s (1 − γ)` with `D` the deaths in payment, and the checks hold the core's streams to it.
 
 ### Notation (defined once, used throughout)
 

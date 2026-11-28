@@ -436,7 +436,9 @@ CARRIED_COLUMNS = {
         "deferment_period_m", "guarantee_period_m", "annuity_death_form", "survivor_share",
         "issue_age2", "birth_year2", "sex2", "annuity_freq", "annuity_timing", "rechnungszins",
         "surplus_use_payout", "annuity_pp_init", "duration_m_init", "pols_if_init", "prem_freq",
-        "tariff_generation"),
+        "tariff_generation", "claim_status", "ret_shift_m", "ret_age_earliest", "ret_age_latest",
+        "annuity_duration_m_init", "guarantee_m_left_init", "annuity_sur_pp_init",
+        "annuity_paid_cum_pp_init", "annuity_term_m", "annuity_esc_rate"),
 }
 
 
@@ -451,6 +453,19 @@ RV_PAYOUT_POINTS = {
          "rf_form": "guar_only", "rf_int": "0.0125", "annuity_death_form": "capital_less_annuity",
          "annuity_term_m": "240", "annuity_freq": "quarterly", "annuity_timing": "arrears",
          "annuity_esc_rate": "0.01", "survivor_share": "0.6"},
+}
+
+
+# The values Sofort's schema points stated in columns of the payout before a formula of Sofort
+# read them (docs/core.md, "The Sofortrente on the payout of the core"): the schema point now
+# takes those carried columns from the point it descends from, and a test of the payout form
+# may set these values on the points of a scratch copy (``set_points``).
+SOFORT_PAYOUT_POINTS = {
+    20: {"claim_status": "annuity"},
+    22: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72",
+         "annuity_duration_m_init": "24", "guarantee_m_left_init": "36",
+         "annuity_sur_pp_init": "120.0", "annuity_paid_cum_pp_init": "4800.0",
+         "annuity_term_m": "240", "annuity_esc_rate": "0.01"},
 }
 
 

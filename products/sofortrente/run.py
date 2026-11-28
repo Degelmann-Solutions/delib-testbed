@@ -19,12 +19,13 @@ mp = proj.model_point()
 print("model point {}: {} - Einmalbeitrag {:,.2f} EUR, {}{} born {}, entry {}".format(
     point_id, proj.policy_id(), proj.prem_gross_level_pp(), proj.sex(1), proj.issue_age(1),
     proj.birth_year(1), proj.issue_year()))
-print("options: Aufschubzeit {} mth, Rentengarantiezeit {} y, refund {}, "
+print("options: Aufschubzeit {} mth, Rentengarantiezeit {} mth, refund {}, "
       "Hinterbliebenenrente {:.0%}".format(
-          proj.defer_mths(), proj.guar_years(), proj.annuity_death_form(), proj.survivor_share()))
-print("payment: {} per year, {}, first instalment at t = {}, guarantee ends at t = {}".format(
-    proj.ann_freq(), proj.annuity_timing(), proj.first_pay_mth(),
-    proj.guar_end_mth()))
+          proj.defer_mths(), proj.guarantee_period_m(), proj.annuity_death_form(),
+          proj.survivor_share()))
+print("payment: {} per year, {}, Rentenbeginn at t = {}, guarantee ends at t = {}".format(
+    proj.ann_freq(), proj.annuity_timing(), proj.annuity_start_mth(),
+    proj.guarantee_end_mth()))
 print("tariff:  i = {:.4f} (cap {:.4f} for {}), alpha = {:.3f}, beta = {:.3f}, "
       "surplus = {}".format(
           proj.rechnungszins(), proj.hoechstrechnungszins(), proj.issue_year(),

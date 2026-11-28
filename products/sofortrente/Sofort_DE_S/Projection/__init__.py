@@ -74,11 +74,12 @@ i                int_rate(purpose)                     Tariff Rechnungszins
 m                ann_freq()                            Instalments per year
 p = 12/m         pay_period_mths()                     Months between instalments
 D                defer_mths()                          Aufschubzeit in months
-(none)           first_pay_mth()                       Month of the first instalment
-G                guar_years()                          Rentengarantiezeit in years
-(none)           guar_end_mth()                        First month after the guarantee
+(none)           annuity_start_mth()                   Rentenbeginn, the core's month
+G                guarantee_period_m()                  Rentengarantiezeit in months
+(none)           guarantee_end_mth()                   First month after the guarantee
 gamma(t)         certain_floor(t)                      1 inside the guarantee, else 0
 (none)           is_payment_mth(t)                     Whether an instalment falls at t
+(none)           is_annuity_pay_month(t)               The core's pay month of the annuity
 delta            survivor_share()                      Hinterbliebenenrente percentage
 (none)           omega_age()                           End age of the table, 121
 q(x, s, g)       mort_rate_gen(x, s, life)             Table rate; s = M, F or U
@@ -87,7 +88,7 @@ T(t)             mort_be_trend(t, life)                Best-estimate trend term
 q2(t)            mort_rate(t, life)                    Annual second-order rate
 (none)           mort_rate_mth(t, life)                Its monthly equivalent
 q1(t)            mort_rate_tariff(t, purpose, life)    Annual first-order unisex rate
-(none)           mort_rate_tariff_mth(t, life)         Its monthly equivalent
+(none)           tariff_rate_mth(m, life)              Monthly first-order rate, the core's
 l_a(t), l_s(t)   lives_if(t, life)                     Second-order survival to start of t
 d_a(t), d_s(t)   lives_death(t, life)                  Deaths during month t
 l~(k)            tariff_lives(k, life)                 First-order survival, pricing only
@@ -97,7 +98,11 @@ R                annuity_pp_derived()                  Instalment struck by equi
 R                annuity_guar_inst_pp(t)               The garantierte Rente in force
 u0, psi          surplus_init_pct(), surplus_growth()  Opening surplus share, growth
 U(t)             annuity_surp_pp(t)                    The Ueberschussrente instalment
-A(t)             annuity_pp(t)                         Total instalment, R + U(t)
+A(t)             annuity_pp(t)                         Total instalment, (R + U(t)) escalated
+(none)           payout_guar_inst_pp(t)                The core's guaranteed instalment paid
+(none)           pols_payout(t)                        Living annuitants in payment
+(none)           pols_guar_runoff(t)                   The core's run-off of the guarantee
+(none)           pols_survivor(t)                      The core's survivors in payment
 C(t)             cum_annuity_guar_pp(t)                Guaranteed instalments paid to t
 K(t)             refund_pp(t)                          max(SP - C(t), 0)
 F(t)             payment_factor(t)                     Expected instalments payable at t
@@ -129,18 +134,23 @@ that the shared conventions suite applies the payout-product exemption by readin
 docstring rather than by consulting a list.
 
 ``payment_factor(t)`` is the number of instalments expected to be payable at the payment
-instant ``t``, per unit of ``pols_if_init()``, and it is a ``max`` and not a sum:
-``max(gamma(t), l_a(t)) + delta (1 - l_a(t)) l_s(t) (1 - gamma(t))``. Inside the
+instant ``t``, per unit of ``pols_if_init()``, and the guarantee enters it as the deaths in
+payment and not as a second stream: ``l_a(t) + gamma(t) D(t) + delta D(t) l_s(t) (1 -
+gamma(t))``, ``D(t)`` the probability that the annuitant has died in payment. Inside the
 *Rentengarantiezeit* the instalment goes out whether the annuitant is alive or not, so
 ``gamma + l_a`` would pay ``1 + l_a`` for the whole guarantee — nearly double the outgo
 for ten years on the anchor cell. The survivor's leg is gated by ``(1 - gamma(t))`` for
 the same reason: inside the guarantee the full instalment already goes out, and adding the
-survivor's percentage on top would pay ``1 + delta``.
+survivor's percentage on top would pay ``1 + delta``. The streams themselves are the core's
+(``docs/core.md``, "The Sofortrente on the payout of the core"): the instalments
+``payout_guar_inst_pp`` and ``payout_sur_inst_pp`` on the living annuitants ``pols_payout``,
+the run-off of the guarantee ``pols_guar_runoff`` and the survivors ``pols_survivor``;
+``payment_factor`` rebuilds them from the survival paths for the checks.
 
 ``annuity_guar_inst_pp(t)``, ``annuity_surp_pp(t)`` and ``annuity_pp(t)`` are the *garantierte
 Rente*, the *Überschussrente* and their sum. Only the first is a promise. The second is
-declared annually out of surplus actually earned, steps at the **policy anniversary** and
-never monthly, and ratchets under the *Bonusrente* crediting mechanic — an increment,
+declared annually out of surplus actually earned, steps at the **anniversary of
+Rentenbeginn** on the month clock and never monthly, and ratchets under the *Bonusrente* crediting mechanic — an increment,
 once bought as paid-up annuity, does not come back off. A projection of it is a central
 estimate of a stream the insurer may reduce, never a guaranteed cash flow.
 
@@ -149,7 +159,9 @@ readings of one table**, though both stand on the table factory's ``dav2004r_pro
 first is second order and sex-specific and drives the projection: the own sex's table rate
 times ``mort_be_factor`` 1.2 and the trend term ``mort_be_trend``, which lets it improve at
 only 0.8 of the table's trend. The second is first order and unisex, the table rate itself
-blended at ``unisex_mix_male``, and is used only inside the pricing sums. So the
+blended at ``unisex_mix_male``; the pricing sums read it through the core's first-order
+rates of the annuity role (``tariff_rate_mth``, ``annuity_pv_of``), on the same access and
+the same blend. So the
 first-order margin reaches the improvement trend as well as the level. Because the tariff
 blends the sexes, a man's best estimate lies 1.5 to 1.9 times above it below the cap, and a
 woman's, whose table rate is 0.6 of a man's, close to it, 0.9 to 1.1 of it on the shipped
@@ -317,41 +329,48 @@ def defer_mths():
     sum without a second mechanic.  No carrier's terms for the variant were established,
     so the base run leaves it off and model point 6 switches it on.
 
-    The model point carries the period in months, the core's :func:`deferment_period_m`.
-    This model counts it in whole years, ``12 x (deferment_period_m() // 12)``: the months
-    of a period that is no whole number of years are dropped.
+    The model point carries the period in months, the core's :func:`deferment_period_m`,
+    and this is it, on the month clock: a period that is no whole number of years starts
+    the annuity in the month it ends.  The core moves it by ``ret_shift_m`` into
+    ``ret_start_mth()``; *Rentenbeginn* as the formulas count it is the core's
+    ``annuity_start_mth()``.
     """
-    return 12 * (deferment_period_m() // 12)
+    return deferment_period_m()                                      # noqa: F821
 
 
 def payout_start_mth():
     """The completed policy months at *Rentenbeginn*, ``defer_mths()``.
 
     The core's phase of a month, ``claim_status_mth``, turns ``annuity`` here on a point in
-    its deferment period: the first month after the *Aufschubzeit* of whole years, 0 on a
-    pure *Sofortrente*.
+    its deferment period (``claim_status`` ``none``): the first month after the
+    *Aufschubzeit*, 0 on a pure *Sofortrente*.  The core moves it by ``ret_shift_m`` and
+    holds it to ``ret_age_earliest`` and ``ret_age_latest`` (``ret_start_mth``).
 
-    Override reason: the *Rentenbeginn* is the end of the *Aufschubzeit* in whole years, not
+    Override reason: the *Rentenbeginn* is the end of the *Aufschubzeit* in months, not
     the age ``ret_age``, products/sofortrente/technical-notes.md:102
     """
     return defer_mths()
 
 
-def guar_years():
-    """G: the *Rentengarantiezeit* in years, 0 for none.
+def annuity_duration_m_init():
+    """The completed months since *Rentenbeginn* at the valuation date of a point in payment.
 
-    A guaranteed payment period running from *Rentenbeginn*: if the annuitant dies inside
-    it, the instalments continue to the beneficiaries until it expires.  Durations of 5,
-    10, 15, 20, 25 and 30+ years are offered, typically 15 years to retirement age 70 and
-    10 years above it, and most policyholders choose 10 to 20.  It is carried in the tariff
-    name at one carrier and has a settable contractual minimum at another, so a
-    *Sofortrente* with **no** guarantee period is a configuration rather than the default.
+    The model point's ``annuity_duration_m_init`` where it is above 0; on its neutral value 0
+    the months are derived from the duration, as the product counted them before it read
+    the column: ``duration_m_init()`` less the *Rentenbeginn* the deferment gives,
+    ``ret_start_mth()``, not below 0.  The core places the point's *Rentenbeginn*
+    (``annuity_start_mth_init``) and derives the rest of the *Rentengarantiezeit*
+    (``guarantee_m_left``, where ``guarantee_m_left_init`` is -1) from it.  A point that
+    states ``annuity`` before the end of its deferment is in payment from its valuation date.
 
-    The model point carries the period in months, the core's :func:`guarantee_period_m`;
-    this is its whole years, ``guarantee_period_m() // 12``: the months of a period that is
-    no whole number of years are dropped.
+    Override reason: the shipped points in payment state their months in payment as 0, the
+    product deriving them from the duration and the deferment,
+    products/sofortrente/technical-notes.md:102
     """
-    return guarantee_period_m() // 12
+    months = int(model_point()["annuity_duration_m_init"])           # noqa: F821
+    if months > 0:
+        return months
+    return max(0, duration_m_init() - ret_start_mth())               # noqa: F821
 
 
 def annuity_death_form():
@@ -476,36 +495,37 @@ def proj_len():
     The maximum of three terms, and all three are needed::
 
         max( horizon_mths(1),                      the annuitant's survival horizon
-             guar_end_mth(),                       the Rentengarantiezeit's own end
+             guarantee_end_mth(),                  the Rentengarantiezeit's own end
              horizon_mths(2)  if survivor_share() > 0 )  the second life's horizon
 
     Stopping on the annuitant's horizon alone truncates a younger survivor's tail — on
     model point 4 the second life is three years younger and outlives the frame by three
     years — and stopping on the guarantee alone truncates the life annuity.  On the anchor
     cell ``horizon_mths(1) = 12 x (121 - 65) = 672``, the guarantee ends at month 120, and
-    ``proj_len() = 672``: 672 monthly rows, ``t = 0 ... 671``.
+    ``proj_len() = 672``: 672 monthly rows, ``t = 0 ... 671``.  The end of the guarantee is
+    the core's ``guarantee_end_mth()``.
 
     Override reason: the horizon is the longest of the annuitant's survival, the guarantee
     period and the second life's survival, products/sofortrente/technical-notes.md:648
     """
-    n = max(horizon_mths(1), guar_end_mth())
+    n = max(horizon_mths(1), guarantee_end_mth())                    # noqa: F821
     if survivor_share() > 0.0:
         n = max(n, horizon_mths(2))
     return n
 
 
 def age(t, life=1):
-    """Attained age of a life at month ``t``: ``issue_age(life) + t // 12``.
+    """Attained age of a life at month ``t``: ``issue_age(life) + duration_mth(t) // 12``.
 
-    Age last birthday at inception, incrementing at each 12-month multiple of it.  A real
-    implementation on dates carries a fractional offset of up to a year; the shipped model
-    points satisfy ``issue_year == birth_year + issue_age``, which is a **[std]**
-    internal-consistency convention rather than a contract fact.
+    Age last birthday at inception, incrementing at each 12-month multiple of it on the
+    month clock.  A real implementation on dates carries a fractional offset of up to a
+    year; the shipped model points satisfy ``issue_year == birth_year + issue_age``, which
+    is a **[std]** internal-consistency convention rather than a contract fact.
 
     Override reason: a joint-life contract has two lives; ``life=2`` is the second life's
     attained age, products/sofortrente/technical-notes.md:617
     """
-    return issue_age(life) + t // 12
+    return issue_age(life) + duration_mth(t) // 12                   # noqa: F821
 
 
 def mort_be_factor():
@@ -707,7 +727,11 @@ def mort_rate_mth2(t):
 
 
 def mort_rate_tariff(t, purpose, life=1):
-    """The **annual** first-order rate on the **unisex** blend, used only for pricing.
+    """The **annual** first-order rate on the **unisex** blend, the rate of the pricing.
+
+    The pricing reads it through the core's cells of the annuity role on the same access and
+    blend (:func:`tariff_rate_mth`, the core's ``annuity_pv_of``); this cell is the product's
+    view of the rate by month of the frame.
 
     The generational surface of the life at the access of the purpose's set,
     :func:`mort_rate_gen_basis`: the table a set of the purpose chooses
@@ -729,11 +753,6 @@ def mort_rate_tariff(t, purpose, life=1):
     if life == 2 and survivor_share() == 0.0:
         return 0.0
     return mort_rate_gen_basis(age(t, life), mort_tariff_sex(life), life, purpose)
-
-
-def mort_rate_tariff_mth(t, life=1):
-    """The monthly equivalent of :func:`mort_rate_tariff`: ``1 - (1 - q)^(1/12)`` **[std]**."""
-    return 1.0 - (1.0 - mort_rate_tariff(t, "prem", life)) ** (1.0 / 12.0)
 
 
 def lives_if(t, life=1):
@@ -762,19 +781,47 @@ def lives_death(t, life=1):
     return lives_if(t, life) - lives_if(t + 1, life)
 
 
+def tariff_rate_mth(m, life=1):
+    """The first-order monthly death rate of ``life`` in the policy month after ``m``
+    completed months, on the core's annuity role and the bases of the purpose ``prem``.
+
+    The annuitant's is the core's ``annuity_mort_rate_mth_of(m, ...)`` on the accesses
+    ``annuity_mort_access_basis(<sex>, "prem")``, the second life's
+    ``annuity_mort_rate_mth_of2(m, ...)`` on ``annuity_mort_access_basis2(<sex>, "prem")``:
+    the unisex blend of the two sexes where ``mort_tariff_unisex()`` is 1, the table read at
+    each life's year of birth and its age shifts, the geometric twelfth of the annual rate,
+    a rate of 1 placed in the last month of the policy year.  Sofort leads no table of its
+    own for the annuity role, so the role reads the main role's ``mort_table``.
+    """
+    if life == 1:
+        return annuity_mort_rate_mth_of(                             # noqa: F821
+            m, annuity_mort_access_basis("M", "prem"),               # noqa: F821
+            annuity_mort_access_basis("F", "prem"))                  # noqa: F821
+    if life == 2:
+        return annuity_mort_rate_mth_of2(                            # noqa: F821
+            m, annuity_mort_access_basis2("M", "prem"),              # noqa: F821
+            annuity_mort_access_basis2("F", "prem"))                 # noqa: F821
+    raise ValueError("invalid life")
+
+
 def tariff_lives(k, life=1):
     """l~(k): first-order survival to the start of month ``k``, used only in the pricing sums.
 
-    Rolled forward from 1 at ``k = 0`` on :func:`mort_rate_tariff_mth`.  It runs from
+    Rolled forward from 1 at ``k = 0`` on :func:`tariff_rate_mth`, the core's first-order
+    rates of the annuity role, and 0 without reading a rate once it is 0.  It runs from
     inception whatever ``t_start()`` is, because the annuity factor is a quantity struck at
     inception; an in-force point does not use it, its annuity having been struck on a basis
-    this model does not reproduce.
+    this model does not reproduce.  0 throughout for the second life where no
+    *Hinterbliebenenrente* is in force.
     """
     if life == 2 and survivor_share() == 0.0:
         return 0.0
     if k <= 0:
         return 1.0
-    return tariff_lives(k - 1, life) * (1.0 - mort_rate_tariff_mth(k - 1, life))
+    p = tariff_lives(k - 1, life)
+    if p == 0.0:
+        return 0.0
+    return p * (1.0 - tariff_rate_mth(k - 1, life))
 
 
 def net_single_prem():
@@ -796,48 +843,26 @@ def pay_period_mths():
     return 12 // ann_freq()
 
 
-def first_pay_mth():
-    """The month the first instalment falls due.
-
-    ``defer_mths()`` under *vorschüssig*, ``defer_mths() + pay_period_mths()`` under
-    *nachschüssig*.  The survival index of a payment is ``t`` under **both**: with month
-    starts as the payment instants, an advance instalment for month ``t`` and an arrears
-    instalment covering ``[t - p, t)`` are both paid at the start of month ``t`` and both
-    require the payee to be alive then.  The two conventions therefore differ only in
-    *which months carry an instalment*.
-    """
-    if annuity_timing() == "advance":
-        return defer_mths()
-    return defer_mths() + pay_period_mths()
-
-
 def is_payment_mth(t):
-    """Whether an instalment falls due at the start of month ``t``.
+    """Whether an instalment falls in month ``t``: a pay month of the core's annuity,
+    ``is_annuity_pay_month(t)``, or of its survivor's annuity, ``is_survivor_pay_month(t)``.
 
-    ``t >= first_pay_mth()`` and ``(t - first_pay_mth()) % pay_period_mths() == 0``.
+    Every ``annuity_cycle()`` months from *Rentenbeginn*, in the first month of each cycle
+    in advance and in its last in arrears.
     """
-    if t < first_pay_mth():
-        return False
-    return (t - first_pay_mth()) % pay_period_mths() == 0
-
-
-def guar_end_mth():
-    """The first month **after** the *Rentengarantiezeit*: ``first_pay_mth() + 12 G``.
-
-    Note that it is 12 G and not ``G x ann_freq() x pay_period_mths()`` spelled out —
-    they are the same number, which is the point: a G-year guarantee covers ``G x m``
-    instalments at every frequency and under both timings.
-    """
-    return first_pay_mth() + 12 * guar_years()
+    return is_annuity_pay_month(t) or is_survivor_pay_month(t)       # noqa: F821
 
 
 def certain_floor(t):
-    """gamma(t): 1 while the *Rentengarantiezeit* runs, 0 otherwise.
+    """gamma(t): 1 while the *Rentengarantiezeit* runs on after a death, 0 otherwise.
 
-    Inside it the instalment is payable **whether the annuitant is alive or not**, which is
-    why it enters :func:`payment_factor` through a ``max`` and not a sum.
+    The core's ``guarantee_runs_on(t)``: the guarantee runs in month t (from *Rentenbeginn*
+    to ``guarantee_end_mth()``) and the form of the benefit on death lets the annuity run
+    on.  Inside it the instalment of every policy that entered payment is payable **whether
+    the annuitant is alive or not**, which is why it enters :func:`payment_factor` as the
+    deaths in payment and not as a second stream.
     """
-    if first_pay_mth() <= t < guar_end_mth():
+    if guarantee_runs_on(t):                                         # noqa: F821
         return 1.0
     return 0.0
 
@@ -845,9 +870,13 @@ def certain_floor(t):
 def annuity_factor():
     """ä: the value at inception of one unit of instalment, on the tariff basis.
 
-    ``sum over payment months k of v^(k/12) F~(k)``, where ``F~`` is
-    :func:`payment_factor` computed on the **first-order** survival path
-    :func:`tariff_lives` rather than on the projected one, and ``v = 1 / (1 + i)``.
+    The annuitant's leg is the core's *Rentenbarwert* at *Rentenbeginn* D,
+    ``annuity_pv_of(D, ...)`` at the point's rhythm (``annuity_cycle``, ``annuity_timing``),
+    its *Rentengarantiezeit* ``guarantee_period_m``, its term ``annuity_term_m`` and its
+    escalation ``annuity_esc_rate``, at ``int_rate("prem")`` on the accesses of the annuity
+    role for the purpose ``prem``; it values an annuity of 1 a year, so ``ann_freq()``
+    times it values 1 a instalment, and the deferment discounts it by the first-order
+    survival to D and ``v^(D/12)``.  The survivor's leg is :func:`survivor_factor`.
 
     It is dimensionless and it is **not** the market's ``a12``:
     ``a12 = annuity_factor() / ann_freq()``.  It is a pricing quantity and stays
@@ -858,17 +887,84 @@ def annuity_factor():
     On the bases of the premium's set: its interest ``int_rate("prem")`` and its costs
     ``param_basis("prem", ...)``.
     """
-    v = 1.0 / (1.0 + int_rate("prem"))
-    d = survivor_share()
+    start = annuity_start_mth()                                      # noqa: F821
+    rate = int_rate("prem")                                          # noqa: F821
+    pv = annuity_pv_of(start, annuity_cycle(), annuity_timing(),     # noqa: F821
+                       guarantee_period_m(), annuity_term_m(),       # noqa: F821
+                       annuity_esc_rate(), rate,                     # noqa: F821
+                       annuity_mort_access_basis("M", "prem"),       # noqa: F821
+                       annuity_mort_access_basis("F", "prem"))       # noqa: F821
+    deferred = tariff_lives(start, 1) * (1.0 + rate) ** (-start / 12.0)
+    return deferred * ann_freq() * pv + survivor_factor()
+
+
+def survivor_factor():
+    """The value at inception of the *Hinterbliebenenrente* per unit of instalment.
+
+    Each instalment of the survivor's annuity, in the annuity's rhythm from *Rentenbeginn*
+    D on and lifelong (the core's ``is_survivor_pay_month``), at the instant
+    ``annuity_pv_of`` values the annuitant's (``k cycle`` months after D in advance,
+    ``(k + 1) cycle`` in arrears): ``survivor_share()`` times the escalation, discounted at
+    ``int_rate("prem")``, times the first-order probability that the annuitant has died in
+    payment, the survival to D less the survival to the instant (to the end of a
+    *Zeitrente*, after which no death is one in payment), and that the second life lives.
+    An instalment whose pay month lies inside the *Rentengarantiezeit* falls out where the
+    guarantee runs on after the death (``guarantee_runs_on_death``): the survivor's annuity
+    starts at its end.  The lives die independently **[std]**.  0.0 where no
+    *Hinterbliebenenrente* is in force (``has_survivor``).
+    """
+    if not has_survivor():                                           # noqa: F821
+        return 0.0
+    start = annuity_start_mth()                                      # noqa: F821
+    cycle = annuity_cycle()                                          # noqa: F821
+    arrears = annuity_timing() == "arrears"                          # noqa: F821
+    guarantee = guarantee_period_m() if guarantee_runs_on_death() else 0  # noqa: F821
+    term = annuity_term_m()                                          # noqa: F821
+    esc = annuity_esc_rate()                                         # noqa: F821
+    v = 1.0 / (1.0 + int_rate("prem"))                               # noqa: F821
+    share = survivor_share()
+    alive_start = tariff_lives(start, 1)
     total = 0.0
-    for k in range(0, proj_len()):
-        if not is_payment_mth(k):
-            continue
-        g = certain_floor(k)
-        la = tariff_lives(k, 1)
-        f = max(g, la) + d * (1.0 - la) * tariff_lives(k, 2) * (1.0 - g)
-        total += v ** (k / 12.0) * f
+    k = 0
+    while True:
+        pay_m = k * cycle + (cycle - 1 if arrears else 0)
+        at = (k + 1) * cycle if arrears else k * cycle
+        n = start + at
+        if n >= proj_len():
+            break
+        if pay_m >= guarantee:
+            died_at = n if term <= 0 else min(n, start + term)
+            dead = alive_start - tariff_lives(died_at, 1)
+            total += (share * (1.0 + esc) ** (k * cycle // 12) * v ** (n / 12.0)
+                      * dead * tariff_lives(n, 2))
+        k += 1
     return total
+
+
+def refund_units(t):
+    """The guaranteed instalments paid by and including month ``t``, per unit of R, on the
+    tariff's schedule: the pricing count of the *Kapitalrückgewähr*.
+
+    0 before *Rentenbeginn* D; from it each pay month of the annuity's rhythm (the month
+    ``k cycle`` after D in advance, its last month ``k cycle + cycle - 1`` in arrears, the
+    pay months of the core's ``is_annuity_pay_month``), before the end of a *Zeitrente*,
+    adds the escalation of its instalment, ``(1 + annuity_esc_rate()) ** (k cycle // 12)``.
+    The month's own instalment counts as paid, as the core's refund counts it.  It depends
+    on the elected options alone, never on the projected path.
+    """
+    start = annuity_start_mth()                                      # noqa: F821
+    if t < start:
+        return 0.0
+    prev = refund_units(t - 1) if t > start else 0.0
+    rel = t - start
+    term = annuity_term_m()                                          # noqa: F821
+    if term > 0 and rel >= term:
+        return prev
+    cycle = annuity_cycle()                                          # noqa: F821
+    lag = cycle - 1 if annuity_timing() == "arrears" else 0          # noqa: F821
+    if rel < lag or (rel - lag) % cycle != 0:
+        return prev
+    return prev + (1.0 + annuity_esc_rate()) ** ((rel - lag) // 12)  # noqa: F821
 
 
 def annuity_pp_derived():
@@ -884,10 +980,13 @@ def annuity_pp_derived():
 
         g(R) = R ä (1 + beta) + sum_t v^(t/12) d~_a(t) max(SP - n(t) R, 0) = SP_net
 
-    is increasing in ``R`` on ``(0, R_max]`` with ``g(0) < SP_net``, so bisection on that
-    interval converges; the sum is evaluated inline from the cached
+    with ``n(t)`` the guaranteed instalments paid by month ``t`` per unit of R,
+    :func:`refund_units`, is increasing in ``R`` on ``(0, R_max]`` with ``g(0) < SP_net``,
+    so bisection on that interval converges; the sum is evaluated inline from the cached
     :func:`tariff_lives` path rather than through a cells parameterized by the trial ``R``,
-    which is what keeps the solve out of the dependency graph.
+    which is what keeps the solve out of the dependency graph.  No refund falls after the
+    end of a *Zeitrente*.  The bisection is the product's; ä stands on the core's
+    *Rentenbarwert* (:func:`annuity_factor`).
 
     **Computing R_max and then subtracting a refund cost computed at that annuity is a
     different — and wrong — answer**, and the difference is not a rounding.
@@ -897,21 +996,22 @@ def annuity_pp_derived():
     r_max = net_single_prem() / (a * load)
     if annuity_death_form() == "none":
         return r_max
-    v = 1.0 / (1.0 + int_rate("prem"))
-    p = pay_period_mths()
-    fp = first_pay_mth()
-    sp = prem_gross_level_pp()
+    v = 1.0 / (1.0 + int_rate("prem"))                               # noqa: F821
+    end = annuity_end_mth()                                          # noqa: F821
+    sp = prem_gross_level_pp()                                       # noqa: F821
     target = net_single_prem()
     disc = []
     dens = []
     paid = []
     for t in range(0, proj_len()):
+        if end >= 0 and t >= end:
+            break
         d = tariff_lives(t, 1) - tariff_lives(t + 1, 1)
         if d <= 0.0:
             continue
         disc.append(v ** (t / 12.0))
         dens.append(d)
-        paid.append(0 if t < fp else (t - fp) // p + 1)
+        paid.append(refund_units(t))
     lo = 0.0
     hi = r_max
     for it in range(200):
@@ -931,26 +1031,27 @@ def annuity_pp_derived():
 def refund_pv():
     """The value at inception of the *Kapitalrückgewähr* leg, on the tariff basis.
 
-    ``sum_t v^(t/12) d~_a(t) max(SP - n(t) R, 0)`` at the struck ``R``.  Zero where no
-    refund is elected.  Published so that the pricing identity can be *seen* rather than
-    only asserted: :func:`check_equivalence` closes ``net_single_prem()`` against
-    ``R ä (1 + beta) + refund_pv()``, and on model point 3 the refund leg is a fifth of the
-    *Nettoeinmalbeitrag*.
+    ``sum_t v^(t/12) d~_a(t) max(SP - n(t) R, 0)`` at the struck ``R``, ``n(t)`` the
+    guaranteed instalments paid by month ``t`` per unit of R, :func:`refund_units`, up to
+    the end of a *Zeitrente*.  Zero where no refund is elected.  Published so that the
+    pricing identity can be *seen* rather than only asserted: :func:`check_equivalence`
+    closes ``net_single_prem()`` against ``R ä (1 + beta) + refund_pv()``, and on model
+    point 3 the refund leg is a fifth of the *Nettoeinmalbeitrag*.
     """
     if annuity_death_form() == "none":
         return 0.0
-    v = 1.0 / (1.0 + int_rate("prem"))
-    p = pay_period_mths()
-    fp = first_pay_mth()
-    sp = prem_gross_level_pp()
+    v = 1.0 / (1.0 + int_rate("prem"))                               # noqa: F821
+    end = annuity_end_mth()                                          # noqa: F821
+    sp = prem_gross_level_pp()                                       # noqa: F821
     r = annuity_pp_derived()
     total = 0.0
     for t in range(0, proj_len()):
+        if end >= 0 and t >= end:
+            break
         d = tariff_lives(t, 1) - tariff_lives(t + 1, 1)
         if d <= 0.0:
             continue
-        n = 0 if t < fp else (t - fp) // p + 1
-        total += v ** (t / 12.0) * d * max(sp - n * r, 0.0)
+        total += v ** (t / 12.0) * d * max(sp - refund_units(t) * r, 0.0)
     return total
 
 
@@ -975,14 +1076,15 @@ def surplus_growth():
 
 
 def annuity_guar_inst_pp(t):
-    """R: the *garantierte Rente* in force in month ``t`` — level for life.
+    """R: the *garantierte Rente* per instalment, before the escalation — level for life.
 
     ``annuity_inst_pp_init()`` where the model point carries one, else
     :func:`annuity_pp_derived`.  It is immutable: § 163 VVG is the only channel by which a
     German insurer could change it after conclusion, it is narrow, and the courts have
     narrowed it further by holding a low-interest phase to be entrepreneurial risk that
-    cannot be passed to policyholders.  It takes ``t`` because the notes' ``R`` does and
-    because a variant that steps would have somewhere to live; here it does not step.
+    cannot be passed to policyholders.  It takes ``t`` because the notes' ``R`` does; an
+    agreed escalation ``annuity_esc_rate`` acts on it in the core's instalment
+    ``payout_guar_inst_pp(t)``.
 
     The cell is an instalment by month and has ``inst`` in its name; ``result_pols()``
     publishes it under the label ``annuity_guar_pp``, as before.  ``annuity_guar_pp`` without
@@ -996,14 +1098,18 @@ def annuity_guar_inst_pp(t):
 
 
 def annuity_surp_pp(t):
-    """U(t): the *Überschussrente* instalment in month ``t``.
+    """U(t): the *Überschussrente* instalment in month ``t``, before the escalation.
 
-    ``R u0 (1 + psi)^(duration(t) - defer_mths() // 12)`` from the first payment month,
-    and zero before it.  Two properties, both asserted by
-    :func:`check_annuity_roll_fwd`.  It steps at the **policy anniversary**, so it is
-    constant across each block of twelve months and compounding it monthly is a listed
-    pitfall.  And it **ratchets**: an increment bought as paid-up annuity under the
-    *Bonusrente* mechanic does not come back off.
+    From *Rentenbeginn* on (the core's ``annuity_months(t)`` 0 or more), 0 before it.  On a
+    point in payment that states it (``annuity_sur_pp_init()`` above 0) the stated annual
+    amount over the instalments a year, ``annuity_sur_pp_init() / ann_freq()``, at the
+    valuation date, rising by psi at each anniversary of *Rentenbeginn* after it; else
+    derived from inception, ``R u0 (1 + psi)^(annuity_months(t) // 12)``, rising at each
+    anniversary of *Rentenbeginn* on the month clock.  Two properties, both asserted by
+    :func:`check_annuity_roll_fwd`.  It steps at the anniversary, so it is constant across
+    each block of twelve months and compounding it monthly is a listed pitfall.  And it
+    **ratchets**: an increment bought as paid-up annuity under the *Bonusrente* mechanic
+    does not come back off.
 
     It is an **insurer-discretionary current** quantity and never a guaranteed cash flow.
     A projection of it is a central estimate of a stream the insurer may reduce — the
@@ -1011,91 +1117,251 @@ def annuity_surp_pp(t):
     warns about — and the notes' sensitivity section prices that downside rather than the
     base run reserving for it.
     """
-    if t < first_pay_mth():
+    months = annuity_months(t)                                       # noqa: F821
+    if months < 0:
         return 0.0
+    if is_payout_init() and annuity_sur_pp_init() > 0.0:            # noqa: F821
+        steps = max(0, months // 12 - annuity_duration_m_init() // 12)
+        return (annuity_sur_pp_init() / ann_freq()                   # noqa: F821
+                * (1.0 + surplus_growth()) ** steps)
     return (annuity_guar_inst_pp(t) * surplus_init_pct()
-            * (1.0 + surplus_growth()) ** (duration(t) - defer_mths() // 12))
+            * (1.0 + surplus_growth()) ** (months // 12))
 
 
 def annuity_pp(t):
-    """A(t): the total instalment actually paid, ``annuity_guar_inst_pp(t) + annuity_surp_pp(t)``.
+    """A(t): the total instalment, ``(annuity_guar_inst_pp(t) + annuity_surp_pp(t))`` times
+    the escalation ``annuity_esc_factor(t)`` of the core.
 
-    Only the first term is a promise.  A model publishing the guaranteed annuity alone
+    Only the guaranteed term is a promise.  A model publishing the guaranteed annuity alone
     models less than the payment: on typical market designs the *Überschussrente* is 15 %
-    to 25 % of it.
+    to 25 % of it.  Defined in every month; the streams pay the core's instalments
+    ``payout_guar_inst_pp(t)`` and ``payout_sur_inst_pp(t)`` in the pay months.
     """
-    return annuity_guar_inst_pp(t) + annuity_surp_pp(t)
+    return ((annuity_guar_inst_pp(t) + annuity_surp_pp(t))
+            * annuity_esc_factor(t))                                 # noqa: F821
+
+
+def payout_guar_pp():
+    """The guaranteed annuity per policy and month at *Rentenbeginn*: R over the months of
+    an instalment, ``annuity_guar_inst_pp / annuity_cycle()``.
+
+    On a point in payment the instalment of the valuation date, ``annuity_pp_init()`` over
+    the instalments a year (:func:`annuity_inst_pp_init`), else the instalment the
+    equivalence strikes.  The core's instalment ``payout_guar_inst_pp(t)`` takes it times
+    the share annuitised (1), the escalation and the months of the instalment.
+
+    Override reason: the guaranteed annuity is the instalment R struck by equivalence or
+    stated in payment, products/sofortrente/technical-notes.md:85
+    """
+    return annuity_guar_inst_pp(t_start()) / annuity_cycle()         # noqa: F821
+
+
+def payout_sur_pp():
+    """The *Überschussrente* per policy and month at *Rentenbeginn*, or at the valuation date
+    on a point in payment: U of that month over the months of an instalment.
+
+    Override reason: the *Überschussrente* is struck by the *Überschussverwendung* of the
+    payout, products/sofortrente/technical-notes.md:85
+    """
+    first = max(t_start(), annuity_start_mth())                      # noqa: F821
+    return payout_sur_pp_mth(first)
+
+
+def payout_sur_pp_mth(t):
+    """The *Überschussrente* a month in month t before the escalation: U of the month,
+    :func:`annuity_surp_pp`, over the months of an instalment.
+
+    Override reason: the *Überschussrente* is redeclared once a payout year by the
+    *Überschussverwendung* of the payout, products/sofortrente/technical-notes.md:85
+    """
+    return annuity_surp_pp(t) / annuity_cycle()                      # noqa: F821
+
+
+def annuitant_alive(t):
+    """l_a(t) of a payment: the probability that the annuitant lives at the start of month t.
+
+    :func:`lives_if` of the annuitant; 0.0 on a point in the run-off of the guarantee at the
+    valuation date (``claim_status`` ``guarantee_runoff``), whose annuitant has died.
+    """
+    if claim_status() == "guarantee_runoff":                         # noqa: F821
+        return 0.0
+    return lives_if(t, 1)
+
+
+def payout_lives_start():
+    """The probability that the annuitant lives at *Rentenbeginn*, or at the valuation date
+    where that is later: the weight of the policies that enter payment.
+
+    1.0 on a point in the run-off of the guarantee at the valuation date, every one of whose
+    policies has been in payment.  Every death in payment, the base of the guarantee paid on
+    and of the survivor's annuity, is a part of it.
+    """
+    if claim_status() == "guarantee_runoff":                         # noqa: F821
+        return 1.0
+    return lives_if(max(t_start(), annuity_start_mth()), 1)          # noqa: F821
+
+
+def payout_died_share(t):
+    """The probability that the annuitant has died in payment before month t, per policy.
+
+    :func:`payout_lives_start` less the survival to month t, or to the end of a *Zeitrente*
+    where that lies before, since a death after it is none in payment; 0.0 before
+    *Rentenbeginn*.  The independent rebuild of the core's count ``pols_payout_died(t)``
+    over ``pols_if_init()``.
+    """
+    if annuity_months(t) < 0:                                        # noqa: F821
+        return 0.0
+    end = annuity_end_mth()                                          # noqa: F821
+    u = t if end < 0 or t < end else end
+    return payout_lives_start() - annuitant_alive(u)
+
+
+def pols_payout(t):
+    """The policies in payment in month t whose annuitant lives: ``pols_if_init() x
+    l_a(t)``.
+
+    In the months the core's phase is ``annuity`` and the annuity in payment
+    (``is_in_payout``), 0.0 in every other month: the annuitant's survival
+    :func:`lives_if` from the valuation date, the only decrement being death.
+
+    Override reason: ``pols_if`` is the probability that a payment obligation remains, not
+    the count of the living annuitants, products/sofortrente/technical-notes.md:394
+    """
+    if claim_status_mth(t) != "annuity" or not is_in_payout(t):      # noqa: F821
+        return 0.0
+    return pols_if_init() * lives_if(t, 1)                           # noqa: F821
+
+
+def has_survivor():
+    """Whether the contract pays a *Hinterbliebenenrente*: ``survivor_share()`` above 0.
+
+    Override reason: the survivor's annuity of the product hangs on its share alone, the
+    second life of a point with a share being alive at the valuation date,
+    products/sofortrente/technical-notes.md:106
+    """
+    return survivor_share() > 0.0                                    # noqa: F821
+
+
+def prob_alive2_annuity(t):
+    """l_s(t): the probability that the second life lives at the start of month t,
+    :func:`lives_if` of the second life.
+
+    Override reason: the second life's survival is the product's best-estimate path on its
+    generational surface, alive at the valuation date wherever a survivor's annuity is in
+    force, products/sofortrente/technical-notes.md:665
+    """
+    return lives_if(t, 2)
+
+
+def payout_prem_cum_pp(t):
+    """The premiums paid per policy, the base of the *Kapitalrückgewähr*: the
+    *Einmalbeitrag*, ``prem_gross_level_pp()``, in every month.
+
+    Override reason: the single premium is the whole consideration, paid at conclusion, also
+    on a point in force before the valuation date, products/sofortrente/technical-notes.md:834
+    """
+    return prem_gross_level_pp()                                     # noqa: F821
+
+
+def payout_annuity_paid_init():
+    """The guaranteed instalments paid per policy before the valuation date, in euros.
+
+    The model point's ``annuity_paid_cum_pp_init`` where it is above 0; on its neutral value
+    0 derived, as the product counted them before it read the column: the core's guaranteed
+    instalments ``payout_guar_inst_pp(m)`` of the months from *Rentenbeginn* to the month
+    before the valuation date, at the stated amount.
+    """
+    paid = annuity_paid_cum_pp_init()                                # noqa: F821
+    if paid > 0.0:
+        return paid
+    if not has_annuity_start():                                      # noqa: F821
+        return 0.0
+    return sum(payout_guar_inst_pp(m)                                # noqa: F821
+               for m in range(annuity_start_mth(), t_start()))       # noqa: F821
+
+
+def payout_annuity_cum_pp(t):
+    """C(t): the **guaranteed** instalments paid per policy to and including month ``t``.
+
+    :func:`payout_annuity_paid_init` before ``t_start()``, then the core's guaranteed
+    instalment of each month, ``payout_guar_inst_pp(t)``, added.  It includes the instalment
+    due at ``t`` itself, because that instalment was paid in the month in which the death
+    occurs.  It accumulates the **guaranteed** annuity and not the total one **[std]**: a
+    guaranteed benefit cannot be defined by reference to a discretionary quantity, so the
+    refund is invariant to ``surplus_use_payout``.
+
+    Override reason: the *Kapitalrückgewähr* deducts the guaranteed instalments alone,
+    products/sofortrente/model.md:128
+    """
+    if t < t_start():                                                # noqa: F821
+        return payout_annuity_paid_init()
+    return payout_annuity_cum_pp(t - 1) + payout_guar_inst_pp(t)     # noqa: F821
 
 
 def cum_annuity_guar_pp(t):
-    """C(t): the **guaranteed** instalments paid to and including month ``t``.
-
-    ``C(t) = C(t - 1) + R`` at a payment month and ``C(t - 1)`` otherwise, opened at
-    ``t_start()`` at the instalments an in-force point has already been paid.  It includes
-    the instalment due at ``t`` itself, because that instalment was paid at the start of
-    the month in which the death occurs.
-
-    It accumulates the **guaranteed** annuity and not the total one **[std]**: a guaranteed
-    benefit cannot be defined by reference to a discretionary quantity, so
-    :func:`refund_pp` is invariant to ``surplus_use_payout``.
+    """C(t): the **guaranteed** instalments paid to and including month ``t``, the core's
+    ``payout_annuity_cum_pp(t)`` as this product overrides it; published in ``result_pols``.
     """
-    if t < t_start():
-        return 0.0
-    if t == t_start():
-        if t < first_pay_mth():
-            return 0.0
-        n = (t - first_pay_mth()) // pay_period_mths() + 1
-        return annuity_guar_inst_pp(t) * n
-    prev = cum_annuity_guar_pp(t - 1)
-    if is_payment_mth(t):
-        return prev + annuity_guar_inst_pp(t)
-    return prev
+    return payout_annuity_cum_pp(t)
 
 
 def refund_pp(t):
     """K(t): the *Kapitalrückgewähr* payable on a death during month ``t``.
 
-    ``max(prem_gross_level_pp() - cum_annuity_guar_pp(t), 0)`` where the refund is elected, and
-    identically zero where it is not.  It starts at the whole *Einmalbeitrag* and runs to
+    Identically zero where no refund is elected.  In payment the core's
+    ``annuity_refund_pp(t)``, ``max(prem_gross_level_pp() - C(t), 0)`` on this product's
+    premiums and guaranteed instalments paid (:func:`payout_prem_cum_pp`,
+    :func:`payout_annuity_cum_pp`).  It starts at the whole *Einmalbeitrag* and runs to
     nothing over roughly the period in which the annuitant recovers the capital nominally.
 
-    During an *Aufschubzeit* no instalment has been paid, so ``C(t) = 0`` and this is the
-    whole *Einmalbeitrag*: the *Beitragsrückgewähr* on death before *Rentenbeginn* falls
-    out of the same machinery without a second mechanic.
+    During an *Aufschubzeit* (the core's ``annuity_months(t)`` below 0) no instalment has
+    been paid, and the refund is the whole *Einmalbeitrag*: the *Beitragsrückgewähr* on
+    death before *Rentenbeginn* falls out of the same rule without a second mechanic.
     """
     if annuity_death_form() == "none":
         return 0.0
-    return max(prem_gross_level_pp() - cum_annuity_guar_pp(t), 0.0)
+    if has_annuity_start() and annuity_months(t) < 0:                # noqa: F821
+        return payout_prem_cum_pp(t)
+    return annuity_refund_pp(t)                                      # noqa: F821
 
 
 def payment_factor(t):
     """F(t): instalments expected to be payable at ``t``, per unit of ``pols_if_init()``.
 
-    ``max(gamma(t), l_a(t)) + delta (1 - l_a(t)) l_s(t) (1 - gamma(t))``.
+    In a pay month of the annuity ``l_a(t) + gamma(t) D(t)``, with ``D(t)`` the deaths in
+    payment :func:`payout_died_share`; in a pay month of the survivor's annuity, where one is
+    in force, ``delta D(t) l_s(t) (1 - gamma(t))`` added.
 
-    The ``max`` is what makes the *Rentengarantiezeit* a certain floor rather than a second
-    stream: inside the guarantee the full instalment goes out whether the annuitant is
-    alive or not, and ``gamma + l_a`` would pay ``1 + l_a`` for the whole guarantee.  The
-    survivor's leg is gated by ``(1 - gamma(t))`` for the same reason, and its
-    ``(1 - l_a(t)) l_s(t)`` is the probability that the annuitant is dead and the second
-    life alive at the payment instant, **assuming independence [std]** — real joint lives
-    are positively dependent, so this overstates the joint-life annuity value and
-    understates the rider's cost.
+    The deaths inside the guarantee are what makes the *Rentengarantiezeit* a certain floor
+    rather than a second stream: inside it the full instalment goes out to those who entered
+    payment whether the annuitant is alive or not.  The survivor's leg is gated by
+    ``(1 - gamma(t))`` for the same reason, and its ``D(t) l_s(t)`` is the probability that
+    the annuitant has died in payment and the second life is alive, **assuming
+    independence [std]** — real joint lives are positively dependent, so this overstates
+    the joint-life annuity value and understates the rider's cost.
 
-    Defined at every ``t``, not only at payment months; the cash flows carry the
-    payment-month indicator themselves.
-
-    ``delta`` is the core's :func:`survivor_share`, the *Hinterbliebenenrente* as a fraction
-    of the annuitant's instalment.  0 switches the rider off, and the second life's
-    attributes are then never read.  60 % and 100 % are the market's two standard levels;
-    no carrier's menu was established.  The German market treats the survivor's annuity as
-    a *Zusatzversicherung* — a rider with its own condition set — which is why it is a
-    gated leg here rather than a term in the main annuity's benefit formula.
+    It is rebuilt from the survival paths, not from the core's counts, so
+    :func:`check_payment_factor` holds the streams to it.  ``delta`` is the core's
+    :func:`survivor_share`.  60 % and 100 % are the market's two standard levels; no
+    carrier's menu was established.  The German market treats the survivor's annuity as a
+    *Zusatzversicherung* — a rider with its own condition set — which is why it is a gated
+    leg here rather than a term in the main annuity's benefit formula.
     """
     g = certain_floor(t)
-    la = lives_if(t, 1)
-    return (max(g, la)
-            + survivor_share() * (1.0 - la) * lives_if(t, 2) * (1.0 - g))
+    f = 0.0
+    if is_annuity_pay_month(t):                                      # noqa: F821
+        f = annuitant_alive(t) + g * payout_died_share(t)
+    if has_survivor() and is_survivor_pay_month(t):                  # noqa: F821
+        f = f + (survivor_share() * payout_died_share(t)
+                 * prob_alive2_annuity(t) * (1.0 - g))               # noqa: F821
+    return f
+
+
+def annuitant_due(t):
+    """Whether a living annuitant can still be paid in month t: no *Zeitrente* or month t
+    before its end, the core's ``annuity_end_mth()``."""
+    end = annuity_end_mth()                                          # noqa: F821
+    return end < 0 or t < end
 
 
 def pols_if(t):
@@ -1105,15 +1371,16 @@ def pols_if(t):
     and it stays positive after the annuitant's death for as long as a *Hinterbliebenenrente*
     can still come into payment::
 
-        pols_if_init x min( 1, max(gamma(t), l_a(t)) + 1{delta > 0} (1 - l_a(t)) l_s(t) )
+        pols_if_init x min( 1, l_a(t) 1{due} + gamma(t) D(t) + 1{delta > 0} D(t) l_s(t) )
 
-    That is the weight the per-policy maintenance expense is carried on, which is what the
-    name means everywhere else in this library — the exposure at the **start** of period
-    ``t``, and the weight on that same ``result_cf()`` row's cash flows.  At the frame's
-    first row it is ``pols_if_init()`` exactly, on a new-business point and an in-force one
-    alike.  The ``min`` closes the one case where the two terms would otherwise overlap: a
-    joint-life contract inside its guarantee period, where the full instalment is already
-    going out.
+    with ``D(t)`` the deaths in payment (:func:`payout_died_share`) and ``1{due}`` the
+    annuitant still to be paid (:func:`annuitant_due`).  That is the weight the per-policy
+    maintenance expense is carried on, which is what the name means everywhere else in this
+    library — the exposure at the **start** of period ``t``, and the weight on that same
+    ``result_cf()`` row's cash flows.  At the frame's first row it is ``pols_if_init()``
+    exactly on a point whose annuitant lives.  The ``min`` closes the one case where the
+    terms would otherwise overlap: a joint-life contract inside its guarantee period,
+    where the full instalment is already going out.
 
     There is no lapse, surrender or paid-up exit to net off it.  The only decrement is
     death.
@@ -1122,11 +1389,11 @@ def pols_if(t):
     two lives and the guarantee period, not a policy count,
     products/sofortrente/technical-notes.md:394
     """
-    g = certain_floor(t)
-    la = lives_if(t, 1)
-    x = max(g, la)
-    if survivor_share() > 0.0:
-        x = x + (1.0 - la) * lives_if(t, 2)
+    x = annuitant_alive(t) if annuitant_due(t) else 0.0
+    died = payout_died_share(t)
+    x = x + certain_floor(t) * died
+    if has_survivor():                                               # noqa: F821
+        x = x + died * prob_alive2_annuity(t)                        # noqa: F821
     return pols_if_init() * min(1.0, x)
 
 
@@ -1174,13 +1441,15 @@ def annuity_payments(t, kind=None):
     """Instalments paid to a living payee in month ``t``, by kind; the total when omitted.
 
     ``"ANNUITANT"``
-        the instalment paid to the annuitant, ``pols_if_init x A(t) x l_a(t)``, at a
-        payment month.
+        the instalments paid to the living annuitants, the core's ``claims_annuity(t)`` and
+        ``claims_annuity_bonus(t)``: the guaranteed and the surplus instalment of the pay
+        month times ``pols_payout(t)``, ``pols_if_init x l_a(t)``.
 
     ``"SURVIVOR"``
-        the *Hinterbliebenenrente*, ``pols_if_init x A(t) x delta (1 - l_a(t)) l_s(t)``,
-        gated by ``(1 - gamma(t))`` so that it never runs on top of a guaranteed
-        instalment.  Zero throughout wherever ``survivor_share() == 0``.
+        the *Hinterbliebenenrente*, the core's ``claims_survivor(t)``: the share
+        ``survivor_share`` of the instalments times the policies whose annuitant has died in
+        payment and whose second life lives, 0 while the guarantee runs on after the death.
+        Zero throughout wherever ``survivor_share() == 0``.
 
     Payments to a *beneficiary* inside the guarantee period are not here: they are
     ``claims(t, "GUARANTEE")``, because they are paid on the strength of a death rather
@@ -1191,14 +1460,10 @@ def annuity_payments(t, kind=None):
     """
     if kind is None:
         return sum(annuity_payments(t, k) for k in ("ANNUITANT", "SURVIVOR"))
-    if not is_payment_mth(t):
-        return 0.0
     if kind == "ANNUITANT":
-        return pols_if_init() * annuity_pp(t) * lives_if(t, 1)
+        return claims_annuity(t) + claims_annuity_bonus(t)           # noqa: F821
     if kind == "SURVIVOR":
-        return (pols_if_init() * annuity_pp(t) * survivor_share()
-                * (1.0 - lives_if(t, 1)) * lives_if(t, 2)
-                * (1.0 - certain_floor(t)))
+        return claims_survivor(t)                                    # noqa: F821
     raise ValueError("invalid kind")
 
 
@@ -1220,28 +1485,35 @@ def claims_other(t, kind):
 
     ``"GUARANTEE"``
         the instalment paid to the beneficiaries of an annuitant who has died inside the
-        *Rentengarantiezeit*, ``pols_if_init x A(t) x gamma(t) (1 - l_a(t))`` at a payment
-        month.  The instalments continue as they fall due; a commuted settlement of the
+        *Rentengarantiezeit*: the core's ``claims_guarantee(t)``, the guaranteed instalment
+        times the run-off count ``pols_guar_runoff(t)``, and the instalment from surplus
+        ``payout_sur_inst_pp(t)`` on the same count, the beneficiaries being paid the whole
+        instalment.  The instalments continue as they fall due; a commuted settlement of the
         *Restgarantiezeit* exists in the market, its basis was not established at any
         carrier, and it is deliberately not implemented.
 
     ``"REFUND"``
-        the *Kapital-* / *Beitragsrückgewähr*, ``pols_if_init x K(t) x d_a(t)``, settled on
-        deaths **during** month ``t`` and already net of the instalment paid at its start.
+        the *Kapital-* / *Beitragsrückgewähr*: in payment the core's ``payout_refund(t)``,
+        the refund per death times the deaths in payment, during the *Aufschubzeit*
+        ``pols_if_init x K(t) x d_a(t)``, each settled on deaths **during** month ``t``.
 
     Raises ``ValueError`` for any other kind.
 
     Override reason: the guarantee instalment, products/sofortrente/technical-notes.md:820,
-    and the refund, products/sofortrente/technical-notes.md:834, are paid on the survival
-    probabilities of the annuitant, not on a count of deaths
+    and the refund, products/sofortrente/technical-notes.md:834, are the core's streams of
+    the payout, the beneficiaries paid the instalment from surplus too and the refund paid
+    in the deferment
     """
     if kind == "GUARANTEE":
-        if not is_payment_mth(t):
-            return 0.0
-        return (pols_if_init() * annuity_pp(t) * certain_floor(t)
-                * (1.0 - lives_if(t, 1)))
+        paid = claims_guarantee(t)                                   # noqa: F821
+        sur = payout_sur_inst_pp(t)                                  # noqa: F821
+        if sur == 0.0:
+            return paid
+        return paid + sur * pols_guar_runoff(t)                      # noqa: F821
     if kind == "REFUND":
-        return pols_if_init() * refund_pp(t) * lives_death(t, 1)
+        if has_annuity_start() and annuity_months(t) < 0:            # noqa: F821
+            return pols_if_init() * refund_pp(t) * lives_death(t, 1)  # noqa: F821
+        return payout_refund(t)                                      # noqa: F821
     raise ValueError("invalid kind")
 
 
@@ -1279,7 +1551,7 @@ def expenses_maint(t):
 def expenses_claim(t):
     """The payment run, ``expense_pay_pp_inst inflation_factor(t) pols_if_init payment_factor(t)``.
 
-    In a payment month, zero in the others.  The per-instalment term is weighted by
+    In a pay month, zero in the others.  The per-instalment term is weighted by
     :func:`payment_factor` rather than by :func:`pols_if`, and that is not a slip: a
     survivor's annuity in payment is a **second** payment run, and inside the guarantee the
     beneficiary's instalment costs the same to pay as the annuitant's.
@@ -1291,6 +1563,26 @@ def expenses_claim(t):
         return (param("expense_pay_pp_inst") * inflation_factor(t)       # noqa: F821
                 * pols_if_init() * payment_factor(t))
     return 0.0
+
+
+def instalments_expected(t):
+    """The instalments expected to go out in month ``t``, rebuilt from the survival paths:
+    ``pols_if_init`` times the annuity's instalment ``payout_guar_inst_pp(t) +
+    payout_sur_inst_pp(t)`` times ``l_a(t) + gamma(t) D(t)``, and the survivor's
+    instalment ``survivor_guar_inst_pp(t) + survivor_sur_inst_pp(t)`` times
+    ``D(t) l_s(t) (1 - gamma(t))`` where a survivor's annuity is in force.
+
+    The two checks of the split hold the published legs to it (:func:`check_payment_factor`,
+    :func:`check_net_cf`).
+    """
+    g = certain_floor(t)
+    died = payout_died_share(t)
+    inst = payout_guar_inst_pp(t) + payout_sur_inst_pp(t)            # noqa: F821
+    paid = inst * (annuitant_alive(t) + g * died)
+    if has_survivor():                                               # noqa: F821
+        surv = survivor_guar_inst_pp(t) + survivor_sur_inst_pp(t)    # noqa: F821
+        paid = paid + surv * died * prob_alive2_annuity(t) * (1.0 - g)  # noqa: F821
+    return pols_if_init() * paid
 
 
 def liability_cf(t):
@@ -1326,25 +1618,21 @@ def net_cf(t):
 def check_net_cf_resid(t):
     """The cash flow statement's reconciliation residual in month ``t``; zero everywhere.
 
-    ``net_cf(t)`` less ``premiums(t) - pols_if_init x A(t) x payment_factor(t)
-    - claims(t, "REFUND") - expenses(t)``, the annuity term taken at payment months and
-    zero elsewhere.
+    ``net_cf(t)`` less ``premiums(t) - instalments_expected(t) - claims(t, "REFUND") -
+    expenses(t)``.
 
     **Not a restatement of the definition.**  :func:`net_cf` reaches the instalment outgo
-    through the two published legs — :func:`annuity_payments` and
-    ``claims(t, "GUARANTEE")`` — while this rebuilds it through the single ``max()``
-    payment factor.  So what the identity asserts is that the split into those legs is
-    **exhaustive and non-overlapping**: a survivor's annuity paid on top of a guaranteed
-    instalment, or a guarantee counted additively, leaves a residual here.
+    through the published legs — :func:`annuity_payments` on the core's counts and
+    ``claims(t, "GUARANTEE")`` — while this rebuilds it from the survival paths
+    (:func:`instalments_expected`).  So what the identity asserts is that the split into
+    those legs is **exhaustive and non-overlapping**: a survivor's annuity paid on top of a
+    guaranteed instalment, or a guarantee counted additively, leaves a residual here.
 
-    Override reason: the instalment outgo is rebuilt through the single payment factor, not
-    through the two published legs, products/sofortrente/model.md:328
+    Override reason: the instalment outgo is rebuilt through the survival paths, not
+    through the published legs, products/sofortrente/model.md:328
     """
-    if is_payment_mth(t):
-        paid = pols_if_init() * annuity_pp(t) * payment_factor(t)
-    else:
-        paid = 0.0
-    return net_cf(t) - (premiums(t) - paid - claims(t, "REFUND") - expenses(t))
+    return net_cf(t) - (premiums(t) - instalments_expected(t)        # noqa: F821
+                        - claims(t, "REFUND") - expenses(t))         # noqa: F821
 
 
 def check_net_cf_scale(t):
@@ -1412,15 +1700,16 @@ def check_lives_roll_fwd():
 def check_annuity_roll_fwd_resid(t):
     """The *Überschussrente* step residual at month ``t``; zero everywhere.
 
-    ``annuity_surp_pp(t) - annuity_surp_pp(t - 1) x (1 + psi)^{1 if t % 12 == 0 else 0}``,
-    inside the payment phase.  It asserts that the increase falls at the **policy
-    anniversary** and nowhere else: compounding the surplus monthly, which is the obvious
+    ``annuity_surp_pp(t) - annuity_surp_pp(t - 1) x (1 + psi)^{1 at an anniversary}``,
+    inside the payment phase, the anniversary of *Rentenbeginn* on the month clock
+    (``annuity_months(t) % 12 == 0``).  It asserts that the increase falls at the
+    anniversary and nowhere else: compounding the surplus monthly, which is the obvious
     wrong reading of an annual rate on a monthly grid, leaves a residual at every month
-    that is not a multiple of twelve.
+    that is not one.
     """
-    if t <= max(t_start(), first_pay_mth()):
+    if t <= max(t_start(), annuity_start_mth()):                     # noqa: F821
         return 0.0
-    step = (1.0 + surplus_growth()) if t % 12 == 0 else 1.0
+    step = (1.0 + surplus_growth()) if annuity_months(t) % 12 == 0 else 1.0  # noqa: F821
     return annuity_surp_pp(t) - annuity_surp_pp(t - 1) * step
 
 
@@ -1443,13 +1732,17 @@ def check_annuity_roll_fwd():
 def check_refund_run_off_resid(t):
     """The *Kapitalrückgewähr* run-off residual at month ``t``; zero everywhere.
 
-    ``refund_pp(t) - max(refund_pp(t - 1) - R 1{payment month}, 0)``.  The refund declines
-    by exactly one **guaranteed** instalment at each payment month and by nothing in
-    between, and it is floored rather than allowed to go negative.
+    ``refund_pp(t) - max(refund_pp(t - 1) - R_t, 0)``, ``R_t`` the core's guaranteed
+    instalment of the month, ``payout_guar_inst_pp(t)``.  The refund declines by exactly one
+    **guaranteed** instalment at each payment month and by nothing in between, and it is
+    floored rather than allowed to go negative.  Zero after the end of a *Zeitrente*, where
+    no refund is paid.
     """
-    if t <= t_start():
+    if t <= t_start():                                               # noqa: F821
         return 0.0
-    step = annuity_guar_inst_pp(t) if is_payment_mth(t) else 0.0
+    if annuity_months(t) >= 0 and not is_in_payout(t):               # noqa: F821
+        return 0.0
+    step = payout_guar_inst_pp(t)                                    # noqa: F821
     return refund_pp(t) - max(refund_pp(t - 1) - step, 0.0)
 
 
@@ -1461,9 +1754,11 @@ def check_refund_run_off():
 
     Where one is elected it asserts the recursion, that the benefit is non-increasing, that
     it has reached zero by the end of the projection, and — independently of the recursion —
-    that the number of instalments needed to exhaust it is ``ceil(SP / R)`` counted
-    directly.  The last is what catches a refund measured against the *total* annuity: the
-    *Überschussrente* would retire the capital sooner and the count would not match.
+    that it reaches zero in the pay month in which the level instalment R times its
+    escalation, counted directly from the instalments paid before the frame, first covers
+    the *Einmalbeitrag*.  The last is what catches a refund measured against the *total*
+    annuity: the *Überschussrente* would retire the capital sooner and the count would not
+    match.
     """
     tol = roll_fwd_tol() * max(prem_gross_level_pp() * pols_if_init(), 1.0)  # noqa: F821
     if annuity_death_form() == "none":
@@ -1478,35 +1773,37 @@ def check_refund_run_off():
     if refund_pp(proj_len() - 1) > tol:
         return False
     r = annuity_guar_inst_pp(t_start())
-    n_req = 0
-    while n_req * r < prem_gross_level_pp() - tol:
-        n_req = n_req + 1
-    t_zero = first_pay_mth() + (n_req - 1) * pay_period_mths()
-    if t_zero >= proj_len():
+    sp = prem_gross_level_pp()                                       # noqa: F821
+    paid = payout_annuity_paid_init()
+    t_zero = -1
+    last = -1
+    for t in range(max(t_start(), annuity_start_mth()), proj_len()):  # noqa: F821
+        if not is_annuity_pay_month(t):                              # noqa: F821
+            continue
+        paid = paid + r * annuity_esc_factor(t)                      # noqa: F821
+        if paid >= sp - tol:
+            t_zero = t
+            break
+        last = t
+    if t_zero < 0:
         return True
     if refund_pp(t_zero) > tol:
         return False
-    if t_zero - pay_period_mths() >= max(t_start(), first_pay_mth()):
-        if refund_pp(t_zero - pay_period_mths()) <= tol:
-            return False
+    if last >= 0 and refund_pp(last) <= tol:
+        return False
     return True
 
 
 def check_payment_factor_resid(t):
     """The instalment-split residual at month ``t``; zero everywhere.
 
-    ``annuity_payments(t) + claims(t, "GUARANTEE")`` less
-    ``pols_if_init x A(t) x payment_factor(t)`` at a payment month, and less zero at every
-    other month.  It is the arithmetic statement that the three legs — annuitant, survivor,
-    guarantee beneficiary — partition the instalment exactly, with nothing double-counted
-    and nothing dropped.
+    ``annuity_payments(t) + claims(t, "GUARANTEE")`` less :func:`instalments_expected`.
+    It is the arithmetic statement that the three legs — annuitant, survivor, guarantee
+    beneficiary — paid on the core's counts partition the instalments expected on the
+    survival paths exactly, with nothing double-counted and nothing dropped.
     """
-    lhs = annuity_payments(t) + claims(t, "GUARANTEE")
-    if is_payment_mth(t):
-        rhs = pols_if_init() * annuity_pp(t) * payment_factor(t)
-    else:
-        rhs = 0.0
-    return lhs - rhs
+    return (annuity_payments(t) + claims(t, "GUARANTEE")             # noqa: F821
+            - instalments_expected(t))
 
 
 def check_payment_factor():
@@ -1517,16 +1814,18 @@ def check_payment_factor():
 
 
 def check_guarantee_certain_resid(t):
-    """``payment_factor(t) - 1`` at a payment month inside the *Rentengarantiezeit*; else 0.
+    """``payment_factor(t) - payout_lives_start()`` at a pay month while the
+    *Rentengarantiezeit* runs on; else 0.
 
-    Inside the guarantee the instalment is **certain**, whatever ``delta`` is: the full
-    instalment goes out to the annuitant or to the beneficiaries, and the survivor's leg is
-    gated off.  A factor above 1 means the survivor is being paid on top; a factor below 1
-    means the guaranteed instalments are being decremented for survival, which is the
-    single largest overstatement-of-margin error available on this product.
+    Inside the guarantee the instalment of every policy that entered payment is **certain**,
+    whatever ``delta`` is: the full instalment goes out to the annuitant or to the
+    beneficiaries, and the survivor's leg is gated off.  A factor above the weight of the
+    policies in payment means the survivor is being paid on top; a factor below it means
+    the guaranteed instalments are being decremented for survival, which is the single
+    largest overstatement-of-margin error available on this product.
     """
-    if is_payment_mth(t) and first_pay_mth() <= t < guar_end_mth():
-        return payment_factor(t) - 1.0
+    if is_annuity_pay_month(t) and certain_floor(t) == 1.0:          # noqa: F821
+        return payment_factor(t) - payout_lives_start()
     return 0.0
 
 
@@ -1580,7 +1879,8 @@ def check_equivalence():
 def check_death_option_xor():
     """True when at most one death-benefit family is in force on the model point.
 
-    ``annuity_death_form() == "none"`` **or** (``guar_years() == 0`` and ``survivor_share() == 0``).
+    ``annuity_death_form() == "none"`` **or** (``guarantee_period_m() == 0`` and
+    ``survivor_share() == 0``).
 
     The *Kapitalrückgewähr* and the *Rentengarantiezeit* both protect against early death —
     one with a declining lump sum, the other with a fixed number of payments — and a buyer
@@ -1591,7 +1891,7 @@ def check_death_option_xor():
     guarantee the solve does not see.
     """
     return bool(annuity_death_form() == "none"
-                or (guar_years() == 0 and survivor_share() == 0.0))
+                or (guarantee_period_m() == 0 and survivor_share() == 0.0))  # noqa: F821
 
 
 def payments_suspended(t):

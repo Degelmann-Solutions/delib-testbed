@@ -6,7 +6,9 @@ of a month.
   ``ret_age_earliest``, ``ret_age_latest``, ``call_from_m``, ``annuity_sur_pp_init``,
   ``annuity_duration_m_init``, ``guarantee_m_left_init``, ``annuity_paid_cum_pp_init``,
   ``capital_conv_pp_init``, ``annuity_term_m``, ``annuity_freq``, ``annuity_timing``) give
-  the columns of their names on every shipped point of every product.
+  the columns of their names on every shipped point of every product; Sofort's
+  ``annuity_duration_m_init`` derives the months in payment from the duration where the
+  column states 0.
 - *Rentenbeginn as a date:* ``ret_start_mth()`` is the hook ``payout_start_mth()`` moved by
   ``ret_shift_m`` where the point has one, -1 where it has none; on the points the tables had
   it is the hook. A start before ``ret_age_earliest`` or after ``ret_age_latest`` raises
@@ -61,6 +63,9 @@ READ_CELLS = {
     "annuity_timing": str,
 }
 PAYOUT_STATES = ("annuity", "guarantee_runoff")
+# The read cells a product overrides with a value derived where its column is neutral.
+DERIVED_READ_CELLS = {("sofortrente", "annuity_duration_m_init")}
+SOFORT = "sofortrente"
 
 
 def months(item) -> range:
@@ -107,6 +112,10 @@ def test_the_read_cells_of_the_payout_phase_give_their_columns(product, product_
         item = projection[point_id]
         for cell, kind in READ_CELLS.items():
             stated = kind(fields[columns.index(cell)])
+            if (product, cell) in DERIVED_READ_CELLS and stated == 0:
+                # Sofort derives the months in payment from the duration where the column
+                # states none (docs/core.md, "The Sofortrente on the payout of the core")
+                stated = max(0, item.duration_m_init() - item.ret_start_mth())
             assert item.cells[cell]() == stated, (product, point_id, cell)
 
 
@@ -231,12 +240,12 @@ SHARE_COLUMN = {"fondsgebundene_rentenversicherung": lambda item: 0.0 if item.ka
                 "riester_rente": lambda item: 1.0 - item.teilkapital_share()}
 
 
-@pytest.mark.parametrize("product", sorted(set(MODELS) - {RV}))
+@pytest.mark.parametrize("product", sorted(set(MODELS) - {RV, SOFORT}))
 def test_without_a_hook_the_payout_pays_nothing(product, product_models):
     """The neutral hooks of the amounts are 0.0: no instalment and no stream of the core in
     any month of any shipped point, and the share annuitised is 1 but where a product with a
-    capital choice reads its own column. RV pays its annuity through the form
-    (``tests/test_rv_payout.py``)."""
+    capital choice reads its own column. RV and Sofort pay their annuity through the form
+    (``tests/test_rv_payout.py``, ``tests/test_sofort_payout.py``)."""
     _, rows = read_points(PRODUCTS_DIR / product)
     projection = product_models(product).Projection
     for point_id in rows:

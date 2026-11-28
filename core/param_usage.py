@@ -72,6 +72,12 @@ reads so and a table naming a table the factory does not hold; the items of ever
 rows name count as read by the cells that read the item so, and such a table as chosen.
 The keyed reads are kept apart from the reads of the layers (``key_reads``): a cell that
 reads the keyed access of a choice does not read the choice item of the tariff type.
+An item of ``param_age_shift.csv``, the age shifts by year of birth (``param_age_shift()``),
+is read for a life through a literal ``age_shift_at("<item>", ...)`` or
+``age_shift_of("<item>", ...)`` of a reachable cell, kept apart as ``shift_reads``; any other
+reference to the two is a read by a computed name, a problem, and so is an item of the file
+no reachable cell reads so.  ``param_has``, the question whether a layer holds an optional
+item, is a loader cell: it reads the layers and no value.
 ``tools/params.py``, the view of a tariff's parameters, builds on this scan.
 """
 import ast
@@ -86,15 +92,19 @@ BASIS_ITEM = "rechnungszins"
 BASIS_INTEREST = "int_rate"
 READERS = frozenset({"param_dict", "param_layers", "param_rows", "param_paths", "param_keyed",
                      "param_keyed_rows", "param_basis_rows", "param_basis_sets",
-                     "param_table_keys_rows", "param_table_keys"})
+                     "param_table_keys_rows", "param_table_keys", "param_age_shift_rows",
+                     "param_age_shift"})
 # the files beside the core's loaders, each with what the problem line calls it
 CORE_PATHS = {"param_core_path": "the core file is the core's param_core.csv",
               "param_tables_path": "the table parameter file is the core's param_tables.csv"}
 PATHS = frozenset({*CORE_PATHS, "param_tariff_path", "param_keyed_path", "param_basis_path",
-                   "param_table_keys_path", "param_file"})
+                   "param_table_keys_path", "param_age_shift_path", "param_file"})
 # the reads of a keyed table access, each with the item's name as its first argument
 KEY_LOADERS = frozenset({"table_access", "table_access_of"})
-LOADER_CELLS = READERS | KEY_LOADERS | {LOADER, BASIS_LOADER, "basis_set"}
+# the reads of an age shift by year of birth, each with the item's name as its first argument
+SHIFT_LOADERS = frozenset({"age_shift_at", "age_shift_of"})
+LOADER_CELLS = READERS | KEY_LOADERS | SHIFT_LOADERS | {LOADER, BASIS_LOADER, "basis_set",
+                                                        "param_has"}
 PRODUCT_LAYERS = ("tariff_type", "tariff")
 TABLES_LAYER = "tables"
 CHOICE_SUFFIX = "_table"
@@ -116,6 +126,10 @@ class Usage:
     sex, smoker): (table, age_shift, factor)}}``, the keyed table accesses of
     ``param_table_keys.csv``, and ``key_reads`` maps each item read through a literal
     ``table_access`` or ``table_access_of`` to the reachable cells reading it so.
+    ``age_shifts`` is ``param_age_shift()``, ``{item: ((generation, sex, birth_year_from,
+    birth_year_to, age_shift), ...)}``, the age shifts by year of birth of
+    ``param_age_shift.csv``, and ``shift_reads`` maps each item read through a literal
+    ``age_shift_at`` or ``age_shift_of`` to the reachable cells reading it so.
     """
 
     layers: dict
@@ -129,6 +143,8 @@ class Usage:
     basis: dict = None
     table_keys: dict = None
     key_reads: dict = None
+    age_shifts: dict = None
+    shift_reads: dict = None
 
 
 def _references(tree: ast.AST) -> set[str]:
@@ -177,20 +193,21 @@ def _param_reads(tree: ast.AST) -> tuple[list[tuple[str, bool]], bool]:
     return items, indirect
 
 
-def _key_reads(tree: ast.AST) -> tuple[list[str], bool]:
+def _key_reads(tree: ast.AST, loaders=KEY_LOADERS) -> tuple[list[str], bool]:
     """The items of the literal ``table_access("<item>", ...)`` and
     ``table_access_of("<item>", ...)`` calls in ``tree``, and whether ``tree`` references the
-    two in any other way, a read of a keyed access by a computed name."""
+    two in any other way, a read of a keyed access by a computed name; with ``loaders``
+    ``SHIFT_LOADERS`` the same for ``age_shift_at`` and ``age_shift_of``."""
     items = []
     literal = set()
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                and node.func.id in KEY_LOADERS and node.args
+                and node.func.id in loaders and node.args
                 and isinstance(node.args[0], ast.Constant)
                 and isinstance(node.args[0].value, str)):
             items.append(node.args[0].value)
             literal.add(id(node.func))
-    computed = any(isinstance(node, ast.Name) and node.id in KEY_LOADERS
+    computed = any(isinstance(node, ast.Name) and node.id in loaders
                    and id(node) not in literal for node in ast.walk(tree))
     return items, computed
 
@@ -244,8 +261,11 @@ def scan(model) -> Usage:
     basis_file = data.param_basis_path().name
     table_keys = dict(data.param_table_keys())
     keys_file = data.param_table_keys_path().name
+    age_shifts = dict(data.param_age_shift())
+    shifts_file = data.param_age_shift_path().name
     reads = {}
     key_reads = {}
+    shift_reads = {}
     pointless = {}
     for name in sorted(reachable):
         if name in LOADER_CELLS:
@@ -264,6 +284,12 @@ def scan(model) -> Usage:
             if computed:
                 problems.append(f"cell {name} reads a keyed table access by a computed name, "
                                 f"not by a literal table_access(\"<item>\", ...)")
+            shifts, computed = _key_reads(tree, SHIFT_LOADERS)
+            for item in shifts:
+                shift_reads.setdefault(item, set()).add(name)
+            if computed:
+                problems.append(f"cell {name} reads an age shift by a computed name, "
+                                f"not by a literal age_shift_at(\"<item>\", ...)")
         if indirect_ref and name not in indirect:
             problems.append(f"cell {name} reads a parameter by a computed name and is not "
                             f"declared in param_indirect()")
@@ -343,6 +369,10 @@ def scan(model) -> Usage:
         if item not in key_reads:
             problems.append(f"item {item!r} of {keys_file} is read by no reachable cell "
                             f"through table_access or table_access_of")
+    for item in sorted(age_shifts):
+        if item not in shift_reads:
+            problems.append(f"item {item!r} of {shifts_file} is read by no reachable cell "
+                            f"through age_shift_at or age_shift_of")
     for purpose, values in basis.items():
         for item in values:
             used = BASIS_INTEREST in reachable if item == BASIS_ITEM else item in reads
@@ -376,7 +406,9 @@ def scan(model) -> Usage:
                  reachable=frozenset(reachable), indirect=indirect, problems=problems,
                  tables=tables, choices=choices, keyed=keyed, basis=basis,
                  table_keys=table_keys,
-                 key_reads={item: frozenset(names) for item, names in key_reads.items()})
+                 key_reads={item: frozenset(names) for item, names in key_reads.items()},
+                 age_shifts=age_shifts,
+                 shift_reads={item: frozenset(names) for item, names in shift_reads.items()})
 
 
 def unused_core_items(usages) -> list[str]:

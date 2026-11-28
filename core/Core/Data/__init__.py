@@ -793,6 +793,119 @@ def param_table_keys():
     return accesses
 
 
+def param_has(item):
+    """Whether a layer of the parameters holds ``item``: the core file, the table parameter
+    file, the tariff-type or the tariff file (``param_layers()``).
+
+    The question of an optional item, a choice a product may lead or not: the core's
+    ``Projection.annuity_role_led`` asks it for the role ``annuity_mort_table``, and
+    reads the item through ``param`` only where it is held.  It reads no value.
+    """
+    return any(item in values for values in param_layers().values())
+
+
+def param_age_shift_path():
+    """The optional file of the age shifts by year of birth, ``param_age_shift.csv`` in the
+    product folder."""
+    return input_dir() / "param_age_shift.csv"
+
+
+def param_age_shift_rows():
+    """The data rows of ``param_age_shift_path()``: ``[[item, tariff_generation, sex,
+    birth_year_from, birth_year_to, age_shift, basis, provenance], ...]``.
+
+    Read once per model as text (``dtype=str``, ``keep_default_na=False``) and without a
+    header, as the layer files are, in the order of the file; ``[]`` where the file does not
+    exist.  Raises ``ValueError`` naming the file for a file that cannot be parsed and for a
+    header other than the eight columns ``item``, ``tariff_generation``, ``sex``,
+    ``birth_year_from``, ``birth_year_to``, ``age_shift``, ``basis`` and ``provenance``, in
+    that order.
+    """
+    path = param_age_shift_path()
+    if not path.is_file():
+        return []
+    columns = ["item", "tariff_generation", "sex", "birth_year_from", "birth_year_to",
+               "age_shift", "basis", "provenance"]
+    try:
+        table = pd.read_csv(path, header=None, dtype=str,             # noqa: F821
+                            keep_default_na=False).values.tolist()
+    except (OSError, ValueError) as error:
+        raise ValueError(f"parameter file {path} cannot be read: {error}") from None
+    if table[0] != columns:
+        raise ValueError(f"parameter file {path} has the columns {table[0]}, not {columns}")
+    return table[1:]
+
+
+def param_age_shift():
+    """The age shifts by year of birth: ``{item: ((tariff_generation, sex, birth_year_from,
+    birth_year_to, age_shift), ...)}``.
+
+    The procedure of the DAV's annuitant tables: one base table, read at the attained age
+    plus a shift that depends on the year of birth.  Each row of ``param_age_shift_rows()``
+    gives the lives of a table choice ``<role>_table`` its shift in whole years: the lives
+    of the generation and the sex it names, ``-`` for every generation or sex, born in the
+    closed interval ``birth_year_from`` to ``birth_year_to``; the years and the shift are
+    ``int``.  ``{}`` without the file.  ``Projection.age_shift_at`` reads the shift of a
+    life here and adds it to the age shift of the role's keyed access; a life no row holds
+    for has the shift 0.
+
+    Raises ``ValueError`` naming the file and, for a row, the item: an item that is empty or
+    padded with whitespace or is no table choice (a name ending in ``_table``); an item that
+    stands in no file of the tariff type or the tariff (``param_layers()``), naming the core
+    file or the table parameter file where it stands there (the core lock); a
+    ``tariff_generation`` or a ``sex`` that is neither ``-`` nor a value of its list
+    (``schema_columns()``); a year of birth or an age shift that is no whole number, and an
+    interval whose first year lies after its last; and two rows of an item that can both
+    hold for one life, their generations and sexes each ``-`` or equal and their intervals
+    meeting, so that no life is left to an order between rows.
+    """
+    rows = param_age_shift_rows()
+    if not rows:
+        return {}
+    path = param_age_shift_path()
+    layers = param_layers()
+    schema = schema_columns()
+    shifts = {}
+    for item, generation, sex, year_from, year_to, shift, *_ in rows:
+        if not item or item != item.strip() or not item.endswith("_table"):
+            raise ValueError(
+                f"parameter item {item!r} in {path} is empty, padded with whitespace or no"
+                f" table choice <role>_table")
+        for layer in ("core", "tables"):
+            if item in layers[layer]:
+                raise ValueError(
+                    f"parameter {item!r} is a {layer} item of {param_paths()[layer]}; the"
+                    f" file {path} must not hold it")
+        if not any(item in layers.get(layer, {}) for layer in ("tariff_type", "tariff")):
+            raise ValueError(
+                f"parameter {item!r} in {path} stands in no file of the tariff type or the"
+                f" tariff; an age shift acts on a table choice there")
+        for column, value in (("tariff_generation", generation), ("sex", sex)):
+            if value != "-" and value not in schema[column]["allowed"]:
+                raise ValueError(
+                    f"parameter {item!r} in {path} has the {column} {value!r}, allowed is"
+                    f" {schema_allowed(column)} or - for every {column}")
+        for column, value in (("birth_year_from", year_from), ("birth_year_to", year_to),
+                              ("age_shift", shift)):
+            if not value.strip().lstrip("+-").isdigit():
+                raise ValueError(
+                    f"parameter {item!r} has the {column} {value!r} in {path}, allowed is a"
+                    f" whole number")
+        if int(year_from) > int(year_to):
+            raise ValueError(
+                f"parameter {item!r} in {path} has the birth years {year_from} to {year_to},"
+                f" the first after the last")
+        row = (generation, sex, int(year_from), int(year_to), int(shift))
+        for other in shifts.get(item, ()):
+            if (all(a == "-" or b == "-" or a == b for a, b in zip(row[:2], other[:2]))
+                    and row[2] <= other[3] and other[2] <= row[3]):
+                raise ValueError(
+                    f"parameter {item!r} in {path} has a row for {row[:4]} and one for"
+                    f" {other[:4]}, which can both hold for one life")
+        shifts[item] = shifts.get(item, ()) + (row,)
+    return shifts
+
+
 def param_indirect():
     """The cells that read parameters other than by a literal ``param("<item>")``.
 

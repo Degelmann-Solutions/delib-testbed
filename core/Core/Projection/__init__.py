@@ -428,6 +428,50 @@ def table_access(item, sex_code):
     return table_access_of(item, sex_code, smoker_code)              # noqa: F821
 
 
+def age_shift_of(item, generation, sex_code, year):
+    """The age shift by year of birth of the table choice ``item`` for a life of the
+    generation ``generation``, of ``sex_code`` and born in ``year``: whole years, 0 where no
+    row holds.
+
+    Of the rows the product's ``param_age_shift.csv`` gives the item
+    (``data.param_age_shift()``), the one whose generation and sex are ``-`` or the life's
+    and whose interval of birth years holds ``year``; the loader leaves one at most.  0
+    without a row of the item, also on every product without the file.  Called with the
+    item's name as a string literal, ``age_shift_of("<item>", ...)``, so that the usage scan
+    finds it.
+    """
+    rows = data.param_age_shift().get(item)                          # noqa: F821
+    if rows is None:
+        return 0
+    for row_generation, row_sex, year_from, year_to, shift in rows:
+        if (row_generation in ("-", generation) and row_sex in ("-", sex_code)
+                and year_from <= year <= year_to):
+            return shift
+    return 0
+
+
+def age_shift_at(item, sex_code, life):
+    """The age shift by year of birth of the table choice ``item`` for the life ``life`` of
+    the point, 1 the insured, 2 the second life, of ``sex_code``: whole years, 0 where no
+    row holds.
+
+    :func:`age_shift_of` at the point's ``tariff_generation()``, read only where a row of the
+    item names a generation, and at the life's year of birth, :func:`birth_year` or
+    :func:`birth_year2`, read only where the item has a row: without the file the point is
+    not read.  A role's access adds it to the age shift of its keyed access, so that the
+    base table is read at the attained age plus both shifts.  Called with the item's name as
+    a string literal, ``age_shift_at("<item>", ...)``, so that the usage scan finds it.
+    """
+    rows = data.param_age_shift().get(item)                          # noqa: F821
+    if rows is None:
+        return 0
+    generation = "-"
+    if any(row[0] != "-" for row in rows):
+        generation = tariff_generation()                             # noqa: F821
+    year = birth_year() if life == 1 else birth_year2()              # noqa: F821
+    return age_shift_of(item, generation, sex_code, year)            # noqa: F821
+
+
 def sum_assured():
     """The sum insured at issue, from the model point's ``sum_assured`` column."""
     return float(model_point()["sum_assured"])                       # noqa: F821
@@ -2052,12 +2096,16 @@ def mort_table_access(sex_code):
     The keyed access of the item ``mort_table``, ``table_access("mort_table", sex_code)``,
     the row of the product's ``param_table_keys.csv`` for the point's generation, the sex
     and the life's smoker status; where no row holds, the table of the item,
-    :func:`mort_table_name`, at age shift 0 and factor 1, as on every shipped product.
+    :func:`mort_table_name`, at age shift 0 and factor 1, as on every shipped product.  The
+    age shift by year of birth of the item, ``age_shift_at("mort_table", sex_code, 1)``, the
+    row of the product's ``param_age_shift.csv`` for the insured's year of birth, is added
+    to the access's shift; 0 without the file.
     """
     access = table_access("mort_table", sex_code)                    # noqa: F821
     if not access:
-        return (mort_table_name(), 0, 1.0)                           # noqa: F821
-    return access
+        access = (mort_table_name(), 0, 1.0)                         # noqa: F821
+    table, age_shift, factor = access
+    return (table, age_shift + age_shift_at("mort_table", sex_code, 1), factor)  # noqa: F821
 
 
 def mort_rate_table_of(table, sex_code, x, age_shift, factor):
@@ -2112,6 +2160,55 @@ def mort_rate_at_age(x):
     The base of the best estimate, ``mort_rate_table(sex(), x)``.
     """
     return mort_rate_table(sex(), x)                                 # noqa: F821
+
+
+def annuity_role_led():
+    """Whether the tariff leads a table of its own for the annuitants, the optional choice
+    item ``annuity_mort_table`` of its tariff-type or tariff file (``data.param_has``).
+
+    Where it does not, the annuity role reads the table of the main role, ``mort_table``.
+    """
+    return data.param_has("annuity_mort_table")                      # noqa: F821
+
+
+def annuity_mort_table_name():
+    """The table of the annuity role (*Rententafel*): the tariff's item
+    ``annuity_mort_table`` where it leads one (:func:`annuity_role_led`), else the
+    table of the main role, :func:`mort_table_name`."""
+    if annuity_role_led():                                     # noqa: F821
+        return param("annuity_mort_table")                           # noqa: F821
+    return mort_table_name()                                         # noqa: F821
+
+
+def annuity_mort_access(sex_code):
+    """The access of the annuity role for the insured life of ``sex_code``:
+    ``(table, age_shift, factor)``.
+
+    Where the tariff leads the item ``annuity_mort_table``, its keyed access,
+    ``table_access("annuity_mort_table", sex_code)``, the row of the product's
+    ``param_table_keys.csv`` for the point's generation, the sex and the smoker status,
+    else the table of the item at age shift 0 and factor 1, the age shift by year of birth
+    ``age_shift_at("annuity_mort_table", sex_code, 1)`` added to the shift, as the main
+    role's :func:`mort_table_access` reads its own.  Where it leads none, the access of the
+    main role, :func:`mort_table_access`, its shifts included.
+    """
+    if not annuity_role_led():                                 # noqa: F821
+        return mort_table_access(sex_code)                           # noqa: F821
+    access = table_access("annuity_mort_table", sex_code)            # noqa: F821
+    if not access:
+        access = (param("annuity_mort_table"), 0, 1.0)               # noqa: F821
+    table, age_shift, factor = access
+    return (table, age_shift + age_shift_at("annuity_mort_table", sex_code, 1),  # noqa: F821
+            factor)
+
+
+def annuity_mort_rate_table(sex_code, x):
+    """The table rate of the annuity role for the insured life of ``sex_code`` at attained
+    age x: ``mort_rate_table_of`` at :func:`annuity_mort_access`, the table read at the
+    shifted age and the insured's year of birth where it is generational, times the
+    access's factor, capped at 1."""
+    table, age_shift, factor = annuity_mort_access(sex_code)         # noqa: F821
+    return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
 
 
 def mort_rate_base(t):
@@ -2232,11 +2329,14 @@ def mort_table_access2(sex_code):
     ``table_access_of("mort_table", sex_code, smoker_key2())``, the row of the product's
     ``param_table_keys.csv`` for the point's generation, the sex and that status; where no
     row holds, the table of the item, :func:`mort_table_name`, at age shift 0 and factor 1.
+    The age shift by year of birth of the second life,
+    ``age_shift_at("mort_table", sex_code, 2)``, is added to the access's shift.
     """
     access = table_access_of("mort_table", sex_code, smoker_key2())  # noqa: F821
     if not access:
-        return (mort_table_name(), 0, 1.0)                           # noqa: F821
-    return access
+        access = (mort_table_name(), 0, 1.0)                         # noqa: F821
+    table, age_shift, factor = access
+    return (table, age_shift + age_shift_at("mort_table", sex_code, 2), factor)  # noqa: F821
 
 
 def mort_rate_table_of2(table, sex_code, x, age_shift, factor):

@@ -138,12 +138,13 @@ def test_the_usage_scan_reaches_every_executed_cell(product, quotas):
 
 # What a product switched to the factory executes for any table: the cells of the factory
 # behind ``q``, the law apart; and the core's hooks in ``Projection`` that read the main role's
-# table, the keyed access of the main role among them, for a product that reads it through them.
+# table, the keyed access of the main role among them and its age shift by year of birth, for
+# a product that reads it through them.
 FACTORY_CELLS = {"tables." + name for name in (
     "definitions", "definition", "parameter", "first_age", "end_age", "select_factors",
     "base_rate", "q")}
 FACTORY_HOOKS = {"mort_table_name", "mort_rate_table", "mort_rate_table_of",
-                 "mort_table_access", "table_access"}
+                 "mort_table_access", "table_access", "age_shift_at"}
 # The cells a generational table reads beside its law: its base year and its trend.
 TREND_CELLS = {"tables.base_year", "tables.trend"}
 

@@ -300,8 +300,9 @@ def claim_status():
 
     A ``none`` point, an active life, seeds :func:`pols_act`; a point in claim seeds :func:`pols_pg` at
     its grade with the *Karenzzeit* already served, because a life in payment at the
-    valuation date has served whatever deferral its contract carried.  Model point 12 is
-    the in-claim case.  Any other status raises ``ValueError``.
+    valuation date has served whatever deferral its contract carried; a claim whose
+    *Karenzzeit* still runs, :func:`seed_karenz_m_left` above 0, seeds the *Karenz* ledger
+    instead.  Model point 12 is the in-claim case.  Any other status raises ``ValueError``.
 
     Override reason: the product computes ``none`` and the grades of its care table alone
     and refuses every other state of its class,
@@ -826,6 +827,28 @@ def p_pg_age(x, g):
     return (stay, mu / total * rest, delta / total * rest, rho / total * rest)
 
 
+def seed_karenz_m_left():
+    """The months of the *Karenzzeit* the seeded claim still has to serve; 0 = served.
+
+    On a point in claim, a grade of :func:`claim_status`, the core's
+    ``karenz_m_left_init()``; 0 on every other point, where the column has no meaning.  Above
+    0 the claim has occurred and its annuity starts after these months: :func:`pols_ledger`
+    seeds the point into the *Karenz* ledger of its grade at the clock ``z = karenz_m() -
+    seed_karenz_m_left() + 1``, from where it graduates after these months as every life of
+    the ledger does, paying its *Beitrag* until then and not paid.  On 0, the neutral value,
+    the point opens in the paying ledger with its *Karenzzeit* served, as before.  More
+    months than ``karenz_m()`` raise ``ValueError``.
+    """
+    status = claim_status()
+    if not status.startswith("pg"):
+        return 0
+    left = karenz_m_left_init()                                      # noqa: F821
+    if left < 0 or left > karenz_m():
+        raise ValueError("karenz_m_left_init %d outside 0 .. karenz_m %d"
+                         % (left, karenz_m()))
+    return left
+
+
 def pols_ledger(t):
     """The second-order ledgers at the start of month ``t``, as one state.
 
@@ -836,7 +859,9 @@ def pols_ledger(t):
     and ``grad`` are month ``t - 1``'s entrants into *Pflegegrad* ``g`` and graduations out
     of the *Karenz* ledger into it, ``g = 1 .. 5``, which the roll forward forms from the
     previous state together with the month's reactivations (:func:`pols_reactiv`); zeros
-    at ``t_start()``.  One evaluation per month instead of one per month, grade and clock;
+    at ``t_start()``, where a point in claim stands in the paying ledger of its grade, or in
+    its *Karenz* ledger at the clock :func:`seed_karenz_m_left` gives where that is above 0.
+    One evaluation per month instead of one per month, grade and clock;
     the published cells, :func:`pols_entry` and :func:`pols_grad` among them, read their
     component.
     """
@@ -844,10 +869,16 @@ def pols_ledger(t):
     k = karenz_m()
     if t <= t_start():
         status = claim_status()
+        left = seed_karenz_m_left()
         act = pols_if_init() if status == "none" else 0.0
-        pg = tuple(pols_if_init() if status == "pg%d" % g else 0.0 for g in range(1, n + 1))
+        pg = tuple(pols_if_init() if status == "pg%d" % g and left == 0 else 0.0
+                   for g in range(1, n + 1))
+        kar = tuple(tuple(pols_if_init() if status == "pg%d" % g and z == k - left + 1
+                          and left > 0 else 0.0
+                          for z in range(1, k + 1))
+                    for g in range(1, n + 1))
         none = (0.0,) * n
-        return (act, pg, pg, tuple((0.0,) * k for g in range(1, n + 1)), none, none)
+        return (act, pg, pg, kar, none, none)
     act0, pg0, esc0, kar0, _, _ = pols_ledger(t - 1)
     x = age(t - 1)
     p = tuple(p_pg_age(x, g) for g in range(1, n + 1))
@@ -952,6 +983,9 @@ def pols_karenz(t, g, z):
     recovery out of ``g = 1`` leaves this ledger for the active state instead of moving to
     a lower ``g``, and why :func:`pols_reactiv` reads across both ledgers.
 
+    A point in claim whose *Karenzzeit* still runs, :func:`seed_karenz_m_left` above 0,
+    opens here at ``t_start()``, at the clock ``karenz_m() - seed_karenz_m_left() + 1``.
+
     A life in this ledger is in care, is counted in :func:`pols_if` and in
     :func:`pols_care`, receives no annuity, and **pays its Beitrag**, because the waiver
     runs with the annuity and not with the diagnosis.
@@ -959,7 +993,7 @@ def pols_karenz(t, g, z):
     k = karenz_m()
     if k <= 0 or z < 1 or z > k:
         return 0.0
-    if t <= t_start():
+    if t < t_start():
         return 0.0
     return pols_ledger(t)[3][g - 1][z - 1]
 
@@ -1006,7 +1040,8 @@ def pols_pg(t, g):
 
     The ledger the annuity is paid on.  Seeded at ``t_start()`` from
     :func:`claim_status` — an in-claim model point opens with its whole cohort here, at its
-    grade, with the deferral already served — and rolled forward as
+    grade, with the deferral already served, unless :func:`seed_karenz_m_left` says months of
+    it are left — and rolled forward as
 
         l_g(t+1) = l_g(t) p_stay + l_{g-1}(t) p_worse + l_{g+1}(t) p_better + grad_g(t)
 
@@ -1078,7 +1113,8 @@ def pols_dur(t):
     ``dur_cap_m()`` collecting the longer durations.  The counts of a grade sum to
     :func:`pols_pg` of the grade, up to the order of the additions.
 
-    Seeded at ``t_start()`` from a point in claim at its grade, in the class
+    Seeded at ``t_start()`` from a point in claim at its grade whose *Karenzzeit* is served,
+    :func:`seed_karenz_m_left` 0, in the class
     ``claim_duration_m_init()`` of the onset counter and ``grade_duration_m_init()`` of the
     grade counter, each capped at ``dur_cap_m()``; an active point opens empty.  Rolled
     forward by the transitions of :func:`p_pg_age` that roll :func:`pols_pg`: a life that
@@ -1109,7 +1145,7 @@ def pols_dur(t):
         for g in range(1, n + 1):
             a = [0.0] * (c + 1)
             b = [0.0] * (c + 1)
-            if status == "pg%d" % g:
+            if status == "pg%d" % g and seed_karenz_m_left() == 0:
                 a[min(claim_duration_m_init(), c)] = pols_if_init()  # noqa: F821
                 b[min(grade_duration_m_init(), c)] = pols_if_init()  # noqa: F821
             onset.append(tuple(a))

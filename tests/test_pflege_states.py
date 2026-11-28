@@ -14,7 +14,13 @@ one shipped point changed, run against run, never against a stored number:
   of the changed point another one than as shipped and the frame of every other point the one
   it has as shipped (*without the fixture nothing*); the copy with durations writes the file
   of the copy without them, also under the runner's ``--engine modelx``;
-- *read as a model:* the counters stand in the classes of the fixture at the valuation month,
+- *a claim in its Karenzzeit:* point 12 with a *Karenzzeit* of six months of which two are
+  left, beside the copy with the six months alone: the frame of point 12 alone another one,
+  every check true, also under ``--engine modelx``;
+- *read as a model:* the claim in its *Karenzzeit* opens in the *Karenz* ledger at the clock
+  of the months left, is paid nothing and pays its premium in those months, graduates after
+  them into the paying ledger at the months of the *Karenzzeit* since onset, its counts those
+  of the twin; more months left than the *Karenzzeit* are refused; the counters stand in the classes of the fixture at the valuation month,
   move as the transitions of the grade move the lives, collect the long durations in the top
   class and sum to the ledger of the grade; the exported model gives the counters the traced
   one gives.
@@ -44,14 +50,17 @@ FIXTURES = {
     "pg2": {CLAIM_POINT: {"claim_status": "pg2"}},
     "durations": {CLAIM_POINT: {"claim_status": "pg2", "claim_duration_m_init": "30",
                                 "grade_duration_m_init": "7"}},
+    "karenz6": {CLAIM_POINT: {"karenz_m": "6"}},
+    "karenz": {CLAIM_POINT: {"karenz_m": "6", "karenz_m_left_init": "2"}},
 }
 # case -> (fixture, the runner's further arguments)
 RUN_CASES = {
     **{case: (case, []) for case in FIXTURES},
     "durations-modelx": ("durations", ["--engine", "modelx"]),
+    "karenz-modelx": ("karenz", ["--engine", "modelx"]),
 }
 # case -> the case whose file it writes
-SAME_FILE = {"durations": "pg2", "durations-modelx": "pg2"}
+SAME_FILE = {"durations": "pg2", "durations-modelx": "pg2", "karenz-modelx": "karenz"}
 
 
 @pytest.fixture(scope="module")
@@ -199,3 +208,36 @@ def test_the_exported_model_gives_the_counters_of_the_traced_one(tmp_path):
     finally:
         sys.path.remove(str(tmp_path))
         sys.modules.pop(pkg, None)
+
+
+def test_a_claim_in_its_karenzzeit_is_paid_after_the_months_left(copy_of):
+    projection = copy_of(FIXTURES["karenz"])
+    item = projection[CLAIM_POINT]
+    twin = copy_of(FIXTURES["karenz6"])[CLAIM_POINT]
+    n = item.data.pflegegrad_count()
+    t0 = item.t_start()
+    init = item.pols_if_init()
+    assert item.seed_karenz_m_left() == 2 and twin.seed_karenz_m_left() == 0
+    assert projection[1].seed_karenz_m_left() == 0
+    assert item.pols_karenz(t0, 3, 5) == init and item.pols_pg(t0, 3) == 0.0
+    assert twin.pols_pg(t0, 3) == init and twin.pols_karenz(t0, 3, 5) == 0.0
+    for t in (t0, t0 + 1):
+        assert item.claims(t, "ANNUITY") == 0.0 < twin.claims(t, "ANNUITY"), t
+        assert item.pols_waived(t) == 0.0 and item.pols_prem(t) == item.pols_if(t) > 0.0, t
+        assert sum(item.pols_pg(t, g) for g in range(1, n + 1)) == 0.0, t
+    for g in range(1, n + 1):
+        graduates = item.pols_grad(t0 + 1, g)
+        assert item.pols_pg(t0 + 2, g) == graduates, g
+        assert item.pols_pg_onset(t0 + 2, g, 6) == graduates == item.pols_pg_ingrade(t0 + 2, g, 6)
+    assert item.claims(t0 + 2, "ANNUITY") > 0.0
+    for t in range(t0, t0 + 24):
+        assert close(item.pols_if(t), twin.pols_if(t), init), t
+        assert close(item.pols_death(t), twin.pols_death(t), init), t
+    for check in check_cells(item):
+        assert item.cells[check](), check
+
+
+def test_more_months_left_than_the_karenzzeit_are_refused(copy_of):
+    item = copy_of({CLAIM_POINT: {"karenz_m": "6", "karenz_m_left_init": "7"}})[CLAIM_POINT]
+    with pytest.raises(Exception, match="karenz_m_left_init"):
+        item.pols_if(item.t_start())

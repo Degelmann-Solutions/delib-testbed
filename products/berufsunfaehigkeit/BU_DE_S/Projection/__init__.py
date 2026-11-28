@@ -388,6 +388,46 @@ def seed_runoff_slot():
     return k
 
 
+def seed_karenz_m_left():
+    """The months from ``t = 0`` before the seeded claim of a ``claim`` point is paid.
+
+    The core's ``karenz_m_left_init()`` on a ``claim`` point, 0 on every other: a claim
+    that has occurred whose *Karenzzeit* still runs these months at the valuation date.  In
+    those months, ``t < seed_karenz_m_left()``, the seeded cohort is not paid and pays
+    premium, as a cohort inside the *Karenzzeit* does; from month ``seed_karenz_m_left()`` on
+    it is paid and waived, whatever its duration.  0, the neutral value, leaves the seeded
+    cohort to the *Karenzzeit* by duration, ``karenz_m()``.
+    """
+    if claim_status() == "claim":
+        return karenz_m_left_init()                                  # noqa: F821
+    return 0
+
+
+def dis_in_karenz(t):
+    """Which cohorts of :func:`dis_cohorts` at month t are inside the *Karenzzeit*, a bool array.
+
+    The cohorts of duration ``z <= karenz_m()``, but the seeded cohort of a point with
+    :func:`seed_karenz_m_left` above 0, element ``seed_claim_dur() - 1 + t``, by that count:
+    inside it while ``t < seed_karenz_m_left()``.  Read where :func:`seed_karenz_m_left` is
+    above 0; elsewhere the cells slice the arrays at ``karenz_m()``.
+    """
+    n = cohort_len(t)
+    mask = np.arange(n) < karenz_m()                                 # noqa: F821
+    zs = seed_claim_dur() - 1 + t
+    if 0 <= zs < n:
+        mask[zs] = t < seed_karenz_m_left()
+    return mask
+
+
+def dis_in_payment(t):
+    """Which cohorts of :func:`dis_cohorts` at month t are paid the *BU-Rente*, a bool array.
+
+    Every cohort outside the *Karenzzeit* of :func:`dis_in_karenz`.  Read where
+    :func:`seed_karenz_m_left` is above 0.
+    """
+    return ~dis_in_karenz(t)
+
+
 def runoff_seed_rente_pp():
     """The monthly *BU-Rente* the seeded run-off is paid, frozen as every run-off's.
 
@@ -1801,7 +1841,9 @@ def pols_prem(t):
     ``pols_actv(t)`` plus the disabled cohorts still inside the *Karenzzeit*,
     ``sum over z <= karenz_m() of pols_dis_dur(t, z)``.  A life inside the
     *Karenzzeit* is *berufsunfaehig* but is not yet being paid, so the
-    *Beitragsbefreiung* has not started **[std]**.
+    *Beitragsbefreiung* has not started **[std]**.  On a ``claim`` point whose
+    *Karenzzeit* still runs at the valuation date, :func:`seed_karenz_m_left` above 0, the
+    cohorts inside it are those of :func:`dis_in_karenz`.
 
     **This, and not :func:`pols_if`, is the weight on the premium.**  Weighting the
     premium by the in-force count charges premium to lives in claim and so silently
@@ -1814,6 +1856,8 @@ def pols_prem(t):
     *Karenzzeit*, products/berufsunfaehigkeit/technical-notes.md:403
     """
     dis = dis_cohorts(t)[0]
+    if seed_karenz_m_left():
+        return pols_actv(t) + sum(dis[dis_in_karenz(t)].tolist())
     return pols_actv(t) + sum(dis[:karenz_m()].tolist())
 
 
@@ -1858,7 +1902,9 @@ def claims_other(t, kind):
         the monthly annuity, paid in advance to the disabled cohorts past the
         *Karenzzeit* **and to all three § 174 run-off slots**, each already
         carried as a population times its own *BU-Rente*.  Zero from the
-        *Leistungsendalter*, where the mass is held rather than deleted.
+        *Leistungsendalter*, where the mass is held rather than deleted.  On a
+        ``claim`` point with :func:`seed_karenz_m_left` above 0 the cohorts of
+        :func:`dis_in_payment` are paid.
 
     ``"REINTEGRATION"``
         the *Wiedereingliederungshilfe*, ``wiedereingliederung_m()``
@@ -1883,6 +1929,8 @@ def claims_other(t, kind):
         if age(t) >= benefit_end_age():
             return 0.0
         val = dis_cohorts(t)[1]
+        if seed_karenz_m_left():
+            return sum(val[dis_in_payment(t)].tolist()) + sum(runoff_cohorts(t)[1])
         return sum(val[karenz_m():].tolist()) + sum(runoff_cohorts(t)[1])
     if kind == "REINTEGRATION":
         if wiedereingliederung_m() == 0:
@@ -1955,7 +2003,9 @@ def claim_expenses(t):
     assess = param_basis("prem", "load_claim_assess_pp_once") * pols_inception(t)  # noqa: F821
     maint = 0.0
     if age(t) < benefit_end_age():
-        if karenz_m() == 0:
+        if seed_karenz_m_left():
+            in_payment = sum(dis_cohorts(t)[0][dis_in_payment(t)].tolist())
+        elif karenz_m() == 0:
             in_payment = pols_dis(t)
         else:
             in_payment = sum(dis_cohorts(t)[0][karenz_m():].tolist())

@@ -4,20 +4,23 @@
 BU seeds a point into the ledger of its state at the valuation date: ``none`` into the
 *aktiv* ledger, ``claim`` and ``claim_limited`` into the disabled ledger at the duration of the
 claim, ``runoff`` into the § 174 run-off at the slot after the months already paid; a limited
-acknowledgement runs ``claim_ack_m_left`` months without reactivation. The oracle runs a
+acknowledgement runs ``claim_ack_m_left`` months without reactivation, and a ``claim`` whose
+*Karenzzeit* still runs ``karenz_m_left_init`` months is paid after them. The oracle runs a
 scratch copy of the core and BU (the copy of the product folder follows the core's
 symlinks) with one shipped point changed, run against run, never against a stored number:
 
 - *a fixture per state:* a copy with point 7, the point in claim, stated ``runoff`` with one
   month of the run-off paid, or ``claim_limited`` with three months of the acknowledgement
-  left; each copy runs, every check true, the frame of the changed point is another one and
+  left, or ``claim`` with two months of its *Karenzzeit* left; each copy runs, every check true, the frame of the changed point is another one and
   the frame of every other point the one it has as shipped (*without the fixture nothing*),
   also under the runner's ``--engine modelx``;
 - *read as a model:* the counts and the payments of the changed point follow the fixture:
   the run-off pays the *BU-Rente* of the claim seeded on the point as shipped in its two
   remaining months and returns the survivors to the *aktiv* ledger with the
   *Wiedereingliederungshilfe*; the limited claim loses its deaths alone in its three months
-  and reactivates from the fourth on the product's rates; every check is true;
+  and reactivates from the fourth on the product's rates; the claim in its *Karenzzeit*
+  keeps the counts of the point as shipped, is paid nothing of its cohort and pays premium
+  in its two months, and from the third is paid as shipped and waived; every check is true;
 - *the refused states:* ``claim_pending`` and ``au_claim`` raise, and so does a run-off
   whose months are all paid.
 
@@ -43,11 +46,13 @@ CLAIM_POINT = 7
 FIXTURES = {
     "runoff": {CLAIM_POINT: {"claim_status": "runoff", "runoff_m_init": "1"}},
     "limited": {CLAIM_POINT: {"claim_status": "claim_limited", "claim_ack_m_left": "3"}},
+    "karenz": {CLAIM_POINT: {"karenz_m_left_init": "2"}},
 }
 RUN_CASES = {
     **{case: (changes, []) for case, changes in FIXTURES.items()},
     "runoff-modelx": (FIXTURES["runoff"], ["--engine", "modelx"]),
     "limited-modelx": (FIXTURES["limited"], ["--engine", "modelx"]),
+    "karenz-modelx": (FIXTURES["karenz"], ["--engine", "modelx"]),
 }
 
 
@@ -180,3 +185,27 @@ def test_a_state_the_product_does_not_compute_is_refused(copy_of, columns):
             item.runoff_cohorts(0)
         else:
             item.claim_status()
+
+
+def test_a_claim_in_its_karenzzeit_is_paid_after_the_months_left(product_models, copy_of):
+    shipped = product_models(BU).Projection[CLAIM_POINT]
+    item = copy_of(FIXTURES["karenz"])[CLAIM_POINT]
+    left = item.seed_karenz_m_left()
+    assert left == 2 and item.karenz_m() == 0 == shipped.seed_karenz_m_left()
+    z0 = item.seed_claim_dur()
+    for t in range(0, 24):
+        for cell in ("pols_if", "pols_actv", "pols_dis", "pols_runoff", "pols_recovery"):
+            assert item.cells[cell](t) == shipped.cells[cell](t), (cell, t)
+        seeded = item.dis_cohorts(t)[0][z0 - 1 + t]
+        if t < left:
+            assert not item.dis_in_payment(t)[z0 - 1 + t]
+            assert item.claims(t, "BU_RENTE") == sum(item.runoff_cohorts(t)[1]), t
+            assert item.pols_prem(t) == item.pols_actv(t) + seeded, t
+        else:
+            assert item.claims(t, "BU_RENTE") == shipped.claims(t, "BU_RENTE"), t
+            assert item.claim_expenses(t) == shipped.claim_expenses(t), t
+            assert item.pols_prem(t) == shipped.pols_prem(t), t
+    assert shipped.claims(0, "BU_RENTE") > 0.0 == item.claims(0, "BU_RENTE")
+    assert item.premiums(0) == item.prem_inst_pp(0) * item.pols_if(0) > 0.0
+    for check in check_cells(item):
+        assert item.cells[check](), check

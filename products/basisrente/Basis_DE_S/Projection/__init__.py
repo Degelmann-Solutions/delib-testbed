@@ -525,17 +525,22 @@ def guarantee_period_y():
 def gtd_end_t():
     """The last projection **month** in which a *Rentengarantiezeit* continuation is payable.
 
-    ``max(0, t_conv()) + 12 x guarantee_period_y - 1``.  The guarantee runs from
-    *Rentenbeginn*, **not** from each death, so every continuation ends on the same date and
-    :func:`pols_gtd` is zero from ``gtd_end_t() + 1`` onwards however late the death that
-    started it.  Zero-length where ``guarantee_period_y = 0``, in which case
-    :func:`pols_gtd` is zero everywhere.
+    The core's end of the guarantee :func:`guarantee_end_mth`, the first policy month outside
+    it, on the valuation clock, less one: ``guarantee_end_mth() - clock_offset_mth() - 1``.
+    The guarantee runs from *Rentenbeginn*, **not** from each death, so every continuation
+    ends on the same date and :func:`pols_gtd` is zero from ``gtd_end_t() + 1`` onwards
+    however late the death that started it.  Ahead of the annuity that is ``t_conv() +
+    guarantee_period_m() - 1``; on a point in payment at the valuation date the core counts
+    the rest of the guarantee from its *Rentenbeginn*, ``guarantee_m_left()`` months from
+    the valuation date (``guarantee_m_left_init``, on its neutral -1 the period less the
+    months in payment).  Zero-length where the period is 0, in which case :func:`pols_gtd`
+    is zero everywhere.
 
     On the monthly grid the window is what the contract says it is — ``12m`` guaranteed
     monthly **instalments** — where the annual grid could only offer ``m`` payments of a
     whole year's annuity each.
     """
-    return max(0, t_conv()) + 12 * guarantee_period_y() - 1
+    return guarantee_end_mth() - clock_offset_mth() - 1              # noqa: F821
 
 
 def beitragssumme():
@@ -1221,36 +1226,61 @@ def account_move_pols(k, timing):
     return pols_if(12 * k)
 
 
+def pols_gtd_init():
+    """g at the valuation date: the *Rentengarantiezeit* continuations running at the
+    valuation date of a point in payment, the class column ``pols_gtd_init``, policies.
+
+    Read by :func:`pols_gtd` at ``t = 0`` on a point in payment whose guarantee runs then,
+    and nowhere else: a point ahead of its annuity has no continuation yet.
+    """
+    return float(model_point()["pols_gtd_init"])
+
+
 def pols_gtd(t):
     """g(t): *Rentengarantiezeit* continuations running at the start of month t.
 
-    The guarantee runs ``guarantee_period_y`` years **from *Rentenbeginn***, so every
-    continuation ends on the same date::
+    The guarantee runs from *Rentenbeginn* to the core's end of the guarantee,
+    :func:`is_guarantee_running`, so every continuation ends on the same date::
 
-        g(t) = 0                                   for t < max(0, t_conv()) or t > gtd_end_t()
+        g(t) = 0                                   outside the guarantee
+        g(t) = 0                                   in the first month of the payout
+        g(0) = pols_gtd_init()                     on a point in payment at the valuation date
         g(t) = g(t - 1) + pols_death(t - 1) x elig_surv_prob    inside the window
 
     On the monthly grid the window is ``12m`` **instalments** and a continuation starts in
-    the month after the death that triggered it, rather than in the following year.
+    the month after the death that triggered it, rather than in the following year.  On a
+    point in payment at the valuation date the window is the rest of the guarantee counted
+    from its *Rentenbeginn* (:func:`gtd_end_t`), and the continuations it opens with are
+    the column ``pols_gtd_init``.
 
     ``elig_surv_prob`` is what makes this a Schicht-1 guarantee rather than a Schicht-3
     one: the instalments continue **only to a permitted survivor** — a spouse, a registered
     partner, or a child while *Kindergeld* runs — and where none exists the payments simply
-    cease.  They are also **never commutable**: :func:`claims` pays ``ann_mth_pp(t) x g(t)``
-    as a stream and nothing anywhere discounts a continuation into a capital sum.
+    cease.  They are also **never commutable**: :func:`claims` pays the instalment times
+    g(t) as a stream and nothing anywhere discounts a continuation into a capital sum.
 
     Monotone non-decreasing inside the window, and exactly zero outside it.  Zero at every
-    ``t`` where ``guarantee_period_y = 0``, which is the base design and the anchor's
-    setting.
+    ``t`` where the period is 0, which is the base design and the anchor's setting.
     """
-    if guarantee_period_y() == 0:
+    if t < 0 or t > proj_len():
         return 0.0
-    start = max(0, t_conv())
-    if t < start or t > gtd_end_t() or t > proj_len():
+    if not is_guarantee_running(t):                                  # noqa: F821
         return 0.0
-    if t == start:
+    if t == 0 and is_payout_init():                                  # noqa: F821
+        return pols_gtd_init()
+    if annuity_months(t) == 0:                                       # noqa: F821
         return 0.0
     return pols_gtd(t - 1) + pols_death(t - 1) * param("elig_surv_prob")       # noqa: F821
+
+
+def pols_guar_runoff(t):
+    """The policies in the run-off of the guarantee in month t: the continuations
+    :func:`pols_gtd`, which the core's ``claims_guarantee`` pays the guaranteed instalment.
+
+    Override reason: a continuation runs only where a permitted survivor exists, the deaths
+    in payment weighted by elig_surv_prob, products/basisrente/technical-notes.md:762
+    """
+    return pols_gtd(t)
 
 
 def decl_rate(k):
@@ -1662,7 +1692,11 @@ def ann_pp(k):
     *Rentenbeginn*.
 
     For a model point that opens in the *Rentenphase* (``k_conv() < 0``) the conversion
-    never occurs inside the projection and ``ann_pp(0) = annuity_pp_init``.
+    never occurs inside the projection and ``ann_pp(0)`` is the annuity of the valuation
+    date, the guaranteed ``annuity_pp_init`` and the *Überschussrente* ``annuity_sur_pp_init``.
+
+    The total of the year; :func:`ann_guar_pp` is its guaranteed part and the core's
+    instalments pay the two parts (:func:`payout_guar_pp`, :func:`payout_sur_pp_mth`).
 
     This is an **annual** amount and is not what anybody is paid: ``ann_freq = 12`` because
     the *Rentenfaktor* is quoted in euro a **month**, and :func:`ann_mth_pp` is the
@@ -1677,7 +1711,7 @@ def ann_pp(k):
         return 0.0
     if k == start:
         if k_conv() < 0:
-            return float(model_point()["annuity_pp_init"])
+            return annuity_pp_init() + annuity_sur_pp_init()          # noqa: F821
         if pols_if(max(0, t_conv())) <= 0.0:
             return 0.0
         return (fund_at_conv() / pols_if(max(0, t_conv())) / param("rf_unit")       # noqa: F821
@@ -1710,6 +1744,71 @@ def ann_mth_pp(t):
     if t < max(0, t_conv()):
         return 0.0
     return ann_pp(proj_year(t)) / param("ann_freq")                  # noqa: F821
+
+
+def ann_guar_pp():
+    """G: the **guaranteed** annual annuity per annuitant, level over the payout.
+
+    Ahead of the annuity the annuity the conversion strikes at *Rentenbeginn*,
+    ``ann_pp(k_conv())``, the fund times the applied *Rentenfaktor*: once struck it is
+    guaranteed.  On a point in payment at the valuation date the guaranteed annuity it
+    states, the core's ``annuity_pp_init()``.  The *Überschussrente* is the rest of
+    :func:`ann_pp`, :func:`payout_sur_pp_mth`.
+    """
+    if is_payout_init():                                             # noqa: F821
+        return annuity_pp_init()                                     # noqa: F821
+    if k_conv() < 0 or k_conv() >= proj_len_y():
+        return 0.0
+    return ann_pp(k_conv())
+
+
+def payout_guar_pp():
+    """The guaranteed annuity a month of the core's payout, ``ann_guar_pp() / ann_freq``.
+
+    The core's instalments :func:`payout_guar_inst_pp` pay it in the pay months of the
+    point's rhythm, times the share annuitised (1), the escalation ``annuity_esc_rate`` and
+    the months of the instalment.
+
+    Override reason: the guaranteed annuity is the one the conversion strikes at the core's
+    Rentenbeginn, or the one a point in payment states, products/basisrente/technical-notes.md:291
+    """
+    return ann_guar_pp() / param("ann_freq")                         # noqa: F821
+
+
+def payout_sur_pp():
+    """The *Überschussrente* a month at *Rentenbeginn*: on a point in payment the one it
+    states, ``annuity_sur_pp_init() / ann_freq``; 0.0 ahead, where the conversion strikes
+    the guaranteed annuity alone.
+
+    Override reason: a point in payment states its Überschussrente of the valuation date,
+    products/basisrente/technical-notes.md:448
+    """
+    if is_payout_init():                                             # noqa: F821
+        return annuity_sur_pp_init() / param("ann_freq")             # noqa: F821
+    return 0.0
+
+
+def payout_sur_pp_mth(t):
+    """U(t): the *Überschussrente* a month in month t, by the *Überschussverwendung* of the
+    payout, the core's :func:`surplus_use_payout`.
+
+    ``teildynamisch``, the neutral value: the rise of the annuity by
+    :func:`ann_bonus_rate`, compounding once a year on the payout anniversary, over the
+    guaranteed annuity, ``(ann_pp(proj_year(t)) - ann_guar_pp()) / ann_freq``; nil in the
+    first payout year ahead of the annuity, the stated *Überschussrente* rising with the
+    rest on a point in payment.  Every other use of the list (``volldynamisch``,
+    ``konstant``, ``fallend``) raises ``ValueError`` naming it: its rule is not built.  0.0
+    before *Rentenbeginn* and outside the frame.
+
+    Override reason: the Überschussrente of the year is the rise of the annual annuity by
+    the declared bonus rate, products/basisrente/technical-notes.md:291
+    """
+    if t < max(0, t_conv()) or t >= proj_len():
+        return 0.0
+    use = surplus_use_payout()                                       # noqa: F821
+    if use != "teildynamisch":
+        raise ValueError("surplus_use_payout " + use + " is not built in the Basisrente")
+    return (ann_pp(proj_year(t)) - ann_guar_pp()) / param("ann_freq")           # noqa: F821
 
 
 def db_pp(k):
@@ -1768,13 +1867,20 @@ def claims(t, kind=None):
         an immediate annuity, that this model does not project.
 
     ``"ANNUITY"``
-        ``ann_mth_pp(t) x pols_if(t)``: one monthly instalment, in advance, to the lives in
-        force at the start of the month.
+        the core's ``claims_annuity(t) + claims_annuity_bonus(t)``: the guaranteed instalment
+        and the *Überschussrente* of the payout, ``payout_guar_inst_pp(t)`` and
+        ``payout_sur_inst_pp(t)``, times the count in payment ``pols_payout(t)``, the lives in
+        force at the start of the month in the phase ``annuity``; monthly in advance on the
+        rhythm of every shipped point.
 
     ``"SURVIVOR"``
-        ``ann_mth_pp(t) x pols_gtd(t)``: the *Rentengarantiezeit* stream, payable only to a
-        permitted survivor and **never commutable**.  Structurally zero where
-        ``guarantee_period_y = 0``.
+        the *Rentengarantiezeit* stream, the core's ``claims_guarantee(t)`` plus the
+        *Überschussrente* on the same count: the whole instalment times the continuations
+        ``pols_guar_runoff(t)`` = :func:`pols_gtd`, payable only to a permitted survivor and
+        **never commutable**, structurally zero where the guarantee period is 0; and the
+        core's survivor's annuity ``claims_survivor(t)`` in payment, where the point states
+        ``survivor_share``, a second life and that life alive (``has_survivor()``), 0
+        elsewhere.
 
     There is no fourth kind, and there can be none: no surrender value, no capital option,
     no partial capital payment and no commutation exist on this product.
@@ -1797,11 +1903,12 @@ def claims(t, kind=None):
     if kind == "ANNUITY":
         if t < 0 or t >= proj_len() or in_deferment(t):              # noqa: F821
             return 0.0
-        return ann_mth_pp(t) * pols_if(t)
+        return claims_annuity(t) + claims_annuity_bonus(t)           # noqa: F821
     if kind == "SURVIVOR":
         if t < 0 or t >= proj_len():
             return 0.0
-        return ann_mth_pp(t) * pols_gtd(t)
+        return (claims_guarantee(t) + payout_sur_inst_pp(t) * pols_guar_runoff(t)  # noqa: F821
+                + claims_survivor(t))                                # noqa: F821
     raise ValueError("invalid kind")
 
 
@@ -2048,8 +2155,11 @@ def check_conversion_resid(k):
 
     Inverts the conversion identity at ``T = k_conv()``::
 
-        ann_pp(T) x pols_if(t_conv()) x rf_unit / (rentenfaktor_applied() x ann_freq)
-        - fund_at_conv()
+        payout_guar_pp_mth(t_conv()) x pols_payout(t_conv()) x rf_unit
+        / rentenfaktor_applied() - fund_at_conv()
+
+    on the stream of the payout: the guaranteed annuity a month of the core's instalments
+    times the count in payment at *Rentenbeginn*
 
     so it catches a factor applied per policy instead of per fund, an ``ann_freq`` of 1
     where the annuity is monthly, and a ``rf_unit`` of 1 000 instead of 10 000.  Zero at
@@ -2068,9 +2178,9 @@ def check_conversion_resid(k):
         return 0.0
     if rentenfaktor_applied() <= 0.0:
         return 0.0
-    return (ann_pp(k) * pols_if(max(0, t_conv())) * param("rf_unit")       # noqa: F821
-            / (rentenfaktor_applied() * param("ann_freq"))           # noqa: F821
-            - fund_at_conv())
+    t = t_conv()
+    return (payout_guar_pp_mth(t) * pols_payout(t) * param("rf_unit")       # noqa: F821
+            / rentenfaktor_applied() - fund_at_conv())
 
 
 def check_conversion():
@@ -2098,6 +2208,10 @@ def check_no_capital_resid(t):
       rather than by prohibition — Schicht 1 does permit it — so this residual records a
       property of **this implementation** and not of the statute.
 
+    * in the deferment, the core's streams of the payout, ``|claims_annuity(t)|``,
+      ``|claims_annuity_bonus(t)|``, ``|claims_guarantee(t)|`` and ``|claims_survivor(t)|``:
+      nothing of the annuity is paid before *Rentenbeginn*.
+
     Stated per month, because it is a statement about payments and payments are monthly.
 
     The payments of the core's account movements and further exits are allowed: they are
@@ -2114,6 +2228,9 @@ def check_no_capital_resid(t):
                 - claims(t, "SURVIVOR"))
     if float(model_point()["survivor_share"]) <= 0.0 or not in_deferment(t):  # noqa: F821
         resid += abs(claims(t, "DEATH"))
+    if in_deferment(t):                                              # noqa: F821
+        resid += (abs(claims_annuity(t)) + abs(claims_annuity_bonus(t))           # noqa: F821
+                  + abs(claims_guarantee(t)) + abs(claims_survivor(t)))           # noqa: F821
     if payment_columns():                                            # noqa: F821
         cf = result_cf_dict()                                        # noqa: F821
         for column in payment_columns():                             # noqa: F821
@@ -2145,7 +2262,12 @@ def check_annuity_roll_fwd_resid(k):
       the anniversary and nowhere else;
     * after ``gtd_end_t()``, ``|pols_gtd(t)|`` — the *Rentengarantiezeit* runs from
       *Rentenbeginn*, not from each death, so every continuation ends on the same date, and
-      on this grid that date is the end of the ``12m``-th instalment.
+      on this grid that date is the end of the ``12m``-th instalment;
+    * the core's instalments: in a pay month of the payout the guaranteed and the surplus
+      instalment ``payout_guar_inst_pp(t) + payout_sur_inst_pp(t)`` are the monthly amount
+      times the share annuitised, the escalation and the months of the instalment, and the
+      guaranteed one alone is the level guaranteed annuity ``payout_guar_pp()`` so; in every
+      other month, and before *Rentenbeginn*, no instalment falls.
     """
     start = max(0, k_conv())
     resid = 0.0
@@ -2156,8 +2278,16 @@ def check_annuity_roll_fwd_resid(k):
     for t in range(12 * k, 12 * k + 12):
         if k < start or t > gtd_end_t():
             resid += abs(pols_gtd(t))
+        paid = payout_guar_inst_pp(t) + payout_sur_inst_pp(t)        # noqa: F821
         if k >= start:
             resid += abs(param("ann_freq") * ann_mth_pp(t) - ann_pp(k))       # noqa: F821
+            if is_annuity_pay_month(t):                              # noqa: F821
+                rhythm = annuity_esc_factor(t) * annuity_cycle()     # noqa: F821
+                resid += abs(paid - ann_mth_pp(t) * annuitised_share() * rhythm)  # noqa: F821
+                resid += abs(payout_guar_inst_pp(t) - payout_guar_pp()  # noqa: F821
+                             * annuitised_share() * rhythm)          # noqa: F821
+                continue
+        resid += abs(paid)
     return resid
 
 

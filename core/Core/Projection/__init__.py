@@ -1100,6 +1100,18 @@ def surplus_use():
     return str(model_point()["surplus_use"])                         # noqa: F821
 
 
+def surplus_use_payout():
+    """The *Überschussverwendung* while a benefit is paid, the ``surplus_use_payout`` column,
+    as text: a value of the class's list ``surplus_use_payout`` (``teildynamisch``,
+    ``volldynamisch``, ``konstant``, ``fallend``).
+
+    How the annuity from surplus follows from it is the product's, through the hooks of the
+    payout, :func:`payout_sur_pp` and :func:`payout_sur_pp_mth`.  The read cell of the
+    column: a rule reads the use here, never ``model_point()["surplus_use_payout"]``.
+    """
+    return str(model_point()["surplus_use_payout"])                  # noqa: F821
+
+
 def surplus_group():
     """The surplus group (*Gewinnverband*) of the contract, the ``surplus_group`` column, as
     text: a value of the shared list ``surplus_group``.

@@ -545,6 +545,8 @@ CORE_CELLS = {
                         "klassische_rentenversicherung": "override",
                         "risikolebensversicherung": "override"},
         "surplus_group": dict.fromkeys(MODELS, "derived"),
+        "surplus_use_payout": {**dict.fromkeys(MODELS, "derived"),
+                               "sofortrente": "override"},
         "surplus_int_base_pp": {**dict.fromkeys(MODELS, "derived"),
                                 "basisrente": "override",
                                 "kapitallebensversicherung": "override",

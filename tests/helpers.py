@@ -360,7 +360,8 @@ CARRIED_COLUMNS = {
         "guarantee_period_m", "survivor_share", "buz_prem_share", "cost_group", "beh_table_id",
         "scenario_id", "rf_scenario_id", "birth_year", "prem_status", "tariff_generation",
         "ret_shift_m", "ret_age_earliest", "ret_age_latest", "annuity_duration_m_init",
-        "rf_form"),
+        "rf_form", "surplus_use_payout", "guarantee_m_left_init", "annuity_sur_pp_init",
+        "annuity_freq", "annuity_timing", "annuity_term_m", "annuity_esc_rate", "pols_gtd_init"),
     "berufsunfaehigkeit": (
         "claim_status", "issue_age", "sex", "occupation_class", "bu_rente_mth", "cover_end_age",
         "benefit_end_age", "karenz_m", "annuity_esc_rate", "premium_form", "dyn_rate", "prem_freq",
@@ -476,8 +477,13 @@ SOFORT_PAYOUT_POINTS = {
 # takes those carried columns from the point it descends from, and a test of the payout form
 # sets these values on the points of a scratch copy (``set_points``).
 BASIS_PAYOUT_POINTS = {
+    19: {"surplus_use_payout": "volldynamisch"},
     22: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72",
-         "annuity_duration_m_init": "24", "rf_form": "guar_only"},
+         "annuity_duration_m_init": "24", "rf_form": "guar_only",
+         "guarantee_m_left_init": "36", "annuity_sur_pp_init": "120.0",
+         "annuity_freq": "quarterly", "annuity_timing": "arrears", "annuity_term_m": "240",
+         "annuity_esc_rate": "0.01"},
+    24: {"pols_gtd_init": "0.9"},
 }
 
 

@@ -449,6 +449,9 @@ def surplus_use_payout():
     volldynamic form starts lowest and rises with each declaration; the teildynamic form is
     intermediate on both axes.  All four distribute the same expected surplus and differ
     only in *when*.
+
+    Override reason: the read cell refuses a use outside the four forms the product
+    computes, products/sofortrente/technical-notes.md:112
     """
     v = str(model_point()["surplus_use_payout"])
     if v not in ("none", "konstant", "teildynamisch", "volldynamisch"):

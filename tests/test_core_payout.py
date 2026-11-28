@@ -21,8 +21,9 @@ of a month.
   values of ``helpers.RV_PAYOUT_POINTS`` (RV reads the columns of the payout, which its
   schema points therefore take from the points they descend from), quarterly in arrears, a
   *Zeitrente* of 240 months with a guarantee of 120, *Rentenbeginn* moved twelve months
-  earlier; Basis' point 22, in payment at the valuation date with 24 months paid and 36 of
-  the guarantee left; RV's point 20 of the copy, in the call phase at the valuation date,
+  earlier; Basis' point 22 in a scratch copy with the values of
+  ``helpers.BASIS_PAYOUT_POINTS``, in payment at the valuation date with 24 months paid and
+  36 of the guarantee left; RV's point 20 of the copy, in the call phase at the valuation date,
   and Basis' point 21, whose call phase begins in policy month 241, each turning ``annuity``
   at *Rentenbeginn*.
 - *The extension and the call:* RV's point 21 of the copy agrees an extension of the
@@ -47,8 +48,8 @@ from __future__ import annotations
 import modelx as mx
 import pytest
 
-from helpers import (MODELS, OLD_POINTS, PRODUCTS_DIR, RV_PAYOUT_POINTS, edit_point, product_copy,
-                     read_points, set_points)
+from helpers import (BASIS_PAYOUT_POINTS, MODELS, OLD_POINTS, PRODUCTS_DIR, RV_PAYOUT_POINTS,
+                     edit_point, product_copy, read_points, set_points)
 from test_event_form import add_cells, projection_file
 
 RV = "klassische_rentenversicherung"
@@ -97,6 +98,18 @@ def rv_payout_copy(base, name, calls=None):
 @pytest.fixture(scope="module")
 def rv_payout(tmp_path_factory):
     model = rv_payout_copy(tmp_path_factory.mktemp("rv-payout"), "RvPayoutPoints")
+    yield model
+    model.close()
+
+
+@pytest.fixture(scope="module")
+def basis_payout(tmp_path_factory):
+    """A scratch copy of Basis whose points carry the values of ``helpers.BASIS_PAYOUT_POINTS``
+    (Basis reads the columns of the payout, which its schema points therefore take from the
+    points they descend from)."""
+    folder = product_copy(tmp_path_factory.mktemp("basis-payout"), BASIS, name="BasisPayout")
+    set_points(folder, BASIS_PAYOUT_POINTS)
+    model = mx.read_model(folder / MODELS[BASIS], name="BasisPayoutPoints")
     yield model
     model.close()
 
@@ -174,9 +187,10 @@ def test_the_questions_of_a_month_follow_a_point_ahead_of_its_annuity(rv_payout)
         assert item.is_guarantee_running(t) == (start <= m < guarantee_end), t
 
 
-def test_the_questions_of_a_month_follow_a_point_in_payment(product_models):
-    """Basis' point 22: in payment at the valuation date, its guarantee left as stated."""
-    item = product_models(BASIS).Projection[22]
+def test_the_questions_of_a_month_follow_a_point_in_payment(basis_payout):
+    """Basis' point 22 of the copy: in payment at the valuation date, its guarantee left as
+    stated."""
+    item = basis_payout.Projection[22]
     assert item.is_payout_init() and item.guarantee_m_left_init() >= 0
     start = item.duration_m_init() - item.annuity_duration_m_init()
     assert item.annuity_start_mth_init() == start == item.annuity_start_mth()
@@ -242,12 +256,13 @@ SHARE_COLUMN = {"fondsgebundene_rentenversicherung": lambda item: 0.0 if item.ka
                 "riester_rente": lambda item: 1.0 - item.teilkapital_share()}
 
 
-@pytest.mark.parametrize("product", sorted(set(MODELS) - {RV, SOFORT}))
+@pytest.mark.parametrize("product", sorted(set(MODELS) - {RV, SOFORT, BASIS}))
 def test_without_a_hook_the_payout_pays_nothing(product, product_models):
     """The neutral hooks of the amounts are 0.0: no instalment and no stream of the core in
     any month of any shipped point, and the share annuitised is 1 but where a product with a
-    capital choice reads its own column. RV and Sofort pay their annuity through the form
-    (``tests/test_rv_payout.py``, ``tests/test_sofort_payout.py``)."""
+    capital choice reads its own column. RV, Sofort and Basis pay their annuity through the
+    form (``tests/test_rv_payout.py``, ``tests/test_sofort_payout.py``,
+    ``tests/test_basis_payout.py``)."""
     _, rows = read_points(PRODUCTS_DIR / product)
     projection = product_models(product).Projection
     for point_id in rows:
@@ -260,10 +275,11 @@ def test_without_a_hook_the_payout_pays_nothing(product, product_models):
             assert item.payout_guar_inst_pp(t) == 0.0 == item.payout_sur_inst_pp(t)
 
 
-def test_the_escalation_steps_at_each_anniversary_of_rentenbeginn(product_models, rv_payout):
-    """RV's point 22 ahead of its annuity, Basis' point 22 in payment, each at 1 % a year."""
+def test_the_escalation_steps_at_each_anniversary_of_rentenbeginn(rv_payout, basis_payout):
+    """RV's point 22 ahead of its annuity, Basis' point 22 of the copy in payment, each at 1 %
+    a year."""
     ahead = rv_payout.Projection[22]
-    paying = product_models(BASIS).Projection[22]
+    paying = basis_payout.Projection[22]
     for item, ref in ((ahead, 0), (paying, paying.annuity_duration_m_init())):
         rate = item.annuity_esc_rate()
         assert rate > 0.0
@@ -275,7 +291,7 @@ def test_the_escalation_steps_at_each_anniversary_of_rentenbeginn(product_models
             assert item.annuity_esc_factor(t) == (1.0 + rate) ** steps
 
 
-@pytest.mark.parametrize(("product", "point_id"), [(BASIS, 22), ("sofortrente", 10)])
+@pytest.mark.parametrize(("product", "point_id"), [("sofortrente", 10)])
 def test_the_neutral_count_in_payment_is_the_count_in_force_in_the_months_in_payment(
         product, point_id, product_models):
     item = product_models(product).Projection[point_id]

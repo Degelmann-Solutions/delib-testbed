@@ -897,7 +897,9 @@ def pols_paying(t):
         ``l^p(t + 1) = l^p(t) x (1 - q_mth(t)) - pols_freeze(t)``
 
     — the month's death decrement, and, in the last month of a projection year only, the
-    *Beitragsfreistellung* on its survivors.  The weight on :func:`premiums`, which is
+    *Beitragsfreistellung* on its survivors.  Where the core's ``exit_other_columns()`` names
+    a further exit, the ledger's exits :func:`pols_exit_paying` leave after the deaths and
+    before the freeze.  The weight on :func:`premiums`, which is
     due in the first month of a year, so the count it sees is the count the annual-step
     model saw.
 
@@ -908,13 +910,18 @@ def pols_paying(t):
         return 0.0
     if t == 0:
         return 0.0 if is_prem_paid_up(t_start()) else pols_if_init()  # noqa: F821
-    return pols_paying(t - 1) * (1.0 - mort_rate_mth(t - 1)) - pols_freeze(t - 1)
+    left = pols_paying(t - 1) * (1.0 - mort_rate_mth(t - 1))
+    if exit_other_columns():                                         # noqa: F821
+        left = left - pols_exit_paying(t - 1)
+    return left - pols_freeze(t - 1)
 
 
 def pols_paidup(t):
     """l^f(t): premium-free (*beitragsfreie*) policies at the start of projection month t.
 
-    ``l^f(t + 1) = l^f(t) x (1 - q_mth(t)) + pols_freeze(t)``.  The block is **absorbing**:
+    ``l^f(t + 1) = l^f(t) x (1 - q_mth(t)) + pols_freeze(t)``, less the ledger's further exits
+    :func:`pols_exit_paidup` where the core's ``exit_other_columns()`` names one.  The block is
+    **absorbing**:
     no *Wiederinkraftsetzung* is modelled, because none was established, which is
     conservative on premium income and is a standardization rather than a contract fact.
 
@@ -928,7 +935,10 @@ def pols_paidup(t):
         return 0.0
     if t == 0:
         return pols_if_init() if is_prem_paid_up(t_start()) else 0.0  # noqa: F821
-    return pols_paidup(t - 1) * (1.0 - mort_rate_mth(t - 1)) + pols_freeze(t - 1)
+    left = pols_paidup(t - 1) * (1.0 - mort_rate_mth(t - 1))
+    if exit_other_columns():                                         # noqa: F821
+        left = left - pols_exit_paidup(t - 1)
+    return left + pols_freeze(t - 1)
 
 
 def pols_if(t):
@@ -973,7 +983,9 @@ def pols_if_at(t, timing):
         freeze moves policies between :func:`pols_paying` and :func:`pols_paidup` without
         removing any, so the total is unchanged.  The two timings exist so that the
         processing order is readable in the code and so that the equality is a statement
-        the model makes rather than one a reader has to reconstruct.
+        the model makes rather than one a reader has to reconstruct.  Where the core's
+        ``exit_other_columns()`` names a further exit, its exits ``pols_exit_other(t)`` are
+        subtracted: they leave after the deaths and before the freeze.
 
     Override reason: the timing ``"AFT_FREEZE"``, after the *Beitragsfreistellung* has moved
     policies between the paying and the paid-up cohort, stands where the core has
@@ -984,6 +996,8 @@ def pols_if_at(t, timing):
     if timing == "AFT_DEATH":
         return pols_if(t) * (1.0 - mort_rate_mth(t))
     if timing == "AFT_FREEZE":
+        if exit_other_columns():                                     # noqa: F821
+            return pols_if_at(t, "AFT_DEATH") - pols_exit_other(t)   # noqa: F821
         return pols_if_at(t, "AFT_DEATH")
     raise ValueError("invalid timing")
 
@@ -1029,7 +1043,8 @@ def pols_freeze(t):
     in the other eleven: the *Beitragsfreistellung* takes effect for the end of the current
     *Versicherungsperiode* (§ 165 with § 12 Abs. 1 VVG), and it is taken on the
     **survivors** of that month's death decrement, which is the processing order the notes
-    set out **[std]**.  Zero in the *Rentenphase* and zero on a single-premium contract.
+    set out **[std]**, and of the further exits :func:`pols_exit_paying` where the core's
+    ``exit_other_columns()`` names one.  Zero in the *Rentenphase* and zero on a single-premium contract.
 
     Each frozen policy carries ``av_pp_at(k, "AFT_INT")`` of *Deckungskapital* with it from
     the paying block into the premium-free block, which is the term
@@ -1042,7 +1057,113 @@ def pols_freeze(t):
         return 0.0
     if not is_anniv(t):
         return 0.0
-    return pols_paying(t) * (1.0 - mort_rate_mth(t)) * bf_rate(t)
+    left = pols_paying(t) * (1.0 - mort_rate_mth(t))
+    if exit_other_columns():                                         # noqa: F821
+        left = left - pols_exit_paying(t)
+    return left * bf_rate(t)
+
+
+def pols_lapse(t):
+    """The lapses of month t: none, 0.0.
+
+    The product has no lapse decrement and no lapse table; the core's ``pols_exit_other``
+    takes the further exits from the survivors of the deaths and the lapses, so it reads this
+    cell, and only where ``exit_other_columns()`` names an exit.
+
+    Override reason: there is no surrender and no lapse decrement on this product, a
+    *Beitragsfreistellung* being its only behavioural exit,
+    products/basisrente/technical-notes.md:481
+    """
+    return 0.0
+
+
+def pols_exit_paying(t):
+    """The further exits of month t among the premium-paying policies: ``l^p(t) x (1 -
+    q_mth(t))`` times the core's ``exit_other_rate_mth(t)``.
+
+    Taken from the ledger's survivors of the month's deaths and before the
+    *Beitragsfreistellung*, read only where ``exit_other_columns()`` names an exit.  With
+    :func:`pols_exit_paidup` it is the core's ``pols_exit_other(t)``, the survivors of both
+    ledgers times the rate, which :func:`check_pols_roll_fwd` holds them to.
+    """
+    return pols_paying(t) * (1.0 - mort_rate_mth(t)) * exit_other_rate_mth(t)   # noqa: F821
+
+
+def pols_exit_paidup(t):
+    """The further exits of month t among the premium-free policies: ``l^f(t) x (1 -
+    q_mth(t))`` times the core's ``exit_other_rate_mth(t)``; read only where
+    ``exit_other_columns()`` names an exit."""
+    return pols_paidup(t) * (1.0 - mort_rate_mth(t)) * exit_other_rate_mth(t)   # noqa: F821
+
+
+def exit_other_surv_y(k):
+    """The share of the policies of projection year k that the further exits leave in force:
+    the product over its twelve months of ``1 - exit_other_rate_mth(t)``.
+
+    The premium-free block at fund level, :func:`av_pu_at`, and the fund's roll-forward,
+    :func:`check_av_roll_fwd_resid`, survive by it beside the year's mortality, the exits
+    taking their *Deckungskapital* with them; read only where ``exit_other_columns()``
+    names an exit.
+    """
+    surv = 1.0
+    for t in range(12 * k, 12 * k + 12):
+        surv = surv * (1.0 - exit_other_rate_mth(t))                 # noqa: F821
+    return surv
+
+
+def accounts():
+    """The account the movements of the core's ``account_move_columns()`` move: ``av``, the
+    *Deckungskapital*.
+
+    Both stocks take a movement of it: the premium-paying one per policy in
+    :func:`av_pp_at` and the premium-free block at fund level in :func:`av_pu_at`, the amount
+    per policy times ``pols_paidup(12 k)``; at ``"AFT_PREM"`` for the timing ``start``, on
+    which the year's credited rate is paid, and at ``"AFT_INT"`` for ``end``.
+
+    Override reason: the contract keeps one account, the Deckungskapital, in two stocks,
+    products/basisrente/technical-notes.md:481
+    """
+    return ("av",)
+
+
+def accounts_open(k):
+    """Whether the account takes movements in projection year k: before *Rentenbeginn*,
+    ``0 <= k < k_conv()``, and inside the frame.
+
+    From ``k_conv()`` the fund has converted into the annuity, so no movement and no payment
+    of one falls there.
+
+    Override reason: the account runs in the Aufschubphase only, the fund converting at
+    Rentenbeginn, products/basisrente/technical-notes.md:494
+    """
+    return 0 <= k < k_conv() and k < proj_len_y()
+
+
+def account_move_origin_mth():
+    """The month of the frame in which period 0 of the account starts: 0.
+
+    The account counts projection years ``k = t // 12`` from ``t = 0``, the anniversary on
+    this clock, so a movement of year k falls in month ``12 k`` (``start``) or ``12 k + 11``
+    (``end``).
+
+    Override reason: ``t`` counts months from the valuation date and the account's years
+    from ``t = 0``, products/basisrente/model.md:54
+    """
+    return 0
+
+
+def account_move_pols(k, timing):
+    """The count the movements of projection year k are paid on: the in-force at the start of
+    the year, ``pols_if(12 k)``, at either timing.
+
+    The account is annual and weighted at the count of the year's start (:func:`av_at`), a
+    policy leaving inside the year carrying the balance struck at its end, the ``end``
+    movements included.
+
+    Override reason: the population of the annual account is pols_if(12k), the paying and
+    the paid-up cohort, products/basisrente/technical-notes.md:494
+    """
+    return pols_if(12 * k)
 
 
 def pols_gtd(t):
@@ -1191,6 +1312,10 @@ def av_pp_at(k, timing):
         :func:`surplus_risk_pp` and :func:`surplus_cost_pp`, are added to it, each only
         where it is not 0: the interest surplus is in ``cred_rate`` already.
 
+    Where the core's ``account_move_columns()`` names a movement of ``av``, its amount per
+    policy ``account_move_pp(k, "av", "start")`` is added at ``"AFT_PREM"``, so the credited
+    rate is paid on it, and ``account_move_pp(k, "av", "end")`` at ``"AFT_INT"``.
+
     All three are zero from ``k = k_conv()`` except ``"BEF_PREM"`` at ``k = k_conv()``
     itself, which is the fund the annuity is struck on.
     """
@@ -1203,7 +1328,10 @@ def av_pp_at(k, timing):
             return 0.0
         raise ValueError("invalid timing")
     if timing == "AFT_PREM":
-        return av_pp_at(k, "BEF_PREM") + prem_to_av_pp(k)
+        left = av_pp_at(k, "BEF_PREM") + prem_to_av_pp(k)
+        if account_move_columns():                                   # noqa: F821
+            return left + account_move_pp(k, "av", "start")          # noqa: F821
+        return left
     if timing == "AFT_INT":
         gamma = param("charge_admin_av_ann")                         # noqa: F821
         credited = av_pp_at(k, "AFT_PREM") * (1.0 + cred_rate(k) - gamma)
@@ -1213,6 +1341,8 @@ def av_pp_at(k, timing):
         cost = surplus_cost_pp(k)                                    # noqa: F821
         if cost != 0.0:
             credited = credited + cost
+        if account_move_columns():                                   # noqa: F821
+            return credited + account_move_pp(k, "av", "end")        # noqa: F821
         return credited
     raise ValueError("invalid timing")
 
@@ -1239,6 +1369,11 @@ def av_pu_at(k, timing):
 
     ``"AFT_INT"``
         as for the paying block, ``x (1 + cred_rate(k) - charge_admin_av_ann)``.
+
+    Where the core's ``account_move_columns()`` names a movement of ``av``, the block takes
+    its amount per policy times ``pols_paidup(12 k)``, at ``"AFT_PREM"`` for ``start`` and at
+    ``"AFT_INT"`` for ``end``; where ``exit_other_columns()`` names an exit, the block's
+    survivors at ``"BEF_PREM"`` are also those the exits leave, :func:`exit_other_surv_y`.
     """
     if k < 0 or k >= proj_len_y():
         return 0.0
@@ -1249,17 +1384,25 @@ def av_pu_at(k, timing):
             if is_prem_paid_up(t_start()):                           # noqa: F821
                 return float(model_point()["av_pp_init"]) * pols_if_init()
             return 0.0
-        return (av_pu_at(k - 1, "AFT_INT") * (1.0 - mort_rate(12 * (k - 1)))
-                + pols_freeze(12 * k - 1) * av_pp_at(k - 1, "AFT_INT"))
+        survived = av_pu_at(k - 1, "AFT_INT") * (1.0 - mort_rate(12 * (k - 1)))
+        if exit_other_columns():                                     # noqa: F821
+            survived = survived * exit_other_surv_y(k - 1)
+        return survived + pols_freeze(12 * k - 1) * av_pp_at(k - 1, "AFT_INT")
     if k >= k_conv():
         if timing in ("AFT_PREM", "AFT_INT"):
             return 0.0
         raise ValueError("invalid timing")
     if timing == "AFT_PREM":
-        return av_pu_at(k, "BEF_PREM") - unit_cost_pp(k) * pols_paidup(12 * k)
+        left = av_pu_at(k, "BEF_PREM") - unit_cost_pp(k) * pols_paidup(12 * k)
+        if account_move_columns():                                   # noqa: F821
+            return left + account_move_pp(k, "av", "start") * pols_paidup(12 * k)  # noqa: F821
+        return left
     if timing == "AFT_INT":
         gamma = param("charge_admin_av_ann")                         # noqa: F821
-        return av_pu_at(k, "AFT_PREM") * (1.0 + cred_rate(k) - gamma)
+        credited = av_pu_at(k, "AFT_PREM") * (1.0 + cred_rate(k) - gamma)
+        if account_move_columns():                                   # noqa: F821
+            return credited + account_move_pp(k, "av", "end") * pols_paidup(12 * k)  # noqa: F821
+        return credited
     raise ValueError("invalid timing")
 
 
@@ -1666,13 +1809,28 @@ def check_net_cf_resid(t):
     balance rather than a cash flow and enters nothing.  ``prem_total_pp`` enters nothing
     either: the BUZ premium buys a cover this model does not project.
 
+    Behind the fixed columns, each column of the core's ``payment_columns()`` but
+    ``premiums``, which carries its payments already, the columns the account movements and
+    the further exits pay into: added where it is a column of ``payment_income_columns()``,
+    subtracted where not, so an entry closes the identity without a change here; with no
+    entry, no term.  The column is read from the frame, so it must be one of
+    :func:`result_cf_columns`.
+
     Override reason: the identity is taken as the rebuilt flow less ``net_cf``, the reverse
     of the core's sign, products/basisrente/technical-notes.md:958
     """
     cf = result_cf_dict()
-    return float(cf["premiums"][t]
-                 - cf["claims_death"][t] - cf["claims_annuity"][t] - cf["claims_survivor"][t]
-                 - cf["expenses"][t] - cf["commissions"][t] - cf["net_cf"][t])
+    rebuilt = (cf["premiums"][t]
+               - cf["claims_death"][t] - cf["claims_annuity"][t] - cf["claims_survivor"][t]
+               - cf["expenses"][t] - cf["commissions"][t])
+    for column in payment_columns():                                 # noqa: F821
+        if column == "premiums":
+            continue
+        if column in payment_income_columns():                       # noqa: F821
+            rebuilt = rebuilt + cf[column][t]
+        else:
+            rebuilt = rebuilt - cf[column][t]
+    return float(rebuilt - cf["net_cf"][t])
 
 
 def check_net_cf():
@@ -1712,10 +1870,18 @@ def check_pols_roll_fwd_resid(t):
     misindexed recursion that rolls forward with ``mort_rate_mth(t + 1)``.  It is the
     **monthly** rate throughout: a roll-forward that used the annual ``mort_rate(t)`` here
     would fail in the first month of the projection.
+
+    Where the core's ``exit_other_columns()`` names a further exit, the third term subtracts
+    the exits of both ledgers, :func:`pols_exit_paying` and :func:`pols_exit_paidup`, from the
+    survivors of the deaths, so they must sum to the core's ``pols_exit_other(t)`` that
+    ``"AFT_FREEZE"`` subtracts; with none, no term.
     """
+    left = pols_if(t) * (1.0 - mort_rate_mth(t))
+    if exit_other_columns():                                         # noqa: F821
+        left = left - pols_exit_paying(t) - pols_exit_paidup(t)
     return (abs(pols_paying(t) + pols_paidup(t) - pols_if(t))
             + abs(pols_if(t + 1) - pols_if_at(t, "AFT_FREEZE"))
-            + abs(pols_if_at(t, "AFT_FREEZE") - pols_if(t) * (1.0 - mort_rate_mth(t))))
+            + abs(pols_if_at(t, "AFT_FREEZE") - left))
 
 
 def check_pols_roll_fwd():
@@ -1748,9 +1914,18 @@ def check_av_roll_fwd_resid(k):
     adds ``av(k)`` as well, so a *Deckungskapital* surviving into the *Rentenphase* fails
     here.  A model that collapsed the paying and premium-free blocks into one average
     per-policy reserve fails at the first freeze.
+
+    The movements of the core's ``account_move_columns()`` stand inside ``av_at(k,
+    "AFT_INT")`` already, both stocks having taken them, so the identity reads them through
+    the account; where ``exit_other_columns()`` names a further exit, the fund survives the
+    year by :func:`exit_other_surv_y` beside the mortality, each exit taking its
+    *Deckungskapital* with it.
     """
     if k < k_conv():
-        return av_at(k + 1, "BEF_PREM") - av_at(k, "AFT_INT") * (1.0 - mort_rate(12 * k))
+        survived = av_at(k, "AFT_INT") * (1.0 - mort_rate(12 * k))
+        if exit_other_columns():                                     # noqa: F821
+            survived = survived * exit_other_surv_y(k)
+        return av_at(k + 1, "BEF_PREM") - survived
     if k == k_conv():
         return av_at(k, "AFT_INT")
     return av_at(k, "AFT_INT") + av(k)
@@ -1821,6 +1996,12 @@ def check_no_capital_resid(t):
 
     Stated per month, because it is a statement about payments and payments are monthly.
 
+    The payments of the core's account movements and further exits are allowed: they are
+    no claim kind, and each stands in the result column its entry names
+    (``payment_columns()``), where a third limb, read only where an entry names a column,
+    holds the column of the frame to the entries' payment ``column_payment(t, column)``,
+    so that nothing but the entries pays there.
+
     The absence of a ``claims_lapse`` column, a ``cv_pp`` cells and a ``lapse_rate`` cells
     is asserted in the product's own test module, because it is an absence and cannot be
     computed here.
@@ -1829,6 +2010,11 @@ def check_no_capital_resid(t):
                 - claims(t, "SURVIVOR"))
     if float(model_point()["survivor_share"]) <= 0.0 or t >= t_conv():
         resid += abs(claims(t, "DEATH"))
+    if payment_columns():                                            # noqa: F821
+        cf = result_cf_dict()                                        # noqa: F821
+        for column in payment_columns():                             # noqa: F821
+            if column != "premiums":
+                resid += abs(cf[column][t] - column_payment(t, column))  # noqa: F821
     return resid
 
 

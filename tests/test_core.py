@@ -423,6 +423,7 @@ CORE_CELLS = {
         # The surplus in streams (docs/core.md, "The surplus streams").
         "surplus_use": {**dict.fromkeys(MODELS, "derived"),
                         "kapitallebensversicherung": "override",
+                        "klassische_rentenversicherung": "override",
                         "risikolebensversicherung": "override"},
         "surplus_group": dict.fromkeys(MODELS, "derived"),
         "surplus_int_base_pp": {**dict.fromkeys(MODELS, "derived"),

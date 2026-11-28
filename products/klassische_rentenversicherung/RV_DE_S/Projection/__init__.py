@@ -930,6 +930,25 @@ def av_release(k):
 # The Ansammlungsguthaben
 
 
+def surplus_use():
+    """The *Überschussverwendung* of the premium-paying phase: ``ansammlung``, the
+    *verzinsliche Ansammlung* of :func:`av_sur_pp`, the one use of the class's list the
+    product computes.
+
+    :func:`bonus_credited_pp`, the cell of the use, reads it in every period, so a point that
+    states another value of the list (``bonusrente``, ``beitragsverrechnung``, ``bar``,
+    ``fonds``, ``erlebensbonus``) raises ``ValueError`` with the value's name and is not
+    computed as an *Ansammlung*.
+
+    Override reason: the product computes one use of the class's list and refuses another,
+    products/klassische_rentenversicherung/technical-notes.md:217
+    """
+    v = str(model_point()["surplus_use"])
+    if v != "ansammlung":
+        raise ValueError("surplus_use " + v + " is not computed by this product")
+    return v
+
+
 def av_sur_pp(k):
     """A(k): the *Ansammlungsguthaben* per policy at the **start** of period k.
 
@@ -975,8 +994,10 @@ def bonus_credited_pp(k):
 
     The first term is the core's :func:`surplus_total_pp`, the interest, the risk and the
     cost surplus of the year, the risk and the cost surplus 0; the second is the interest
-    the side account earns, which the use pays on the balance.
+    the side account earns, which the use pays on the balance.  It reads
+    :func:`surplus_use` first, which refuses a use the product does not compute.
     """
+    surplus_use()
     if k >= aufschub_y():
         return 0.0
     return surplus_total_pp(k) + decl_rate(k) * av_sur_pp(k)

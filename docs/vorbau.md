@@ -190,7 +190,7 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 
 | Column | Kind | Type and range | Neutral value | Reason | Conditions to other columns |
 |---|---|---|---|---|---|
-| `surplus_use` | contract datum | list `surplus_use` of the class (table of the lists below) | by class: Basis, Riester, RV `ansammlung`; FRV `fonds`; Index `index_wahl`; Sofort, Pflege `none`; BU `beitragsverrechnung`; else every row states its own value | Selects how the surplus of the premium-paying phase is used. Carried: KLV, RLV. | `surplus_use_next` takes over from `surplus_switch_m`<br>`ansammlung` builds `av_sur_pp_init`, `bonus` builds `bonus_si_init`, `bonusrente` builds `bonus_annuity_pp_init`, `fonds` builds `surplus_units_init`<br>BU: the class column `beitragsverrechnung` carries the rate of the netting today |
+| `surplus_use` | contract datum | list `surplus_use` of the class (table of the lists below) | by class: Basis, Riester, RV `ansammlung`; FRV `fonds`; Index `index_wahl`; Sofort, Pflege `none`; BU `beitragsverrechnung`; else every row states its own value | Selects how the surplus of the premium-paying phase is used. Carried: KLV, RLV, RV. | `surplus_use_next` takes over from `surplus_switch_m`<br>`ansammlung` builds `av_sur_pp_init`, `bonus` builds `bonus_si_init`, `bonusrente` builds `bonus_annuity_pp_init`, `fonds` builds `surplus_units_init`<br>BU: the class column `beitragsverrechnung` carries the rate of the netting today |
 | `surplus_use_next` | agreed event | list `surplus_use` of the class (table of the lists below); or `-` for empty | `-` | The use of surplus after an agreed switch. Carried: KLV. | of meaning only with `surplus_switch_m` above 0<br>empty (`-`) for no switch |
 | `surplus_switch_m` | agreed event | whole number ≥ 0 | `0` | The month of the agreed switch of the surplus use. Carried: KLV. | of meaning only with `surplus_use_next` not empty<br>in the past when at or below `duration_m_init` |
 | `surplus_use_payout` | contract datum | list `surplus_use_payout` of the class (table of the lists below) | by class: KLV, Riester, FRV, RLV, BU, Pflege `none`; Basis `teildynamisch`; Index `volldynamisch`; else every row states its own value | Selects how the surplus is used while a benefit is paid. Carried: RV, Sofort. | of meaning from the benefit phase on: `claim_status` = `annuity`, `claim` and the like, or a `ret_age` still to come |
@@ -2457,3 +2457,18 @@ Asked for: the products connected to the agreed events of block 8 (`docs/core.md
 - Basis' *Zuzahlung* `zuz_pp` and its *Beitragsdynamik* read the column `dyn_rate` and the constant `zuzahlung_pp`; no hook changes them.
 - RV's *beitragsfreie Rente* of the valuation date is read by no cash flow, and RV's other paid-up values (`paid_up_si_init`, `paid_up_m_init`) by no formula.
 - The products of the classes not named (KLV beside its own rules, Riester, Index, BU, Pflege, Sofort) read the constants of the premium and the frequency.
+
+### Block 18: the surplus streams in four products
+
+Asked for: the products RV, Basis, FRV and RLV connected to the surplus in streams of block 9 (`docs/core.md`, "The surplus streams"), one commit each: RV's `surplus_use()` an override with the check of the uses it computes, `ansammlung`, every other value an error with its name, where it computed every value as `ansammlung`. All rates of the risk and the cost surplus stay 0 in the core; a summand 0 is not added where `0.0` against `-0.0` could change a bit. The comparison with the parent commit was run before and after every commit, for all ten products.
+
+**What is built** (`docs/core.md`, "The surplus streams")
+
+- **RV's use:** `surplus_use()` overrides the core's read cell, `ansammlung` the one use RV computes, every other value of the class's list a `ValueError` that names it; `bonus_credited_pp(k)`, the cell of the use, reads it in every period. RV carries `surplus_use`, and its schema point 19 states the value of point 5 there, `ansammlung`.
+- **Tests:** `tests/test_surplus_flows.py`, in the `--ignore` list of the slim set in `README.md`, the oracle the task names: per case a scratch copy of the core and the product with a fixture, run beside the product as shipped: RV's point 1 stating `bonusrente` ends with the error that names it and every other point runs; a model whose point states `bonus` raises it in the cell of the use; on every shipped point RV computes the *Ansammlung*. `CORE_CELLS` in `tests/test_core.py` lists the override.
+
+**Decisions**
+
+1. *Where RV's check is read.* The cell of the use, `bonus_credited_pp(k)`, reads `surplus_use()` before anything else, in every period, also after *Rentenbeginn*, where the credit is 0: every point reads it in its frame, so no point of another use is computed as an *Ansammlung*.
+2. *A value outside the class's list.* `bonus` is no value of RV's list, and the check of the model points refuses a table that states it before any formula; the case of `bonus` is therefore a model whose `model_point()` states it, the case of a run the value `bonusrente` of the list.
+3. *The schema point.* RV's schema point 19 stated `bonusrente`, which the check now refuses; it states `ansammlung`, the value of the point it descends from, as the commit that first reads a column sets the schema points right.

@@ -1,0 +1,123 @@
+"""The surplus streams in the products' uses (``docs/core.md``, "The surplus streams").
+
+The core holds the interest, the risk and the cost surplus of a period and their total
+``surplus_total_pp``; the products' uses receive them. On every shipped point the risk and
+the cost stream are 0 and the products compute as before (``tests/test_core_surplus.py``);
+with a rate a rule sets the use receives the stream. The oracle runs a scratch copy of the
+core and the product (the copy of the product folder follows the core's symlinks), run
+against run, never against a stored number:
+
+- *a fixture sets a rate:* the copy has the rate of the risk or the cost stream, and where
+  the product has no base of its own the base, overridden in the product's ``Projection``;
+  the copy runs, every check true, and its file is not the file of the run as shipped; read
+  as a model, the use of every shipped point receives exactly the rate times the base;
+- *a use the product does not compute:* RV computes ``ansammlung`` alone, and a copy whose
+  point states another use of the class's list ends that point with the error that names
+  the value; a model whose point states ``bonus`` raises it in the cell of the use;
+- *without the fixture nothing:* on the product as shipped no stream reaches the use
+  (``tests/test_core_surplus.py``).
+
+The rates and bases of the cases are settings of this test; the copies change shipped
+points only.
+"""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+
+import modelx as mx
+import pytest
+
+from helpers import (MODELS, ROOT, TOOLS_DIR, edit_point, load_tool, once_per_session,
+                     parse_output, product_copy, read_points)
+from test_event_form import add_cells, projection_file
+
+run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
+
+RV = "klassische_rentenversicherung"
+
+# case -> (product, {point: changed columns}, the cells put into the Projection, what the
+# run gives: ``"changed"``, every check true and another file; or the text of the failure
+# line of the point that ends).
+RUN_CASES = {
+    # RV's point 1 states the Bonusrente, a use of the class's list RV does not compute.
+    "rv-bonusrente": (RV, {1: {"surplus_use": "bonusrente"}}, "",
+                      "surplus_use bonusrente is not computed by this product"),
+}
+
+
+@pytest.fixture(scope="module")
+def case_runs(tmp_path_factory):
+    """``{case: (exit status, output, stderr, written file)}``: one scratch copy per case with
+    its fixture, run in parallel processes through the run cache."""
+    def run(base):
+        started = {}
+        with ThreadPoolExecutor(max_workers=len(RUN_CASES)) as pool:
+            for case, (product, points, text, _what) in RUN_CASES.items():
+                folder = product_copy(base, product, case)
+                for point_id, changes in points.items():
+                    edit_point(folder, point_id, **changes)
+                if text:
+                    add_cells(projection_file(folder, product), text)
+                out = base / f"{case}-out"
+                started[case] = pool.submit(run_cache.run, ROOT, str(folder), out, timeout=900), \
+                    out / "result_cf.csv"
+            results = {}
+            for case, (future, path) in started.items():
+                done = future.result()
+                results[case] = (done.returncode, parse_output(done.stdout), done.stderr, path)
+        return results
+
+    return once_per_session(tmp_path_factory, "surplus-flows", run)
+
+
+@pytest.mark.parametrize("case", sorted(RUN_CASES))
+def test_a_copy_with_a_fixture_runs_as_its_case_says(runs, case_runs, case):
+    product, points, _text, what = RUN_CASES[case]
+    code, output, stderr, path = case_runs[case]
+    shipped_code, shipped_output, shipped_stderr, shipped_path = runs[product]
+    assert shipped_code == 0, shipped_stderr
+    assert output["model points"] == shipped_output["model points"]
+    if what == "changed":
+        assert code == 0 and "FAILED" not in stderr, stderr
+        assert output["checks"] == "all true"
+        assert path.read_bytes() != shipped_path.read_bytes()
+    else:
+        assert code == 1
+        failed = [line for line in stderr.splitlines() if line.startswith("FAILED")]
+        assert failed and all(what in line for line in failed), stderr
+        assert len(failed) == len(points)
+
+
+# --------------------------------------------------------------------------- the use in a model
+
+def _model_point_bonus():
+    row = dict(data.model_point_table_dict()[point_id])               # noqa: F821
+    row["surplus_use"] = "bonus"
+    return row
+
+
+def test_rv_refuses_a_use_it_does_not_compute_in_the_cell_of_the_use():
+    model = mx.read_model(product_copy_path(RV), name="SurplusFlowsRvBonus")
+    try:
+        model.Projection.model_point.formula = _model_point_bonus
+        item = model.Projection[1]
+        with pytest.raises(Exception, match="surplus_use bonus is not computed"):
+            item.bonus_credited_pp(item.k_start())
+        with pytest.raises(Exception, match="surplus_use bonus is not computed"):
+            item.surplus_use()
+    finally:
+        model.close()
+
+
+def test_rv_computes_the_ansammlung_on_every_shipped_point(product_models):
+    projection = product_models(RV).Projection
+    for point_id in read_points(ROOT / "products" / RV)[1]:
+        item = projection[point_id]
+        assert item.surplus_use() == "ansammlung"
+        k = item.k_start()
+        assert item.av_sur_pp_at(k, "AFT_INT") == item.av_sur_pp(k) + item.bonus_credited_pp(k)
+
+
+def product_copy_path(product):
+    """The product's model folder as shipped, read by a model of the test alone."""
+    return ROOT / "products" / product / MODELS[product]

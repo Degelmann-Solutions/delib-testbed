@@ -1281,6 +1281,26 @@ def prem_inst_pp(t):
     return prem_charged_inst_pp(t)
 
 
+def premiums(t):
+    """Premium income at the **start** of month ``t``: the core's ``prem_inst_pp(t) x
+    pols_prem(t)``, and the premiums of the riders, the core's ``rider_premiums(t)``, where
+    they are not 0.
+
+    A rider's premium is collected beside the *Beitrag* from the same paying units,
+    :func:`pols_prem`, so a unit whose *Beitrag* is waived in a paying *Pflegegrad* pays none.
+    A rider stands in the core's state ``paying`` alone: on a point in the state ``waiver``
+    the waiver ends the riders, as it did before they had a premium.
+
+    Override reason: a rider's premium is paid beside the contract's premium, docs/core.md
+    ("The riders")
+    """
+    out = prem_inst_pp(t) * pols_prem(t)
+    rider = rider_premiums(t)                                        # noqa: F821
+    if rider != 0.0:
+        out = out + rider
+    return out
+
+
 def rkw_pp(t):
     """The *Rückkaufswert* per surrendering policy at the end of month ``t``.
 
@@ -1429,7 +1449,9 @@ def expenses(t):
     as its own column, :func:`claim_expenses`.
 
     The loadings it pays out are the premium's, read on the costs of the premium,
-    ``param_basis("prem", ...)``, and so is the zillmered amount.
+    ``param_basis("prem", ...)``, and so is the zillmered amount.  The percentage is taken on
+    the contract's *Beitrag*, ``prem_inst_pp(t) x pols_prem(t)``, not on a rider's premium,
+    whose costs are the rider's.
 
     Override reason: the acquisition expense is the *Zillmerung* allowance at conclusion,
     products/pflegerentenversicherung/technical-notes.md:817, added after the two
@@ -1438,7 +1460,7 @@ def expenses(t):
     admin_pp = param_basis("prem", "load_admin_pp_mth")              # noqa: F821
     admin_pct = param_basis("prem", "load_admin_prem_inst")          # noqa: F821
     total = admin_pp * inflation_factor(t) * pols_if(t)
-    total += admin_pct * premiums(t)
+    total += admin_pct * (prem_inst_pp(t) * pols_prem(t))
     if t == t_start() and is_new_business():                         # noqa: F821
         total += zillmer_amount("prem")
     return total
@@ -1482,10 +1504,18 @@ def net_cf(t):
     where the *Deckungskapital* peaks, and it is the whole economic content of an ageing
     reserve carried on a life-assurance chassis.
 
+    The riders' premiums are in ``premiums``; their benefits, the result column
+    ``claims_rider(t)``, are subtracted last, where they are not 0.
+
     Override reason: the claim total is subtracted at once and the claims-handling cost
-    after the expenses, products/pflegerentenversicherung/technical-notes.md:821
+    after the expenses, products/pflegerentenversicherung/technical-notes.md:821; a rider's
+    benefit is an outgo beside them, docs/core.md ("The riders")
     """
-    return premiums(t) - claims(t) - expenses(t) - claim_expenses(t)
+    out = premiums(t) - claims(t) - expenses(t) - claim_expenses(t)
+    benefit = claims_rider(t)                                        # noqa: F821
+    if benefit != 0.0:
+        out = out - benefit
+    return out
 
 
 def mort_actv_load_first():
@@ -2039,15 +2069,22 @@ def check_net_cf_resid(t):
     cells and its no-argument companion, so that no model's headline number is the one
     quantity nothing checks.
 
+    The riders' premiums are in ``premiums``, and their benefits, the column ``claims_rider``,
+    are subtracted where they are not 0.
+
     Override reason: rebuilt from the cells of the three claim kinds and the claims-handling
     cost, products/pflegerentenversicherung/model.md:292
     """
-    return net_cf(t) - (premiums(t)
-                        - claims(t, "ANNUITY")
-                        - claims(t, "LAPSE")
-                        - claims(t, "DEATH")
-                        - expenses(t)
-                        - claim_expenses(t))
+    rebuilt = (premiums(t)
+               - claims(t, "ANNUITY")
+               - claims(t, "LAPSE")
+               - claims(t, "DEATH")
+               - expenses(t)
+               - claim_expenses(t))
+    benefit = claims_rider(t)                                        # noqa: F821
+    if benefit != 0.0:
+        rebuilt = rebuilt - benefit
+    return net_cf(t) - rebuilt
 
 
 def check_net_cf_scale(t):
@@ -2293,7 +2330,9 @@ def result_cf_columns():
     Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
     ``claims_partial``, ``claims_rider``, ``claims_annuity_bonus``, ``claims_lump_sum``,
     ``res_claim``, ``pols_paid_up``, ``prem_waived`` and ``res_active``: each is zero in every
-    month, since no formula computes it yet, and none enters ``net_cf`` or a check.
+    month, since no formula computes it yet, and none enters ``net_cf`` or a check, but
+    ``claims_rider``, the riders' benefits, which ``net_cf`` and ``check_net_cf_resid``
+    subtract where it is not 0.
 
     Override reason: the statement carries the state counts and the paying count, its three
     claim kinds and the claims-handling cost, and no commission,

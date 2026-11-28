@@ -39,6 +39,7 @@ from test_event_form import add_cells, projection_file
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 FRV = "fondsgebundene_rentenversicherung"
+PFLEGE = "pflegerentenversicherung"
 
 # The amounts of the fixture riders, per policy in every month: the term rider's premium and
 # the accident rider's benefit.
@@ -79,6 +80,9 @@ RUN_CASES = {
     # FRV's point 1 in the waiver without the rider: nobody pays the premium.
     "frv-waiver-without-rider": (FRV, {1: {"prem_status": "waiver"}}, "",
                                  "prem_status waiver needs the disability rider di"),
+    # Pflege: a premium of the term rider and a benefit of the accident rider, booked in
+    # premiums and net_cf.
+    "pflege-rider": (PFLEGE, {}, PREMIUM_CELL + BENEFIT_CELL, "changed"),
 }
 
 
@@ -228,5 +232,55 @@ def test_frv_refuses_a_waiver_without_the_disability_rider():
         item = model.Projection[1]
         with pytest.raises(Exception, match="needs the disability rider di"):
             item.prem_flows(item.t_start())
+    finally:
+        model.close()
+
+
+# The riders of the schema point of the group benefit and premium, as a model point states them.
+ALL_RIDERS = {"risk_rider_sum": 10000.0, "accident_rider_sum": 20000.0, "di_waiver": 1,
+              "di_rider_annuity": 6000.0, "care_rider_annuity": 3000.0,
+              "survivor_rider_annuity": 2400.0}
+
+
+def test_pflege_books_a_rider_in_premiums_and_net_cf(product_models):
+    shipped = product_models(PFLEGE).Projection
+    model = probe_model(PFLEGE, "RiderFlowsPflege")
+    try:
+        booked = 0
+        for point_id in read_points(ROOT / "products" / PFLEGE)[1]:
+            item, as_shipped = model.Projection[point_id], shipped[point_id]
+            for t in months(item):
+                premium = item.rider_premiums(t)
+                benefit = item.claims_rider(t)
+                assert premium == (PREMIUM * item.pols_prem(t)
+                                   if item.rider_in_force("risk", t) else 0.0)
+                assert benefit == (BENEFIT * item.pols_if(t)
+                                   if item.rider_in_force("accident", t) else 0.0)
+                booked += premium != 0.0 and benefit != 0.0
+                assert item.premiums(t) == plus(as_shipped.premiums(t), premium)
+                assert item.expenses(t) == as_shipped.expenses(t)
+                assert item.net_cf(t) == minus(item.premiums(t) - item.claims(t)
+                                               - item.expenses(t) - item.claim_expenses(t),
+                                               benefit)
+            if any(item.rider_agreed(r) for r in ("risk", "accident")):
+                assert item.check_net_cf()
+        assert booked
+    finally:
+        model.close()
+
+
+def test_pflege_s_waiver_in_the_care_case_ends_the_riders(product_models):
+    shipped = product_models(PFLEGE).Projection
+    model = probe_model(PFLEGE, "RiderFlowsPflegeWaiver", points={12: ALL_RIDERS})
+    try:
+        item, as_shipped = model.Projection[12], shipped[12]
+        assert item.prem_status() == "waiver" and item.claim_status() != "none"
+        assert all(item.rider_agreed(r) for r in ("risk", "accident"))
+        for t in months(item):
+            assert item.is_prem_waived(t) and item.prem_flows(t)
+            assert not item.rider_in_force("risk", t) and not item.rider_in_force("accident", t)
+            assert item.rider_premiums(t) == 0.0 == item.claims_rider(t)
+            assert item.premiums(t) == as_shipped.premiums(t)
+            assert item.net_cf(t) == as_shipped.net_cf(t)
     finally:
         model.close()

@@ -620,8 +620,34 @@ def clock_offset_mth():
     return 12 * duration_init()
 
 
+def k_conv():
+    """T: the projection year in which *Rentenbeginn* falls, on the valuation clock.
+
+    The core's *Rentenbeginn* :func:`annuity_start_mth`, in completed policy months, less
+    the months completed at ``t = 0``, in years: ``(annuity_start_mth() -
+    clock_offset_mth()) // 12``.  Ahead of the annuity that is the core's
+    :func:`ret_start_mth`, the policy months ``12 x (ret_age - issue_age)`` of the hook
+    :func:`payout_start_mth` moved by ``ret_shift_m`` within ``ret_age_earliest`` and
+    ``ret_age_latest``, so ``t_conv() = 12 x k_conv()`` is the month in which the phase
+    :func:`claim_status_mth` turns ``annuity``; on the neutral values it is ``ret_age -
+    age(0)``.  Negative where the start lies before the valuation date.  A start ahead that
+    falls on no policy anniversary raises ``ValueError`` with its month: the account
+    converts at the start of a *Versicherungsjahr*.
+
+    Override reason: the annual account converts at the core's Rentenbeginn, counted on
+    the valuation clock in projection years, products/riester_rente/technical-notes.md:64
+    """
+    m = annuity_start_mth() - clock_offset_mth()                     # noqa: F821
+    if m >= 0 and m % 12 != 0:
+        raise ValueError("Rentenbeginn in month " + str(m)
+                         + " of the frame falls on no policy anniversary")
+    return m // 12
+
+
 def is_accum_y(k):
-    """True while the contract is accumulating in projection year k: ``k < k_conv()``.
+    """True while the contract is accumulating in projection year k: the first month of the
+    year, ``12 k``, is a month of the accumulation, :func:`is_accum`; ``k < k_conv()`` where
+    the phase turns at *Rentenbeginn*.
 
     Contributions, the Zulage credit, the charges, the interest credit and the surrender
     and transfer decrements all live here.  The Zulage credit is the one item that also
@@ -629,30 +655,35 @@ def is_accum_y(k):
     year, and dropping it silently removes a full year's subsidy from both the account and
     the guarantee.
     """
-    return k < k_conv()
+    return is_accum(12 * k)
 
 
 def is_accum(t):
-    """True while the contract is accumulating in month t: ``t < t_conv()``.
+    """True while the contract is accumulating in month t: the core's phase of the month is
+    no state of the payout, :func:`in_deferment`.
 
-    The monthly reading of :func:`is_accum_y`, and the one the decrements and the claims
-    use.  The last accumulation month is ``t_conv() - 1``.
+    The deferment and the call phase (``none``, ``call_phase``) up to *Rentenbeginn*, where
+    the core's :func:`claim_status_mth` turns ``annuity``, so ``t < t_conv()`` on a point
+    whose start lies ahead; a point in the call phase accumulates up to *Rentenbeginn* like
+    one in the deferment.  The monthly reading of :func:`is_accum_y`, and the one the
+    decrements and the claims use.  The last accumulation month is ``t_conv() - 1``.
     """
-    return t < t_conv()
+    return in_deferment(t)                                           # noqa: F821
 
 
 def is_payout_y(k):
-    """True from *Rentenbeginn* onward in projection years: ``k >= k_conv()``."""
-    return k >= k_conv()
+    """True from *Rentenbeginn* onward in projection years: not :func:`is_accum_y`."""
+    return not is_accum_y(k)
 
 
 def is_payout(t):
-    """True from *Rentenbeginn* onward: ``t >= t_conv()``.
+    """True from *Rentenbeginn* onward: not :func:`is_accum`, the core's phase of the month a
+    state of the payout.
 
     The conversion month is the first payout month: the lump sum, the commutation and the
     first monthly annuity instalment are all paid at ``t = t_conv()``.
     """
-    return t >= t_conv()
+    return not is_accum(t)
 
 
 def omega_age():

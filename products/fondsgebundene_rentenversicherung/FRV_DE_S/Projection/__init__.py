@@ -1046,8 +1046,9 @@ def av_pp_at(t, timing):
         less any *Teilentnahme*.  This is the balance the net amount at risk is measured
         against, so it is the fund the *Risikobeitrag* prices.
     ``"BEF_DECR"``
-        less the *Risikobeitrag*.  The closing balance: what a death, a surrender or an
-        annuitisation releases, and what rolls into ``units_pp(t + 1)``.
+        less the *Risikobeitrag*, plus the surplus the use ``fonds`` credits in the month,
+        :func:`surplus_credit_pp`, where it is not 0.  The closing balance: what a death, a
+        surrender or an annuitisation releases, and what rolls into ``units_pp(t + 1)``.
 
     The ``min(.., remaining)`` floors inside the charges are **[std] safeguards**, not
     tariff terms; none of the thirteen shipped model points triggers one, and a contract
@@ -1061,7 +1062,11 @@ def av_pp_at(t, timing):
     elif timing == "AFT_WD":
         return av_pp_at(t, "AFT_CHARGE") - withdrawals_pp(t)
     elif timing == "BEF_DECR":
-        return av_pp_at(t, "AFT_WD") - charge_risk_pp(t)
+        closing = av_pp_at(t, "AFT_WD") - charge_risk_pp(t)
+        credit = surplus_credit_pp(t)
+        if credit != 0.0:
+            closing = closing + credit
+        return closing
     else:
         raise ValueError("invalid timing")
 
@@ -1117,6 +1122,46 @@ def charge_risk_pp(t):
     amount at risk to price.
     """
     return min(mort_rate_tariff_mth(t) * nar_pp(t), av_pp_at(t, "AFT_WD"))
+
+
+# ----------------------------------------  the surplus of the month
+
+def surplus_risk_base_pp(t):
+    """The base of the risk surplus of month t, per policy: the month's *Risikobeitrag*,
+    :func:`charge_risk_pp`.
+
+    FRV allocates by month, so the core's period is the projection month t.
+
+    Override reason: the risk result of a unit-linked contract arises on the Risikobeitrag of
+    the month, products/fondsgebundene_rentenversicherung/technical-notes.md:439
+    """
+    return charge_risk_pp(t)
+
+
+def surplus_cost_base_pp(t):
+    """The base of the cost surplus of month t, per policy: the month's charges for costs,
+    the acquisition charge, the premium-based and the fund-based administration charge and
+    the *Stückkosten*.
+
+    Override reason: the cost result of a unit-linked contract arises on the charges for costs
+    of the month, products/fondsgebundene_rentenversicherung/technical-notes.md:439
+    """
+    return (charge_acq_pp(t) + charge_admin_prem_pp(t) + charge_admin_fund_pp(t)
+            + charge_policy_fee_pp(t))
+
+
+def surplus_credit_pp(t):
+    """The surplus credited to the *Fondsguthaben* in month t, per policy.
+
+    The core's :func:`surplus_total_pp` of the month where the use is ``fonds`` and the total
+    is not 0, else 0: the use reads the total, never a stream, and :func:`surplus_use` is read
+    only where there is a surplus to credit.  The credit raises the closing balance
+    ``av_pp_at(t, "BEF_DECR")`` and so buys units at the month's closing price.
+    """
+    total = surplus_total_pp(t)                                      # noqa: F821
+    if total != 0.0 and surplus_use() == "fonds":                    # noqa: F821
+        return total
+    return 0.0
 
 
 def stornoabzug_pp(t):
@@ -1867,15 +1912,20 @@ def check_prem_split():
 def check_units_roll_fwd_resid(t):
     """The unit roll-forward residual at the end of month t; zero.
 
-    ``units_pp(t+1) - (units_pp(t) + units_bought_pp(t) - units_cancelled_pp(t))``.
+    ``units_pp(t+1) - (units_pp(t) + units_bought_pp(t) - units_cancelled_pp(t))``, plus the
+    units the month's surplus credit buys at the closing price, ``surplus_credit_pp(t) /
+    unit_price(t)``, where it is not 0.
 
     **This identity has no price term in it at all**, which is what makes it worth
     publishing beside :func:`check_av_roll_fwd_resid`.  Units move only when they are
     bought or cancelled, so a charge taken in euro without cancelling the matching units
     fails here while every euro total in the frame still looks plausible.
     """
-    return units_pp(t + 1) - (units_pp(t) + units_bought_pp(t)
-                              - units_cancelled_pp(t))
+    rolled = units_pp(t) + units_bought_pp(t) - units_cancelled_pp(t)
+    credit = surplus_credit_pp(t)
+    if credit != 0.0:
+        rolled = rolled + credit / unit_price(t)
+    return units_pp(t + 1) - rolled
 
 
 def check_units_roll_fwd():
@@ -1889,7 +1939,7 @@ def check_av_roll_fwd_resid(t):
     """The account-value roll-forward residual in month t; zero.
 
     ``av_pp_at(t, "BEF_DECR") - [ (av_pp(t) + prem_to_av_pp(t)) (1 + i(t))
-    - charges - withdrawal ]``.
+    - charges - withdrawal + surplus credit ]``, the credit where it is not 0.
 
     The companion to :func:`check_units_roll_fwd_resid`, and not redundant with it: this
     one **carries the price**, so it fails if the month's return is applied at the wrong
@@ -1899,6 +1949,9 @@ def check_av_roll_fwd_resid(t):
     rolled = ((av_pp(t) + prem_to_av_pp(t)) * (1.0 + fund_return_net_mth(t))
               - charge_admin_fund_pp(t) - charge_policy_fee_pp(t)
               - withdrawals_pp(t) - charge_risk_pp(t))
+    credit = surplus_credit_pp(t)
+    if credit != 0.0:
+        rolled = rolled + credit
     return av_pp_at(t, "BEF_DECR") - rolled
 
 
@@ -2036,11 +2089,15 @@ def guar_shortfall(t):
 
 
 def surplus_credit(t):
-    """The surplus credited to the account in month t; 0.
+    """The surplus credited to the account in month t, :func:`surplus_credit_pp` times the
+    in-force policies ``pols_if(t)``; 0 where no surplus is credited.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    A result column of the schema of the result tables, of this product class alone: zero
+    in every month on the core's neutral rates of the risk and the cost surplus.
     """
+    credit = surplus_credit_pp(t)
+    if credit != 0.0:
+        return credit * pols_if(t)
     return 0.0
 
 

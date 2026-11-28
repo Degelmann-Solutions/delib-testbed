@@ -14,6 +14,8 @@
   read the streams the interest surplus is 0 too. Basis shows its interest surplus as a
   stream beside the credit, the declared rate above the *Rechnungszins* on the account after
   the premium, and its credit stays the declared rate whole.
+- FRV's bases of the risk and the cost surplus are the month's *Risikobeitrag* and charges
+  for costs; on the neutral rates its use ``fonds`` credits nothing to the fund.
 - The use receives the total: in KLV, RV and Riester the interest surplus is the product's
   rate above the guarantee times its base, bit for bit as its own cells compute it, and
   the cell of the use (KLV's ``surplus_credit_pp``, RV's ``bonus_credited_pp``, Riester's
@@ -169,6 +171,27 @@ def test_basis_shows_its_interest_surplus_beside_the_credit(product_models):
             assert item.av_pp_at(k, "AFT_INT") == (
                 item.av_pp_at(k, "AFT_PREM") * (1.0 + item.cred_rate(k) - gamma))
     assert allocating
+
+
+def test_frv_credits_no_surplus_to_the_fund_on_the_shipped_points(product_models):
+    """FRV's bases are the month's Risikobeitrag and charges for costs, its streams 0 on the
+    neutral rates, and the use ``fonds`` credits nothing: the closing balance is the balance
+    after the Teilentnahme less the Risikobeitrag."""
+    model = product_models("fondsgebundene_rentenversicherung")
+    months = 0
+    for point_id in read_points(PRODUCTS_DIR / "fondsgebundene_rentenversicherung")[1]:
+        item = model.Projection[point_id]
+        for t in sorted({item.t_start(), item.t_start() + 1, item.proj_len() - 1}):
+            months += 1
+            assert item.surplus_risk_base_pp(t) == item.charge_risk_pp(t)
+            assert item.surplus_cost_base_pp(t) == (
+                item.charge_acq_pp(t) + item.charge_admin_prem_pp(t)
+                + item.charge_admin_fund_pp(t) + item.charge_policy_fee_pp(t))
+            assert item.surplus_total_pp(t) == 0.0
+            assert item.surplus_credit_pp(t) == 0.0 and item.surplus_credit(t) == 0.0
+            assert item.av_pp_at(t, "BEF_DECR") == (
+                item.av_pp_at(t, "AFT_WD") - item.charge_risk_pp(t))
+    assert months
 
 
 @pytest.mark.parametrize("product", WIRED)

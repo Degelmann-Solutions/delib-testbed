@@ -35,6 +35,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 RV = "klassische_rentenversicherung"
 BASIS = "basisrente"
+FRV = "fondsgebundene_rentenversicherung"
 
 # The fixtures a case puts into the product's Projection: the rate of a stream, and a base
 # where the product has no base of its own.
@@ -69,6 +70,9 @@ RUN_CASES = {
     # Basis: a risk surplus of a rate and a base, credited to the account of every paying
     # point in every year of the accumulation.
     "basis-risk": (BASIS, {}, fixture("risk", RATE, BASE), "changed"),
+    # FRV: a cost surplus at a rate on the month's charges for costs, the product's base,
+    # credited to the fund of every point whose use is fonds.
+    "frv-cost": (FRV, {}, fixture("cost", RATE), "changed"),
 }
 
 
@@ -171,6 +175,31 @@ def test_basis_credits_the_risk_surplus_to_the_account_as_rate_times_base():
                     item.av_pp_at(k, "AFT_PREM") * (1.0 + item.cred_rate(k) - gamma)
                     + RATE * BASE)
         assert allocating
+    finally:
+        model.close()
+
+
+def test_frv_credits_the_cost_surplus_to_the_fund_as_rate_times_base():
+    model = probe_model(FRV, "SurplusFlowsFrv", ("cost", RATE, None))
+    try:
+        credited = 0
+        for point_id in read_points(ROOT / "products" / FRV)[1]:
+            item = model.Projection[point_id]
+            for t in range(item.t_start(), item.proj_len()):
+                base = item.surplus_cost_base_pp(t)
+                assert base == (item.charge_acq_pp(t) + item.charge_admin_prem_pp(t)
+                                + item.charge_admin_fund_pp(t) + item.charge_policy_fee_pp(t))
+                assert item.surplus_total_pp(t) == RATE * base
+                closing = item.av_pp_at(t, "AFT_WD") - item.charge_risk_pp(t)
+                if item.surplus_use() == "fonds" and base != 0.0:
+                    credited += 1
+                    assert item.surplus_credit_pp(t) == RATE * base
+                    assert item.av_pp_at(t, "BEF_DECR") == closing + RATE * base
+                    assert item.surplus_credit(t) == RATE * base * item.pols_if(t)
+                else:
+                    assert item.surplus_credit_pp(t) == 0.0
+                    assert item.av_pp_at(t, "BEF_DECR") == closing
+        assert credited
     finally:
         model.close()
 

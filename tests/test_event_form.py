@@ -31,8 +31,8 @@ from concurrent.futures import ThreadPoolExecutor
 import modelx as mx
 import pytest
 
-from helpers import (MODELS, ROOT, TOOLS_DIR, edit_point, load_tool, once_per_session,
-                     parse_output, product_copy)
+from helpers import (MODELS, PRODUCTS_DIR, ROOT, TOOLS_DIR, edit_point, load_tool,
+                     once_per_session, parse_output, product_copy)
 from test_schema_second_run import differing, frames
 
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
@@ -40,6 +40,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 RV = "klassische_rentenversicherung"
 BASIS = "basisrente"
 FRV = "fondsgebundene_rentenversicherung"
+RLV = "risikolebensversicherung"
 
 # The hook a case puts into the product's Projection: on the point ``point``, the premium of a
 # year is ``factor`` times the premium of today from the policy month ``month`` on; ``None``,
@@ -79,6 +80,9 @@ RUN_CASES = {
     # month of the frame, an event month like any other.
     "frv-topup-month-1": (FRV, 1, {"topup_m": "1", "topup_amount": "1000.0"}, None, "premiums",
                           0),
+    # RLV's point 1, annual, new business: the premium 1.5 times from policy month 61, the
+    # start of policy year 6, t = 60, where the annual tariff reads it.
+    "rlv-premium-change": (RLV, 1, {}, hook(1, 61), "premiums", 60),
     # RV's point 14, annual, 120 months in force: a Beitragsfreistellung from policy month
     # 61, before the valuation date, with and without a paid-up annuity the point states.
     # The premium stops in the first projected month, t = 120.
@@ -252,3 +256,52 @@ def test_frv_s_instalment_of_the_month_is_the_stated_one_without_a_change(produc
             level if item.prem_form() == "single" else level * item.instalments())
         assert {item.prem_charged_inst_level_pp_mth(t)
                 for t in range(item.t_start(), item.proj_len())} == {level}
+
+
+# --------------------------------------------------------------------------- RLV's sum and frequency
+
+def _sum_assured_changes():
+    return ((61, 2.0 * sum_assured()),)                                     # noqa: F821
+
+
+def _prem_freq_changes():
+    return ((61, "monthly"),)
+
+
+@pytest.fixture(scope="module")
+def rlv_changed(tmp_path_factory):
+    """RLV read as a model of its own whose hooks agree a doubled sum and a monthly frequency
+    from policy month 61, and RLV as shipped."""
+    shipped = mx.read_model(PRODUCTS_DIR / RLV / MODELS[RLV], name="EventRlvShipped")
+    changed = mx.read_model(PRODUCTS_DIR / RLV / MODELS[RLV], name="EventRlvChanged")
+    changed.Projection.sum_assured_changes.formula = _sum_assured_changes
+    changed.Projection.prem_freq_changes.formula = _prem_freq_changes
+    yield shipped, changed
+    changed.close()
+    shipped.close()
+
+
+def test_rlv_s_sum_and_frequency_change_from_their_month(rlv_changed):
+    shipped, changed = (model.Projection[1] for model in rlv_changed)
+    assert shipped.prem_freq() == "annual"
+    for t in range(0, 60):
+        assert changed.benefit_pp(t) == shipped.benefit_pp(t), t
+        assert changed.prem_due(t) == shipped.prem_due(t), t
+    assert changed.benefit_pp(60) == 2.0 * shipped.benefit_pp(60)
+    assert changed.benefit_paid_pp(60) == 2.0 * shipped.benefit_paid_pp(60)
+    # The monthly rhythm from t = 60, the loading of the new frequency on the year's premium
+    # read at its start, and one twelfth of it in each month.
+    assert [changed.prem_due(t) for t in range(60, 72)] == [True] * 12
+    assert [shipped.prem_due(t) for t in range(60, 72)] == [True] + [False] * 11
+    assert changed.prem_freq_load_mth(60) > shipped.prem_freq_load_mth(60) == 1.0
+    assert changed.prem_pp(60) == changed.prem_gross_level_pp() * changed.prem_freq_load_mth(60)
+    assert changed.prem_charged_inst_pp(61) == changed.prem_pp(61) / 12
+
+
+def test_rlv_reads_its_event_columns_in_cells_of_their_name(product_models):
+    projection = product_models(RLV).Projection
+    item = projection[24]
+    assert (item.schedule_change_m(), item.smoker_change_m(), item.convert_m()) == (61, 37, 97)
+    assert all(item.event_acts(m) and item.event_t(m) == m - 1 for m in (61, 37, 97))
+    assert (projection[1].schedule_change_m(), projection[1].smoker_change_m(),
+            projection[1].convert_m()) == (0, 0, 0)

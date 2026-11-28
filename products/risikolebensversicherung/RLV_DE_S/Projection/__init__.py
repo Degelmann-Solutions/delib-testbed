@@ -98,7 +98,7 @@ t0 = 12 duration_init      t_start()                       First projected month
 y = duration(t) + 1        policy_year(t)                  Contractual 1-based policy year
 x(t)                       age(t)                          Attained age, first life
 x2(t)                      age2(t)                         Attained age, second life
-S0                         sum_assured()                   Initial Versicherungssumme
+S0                         sum_assured_mth(t)              Versicherungssumme of month t
 k                          prem_term()                     Beitragszahlungsdauer
 f(t)                       benefit_factor(t)               Versicherungssumme schedule
 u(t)                       sum_uplift(t)                   Cumulative NVG multiplier
@@ -133,12 +133,12 @@ B(y)                       tariff_schedule(y)              Sum insured of year y
 G                          prem_gross_level_pp()           Bruttobeitrag, before phi
 Gn                         prem_net_level_pp()             Actuarial Nettopraemie
 v_d                        beitragsverrechnung_rate()      Beitragsverrechnungssatz
-phi                        prem_freq_load()                Ratenzahlungszuschlag
+phi                        prem_freq_load_mth(t)           Ratenzahlungszuschlag, year's start
 G phi                      prem_pp(t)                      Bruttobeitrag, annual
 v_d G phi                  prem_rebate_pp(t)               Beitragsverrechnung, annual
 P(t)                       prem_paid_pp(t)                 Zahlbeitrag, annual
-(none)                     instalments()                   Instalments a year, 1/2/4/12
-(none)                     prem_cycle()                    Months between instalments
+(none)                     instalments_mth(t)              Instalments a year, 1/2/4/12
+(none)                     prem_cycle_mth(t)               Months between instalments
 (none)                     prem_due(t)                     Is an instalment due in month t
 (none)                     prem_charged_inst_pp(t)         Gross instalment collected
 (none)                     prem_rebate_inst_pp(t)          Rebate netted off it
@@ -879,6 +879,41 @@ def sum_uplift(t):
     return sum_uplift_y(duration(t))
 
 
+def schedule_change_m():
+    """The policy month of an agreed change of the repayment plan the sum follows, counted
+    from 1; 0 = never.
+
+    From the model point's ``schedule_change_m`` column, an event column of the class: the
+    first policy month in which a changed interest, repayment rate or time without
+    repayment holds.  The read cell of the column; a rule asks the core's
+    ``event_acts(schedule_change_m())`` and reads its month of the frame
+    ``event_t(schedule_change_m())``, and changes the sum through the core's hook
+    ``sum_assured_changes`` or :func:`benefit_factor`.
+    """
+    return int(model_point()["schedule_change_m"])                   # noqa: F821
+
+
+def smoker_change_m():
+    """The policy month of an agreed change of the smoker status, counted from 1; 0 = never.
+
+    From the model point's ``smoker_change_m`` column, an event column of the class: the first
+    policy month in which the status ``smoker_next`` holds.  The read cell of the column; a
+    rule asks the core's ``event_in_effect(smoker_change_m(), t)``.
+    """
+    return int(model_point()["smoker_change_m"])                     # noqa: F821
+
+
+def convert_m():
+    """The policy month of an agreed exchange into a capital-forming insurance, counted from
+    1; 0 = never.
+
+    From the model point's ``convert_m`` column, an event column of the class: the policy month
+    in which the cover leaves by exchange, an exit that is no lapse.  The read cell of the
+    column; a rule asks the core's ``event_falls(convert_m(), t)``.
+    """
+    return int(model_point()["convert_m"])                           # noqa: F821
+
+
 def benefit_pp(t):
     """B(t): the *Versicherungssumme* in force in period t, ``S0 f(t) u(t)``.
 
@@ -886,8 +921,14 @@ def benefit_pp(t):
     :func:`benefit_paid_pp`, which is smaller inside a § 161 window.  Note what does *not*
     enter here: ``rating_factor`` is a mortality loading, not a benefit uplift, and a
     model that lets it scale the sum insured has confused a price with a promise.
+
+    ``S0`` is the core's sum insured of the month, ``sum_assured_mth(t)``: the column
+    ``sum_assured`` where no change is agreed, the value of a change agreed in the core's
+    hook ``sum_assured_changes`` from its event month on.  The annual tariff and the reserve
+    read this cell at the first month of a policy year, ``benefit_pp(12 y)``, so they take
+    the sum of the start of the year.
     """
-    return sum_assured() * benefit_factor(t) * sum_uplift(t)
+    return sum_assured_mth(t) * benefit_factor(t) * sum_uplift(t)   # noqa: F821
 
 
 def benefit_paid_pp(t):
@@ -933,7 +974,7 @@ def benefit_paid_pp(t):
         sigma = ((1.0 - param("suicide_share"))                      # noqa: F821
                  if duration(t) < s + param("suicide_years") else 1.0)       # noqa: F821
         total += delta * sigma
-    return sum_assured() * benefit_factor(t) * total
+    return sum_assured_mth(t) * benefit_factor(t) * total            # noqa: F821
 
 
 def suicide_factor(t):
@@ -1159,6 +1200,16 @@ def prem_due(t):
     return is_instalment_due(t) and prem_flows(t)                    # noqa: F821
 
 
+def prem_year_start_mth(t):
+    """The first month of month t's policy year, ``12 duration(t) - clock_offset_mth()``.
+
+    The month at which the annual tariff reads the premium, the sum insured and the payment
+    frequency of the year from the core's cells of the month (:func:`prem_pp`,
+    :func:`prem_rebate_pp`, :func:`benefit_pp` at ``12 y``).
+    """
+    return 12 * duration(t) - clock_offset_mth()                     # noqa: F821
+
+
 def prem_year_due_mth(t):
     """The month of the main due date in month t's policy year, ``12 duration(t) +
     main_due_offset_m()``.
@@ -1181,12 +1232,17 @@ def prem_pp(t):
     a model carrying one premium cannot represent this product.
 
     An **annual** amount, flat across the policy year: the *Bruttobeitrag* is struck once
-    at issue and is level for the term.  What is collected in month ``t`` is
+    at issue and is level for the term.  The annual tariff reads it at the start of the
+    policy year, :func:`prem_year_start_mth`: the core's premium of the month
+    ``prem_gross_level_pp_mth`` and its *Ratenzahlungszuschlag* ``prem_freq_load_mth``, ``G``
+    and ``phi`` where no change is agreed, the values of a change agreed in the core's hooks
+    from the year in whose first month it is in effect.  What is collected in month ``t`` is
     :func:`prem_charged_inst_pp`, the instalment the elected *Zahlweise* makes due.
     """
     if not prem_due(prem_year_due_mth(t)):
         return 0.0
-    return prem_gross_level_pp() * prem_freq_load()
+    start = prem_year_start_mth(t)
+    return prem_gross_level_pp_mth(start) * prem_freq_load_mth(start)  # noqa: F821
 
 
 def prem_rebate_pp(t):
@@ -1201,7 +1257,9 @@ def prem_rebate_pp(t):
     """
     if not prem_due(prem_year_due_mth(t)):
         return 0.0
-    return beitragsverrechnung_rate() * prem_gross_level_pp() * prem_freq_load()
+    start = prem_year_start_mth(t)
+    return (beitragsverrechnung_rate() * prem_gross_level_pp_mth(start)  # noqa: F821
+            * prem_freq_load_mth(start))                             # noqa: F821
 
 
 def prem_paid_pp(t):
@@ -1223,24 +1281,24 @@ def prem_paid_pp(t):
 def prem_charged_inst_pp(t):
     """The *Bruttobeitrag* instalment falling due in month t, or zero.
 
-    ``prem_pp(t) / instalments()`` where :func:`prem_due` makes one due.  The
+    ``prem_pp(t) / instalments_mth(t)``, the instalments of the frequency in force in month t, where :func:`prem_due` makes one due.  The
     instalments of a policy year therefore sum to exactly that year's annual
     *Bruttobeitrag*, the *Ratenzahlungszuschlag* included: ``phi`` is a multiplier on the
     annual amount and dividing the loaded amount into instalments is what the surcharge
     prices.  Loading each instalment again, or dividing and then loading, charges it
     twice.
     """
-    return prem_pp(t) / instalments() if prem_due(t) else 0.0
+    return prem_pp(t) / instalments_mth(t) if prem_due(t) else 0.0   # noqa: F821
 
 
 def prem_rebate_inst_pp(t):
     """The *Beitragsverrechnung* netted off the instalment falling due in month t, or zero.
 
-    ``prem_rebate_pp(t) / instalments()`` where one is due.  The declaration is an annual
+    ``prem_rebate_pp(t) / instalments_mth(t)`` where one is due.  The declaration is an annual
     one and the rebate an annual amount; what reaches a bill is its share of that bill,
-    which is why this divides by the same :func:`instalments` as the gross.
+    which is why this divides by the same ``instalments_mth(t)`` as the gross.
     """
-    return prem_rebate_pp(t) / instalments() if prem_due(t) else 0.0
+    return prem_rebate_pp(t) / instalments_mth(t) if prem_due(t) else 0.0  # noqa: F821
 
 
 def prem_inst_pp(t):

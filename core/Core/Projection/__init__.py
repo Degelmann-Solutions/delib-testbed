@@ -1209,18 +1209,19 @@ def main_due_offset_m():
 
 
 def is_instalment_due(t):
-    """Whether an instalment of the elected frequency falls due at the start of month t, in
-    the rhythm of the main due date: ``(calendar_month(t) - main_due_month()) % prem_cycle()
-    == 0``.
+    """Whether an instalment of the frequency in force falls due at the start of month t, in
+    the rhythm of the main due date: ``(calendar_month(t) - main_due_month()) %
+    prem_cycle_mth(t) == 0``.
 
     Every ``prem_cycle()`` months, counted from the main due date (*Hauptfälligkeit*):
     an annual payer is due where :func:`is_main_due` holds, a monthly payer every month.
     Where the main due date is the anniversary, as on the neutral values, it is
     ``duration_mth(t) % prem_cycle() == 0``, the rhythm of the policy months.  Whether a
     premium falls due at all (the premium term, the single premium, the state of the
-    month) is the product's ``prem_due``, which reads this cell for the rhythm.
+    month) is the product's ``prem_due``, which reads this cell for the rhythm.  The cycle
+    is :func:`prem_cycle_mth`, ``prem_cycle()`` where no change of the frequency is agreed.
     """
-    return (calendar_month(t) - main_due_month()) % prem_cycle() == 0   # noqa: F821
+    return (calendar_month(t) - main_due_month()) % prem_cycle_mth(t) == 0   # noqa: F821
 
 
 def duration_m_init():

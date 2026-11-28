@@ -70,6 +70,12 @@ def test_without_the_file_every_purpose_reads_the_basis_of_today(product, produc
         for purpose in PURPOSES:
             assert item.basis_set(purpose) == {}
             value = item.int_rate(purpose)
+            if purpose == "annuity" and item.annuity_rate_led():
+                # the tariff's Verrentungszins, Riester's annuity_rechnungszins (docs/core.md,
+                # "The calculation bases per purpose")
+                rate_of = layers["tariff_type"]["annuity_rechnungszins"]
+                assert value == rate_of and type(value) is float, (point_id, purpose)
+                continue
             assert value == rate and type(value) is float, (point_id, purpose)
     item = model.Projection[points[0]]
     for purpose in PURPOSES:

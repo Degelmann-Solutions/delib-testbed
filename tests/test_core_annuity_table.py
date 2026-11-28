@@ -168,10 +168,14 @@ def test_the_annuity_role_reads_its_shift_and_riester_s_own_cell_does_not(tmp_pa
             assert item.annuity_mort_rate("F", x) == shipped.annuity_mort_rate("F", x)
         # The main role keeps its rate: the row names the item of the annuity role.
         assert item.mort_table_access("F") == shipped.mort_table_access("F")
-        # Riester's own payout cell reads no shift; the core's survivor reads that of the
+        # Riester's own best estimate in payout reads no shift; its Rentenfaktor reads the
+        # insured's through the core's access of the purpose annuity (docs/core.md, "The
+        # Riester-Rente on the payout of the core"), and the core's survivor that of the
         # second life (docs/core.md, "The benefits after a death in payment").
+        assert item.ann_factor() != shipped.ann_factor()
         usage = param_usage.scan(copy)
-        assert usage.shift_reads["annuity_mort_table"] == {"annuity_mort_access2"}
+        assert usage.shift_reads["annuity_mort_table"] == {"annuity_mort_access",
+                                                            "annuity_mort_access2"}
     finally:
         copy.close()
 

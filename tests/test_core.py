@@ -294,6 +294,7 @@ CORE_CELLS = {
         "basis_set": dict.fromkeys(MODELS, "derived"),
         "param_basis": dict.fromkeys(MODELS, "derived"),
         "int_rate": dict.fromkeys(MODELS, "derived"),
+        "annuity_rate_led": dict.fromkeys(MODELS, "derived"),
         "mort_table_basis": dict.fromkeys(MODELS, "derived"),
         "table_access_of": dict.fromkeys(MODELS, "derived"),
         "table_access": dict.fromkeys(MODELS, "derived"),

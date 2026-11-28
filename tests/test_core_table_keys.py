@@ -214,18 +214,21 @@ def test_the_usage_scan_counts_a_keyed_read_and_the_tables_its_rows_name(tmp_pat
 
 def test_the_usage_scan_reports_an_item_of_the_file_no_cell_reads_so(tmp_path):
     """Riester reads its annuitant table in a hook of its own that reads no keyed access; the
-    row is read by the core's access of the second life alone, which its column
-    ``claims_survivor`` reaches (docs/core.md, "The benefits after a death in payment"). In a
-    copy whose ``claims_survivor`` is a cell of its own no cell reads the row: a problem."""
+    row is read by the core's access of the insured, which its *Rentenfaktor* reaches
+    (docs/core.md, "The Riester-Rente on the payout of the core"), and of the second life,
+    which its column ``claims_survivor`` reaches (docs/core.md, "The benefits after a death in
+    payment"). In a copy whose ``claims_survivor`` is a cell of its own and whose access of
+    the insured reads the item alone no cell reads the row: a problem."""
     folder = product_copy(tmp_path, RIESTER)
     write_keys(folder, "annuity_mort_table,-,F,-,dav2008t_nr_proxy,0,1.0")
     usage, _items = _scan(folder, "TableKeysRead")
     assert usage.problems == []
-    assert usage.key_reads["annuity_mort_table"] == {"annuity_mort_access2"}
+    assert usage.key_reads["annuity_mort_table"] == {"annuity_mort_access",
+                                                      "annuity_mort_access2"}
     assert "dav2008t_nr_proxy" not in param_usage.unchosen_tables([usage])
     folder = product_copy(tmp_path / "unread", RIESTER)
     write_keys(folder, "annuity_mort_table,-,F,-,dav2008t_nr_proxy,0,1.0")
-    add_cells(projection_file(folder, RIESTER), SURVIVOR_ZERO)
+    add_cells(projection_file(folder, RIESTER), SURVIVOR_ZERO + ACCESS_UNKEYED)
     usage, _items = _scan(folder, "TableKeysUnread")
     assert len(usage.problems) == 1, usage.problems
     assert "'annuity_mort_table'" in usage.problems[0]
@@ -242,6 +245,16 @@ def claims_survivor(t):
     Override reason: the test reaches no survivor, tests/test_core_table_keys.py
     """
     return 0.0
+'''
+
+ACCESS_UNKEYED = '''
+
+def annuity_mort_access(sex_code):
+    """The table of the annuity role at age shift 0 and factor 1, no keyed access.
+
+    Override reason: the test reads no row of the keys, tests/test_core_table_keys.py
+    """
+    return (param("annuity_mort_table"), 0, 1.0)
 '''
 
 

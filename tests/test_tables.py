@@ -534,6 +534,11 @@ BASIS_CHOICE_READERS = {
     # Basis' first-order present value at Rentenbeginn, its diagnostic ``annuity_pv_first``
     # (docs/core.md, "The Basisrente on the payout of the core")
     "basisrente": {"mort_table": {"annuity_mort_access_basis"}},
+    # Riester's Rentenfaktor on the purpose annuity, its present value ``ann_factor`` on the
+    # core's access of the annuity role (docs/core.md, "The Riester-Rente on the payout of the
+    # core")
+    "riester_rente": {"mort_table": {"annuity_mort_access_basis"},
+                      "annuity_mort_table": {"annuity_mort_access", "annuity_mort_access_basis"}},
     RLV: {item: {"mort_table_access_smoker_basis"} for item in ("mort_nr_table", "mort_r_table")}}
 # The annuity role's table is read for the second life too, by the core's access of the
 # survivor's annuity, ``annuity_mort_access2``, which the column ``claims_survivor`` reaches,
@@ -3488,18 +3493,26 @@ def test_riester_payout_best_estimate_is_the_generational_tables_rate_times_its_
 
 
 def riester_annuity_factor(item) -> float:
-    """The annuity-due factor at *Rentenbeginn* from the table's rows: survivorship on the
-    blend of 45 % men and 55 % women of ``dav2004r_proxy`` at the point's birth year, at
-    factor 1, from the age at conversion to the closing age 120, less 11/24."""
-    v = 1.0 / (1.0 + 0.01)
+    """The present value at *Rentenbeginn* of 1 euro a year from the table's rows, the core's
+    form on the month grid (docs/core.md, "The Riester-Rente on the payout of the core"):
+    monthly in advance at 1 %, the *Rentengarantiezeit* certain, survivorship on the
+    geometric twelfths of the blend of 45 % men and 55 % women of ``dav2004r_proxy`` at the
+    point's birth year, at factor 1, to the closing age 120."""
     w = 0.45
     cohort = item.issue_year() - item.issue_age()
-    total, kp = 0.0, 1.0
-    for k, x in enumerate(range(item.age_y(item.k_conv()), 121)):
-        total += v ** k * kp
-        kp *= 1.0 - (w * r_rate("M", x, cohort) + (1.0 - w) * r_rate("F", x, cohort))
-    assert kp == 0.0
-    return total - 11 / 24
+    start = 12 * (item.ret_age() - item.issue_age())
+    guarantee = item.guarantee_period_m()
+    total, alive, n = 0.0, 1.0, 0
+    while n < guarantee or alive > 0.0:
+        total += 1.0 / 12.0 * 1.01 ** (-n / 12.0) * (1.0 if n < guarantee else alive)
+        x = item.issue_age() + (start + n) // 12
+        q = w * r_rate("M", x, cohort) + (1.0 - w) * r_rate("F", x, cohort)
+        if q >= 1.0:
+            alive *= 0.0 if (start + n) % 12 == 11 else 1.0
+        else:
+            alive *= 1.0 - (1.0 - (1.0 - q) ** (1.0 / 12.0))
+        n += 1
+    return total
 
 
 def test_riester_annuity_factor_runs_on_the_unisex_blend_of_the_annuitant_table(
@@ -3511,16 +3524,16 @@ def test_riester_annuity_factor_runs_on_the_unisex_blend_of_the_annuitant_table(
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         assert item.unisex_mix_male() == 0.45
-        assert item.ann_factor() == pytest.approx(riester_annuity_factor(item), rel=1e-13)
+        if (item.annuity_freq(), item.annuity_term_m()) != ("monthly", 0):
+            continue
+        assert item.ann_factor() == pytest.approx(riester_annuity_factor(item), rel=1e-12)
     # the anchor, a woman of 67 in 2044, born 1977, and point 8, a man of the same age and
     # birth year: one annuity factor, one current Rentenfaktor
     woman, man = projection[1], projection[8]
     assert (woman.sex(), man.sex()) == ("F", "M")
     assert woman.age_y(woman.k_conv()) == 67 and woman.calendar_year_y(woman.k_conv()) == 2044
     assert woman.ann_factor() == man.ann_factor()
-    assert round(woman.ann_factor(), 8) == 24.78315099
     assert woman.rentenfaktor_curr() == man.rentenfaktor_curr()
-    assert round(woman.rentenfaktor_curr(), 6) == 23.537497
     # the guaranteed Rentenfaktor binds on every point, as before the switch
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]

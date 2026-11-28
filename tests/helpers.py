@@ -428,7 +428,8 @@ CARRIED_COLUMNS = {
         "zulage_init_pp", "prem_freq", "pup_m", "av_pp_init", "av_sur_pp_init", "guar_pp_init",
         "teilkapital_share", "rf_guar_pp", "guarantee_period_m", "scenario_id", "prem_form",
         "birth_year", "prem_status", "tariff_generation", "ret_shift_m", "ret_age_earliest",
-        "ret_age_latest"),
+        "ret_age_latest", "rf_form", "annuity_freq", "annuity_timing", "annuity_term_m",
+        "annuity_esc_rate"),
     "risikolebensversicherung": (
         "issue_age", "sex", "smoker", "sum_assured", "policy_term_m", "prem_term_m", "prem_form",
         "prem_freq", "benefit_schedule_id", "nvg_schedule_id", "surplus_use", "lives", "issue_age2",
@@ -493,7 +494,9 @@ BASIS_PAYOUT_POINTS = {
 # point now takes those carried columns from the point it descends from, and a test of the
 # payout form sets these values on the points of a scratch copy (``set_points``).
 RIESTER_PAYOUT_POINTS = {
-    21: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72"},
+    21: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72",
+         "rf_form": "guar_only", "annuity_freq": "quarterly", "annuity_timing": "arrears",
+         "annuity_term_m": "240", "annuity_esc_rate": "0.01"},
 }
 
 

@@ -343,13 +343,27 @@ def int_rate(purpose):
     """The interest of the set of calculation bases of ``purpose``, a rate a year.
 
     The value the product's ``param_basis.csv`` gives the item ``rechnungszins`` for the
-    purpose, else the contract's :func:`rechnungszins`, the rate every purpose reads.  The
-    read of the interest by a formula of a purpose, where it read ``rechnungszins()``.
+    purpose, else, for the purpose ``annuity``, the tariff's interest of the conversion, the
+    optional item ``annuity_rechnungszins`` (*Verrentungszins*), where a layer holds it
+    (:func:`annuity_rate_led`), else the contract's :func:`rechnungszins`, the rate every
+    purpose reads.  The read of the interest by a formula of a purpose, where it read
+    ``rechnungszins()``.
     """
     values = basis_set(purpose)                                      # noqa: F821
     if "rechnungszins" in values:
         return float(values["rechnungszins"])
+    if purpose == "annuity" and annuity_rate_led():                  # noqa: F821
+        return param("annuity_rechnungszins")                        # noqa: F821
     return rechnungszins()                                           # noqa: F821
+
+
+def annuity_rate_led():
+    """Whether the tariff leads an interest of its own for the conversion of a capital into an
+    annuity, the optional item ``annuity_rechnungszins`` of its tariff-type or tariff file
+    (``data.param_has``); where it does not, the purpose ``annuity`` reads the contract's
+    :func:`rechnungszins`, as the annuity role reads the main role's table where the tariff
+    leads no ``annuity_mort_table`` (:func:`annuity_role_led`)."""
+    return data.param_has("annuity_rechnungszins")                   # noqa: F821
 
 
 def mort_table_basis(purpose):

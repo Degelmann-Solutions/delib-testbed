@@ -73,7 +73,12 @@ def test_the_purpose_annuity_reads_the_bases_of_the_contract(product, product_mo
     for point_id in model.Data.model_point_table().index.tolist():
         item = model.Projection[point_id]
         assert item.basis_set("annuity") == {}
-        assert item.int_rate("annuity") == item.rechnungszins()
+        # a tariff that leads its Verrentungszins converts at it (Riester's
+        # annuity_rechnungszins), every other at the contract's Rechnungszins
+        if item.annuity_rate_led():
+            assert item.int_rate("annuity") == model.Data.param("annuity_rechnungszins")
+        else:
+            assert item.int_rate("annuity") == item.rechnungszins()
         if product != RLV:
             for sex in ("M", "F"):
                 assert item.annuity_mort_access_basis(sex, "annuity") == (

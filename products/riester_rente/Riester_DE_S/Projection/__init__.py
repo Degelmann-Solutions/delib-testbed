@@ -189,10 +189,10 @@ kappa(k)                   guar_carve_out_pp(k)            Biometric carve-out, 
 (none)                     account_conv_pp()               Account at Rentenbeginn
 V                          capital_conv_pp()               Conversion capital
 Lambda                     garantieluecke_conv_pp()        Garantieluecke the insurer funds
-a-double-dot               ann_factor()                    First-order annuity-due factor
-R_c                        rentenfaktor_curr()             Current Rentenfaktor
-R_g                        rf_guar_pp()                    Guaranteed Rentenfaktor
-R                          rentenfaktor_applied()          max(R_g, R_c)
+a-double-dot               ann_factor()                    First-order annuity value
+R_c                        rentenfaktor_curr()             Current Rentenfaktor, rf_curr()
+R_g                        rf_guar()                       Guaranteed Rentenfaktor
+R                          rentenfaktor_applied()          rf_applied() by rf_form
 (none)                     annuity_month_pp()              Monthly instalment per policy
 (none)                     is_kleinbetrag()                The commutation test
 (none)                     teilkapital_pp()                Teilkapitalauszahlung
@@ -1474,57 +1474,65 @@ def garantieluecke_conv_pp():
 
 
 def ann_factor():
-    """a-double-dot: the annuity-due factor at *Rentenbeginn* on the **first-order** basis.
+    """a-double-dot: the present value at *Rentenbeginn* of the annuity of 1 euro a year on the
+    **first-order** basis of the conversion, the core's ``annuity_pv(rf_start_mth(),
+    "annuity")``.
 
-    ``sum_{k>=0} v^k x kp - 11/24`` at ``annuity_rechnungszins``, from the attained age
-    ``x(T)`` at conversion, with survivorship on the **unisex blend** of the annuitant
-    table, ``unisex_blend(q_M, q_F)`` at ``unisex_mix_male`` 0.45, at the point's birth
-    year and at factor **1.00** — the basis the market's *Rentenfaktor* is struck on, the
-    same for a man and a woman of equal age and birth year — and the Woolhouse ``-11/24``
-    correction, which converts the annual-due factor to a monthly-due one.  The sum runs to
-    the table's closing age 120, where its rate is 1.  The projection's own survivorship,
-    by contrast, runs on the **second-order** basis of the own sex at
-    ``annuity_mort_be_factor``; the wedge between the two is the *Risikoüberschuss* in
+    The bases of the purpose ``annuity``: the interest ``int_rate("annuity")``, the tariff's
+    *Verrentungszins* ``annuity_rechnungszins``, and the table of the role
+    ``annuity_mort_table`` through the core's access :func:`annuity_mort_access_basis`, its
+    keyed access and its age shift by year of birth included, at the point's birth year,
+    blended by :func:`mort_tariff_unisex` (``unisex_blend`` at ``unisex_mix_male`` 0.45, the
+    same for a man and a woman of equal age and birth year) and at factor 1.00 — the basis the
+    market's *Rentenfaktor* is struck on.  The core values the point's annuity on the month
+    grid, its rhythm (``annuity_freq``, ``annuity_timing``), its *Rentengarantiezeit*
+    ``guarantee_period_m`` certain, its term and its escalation, the monthly rates the
+    geometric twelfths of the annual ones, so no Woolhouse correction is taken.  The
+    projection's own survivorship, by contrast, runs on the **second-order** basis of the own
+    sex at ``annuity_mort_be_factor``; the wedge between the two is the *Risikoüberschuss* in
     payment, which this model does not distribute.
-
-    On the anchor — age 67 in calendar 2044, born 1977 — it is 24,78315099.
     """
-    v = 1.0 / (1.0 + param("annuity_rechnungszins"))                 # noqa: F821
-    x0 = age_y(k_conv())
-    total, kp, k = 0.0, 1.0, 0
-    while kp > 0.0 and x0 + k < omega_age():
-        total += v ** k * kp
-        kp *= 1.0 - unisex_blend(annuity_mort_rate("M", x0 + k),
-                                 annuity_mort_rate("F", x0 + k))
-        k += 1
-    return total - param("woolhouse")                               # noqa: F821
+    return annuity_pv(rf_start_mth(), "annuity")                     # noqa: F821
+
+
+def rf_curr():
+    """R_c: the current *Rentenfaktor* on the bases of the purpose ``annuity``.
+
+    ``(1 - rentenfaktor_margin) x rf_unit / (12 x ann_factor())``: the core's factor, euros
+    of monthly annuity per ``rf_unit`` = 10 000 € of capital on the present value
+    :func:`ann_factor` of 1 euro a year, times the margin as a factor.  The whole
+    payout-phase loading — the *Sicherheitsabschlag* and the administration margin — sits in
+    this one deduction rather than being taken partly here and partly out of each
+    instalment, which would double-count; the insurer's real payout administration is
+    instead an explicit expense cash flow.  On the shipped points it lies **below** the
+    guaranteed 29,00, so the guarantee binds.
+
+    Override reason: the current factor is struck on the bases of the conversion of the
+    tariff, not of a generation, with the margin rentenfaktor_margin as a factor, docs/core.md
+    ("The Riester-Rente on the payout of the core")
+    """
+    return ((1.0 - param("rentenfaktor_margin")) * param("rf_unit")   # noqa: F821
+            / (12.0 * ann_factor()))
 
 
 def rentenfaktor_curr():
-    """R_c: the current *Rentenfaktor* implied by the model's own annuity basis.
-
-    ``(1 - rentenfaktor_margin) x 10 000 / (ann_freq x ann_factor())``, ``ann_freq = 12``
-    instalments a year.  The whole payout-phase
-    loading — the *Sicherheitsabschlag* and the administration margin — sits in this one
-    deduction rather than being taken partly here and partly out of each instalment, which
-    would double-count; the insurer's real payout administration is instead an explicit
-    expense cash flow.  On the anchor it is 23,537497, **below** the guaranteed 29,00, so
-    the guarantee binds.
-    """
-    return ((1.0 - param("rentenfaktor_margin")) * param("rf_unit")            # noqa: F821
-            / (param("ann_freq") * ann_factor()))                    # noqa: F821
+    """R_c: the current *Rentenfaktor*, the core's :func:`rf_curr`, which this product
+    overrides with its own bases and margin."""
+    return rf_curr()                                                 # noqa: F821
 
 
 def rentenfaktor_applied():
-    """R: the *Rentenfaktor* actually applied, ``max(rf_guar_pp(), rentenfaktor_curr())``.
+    """R: the *Rentenfaktor* actually applied, the core's :func:`rf_applied` by ``rf_form``.
 
+    ``guar_max``, on every shipped point, the greater of the guaranteed factor
+    :func:`rf_guar`, the column ``rf_guar_pp`` (on its neutral 0 the core strikes it at
+    ``rf_int``, and on ``rf_int`` 0 at the *Verrentungszins* ``annuity_rechnungszins``), and
+    the current :func:`rf_curr`; ``guar_only`` the guaranteed, ``current_only`` the current.
     The German market's own construction: the guaranteed factor is a floor struck at
     inception, and a provider whose current basis has become more generous applies the
-    better one.  The two are **independent** — one is a contract term, the other a function
-    of the shipped annuity table — so the model states which is authoritative when they
-    disagree instead of leaving it to be inferred.
+    better one.
     """
-    return max(rf_guar_pp(), rentenfaktor_curr())
+    return rf_applied()                                              # noqa: F821
 
 
 def annuity_month_pp():
@@ -2248,10 +2256,9 @@ def check_conversion_resid(k):
     annuity_capital_pp() + commutation_pp()``, so a commuted contract pays no lump sum
     beside the *Abfindung* and an annuitised one pays no *Abfindung* beside the annuity.
     Third, the current *Rentenfaktor* and the annuity factor are consistent by
-    construction: ``rentenfaktor_curr() x ann_freq x ann_factor() = (1 - rentenfaktor_margin)
-    x 10 000``, which is the identity that catches a Woolhouse correction applied twice, a
-    factor struck on the second-order basis, or a margin taken both in the factor and in the
-    instalment.  Fourth, the instalment is the **monthly** one the factor quotes:
+    construction: ``rentenfaktor_curr() x 12 x ann_factor() = (1 - rentenfaktor_margin)
+    x 10 000``, which is the identity that catches a factor struck on another present value
+    than the conversion's, or a margin taken both in the factor and in the instalment.  Fourth, the instalment is the **monthly** one the factor quotes:
     ``ann_freq x annuity_month_pp() = annuity_pp(k)``, so an annual amount cannot reach a monthly
     frame by accident.
 
@@ -2265,7 +2272,7 @@ def check_conversion_resid(k):
     r1 = capital_conv_pp() - max(account_conv_pp(), guar_pp(k_conv() + 1))
     r2 = capital_conv_pp() - (teilkapital_pp() + annuity_capital_pp()
                               + commutation_pp())
-    r3 = (rentenfaktor_curr() * param("ann_freq") * ann_factor()       # noqa: F821
+    r3 = (rentenfaktor_curr() * 12.0 * ann_factor()                   # noqa: F821
           - (1.0 - param("rentenfaktor_margin")) * param("rf_unit"))            # noqa: F821
     r4 = param("ann_freq") * annuity_month_pp() - annuity_pp(k)       # noqa: F821
     return abs(r1) + abs(r2) + abs(r3) + abs(r4)

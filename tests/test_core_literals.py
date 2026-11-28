@@ -38,11 +38,14 @@ def param_layer_of(item):
     return "core" if item in CORE_ITEMS else "tariff_type"
 
 
-# 31 of the 32 numeric References Riester's ``Projection`` held, as their former Python literals,
+# 30 of the 32 numeric References Riester's ``Projection`` held, as their former Python literals,
 # with the value entry 12 of epic-parameter-files aligned (``kleinbetrag_threshold_mth`` 39.55 to
 # 59.33); the 32nd, ``mort_base_year`` 2027, an item until Riester's switch to the table factory,
 # went for the item ``dav2004r_proxy_base_year`` of its annuitant table, 2005 (values package,
 # open point 8).
+# A 31st, ``woolhouse`` 11/24, went when the *Rentenfaktor* moved to the core's present value
+# on the month grid, which takes no Woolhouse correction (docs/core.md, "The Riester-Rente on
+# the payout of the core").
 RIESTER_MOVED_REFERENCES = {
     "valuation_year": 2027,
     "grundzulage": 175.0,
@@ -64,7 +67,6 @@ RIESTER_MOVED_REFERENCES = {
     "kleinbetrag_threshold_mth": 59.33,
     "rentenfaktor_margin": 0.3,
     "annuity_rechnungszins": 0.01,
-    "woolhouse": 0.4583333333333333,
     "annuity_mort_be_factor": 1.15,
     "stornoabzug_rate": 0.02,
     "charge_transfer_pp_once": 50.0,
@@ -214,7 +216,8 @@ def test_riester_references_stand_in_their_layer(product_models):
     model = product_models("riester_rente")
     data = model.Data
     layers = data.param_layers()
-    assert len(RIESTER_MOVED_REFERENCES) == 31
+    assert len(RIESTER_MOVED_REFERENCES) == 30
+    assert "woolhouse" not in data.param_dict()
     assert "mort_base_year" not in model.Projection.refs
     assert "mort_base_year" not in data.param_dict()
     assert data.param("dav2004r_proxy_base_year") == 2005

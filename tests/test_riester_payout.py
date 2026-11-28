@@ -6,6 +6,13 @@ payout of the core").
   ``annuity`` there, and the accumulation (``is_accum``), the contribution and the Zulage
   fall before it alone. Schema point 19, in the call phase at the valuation date,
   accumulates up to *Rentenbeginn* as point 6 does.
+- *The Rentenfaktor* (oracle 2): on every shipped point the current factor at *Rentenbeginn*
+  is computed a second time from the annuitant table, read straight off the table factory
+  (``q`` of ``annuity_mort_table`` at the birth year, the unisex blend at ``unisex_mix_male``),
+  the *Verrentungszins* ``annuity_rechnungszins`` and the margin ``rentenfaktor_margin`` of
+  ``param_tariff_type.csv``, month by month the probability of living times the discount,
+  monthly in advance with the *Rentengarantiezeit* certain; the applied factor is the greater
+  of it and ``rf_guar_pp``.
 - *The shift:* a scratch copy gives point 21 the values of ``helpers.RIESTER_PAYOUT_POINTS``,
   a start twelve months early inside its window: the account converts a year earlier, and a
   start off a policy anniversary raises with its month.
@@ -14,6 +21,8 @@ The values of the fixtures are settings of this test; the tests read shipped poi
 change a scratch copy only.
 """
 from __future__ import annotations
+
+import csv
 
 import modelx as mx
 import pytest
@@ -87,3 +96,46 @@ def test_a_shift_moves_the_conversion_and_off_the_anniversary_raises(shifted, pr
     with pytest.raises(Exception, match="falls on no policy anniversary"):
         shifted.Projection[22].k_conv()
     assert OLD_POINTS[RIESTER] == 13
+
+
+def tariff_items() -> dict[str, str]:
+    with (PRODUCTS_DIR / RIESTER / "param_tariff_type.csv").open(encoding="utf-8",
+                                                                 newline="") as handle:
+        return {row["item"]: row["value"] for row in csv.DictReader(handle)}
+
+
+@pytest.mark.parametrize("point_id", range(1, OLD_POINTS[RIESTER] + 1))
+def test_the_rentenfaktor_is_struck_on_table_interest_and_margin(point_id, product_models):
+    model = product_models(RIESTER)
+    item = model.Projection[point_id]
+    tables = model.CoreTables
+    items = tariff_items()
+    table, male = items["annuity_mort_table"], float(items["unisex_mix_male"])
+    rate, margin = float(items["annuity_rechnungszins"]), float(items["rentenfaktor_margin"])
+    mp = item.model_point()
+    issue_age, birth = int(mp["issue_age"]), int(mp["birth_year"])
+    start = 12 * (int(mp["ret_age"]) - issue_age)
+    guarantee = int(mp["guarantee_period_m"])
+    assert (mp["annuity_freq"], mp["annuity_timing"]) == ("monthly", "advance")
+    assert int(mp["annuity_term_m"]) == 0 and float(mp["annuity_esc_rate"]) == 0.0
+    value, alive, n = 0.0, 1.0, 0
+    while True:
+        weight = 1.0 if n < guarantee else alive
+        if weight == 0.0:
+            break
+        value += 1.0 / 12.0 * (1.0 + rate) ** (-n / 12.0) * weight
+        m = start + n
+        x = issue_age + m // 12
+        q = (male * tables.q(table, "M", x, birth)
+             + (1.0 - male) * tables.q(table, "F", x, birth))
+        if tables.q(table, "M", x, birth) >= 1.0 and tables.q(table, "F", x, birth) >= 1.0:
+            q = 1.0
+        q_mth = (1.0 if m % 12 == 11 else 0.0) if q >= 1.0 else 1.0 - (1.0 - q) ** (1.0 / 12.0)
+        alive *= 1.0 - q_mth
+        n += 1
+    factor = (1.0 - margin) * 10000.0 / (12.0 * value)
+    assert item.ann_factor() == pytest.approx(value, rel=1e-12)
+    assert item.rf_curr() == pytest.approx(factor, rel=1e-12)
+    assert item.rentenfaktor_curr() == item.rf_curr()
+    assert mp["rf_form"] == "guar_max"
+    assert item.rentenfaktor_applied() == max(float(mp["rf_guar_pp"]), item.rf_curr())

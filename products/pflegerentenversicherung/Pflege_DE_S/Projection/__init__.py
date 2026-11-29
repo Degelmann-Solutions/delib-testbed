@@ -253,13 +253,17 @@ which case the ledger is empty and a life graduates in the month it enters), the
 structurally zero) and the *Stornoabzug* (``stornoabzug_rate = 0``). Model points 7, 8, 9 and
 10 switch them on one at a time.
 
-Four further constructions are described in the technical notes and **not** implemented,
+Three further constructions are described in the technical notes and **not** implemented,
 each for a stated reason: no *Überschussbeteiligung* in any application form, the surplus
 chassis belonging to ``products/kapitallebensversicherung/``; no *Beitragsdynamik*, whose
-acceptance rate is a behavioural assumption with nothing behind it; no
-*Beitragsfreistellung*, so every voluntary exit is a surrender; and no § 163 VVG re-rating,
+acceptance rate is a behavioural assumption with nothing behind it (phase B gives a change of
+the *Pflegerente* and of the premium from an event month the form of :func:`rente_mth_changes`,
+which no shipped point uses); and no § 163 VVG re-rating,
 which is a management action conditional on emerging experience rather than a projected
-assumption.
+assumption.  The *Beitragsfreistellung*, upstream not implemented, so that every voluntary exit
+was a surrender, is computed in phase B: a contract ``paid_up`` or ``dormant``, or paid-up by the
+agreed ``pup_m``, pays no premium, and its active lives carry the paid-up *Pflegerente* their
+reserve buys (:func:`pup_rente_mth`) into the care they fall into; a lapse is still a surrender.
 
 .. rubric:: Sign convention
 
@@ -1126,21 +1130,23 @@ def esc_pg(t, g):
 
 def rente_ledger_neutral():
     """Whether every life carries the agreed *Pflegerente* :func:`rente_mth` in every month:
-    no change agreed in :func:`rente_mth_changes`.
+    no change agreed in :func:`rente_mth_changes` and no *Beitragsfreistellung*, the core's
+    ``prem_free_start_mth()`` -1.
 
     Then the value ledger :func:`rente_ledger` is the head count of :func:`pols_ledger` and its
     escalation ledger, state by state, and no cell rolls it forward a second time.
     """
-    return not rente_mth_changes()
+    return not rente_mth_changes() and prem_free_start_mth() < 0     # noqa: F821
 
 
 def rente_act_factor(t):
     """The factor on the *Pflegerente* of the active lives at the start of month t: the agreed
     *Pflegerente* of the month over that of the month before, :func:`rente_mth_at`; 1.0 where
-    the two are equal or the one before is 0.0."""
+    the two are equal or the one before is 0.0, and in a month free of premium, the core's
+    ``is_prem_free(t)``: the paid-up *Pflegerente* takes no change."""
     new = rente_mth_at(t)
     old = rente_mth_at(t - 1)
-    if new == old or old == 0.0:
+    if new == old or old == 0.0 or is_prem_free(t):                  # noqa: F821
         return 1.0
     return new / old
 
@@ -1234,9 +1240,11 @@ def rente_ledger(t):
     the *Karenz* ledger by grade and clock.  Like the escalation ledger it carries the amount
     with the lives, so that a change reaches only the lives it holds for: :func:`rente_roll`,
     and on the active lives alone the change of the agreed *Pflegerente* of the month,
-    :func:`rente_act_factor`; a life in care keeps its own.  Where :func:`rente_ledger_neutral`
-    holds, the head count of :func:`pols_ledger` itself, every life at :func:`rente_mth`.
-    The *Pflegerente* of a state in euro is :func:`rente_state`.
+    :func:`rente_act_factor`; a life in care keeps its own.  In the month of the
+    *Beitragsfreistellung*, :func:`pup_start_t`, every active life carries the paid-up
+    *Pflegerente* :func:`pup_rente_mth`, the lives in care keep theirs.  Where
+    :func:`rente_ledger_neutral` holds, the head count of :func:`pols_ledger` itself, every
+    life at :func:`rente_mth`.  The *Pflegerente* of a state in euro is :func:`rente_state`.
     """
     if rente_ledger_neutral():
         state = pols_ledger(t)
@@ -1246,6 +1254,8 @@ def rente_ledger(t):
         f = rente_act_factor(t)
         if f != 1.0:
             act = act * f
+        if t == pup_start_t() and rente_mth() != 0.0:
+            act = pols_ledger(t)[0] * (pup_rente_mth() / rente_mth())
     return (act, pg, esc, kar)
 
 
@@ -1593,6 +1603,78 @@ def prem_flows(t):
     return (prem_form() == "single"                                  # noqa: F821
             or is_prem_paying(t)                                     # noqa: F821
             or (is_prem_waived(t) and waiver_from_claim()))          # noqa: F821
+
+
+def pup_start_mth():
+    """The completed policy months from which the agreed *Beitragsfreistellung* holds; -1, none.
+
+    The policy month of the model point's ``pup_m`` itself, ``pup_m() - 1``, the core's
+    ``pup_m()`` counted from 1, on the scale of the core's ``duration_mth``: from that month on
+    the contract is ``paid_up`` (the core's ``prem_status_mth``), pays no premium and its active
+    lives carry the paid-up *Pflegerente* :func:`pup_rente_mth`.  -1 where the point agrees
+    none, ``pup_m`` 0, as on every shipped point.
+
+    Override reason: Pflege computes the agreed Beitragsfreistellung of the model point from the
+    policy month it names on, docs/core.md
+    """
+    if event_is_set(pup_m()):                                        # noqa: F821
+        return pup_m() - 1                                           # noqa: F821
+    return -1
+
+
+def pup_start_t():
+    """The month of the frame of the *Beitragsfreistellung*: the month t whose completed policy
+    months are the core's ``prem_free_start_mth()``, not before :func:`t_start` (a contract
+    paid-up before the valuation date by an agreed election is valued in the valuation month,
+    its state having no past); -1 where the contract is never free of premium."""
+    start = prem_free_start_mth()                                    # noqa: F821
+    if start < 0:
+        return -1
+    return max(t_start(), start - clock_offset_mth())                # noqa: F821
+
+
+def pup_unit_value():
+    """The first-order value at the start of the month of the *Beitragsfreistellung*,
+    :func:`pup_start_t`, before its payments, of the *Pflegerente* of an active life per 1 EUR
+    of monthly *Pflegerente* at *Pflegegrad* 5, without premium: the first value of
+    :func:`res_rente_values` there over :func:`rente_mth`; 0.0 where the month lies outside
+    the frame or :func:`rente_mth` is 0.0."""
+    t0 = pup_start_t()
+    if t0 < t_start() or t0 >= proj_len() or rente_mth() == 0.0:     # noqa: F821
+        return 0.0
+    return res_rente_values(t0, False)[0] / rente_mth()
+
+
+def pup_rente_mth():
+    """The paid-up *Pflegerente* at *Pflegegrad* 5 (*beitragsfreie Pflegerente*) of an active
+    life, in euro per month.
+
+    The reserve of an active life of the paying contract at the start of the month of the
+    *Beitragsfreistellung*, :func:`pup_start_t`, at the *Pflegerente* the active lives carry
+    there (:func:`rente_roll`), divided by the first-order value there of the *Pflegerente*
+    per 1 EUR, :func:`pup_unit_value`: the *Pflegerente* that reserve buys without further
+    premium, so that the reserve of the active lives is continuous in that month.  0.0 where
+    no benefit is left to buy or the reserve is not above 0.
+    """
+    t0 = pup_start_t()
+    unit = pup_unit_value()
+    if unit <= 0.0:
+        return 0.0
+    reserve = res_state_values(t0, False)[0]
+    count = pols_ledger(t0)[0]
+    if count != 0.0:
+        weight = rente_roll(t0)[0] / count
+        if weight != 1.0:
+            reserve = reserve + (weight - 1.0) * res_rente_values(t0, False)[0]
+    if reserve <= 0.0:
+        return 0.0
+    return reserve / unit
+
+
+def res_is_paid_up(t):
+    """Whether the reserve of month t is that of a contract free of premium: the core's
+    ``is_prem_free(t)``, ``paid_up`` or ``dormant``, which Pflege computes as paid-up."""
+    return is_prem_free(t)                                           # noqa: F821
 
 
 def prem_charged_inst_pp(t):
@@ -2942,12 +3024,18 @@ def res_active_value(t, window):
     :func:`rente_ledger` per life of :func:`pols_ledger`, ``w - 1`` times the value of the
     *Pflegerente* per 1 of the weight, :func:`res_rente_values`, added: the reserve is linear
     in the insured *Pflegerente*.  Where :func:`rente_ledger_neutral` holds, or the active
-    lives carry :func:`rente_mth` on average, the first value itself.
+    lives carry :func:`rente_mth` on average, the first value itself.  In a month free of
+    premium (:func:`res_is_paid_up`) ``w`` times the value of the *Pflegerente* alone, no
+    premium, 0.0 where no life is active.
     """
     values = res_state_values(t, window)[0]
     if rente_ledger_neutral():
         return values
     count = pols_ledger(t)[0]
+    if res_is_paid_up(t):
+        if count == 0.0:
+            return 0.0
+        return rente_ledger(t)[0] / count * res_rente_values(t, window)[0]
     if count == 0.0:
         return values
     weight = rente_ledger(t)[0] / count
@@ -2997,12 +3085,21 @@ def res_claim_value(t, window):
     weights of :func:`rente_ledger` stand for :func:`esc_pg`, and a state whose insured weight
     differs from its lives adds the difference times the value of the *Pflegerente* per 1 of
     the weight, :func:`res_rente_values`: the premium is the lives', the *Pflegerente* the
-    weights'.
+    weights'.  In a month free of premium (:func:`res_is_paid_up`) every state is valued on
+    its weights alone, no premium.
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     _act, kar, pay, wgt = res_state_values(t, window)
     state = pols_ledger(t)
     total = 0.0
+    if not rente_ledger_neutral() and res_is_paid_up(t):
+        value = rente_ledger(t)
+        _ract, rkar, rpay, rwgt = res_rente_values(t, window)
+        for g in range(1, n + 1):
+            total += value[1][g - 1] * float(rpay[g - 1]) + value[2][g - 1] * float(rwgt[g - 1])
+            for z in range(1, karenz_m() + 1):                       # noqa: F821
+                total += value[3][g - 1][z - 1] * float(rkar[g - 1][z - 1])
+        return total
     if rente_ledger_neutral():
         for g in range(1, n + 1):
             total += state[1][g - 1] * float(pay[g - 1]) + state[2][g - 1] * float(wgt[g - 1])

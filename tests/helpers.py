@@ -425,7 +425,7 @@ CARRIED_COLUMNS = {
         "prem_end_age", "prem_form", "prem_freq", "premium_mth", "rating_factor", "wartezeit_m",
         "karenz_m", "annuity_esc_rate", "beitragsrueckgewaehr", "stornoabzug_rate", "pols_if_init",
         "rechnungszins", "issue_year", "prem_status", "tariff_generation", "issue_month",
-        "main_due_month", "contract_date_offset_m", "karenz_m_left_init"),
+        "main_due_month", "contract_date_offset_m", "karenz_m_left_init", "pup_m"),
     "riester_rente": (
         "sex", "issue_age", "issue_year", "duration_m_init", "pols_if_init", "ret_age",
         "rechnungszins", "beitragssumme", "contrib_form", "contrib_fixed_pp", "contrib_ratio",

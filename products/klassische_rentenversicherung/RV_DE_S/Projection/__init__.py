@@ -2154,6 +2154,175 @@ def net_cf_outgo_columns():
             "expenses")
 
 
+# ----------------------------------------
+# The reserve and the Zinszusatzreserve
+
+
+def res_by_account(t):
+    """Whether the reserve of month t is the account: the deferment, the core's
+    ``in_deferment(t)``.
+
+    Override reason: in the deferment the *Deckungskapital* of the klassische RV is its
+    account :func:`av_pp` (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    return in_deferment(t)                                           # noqa: F821
+
+
+def res_account_pp(t):
+    """The account per policy at the start of month t: :func:`av_pp` of the policy year
+    month t lies in, the balance at its start, before the year's premium.
+
+    Override reason: the account of the klassische RV is an annual construction, struck at
+    the anniversary (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    return av_pp(duration(t))                                        # noqa: F821
+
+
+def res_prem_pp(t):
+    """The *Sparbeitrag* credited to the account per policy in the first month of a policy
+    year of the deferment, :func:`prem_to_av_pp` less the charge taken from the account
+    :func:`charge_from_av_pp`; 0.0 in every other month and in payment.
+
+    Override reason: the guaranteed flows the account finances start from the year's net
+    inflow to the account (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    if not in_deferment(t) or duration_mth(t) % 12 != 0:             # noqa: F821
+        return 0.0
+    k = duration(t)                                                  # noqa: F821
+    return prem_to_av_pp(k) - charge_from_av_pp(k)
+
+
+def res_guar_pp_mth(t):
+    """The guaranteed annuity the reserve stands on: the core's
+    ``res_capital_annuity_pp_mth(t)``, the guaranteed capital at *Rentenbeginn* at the
+    guaranteed *Rentenfaktor*, the stated annuity on a point in payment.
+
+    Override reason: the reserve values the annuity the account guarantees, not the one
+    struck on the capital with its surplus and the current factor (docs/core.md, "The
+    reserve and the Zinszusatzreserve", rule 2)
+    """
+    return res_capital_annuity_pp_mth(t)                             # noqa: F821
+
+
+def res_payment_pp(t):
+    """The guaranteed instalment in advance, the core's ``res_payout_payment_pp(t)``.
+
+    Override reason: in payment the reserve stands on the guaranteed annuity (docs/core.md,
+    "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    return res_payout_payment_pp(t)                                  # noqa: F821
+
+
+def res_survival_pp(t):
+    """The guaranteed instalment in arrears, the core's ``res_payout_survival_pp(t)``.
+
+    Override reason: an instalment in arrears is paid at the end of its month to those alive
+    (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    return res_payout_survival_pp(t)                                 # noqa: F821
+
+
+def db_guar_pp(k):
+    """The guaranteed death benefit of policy year k: :func:`db_pp` without the
+    *Ansammlungsguthaben* that ``db_incl_surplus`` adds."""
+    base = db_pp(k)
+    if int(model_point()["db_incl_surplus"]):
+        base = base - av_sur_pp_at(k, "AFT_INT")
+    return base
+
+
+def res_death_pp(t):
+    """The value at the end of month t of a death in it: in the deferment the guaranteed
+    death benefit of the year :func:`db_guar_pp`, in payment the core's
+    ``res_payout_death_pp(t)``, the rest of the guarantee, the survivor's annuity and the
+    refund.
+
+    Override reason: the death benefit the account finances and the states after a death in
+    payment (docs/core.md, "The reserve and the Zinszusatzreserve", rules 1 and 2)
+    """
+    if in_deferment(t):                                              # noqa: F821
+        return db_guar_pp(duration(t))                               # noqa: F821
+    return res_payout_death_pp(t)                                    # noqa: F821
+
+
+def res_mort_mth(t):
+    """The first-order death probability of the reserve: in the deferment the annual
+    tariff's ``res_mort_tariff_mth(t)``, the year's deaths at its end, as the account's
+    *Risikobeitrag* stands on the year; in payment the core's ``res_annuitant_mort_mth(t)``;
+    0.0 in the run-off of the guarantee.
+
+    Override reason: the deferment is an annual tariff, the payout a monthly annuity on the
+    annuity role (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    if in_deferment(t):                                              # noqa: F821
+        return res_mort_tariff_mth(t)                                # noqa: F821
+    if claim_status_mth(t) != "annuity":                             # noqa: F821
+        return 0.0
+    return res_annuitant_mort_mth(t)                                 # noqa: F821
+
+
+def res_lapse_mth(t):
+    """The probability of a lapse in month t, the core's ``lapse_rate_mth(t)``, 0 in
+    payment.
+
+    Override reason: the comparison of the Zinszusatzreserve takes the lapse of the deferment
+    (docs/core.md, "The reserve and the Zinszusatzreserve", rule 3)
+    """
+    return lapse_rate_mth(t)                                         # noqa: F821
+
+
+def stornoabzug_rate():
+    """The *Stornoabzug* as a share of the account, the rate of *charge_table.csv* at the
+    point's cost group that :func:`surr_charge_pp` applies."""
+    table = data.charge_table_dict_of(                               # noqa: F821
+        table_generation(data.charge_table_generations()))           # noqa: F821
+    return float(table["stornoabzug_rate"][model_point()["cost_group"]])
+
+
+def cv_guar_pp(k):
+    """The guaranteed *Rückkaufswert* of policy year k: the account at the end of the year
+    less its *Stornoabzug*, not below the floor :func:`cv_floor_pp`; no
+    *Ansammlungsguthaben*."""
+    av = av_pp_at(k, "AFT_INT")
+    return max(av - stornoabzug_rate() * av, cv_floor_pp(k))
+
+
+def res_surr_pp(t):
+    """The guaranteed *Rückkaufswert* paid per lapse in month t, :func:`cv_guar_pp` of its
+    policy year; 0.0 in payment.
+
+    Override reason: the surrender value without the surplus is the guaranteed value of a
+    lapse (docs/core.md, "The reserve and the Zinszusatzreserve", rule 3)
+    """
+    if not in_deferment(t):                                          # noqa: F821
+        return 0.0
+    return cv_guar_pp(duration(t))                                   # noqa: F821
+
+
+def res_capital_mth(t):
+    """The probability of the *Kapitalwahl*: :func:`kapitalwahl_rate` in the last month of
+    the deferment, ``12 n - 1``, 0.0 in every other month and on a point in payment.
+
+    Override reason: the capital election of the klassische RV falls at the end of its
+    deferment (docs/core.md, "The reserve and the Zinszusatzreserve", rule 3)
+    """
+    if is_payout_init() or t != 12 * aufschub_y() - 1:               # noqa: F821
+        return 0.0
+    return kapitalwahl_rate()
+
+
+def res_capital_pp(t):
+    """The capital paid per election at the end of month t: the guaranteed capital at
+    *Rentenbeginn*, the core's ``res_guar_capital_pp(t + 1)``, where the election falls.
+
+    Override reason: the capital the account guarantees at *Rentenbeginn* (docs/core.md, "The
+    reserve and the Zinszusatzreserve", rule 3)
+    """
+    if res_capital_mth(t) == 0.0:
+        return 0.0
+    return res_guar_capital_pp(t + 1)                                # noqa: F821
+
+
 def check_net_cf():
     """True when the published cash flow statement reconciles in every projected year.
 

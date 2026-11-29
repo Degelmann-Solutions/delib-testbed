@@ -57,7 +57,8 @@ STREAMS = ("claims_annuity_bonus", "claims_guarantee")
 # RV pays its annuity through the form: with the streams move the guaranteed annuity, the
 # payments and their count and the net cash flow, and on the point in payment the expenses
 # borne on the count in payment
-FOLLOWING = ("annuity_guar", "annuity_payments", "pols_annuity", "net_cf", "liability_cf")
+FOLLOWING = ("annuity_guar", "annuity_payments", "pols_annuity", "net_cf", "liability_cf",
+             "res_tariff", "zzr")
 
 # The hooks of the amounts a test sets on the points of the fixture; on every other point
 # they call RV's own cells, renamed ``own_<cell>`` in the copy (``make_copy``). The counts

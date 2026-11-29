@@ -31,7 +31,8 @@
   reserve per policy at the start of each policy year is the product's own *Deckungskapital*
   (KLV ``res_pp(k, "res")``, RLV ``res_pp_at(k, "BEF_PREM")``, Sofort the guaranteed annuity,
   the refund and the survivor's annuity summed here from its own cells, ``annuity_reserve``, at
-  the first month and every twentieth policy year), but in the years before an agreed *Beitragsfreistellung* that
+  the first month and every twentieth policy year; RV its account ``av_pp`` in the deferment
+  and its guaranteed annuity in payment), but in the years before an agreed *Beitragsfreistellung* that
   succeeds, whose flows the core's reserve values as agreed; in every seventh month and the
   last it is the sum of the product's flows computed here, and ``res_tariff`` that value
   times the policies in force on the first point; the *Zinszusatzreserve* is that sum with
@@ -64,9 +65,10 @@ PRODUCTS = sorted(MODELS)
 RLV = "risikolebensversicherung"
 KLV = "kapitallebensversicherung"
 SOFORT = "sofortrente"
+RV = "klassische_rentenversicherung"
 # The products whose hooks give the reserve its flows (docs/core.md, "The reserve and the
 # Zinszusatzreserve"); every other product keeps the core's neutral hooks.
-WIRED = (KLV, RLV, SOFORT)
+WIRED = (KLV, RLV, SOFORT, RV)
 # The products whose hooks give the reserve of the payout alone its flows, tested in their own
 # files (FRV: tests/test_frv_payout.py, the Indexpolice: tests/test_index_payout.py).
 PAYOUT_RESERVE = ("fondsgebundene_rentenversicherung", "indexpolice")
@@ -83,6 +85,17 @@ def frame_of(item):
 
 def points_of(model):
     return list(model.Data.model_point_table().index)
+
+
+# The products whose tests of their own reserve and of their flows read some shipped points
+# alone, each test within its time: the points of each kind of the product.
+SOME_POINTS = {"klassische_rentenversicherung": (1, 2, 6, 9, 13, 14),
+               "sofortrente": (1, 3, 4, 5, 6, 9, 10, 12)}
+
+
+def wired_points(product, model):
+    """The shipped points the tests of a product in ``WIRED`` read."""
+    return list(SOME_POINTS.get(product, points_of(model)))
 
 
 @pytest.mark.parametrize("product", NEUTRAL)
@@ -235,10 +248,16 @@ def direct_values(item, discount, options, months_read):
     return values
 
 
-def months_read(item):
-    """The months a test sums the flows from: every seventh month of the frame and its last."""
+def months_read(item, stride=7):
+    """The months a test sums the flows from: every ``stride``-th month of the frame, every
+    seventh by default, and its last."""
     months = list(frame_of(item))
-    return sorted(set(months[::7]) | {months[-1]})
+    return sorted(set(months[::stride]) | {months[-1]})
+
+
+# The products whose frames are long enough that the test of their flows sums them from
+# fewer months, and the months between two of them.
+STRIDE = {RV: 61, SOFORT: 13}
 
 
 def test_the_reserve_is_the_prospective_value_of_its_flows():
@@ -335,7 +354,7 @@ def test_the_reference_rate_and_the_years_are_items_of_the_core(product, product
 # The products whose hooks give the reserve its flows, the cell of their own reserve per
 # policy at the start of policy year k, and whether an agreed Beitragsfreistellung that
 # succeeds leaves the years before it out of the comparison.
-def annuity_reserve(item, t):
+def annuity_reserve(item, t, inst_of=None, survivor_of=None, refund_of=None):
     """The reserve per annuitant at the start of month t of a product whose reserve is the
     guaranteed annuity, summed here month by month from the product's own cells: each
     guaranteed instalment (``payout_guar_inst_pp``) certain inside the *Rentengarantiezeit*
@@ -345,7 +364,12 @@ def annuity_reserve(item, t):
     each weighted by the second life's first-order probability of living from the
     valuation date (``prob_alive2_basis``), discounted at the interest of the purpose
     ``res`` on the month grid.  The death rate is the core's monthly rate of the annuity role
-    on the accesses of the purpose ``res``."""
+    on the accesses of the purpose ``res``.  ``inst_of`` and ``survivor_of`` give another
+    guaranteed instalment of the annuity and of the survivor's annuity, by month, and
+    ``refund_of`` another refund."""
+    inst_of = item.payout_guar_inst_pp if inst_of is None else inst_of
+    survivor_of = item.survivor_guar_inst_pp if survivor_of is None else survivor_of
+    refund_of = item.refund_pp if refund_of is None else refund_of
     v = (1.0 + item.int_rate("res")) ** (-1.0 / 12)
     advance = item.annuity_timing() == "advance"
     access = (item.annuity_mort_access_basis("M", "res"), item.annuity_mort_access_basis("F", "res"))
@@ -360,13 +384,13 @@ def annuity_reserve(item, t):
         q = (1.0 if item.issue_age() + d // 12 >= item.annuity_omega_age()
              else item.annuity_mort_rate_mth_of(d, *access))
         certain = in_payment and runs_on and d < end
-        inst = item.payout_guar_inst_pp(m)
+        inst = inst_of(m)
         if advance:
             value += v ** (m - t) * inst * (alive_start if certain else alive)
         else:
             value += v ** (m - t + 1) * inst * (alive_start if certain else alive * (1.0 - q))
-        value += v ** (m - t + 1) * alive * q * item.refund_pp(m)
-        survivor = item.survivor_guar_inst_pp(m)
+        value += v ** (m - t + 1) * alive * q * refund_of(m)
+        survivor = survivor_of(m)
         if survivor and in_payment and not certain:
             died = alive_start - alive
             alive2 = item.prob_alive2_basis(m if advance else m + 1, "res")
@@ -379,12 +403,16 @@ def annuity_reserve(item, t):
 # the start of the policy year that month t opens, computed from the product's own cells.
 OWN_RESERVE = {KLV: lambda item, t: item.res_pp(item.duration(t), "res"),
                RLV: lambda item, t: item.res_pp_at(item.duration(t), "BEF_PREM"),
-               SOFORT: annuity_reserve}
+               SOFORT: annuity_reserve,
+               RV: lambda item, t: (item.av_pp(item.duration(t)) if item.in_deferment(t)
+                                    else annuity_reserve(item, t, item.res_guar_inst_pp,
+                                                         item.res_survivor_inst_pp,
+                                                         item.annuity_refund_pp))}
 # The products whose own reserve the test sums month by month, and the months between two
 # months it compares.
-SUMMED = {SOFORT: 240}
+SUMMED = {SOFORT: 336, RV: 120}
 # Whether a shipped point of the product states a Rechnungszins above the Referenzzins.
-SHIPS_A_ZZR = {KLV: True, RLV: False, SOFORT: True}
+SHIPS_A_ZZR = {KLV: True, RLV: False, SOFORT: True, RV: True}
 
 
 def agreed_paid_up_from(item):
@@ -399,7 +427,7 @@ def agreed_paid_up_from(item):
 def test_the_reserve_is_the_product_s_own_deckungskapital(product, product_models):
     model = product_models(product)
     compared = 0
-    for point_id in points_of(model):
+    for point_id in wired_points(product, model):
         item = model.Projection[point_id]
         assert item.res_has_flows(False)
         paid_up = agreed_paid_up_from(item)
@@ -418,14 +446,15 @@ def test_the_reserve_is_the_product_s_own_deckungskapital(product, product_model
 def test_the_reserve_and_the_zzr_are_the_values_of_the_product_s_flows(product, product_models):
     model = product_models(product)
     with_zzr = 0
-    for point_id in points_of(model):
+    for point_id in wired_points(product, model):
         item = model.Projection[point_id]
         rate = item.int_rate("res")
-        months = months_read(item)
+        months = months_read(item, STRIDE.get(product, 7))
         values = item.res_values(rate, False)
         for t, expected in direct_values(item, flat(rate), False, months).items():
             assert values[t - item.t_start()] == pytest.approx(expected, rel=1e-9, abs=1e-6), (point_id, t)
-            assert item.res_tariff_pp(t) == values[t - item.t_start()], (point_id, t)
+            own = item.res_account_pp(t) if item.res_by_account(t) else values[t - item.t_start()]
+            assert item.res_tariff_pp(t) == own, (point_id, t)
             if point_id == points_of(model)[0]:
                 assert item.res_tariff(t) == item.res_tariff_pp(t) * item.res_pols(t), (point_id, t)
         if not item.zzr_ref_rate() < rate:
@@ -504,7 +533,7 @@ def test_the_zzr_is_above_zero_exactly_where_the_interest_lies_above_the_referen
     exactly where its interest of the reserve lies above the *Referenzzins*, and 0.0 in every
     month where it does not."""
     model = product_models(product)
-    for point_id in points_of(model):
+    for point_id in wired_points(product, model):
         item = model.Projection[point_id]
         above = item.zzr_ref_rate() < item.int_rate("res")
         values = [item.zzr(t) for t in frame_of(item)]

@@ -94,6 +94,14 @@ def annuitised_share():
     return 1.0
 
 
+def res_guar_pp_mth(t):
+    """The reserve values the guaranteed annuity of the hook, as the core's hook does.
+
+    Override reason: the test sets the hook, tests/test_core_annuity_death.py
+    """
+    return payout_guar_pp_mth(t)
+
+
 def payout_sur_pp_mth(t):
     """The annuity from surplus of the hook in every month.
 

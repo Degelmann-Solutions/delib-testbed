@@ -36,6 +36,8 @@ PROJECTION = f"products/{RV}/{MODELS[RV]}/Projection/__init__.py"
 PAYOUT_COLUMNS = {"pols_annuity", "annuity_payments", "annuity_guar", "claims_annuity_bonus",
                   "claims_guarantee", "claims_survivor", "claims_commutation", "net_cf",
                   "liability_cf"}
+# the columns of the reserve, which the hooks of the reserve move (tests/test_reserve_runs.py)
+RESERVE_COLUMNS = {"res_tariff", "zzr"}
 IN_PAYMENT = (1, {"claim_status": "annuity", "duration_m_init": "240",
                   "annuity_duration_m_init": "36", "annuity_pp_init": "6000.0",
                   "annuity_sur_pp_init": "600.0", "guarantee_m_left_init": "84"})
@@ -100,6 +102,8 @@ def test_only_the_payout_moves_and_only_from_rentenbeginn(runs, rv_runs, product
         assert sorted(months) == sorted(new[point_id]), point_id
         for t, fields in months.items():
             for column, value in zip(old_header[2:], fields[2:]):
+                if column in RESERVE_COLUMNS:
+                    continue
                 if new[point_id][t][header.index(column)] != value:
                     assert column in PAYOUT_COLUMNS, (point_id, t, column)
                     first = start - 1 if column == "claims_commutation" else start

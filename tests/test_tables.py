@@ -535,7 +535,8 @@ BASIS_CHOICE_READERS = {
     "sofortrente": {"mort_table": {"mort_table_basis", "annuity_mort_access_basis",
                                    "annuity_mort_access_basis2"}},
     "klassische_rentenversicherung": {"mort_table": {"mort_table_basis",
-                                                     "annuity_mort_access_basis"}},
+                                                     "annuity_mort_access_basis",
+                                                     "annuity_mort_access_basis2"}},
     # Basis' first-order present value at Rentenbeginn, its diagnostic ``annuity_pv_first``
     # (docs/core.md, "The Basisrente on the payout of the core")
     "basisrente": {"mort_table": {"annuity_mort_access_basis"}},
@@ -2324,7 +2325,7 @@ def test_rv_holds_no_mortality_file_item_reference_or_formula(product_models):
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if ("mort" in name or "improve" in name) and cell._is_defined())
-    assert own == ["mort_be_factor"]
+    assert own == ["mort_be_factor", "res_mort_mth"]
     assert "improve_rate" not in model.Projection.cells
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]

@@ -4838,16 +4838,75 @@ def res_from_mth():
     return t_start()                                                 # noqa: F821
 
 
+def res_by_account(t):
+    """Whether the tariff's reserve in month t is an account per policy,
+    :func:`res_account_pp`, and not the prospective value of the hooks' flows: False.
+
+    A hook: a product whose reserve in the deferment is its account (an account rolled
+    forward retrospectively) overrides it with the months of that phase.
+    """
+    return False
+
+
+def res_account_pp(t):
+    """The account per policy that is the tariff's reserve at the start of month t; 0.0.
+
+    A hook, read by :func:`res_tariff_pp` where :func:`res_by_account` is true and by
+    :func:`res_guar_capital_pp` at ``t_start()``, the account at the valuation date.
+    """
+    return 0.0
+
+
+def res_guar_capital_pp(t):
+    """The guaranteed capital per policy at the start of month t, before its payments.
+
+    The account at the valuation date, ``res_account_pp(t_start())``, and the reserve
+    premiums :func:`res_prem_pp` of the months before t, each credited at the start of its
+    month, rolled forward at the interest of the purpose ``res`` on the month grid,
+    ``(1 + int_rate("res")) ** (1 / 12)`` a month; no death and no lapse are taken from it,
+    and no surplus is credited.  The capital the account guarantees at *Rentenbeginn*,
+    :func:`res_capital_annuity_pp_mth`.
+    """
+    if t <= t_start():                                               # noqa: F821
+        return res_account_pp(t_start())                             # noqa: F821
+    return ((res_guar_capital_pp(t - 1) + res_prem_pp(t - 1))
+            * (1.0 + int_rate("res")) ** (1.0 / 12))                 # noqa: F821
+
+
+def res_capital_annuity_pp_mth(t):
+    """The guaranteed annuity a month that the guaranteed capital buys, before the share
+    annuitised and the escalation.
+
+    On a point whose annuity lies ahead the guaranteed capital at *Rentenbeginn*,
+    :func:`res_guar_capital_pp` at the month of the start, times the guaranteed
+    *Rentenfaktor* :func:`rf_guar` per 10 000 euros; on a point in payment at the valuation
+    date its stated guaranteed annuity :func:`payout_guar_pp_mth`; 0.0 on a point without a
+    *Rentenbeginn* and behind the frame.  What an account product's override of
+    :func:`res_guar_pp_mth` reads.
+    """
+    if is_payout_init():                                             # noqa: F821
+        return payout_guar_pp_mth(t)                                 # noqa: F821
+    if not has_annuity_start():                                      # noqa: F821
+        return 0.0
+    start = annuity_start_mth() - clock_offset_mth()                 # noqa: F821
+    if start > proj_len():                                           # noqa: F821
+        return 0.0
+    return res_guar_capital_pp(start) * rf_guar() / 10000.0          # noqa: F821
+
+
 def res_tariff_pp(t):
     """The tariff's reserve per policy in force at the start of month t, before its payments.
 
     The prospective value of the reserve's flows (:func:`res_flow_terms`, decrement death
-    alone) at the interest of the purpose ``res``, :func:`res_values`; 0.0 outside the frame,
-    before :func:`res_from_mth` and where the reserve has no flow, without reading the
-    interest.
+    alone) at the interest of the purpose ``res``, :func:`res_values`; the account
+    :func:`res_account_pp` in a month where the reserve is an account (:func:`res_by_account`);
+    0.0 outside the frame, before :func:`res_from_mth` and where the reserve has no flow,
+    without reading the interest.
     """
     if t < res_from_mth() or t >= proj_len():                        # noqa: F821
         return 0.0
+    if res_by_account(t):
+        return res_account_pp(t)
     if not res_has_flows(False):
         return 0.0
     return res_values(int_rate("res"), False)[t - t_start()]         # noqa: F821

@@ -2298,6 +2298,158 @@ def check_annuity_roll_fwd():
                for k in range(proj_len_y()))
 
 
+# ----------------------------------------
+# The reserve and the Zinszusatzreserve
+
+
+def res_by_account(t):
+    """Whether the reserve of month t is the account: the *Aufschubphase*, the core's
+    ``in_deferment(t)``.
+
+    Override reason: in the Aufschubphase the *Deckungskapital* of the Basisrente is its
+    account :func:`av` (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    return in_deferment(t)                                           # noqa: F821
+
+
+def res_account_pp(t):
+    """The account per policy at the start of month t: the whole *Deckungskapital*
+    :func:`av` of the projection year month t lies in, the premium-paying and the
+    premium-free block, per policy in force at the start of that year, ``pols_if(12 k)``;
+    0.0 where none is in force.
+
+    The clock is the valuation date's: ``k = proj_year(t)``, the account's years counting
+    from ``t = 0``.  On a point that opens premium-paying it is :func:`av_pp` until the first
+    *Beitragsfreistellung*, on one that opens *beitragsfrei* the block's balance per policy.
+
+    Override reason: the account of the Basisrente is an annual construction in two blocks,
+    struck at the anniversary of the valuation clock (docs/core.md, "The reserve and the
+    Zinszusatzreserve", rule 2)
+    """
+    k = proj_year(t)                                                 # noqa: F821
+    count = pols_if(12 * k)
+    if count <= 0.0:
+        return 0.0
+    return av(k) / count
+
+
+def res_prem_pp(t):
+    """The net inflow to the account per policy in the first month of a projection year of
+    the *Aufschubphase*, :func:`prem_to_av_pp`: the premium and the *Zuzahlung* after the
+    charges, on a point that opens *beitragsfrei* the *Stückkosten* alone, negative; 0.0 in
+    every other month and in payment.
+
+    The block the point opens in: the *Beitragsfreistellung* by :func:`bf_rate` is a
+    behaviour of the best estimate and no flow the account guarantees; an agreed one enters
+    through the core's ``prem_flows``.
+
+    Override reason: the guaranteed flows the account finances start from the year's net
+    inflow to the account (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    if not in_deferment(t) or t % 12 != 0:                           # noqa: F821
+        return 0.0
+    return prem_to_av_pp(proj_year(t))                               # noqa: F821
+
+
+def res_guar_pp_mth(t):
+    """The guaranteed annuity the reserve stands on: the core's
+    ``res_capital_annuity_pp_mth(t)``, the guaranteed capital at *Rentenbeginn* at the
+    guaranteed *Rentenfaktor*, times the reduction :func:`rf_option_factor` the options buy;
+    on a point in payment the stated annuity alone.
+
+    Override reason: the reserve values the annuity the account guarantees, not the one
+    struck on the fund with its surplus and the current factor, and the options of the
+    Basisrente are paid out of the factor (docs/core.md, "The reserve and the
+    Zinszusatzreserve", rule 2)
+    """
+    if is_payout_init():                                             # noqa: F821
+        return res_capital_annuity_pp_mth(t)                         # noqa: F821
+    return res_capital_annuity_pp_mth(t) * rf_option_factor()        # noqa: F821
+
+
+def res_payment_pp(t):
+    """The guaranteed instalment in advance, the core's ``res_payout_payment_pp(t)``.
+
+    Override reason: in payment the reserve stands on the guaranteed annuity (docs/core.md,
+    "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    return res_payout_payment_pp(t)                                  # noqa: F821
+
+
+def res_survival_pp(t):
+    """The guaranteed instalment in arrears, the core's ``res_payout_survival_pp(t)``.
+
+    Override reason: an instalment in arrears is paid at the end of its month to those alive
+    (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    return res_payout_survival_pp(t)                                 # noqa: F821
+
+
+def res_death_pp(t):
+    """The value at the end of month t of a death in it.
+
+    In the *Aufschubphase*, where the survivor rider is on (``survivor_share`` above 0), the
+    guaranteed capital at the end of the projection year, the core's
+    ``res_guar_capital_pp(12 (k + 1))``, weighted by ``elig_surv_prob``, as :func:`claims`
+    releases the account of a death; 0.0 without the rider, the entitlement being *nicht
+    vererblich*.  In payment the rest of the guarantee :func:`res_guarantee_rest_pp`,
+    weighted by ``elig_surv_prob``, as :func:`pols_gtd` continues it to a permitted survivor
+    alone, and the core's survivor's annuity ``res_survivor_pp(t)``; no refund, Basis paying
+    none on any form.
+
+    Override reason: the death benefit the account finances and the states after a death in
+    payment (docs/core.md, "The reserve and the Zinszusatzreserve", rules 1 and 2)
+    """
+    if in_deferment(t):                                              # noqa: F821
+        if float(model_point()["survivor_share"]) <= 0.0:            # noqa: F821
+            return 0.0
+        k = proj_year(t)                                             # noqa: F821
+        return param("elig_surv_prob") * res_guar_capital_pp(12 * (k + 1))  # noqa: F821
+    rest = res_guarantee_rest_pp(t)
+    if rest != 0.0:
+        rest = param("elig_surv_prob") * rest                        # noqa: F821
+    return rest + res_survivor_pp(t)                                 # noqa: F821
+
+
+def res_guarantee_rest_pp(t):
+    """The value at the end of month t of the guarantee left after a death of the annuitant
+    in it, per death: in a month in payment whose annuitant lives at its start and whose
+    guarantee runs (the core's ``is_guarantee_running(t)``), the core's
+    ``res_guarantee_rest_values()`` at month t + 1, 0.0 behind the frame, and in arrears the
+    instalment of month t itself; 0.0 in every other month.
+
+    Override reason: the guarantee of the Basisrente runs on after every death in payment,
+    whatever ``annuity_death_form`` states, which Basis does not read (docs/core.md, "The
+    Basisrente on the payout of the core")
+    """
+    if claim_status_mth(t) != "annuity" or not is_in_payout(t):      # noqa: F821
+        return 0.0
+    if not is_guarantee_running(t):                                  # noqa: F821
+        return 0.0
+    rest = 0.0
+    if t + 1 < proj_len():                                           # noqa: F821
+        rest = res_guarantee_rest_values()[t + 1 - t_start()]        # noqa: F821
+    if annuity_timing() == "arrears":                                # noqa: F821
+        return res_guar_inst_pp(t) + rest                            # noqa: F821
+    return rest
+
+
+def res_mort_mth(t):
+    """The first-order death probability of the reserve: in the *Aufschubphase* the annual
+    tariff's ``res_mort_tariff_mth(t)``, the year's deaths at its end, as the account is
+    struck per *Versicherungsjahr*; in payment the core's ``res_annuitant_mort_mth(t)``; 0.0
+    in the run-off of the guarantee.
+
+    Override reason: the Aufschubphase is an annual account, the payout a monthly annuity on
+    the annuity role (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    if in_deferment(t):                                              # noqa: F821
+        return res_mort_tariff_mth(t)                                # noqa: F821
+    if claim_status_mth(t) != "annuity":                             # noqa: F821
+        return 0.0
+    return res_annuitant_mort_mth(t)                                 # noqa: F821
+
+
 def premiums_topup(t):
     """The *Zuzahlungen* collected in month t, apart from the *laufende Beiträge*; 0.
 
@@ -2335,10 +2487,12 @@ def result_cf_columns():
     state, no maturity payment and nothing left to pay.  :func:`result_cf_annual` is the
     same stream summed into projection years, which is the view the technical notes print.
 
-    Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
-    ``claims_rider``, ``claims_commutation``, ``transfer_in``, ``transfer_out``, ``fees_event``
-    and ``premiums_topup``: each is zero in every month, since no formula computes it yet, and
-    none enters ``net_cf`` or a check.
+    Behind the statement stand the result columns of the schema build: the core's reserve
+    ``res_tariff`` and *Zinszusatzreserve* ``zzr``, on the hooks of the reserve (the account
+    in the *Aufschubphase*, the guaranteed annuity in payment), and ``claims_rider``,
+    ``claims_commutation``, ``transfer_in``, ``transfer_out``, ``fees_event`` and
+    ``premiums_topup``, each zero in every month, since no formula computes it yet; none
+    enters ``net_cf`` or a check.
 
     Override reason: the statement carries the premium-paying count and the three claim
     kinds of a *Basisrente*, products/basisrente/technical-notes.md:906-915

@@ -33,7 +33,9 @@
   the refund and the survivor's annuity summed here from its own cells, ``annuity_reserve``, at
   the first month and every twentieth policy year; RV its account ``av_pp`` in the deferment
   and its guaranteed annuity in payment, Riester its guaranteed account ``dk_pp`` and its
-  guaranteed annuity), but in the years before an agreed *Beitragsfreistellung* that
+  guaranteed annuity, Basis its whole account ``av`` per policy in force at the start of the
+  year in the *Aufschubphase* and its guaranteed annuity without a refund, the guarantee
+  continued to a permitted survivor alone), but in the years before an agreed *Beitragsfreistellung* that
   succeeds, whose flows the core's reserve values as agreed; in every seventh month and the
   last it is the sum of the product's flows computed here, and ``res_tariff`` that value
   times the policies in force on the first point; the *Zinszusatzreserve* is that sum with
@@ -68,9 +70,10 @@ KLV = "kapitallebensversicherung"
 SOFORT = "sofortrente"
 RV = "klassische_rentenversicherung"
 RIESTER = "riester_rente"
+BASIS = "basisrente"
 # The products whose hooks give the reserve its flows (docs/core.md, "The reserve and the
 # Zinszusatzreserve"); every other product keeps the core's neutral hooks.
-WIRED = (KLV, RLV, SOFORT, RV, RIESTER)
+WIRED = (KLV, RLV, SOFORT, RV, RIESTER, BASIS)
 # The products whose hooks give the reserve of the payout alone its flows, tested in their own
 # files (FRV: tests/test_frv_payout.py, the Indexpolice: tests/test_index_payout.py).
 PAYOUT_RESERVE = ("fondsgebundene_rentenversicherung", "indexpolice")
@@ -93,7 +96,8 @@ def points_of(model):
 # alone, each test within its time: the points of each kind of the product.
 SOME_POINTS = {"klassische_rentenversicherung": (1, 2, 6, 9, 13, 14),
                "sofortrente": (1, 3, 4, 5, 6, 9, 10, 12),
-               "riester_rente": (1, 2, 6, 10, 12, 13)}
+               "riester_rente": (1, 2, 6, 10, 12, 13),
+               "basisrente": (1, 3, 4, 6, 7, 8, 12)}
 
 
 def wired_points(product, model):
@@ -260,7 +264,7 @@ def months_read(item, stride=7):
 
 # The products whose frames are long enough that the test of their flows sums them from
 # fewer months, and the months between two of them.
-STRIDE = {RV: 61, SOFORT: 13, RIESTER: 61}
+STRIDE = {RV: 61, SOFORT: 13, RIESTER: 61, BASIS: 61}
 
 
 def test_the_reserve_is_the_prospective_value_of_its_flows():
@@ -357,7 +361,8 @@ def test_the_reference_rate_and_the_years_are_items_of_the_core(product, product
 # The products whose hooks give the reserve its flows, the cell of their own reserve per
 # policy at the start of policy year k, and whether an agreed Beitragsfreistellung that
 # succeeds leaves the years before it out of the comparison.
-def annuity_reserve(item, t, inst_of=None, survivor_of=None, refund_of=None):
+def annuity_reserve(item, t, inst_of=None, survivor_of=None, refund_of=None,
+                    guarantee_share=1.0):
     """The reserve per annuitant at the start of month t of a product whose reserve is the
     guaranteed annuity, summed here month by month from the product's own cells: each
     guaranteed instalment (``payout_guar_inst_pp``) certain inside the *Rentengarantiezeit*
@@ -368,8 +373,9 @@ def annuity_reserve(item, t, inst_of=None, survivor_of=None, refund_of=None):
     valuation date (``prob_alive2_basis``), discounted at the interest of the purpose
     ``res`` on the month grid.  The death rate is the core's monthly rate of the annuity role
     on the accesses of the purpose ``res``.  ``inst_of`` and ``survivor_of`` give another
-    guaranteed instalment of the annuity and of the survivor's annuity, by month, and
-    ``refund_of`` another refund."""
+    guaranteed instalment of the annuity and of the survivor's annuity, by month,
+    ``refund_of`` another refund, and ``guarantee_share`` the share of the deaths in payment
+    whose guarantee runs on (Basis: to a permitted survivor alone)."""
     inst_of = item.payout_guar_inst_pp if inst_of is None else inst_of
     survivor_of = item.survivor_guar_inst_pp if survivor_of is None else survivor_of
     refund_of = item.refund_pp if refund_of is None else refund_of
@@ -388,10 +394,12 @@ def annuity_reserve(item, t, inst_of=None, survivor_of=None, refund_of=None):
              else item.annuity_mort_rate_mth_of(d, *access))
         certain = in_payment and runs_on and d < end
         inst = inst_of(m)
-        if advance:
-            value += v ** (m - t) * inst * (alive_start if certain else alive)
-        else:
-            value += v ** (m - t + 1) * inst * (alive_start if certain else alive * (1.0 - q))
+        living = alive if advance else alive * (1.0 - q)
+        paid = living
+        if certain:
+            paid = (alive_start if guarantee_share == 1.0
+                    else living + guarantee_share * (alive_start - living))
+        value += v ** (m - t + (0 if advance else 1)) * inst * paid
         value += v ** (m - t + 1) * alive * q * refund_of(m)
         survivor = survivor_of(m)
         if survivor and in_payment and not certain:
@@ -414,12 +422,18 @@ OWN_RESERVE = {KLV: lambda item, t: item.res_pp(item.duration(t), "res"),
                RIESTER: lambda item, t: (item.dk_pp(item.proj_year(t)) if item.is_accum(t)
                                          else annuity_reserve(item, t, item.res_guar_inst_pp,
                                                               item.res_survivor_inst_pp,
-                                                              item.annuity_refund_pp))}
+                                                              item.annuity_refund_pp)),
+               BASIS: lambda item, t: (
+                   item.av(item.proj_year(t)) / item.pols_if(12 * item.proj_year(t))
+                   if item.in_deferment(t)
+                   else annuity_reserve(item, t, item.res_guar_inst_pp,
+                                        item.res_survivor_inst_pp, lambda m: 0.0,
+                                        item.param("elig_surv_prob")))}
 # The products whose own reserve the test sums month by month, and the months between two
 # months it compares.
-SUMMED = {SOFORT: 336, RV: 120, RIESTER: 120}
+SUMMED = {SOFORT: 336, RV: 120, RIESTER: 120, BASIS: 120}
 # Whether a shipped point of the product states a Rechnungszins above the Referenzzins.
-SHIPS_A_ZZR = {KLV: True, RLV: False, SOFORT: True, RV: True, RIESTER: False}
+SHIPS_A_ZZR = {KLV: True, RLV: False, SOFORT: True, RV: True, RIESTER: False, BASIS: True}
 
 
 def agreed_paid_up_from(item):

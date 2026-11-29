@@ -36,6 +36,8 @@ PROJECTION = f"products/{BASIS}/{MODELS[BASIS]}/Projection/__init__.py"
 # the columns of the payout and what follows from them: the annuity, the guarantee and the
 # survivor's annuity, the expenses borne on the continuations, and the net flows
 PAYOUT_COLUMNS = {"claims_annuity", "claims_survivor", "expenses", "net_cf", "liability_cf"}
+# the columns of the reserve, which the hooks of the reserve move (tests/test_reserve_runs.py)
+RESERVE_COLUMNS = {"res_tariff", "zzr"}
 CASES = {"guarantee": (8, GUARANTEE[8]), "survivor": SURVIVOR}
 
 
@@ -89,6 +91,8 @@ def test_only_the_payout_moves_and_only_from_rentenbeginn(runs, basis_runs, prod
         assert sorted(months) == sorted(new[point_id]), point_id
         for t, fields in months.items():
             for column, value in zip(old_header[2:], fields[2:]):
+                if column in RESERVE_COLUMNS:
+                    continue
                 if new[point_id][t][header.index(column)] != value:
                     assert column in PAYOUT_COLUMNS, (point_id, t, column)
                     assert projection[point_id].duration_mth(t) >= start, (point_id, t, column)

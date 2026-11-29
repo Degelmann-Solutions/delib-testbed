@@ -538,8 +538,11 @@ BASIS_CHOICE_READERS = {
                                                      "annuity_mort_access_basis",
                                                      "annuity_mort_access_basis2"}},
     # Basis' first-order present value at Rentenbeginn, its diagnostic ``annuity_pv_first``
-    # (docs/core.md, "The Basisrente on the payout of the core")
-    "basisrente": {"mort_table": {"annuity_mort_access_basis"}},
+    # (docs/core.md, "The Basisrente on the payout of the core"); its reserve on the annual
+    # tariff's rate of the Aufschubphase and the annuitant's rate of the payout, the second
+    # life's of its survivor's annuity (docs/core.md, "The reserve and the Zinszusatzreserve")
+    "basisrente": {"mort_table": {"annuity_mort_access_basis", "mort_table_basis",
+                                  "annuity_mort_access_basis2"}},
     # the Indexpolice's Rentenfaktor, its reserve in payment and the value of its survivor's
     # annuity on the core's accesses of the annuity role, its main table (docs/core.md, "The
     # Indexpolice on the payout of the core")

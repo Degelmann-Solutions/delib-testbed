@@ -15,9 +15,12 @@ a second time straight from the guaranteed flows the account finances.
   in every month of the deferment, and the core's value of the hooks' flows stands beside it
   for the *Zinszusatzreserve*.
 
-The products: the klassische RV (``RV_POINTS``) and the Riester-Rente
-(``RIESTER_POINTS``), whose guaranteed capital is its own guaranteed account ``dk_pp`` at
-*Rentenbeginn* and whose *Teilkapital* is paid there.
+The products: the klassische RV (``RV_POINTS``), the Riester-Rente (``RIESTER_POINTS``),
+whose guaranteed capital is its own guaranteed account ``dk_pp`` at *Rentenbeginn* and whose
+*Teilkapital* is paid there, and the Basisrente (``BASIS_POINTS``), whose account is two
+blocks, the premium-paying and the premium-free, on the valuation clock, whose death in the
+*Aufschubphase* pays the guaranteed capital to a permitted survivor where the survivor rider
+is on, and whose options reduce the guaranteed *Rentenfaktor*.
 
 The tests read shipped points only.
 """
@@ -34,6 +37,10 @@ RIESTER = "riester_rente"
 # shipped points of the Riester-Rente: new business with and without a Teilkapital, a point
 # in force with an account
 RIESTER_POINTS = (1, 2, 6)
+BASIS = "basisrente"
+# shipped points of the Basisrente: new business paying, with the survivor rider, a point in
+# force with a Rechnungszins above the Referenzzins, a point that opens beitragsfrei
+BASIS_POINTS = (1, 3, 6, 7)
 
 
 def rv_flows(item):
@@ -119,3 +126,48 @@ def test_the_reserve_of_riester_is_the_value_of_its_guaranteed_flows(point_id,
                                                                          abs=1e-6)
     for t in range(0, t_conv, 12):
         assert item.res_tariff_pp(t) == item.dk_pp(t // 12), t
+
+
+def basis_flows(item):
+    """``(capital, value)`` of a point of the Basisrente: the guaranteed capital at
+    *Rentenbeginn*, the account per policy at the valuation date and the years' net inflows
+    rolled at the interest of the purpose ``res``, and the value at the valuation date of its
+    guaranteed flows: less the inflow at the start of each year, where the survivor rider is
+    on the guaranteed capital at the end of the year of a death, weighted by the probability
+    of a permitted survivor, on the annual tariff's rate, and at *Rentenbeginn* the guaranteed
+    annuity the capital buys at the guaranteed *Rentenfaktor* reduced by the options."""
+    i = item.int_rate("res")
+    n = item.k_conv()
+    start_value = item.av(0) / item.pols_if(0)
+    capital = start_value * (1.0 + i) ** n
+    rider = item.param("elig_surv_prob") if item.survivor_share() > 0.0 else 0.0
+    value, alive, end = 0.0, 1.0, start_value
+    for k in range(n):
+        inflow = item.prem_to_av_pp(k)
+        capital += inflow * (1.0 + i) ** (n - k)
+        end = (end + inflow) * (1.0 + i)
+        q = item.mort_rate_tariff(12 * k + 11, "res")
+        value += alive * (-inflow * (1.0 + i) ** -k + q * rider * end * (1.0 + i) ** -(k + 1))
+        alive *= 1.0 - q
+    annuity = (capital * item.rf_guar() * item.rf_option_factor() / 10000.0
+               * item.annuitised_share() * 12.0)
+    value += alive * (1.0 + i) ** -n * annuity * item.annuity_pv(item.annuity_start_mth(),
+                                                                   "res")
+    return capital, value
+
+
+@pytest.mark.parametrize("point_id", BASIS_POINTS)
+def test_the_reserve_of_basis_is_the_value_of_its_guaranteed_flows(point_id, product_models):
+    item = product_models(BASIS).Projection[point_id]
+    assert not item.is_payout_init() and not item.has_survivor() and item.k_conv() > 0
+    assert item.guarantee_period_m() == 0
+    capital, value = basis_flows(item)
+    t_conv = 12 * item.k_conv()
+    assert item.res_guar_capital_pp(t_conv) == pytest.approx(capital, rel=1e-9)
+    assert item.res_values(item.int_rate("res"), False)[0] == pytest.approx(value, rel=1e-9,
+                                                                         abs=1e-6)
+    for t in range(0, t_conv):
+        assert item.res_by_account(t)
+        k = t // 12
+        assert item.res_tariff_pp(t) == item.av(k) / item.pols_if(12 * k), t
+    assert not item.res_by_account(t_conv)

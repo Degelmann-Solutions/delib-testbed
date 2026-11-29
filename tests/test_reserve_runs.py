@@ -35,7 +35,8 @@ compare_parent = load_tool("compare_parent", TOOLS_DIR / "compare_parent.py")
 # The products of the block and the definition their commit brought into their Projection.
 RESERVE_PRODUCTS = {"sofortrente": "def res_pols",
                     "klassische_rentenversicherung": "def res_by_account",
-                    "riester_rente": "def res_by_account"}
+                    "riester_rente": "def res_by_account",
+                    "basisrente": "def res_by_account"}
 # The columns of the reserve.
 RESERVE_COLUMNS = {"res_tariff", "zzr", "res_guar"}
 # The products none of whose shipped points states a Rechnungszins above the Referenzzins,

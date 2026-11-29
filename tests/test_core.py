@@ -1351,7 +1351,7 @@ CORE_CELLS = {
                              "risikolebensversicherung": "derived"},
         "claims_lump_sum": {"berufsunfaehigkeit": "derived",
                             "pflegerentenversicherung": "derived"},
-        "res_claim": {"berufsunfaehigkeit": "derived",
+        "res_claim": {"berufsunfaehigkeit": "override",
                       "pflegerentenversicherung": "derived"},
         "pols_paid_up": {"berufsunfaehigkeit": "derived",
                          "pflegerentenversicherung": "derived"},

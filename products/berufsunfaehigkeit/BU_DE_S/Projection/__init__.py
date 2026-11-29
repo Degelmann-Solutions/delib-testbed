@@ -2698,6 +2698,48 @@ def res_pols(t):
     return pols_actv(t)
 
 
+def res_claim_value(t):
+    """The reserve of the lives in claim and in the run-off at the start of month t, before its
+    payments, on the reserve's values of :func:`res_state_values` at ``s = duration_m_init() +
+    t``.
+
+    Each cohort of :func:`dis_cohorts` by its lives times the reserve per life of its claim
+    duration and by the *BU-Rente* it carries times the reserve per 1 of *BU-Rente*, and each
+    slot of :func:`runoff_cohorts` alike, added cohort by cohort from the first, the claim
+    ledger before the run-off; the cohorts of the *Karenzzeit* among them.
+    """
+    values = res_state_values(duration_m_init() + t)                 # noqa: F821
+    pols, val = dis_cohorts(t)
+    n = len(pols)
+    run_pols, run_val = runoff_cohorts(t)
+    claim = (sum((pols * values[1][:n]).tolist())
+             + sum((val * values[2][:n]).tolist()))
+    run = (sum(p * x for p, x in zip(run_pols, values[3].tolist()))
+           + sum(p * x for p, x in zip(run_val, values[4].tolist())))
+    return claim + run
+
+
+def res_claim(t):
+    """The *Deckungsrückstellung* of the lives in claim at month t: the reserve of the claim
+    cohorts and of the § 174 run-off, :func:`res_claim_value`, on the first-order bases of the
+    reserve; 0.0 outside the frame and before :func:`res_from_mth`.
+
+    A result column of the schema of the result tables, part of the core's ``res_tariff``
+    beside the reserve of the active lives.  Per cohort the reserve per life (its one-off
+    payments, its premium inside the *Karenzzeit* and its return to the active lives) and per
+    1 of the *BU-Rente* it carries (the *BU-Rente* with its *Leistungsdynamik*, its longest
+    term, the *Leistungsendalter*, the reactivation into the run-off and the
+    *Wiedereingliederungshilfe*), the states of the product (a seeded *Karenzzeit*, a limited
+    acknowledgement) in the masks of :func:`res_month_terms`.
+
+    Override reason: BU keeps its lives in claim in cohorts by the months since the onset and
+    in the run-off, each valued by the product's recursion of its reserve, docs/core.md
+    """
+    if t < res_from_mth() or t >= proj_len():                        # noqa: F821
+        return 0.0
+    return res_claim_value(t)
+
+
 # --- the result frames ---
 
 def claims_au(t):
@@ -2850,7 +2892,9 @@ def result_cf_columns():
     no formula computes it yet, and none enters ``net_cf`` or a check, but
     ``claims_lump_sum``, ``claims_assist`` and ``prem_refund``, the one-off payments of the
     core's hooks at the events of a claim, which are claim kinds of :func:`claims` and 0.0
-    where the hooks pay nothing.
+    where the hooks pay nothing, and the reserve: ``res_tariff``, the *Deckungskapital* of the
+    active lives (:func:`res_tariff_pp` times :func:`res_pols`) and of the lives in claim,
+    ``res_claim`` (:func:`res_claim`), at the start of the month, enter no other cell.
 
     Override reason: the statement carries the three state counts, the paying count, the
     three claim kinds and the claims-handling cost,

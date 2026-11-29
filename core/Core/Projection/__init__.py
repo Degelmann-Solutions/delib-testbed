@@ -5045,14 +5045,17 @@ def res_tariff(t):
     """The *Deckungskapital* on the tariff's own bases at month t.
 
     A result column of the schema of the result tables: ``res_tariff_pp(t) x res_pols(t)``,
-    the reserve per policy at the start of the month times the policies in force then;
+    the reserve per policy at the start of the month times the policies in force then,
     0.0 without reading the count where the reserve per policy is 0.0, as on every point
-    of a product whose hooks give the reserve no flow.  It enters no other cell.
+    of a product whose hooks give the reserve no flow; and the reserve of the lives in claim,
+    :func:`res_claim`, added where it is not 0.0.  It enters no other cell.
     """
     pp = res_tariff_pp(t)
-    if pp == 0.0:
-        return 0.0
-    return pp * res_pols(t)
+    active = 0.0 if pp == 0.0 else pp * res_pols(t)
+    claim = res_claim(t)
+    if claim == 0.0:
+        return active
+    return active + claim
 
 
 def zzr_ref_rate():
@@ -5318,10 +5321,14 @@ def claims_lump_sum(t):
 
 
 def res_claim(t):
-    """The *Deckungsrückstellung* of the benefits in payment at month t; 0.
+    """The *Deckungsrückstellung* of the lives in claim at month t, the benefits in payment;
+    0.0.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+    A result column of the schema of the result tables and a hook: a product that keeps its
+    lives in claim in ledgers of their own (cohorts by the months since the onset, a run-off)
+    overrides it with their reserve on the tariff's bases, which :func:`res_tariff` adds to
+    the reserve of the lives :func:`res_pols` counts; a product that carries the column and
+    computes no such reserve publishes this cell, zero in every month.
     """
     return 0.0
 

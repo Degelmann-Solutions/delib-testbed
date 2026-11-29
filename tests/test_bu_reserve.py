@@ -13,8 +13,13 @@ and reserve premium discounted to that month.
 - *An active point:* the reserve per active life at the start of every 37th month and the last
   of a shipped point in force or new, with a *Karenzzeit*, a *Leistungsendalter* before the
   *Endalter*, the *Beitragsdynamik* and a stated premium among them, is the direct value of a
-  unit active life from that month; ``res_tariff`` is it times the active lives, 0.0 outside
-  the frame.
+  unit active life from that month; ``res_tariff`` is it times the active lives plus the
+  reserve of the lives in claim, ``res_claim``, 0.0 outside the frame.
+- *A point in claim and the lives in claim of an active point:* ``res_claim`` at the start of
+  every 37th month and the last is the direct value of the claim cohorts and the run-off of
+  the best-estimate ledgers in that month, each cohort with its lives and the *BU-Rente* it
+  carries, on the shipped point in claim at the valuation date and on active points whose
+  lives fall into claim; ``res_tariff`` is the reserve of the active lives plus ``res_claim``.
 - *The reserve premium* is the net premium of the equivalence: the value of the benefits and
   of 1 of the annual premium of an active life at inception are the present values of the
   pricing run, ``pv_rente_first() + pv_wiedereingl_first()`` and ``pv_prem_unit_first()``,
@@ -116,7 +121,9 @@ def test_the_reserve_of_an_active_life_is_the_value_of_its_streams(bu, point_id)
         s = item.duration_m_init() + t
         expected = direct_value(item, s, 1.0, [], [], [0.0] * slots, [0.0] * slots)
         assert item.res_tariff_pp(t) == pytest.approx(expected, rel=1e-9, abs=1e-6), t
-        assert item.res_tariff(t) == item.res_tariff_pp(t) * item.pols_actv(t), t
+        active = item.res_tariff_pp(t) * item.pols_actv(t)
+        claim = item.res_claim(t)
+        assert item.res_tariff(t) == (active if claim == 0.0 else active + claim), t
     assert item.res_tariff_pp(-1) == 0.0 and item.res_tariff_pp(item.proj_len()) == 0.0
     assert item.res_tariff(item.proj_len()) == 0.0
 
@@ -146,3 +153,26 @@ def test_the_reserve_of_new_business_is_zero_at_conclusion(bu):
             0.0, abs=1e-12 * item.res_sweep(item.int_rate("res"), 0)[0][0]), point_id
         new += 1
     assert new > 0
+
+
+CLAIM_POINTS = (7, 1, 5, 9)
+
+
+@pytest.mark.parametrize("point_id", CLAIM_POINTS)
+def test_the_reserve_of_the_lives_in_claim_is_the_value_of_their_streams(bu, point_id):
+    item = bu.Projection[point_id]
+    assert item.seed_karenz_m_left() == 0 and item.seed_ack_m_left() == 0
+    check_neutral_hooks(item)
+    in_claim = 0
+    for t in months_read(item):
+        s = item.duration_m_init() + t
+        pols, val = item.dis_cohorts(t)
+        run_pols, run_val = item.runoff_cohorts(t)
+        expected = direct_value(item, s, 0.0, pols, val, run_pols, run_val)
+        assert item.res_claim(t) == pytest.approx(expected, rel=1e-9, abs=1e-6), t
+        active = item.res_tariff_pp(t) * item.pols_actv(t)
+        assert item.res_tariff(t) == pytest.approx(active + item.res_claim(t),
+                                                   rel=1e-12, abs=1e-9), t
+        in_claim += item.pols_dis(t) > 0.0
+    assert in_claim > 0
+    assert item.res_claim(-1) == 0.0 and item.res_claim(item.proj_len()) == 0.0

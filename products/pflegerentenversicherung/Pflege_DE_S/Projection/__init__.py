@@ -2517,14 +2517,202 @@ def prem_waived(t):
     return 0.0
 
 
-def res_active(t):
-    """The reserve of the active lives at month t, with ``res_claim`` the split of ``res_tariff``;
-    0.
+# --- the reserve of the first order ---
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+def res_prem_net_pp():
+    """The reserve premium (*Reserveprämie*) per instalment unit: the net premium of the
+    tariff on the bases of the reserve, the core's ``prem_net_level_pp("res")``.
+
+    :func:`tariff_benefit_pv` over :func:`tariff_annuity` at the interest of the purpose
+    ``res``, on the first-order ledgers of the pricing run: the value of the *Pflegerente* of
+    a life active at inception over the value of its premium in units of the monthly
+    premium; no costs, no *Zillmerung*, no *Risikozuschlag* and no *Beitragsrückgewähr*
+    enter it.  Each month the tariff's schedule lets a premium fall due,
+    :func:`prem_due_tariff`, a life that pays is charged it times ``prem_cycle()`` (once for
+    the *Einmalbeitrag*), as the equivalence takes the premium, so that the reserve of an
+    active life at conclusion is 0.
     """
-    return 0.0
+    return prem_net_level_pp("res")                                  # noqa: F821
+
+
+def res_terms():
+    """The terms of the months ``0 .. proj_len() - 1`` that the reserve's recursion reads,
+    each an array indexed by the month (and by the grade, element ``g - 1``).
+
+    ``(act_stay, act_care, stay, worse, better, prem, annuity)``: the first-order
+    transitions of an active life over the month, :func:`tar_p_act` (it stays active or
+    enters care, the *Wartezeit* gating the entry), and of a life in grade g, :func:`tar_p_pg`
+    at ``age(t)`` (it stays, deteriorates to g + 1, or recovers to g - 1, out of grade 1 to the
+    active lives), death the rest; the instalment units a paying life is charged at the start
+    of the month, ``prem_cycle()`` (1 for the *Einmalbeitrag*) where :func:`prem_due_tariff`
+    holds and 0.0 elsewhere; and the *Pflegerente* per 1 of the escalation weight paid at the
+    start of the month in grade g, ``rente_mth() x benefit_pct(g)``.
+    """
+    n = data.pflegegrad_count()                                      # noqa: F821
+    mult = 1 if prem_form() == "single" else prem_cycle()            # noqa: F821
+    months = range(proj_len())                                       # noqa: F821
+    act = [tar_p_act(t) for t in months]
+    grade = [[tar_p_pg(age(t), g) for g in range(1, n + 1)] for t in months]  # noqa: F821
+    rente = [rente_mth() * benefit_pct(g) for g in range(1, n + 1)]
+    return (np.array([a[0] for a in act]), np.array([a[2] for a in act]),   # noqa: F821
+            np.array([[p[0] for p in row] for row in grade]),        # noqa: F821
+            np.array([[p[2] for p in row] for row in grade]),        # noqa: F821
+            np.array([[p[3] for p in row] for row in grade]),        # noqa: F821
+            np.array([float(mult) if prem_due_tariff(t) else 0.0 for t in months]),  # noqa: F821
+            np.array([rente for t in months]))                       # noqa: F821
+
+
+def res_sweep(rate):
+    """The reserve per life of each state on the first-order bases, by a coupled recursion
+    over the states from the end of the frame back: ``(active, karenz, paying, weight)``.
+
+    The states of the tariff's ledgers (:func:`tar_ledger`): an active life; a life in the
+    *Karenz* ledger of grade g at its clock z, an array ``[g - 1, z - 1]``; and a life in the
+    paying ledger of grade g, its value per life (its premium where the grade is not
+    waived, :func:`waiver_flag`, and its return to the active lives) apart from its value per
+    1 of the escalation weight of :func:`tar_esc_pg` (the *Pflegerente* with its
+    *Leistungsdynamik*, ``(1 + annuity_esc_rate()) ** (1 / 12)`` a month), an array each
+    ``[g - 1]``.  The value at the start of month t, before its payments, is the month's
+    payments (the *Pflegerente*, less :func:`res_prem_net_pp` times the instalment units
+    where a life pays, :func:`res_terms`) and the value of the states at the start of t + 1
+    the month's transitions lead to, discounted at ``v = (1 + rate) ** (-1 / 12)``: the
+    entry into care into the *Karenz* ledger at clock 1 split by :func:`inc_share` (with no
+    *Karenzzeit* into the paying ledger at weight 1), each month of the *Karenz* clock to the
+    next and the last into the paying ledger at weight 1, deterioration, recovery and, out
+    of grade 1, the reactivation to the active lives; no lapse, no costs.
+
+    The values at every month ``t_start() .. proj_len()``, each array indexed by
+    ``t - t_start()`` first, 0.0 at ``proj_len()``; one loop over the months.
+    """
+    terms = res_terms()
+    n = data.pflegegrad_count()                                      # noqa: F821
+    k = karenz_m()                                                   # noqa: F821
+    share = np.array([inc_share(g) for g in range(1, n + 1)])        # noqa: F821
+    paying = np.array([0.0 if waiver_flag(g) else 1.0 for g in range(1, n + 1)])  # noqa: F821
+    factor = (1.0 + annuity_esc_rate()) ** (1.0 / 12.0)              # noqa: F821
+    prem_net = res_prem_net_pp()
+    v = (1.0 + rate) ** (-1.0 / 12)
+    first, last = t_start(), proj_len()                              # noqa: F821
+    rows, steps = 1, last - first
+    state = [np.zeros(1), np.zeros((1, n, k)), np.zeros((1, n)),      # noqa: F821
+             np.zeros((1, n))]                                       # noqa: F821
+    kept = [[x[0]] for x in state]
+    base = np.array([first])                                         # noqa: F821
+    zero = np.zeros((rows, 1))                                       # noqa: F821
+    for j in range(steps - 1, -1, -1):
+        m = base + j
+        act_stay, act_care, stay, worse, better, prem, rente = (x[m] for x in terms)
+        act1, kar1, pay1, wgt1 = state
+        due = prem_net * prem
+        enter = pay1 + wgt1
+        if k:
+            nxt = np.concatenate([kar1[:, :, 1:], enter[:, :, None]], axis=2)  # noqa: F821
+            up = np.concatenate([nxt[:, 1:, :], np.zeros((rows, 1, k))], axis=1)  # noqa: F821
+            down = np.concatenate([np.repeat(act1[:, None, None], k, axis=2),  # noqa: F821
+                                   nxt[:, :-1, :]], axis=1)
+            kar = -due[:, None, None] + v * (stay[:, :, None] * nxt
+                                             + worse[:, :, None] * up
+                                             + better[:, :, None] * down)
+            onset = kar1[:, :, 0]
+        else:
+            kar = kar1
+            onset = enter
+        up = np.concatenate([pay1[:, 1:], zero], axis=1)             # noqa: F821
+        down = np.concatenate([act1[:, None], pay1[:, :-1]], axis=1)  # noqa: F821
+        pay = -due[:, None] * paying + v * (stay * pay1 + worse * up + better * down)
+        up = np.concatenate([wgt1[:, 1:], zero], axis=1)             # noqa: F821
+        down = np.concatenate([zero, wgt1[:, :-1]], axis=1)          # noqa: F821
+        wgt = rente + v * factor * (stay * wgt1 + worse * up + better * down)
+        act = -due + v * (act_stay * act1 + act_care * (onset * share).sum(axis=1))
+        state = [act, kar, pay, wgt]
+        for values, x in zip(kept, state):
+            values.append(x[0])
+    return tuple(np.array(values[::-1]) for values in kept)          # noqa: F821
+
+
+def res_state_values(t):
+    """The reserve per life of each state at the start of month t, before its payments,
+    ``(active, karenz, paying, weight)`` as :func:`res_sweep`, at the interest of the
+    reserve."""
+    values = res_sweep(int_rate("res"))                              # noqa: F821
+    i = t - t_start()                                                # noqa: F821
+    return (float(values[0][i]), values[1][i], values[2][i], values[3][i])
+
+
+def res_tariff_pp(t):
+    """The reserve of an active life at the start of month t, before its payments.
+
+    The first element of :func:`res_state_values`: the prospective value on the first-order
+    bases of the tariff's ledgers of the *Pflegerente* of the care that may come, with its
+    *Karenzzeit*, its grades, deterioration, recovery and reactivation, less the reserve
+    premium :func:`res_prem_net_pp`; 0.0 outside the frame and before :func:`res_from_mth`.
+    The core's ``res_tariff`` weights it by :func:`res_pols`.
+
+    Override reason: the reserve of Pflege's active lives is the value of a recursion of the
+    product over the active lives, the Karenz ledger and the grades, whose lives return to
+    the active lives, which the core's chain of death and survival does not carry, docs/core.md
+    """
+    if t < res_from_mth() or t >= proj_len():                        # noqa: F821
+        return 0.0
+    return res_state_values(t)[0]
+
+
+def res_pols(t):
+    """The count the reserve of an active life is weighted by in month t, :func:`pols_act`.
+
+    Override reason: :func:`res_tariff_pp` is the reserve of an active life; the lives in
+    care have the reserve of their states, :func:`res_claim`, docs/core.md
+    """
+    return pols_act(t)
+
+
+def res_claim_value(t):
+    """The reserve of the lives in care at the start of month t, before its payments: on the
+    values of :func:`res_state_values`.
+
+    Grade by grade, each life of the paying ledger, :func:`pols_pg`, times the reserve per
+    life of its grade and its escalation weight, :func:`esc_pg`, times the reserve per 1 of
+    the weight, then each life of the *Karenz* ledger, :func:`pols_karenz`, times the reserve
+    of its grade and clock.
+    """
+    n = data.pflegegrad_count()                                      # noqa: F821
+    _act, kar, pay, wgt = res_state_values(t)
+    state = pols_ledger(t)
+    total = 0.0
+    for g in range(1, n + 1):
+        total += state[1][g - 1] * float(pay[g - 1]) + state[2][g - 1] * float(wgt[g - 1])
+        for z in range(1, karenz_m() + 1):                           # noqa: F821
+            total += state[3][g - 1][z - 1] * float(kar[g - 1][z - 1])
+    return total
+
+
+def res_claim(t):
+    """The *Deckungsrückstellung* of the lives in care at month t: the reserve of the paying
+    ledger and of the *Karenz* ledger, :func:`res_claim_value`, on the first-order bases of
+    the reserve; 0.0 outside the frame and before :func:`res_from_mth`.
+
+    A result column of the schema of the result tables, part of the core's ``res_tariff``
+    beside the reserve of the active lives, :func:`res_active`.
+
+    Override reason: Pflege keeps its lives in care in a ledger per grade, its Karenz ledger
+    by the clock of the Karenzzeit and its escalation weights apart, each valued by the
+    product's recursion of its reserve, docs/core.md
+    """
+    if t < res_from_mth() or t >= proj_len():                        # noqa: F821
+        return 0.0
+    return res_claim_value(t)
+
+
+def res_active(t):
+    """The reserve of the active lives at month t, with ``res_claim`` the split of ``res_tariff``.
+
+    :func:`res_tariff_pp` times :func:`res_pols`, the reserve per active life times the
+    active lives, 0.0 without reading the count where the reserve per life is 0.0, as the
+    core's ``res_tariff`` takes it; a result column of the schema of the result tables, of
+    this product class alone.
+    """
+    pp = res_tariff_pp(t)
+    return 0.0 if pp == 0.0 else pp * res_pols(t)
 
 
 def result_cf_columns():
@@ -2547,10 +2735,12 @@ def result_cf_columns():
 
     Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
     ``claims_partial``, ``claims_rider``, ``claims_annuity_bonus``, ``claims_lump_sum``,
-    ``res_claim``, ``pols_paid_up``, ``prem_waived`` and ``res_active``: each is zero in every
-    month, since no formula computes it yet, and none enters ``net_cf`` or a check, but
-    ``claims_rider``, the riders' benefits, which ``net_cf`` and ``check_net_cf_resid``
-    subtract where it is not 0.
+    ``res_claim``, ``pols_paid_up``, ``prem_waived`` and ``res_active``, none of which enters
+    ``net_cf`` or a check, but ``claims_rider``, the riders' benefits, which ``net_cf`` and
+    ``check_net_cf_resid`` subtract where it is not 0.  ``res_tariff``, the *Deckungskapital*
+    on the first-order bases, is ``res_active``, the reserve of the active lives, plus
+    ``res_claim``, that of the lives in care; the others are zero in every month, since no
+    formula computes them yet.
 
     Override reason: the statement carries the state counts and the paying count, its three
     claim kinds and the claims-handling cost, and no commission,
@@ -2633,3 +2823,5 @@ point_id = 1
 math = ("Module", "math")
 
 pd = ("Module", "pandas")
+
+np = ("Module", "numpy")

@@ -4,8 +4,8 @@
   reserve no flow, every hook of the reserve is 0.0 in every month of the frame, the reserve
   has no flow, and the reserve per policy and the result column ``res_tariff`` are 0.0; on a
   model of each such product read for the test alone, none of them reads a probability, the
-  interest or the count. BU's reserve is a recursion of its own over its ledgers
-  (``OWN_RECURSION``, ``tests/test_bu_reserve.py``).
+  interest or the count. BU's and Pflege's reserves are recursions of their own over their
+  ledgers (``OWN_RECURSION``, ``tests/test_bu_reserve.py``, ``tests/test_pflege_reserve.py``).
 - The core's death probability of an annual tariff, ``res_mort_tariff_mth``, is the
   tariff's annual rate on the bases of the reserve in the last month of the policy year and
   0.0 in the eleven before.
@@ -81,8 +81,9 @@ WIRED = (KLV, RLV, SOFORT, RV, RIESTER, BASIS, INDEX)
 # files (FRV: tests/test_frv_payout.py).
 PAYOUT_RESERVE = ("fondsgebundene_rentenversicherung",)
 # The products whose reserve is a recursion of their own over their ledgers, beside the core's
-# hooks, tested in their own files (BU: tests/test_bu_reserve.py).
-OWN_RECURSION = ("berufsunfaehigkeit",)
+# hooks, tested in their own files (BU: tests/test_bu_reserve.py, Pflege:
+# tests/test_pflege_reserve.py).
+OWN_RECURSION = ("berufsunfaehigkeit", "pflegerentenversicherung")
 NEUTRAL = [product for product in PRODUCTS
            if product not in WIRED + PAYOUT_RESERVE + OWN_RECURSION]
 AMOUNT_HOOKS = ("res_prem_pp", "res_payment_pp", "res_death_pp", "res_survival_pp",

@@ -1,6 +1,6 @@
 """The reserve and the *Zinszusatzreserve* of the products whose hooks the block of the
-account products and the Sofortrente gives its flows, and of BU, whose reserve is a recursion
-of its own over its ledgers, run against run (``docs/core.md``, "The reserve and the
+account products and the Sofortrente gives its flows, and of BU and Pflege, whose reserves
+are recursions of their own over their ledgers, run against run (``docs/core.md``, "The reserve and the
 Zinszusatzreserve", rules 1 to 3, "The reserve of a product with claim cohorts").
 
 - *Only the reserve moves:* the run of each product as shipped beside its run at the commit
@@ -39,9 +39,10 @@ RESERVE_PRODUCTS = {"sofortrente": "def res_pols",
                     "riester_rente": "def res_by_account",
                     "basisrente": "def res_by_account",
                     "indexpolice": "def res_by_account",
-                    "berufsunfaehigkeit": "def res_sweep"}
+                    "berufsunfaehigkeit": "def res_sweep",
+                    "pflegerentenversicherung": "def res_sweep"}
 # The columns of the reserve.
-RESERVE_COLUMNS = {"res_tariff", "zzr", "res_guar", "res_claim"}
+RESERVE_COLUMNS = {"res_tariff", "zzr", "res_guar", "res_claim", "res_active"}
 # The products none of whose shipped points states a Rechnungszins above the Referenzzins,
 # and the point their scratch copy gives the fixture's 3 % (the Indexpolice: a point in force
 # with an account; at the conclusion of a point on regular premiums the value of its future

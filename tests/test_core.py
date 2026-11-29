@@ -668,6 +668,7 @@ CORE_CELLS = {
         "karenz_m_left_init": dict.fromkeys(MODELS, "derived"),
         "claim_pending_m_init": dict.fromkeys(MODELS, "derived"),
         "waiver_from_claim": dict.fromkeys(MODELS, "derived"),
+        "benefit_share": dict.fromkeys(MODELS, "derived"),
         "occupation_class": {"berufsunfaehigkeit": "derived"},
         "benefit_scale_id": {"pflegerentenversicherung": "derived"},
         "prem_term_y": {"fondsgebundene_rentenversicherung": "derived",

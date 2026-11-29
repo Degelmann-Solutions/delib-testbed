@@ -2310,6 +2310,19 @@ def waiver_from_claim():
             and claim_status() != "none")                            # noqa: F821
 
 
+def benefit_share():
+    """The share of the agreed benefit a claim is paid, a factor on the amount at its onset;
+    1.0 in the core.
+
+    A hook (``docs/core.md``, "The amounts, the rates and the premium of a claim"): the
+    product that keeps its claims in cohorts multiplies the amount a claim comes into payment
+    on by it, in the best estimate and in the first order alike.  A rule of a degree, a
+    *Staffel* or a waiver alone overrides it from the columns of the contract; 1.0, the
+    neutral value, pays the agreed benefit.
+    """
+    return 1.0
+
+
 def occupation_class():
     """The occupational rating class of the insured person, a key of the product's table.
 

@@ -9,6 +9,11 @@ age.
   raise on a write.
 - BU's claim-year caps are the last ``dur_year`` of its claim-duration table, so a scratch
   copy with a twelfth row reads it.
+- The members of the amounts, the rates and the premium stand at their neutral values on
+  every shipped point (``docs/core.md``, "The amounts, the rates and the premium of a claim"):
+  the share of the benefit 1.0, no change of the *BU-Rente*, the amount at the onset the
+  insured *BU-Rente* of the month, the premium and the rhythm of the month the constants.
+  What a member does when it is set is ``tests/test_bu_amounts.py``, outside the slim set.
 """
 from __future__ import annotations
 
@@ -262,3 +267,18 @@ def test_bu_rate_arrays_by_age_equal_the_tuples(product_models):
                 (1.0 - q) * (1.0 - r) for q, r in zip(qy, ry)], (point_id, x)
             assert item.dis_q_year_first(x).tolist() == list(qy), (point_id, x)
         assert item.recov_year_first().tolist() == list(item.recov_rate_first_mth_year())
+
+
+def test_bu_members_of_the_amounts_stand_at_their_neutral_values(product_models):
+    model = product_models("berufsunfaehigkeit")
+    for point_id in model.Data.model_point_table().index:
+        item = model.Projection[point_id]
+        assert item.benefit_share() == 1.0 and item.bu_rente_changes() == ()
+        for t in range(-24, item.proj_len()):
+            assert item.bu_rente_mth_at(t) == item.bu_rente_mth(), (point_id, t)
+            assert item.rente_inception_pp(t) == item.bu_rente_pp(t), (point_id, t)
+        for t in range(0, item.proj_len()):
+            assert item.prem_gross_level_pp_mth(t) == item.prem_gross_level_pp(), (point_id, t)
+            assert item.prem_cycle_mth(t) == item.prem_cycle(), (point_id, t)
+        for s in range(0, item.first_len()):
+            assert item.rente_inception_pp_first(s) == item.bu_rente_pp_first(s), (point_id, s)

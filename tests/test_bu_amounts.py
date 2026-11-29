@@ -1,0 +1,201 @@
+"""The amounts, the rates and the premium of BU as cells with neutral members (``docs/core.md``,
+"The amounts, the rates and the premium of a claim"; ``products/berufsunfaehigkeit/
+technical-notes.md``, "The amounts, the rates and the premium as cells").
+
+Each member of the form is a hook with a neutral value: the share of the benefit a claim is
+paid, ``benefit_share()`` of the core, 1.0; the changes of the agreed *BU-Rente* from an event
+month, ``bu_rente_changes()`` of BU, none; the premium and the frequency of the month, the
+core's hooks ``prem_gross_level_pp_changes()`` and ``prem_freq_changes()``, none. The oracle
+runs a scratch copy of the core and BU (the copy of the product folder follows the core's
+symlinks) whose hook gives a value that is not neutral, run against run, never against a
+stored number:
+
+- *share 0.5:* every claim is paid half, the *BU-Rente* and the *Wiedereingliederungshilfe*
+  of every point exactly half of the run as shipped in every month; the counts and the
+  claims-handling cost stay; the premium of the equivalence is struck on the half benefit,
+  so the premium and the expenses move where the point states no premium;
+- *an annuity changed from policy month 25:* the claims that begin from that month on come
+  into payment on the doubled *BU-Rente*: the frame of a point is the one as shipped up to
+  the month of the event, and after it only the benefits and the net cash flow move; a
+  point whose event lies before the valuation date keeps its frame;
+- *a premium changed from policy month 25:* the premium is doubled from the month of the
+  event on, exactly, and only the premium, the expenses and the net cash flow move;
+- *a frequency changed from policy month 25:* the instalments follow the annual rhythm from
+  the month of the event on; only the premium, the expenses and the net cash flow move;
+- *a change in month 0:* a hook that names month 0 agrees no change, and the copy writes
+  the file as shipped (*without the fixture nothing*);
+- every copy runs with every check true, two of them also under ``--engine modelx``.
+
+The values of the fixtures are settings of this test; the copies change formulas of hooks
+only, never a shipped point.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import re
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+from helpers import MODELS, ROOT, TOOLS_DIR, load_tool, once_per_session, parse_output, product_copy
+
+run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
+
+BU = "berufsunfaehigkeit"
+EVENT_M = 25
+COUNTS = ("pols_if", "pols_actv", "pols_dis", "pols_runoff", "pols_prem")
+
+# case -> {space file: {cell: new source}}
+HOOKS = {
+    "share": {"CoreProjection": {"benefit_share": "def benefit_share():\n    return 0.5\n"}},
+    "rente-change": {"Projection": {"bu_rente_changes": (
+        "def bu_rente_changes():\n"
+        f"    return (({EVENT_M}, 2.0 * bu_rente_mth()),)\n")}},
+    "premium-change": {"CoreProjection": {"prem_gross_level_pp_changes": (
+        "def prem_gross_level_pp_changes():\n"
+        f"    return (({EVENT_M}, 2.0 * prem_gross_level_pp()),)\n")}},
+    "freq-change": {"CoreProjection": {"prem_freq_changes": (
+        "def prem_freq_changes():\n"
+        f"    return (({EVENT_M}, \"annual\"),)\n")}},
+    "month-0": {"Projection": {"bu_rente_changes": (
+        "def bu_rente_changes():\n"
+        "    return ((0, 2.0 * bu_rente_mth()),)\n")}},
+}
+RUN_CASES = {
+    **{case: (hooks, []) for case, hooks in HOOKS.items()},
+    "share-modelx": (HOOKS["share"], ["--engine", "modelx"]),
+    "rente-change-modelx": (HOOKS["rente-change"], ["--engine", "modelx"]),
+}
+
+
+def override(folder: Path, space: str, cell: str, source: str) -> None:
+    """Replace the formula of ``cell`` in the space file of a scratch copy by ``source``."""
+    path = folder / MODELS[BU] / space / "__init__.py"
+    text = path.read_text(encoding="utf-8")
+    pattern = re.compile(rf"^def {cell}\(.*?(?=^def |^# -{{10}})", re.MULTILINE | re.DOTALL)
+    assert len(pattern.findall(text)) == 1, (space, cell)
+    path.write_text(pattern.sub(lambda _m: source + "\n\n", text), encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def case_runs(tmp_path_factory):
+    """``{case: (exit status, output, stderr, written file)}``: one scratch copy per case,
+    run in parallel processes through the run cache."""
+    def run(base):
+        started = {}
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for case, (hooks, args) in RUN_CASES.items():
+                folder = product_copy(base, BU, case)
+                for space, cells in hooks.items():
+                    for cell, source in cells.items():
+                        override(folder, space, cell, source)
+                out = base / f"{case}-out"
+                started[case] = pool.submit(run_cache.run, ROOT, str(folder), out, args=args,
+                                            timeout=1800), out / "result_cf.csv"
+            results = {}
+            for case, (future, path) in started.items():
+                done = future.result()
+                results[case] = (done.returncode, parse_output(done.stdout), done.stderr, path)
+        return results
+
+    return once_per_session(tmp_path_factory, "bu-amounts", run)
+
+
+def table(path: Path) -> dict[int, list[dict[str, str]]]:
+    """The rows of a written ``result_cf.csv`` per point, each a dict of its columns."""
+    found: dict[int, list[dict[str, str]]] = {}
+    for row in csv.DictReader(io.StringIO(path.read_text(encoding="ascii"))):
+        found.setdefault(int(row["point_id"]), []).append(row)
+    return found
+
+
+def points() -> dict[int, dict[str, str]]:
+    path = ROOT / "products" / BU / "model_point_table.csv"
+    with path.open(encoding="ascii", newline="") as handle:
+        return {int(row["point_id"]): row for row in csv.DictReader(handle)}
+
+
+def changed_columns(first: list[dict[str, str]], second: list[dict[str, str]]) -> set[str]:
+    assert len(first) == len(second)
+    return {column for a, b in zip(first, second) for column in a if a[column] != b[column]}
+
+
+def event_t(point: dict[str, str]) -> int:
+    """The month of the frame of policy month ``EVENT_M`` on BU's clock of the valuation month."""
+    return EVENT_M - 1 - int(point["duration_m_init"])
+
+
+def states_premium(point: dict[str, str]) -> bool:
+    return float(point["prem_current_pp"]) > 0.0 or float(point["prem_gross_level_pp"]) > 0.0
+
+
+@pytest.fixture(scope="module")
+def tables(runs, case_runs):
+    shipped_code, _output, shipped_stderr, shipped_path = runs[BU]
+    assert shipped_code == 0, shipped_stderr
+    return table(shipped_path), {case: table(path) for case, (_c, _o, _e, path)
+                                 in case_runs.items()}
+
+
+@pytest.mark.parametrize("case", sorted(RUN_CASES))
+def test_a_copy_with_a_hook_runs_with_every_check_true(runs, case_runs, case):
+    code, output, stderr, _path = case_runs[case]
+    assert code == 0 and "FAILED" not in stderr, stderr
+    assert output["checks"] == "all true"
+    assert output["model points"] == runs[BU][1]["model points"]
+
+
+def test_a_hook_that_names_month_0_writes_the_file_as_shipped(runs, case_runs):
+    assert case_runs["month-0"][3].read_bytes() == runs[BU][3].read_bytes()
+    assert case_runs["month-0"][1]["sha256"] == runs[BU][1]["sha256"]
+
+
+@pytest.mark.parametrize("case", ["share", "share-modelx"])
+def test_a_share_of_the_benefit_pays_every_claim_that_share(tables, case):
+    shipped, copies = tables
+    copy = copies[case]
+    assert sorted(copy) == sorted(shipped)
+    moved = set()
+    for point_id, point in points().items():
+        allowed = {"claims_bu_rente", "claims_reintegration", "net_cf", "liability_cf"}
+        if not states_premium(point):
+            allowed |= {"premiums", "expenses"}
+        columns = changed_columns(shipped[point_id], copy[point_id])
+        assert columns <= allowed, (point_id, columns - allowed)
+        moved |= columns
+        for a, b in zip(shipped[point_id], copy[point_id]):
+            for column in ("claims_bu_rente", "claims_reintegration"):
+                assert float(b[column]) == 0.5 * float(a[column]), (point_id, a["t"], column)
+    assert {"claims_bu_rente", "claims_reintegration", "premiums"} <= moved
+
+
+@pytest.mark.parametrize("case, allowed", [
+    ("rente-change", {"claims_bu_rente", "claims_reintegration", "net_cf", "liability_cf"}),
+    ("rente-change-modelx", {"claims_bu_rente", "claims_reintegration", "net_cf",
+                             "liability_cf"}),
+    ("premium-change", {"premiums", "expenses", "net_cf", "liability_cf"}),
+    ("freq-change", {"premiums", "expenses", "net_cf", "liability_cf"}),
+])
+def test_a_change_from_an_event_month_acts_from_that_month_on(tables, case, allowed):
+    shipped, copies = tables
+    copy = copies[case]
+    moved, kept = set(), set()
+    for point_id, point in points().items():
+        start = event_t(point)
+        # a claim that begins in the month of the event is paid from the month after it
+        first = start + 1 if case.startswith("rente") else start
+        before = [row for row in shipped[point_id] if int(row["t"]) < first]
+        assert copy[point_id][:len(before)] == before, point_id
+        columns = changed_columns(shipped[point_id], copy[point_id])
+        assert columns <= allowed, (point_id, columns - allowed)
+        (moved if columns else kept).add(point_id)
+        if start < 0:
+            assert not columns, point_id
+        if case == "premium-change" and start >= 0:
+            for a, b in zip(shipped[point_id], copy[point_id]):
+                if int(a["t"]) >= start:
+                    assert float(b["premiums"]) == 2.0 * float(a["premiums"]), (point_id, a["t"])
+    assert moved and kept
+    assert any(event_t(point) < 0 for point in points().values())

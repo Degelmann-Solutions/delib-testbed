@@ -1163,14 +1163,39 @@ def leistungsdyn_factor(z):
 def bu_rente_pp(t):
     """R(t): the **insured** monthly *BU-Rente* at month t, in euros.
 
-    ``bu_rente_mth() x dyn_factor(t)``, so it is constant on the ``level`` form and
-    escalates on the policy anniversary on the ``dynamik`` one.  It is the amount a claim
+    ``bu_rente_mth_at(t) x dyn_factor(t)``, so it is constant on the ``level`` form and
+    escalates on the policy anniversary on the ``dynamik`` one; :func:`bu_rente_mth_at` is
+    the agreed amount of the month, :func:`bu_rente_mth` where no change is agreed.  It is the amount a claim
     incepting at ``t`` comes into payment on; once in payment the amount leaves this cells
     behind and moves at :func:`leistungsdyn_factor` instead.  Defined for negative ``t``,
     where it returns the policy-year-1 amount, so that a claim seeded at ``t = 0`` on an
     in-force point can recover the amount it came in on.
     """
-    return bu_rente_mth() * dyn_factor(t)
+    return bu_rente_mth_at(t) * dyn_factor(t)
+
+
+def bu_rente_changes():
+    """The agreed changes of the monthly *BU-Rente*: pairs ``(m, value)``, the event month
+    from which the agreed monthly *BU-Rente* is ``value``; ``()``, none.
+
+    The hook of :func:`bu_rente_mth_at`, as the core's ``sum_assured_changes()`` is the hook
+    of the sum insured (``docs/core.md``, "The agreed events", rule 4).  Empty: the product
+    agrees no change of its own; a rule that raises or lowers the insured *BU-Rente* from an
+    event month on (a *Nachversicherung*, an increase by the *Beitragsdynamik* agreed as an
+    event, a reduction) returns the pair from the columns of its event.
+    """
+    return ()
+
+
+def bu_rente_mth_at(t):
+    """The agreed monthly *BU-Rente* in month t: :func:`bu_rente_mth` changed by
+    :func:`bu_rente_changes`, the core's ``event_value``; ``bu_rente_mth()`` in every month
+    where no change is agreed, also before the valuation date, where a change is past.
+
+    A claim that begins in a month comes into payment on the amount of that month
+    (:func:`rente_inception_pp`); a claim already in payment keeps its amount.
+    """
+    return float(event_value(bu_rente_mth(), bu_rente_changes(), t))  # noqa: F821
 
 
 def bu_rente_pp_first(s):
@@ -1178,10 +1203,36 @@ def bu_rente_pp_first(s):
     return bu_rente_mth() * dyn_factor_first(s)
 
 
+def rente_inception_pp(t):
+    """The monthly *BU-Rente* a claim that begins at the end of month t comes into payment on.
+
+    The amount at the onset of a cohort, ``bu_rente_pp(t) x benefit_share()``: the insured
+    *BU-Rente* of the month, from the event form (:func:`bu_rente_mth_at`), times the core's
+    share of the benefit a claim is paid, 1.0, the neutral value.  :func:`dis_cohorts` puts
+    the month's inceptions into cohort 1 at this amount, the seeded claim of the valuation
+    date reads it at the month of its onset through :func:`rente_pay_pp`, and from the onset
+    on the amount in payment moves at :func:`leistungsdyn_factor`.  A rule of the amount a
+    claim is paid (a degree, a *Staffel*, a waiver alone) overrides the core's
+    ``benefit_share()``; a rule of the agreed annuity writes :func:`bu_rente_changes`.
+    """
+    return bu_rente_pp(t) * benefit_share()                          # noqa: F821
+
+
+def rente_inception_pp_first(s):
+    """The monthly *BU-Rente* a claim that begins at the end of month s of the first-order
+    pricing run comes into payment on: ``bu_rente_pp_first(s) x benefit_share()``.
+
+    The first-order counterpart of :func:`rente_inception_pp`, read by
+    :func:`dis_cohorts_first`.  The pricing run reads the agreed annuity of the conclusion,
+    without the changes of :func:`bu_rente_changes`: how a change is priced is the rule's.
+    """
+    return bu_rente_pp_first(s) * benefit_share()                    # noqa: F821
+
+
 def rente_pay_pp(t, z):
     """R_p(t, z): the monthly *BU-Rente* **in payment** at month t for the cohort at duration z.
 
-    ``bu_rente_pp(t - z) x leistungsdyn_factor(z)``: the insured amount at the moment of
+    ``rente_inception_pp(t - z) x leistungsdyn_factor(z)``: the amount at the moment of
     onset, which for a cohort at duration ``z`` in month ``t`` is month ``t - z``,
     escalated on each anniversary of that onset.
 
@@ -1190,7 +1241,7 @@ def rente_pay_pp(t, z):
     the hot path.  The two agree by construction, and the identity
     ``pols_dis_dur(t, z) x rente_pay_pp(t, z)`` against that vector is a test.
     """
-    return bu_rente_pp(t - z) * leistungsdyn_factor(z)
+    return rente_inception_pp(t - z) * leistungsdyn_factor(z)
 
 
 def beitragssumme_unit():
@@ -1254,11 +1305,15 @@ def prem_gross_level_pp():
 def prem_gross_pp(t):
     """The annual *Bruttobeitrag* in force in the policy year containing month t.
 
-    ``prem_gross_level_pp() x dyn_factor(t)`` — level on the ``level`` form, growing by
+    ``prem_gross_level_pp_mth(t) x dyn_factor(t)`` — level on the ``level`` form, growing by
     ``1 + beitragsdyn_rate()`` each policy year on the ``dynamik`` one.  It is an annual
-    rate, not an instalment; :func:`prem_charged_inst_pp` turns it into what is billed.
+    rate, not an instalment; :func:`prem_charged_inst_pp` turns it into what is billed.  The
+    premium of the month is the core's ``prem_gross_level_pp_mth(t)``, the
+    :func:`prem_gross_level_pp` of the equivalence changed by the core's hook
+    ``prem_gross_level_pp_changes()`` (``docs/core.md``, "The agreed events"), the premium
+    itself where no change is agreed.
     """
-    return prem_gross_level_pp() * dyn_factor(t)
+    return prem_gross_level_pp_mth(t) * dyn_factor(t)                # noqa: F821
 
 
 def prem_due(t):
@@ -1317,15 +1372,17 @@ def prem_flows(t):
 def prem_charged_inst_pp(t):
     """P_b(t): the *Bruttobeitrag* **instalment** due at the start of month t, per policy.
 
-    ``prem_gross_pp(t) x prem_freq_load() x prem_cycle() / 12`` where :func:`prem_due`
+    ``prem_gross_pp(t) x prem_freq_load() x prem_cycle_mth(t) / 12`` where :func:`prem_due`
     makes an instalment payable, so it is zero in a month that is not a payment month and
-    carries the whole period's premium in one that is.  The *Ratenzahlungszuschlag* scales
+    carries the whole period's premium in one that is.  The months between instalments are
+    those of the frequency in force, the core's ``prem_cycle_mth(t)``, ``prem_cycle()`` where
+    no change of the frequency is agreed, the rhythm :func:`prem_due` reads.  The *Ratenzahlungszuschlag* scales
     it, which is why the annual *Bruttobeitrag* of a monthly payer buys a 5 % larger bill
     than the tariff amount.
     """
     if not prem_due(t):
         return 0.0
-    return prem_gross_pp(t) * prem_freq_load() * prem_cycle() / 12.0
+    return prem_gross_pp(t) * prem_freq_load() * prem_cycle_mth(t) / 12.0  # noqa: F821
 
 
 def prem_rebate_inst_pp(t):
@@ -1437,7 +1494,7 @@ def dis_cohorts_first(s):
     val[1:m + 1] = pval[:m] * keep * step
     inc = pols_inception_first(s - 1)
     pols[0] = inc
-    val[0] = inc * bu_rente_pp_first(s - 1)
+    val[0] = inc * rente_inception_pp_first(s - 1)
     if benefit_term_max_m():
         val[paid_dur_end():] = 0.0
     return pols, val
@@ -1730,7 +1787,7 @@ def dis_cohorts(t):
     val[1:m + 1] = pval[:m] * keep * step
     inc = pols_inception(t - 1)
     pols[0] = inc
-    val[0] = inc * bu_rente_pp(t - 1)
+    val[0] = inc * rente_inception_pp(t - 1)
     if benefit_term_max_m():
         val[dis_past_max(t)] = 0.0
     return pols, val

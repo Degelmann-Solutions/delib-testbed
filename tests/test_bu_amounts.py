@@ -40,6 +40,10 @@ stored number:
   the file as shipped (*without the fixture nothing*);
 - every copy runs with every check true, two of them also under ``--engine modelx``.
 
+The columns of the reserve, ``res_tariff``, ``zzr`` and ``res_claim``, stand on the benefit, the
+rates of the first order and the counts (``tests/test_bu_reserve.py``): they are left out of
+the columns a member may move.
+
 The values of the fixtures are settings of this test; the copies change formulas of hooks
 only, never a shipped point.
 """
@@ -61,6 +65,9 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 BU = "berufsunfaehigkeit"
 EVENT_M = 25
 COUNTS = ("pols_if", "pols_actv", "pols_dis", "pols_runoff", "pols_prem")
+# The columns of the reserve, which stand on the benefit and the first-order bases
+# (tests/test_bu_reserve.py) and move with a member that moves either.
+RESERVE = {"res_tariff", "zzr", "res_claim"}
 
 # case -> {space file: {cell: new source}}
 HOOKS = {
@@ -190,7 +197,7 @@ def test_a_share_of_the_benefit_pays_every_claim_that_share(tables, case):
     assert sorted(copy) == sorted(shipped)
     moved = set()
     for point_id, point in points().items():
-        allowed = {"claims_bu_rente", "claims_reintegration", "net_cf", "liability_cf"}
+        allowed = {"claims_bu_rente", "claims_reintegration", "net_cf", "liability_cf"} | RESERVE
         if not states_premium(point):
             allowed |= {"premiums", "expenses"}
         columns = changed_columns(shipped[point_id], copy[point_id])
@@ -219,7 +226,7 @@ def test_a_change_from_an_event_month_acts_from_that_month_on(tables, case, allo
         first = start + 1 if case.startswith("rente") else start
         before = [row for row in shipped[point_id] if int(row["t"]) < first]
         assert copy[point_id][:len(before)] == before, point_id
-        columns = changed_columns(shipped[point_id], copy[point_id])
+        columns = changed_columns(shipped[point_id], copy[point_id]) - RESERVE
         assert columns <= allowed, (point_id, columns - allowed)
         (moved if columns else kept).add(point_id)
         if start < 0:
@@ -295,7 +302,7 @@ def test_a_factor_of_the_first_order_moves_the_premium_alone(tables, case):
     copy = copies[case]
     moved = set()
     for point_id, point in points().items():
-        columns = changed_columns(shipped[point_id], copy[point_id])
+        columns = changed_columns(shipped[point_id], copy[point_id]) - RESERVE
         if states_premium(point):
             assert not columns, point_id
         assert columns <= {"premiums", "expenses", "net_cf", "liability_cf"}, (point_id, columns)
@@ -308,7 +315,7 @@ def test_a_premium_pattern_strikes_the_level_premium_on_the_pattern(tables):
     copy = copies["pattern"]
     moved = set()
     for point_id, point in points().items():
-        columns = changed_columns(shipped[point_id], copy[point_id])
+        columns = changed_columns(shipped[point_id], copy[point_id]) - RESERVE
         assert columns <= {"premiums", "expenses", "net_cf", "liability_cf"}, (point_id, columns)
         moved |= columns
         if states_premium(point):
@@ -347,7 +354,7 @@ def test_a_one_off_payment_moves_its_column_and_the_net_cash_flow_alone(tables, 
     column = LUMPS[case][0]
     moved = set()
     for point_id in points():
-        columns = changed_columns(shipped[point_id], copy[point_id])
+        columns = changed_columns(shipped[point_id], copy[point_id]) - RESERVE
         assert columns <= {column, "net_cf", "liability_cf"}, (point_id, columns)
         moved |= columns
         assert all(float(row[column]) == 0.0 for row in shipped[point_id])

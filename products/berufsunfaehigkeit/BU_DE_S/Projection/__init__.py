@@ -2440,6 +2440,264 @@ def check_cover_end():
                for t in range(0, proj_len()))
 
 
+# --- the reserve of the first order ---
+
+def res_len():
+    """The length of the state vectors of the reserve's recursion, element ``z - 1`` the claim
+    duration z: ``max(max_claim_dur(), first_len() + 1) + 1``.
+
+    Long enough for every cohort of the best-estimate ledger (:func:`max_claim_dur`) and for
+    every cohort a life active at inception reaches on the first-order clock, ``first_len() +
+    1``, with one element behind them that no state reaches, so that a cohort moving to its
+    next duration never falls off the vector.
+    """
+    return max(max_claim_dur(), first_len() + 1) + 1
+
+
+def res_masks(s):
+    """Which claim durations at month s of the first-order clock are inside the *Karenzzeit*
+    and which are past their longest benefit term: ``(karenz, past_max)``, two bool arrays of
+    length :func:`res_len`.
+
+    The cohorts of index below ``karenz_m()`` and those of index :func:`paid_dur_end` and
+    above, as in both ledgers; on a ``claim`` point with :func:`seed_karenz_m_left` above 0
+    the element of the seeded cohort, ``seed_claim_dur() - 1 + t`` in the projection month
+    ``t = s - duration_m_init()``, from ``t = 0`` on by that count, as :func:`dis_in_karenz`
+    and :func:`dis_past_max` take it.
+    """
+    n = res_len()
+    karenz = np.arange(n) < karenz_m()                               # noqa: F821
+    past = np.arange(n) >= paid_dur_end()
+    t = s - duration_m_init()                                        # noqa: F821
+    zs = seed_claim_dur() - 1 + t
+    if seed_karenz_m_left() and t >= 0 and zs < n:
+        karenz[zs] = t < seed_karenz_m_left()
+        past[zs] = (benefit_term_max_m() > 0
+                    and t >= seed_karenz_m_left() + benefit_term_max_m())
+    return karenz, past
+
+
+def res_lump_pp(s, event):
+    """The one-off payment per life at an event of a claim at the end of month s of the
+    first-order clock, over the three columns the core's hooks book in.
+
+    ``event`` ``inception``, ``benefit_end`` or ``reactivation``: the core's
+    ``inception_lump_pp``, ``benefit_end_lump_pp`` or ``reactivation_lump_pp`` at the
+    projection month ``t = s - duration_m_init()``, summed over ``claims_lump_sum``,
+    ``claims_assist`` and ``prem_refund``; 0.0 where the hooks pay nothing.
+    """
+    t = s - duration_m_init()                                        # noqa: F821
+    total = 0.0
+    for column in ("claims_lump_sum", "claims_assist", "prem_refund"):
+        if event == "inception":
+            amount = inception_lump_pp(t, column)                    # noqa: F821
+        elif event == "benefit_end":
+            amount = benefit_end_lump_pp(t, column)                  # noqa: F821
+        else:
+            amount = reactivation_lump_pp(t, column)                 # noqa: F821
+        total = total + amount
+    return total
+
+
+def res_month_terms(s):
+    """The terms of month s of the first-order clock that the reserve's recursion reads.
+
+    A tuple: the active lives' death rate :func:`mort_rate_first_mth` and inception rate
+    :func:`inc_rate_first_mth`; the reserve premium of a paying life per 1 of the annual net
+    premium, ``dyn_factor_first(s) x prem_pattern(policy_year_first(s)) / 12``, as the
+    equivalence spreads the premium (:func:`pv_prem_unit_first`); the *BU-Rente* a claim
+    that begins at the end of the month comes into payment on,
+    :func:`rente_inception_pp_first`; 1.0 where the run-off is paid in the month, 0.0 from
+    the end of the benefit; the one-off payments per life at the onset, at the end of the
+    benefit and at the reactivation (:func:`res_lump_pp`); and, per claim duration, arrays of
+    length :func:`res_len`: the disabled lives' death rate (:func:`dis_q_year_first`) and
+    reactivation rate (:func:`recov_year_first`), the latter 0.0 for the seeded cohort of a
+    ``claim_limited`` point in the months before :func:`seed_ack_m_left`, and as 0.0 or 1.0
+    whether the cohort pays premium (inside the *Karenzzeit*), is paid the *BU-Rente* in the
+    month, still carries its *BU-Rente* (not past its longest term) and ends its benefit at
+    the end of the month (paid in it and not in the next, as :func:`pols_benefit_end`).
+    """
+    n = res_len()
+    t = s - duration_m_init()                                        # noqa: F821
+    karenz, past = res_masks(s)
+    idx = cohort_year_idx(n)
+    qd = dis_q_year_first(age_first(s))[idx]
+    recov = recov_year_first()[idx]
+    zs = seed_claim_dur() - 1 + t
+    if 0 <= t < seed_ack_m_left():
+        recov[zs] = 0.0
+    ended = s >= benefit_end_mth()
+    in_pay = ~karenz & ~past
+    ends = np.zeros(n, dtype=bool)
+    if not ended:
+        if s + 1 >= benefit_end_mth():
+            ends[:-1] = in_pay[:-1]
+        else:
+            ends[:-1] = in_pay[:-1] & res_masks(s + 1)[1][1:]
+        paid = in_pay
+    else:
+        paid = np.zeros(n, dtype=bool)
+    return (mort_rate_first_mth(s), inc_rate_first_mth(s),
+            dyn_factor_first(s) * prem_pattern(policy_year_first(s)) / 12.0,  # noqa: F821
+            rente_inception_pp_first(s), 0.0 if ended else 1.0,
+            res_lump_pp(s, "inception"), res_lump_pp(s, "benefit_end"),
+            res_lump_pp(s, "reactivation"), qd, recov, karenz.astype(float),
+            paid.astype(float), (~past).astype(float), ends.astype(float))
+
+
+def res_term_matrices():
+    """The terms of :func:`res_month_terms` for the months ``0 .. first_len() - 1``, each
+    stacked over the months: a scalar term an array indexed by s, a term per claim duration a
+    matrix indexed by ``(s, z - 1)``."""
+    months = [res_month_terms(s) for s in range(first_len())]
+    return tuple(np.array([month[i] for month in months]) for i in range(len(months[0])))
+
+
+def res_sweep(rate, window):
+    """The values per life of the reserve's flows on the first-order bases, by the product's
+    recursion from the end of the cover back, the benefits and the reserve premium apart.
+
+    A tuple of eight arrays, each per life at the start of a month, before its payments:
+    the value of the benefits of an active life, of a life in claim per claim duration (its
+    one-off payments, and its return to the active lives), of 1 of the *BU-Rente* a cohort
+    carries per claim duration, of a life in each slot of the § 174 run-off and of 1 of the
+    *BU-Rente* it is paid, and the value of 1 of the annual reserve premium for an active
+    life, a life in claim per claim duration (inside the *Karenzzeit* it pays) and a life in
+    the run-off (none, but after its return).  The month's flows: the *BU-Rente* to the
+    cohorts in payment and to the run-off, the reserve premium of the active lives and of the
+    cohorts in the *Karenzzeit* and the one-off payments of the month's events at its start,
+    as the equivalence takes them; the *Wiedereingliederungshilfe* on each completed
+    run-off; an active life dies, or becomes disabled at the end of the month into the first
+    cohort at :func:`rente_inception_pp_first`, a life in claim dies, reactivates into the
+    run-off with the *BU-Rente* it carries, or moves to its next duration, the *BU-Rente*
+    stepped at the anniversary of the onset (:func:`cohort_anniv_step`), the run-off moves at
+    the active lives' death rate and returns to the active lives after its last slot.  Each
+    month is discounted at ``v = (1 + rate) ** (-1 / 12)``.
+
+    ``window`` 0: the values at every month ``s = 0 .. first_len()``, the arrays indexed by
+    s, 0.0 at ``first_len()``; ``window`` above 0, the *Zinszusatzreserve*: for every
+    projection month t the values at ``s = duration_m_init() + t`` of the flows of the
+    ``window`` months from s on at ``rate`` and, at their end, the values there at the
+    interest of the reserve, ``res_sweep(int_rate("res"), 0)``, the arrays indexed by t.
+    """
+    terms = res_term_matrices()
+    fl = first_len()
+    n = res_len()
+    slots = param("runoff_months")                                   # noqa: F821
+    v = (1.0 + rate) ** (-1.0 / 12)
+    step = cohort_anniv_step(n)
+    reint = float(wiedereingliederung_m())
+    if window:
+        first, rows, steps = duration_m_init(), proj_len(), window   # noqa: F821
+        terms = tuple(np.concatenate([x, np.zeros((window,) + x.shape[1:])]) for x in terms)
+        plain = res_sweep(int_rate("res"), 0)                        # noqa: F821
+        at = np.minimum(np.arange(first, first + rows) + window, fl)
+        state = [x[at] for x in plain]
+    else:
+        first, rows, steps = 0, 1, fl
+        state = [np.zeros(1), np.zeros((1, n)), np.zeros((1, n)), np.zeros((1, slots)),
+                 np.zeros((1, slots)), np.zeros(1), np.zeros((1, n)), np.zeros((1, slots))]
+        kept = [[x[0]] for x in state]
+    zero = np.zeros((rows, 1))
+    for k in range(steps - 1, -1, -1):
+        rs = slice(first + k, first + k + rows)
+        (qa, inc, prem, rinc, run_paid, lump_inc, lump_end, lump_reac,
+         qd, recov, karenz, paid, carries, ends) = (x[rs] for x in terms)
+        act_b, dis_b, val_b, run_b, runv_b, act_p, dis_p, run_p = state
+        surv_d = 1.0 - qd
+        stay_d = 1.0 - recov
+        surv_a = 1.0 - qa
+        val_new = (paid + v * surv_d * (stay_d * step * np.concatenate([val_b[:, 1:], zero], axis=1)
+                                        + recov * runv_b[:, :1])) * carries
+        dis_b_new = (lump_end[:, None] * surv_d * stay_d * ends
+                     + v * surv_d * (stay_d * np.concatenate([dis_b[:, 1:], zero], axis=1)
+                                     + recov * run_b[:, :1]))
+        dis_p_new = (prem[:, None] * karenz
+                     + v * surv_d * (stay_d * np.concatenate([dis_p[:, 1:], zero], axis=1)
+                                     + recov * run_p[:, :1]))
+        runv_new = np.empty((rows, slots))
+        run_b_new = np.empty((rows, slots))
+        run_p_new = np.empty((rows, slots))
+        runv_new[:, :-1] = run_paid[:, None] + v * surv_a[:, None] * runv_b[:, 1:]
+        runv_new[:, -1] = run_paid + reint * surv_a
+        run_b_new[:, :-1] = v * surv_a[:, None] * run_b[:, 1:]
+        run_b_new[:, -1] = lump_reac * surv_a + v * surv_a * act_b
+        run_p_new[:, :-1] = v * surv_a[:, None] * run_p[:, 1:]
+        run_p_new[:, -1] = v * surv_a * act_p
+        onset = surv_a * inc
+        stays = surv_a * (1.0 - inc)
+        act_b_new = (lump_inc * onset
+                     + v * (onset * (dis_b[:, 0] + rinc * val_b[:, 0]) + stays * act_b))
+        act_p_new = prem + v * (onset * dis_p[:, 0] + stays * act_p)
+        state = [act_b_new, dis_b_new, val_new, run_b_new, runv_new, act_p_new, dis_p_new,
+                 run_p_new]
+        if not window:
+            for values, x in zip(kept, state):
+                values.append(x[0])
+    if window:
+        return tuple(state)
+    return tuple(np.array(values[::-1]) for values in kept)
+
+
+def res_prem_net_pp():
+    """The reserve premium (*Reserveprämie*), a rate a year: the net premium of the
+    first-order equivalence, without costs and unzillmered.
+
+    The value of the benefits of an active life at inception over the value of 1 of the
+    annual premium, both of :func:`res_sweep` at the interest of the reserve at ``s = 0``:
+    struck at conclusion on a new-business active life, on the bases of the pricing run, so
+    that the reserve of an active life at inception is 0.  Each month's premium is a twelfth
+    of it times the *Beitragsdynamik* and the premium pattern of its policy year, as the
+    *Bruttobeitrag* of the equivalence; no *Risikozuschlag*, no loading and no
+    *Ratenzahlungszuschlag* enter it.
+    """
+    plain = res_sweep(int_rate("res"), 0)                            # noqa: F821
+    return float(plain[0][0] / plain[5][0])
+
+
+def res_state_values(s):
+    """The reserve per life at the start of month s of the first-order clock, before its
+    payments: ``(active, claim per life, claim per 1 of BU-Rente, run-off per life, run-off
+    per 1 of BU-Rente)``.
+
+    The value of the benefits less :func:`res_prem_net_pp` times the value of the premium,
+    of :func:`res_sweep` at the interest of the reserve; the first a float, the others arrays
+    per claim duration or run-off slot.
+    """
+    plain = res_sweep(int_rate("res"), 0)                            # noqa: F821
+    prem = res_prem_net_pp()
+    return (float(plain[0][s] - prem * plain[5][s]), plain[1][s] - prem * plain[6][s],
+            plain[2][s], plain[3][s] - prem * plain[7][s], plain[4][s])
+
+
+def res_tariff_pp(t):
+    """The reserve of an active life at the start of month t, before its payments.
+
+    The first element of :func:`res_state_values` at ``s = duration_m_init() + t``: the
+    prospective value on the first-order bases of the *BU-Rente* in claim, with its
+    *Karenzzeit*, its longest term, the *Leistungsendalter*, the reactivation and the § 174
+    run-off, and of the one-off payments, the *Wiedereingliederungshilfe* among them, less
+    the reserve premium :func:`res_prem_net_pp`; 0.0 outside the frame and before
+    :func:`res_from_mth`.  The core's ``res_tariff`` weights it by :func:`res_pols`.
+
+    Override reason: the reserve of BU's active lives is the value of a recursion of the
+    product over the active lives, the claim cohorts and the run-off, whose lives return to
+    the active lives, which the core's chain of death and survival does not carry, docs/core.md
+    """
+    if t < res_from_mth() or t >= proj_len():                        # noqa: F821
+        return 0.0
+    return res_state_values(duration_m_init() + t)[0]                # noqa: F821
+
+
+def res_pols(t):
+    """The count the reserve of an active life is weighted by in month t, :func:`pols_actv`.
+
+    Override reason: :func:`res_tariff_pp` is the reserve of an active life; the lives in
+    claim and in the run-off have the reserve of their cohorts, docs/core.md
+    """
+    return pols_actv(t)
+
+
 # --- the result frames ---
 
 def claims_au(t):

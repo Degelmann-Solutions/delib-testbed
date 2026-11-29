@@ -23,8 +23,9 @@ cells, shared caches, cost tables, the products' own tables and schedules.
   and an unknown scenario raises.
 - Basis' behaviour and surplus tables hold their first and last year, a short table its last
   row, and an unknown table or scenario raises ``KeyError``.
-- The schedules: Index' lapse beyond its table, an unknown schedule id and RLV's schedules
-  beyond their last year raise ``KeyError`` (an unknown ``benefit_schedule_id``, a common
+- The schedules: Index' lapse beyond its table, an unknown schedule id and RLV's NVG schedule
+  beyond its last year raise ``KeyError``, RLV's benefit plan beyond its last year the error
+  that names ``benefit_schedule_id`` (an unknown ``benefit_schedule_id``, a common
   column, is refused by the schema, ``tests/test_core_model_points.py``); Riester reads no schedule after conversion, and
   its reference income at zero is the initial income.
 """
@@ -622,7 +623,10 @@ def test_an_unknown_schedule_id_raises_key_error(tmp_path, product, column, cell
         copy.close()
 
 
-def test_rlv_schedules_beyond_their_last_year_raise_key_error():
+def test_rlv_schedules_beyond_their_last_year_raise_by_name_or_key_error():
+    """A policy year beyond the rows of the benefit plan refuses the point with the error that
+    names ``benefit_schedule_id`` (docs/core.md, "The sum on a plan and the paid-up term
+    assurance"); one beyond the NVG schedule raises the lookup's ``KeyError``."""
     product = "risikolebensversicherung"
     copy = mx.read_model(PRODUCTS_DIR / product / MODELS[product], name="RlvScheduleProbe")
     try:
@@ -634,10 +638,10 @@ def test_rlv_schedules_beyond_their_last_year_raise_key_error():
         assert item.policy_year(t) == last + 1
         assert item.benefit_factor(t - 12) == float(
             benefit.at[(sched, last), "benefit_factor"])
-        with pytest.raises(Exception, match=re.escape(f"KeyError: ('{sched}', {last + 1})")) \
-                as raised:
+        message = f"benefit_schedule_id '{sched}' has no row for policy year {last + 1}"
+        with pytest.raises(Exception, match=re.escape(message)) as raised:
             item.benefit_factor(t)
-        assert "KeyError" in str(raised.value) or isinstance(raised.value, KeyError)
+        assert raised_value_error(raised, message)
         nvg = copy.Data.nvg_schedule()
         nvg_id = item.nvg_schedule_id()
         last = int(nvg.loc[nvg_id].index.max())

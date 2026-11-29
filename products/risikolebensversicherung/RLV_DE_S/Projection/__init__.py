@@ -98,7 +98,8 @@ t0 = 12 duration_init      t_start()                       First projected month
 y = duration(t) + 1        policy_year(t)                  Contractual 1-based policy year
 x(t)                       age(t)                          Attained age, first life
 x2(t)                      age2(t)                         Attained age, second life
-S0                         sum_assured_mth(t)              Versicherungssumme of month t
+S0                         sum_level_mth(t)                Level of the sum of month t
+S0 f(t)                    plan_sum_pp(t)                  Sum of the plan of month t
 k                          prem_term()                     Beitragszahlungsdauer
 f(t)                       benefit_factor(t)               Versicherungssumme schedule
 u(t)                       sum_uplift(t)                   Cumulative NVG multiplier
@@ -839,10 +840,137 @@ def benefit_factor(t):
     and the reason a linear sum is a poor match to an annuity loan.  The rate is a
     contractual schedule parameter fixed at issue; it does not follow the borrower's loan
     if that is refinanced, repaid early or rolled onto a new fixed rate.
+
+    The plan of the month, :func:`benefit_schedule_mth`, read at the policy year of the month
+    by :func:`benefit_schedule_factor`: the plan of the point, ``benefit_schedule_id``, and
+    from an agreed change of the plan, ``schedule_change_m``, the new plan.
+    """
+    return benefit_schedule_factor(benefit_schedule_mth(t), policy_year(t))   # noqa: F821
+
+
+def benefit_schedule_factor(schedule, year):
+    """The factor of the plan ``schedule`` in the 1-based policy year ``year``, the row of
+    *benefit_schedule.csv* of the point's generation.
+
+    The rows of a plan are its policy years.  A policy year the plan has no row for refuses
+    the point with a ``ValueError`` that names the column ``benefit_schedule_id``, the plan
+    and the year, where the lookup would raise a bare ``KeyError``: a policy term, or the
+    rest of a term after a change of plan, that runs beyond the rows of its plan.
     """
     table = data.benefit_schedule_dict_of(                           # noqa: F821
         table_generation(data.benefit_schedule_generations()))       # noqa: F821
-    return float(table["benefit_factor"][(benefit_schedule_id(), policy_year(t))])
+    factors = table["benefit_factor"]
+    key = (schedule, year)
+    if key not in factors:
+        raise ValueError(
+            f"benefit_schedule_id {schedule!r} has no row for policy year {year}: "
+            "the policy term runs beyond the rows of its plan")
+    return float(factors[key])
+
+
+def benefit_schedule_next():
+    """The plan the sum follows from the agreed change of the repayment plan on, a key of
+    *benefit_schedule.csv*; the plan of the point, :func:`benefit_schedule_id`.
+
+    The hook of a change of plan: from the month of the event column
+    :func:`schedule_change_m` on, :func:`benefit_schedule_mth` reads this plan.  The plan of
+    the point here, so that a change of plan agreed without a new plan leaves the sum as it
+    is; a rule that builds the new plan (a changed interest, repayment rate or time without
+    repayment, :func:`loan_rate_agreed`, :func:`loan_repay_rate`, :func:`repay_free_m`)
+    writes its rows into *benefit_schedule.csv* under a key of its own and returns that key.
+    """
+    return benefit_schedule_id()
+
+
+def benefit_schedule_mth(t):
+    """The plan the sum follows in month t: :func:`benefit_schedule_id`, and the new plan
+    :func:`benefit_schedule_next` from the month of the agreed change of plan on, the core's
+    ``event_in_effect(schedule_change_m(), t)``.
+
+    The plan ``benefit_schedule_id`` leads over ``tariff_id``: no formula derives a plan from
+    the tariff.  On a point without a change, ``schedule_change_m`` 0 as on every shipped
+    point, it is ``benefit_schedule_id`` in every month.
+    """
+    if event_in_effect(schedule_change_m(), t):                      # noqa: F821
+        return benefit_schedule_next()
+    return benefit_schedule_id()
+
+
+def sum_current_init():
+    """The sum insured at the valuation date, from the model point's ``sum_current_init``
+    column; 0.0, the sum from ``sum_assured`` and the plan.
+
+    The read cell of the column.  Above 0 it states the level of the sum at the valuation
+    date, which :func:`sum_level_mth` carries along the plan.
+    """
+    return float(model_point()["sum_current_init"])                  # noqa: F821
+
+
+def sum_current_factor():
+    """The factor that leads from the level of the sum to the sum at the valuation date,
+    ``f u`` of the plan of the point at the valuation month ``t_start()``.
+
+    :func:`benefit_schedule_factor` of :func:`benefit_schedule_id` at the policy year of
+    ``t_start()`` times :func:`sum_uplift` there.  Read only where :func:`sum_current_init` is
+    above 0; a factor of 0 refuses the point with a ``ValueError`` naming
+    ``sum_current_init``, since no level of the sum leads to a sum above 0 there.
+    """
+    factor = (benefit_schedule_factor(benefit_schedule_id(),         # noqa: F821
+                                      policy_year(t_start()))        # noqa: F821
+              * sum_uplift(t_start()))                               # noqa: F821
+    if factor == 0.0:
+        raise ValueError("sum_current_init above 0 on a plan whose sum is 0 at the "
+                         "valuation date")
+    return factor
+
+
+def sum_level_mth(t):
+    """S0 of month t: the level of the sum the plan's factors multiply.
+
+    The core's ``sum_assured_mth(t)`` where :func:`sum_current_init` is 0.0, as on every
+    shipped point; else the level that gives the sum ``sum_current_init`` at the valuation
+    date, ``sum_current_init() / sum_current_factor()``, changed by the core's hook
+    ``sum_assured_changes`` from its event months on (``event_value``).
+    """
+    current = sum_current_init()
+    if current == 0.0:
+        return sum_assured_mth(t)                                    # noqa: F821
+    return float(event_value(current / sum_current_factor(),         # noqa: F821
+                             sum_assured_changes(), t))              # noqa: F821
+
+
+def plan_sum_pp(t):
+    """The sum of the plan in month t, ``S0 f(t)``: :func:`sum_level_mth` times
+    :func:`benefit_factor`.
+
+    The one cell the sum of a policy year comes from: the plan of the month (the point's,
+    the new one from an agreed change of plan), the level from the sum at issue or the sum
+    at the valuation date, the agreed changes of the core's hook.  :func:`benefit_pp` adds
+    the *Nachversicherungsgarantie*, :func:`benefit_paid_pp` the § 161 switch.
+    """
+    return sum_level_mth(t) * benefit_factor(t)
+
+
+def loan_rate_agreed():
+    """The agreed interest rate of the loan the sum follows, from the model point's
+    ``loan_rate_agreed`` column; 0.0, none.
+
+    The read cell of the column, read by no formula: a rule that builds a plan from the loan
+    reads it with :func:`loan_repay_rate` and :func:`repay_free_m`.
+    """
+    return float(model_point()["loan_rate_agreed"])                  # noqa: F821
+
+
+def loan_repay_rate():
+    """The agreed rate of repayment of that loan, from the model point's ``loan_repay_rate``
+    column; 0.0, none.  The read cell of the column, read by no formula."""
+    return float(model_point()["loan_repay_rate"])                   # noqa: F821
+
+
+def repay_free_m():
+    """The months without repayment at the start of the loan, from the model point's
+    ``repay_free_m`` column; 0, none.  The read cell of the column, read by no formula."""
+    return int(model_point()["repay_free_m"])                        # noqa: F821
 
 
 def sum_uplift_y(y):
@@ -887,8 +1015,9 @@ def schedule_change_m():
     first policy month in which a changed interest, repayment rate or time without
     repayment holds.  The read cell of the column; a rule asks the core's
     ``event_acts(schedule_change_m())`` and reads its month of the frame
-    ``event_t(schedule_change_m())``, and changes the sum through the core's hook
-    ``sum_assured_changes`` or :func:`benefit_factor`.
+    ``event_t(schedule_change_m())``.  From that month on the sum follows the new plan
+    :func:`benefit_schedule_next` (:func:`benefit_schedule_mth`); a change of the level reads
+    the core's hook ``sum_assured_changes``.
     """
     return int(model_point()["schedule_change_m"])                   # noqa: F821
 
@@ -922,13 +1051,15 @@ def benefit_pp(t):
     enter here: ``rating_factor`` is a mortality loading, not a benefit uplift, and a
     model that lets it scale the sum insured has confused a price with a promise.
 
-    ``S0`` is the core's sum insured of the month, ``sum_assured_mth(t)``: the column
-    ``sum_assured`` where no change is agreed, the value of a change agreed in the core's
-    hook ``sum_assured_changes`` from its event month on.  The annual tariff and the reserve
+    ``S0 f(t)`` is the sum of the plan, :func:`plan_sum_pp`: the level :func:`sum_level_mth`,
+    the core's sum insured of the month ``sum_assured_mth(t)`` (the column ``sum_assured``
+    where no change is agreed, the value of a change agreed in the core's hook
+    ``sum_assured_changes`` from its event month on) or the level of ``sum_current_init``,
+    times the factor of the plan of the month.  The annual tariff and the reserve
     read this cell at the first month of a policy year, ``benefit_pp(12 y)``, so they take
     the sum of the start of the year.
     """
-    return sum_assured_mth(t) * benefit_factor(t) * sum_uplift(t)   # noqa: F821
+    return plan_sum_pp(t) * sum_uplift(t)
 
 
 def benefit_paid_pp(t):
@@ -974,7 +1105,7 @@ def benefit_paid_pp(t):
         sigma = ((1.0 - param("suicide_share"))                      # noqa: F821
                  if duration(t) < s + param("suicide_years") else 1.0)       # noqa: F821
         total += delta * sigma
-    return sum_assured_mth(t) * benefit_factor(t) * total            # noqa: F821
+    return plan_sum_pp(t) * total
 
 
 def suicide_factor(t):

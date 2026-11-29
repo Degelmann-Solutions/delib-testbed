@@ -2776,6 +2776,80 @@ def event_value(constant, changes, t):
     return value
 
 
+def sum_increases():
+    """The agreed increases of the sum insured, each a tranche of the cover of its own: pairs
+    ``(m, share)``, the event month from which the increase is insured and its share of the
+    sum of the base cover; ``()``, none.
+
+    The hook of the increases.  Empty in the core; a product whose sum rises in tranches (a
+    *Nachversicherung*, a guaranteed increase at an anniversary) returns its pairs in the
+    order of their months, and a rule of an increase adds its pair from the columns of its
+    event.  An increase is counted from conclusion: one of a month before the valuation date
+    is insured as one in the frame (:func:`increase_held`), its waiting period running on
+    its own clock (:func:`suicide_clock_mth`).
+    """
+    return ()
+
+
+def increase_held(m, t):
+    """Whether the increase of event month ``m`` is part of the cover in month t:
+    ``event_is_set(m)`` and ``t >= event_t(m)``.
+
+    From the first month of the increase on, an increase of a month before the valuation
+    date included: unlike a change of :func:`event_value`, whose past value the model point
+    states, an increase stays a tranche of its own, with its own waiting period.
+    """
+    return event_is_set(m) and t >= event_t(m)                       # noqa: F821
+
+
+def sum_increase_factor(base, t):
+    """The factor of the sum in month t: ``base``, the share of the base cover, plus the
+    shares of the increases of :func:`sum_increases` held in month t (:func:`increase_held`),
+    added in the order of the hook; ``base`` where none is held."""
+    total = base
+    for m, share in sum_increases():                                 # noqa: F821
+        if increase_held(m, t):                                      # noqa: F821
+            total = total + share
+    return total
+
+
+def increase_tranches(t):
+    """The tranches of the increases held in month t, in the order of :func:`sum_increases`:
+    pairs ``(clock, share)``, ``clock`` the completed policy months from which the waiting
+    period of the tranche counts (:func:`suicide_clock_mth` of its month) and ``share`` its
+    share of the sum of the base cover; ``()`` where none is held."""
+    return tuple((suicide_clock_mth(m), share)                       # noqa: F821
+                 for m, share in sum_increases()                     # noqa: F821
+                 if increase_held(m, t))                             # noqa: F821
+
+
+def suicide_clock_mth(m):
+    """The completed policy months from which the waiting period of § 161 VVG of a cover
+    counts, the cover insured from event month ``m``.
+
+    The start of the month of the frame of ``m``, ``duration_mth(event_t(m))``, for an
+    increase or a cover put in force again; for 0, the base cover, the contract date,
+    ``contract_date_offset_m()`` months after the technical start, where
+    :func:`contract_duration_mth` is 0.
+    """
+    if event_is_set(m):                                              # noqa: F821
+        return duration_mth(event_t(m))                              # noqa: F821
+    return contract_date_offset_m()                                  # noqa: F821
+
+
+def suicide_window_m():
+    """The waiting period of § 161 VVG in months, ``12 x param("suicide_years")``: the item of
+    the core, which a tariff that agrees a longer period sets in its own file."""
+    return 12 * param("suicide_years")                               # noqa: F821
+
+
+def in_suicide_window(clock, t):
+    """Whether month t lies in the waiting period of a cover whose clock starts at the
+    completed policy months ``clock`` (:func:`suicide_clock_mth`):
+    ``duration_mth(t) < clock + suicide_window_m()``, also in a month before the clock starts."""
+    return duration_mth(t) < clock + suicide_window_m()              # noqa: F821
+
+
 def duration(t):
     """The completed policy years at the start of month t, ``duration_mth(t) // 12``."""
     return duration_mth(t) // 12                                     # noqa: F821

@@ -332,6 +332,16 @@ CORE_CELLS = {
         # A quantity of the contract from an event month on (docs/core.md, "The agreed events").
         "sum_assured_changes": dict.fromkeys(MODELS, "derived"),
         "sum_assured_mth": dict.fromkeys(MODELS, "derived"),
+        # The increases, each a tranche with a waiting period of its own (docs/core.md, "The
+        # increases and the waiting period").
+        "sum_increases": {**dict.fromkeys(MODELS, "derived"),
+                          "risikolebensversicherung": "override"},
+        "increase_held": dict.fromkeys(MODELS, "derived"),
+        "sum_increase_factor": dict.fromkeys(MODELS, "derived"),
+        "increase_tranches": dict.fromkeys(MODELS, "derived"),
+        "suicide_clock_mth": dict.fromkeys(MODELS, "derived"),
+        "suicide_window_m": dict.fromkeys(MODELS, "derived"),
+        "in_suicide_window": dict.fromkeys(MODELS, "derived"),
         "rating_factor": {"berufsunfaehigkeit": "derived",
                           "kapitallebensversicherung": "derived",
                           "pflegerentenversicherung": "derived",

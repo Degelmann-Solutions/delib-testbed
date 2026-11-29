@@ -354,8 +354,9 @@ rather than inherited from the frame:
 - the *Versicherungssumme* schedule and the *Nachversicherungsgarantie* steps on the
   **anniversary** (:func:`benefit_factor`, :func:`sum_uplift`), so a declining sum insured
   does not decline monthly;
-- the § 161 three-year window runs in whole years from issue, tranche by tranche
-  (:func:`benefit_paid_pp`), and every boundary it has therefore falls on an anniversary;
+- the § 161 three-year window runs tranche by tranche, each on a clock of its own in
+  months (:func:`benefit_paid_pp`), and on the shipped points every boundary it has falls
+  on an anniversary;
 - the *Beitragszahlungsdauer* ends on an anniversary (:func:`prem_pp`) and the
   *Bestandspflegeprovision* starts on one (:func:`commissions`);
 - expenses inflate **by policy year**, stepping on the anniversary
@@ -1000,11 +1001,63 @@ def sum_uplift_y(y):
 def sum_uplift(t):
     """u(t): the cumulative *Nachversicherungsgarantie* multiplier in month t.
 
-    ``sum_uplift_y(duration(t))`` — the policy year's multiplier, flat across its twelve
-    months.  The month-indexed face of :func:`sum_uplift_y`, so that :func:`benefit_pp`
-    and :func:`result_pols` read one clock.
+    The core's ``sum_increase_factor(sum_uplift_y(0), t)``: the share of the base cover,
+    ``u(0)``, plus the shares of the increases of the hook :func:`sum_increases` held in
+    month t, the steps of the schedule at their anniversaries; on the schedule alone the
+    policy year's multiplier ``sum_uplift_y(duration(t))``, flat across its twelve months.
+    The month-indexed face of :func:`sum_uplift_y`, so that :func:`benefit_pp` and
+    :func:`result_pols` read one clock, and an increase agreed in another month of the year
+    raises the sum from that month on.
     """
-    return sum_uplift_y(duration(t))
+    return sum_increase_factor(sum_uplift_y(0), t)                   # noqa: F821
+
+
+def sum_increases():
+    """The tranches of the *Nachversicherungsgarantie* as increases of the core's form:
+    pairs ``(m, share)``, the policy month ``12 s + 1`` of the anniversary that opens policy
+    year ``s`` and the step ``u(s) - u(s - 1)`` of the schedule there, for ``s = 1 .. n - 1``
+    where the step is not 0; ``()`` on ``keine``.
+
+    The base cover is no increase: its share is ``u(0)`` and its waiting period counts on
+    :func:`suicide_clock_base_mth`.  A rule of a further increase (a *Nachversicherung* of
+    the event columns ``nv_m`` and ``nv_sum``) adds its pair behind these.
+
+    Override reason: the guaranteed increases of the sum are the steps of the schedule
+    *nvg_schedule.csv* at the anniversaries, products/risikolebensversicherung/technical-notes.md:442
+    """
+    out = ()
+    for s in range(1, proj_len_y()):                                 # noqa: F821
+        delta = sum_uplift_y(s) - sum_uplift_y(s - 1)
+        if delta != 0.0:
+            out = out + ((12 * s + 1, delta),)
+    return out
+
+
+def suicide_clock_start_m():
+    """The policy month from which the waiting period for suicide of the base cover counts,
+    from the model point's ``suicide_clock_start_m`` column; 0, the start of the contract.
+
+    The read cell of the column, a month counted from 1; :func:`suicide_clock_base_mth` reads
+    it through the core's ``suicide_clock_mth``.
+    """
+    return int(model_point()["suicide_clock_start_m"])               # noqa: F821
+
+
+def suicide_clock_base_mth():
+    """The completed policy months from which the waiting period of § 161 VVG of the base
+    cover counts: the core's ``suicide_clock_mth(suicide_clock_start_m())``, the start of the
+    month the column names and, for 0, the contract date, ``contract_date_offset_m()``; 0 on
+    every shipped point."""
+    return suicide_clock_mth(suicide_clock_start_m())                # noqa: F821
+
+
+def suicide_sigma(clock, t):
+    """sigma of a tranche in month t: ``1 - suicide_share`` where month t lies in the waiting
+    period of a cover whose clock starts at ``clock`` (the core's ``in_suicide_window``),
+    else 1."""
+    if in_suicide_window(clock, t):                                  # noqa: F821
+        return 1.0 - param("suicide_share")                          # noqa: F821
+    return 1.0
 
 
 def schedule_change_m():
@@ -1092,22 +1145,22 @@ def benefit_paid_pp(t):
     name, and the model carries it as a **benefit switch**, never as a decrement
     adjustment.
 
-    The switch runs **tranche by tranche**, and it runs on **policy years**.  The base
-    cover's window runs from issue; a *Nachversicherungsgarantie* increment granted at the
-    anniversary opening policy year ``s`` carries **its own** window
-    ``s <= duration(t) < s + suicide_years`` [unverified — German AVB practice is
-    understood to restart the clock for the increment, and no statutory treatment was
-    established].  With ``delta u(s) = u(s) - u(s - 1)`` for ``s > 0`` and
-    ``delta u(0) = u(0)``::
+    The switch runs **tranche by tranche**, each tranche on a clock of its own in months
+    (the core's ``suicide_clock_mth`` and ``in_suicide_window``).  The base cover's share is
+    ``u(0)`` and its window runs from :func:`suicide_clock_base_mth`, the contract date or
+    the month of ``suicide_clock_start_m``; each increase of the core's form,
+    :func:`sum_increases` read through ``increase_tranches(t)`` (a
+    *Nachversicherungsgarantie* increment granted at the anniversary opening policy year
+    ``s``, its share ``delta u(s) = u(s) - u(s - 1)``), carries **its own** window from the
+    month it is insured [unverified — German AVB practice is understood to restart the
+    clock for the increment, and no statutory treatment was established]::
 
-        benefit_paid_pp(t) = S0 f(t) sum_s delta u(s) sigma_s(t)
-        sigma_s(t) = 1 - suicide_share  if duration(t) < s + suicide_years, else 1
+        benefit_paid_pp(t) = S0 f(t) sum_j share_j sigma_j(t)
+        sigma_j(t) = 1 - suicide_share  if duration_mth(t) < clock_j + 12 suicide_years, else 1
 
-    Both clocks are annual and both boundaries therefore fall on an anniversary, so the
-    monthly grid resolves the switch exactly rather than approximately: § 161's three
-    years from conclusion are months 0 to 35, and ``duration(t) < 3`` is the same
-    statement as ``t < 36``.  The comparison is left in years because that is the unit
-    the statute and the *Bedingungen* use.
+    On the shipped points every clock starts on an anniversary, so § 161's three years
+    from conclusion are months 0 to 35 and ``t < 36`` is the statement ``duration(t) < 3``
+    the policy years made.
 
     On an in-force point with ``duration_init >= 3`` and no increments the switch is inert at
     every projected ``t``, which is model point 8.  ``suicide_share = 0.03`` is **[std]**
@@ -1119,17 +1172,13 @@ def benefit_paid_pp(t):
     the window of the base cover from issue switched as the base cover is.
     """
     if is_pup_mth(t):
-        sigma = ((1.0 - param("suicide_share"))                      # noqa: F821
-                 if duration(t) < param("suicide_years") else 1.0)   # noqa: F821
-        return benefit_pp(t) * sigma
+        return benefit_pp(t) * suicide_sigma(suicide_clock_base_mth(), t)
     total = 0.0
-    for s in range(duration(t) + 1):
-        delta = sum_uplift_y(s) - (sum_uplift_y(s - 1) if s > 0 else 0.0)
-        if delta == 0.0:
-            continue
-        sigma = ((1.0 - param("suicide_share"))                      # noqa: F821
-                 if duration(t) < s + param("suicide_years") else 1.0)       # noqa: F821
-        total += delta * sigma
+    base = sum_uplift_y(0)
+    if base != 0.0:
+        total += base * suicide_sigma(suicide_clock_base_mth(), t)
+    for clock, share in increase_tranches(t):                        # noqa: F821
+        total += share * suicide_sigma(clock, t)
     return plan_sum_pp(t) * total
 
 

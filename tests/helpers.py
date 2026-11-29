@@ -379,7 +379,7 @@ CARRIED_COLUMNS = {
         "prem_status", "tariff_generation", "annuitize_share", "ret_shift_m", "ret_age_earliest",
         "ret_age_latest", "rf_guar_pp", "rf_int", "rf_form", "annuity_freq", "annuity_timing",
         "guarantee_period_m", "annuity_term_m", "annuity_esc_rate", "annuity_death_form",
-        "birth_year", "smoker", "rechnungszins"),
+        "birth_year", "smoker", "rechnungszins", "fund_id", "fund_alloc_id"),
     "indexpolice": (
         "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
         "prem_gross_level_pp", "prem_freq", "prem_term_m", "av_pp_init", "lockin_pp_init",
@@ -560,6 +560,14 @@ INDEX_YEAR_POINTS = {
 INDEX_GUARANTEE_POINTS = {
     22: {"guar_capital_pp": "30000.0"},
     23: {"av_min_pp_init": "4500.0"},
+}
+
+
+# The values FRV's schema point 22 stated in the keys of the fund and of the allocation before
+# a formula of FRV read them (docs/core.md, "The assets of an account: funds and indices"): the
+# schema point now takes those carried columns from point 9, the point it descends from.
+FRV_FUND_POINTS = {
+    22: {"fund_id": "fonds_a", "fund_alloc_id": "mix_a"},
 }
 
 

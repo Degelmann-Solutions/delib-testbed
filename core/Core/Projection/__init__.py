@@ -4526,6 +4526,39 @@ def column_payment(t, column):
 # The pots of an account and the Garantiestand
 
 
+def fund_id():
+    """The key of the fund the account is held in, from the model point's ``fund_id``
+    column: ``"composite"``, the neutral value, the fund of the product's scenario of today.
+
+    A product with a table of its funds reads the fund's return and running costs there
+    where the table has rows for the key, and the scenario's where it has none.
+    """
+    return str(model_point()["fund_id"])                             # noqa: F821
+
+
+def fund_alloc_id():
+    """The key of the split of the new money over several funds, from the model point's
+    ``fund_alloc_id`` column: ``"single"``, the neutral value, the whole money in
+    :func:`fund_id`."""
+    return str(model_point()["fund_alloc_id"])                       # noqa: F821
+
+
+def fund_alloc_shares():
+    """The funds the account is held in and their shares of the new money, pairs
+    ``(fund, share)``.
+
+    The hook of the allocation: ``((fund_id(), 1.0),)``, one fund with the whole money, for
+    :func:`fund_alloc_id` ``"single"``.  Another allocation raises ``ValueError`` naming
+    ``fund_alloc_id``: a rule of the allocation overrides the hook with its funds and
+    shares, which sum to 1, from a table keyed by ``fund_alloc_id``.  A product that holds
+    its account in units per fund reads the pairs.
+    """
+    if fund_alloc_id() == "single":
+        return ((fund_id(), 1.0),)
+    raise ValueError("fund_alloc_id " + repr(fund_alloc_id()) + " names no funds: a rule"
+                     " of the allocation gives its funds and shares in fund_alloc_shares()")
+
+
 def conv_alloc_share():
     """The share of the new savings premium that the conventional pot takes, the static
     allocation of a hybrid contract; 0.0, none.

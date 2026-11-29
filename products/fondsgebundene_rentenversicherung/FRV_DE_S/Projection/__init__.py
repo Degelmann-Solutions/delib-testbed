@@ -1059,11 +1059,38 @@ def fund_return_gross_ann(t):
     glide overrides it in the last ``glide_months`` months with a linear ramp down to
     ``mmkt_return_ann``, reaching the money-market rate exactly in the final month.  The
     ramp is the neutral way of the phase; a movement into a target fund is a rule's.
+
+    The return of the point's fund, the core's ``fund_id()``:
+    :func:`fund_return_gross_ann_of`.
     """
+    return fund_return_gross_ann_of(t, fund_id())                    # noqa: F821
+
+
+def fund_has_table(fund):
+    """Whether *fund_table.csv* has rows for ``fund``: then its return and its TER are read
+    there, else from the scenario, the values of today (the neutral ``composite``)."""
+    table = data.fund_table_dict_of(                                 # noqa: F821
+        table_generation(data.fund_table_generations()))             # noqa: F821
+    return any(key[0] == fund for key in table["ter_ann"])
+
+
+def fund_table_value(t, fund, column):
+    """The value of ``column``, ``gross_return_ann`` or ``ter_ann``, of ``fund`` in month t:
+    row ``(fund, policy_year(t))`` of *fund_table.csv* where :func:`fund_has_table`, else
+    row ``(scenario_id, policy_year(t))`` of *fund_scenario_table.csv*."""
+    if fund_has_table(fund):
+        table = data.fund_table_dict_of(                             # noqa: F821
+            table_generation(data.fund_table_generations()))         # noqa: F821
+        return float(table[column][(fund, policy_year(t))])
     table = data.fund_scenario_table_dict_of(                        # noqa: F821
         table_generation(data.fund_scenario_table_generations()))    # noqa: F821
-    base = table["gross_return_ann"][(scenario_id(), policy_year(t))]
-    base = float(base)
+    return float(table[column][(scenario_id(), policy_year(t))])
+
+
+def fund_return_gross_ann_of(t, fund):
+    """The gross annual return of ``fund`` in month t, :func:`fund_table_value`, ramped in
+    the phase ``glide`` as :func:`fund_return_gross_ann` describes."""
+    base = fund_table_value(t, fund, "gross_return_ann")
     if not is_glide_mth(t):                                          # noqa: F821
         return base
     remaining = (payout_t() - 1) - t
@@ -1081,11 +1108,15 @@ def fund_ter_ann(t):
     accrues to the fund manager, so it appears in no ``charge_*`` cells and in no
     :func:`result_cf` column: the model nets it off the gross return instead.  Charging it
     explicitly double-counts the fund's costs; ignoring it overstates the policyholder's
-    return.  0.45 % p.a. on the active composite fund, 0.15 % on the ETF.
+    return.  0.45 % p.a. on the active composite fund, 0.15 % on the ETF.  The TER of the
+    point's fund, :func:`fund_ter_ann_of`.
     """
-    table = data.fund_scenario_table_dict_of(                        # noqa: F821
-        table_generation(data.fund_scenario_table_generations()))    # noqa: F821
-    return float(table["ter_ann"][(scenario_id(), policy_year(t))])
+    return fund_ter_ann_of(t, fund_id())                             # noqa: F821
+
+
+def fund_ter_ann_of(t, fund):
+    """The TER of ``fund`` in month t, :func:`fund_table_value` of ``ter_ann``."""
+    return fund_table_value(t, fund, "ter_ann")
 
 
 def fund_return_net_ann(t):
@@ -1094,7 +1125,12 @@ def fund_return_net_ann(t):
     4.55 % p.a. on the base path — 5.00 % gross less a 0.45 % TER.  Netting rather than
     compounding the two is the [std] convention and is immaterial at these levels.
     """
-    return fund_return_gross_ann(t) - fund_ter_ann(t)
+    return fund_return_net_ann_of(t, fund_id())                      # noqa: F821
+
+
+def fund_return_net_ann_of(t, fund):
+    """The annual return of ``fund`` net of its TER in month t."""
+    return fund_return_gross_ann_of(t, fund) - fund_ter_ann_of(t, fund)
 
 
 def fund_return_net_mth(t):
@@ -1105,7 +1141,12 @@ def fund_return_net_mth(t):
     twelve instead, because a German tariff quotes them nominally.  On the base path
     ``(1.0455)^(1/12) - 1 = 0.00371482 per month``.
     """
-    return (1.0 + fund_return_net_ann(t)) ** (1.0 / 12.0) - 1.0
+    return fund_return_net_mth_of(t, fund_id())                      # noqa: F821
+
+
+def fund_return_net_mth_of(t, fund):
+    """The monthly return of ``fund`` net of its TER in month t."""
+    return (1.0 + fund_return_net_ann_of(t, fund)) ** (1.0 / 12.0) - 1.0
 
 
 def unit_price_open(t):
@@ -1186,6 +1227,108 @@ def units_cancelled_pp(t):
     """
     return (charge_admin_fund_pp(t) + charge_policy_fee_pp(t)
             + withdrawals_pp(t) + charge_risk_pp(t)) / unit_price(t)
+
+
+# ----------------------------------------  the funds of the account
+
+def fund_multi():
+    """Whether the *Fondsguthaben* is held in more than one fund: more than one pair in the
+    core's ``fund_alloc_shares()``.  False on the neutral values, where the account is the
+    units of the one fund :func:`units_pp` at its price :func:`unit_price`."""
+    return len(fund_alloc_shares()) > 1                               # noqa: F821
+
+
+def fund_share(fund):
+    """The share of ``fund`` in the new money, its pair in the core's
+    ``fund_alloc_shares()``; a fund outside the allocation raises ``ValueError``."""
+    for name, share in fund_alloc_shares():                          # noqa: F821
+        if name == fund:
+            return share
+    raise ValueError("fund " + repr(fund) + " is not in fund_alloc_shares()")
+
+
+def unit_price_open_of(t, fund):
+    """The *Anteilspreis* of ``fund`` at the start of month t: ``unit_price_init()`` in the
+    frame's first month, every fund opening at the price the point states, else
+    :func:`unit_price_of` of the month before."""
+    if t <= t_start():                                               # noqa: F821
+        return unit_price_init()
+    return unit_price_of(t - 1, fund)
+
+
+def unit_price_of(t, fund):
+    """The *Anteilspreis* of ``fund`` at the end of month t, grown by its own net return,
+    :func:`fund_return_net_mth_of`."""
+    return unit_price_open_of(t, fund) * (1.0 + fund_return_net_mth_of(t, fund))
+
+
+def units_of_pp(t, fund):
+    """The units of ``fund`` per policy at the start of month t, where :func:`fund_multi`.
+
+    In the frame's first month the core's ``fund_units_init()`` times :func:`fund_share`,
+    the units the point states split by the allocation; then the closing value of the fund
+    in the month before over its closing price, 0.0 after :func:`payout_t`.
+    """
+    if t <= t_start():                                               # noqa: F821
+        return fund_units_init() * fund_share(fund)                  # noqa: F821
+    if t > payout_t():
+        return 0.0
+    return fund_value_pp_at(t - 1, fund, "BEF_DECR") / unit_price_of(t - 1, fund)
+
+
+def fund_value_pp(t, fund):
+    """The value of ``fund`` per policy at the start of month t, its units at its opening
+    price; 0.0 from :func:`payout_t` on."""
+    if t >= payout_t():
+        return 0.0
+    return units_of_pp(t, fund) * unit_price_open_of(t, fund)
+
+
+def fund_new_money_pp(t, fund):
+    """The money of month t that buys units of ``fund`` at the opening price: its
+    :func:`fund_share` of the *Anlagebeitrag* and of the movements of ``av`` at ``start``."""
+    money = prem_to_av_pp(t)
+    if account_move_columns():                                       # noqa: F821
+        money = money + account_move_pp(t, "av", "start")            # noqa: F821
+    return fund_share(fund) * money
+
+
+def fund_weight(t, fund):
+    """The share of ``fund`` in the *Fondsguthaben* of month t after the premium and the
+    month's return, ``fund_value_pp_at(t, fund, "BEF_CHARGE") / av_pp_at(t, "BEF_CHARGE")``;
+    :func:`fund_share` where the account holds nothing.  The charges, the *Teilentnahme*,
+    the movements at ``end``, the *Risikobeitrag* and the surplus credit fall on the funds
+    by it."""
+    total = av_pp_at(t, "BEF_CHARGE")
+    if total == 0.0:
+        return fund_share(fund)
+    return fund_value_pp_at(t, fund, "BEF_CHARGE") / total
+
+
+def fund_value_pp_at(t, fund, timing):
+    """The value of ``fund`` per policy at a named point inside month t, where
+    :func:`fund_multi`.
+
+    ``"BEF_CHARGE"``: its units and those its new money buys (:func:`fund_new_money_pp` at
+    :func:`unit_price_open_of`), at its closing price :func:`unit_price_of`.  At every later
+    point the *Fondsguthaben* ``av_pp_at(t, timing)`` times :func:`fund_weight`: what the
+    month takes out after the return falls on the funds pro rata.  0.0 from
+    :func:`payout_t` on.
+    """
+    if t >= payout_t():
+        return 0.0
+    if timing == "BEF_CHARGE":
+        return ((units_of_pp(t, fund)
+                 + fund_new_money_pp(t, fund) / unit_price_open_of(t, fund))
+                * unit_price_of(t, fund))
+    return av_pp_at(t, timing) * fund_weight(t, fund)
+
+
+def fund_return_pp(t, fund):
+    """The return credited to ``fund`` in month t per policy: its value at the start of the
+    month and its new money, times its net return of the month."""
+    return ((fund_value_pp(t, fund) + fund_new_money_pp(t, fund))
+            * fund_return_net_mth_of(t, fund))
 
 
 def accounts():
@@ -1384,9 +1527,13 @@ def av_pp(t):
     pols_if(t + 1)`` and not any of them.
 
     0.0 in the payout, from :func:`payout_t` on: the units are cancelled at *Rentenbeginn*.
+
+    Where :func:`fund_multi`, the sum of the funds, :func:`fund_value_pp`.
     """
     if t >= payout_t():
         return 0.0
+    if fund_multi():
+        return sum(fund_value_pp(t, fund) for fund, _share in fund_alloc_shares())  # noqa: F821
     return units_pp(t) * unit_price_open(t)
 
 
@@ -1420,12 +1567,18 @@ def av_pp_at(t, timing):
 
     0.0 at every point of a month of the payout, from :func:`payout_t` on: the
     *Fondsguthaben* is converted at *Rentenbeginn* and the fund holds nothing after it.
+
+    Where :func:`fund_multi`, ``"BEF_CHARGE"`` is the sum of the funds,
+    :func:`fund_value_pp_at`, and the later points follow from it as on one fund.
     """
     if t >= payout_t():
         if timing not in ("BEF_CHARGE", "AFT_CHARGE", "AFT_WD", "BEF_DECR"):
             raise ValueError("invalid timing")
         return 0.0
     if timing == "BEF_CHARGE":
+        if fund_multi():
+            return sum(fund_value_pp_at(t, fund, "BEF_CHARGE")
+                       for fund, _share in fund_alloc_shares())      # noqa: F821
         if account_move_columns():                                   # noqa: F821
             return ((units_pp(t) + units_bought_pp(t) + units_moved_pp(t, "start"))
                     * unit_price(t))
@@ -2786,7 +2939,13 @@ def check_units_roll_fwd_resid(t):
 
     Where the core's ``account_move_columns()`` names an entry, the units the month's
     movements buy or cancel, :func:`units_moved_pp` at both timings, are added.
+
+    Where :func:`fund_multi`, the sum over the funds of the absolute residual of each,
+    :func:`units_roll_fwd_resid_of`.
     """
+    if fund_multi():
+        return sum(abs(units_roll_fwd_resid_of(t, fund))
+                   for fund, _share in fund_alloc_shares())          # noqa: F821
     rolled = units_pp(t) + units_bought_pp(t) - units_cancelled_pp(t)
     credit = surplus_credit_pp(t)
     if credit != 0.0:
@@ -2794,6 +2953,23 @@ def check_units_roll_fwd_resid(t):
     if account_move_columns():                                       # noqa: F821
         rolled = rolled + units_moved_pp(t, "start") + units_moved_pp(t, "end")
     return units_pp(t + 1) - rolled
+
+
+def units_roll_fwd_resid_of(t, fund):
+    """The unit roll-forward residual of ``fund`` at the end of month t, where
+    :func:`fund_multi`: its units at the start of month t + 1 less its units, those its new
+    money buys at the opening price and those cancelled at the closing price for its
+    :func:`fund_weight` of what the month takes out of the account in euro (the charges,
+    the *Teilentnahme* and the *Risikobeitrag*, less the movements at ``end`` and the surplus
+    credit)."""
+    out = (charge_admin_fund_pp(t) + charge_policy_fee_pp(t) + withdrawals_pp(t)
+           + charge_risk_pp(t) - surplus_credit_pp(t))
+    if account_move_columns():                                       # noqa: F821
+        out = out - account_move_pp(t, "av", "end")                  # noqa: F821
+    rolled = (units_of_pp(t, fund)
+              + fund_new_money_pp(t, fund) / unit_price_open_of(t, fund)
+              - fund_weight(t, fund) * out / unit_price_of(t, fund))
+    return units_of_pp(t + 1, fund) - rolled
 
 
 def check_units_roll_fwd():
@@ -2817,8 +2993,20 @@ def check_av_roll_fwd_resid(t):
     Where the core's ``account_move_columns()`` names an entry, the movements of the month
     enter: ``start`` beside the *Anlagebeitrag*, bearing the return, ``end`` beside the
     *Teilentnahme*.
+
+    Where :func:`fund_multi`, the return is that of each fund on its value and its new
+    money, :func:`fund_return_pp`, summed over the funds.
     """
-    if account_move_columns():                                       # noqa: F821
+    if fund_multi():
+        rolled = (av_pp(t) + prem_to_av_pp(t)
+                  + sum(fund_return_pp(t, fund)
+                        for fund, _share in fund_alloc_shares())     # noqa: F821
+                  - charge_admin_fund_pp(t) - charge_policy_fee_pp(t)
+                  - withdrawals_pp(t) - charge_risk_pp(t))
+        if account_move_columns():                                   # noqa: F821
+            rolled = (rolled + account_move_pp(t, "av", "start")     # noqa: F821
+                      + account_move_pp(t, "av", "end"))             # noqa: F821
+    elif account_move_columns():                                     # noqa: F821
         rolled = ((av_pp(t) + prem_to_av_pp(t) + account_move_pp(t, "av", "start"))  # noqa: F821
                   * (1.0 + fund_return_net_mth(t))
                   - charge_admin_fund_pp(t) - charge_policy_fee_pp(t)

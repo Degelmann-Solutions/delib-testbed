@@ -5,7 +5,7 @@
 
 """Input data shared by every by-policy projection.
 
-The eight input CSVs are read here, **once per model**, and referenced from
+The nine input CSVs are read here, **once per model**, and referenced from
 :mod:`~.FRV_DE_S.Projection` as ``data``. The schema files of the model points beside
 them, ``schema_columns.csv`` and ``schema_values.csv``, are read here as well, by cells
 inherited from the core, by their fixed names and without a filename Reference;
@@ -37,6 +37,7 @@ model_point_file          model_point_table()           model_point_table.csv
 lapse_file                lapse_table()                 lapse_table.csv
 charge_file               charge_table()                charge_table.csv
 fund_scenario_file        fund_scenario_table()         fund_scenario_table.csv
+fund_file                 fund_table()                  fund_table.csv
 rentenfaktor_file         rentenfaktor_table()          rentenfaktor_table.csv
 prem_freq_file            prem_freq_table()             prem_freq_table.csv
 glide_rule_file           glide_rule_table()            glide_rule_table.csv
@@ -143,6 +144,30 @@ def fund_scenario_table():
     return table_rows(fund_scenario_file, ("scenario_id", "policy_year"), "-")   # noqa: F821
 
 
+def fund_table():
+    """The gross return and the running costs (TER) of a fund by fund and policy year, from
+    *fund_table.csv*, beside the scenario's of :func:`fund_scenario_table`.
+
+    Keyed by ``(fund_id, policy_year)``, the columns ``gross_return_ann`` and ``ter_ann`` as
+    in the scenario table.  A fund the table has no rows for earns the scenario's return and
+    TER; the shipped table holds the header alone, so the neutral fund ``composite`` and every
+    shipped point earn those of today.  A rule of a fund of its own writes its rows.  The
+    rows of every generation (``table_rows``).
+    """
+    return table_rows(fund_file, ("fund_id", "policy_year"), "-")   # noqa: F821
+
+
+def fund_table_generations():
+    """The generations with rows of their own in ``fund_file``, ``table_generations``."""
+    return table_generations(fund_file, ("fund_id", "policy_year"))   # noqa: F821
+
+
+def fund_table_dict_of(generation):
+    """``fund_table()`` of ``generation`` as a dict by column, ``table_dict_of``:
+    ``{column: {(fund_id, policy_year): value}}``."""
+    return table_dict_of(fund_file, ("fund_id", "policy_year"), generation)   # noqa: F821
+
+
 def glide_rule_table():
     """The rules of the *Ablaufmanagement* by key, from *glide_rule_table.csv*.
 
@@ -236,6 +261,8 @@ lapse_file = "lapse_table.csv"
 charge_file = "charge_table.csv"
 
 fund_scenario_file = "fund_scenario_table.csv"
+
+fund_file = "fund_table.csv"
 
 rentenfaktor_file = "rentenfaktor_table.csv"
 

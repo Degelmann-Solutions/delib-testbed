@@ -474,6 +474,11 @@ CORE_CELLS = {
         "is_glide_mth": dict.fromkeys(MODELS, "derived"),
         # The pots of an account and the Garantiestand (docs/core.md, "The pots of an
         # account, the Garantiestand and the Ablaufmanagement").
+        # The funds of an account (docs/core.md, "The assets of an account: funds and
+        # indices").
+        "fund_id": dict.fromkeys(MODELS, "derived"),
+        "fund_alloc_id": dict.fromkeys(MODELS, "derived"),
+        "fund_alloc_shares": dict.fromkeys(MODELS, "derived"),
         "conv_alloc_share": dict.fromkeys(MODELS, "derived"),
         "conv_alloc_accounts": {**dict.fromkeys(MODELS, "derived"),
                                 "fondsgebundene_rentenversicherung": "override"},

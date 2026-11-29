@@ -319,6 +319,51 @@ def elect_id():
     return model_point()["elect_id"]
 
 
+def elect_w_init():
+    """The share of the account in the index arm in the running *Indexjahr* at the valuation
+    date, from the class column ``elect_w_init``; 1.0, the whole account, the neutral value.
+
+    The election of the year in force at the valuation date, which the path ``elect_id``
+    declares for the years from conclusion: on a point in force it stands for the path's
+    value of its first projected year (:func:`elect_index`).
+    """
+    return float(model_point()["elect_w_init"])
+
+
+def elect_step():
+    """The steps in which the share of the index arm is elected, from the class column
+    ``elect_step``: 0.0 for any share, the neutral value, 0.25 for quarters, 1.0 for all or
+    nothing.  Where it is above 0, an election that is no multiple of it raises
+    ``ValueError`` (:func:`elect_index`)."""
+    return float(model_point()["elect_step"])
+
+
+def index_id2():
+    """The key of a second index, from the class column ``index_id2``; ``"-"`` for none, the
+    neutral value.  With :func:`index_share2` above 0 the account of an *Indexjahr* follows
+    two indices (:func:`index_parts`)."""
+    return str(model_point()["index_id2"])
+
+
+def index_share2():
+    """The share of the account that follows the second index :func:`index_id2`, from the
+    class column ``index_share2``; 0.0, none, the neutral value."""
+    return float(model_point()["index_share2"])
+
+
+def index_id_next():
+    """The key of the index from the switch month :func:`index_switch_m` on, from the class
+    column ``index_id_next``; ``"-"`` for no switch, the neutral value."""
+    return str(model_point()["index_id_next"])
+
+
+def index_switch_m():
+    """The policy month of the switch of the index, counted from 1, from the class column
+    ``index_switch_m``; 0 for never, the neutral value.  An event month of the core's form
+    (``event_acts``, ``event_t``): from it on the first index is :func:`index_id_next`."""
+    return int(model_point()["index_switch_m"])
+
+
 def death_min_rate():
     """The *Mindesttodesfallschutz* floor on the death benefit, as a fraction of ``BS``.
 
@@ -774,10 +819,26 @@ def elect_index(k):
     contractual one: whether real policyholders revisit the election at all is not
     established, and ``always_index`` is a modelling choice made so that the base run
     demonstrates the index mechanic rather than a claim about behaviour.
+
+    The election starts from the state of the valuation date: on a point in force
+    (``is_new_business()`` false) the share of its first projected year ``k_start()`` is
+    :func:`elect_w_init`, the election of the running *Indexjahr*, and the path gives the
+    years after it; on new business the path gives every year.  Where :func:`elect_step` is
+    above 0 the share is elected in its steps, and a share that is no multiple of the step
+    raises ``ValueError`` naming ``elect_step``.  On the neutral values (1.0, 0.0) every
+    shipped point in force follows a path of 1.0 and so the path of today.
     """
-    table = data.election_table_dict_of(                            # noqa: F821
-        table_generation(data.election_table_generations()))        # noqa: F821
-    return float(table["w"][(elect_id(), k)])
+    if k == k_start() and not is_new_business():                     # noqa: F821
+        w = elect_w_init()
+    else:
+        table = data.election_table_dict_of(                        # noqa: F821
+            table_generation(data.election_table_generations()))    # noqa: F821
+        w = float(table["w"][(elect_id(), k)])
+    step = elect_step()
+    if step > 0.0 and (w / step) % 1.0 != 0.0:
+        raise ValueError("the election " + repr(w) + " of policy year " + str(k)
+                         + " is no multiple of elect_step " + repr(step))
+    return w
 
 
 def index_base_pp(k):
@@ -885,10 +946,69 @@ def index_return(k, m):
     ``m12``.  The *Indexjahr* is aligned with the policy year **[std]**: the contractual
     *Indexstichtag* need not fall on the policy anniversary, no carrier's convention was
     established, and an annual-grid model has no other defensible alignment.
+
+    The first index of the year, :func:`index_id_year`: ``index_id()``, or
+    :func:`index_id_next` from an agreed switch on.
     """
+    return index_return_of(index_id_year(k), k, m)
+
+
+def index_return_of(key, k, m):
+    """``r(k, m)`` of the index ``key``: row ``(key, k)`` of *index_return_table.csv*, column
+    ``m01`` ... ``m12``; the read of every index of the account (:func:`index_parts`)."""
     table = data.index_return_table_dict_of(                        # noqa: F821
         table_generation(data.index_return_table_generations()))    # noqa: F821
-    return float(table["m%02d" % m][(index_id(), k)])
+    return float(table["m%02d" % m][(key, k)])
+
+
+def index_id_changes():
+    """The agreed switch of the first index as pairs ``(m, key)`` of the core's
+    ``event_value``: ``((index_switch_m(), index_id_next()),)`` where :func:`index_id_next`
+    is not ``"-"`` and the switch acts (``event_acts``), else ``()``, the neutral values.
+
+    The account is annual on the *Indexjahr*, which runs with the policy year, so a switch
+    acts at an index date: a switch month whose month of the frame is no first month of an
+    *Indexjahr* (:func:`index_year_month` 1) raises ``ValueError`` naming
+    ``index_switch_m``.  A switch of a past month is without effect, the point stating the
+    index it switched to in ``index_id``.
+    """
+    m = index_switch_m()
+    if index_id_next() == "-" or not event_acts(m):                  # noqa: F821
+        return ()
+    if index_year_month(event_t(m)) != 1:                            # noqa: F821
+        raise ValueError("index_switch_m " + str(m) + " falls inside an Indexjahr; the"
+                         " switch of the index acts at an index date")
+    return ((m, index_id_next()),)
+
+
+def index_id_year(k):
+    """The key of the first index in *Indexjahr* k: ``index_id()``, changed by the switch of
+    :func:`index_id_changes` from its year on, read through the core's ``event_value`` at the
+    first month of the year, ``12 k - clock_offset_mth()``."""
+    changes = index_id_changes()
+    if not changes:
+        return index_id()
+    return event_value(index_id(), changes, 12 * k - clock_offset_mth())  # noqa: F821
+
+
+def index_parts(k):
+    """The indices the account of *Indexjahr* k follows, pairs ``(key, share)``.
+
+    ``((index_id_year(k), 1.0),)``, one index, on the neutral values; where
+    :func:`index_id2` is not ``"-"`` and :func:`index_share2` is above 0,
+    ``((index_id_year(k), 1 - index_share2()), (index_id2(), index_share2()))``.  The shares
+    split the account at every index date: each part is its share of the base
+    (:func:`index_part_base_pp`) and is credited at the rate of its own index
+    (:func:`index_credit_part_pp`).  The return so far of an *Indexjahr* begun is one return,
+    so two indices in the year begun raise ``ValueError``.
+    """
+    share2 = index_share2()
+    if index_id2() == "-" or share2 == 0.0:
+        return ((index_id_year(k), 1.0),)
+    if index_year_begun(k):
+        raise ValueError("index_id2 in the Indexjahr begun: index_ytd_return_init is the"
+                         " return so far of one index")
+    return ((index_id_year(k), 1.0 - share2), (index_id2(), share2))
 
 
 def index_return_mth(t):
@@ -928,9 +1048,14 @@ def index_cap(k):
     is why the Cap and :func:`surplus_rate` may not be chosen independently — see
     :func:`index_budget_ratio`.
     """
+    return index_cap_of(index_id_year(k), k)
+
+
+def index_cap_of(key, k):
+    """``C(k)`` of the index ``key``, row ``(key, k)`` of *index_param_table.csv*."""
     table = data.index_param_table_dict_of(                         # noqa: F821
         table_generation(data.index_param_table_generations()))     # noqa: F821
-    return float(table["cap"][(index_id(), k)])
+    return float(table["cap"][(key, k)])
 
 
 def index_quote(k):
@@ -941,9 +1066,14 @@ def index_quote(k):
     same budget buys when the underlying is engineered to be cheap, and it moves the
     give-up from somewhere the purchaser can see to somewhere they cannot.
     """
+    return index_quote_of(index_id_year(k), k)
+
+
+def index_quote_of(key, k):
+    """``q(k)`` of the index ``key``, row ``(key, k)`` of *index_param_table.csv*."""
     table = data.index_param_table_dict_of(                         # noqa: F821
         table_generation(data.index_param_table_generations()))     # noqa: F821
-    return float(table["quote"][(index_id(), k)])
+    return float(table["quote"][(key, k)])
 
 
 def index_return_capped(k, m):
@@ -955,7 +1085,12 @@ def index_return_capped(k, m):
     with an up-month in it, and gets the research file's Example B — where the sum is
     -2.60 % and the correct credit is nothing — spectacularly wrong.
     """
-    return min(index_return(k, m), index_cap(k))
+    return index_return_capped_of(index_id_year(k), k, m)
+
+
+def index_return_capped_of(key, k, m):
+    """``min(r(k, m), C(k))`` of the index ``key``."""
+    return min(index_return_of(key, k, m), index_cap_of(key, k))
 
 
 def index_sum(k):
@@ -971,10 +1106,16 @@ def index_sum(k):
     :func:`index_ytd_return_init`, the sum of their capped returns, and the table gives the
     months from the valuation month on, :func:`index_months_open`.
     """
+    return index_sum_of(index_id_year(k), k)
+
+
+def index_sum_of(key, k):
+    """``S(k)`` of the index ``key``: the sum of its capped monthly returns, in the
+    *Indexjahr* begun the return so far and those of the open months."""
     if index_year_begun(k):
-        return index_ytd_return_init() + sum(index_return_capped(k, m)
+        return index_ytd_return_init() + sum(index_return_capped_of(key, k, m)
                                              for m in index_months_open(k))
-    return sum(index_return_capped(k, m) for m in range(1, 13))
+    return sum(index_return_capped_of(key, k, m) for m in range(1, 13))
 
 
 def index_return_year(k):
@@ -990,14 +1131,20 @@ def index_return_year(k):
     :func:`index_ytd_return_init`, their compounded raw return, and the table gives the
     months from the valuation month on, :func:`index_months_open`.
     """
+    return index_return_year_of(index_id_year(k), k)
+
+
+def index_return_year_of(key, k):
+    """``Y(k)`` of the index ``key``: its compounded raw return of the year, in the
+    *Indexjahr* begun compounded onto the return so far."""
     if index_year_begun(k):
         out = 1.0 + index_ytd_return_init()
         for m in index_months_open(k):
-            out = out * (1.0 + index_return(k, m))
+            out = out * (1.0 + index_return_of(key, k, m))
         return out - 1.0
     out = 1.0
     for m in range(1, 13):
-        out = out * (1.0 + index_return(k, m))
+        out = out * (1.0 + index_return_of(key, k, m))
     return out - 1.0
 
 
@@ -1013,10 +1160,40 @@ def index_credit_rate(k):
     untouched.  That floor is what makes this a life-insurance product rather than a bet,
     and it is the only reason the arm has a positive expectation at all — with a 3 % cap on
     a 17 %-volatility index the expected value of a *capped month* is negative.
+
+    Where the account follows two indices (:func:`index_parts`) it is the rate of the
+    parts weighted by their shares, ``sum(share x index_credit_rate_of(key, k))``.
     """
+    parts = index_parts(k)
+    if len(parts) == 1:
+        return index_credit_rate_of(parts[0][0], k)
+    return sum(share * index_credit_rate_of(key, k) for key, share in parts)
+
+
+def index_credit_rate_of(key, k):
+    """``rho(k)`` of the index ``key``: ``max(S(k), 0)`` in the Cap design,
+    ``max(q(k) Y(k), 0)`` in the *Partizipationsquote* design, each of that index; the floor
+    is on the year of each index."""
     if payoff_form() == "quote":
-        return max(index_quote(k) * index_return_year(k), 0.0)
-    return max(index_sum(k), 0.0)
+        return max(index_quote_of(key, k) * index_return_year_of(key, k), 0.0)
+    return max(index_sum_of(key, k), 0.0)
+
+
+def index_part_base_pp(k, i):
+    """The part i of the base of *Indexjahr* k that follows the index of the pair i of
+    :func:`index_parts`: its share times :func:`index_base_pp`."""
+    return index_parts(k)[i][1] * index_base_pp(k)
+
+
+def index_credit_part_pp(k, i):
+    """The *Indexgutschrift* per policy of the part i of *Indexjahr* k: the rate of its index
+    times the election times its part of the base, ``index_credit_rate_of(key, k) x
+    elect_index(k) x index_part_base_pp(k, i)``; 0.0 outside the years
+    :func:`index_credit_pp` credits."""
+    if k < k_start() or k >= acc_len_y():
+        return 0.0
+    return (index_credit_rate_of(index_parts(k)[i][0], k) * elect_index(k)
+            * index_part_base_pp(k, i))
 
 
 def index_credit_pp(k):
@@ -1033,7 +1210,10 @@ def index_credit_pp(k):
     """
     if k < k_start() or k >= acc_len_y():
         return 0.0
-    return index_credit_rate(k) * elect_index(k) * index_base_pp(k)
+    parts = index_parts(k)
+    if len(parts) == 1:
+        return index_credit_rate(k) * elect_index(k) * index_base_pp(k)
+    return sum(index_credit_part_pp(k, i) for i in range(len(parts)))
 
 
 def index_credit(k):
@@ -2472,16 +2652,30 @@ def check_index_credit_resid(k):
     In the Cap design of the *Indexjahr* begun at the valuation date the bound is the
     elapsed months' :func:`index_ytd_return_init` and a Cap for each month to come, the
     months before the valuation date being given, not capped by the model.
+
+    Where the account follows two indices (:func:`index_parts`) the bound is the bound of
+    each index weighted by its share, as the rate is.
     """
-    if payoff_form() == "quote":
-        upper = index_quote(k) * max(index_return_year(k), 0.0)
-    elif index_year_begun(k):
-        upper = (index_ytd_return_init()
-                 + len(index_months_open(k)) * index_cap(k))
+    parts = index_parts(k)
+    if len(parts) == 1:
+        upper = index_credit_upper_of(parts[0][0], k)
     else:
-        upper = 12.0 * index_cap(k)
+        upper = sum(share * index_credit_upper_of(key, k) for key, share in parts)
     return (min(0.0, index_credit_rate(k))
             + min(0.0, upper - index_credit_rate(k)))
+
+
+def index_credit_upper_of(key, k):
+    """The upper bound of the *Indexrendite* of the index ``key`` in policy year k, which
+    :func:`check_index_credit_resid` holds the rate to: ``q(k) max(Y(k), 0)`` in the
+    *Partizipationsquote* design, twelve Caps in the Cap design, in the *Indexjahr* begun
+    the return so far and a Cap for each open month."""
+    if payoff_form() == "quote":
+        return index_quote_of(key, k) * max(index_return_year_of(key, k), 0.0)
+    if index_year_begun(k):
+        return (index_ytd_return_init()
+                + len(index_months_open(k)) * index_cap_of(key, k))
+    return 12.0 * index_cap_of(key, k)
 
 
 def check_index_credit():

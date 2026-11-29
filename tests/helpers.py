@@ -389,7 +389,9 @@ CARRIED_COLUMNS = {
         "rf_form", "annuity_freq", "annuity_timing", "guarantee_period_m", "annuity_term_m",
         "annuity_esc_rate", "annuity_death_form", "survivor_share", "birth_year", "smoker",
         "issue_month", "main_due_month", "index_month", "index_m_elapsed_init",
-        "index_ytd_return_init", "av_prem_ytd_pp_init", "guar_capital_pp", "av_min_pp_init"),
+        "index_ytd_return_init", "av_prem_ytd_pp_init", "guar_capital_pp", "av_min_pp_init",
+        "elect_w_init", "elect_step", "index_id2", "index_share2", "index_id_next",
+        "index_switch_m"),
     "kapitallebensversicherung": (
         "sex", "smoker", "issue_year", "issue_age", "duration_m_init", "pols_if_init",
         "policy_term_m", "prem_term_m", "sum_assured", "death_ratio", "prem_freq",
@@ -558,6 +560,16 @@ INDEX_YEAR_POINTS = {
 INDEX_GUARANTEE_POINTS = {
     22: {"guar_capital_pp": "30000.0"},
     23: {"av_min_pp_init": "4500.0"},
+}
+
+
+# The values the Indexpolice's schema point 23 stated in the columns of the election, of the
+# second index and of the switch of the index before a formula of the Indexpolice read them
+# (docs/core.md, "The assets of an account: funds and indices"): the schema point now takes
+# those carried columns from point 10, the point it descends from.
+INDEX_ASSET_POINTS = {
+    23: {"elect_w_init": "0.5", "elect_step": "0.25", "index_id2": "houseidx_vol5",
+         "index_share2": "0.4", "index_id_next": "eqidx_vol17", "index_switch_m": "49"},
 }
 
 

@@ -859,6 +859,7 @@ CORE_CELLS = {
                                 "fondsgebundene_rentenversicherung": "override",
                                 "indexpolice": "derived",
                                 "kapitallebensversicherung": "override",
+                                "pflegerentenversicherung": "override",
                                 "risikolebensversicherung": "override",
                                 "sofortrente": "derived"},
         # A quantity of the contract from an event month on (docs/core.md, "The agreed events").

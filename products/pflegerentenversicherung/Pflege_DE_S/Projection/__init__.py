@@ -346,6 +346,28 @@ def rente_mth():
     return float(model_point()["rente_mth"])
 
 
+def rente_mth_changes():
+    """The agreed changes of the *Pflegerente* at *Pflegegrad* 5: pairs ``(m, value)`` of the
+    core's form of the agreed events, the event month from which the agreed monthly
+    *Pflegerente* of an active life is ``value``; ``()``, none, the neutral value.
+
+    The hook of :func:`rente_mth_at`.  A change acts on the lives that are active in its month
+    alone (:func:`rente_ledger`): a life in care keeps the *Pflegerente* it entered care with,
+    and a life that enters care later takes the *Pflegerente* of the active lives with it.  A
+    rule that changes the *Pflegerente* from an event month on (a *Beitragsdynamik* at the
+    anniversaries, an increase agreed as an event) returns its pairs, beside the pairs of the
+    premium in the core's hook ``prem_gross_level_pp_changes()``.
+    """
+    return ()
+
+
+def rente_mth_at(t):
+    """The agreed *Pflegerente* at *Pflegegrad* 5 of an active life in month t, in euro per
+    month: :func:`rente_mth` changed by :func:`rente_mth_changes`, the core's ``event_value``;
+    :func:`rente_mth` where no change is in effect."""
+    return float(event_value(rente_mth(), rente_mth_changes(), t))  # noqa: F821
+
+
 def prem_end_age():
     """The attained age at which the *Beitrag* ceases; ``110`` means lifelong.
 
@@ -1102,6 +1124,142 @@ def esc_pg(t, g):
     return pols_ledger(t)[2][g - 1]
 
 
+def rente_ledger_neutral():
+    """Whether every life carries the agreed *Pflegerente* :func:`rente_mth` in every month:
+    no change agreed in :func:`rente_mth_changes`.
+
+    Then the value ledger :func:`rente_ledger` is the head count of :func:`pols_ledger` and its
+    escalation ledger, state by state, and no cell rolls it forward a second time.
+    """
+    return not rente_mth_changes()
+
+
+def rente_act_factor(t):
+    """The factor on the *Pflegerente* of the active lives at the start of month t: the agreed
+    *Pflegerente* of the month over that of the month before, :func:`rente_mth_at`; 1.0 where
+    the two are equal or the one before is 0.0."""
+    new = rente_mth_at(t)
+    old = rente_mth_at(t - 1)
+    if new == old or old == 0.0:
+        return 1.0
+    return new / old
+
+
+def rente_roll(t):
+    """The value ledger at the start of month t before the changes of the month: the ledger of
+    month t - 1, :func:`rente_ledger`, rolled forward by the transitions of :func:`pols_ledger`.
+
+    ``(act, pg, esc, karenz)`` as the first four elements of :func:`pols_ledger`, each life
+    weighted by its insured *Pflegerente* in units of :func:`rente_mth`: the same recursion,
+    the same operations in the same order, on the weights instead of the lives; an entrant
+    into care carries the weight of the active lives, a graduate of the *Karenz* ledger its own
+    into the paying ledger and into its escalation weight, a reactivated life its insured
+    weight back to the active lives.  At :func:`t_start` the head count of the seed.
+    """
+    n = data.pflegegrad_count()                                      # noqa: F821
+    k = karenz_m()
+    if t <= t_start():
+        act, pg, esc, kar, _entry, _grad = pols_ledger(t)
+        return (act, pg, esc, kar)
+    act0, pg0, esc0, kar0 = rente_ledger(t - 1)
+    x = age(t - 1)
+    p = tuple(p_pg_age(x, g) for g in range(1, n + 1))
+    pa = p_act_age(age(t - 1), contract_duration_mth(t - 1) < wartezeit_m())  # noqa: F821
+    care = act0 * pa[2]
+    entry = tuple(care * inc_share(g) for g in range(1, n + 1))
+    if k <= 0:
+        grad = entry
+        kar = kar0
+    else:
+        grad = []
+        kar = []
+        for g in range(1, n + 1):
+            total = 0.0
+            for h in range(max(1, g - 1), min(n, g + 1) + 1):
+                w = kar0[h - 1][k - 1]
+                if w == 0.0:
+                    continue
+                if h == g:
+                    total += w * p[h - 1][0]
+                elif g == h + 1:
+                    total += w * p[h - 1][2]
+                else:
+                    total += w * p[h - 1][3]
+            grad.append(total)
+            row = [entry[g - 1]]
+            for z in range(2, k + 1):
+                total = 0.0
+                for h in range(max(1, g - 1), min(n, g + 1) + 1):
+                    w = kar0[h - 1][z - 2]
+                    if w == 0.0:
+                        continue
+                    if h == g:
+                        total += w * p[h - 1][0]
+                    elif g == h + 1:
+                        total += w * p[h - 1][2]
+                    else:
+                        total += w * p[h - 1][3]
+                row.append(total)
+            kar.append(tuple(row))
+        kar = tuple(kar)
+    reactiv = pg0[0]
+    for z in range(1, k + 1):
+        reactiv += kar0[0][z - 1]
+    reactiv = reactiv * p[0][3]
+    act = (act0 * pa[0] + reactiv) * (1.0 - lapse_rate_mth(t - 1))
+    factor = (1.0 + annuity_esc_rate()) ** (1.0 / 12.0)
+    pg = []
+    esc = []
+    for g in range(1, n + 1):
+        total = pg0[g - 1] * p[g - 1][0] + grad[g - 1]
+        carried = esc0[g - 1] * p[g - 1][0]
+        if g > 1:
+            total += pg0[g - 2] * p[g - 2][2]
+            carried += esc0[g - 2] * p[g - 2][2]
+        if g < n:
+            total += pg0[g] * p[g][3]
+            carried += esc0[g] * p[g][3]
+        pg.append(total)
+        esc.append(factor * carried + grad[g - 1])
+    return (act, tuple(pg), tuple(esc), kar)
+
+
+def rente_ledger(t):
+    """The value ledger at the start of month t: each state's lives weighted by their insured
+    *Pflegerente*, in units of :func:`rente_mth`.
+
+    ``(act, pg, esc, karenz)``, the states of :func:`pols_ledger`: the active lives, the
+    paying ledger of each grade at its insured *Pflegerente*, the same with the
+    *Leistungsdynamik* in payment (the weight :func:`claims` pays on, as :func:`esc_pg`), and
+    the *Karenz* ledger by grade and clock.  Like the escalation ledger it carries the amount
+    with the lives, so that a change reaches only the lives it holds for: :func:`rente_roll`,
+    and on the active lives alone the change of the agreed *Pflegerente* of the month,
+    :func:`rente_act_factor`; a life in care keeps its own.  Where :func:`rente_ledger_neutral`
+    holds, the head count of :func:`pols_ledger` itself, every life at :func:`rente_mth`.
+    The *Pflegerente* of a state in euro is :func:`rente_state`.
+    """
+    if rente_ledger_neutral():
+        state = pols_ledger(t)
+        return (state[0], state[1], state[2], state[3])
+    act, pg, esc, kar = rente_roll(t)
+    if t >= t_start():                                               # noqa: F821
+        f = rente_act_factor(t)
+        if f != 1.0:
+            act = act * f
+    return (act, pg, esc, kar)
+
+
+def rente_state(t):
+    """The insured *Pflegerente* at *Pflegegrad* 5 of each state at the start of month t, in
+    euro per month: :func:`rente_mth` times each weight of :func:`rente_ledger`, ``(act, pg,
+    esc, karenz)``; on the neutral values :func:`rente_mth` times the head count.  A grade
+    pays ``benefit_pct(g)`` of it.  The read a rule of the amounts per state takes."""
+    r = rente_mth()
+    act, pg, esc, kar = rente_ledger(t)
+    return (r * act, tuple(r * x for x in pg), tuple(r * x for x in esc),
+            tuple(tuple(r * x for x in row) for row in kar))
+
+
 def grade_duration_m_init():
     """The months in the present *Pflegegrad* at the valuation date; 0 = none.
 
@@ -1460,8 +1618,43 @@ def prem_charged_inst_pp(t):
     if prem_form() == "single":
         if t != t_start() or not is_new_business():                  # noqa: F821
             return 0.0
+        return premium_mth_pp_mth(t)
+    return premium_mth_pp_mth(t) * prem_cycle()
+
+
+def prem_gross_level_pp():
+    """The level annual gross premium per policy: ``premium_mth_pp() x 12``, the
+    *Einmalbeitrag* itself on the ``single`` form.
+
+    The constant of the core's premium of a month, ``prem_gross_level_pp_mth(t)``, whose hook
+    ``prem_gross_level_pp_changes()`` agrees a change of the premium of a year from an event
+    month on; :func:`premium_mth_pp_mth` reads the changes.
+
+    Override reason: Pflege's premium is the monthly *Beitrag* of the point or of its
+    equivalence, :func:`premium_mth_pp`, not the column of the annual premium, docs/core.md
+    """
+    if prem_form() == "single":
         return premium_mth_pp()
-    return premium_mth_pp() * prem_cycle()
+    return premium_mth_pp() * 12.0
+
+
+def premium_mth_pp_mth(t):
+    """The monthly *Beitrag* per paying unit in month t: :func:`premium_mth_pp` changed from
+    an event month on by the core's hook ``prem_gross_level_pp_changes()``, each change's
+    premium of a year over 12 (the *Einmalbeitrag* as it stands), through the core's
+    ``event_value``; :func:`premium_mth_pp` itself where the hook agrees no change.
+
+    A change of the premium acts on every unit that pays in its month, the lives in care that
+    pay among them; the premium the tariff's equivalence strikes, the reserve premium and the
+    base of the *Rückkaufswert* and of the *Beitragsrückgewähr* (:func:`prem_cum_max_pp`) stay
+    those of the conclusion.
+    """
+    changes = prem_gross_level_pp_changes()                          # noqa: F821
+    if not changes:
+        return premium_mth_pp()
+    single = prem_form() == "single"                                 # noqa: F821
+    monthly = tuple((m, value if single else value / 12.0) for m, value in changes)
+    return float(event_value(premium_mth_pp(), monthly, t))          # noqa: F821
 
 
 def prem_cum_max_pp(t):
@@ -1558,7 +1751,9 @@ def claims(t, kind=None):
     """Benefit outgo in month ``t`` by ``kind``; the total when ``kind`` is omitted.
 
     ``"ANNUITY"`` is the *Pflegerente*, ``R sum_g pi_g E_g(t)``, paid **in advance** on the
-    escalation ledger.  Two things about that weighting are load-bearing.  It is
+    escalation ledger, its weights those of the value ledger :func:`rente_ledger`, each life
+    at the *Pflegerente* it carries (on the neutral values :func:`esc_pg` itself).  Two things
+    about that weighting are load-bearing.  It is
     :func:`esc_pg` and not :func:`pols_pg`, so an escalation is never silently dropped.  And
     it is a **grade-by-grade** sum, never an average percentage on an average survival
     curve: grade and mortality are correlated, so the highest-paying state is the
@@ -1582,7 +1777,7 @@ def claims(t, kind=None):
         for g in range(1, n + 1):
             pct = benefit_pct(g)
             if pct > 0.0:
-                total += pct * pols_ledger(t)[2][g - 1]
+                total += pct * rente_ledger(t)[2][g - 1]
         return rente_mth() * total
     elif kind == "LAPSE":
         return rkw_pp(t) * pols_lapse(t)
@@ -2417,12 +2612,63 @@ def check_esc_ledger_resid(t):
     ledger drifted below the population — an entrant added at the wrong weight, a survivor
     escalated before rather than after the transition — the benefit would be understated and
     no total in the frame would look wrong.
+
+    The value ledger :func:`rente_ledger` is held to the same, state by state, where it is not
+    the head count (:func:`rente_ledger_neutral` false): the escalated weight of each grade
+    against its insured weight as above, and the balance of the insured weights over the
+    states, :func:`rente_balance_resid`, both added to the residual of the head count.
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     state = pols_ledger(t)
     if annuity_esc_rate() == 0.0:
-        return sum(state[2][g - 1] - state[1][g - 1] for g in range(1, n + 1))
-    return sum(min(0.0, state[2][g - 1] - state[1][g - 1]) for g in range(1, n + 1))
+        resid = sum(state[2][g - 1] - state[1][g - 1] for g in range(1, n + 1))
+    else:
+        resid = sum(min(0.0, state[2][g - 1] - state[1][g - 1]) for g in range(1, n + 1))
+    if rente_ledger_neutral():
+        return resid
+    value = rente_ledger(t)
+    if annuity_esc_rate() == 0.0:
+        resid += sum(value[2][g - 1] - value[1][g - 1] for g in range(1, n + 1))
+    else:
+        resid += sum(min(0.0, value[2][g - 1] - value[1][g - 1]) for g in range(1, n + 1))
+    return resid + rente_balance_resid(t)
+
+
+def rente_balance_resid(t):
+    """The balance of the value ledger over month t; zero everywhere.
+
+    The insured weights of :func:`rente_ledger` summed over the states at the start of month
+    ``t + 1`` less those at the start of t, less the weights of the month's deaths from every
+    state, of its surrenders from the active state and of the changes of month ``t + 1``
+    (:func:`rente_act_factor`): every move between the states, the entry into care, the
+    *Karenz* clock, the graduation, the change of grade and the reactivation, carries its
+    weight from one state into another, so only deaths, surrenders and changes move the sum.
+    """
+    n = data.pflegegrad_count()                                      # noqa: F821
+    k = karenz_m()
+    now = rente_ledger(t)
+    nxt = rente_ledger(t + 1)
+    sums = []
+    for state in (now, nxt):
+        out = state[0]
+        for g in range(1, n + 1):
+            out += state[1][g - 1]
+            for z in range(1, k + 1):
+                out += state[3][g - 1][z - 1]
+        sums.append(out)
+    pa = p_act_age(age(t), contract_duration_mth(t) < wartezeit_m())  # noqa: F821
+    deaths = now[0] * pa[1]
+    for g in range(1, n + 1):
+        in_grade = now[1][g - 1]
+        for z in range(1, k + 1):
+            in_grade += now[3][g - 1][z - 1]
+        deaths += in_grade * p_pg_age(age(t), g)[1]
+    back = now[1][0]
+    for z in range(1, k + 1):
+        back += now[3][0][z - 1]
+    lapses = (now[0] * pa[0] + back * p_pg_age(age(t), 1)[3]) * lapse_rate_mth(t)  # noqa: F821
+    changed = nxt[0] - rente_roll(t + 1)[0]
+    return sums[1] - (sums[0] - deaths - lapses + changed)
 
 
 def check_esc_ledger():
@@ -2563,6 +2809,12 @@ def res_terms():
 
 
 def res_sweep(rate, window):
+    """The reserve per life of each state of the contract as it pays, the basis ``contract``
+    of :func:`res_sweep_on`."""
+    return res_sweep_on("contract", rate, window)
+
+
+def res_sweep_on(basis, rate, window):
     """The reserve per life of each state on the first-order bases, by a coupled recursion
     over the states from the end of the frame back: ``(active, karenz, paying, weight)``.
 
@@ -2588,6 +2840,13 @@ def res_sweep(rate, window):
     interest of the reserve, ``res_sweep(int_rate("res"), 0)``, each array indexed by
     ``t - t_start()``; a window that reaches past the frame ends there.  One loop over the
     months, every month of the frame at once where there is a window.
+
+    ``basis`` ``contract``: the contract as it pays, the reserve premium :func:`res_prem_net_pp`;
+    ``rente``: the *Pflegerente* alone, no premium, the values per life of a life insured at
+    :func:`rente_mth`, which are linear in its insured *Pflegerente*: the values of the
+    benefits per 1 of the weight of :func:`rente_ledger`, the part of the contract's values
+    that moves with the *Pflegerente* a state carries, and the reserve of a contract free of
+    premium.
     """
     terms = res_terms()
     n = data.pflegegrad_count()                                      # noqa: F821
@@ -2595,14 +2854,14 @@ def res_sweep(rate, window):
     share = np.array([inc_share(g) for g in range(1, n + 1)])        # noqa: F821
     paying = np.array([0.0 if waiver_flag(g) else 1.0 for g in range(1, n + 1)])  # noqa: F821
     factor = (1.0 + annuity_esc_rate()) ** (1.0 / 12.0)              # noqa: F821
-    prem_net = res_prem_net_pp()
+    prem_net = res_prem_net_pp() if basis == "contract" else 0.0
     v = (1.0 + rate) ** (-1.0 / 12)
     first, last = t_start(), proj_len()                              # noqa: F821
     if window:
         rows, steps = last - first, window
         terms = tuple(np.concatenate([x, np.zeros((window,) + x.shape[1:])])  # noqa: F821
                       for x in terms)
-        plain = res_sweep(int_rate("res"), 0)                        # noqa: F821
+        plain = res_sweep_on(basis, int_rate("res"), 0)              # noqa: F821
         at = np.minimum(np.arange(first, last) + window, last) - first  # noqa: F821
         state = [x[at] for x in plain]
         base = np.arange(first, last)                                # noqa: F821
@@ -2661,14 +2920,51 @@ def res_state_values(t, window):
     return (float(values[0][i]), values[1][i], values[2][i], values[3][i])
 
 
+def res_rente_values(t, window):
+    """The values per life of each state at the start of month t of the *Pflegerente* alone,
+    no premium, as :func:`res_state_values`, on the basis ``rente`` of :func:`res_sweep_on`: per
+    1 of the insured weight of :func:`rente_ledger` (the active lives, the *Karenz* ledger and
+    the paying ledger per life) and per 1 of the escalated weight (``weight``)."""
+    if window:
+        values = res_sweep_on("rente", zzr_int_rate(), zzr_window_mth())  # noqa: F821
+    else:
+        values = res_sweep_on("rente", int_rate("res"), 0)            # noqa: F821
+    i = t - t_start()                                                # noqa: F821
+    return (float(values[0][i]), values[1][i], values[2][i], values[3][i])
+
+
+def res_active_value(t, window):
+    """The reserve per active life at the start of month t as the value ledger stands, at the
+    interest of the reserve and with ``window`` at that of the *Zinszusatzreserve*.
+
+    The value of an active life insured at :func:`rente_mth`, :func:`res_state_values`, and
+    where the active lives carry another *Pflegerente* on average, the weight ``w`` of
+    :func:`rente_ledger` per life of :func:`pols_ledger`, ``w - 1`` times the value of the
+    *Pflegerente* per 1 of the weight, :func:`res_rente_values`, added: the reserve is linear
+    in the insured *Pflegerente*.  Where :func:`rente_ledger_neutral` holds, or the active
+    lives carry :func:`rente_mth` on average, the first value itself.
+    """
+    values = res_state_values(t, window)[0]
+    if rente_ledger_neutral():
+        return values
+    count = pols_ledger(t)[0]
+    if count == 0.0:
+        return values
+    weight = rente_ledger(t)[0] / count
+    if weight == 1.0:
+        return values
+    return values + (weight - 1.0) * res_rente_values(t, window)[0]
+
+
 def res_tariff_pp(t):
     """The reserve of an active life at the start of month t, before its payments.
 
-    The first element of :func:`res_state_values`: the prospective value on the first-order
-    bases of the tariff's ledgers of the *Pflegerente* of the care that may come, with its
-    *Karenzzeit*, its grades, deterioration, recovery and reactivation, less the reserve
-    premium :func:`res_prem_net_pp`; 0.0 outside the frame and before :func:`res_from_mth`.
-    The core's ``res_tariff`` weights it by :func:`res_pols`.
+    :func:`res_active_value`: the prospective value on the first-order bases of the tariff's
+    ledgers of the *Pflegerente* of the care that may come, with its *Karenzzeit*, its grades,
+    deterioration, recovery and reactivation, less the reserve premium
+    :func:`res_prem_net_pp`, at the *Pflegerente* the active lives carry in the value ledger;
+    0.0 outside the frame and before :func:`res_from_mth`.  The core's ``res_tariff`` weights
+    it by :func:`res_pols`.
 
     Override reason: the reserve of Pflege's active lives is the value of a recursion of the
     product over the active lives, the Karenz ledger and the grades, whose lives return to
@@ -2676,7 +2972,7 @@ def res_tariff_pp(t):
     """
     if t < res_from_mth() or t >= proj_len():                        # noqa: F821
         return 0.0
-    return res_state_values(t, False)[0]
+    return res_active_value(t, False)
 
 
 def res_pols(t):
@@ -2696,15 +2992,35 @@ def res_claim_value(t, window):
     life of its grade and its escalation weight, :func:`esc_pg`, times the reserve per 1 of
     the weight, then each life of the *Karenz* ledger, :func:`pols_karenz`, times the reserve
     of its grade and clock.
+
+    Where the value ledger is not the head count (:func:`rente_ledger_neutral` false), the
+    weights of :func:`rente_ledger` stand for :func:`esc_pg`, and a state whose insured weight
+    differs from its lives adds the difference times the value of the *Pflegerente* per 1 of
+    the weight, :func:`res_rente_values`: the premium is the lives', the *Pflegerente* the
+    weights'.
     """
     n = data.pflegegrad_count()                                      # noqa: F821
     _act, kar, pay, wgt = res_state_values(t, window)
     state = pols_ledger(t)
     total = 0.0
+    if rente_ledger_neutral():
+        for g in range(1, n + 1):
+            total += state[1][g - 1] * float(pay[g - 1]) + state[2][g - 1] * float(wgt[g - 1])
+            for z in range(1, karenz_m() + 1):                       # noqa: F821
+                total += state[3][g - 1][z - 1] * float(kar[g - 1][z - 1])
+        return total
+    value = rente_ledger(t)
+    _ract, rkar, rpay, _rwgt = res_rente_values(t, window)
     for g in range(1, n + 1):
-        total += state[1][g - 1] * float(pay[g - 1]) + state[2][g - 1] * float(wgt[g - 1])
+        total += state[1][g - 1] * float(pay[g - 1]) + value[2][g - 1] * float(wgt[g - 1])
+        d = value[1][g - 1] - state[1][g - 1]
+        if d != 0.0:
+            total += d * float(rpay[g - 1])
         for z in range(1, karenz_m() + 1):                           # noqa: F821
             total += state[3][g - 1][z - 1] * float(kar[g - 1][z - 1])
+            d = value[3][g - 1][z - 1] - state[3][g - 1][z - 1]
+            if d != 0.0:
+                total += d * float(rkar[g - 1][z - 1])
     return total
 
 
@@ -2755,7 +3071,7 @@ def zzr_pp(t):
         return 0.0
     if not zzr_int_rate() < int_rate("res"):                         # noqa: F821
         return 0.0
-    return res_state_values(t, True)[0] - res_state_values(t, False)[0]
+    return res_active_value(t, True) - res_active_value(t, False)
 
 
 def zzr_claim(t):

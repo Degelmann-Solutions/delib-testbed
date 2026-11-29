@@ -1295,15 +1295,25 @@ def av_min_pp(k):
     value, and it is a *shadow*: it is not the reserve, it is not published in the cash
     flow statement, and it never touches a death or a maturity benefit.
 
-    An in-force point starts it at ``av_pp_init()`` for want of a second opening state in
-    the model point table.  That understates the floor for a policy whose first five years
-    are behind it, and it is a stated simplification rather than a claim.
+    An in-force point starts it at :func:`av_min_pp_init`, the shadow account the point
+    states, where it is above 0, else at ``av_pp_init()``, the shadow account derived as the
+    account itself; on a point whose first five years are behind it the two coincide, and
+    the derived opening understates the floor of a policy inside them.
     """
     if k < k_start() or k > acc_len_y():
         return 0.0
     if k == k_start():
+        if av_min_pp_init() > 0.0:
+            return av_min_pp_init()
         return av_pp_init()
     return av_min_pp_at(k - 1, "AFT_CREDIT")
+
+
+def av_min_pp_init():
+    """The shadow account of the § 169 Abs. 3 floor per policy at the valuation date: the
+    model point's column ``av_min_pp_init``, 0.0 for the one derived from the account,
+    :func:`av_min_pp` opening at ``av_pp_init()`` then."""
+    return float(model_point()["av_min_pp_init"])                    # noqa: F821
 
 
 def av_min_pp_at(k, timing):
@@ -1391,11 +1401,35 @@ def guar_cap_pp(k):
     ``k`` is permitted and is ordinary.
 
     Where the core's ``account_move_columns()`` names an entry, the movements that move the
-    guarantee, cumulated in :func:`guar_moved_pp`, are added.
+    guarantee, cumulated in :func:`guar_moved_pp`, are added: a withdrawal that moves it,
+    a negative amount, lowers the guaranteed capital by its amount from the following year.
+
+    Where the contract states the guaranteed capital as an amount at the valuation date, the
+    core's ``guar_capital_pp()`` above 0, it is :func:`guar_cap_stated_pp` in place of the
+    *Beitragsgarantie* and the ledger.
     """
+    if guar_capital_pp() > 0.0:                                      # noqa: F821
+        if account_move_columns():                                   # noqa: F821
+            return guar_cap_stated_pp(k) + guar_moved_pp(k)
+        return guar_cap_stated_pp(k)
     if account_move_columns():                                       # noqa: F821
         return guar_floor_pp(k) + credit_cum_pp(k) + guar_moved_pp(k)
     return guar_floor_pp(k) + credit_cum_pp(k)
+
+
+def guar_cap_stated_pp(k):
+    """The guaranteed capital per policy at time k on an amount the contract states: the
+    core's ``guar_capital_pp()`` at ``k_start()``, the valuation date, and what the premiums
+    and the credits add to the guarantee from then on, the *Beitragsgarantie*
+    :func:`guar_floor_pp` and the ledger :func:`credit_cum_pp` beyond their values at
+    ``k_start()``.
+
+    The amount stands in place of the guarantee the premiums paid and the credits made
+    before the valuation date give, not beside it; read only where it is above 0.
+    """
+    return (guar_capital_pp()                                        # noqa: F821
+            + (guar_floor_pp(k) - guar_floor_pp(k_start()))          # noqa: F821
+            + (credit_cum_pp(k) - credit_cum_pp(k_start())))         # noqa: F821
 
 
 def guar_moved_pp(k):
@@ -2026,7 +2060,12 @@ def guar_maturity_pp():
     *Beitragsgarantie* :func:`guar_floor_pp` at *Rentenbeginn*, ``guar_level`` times the
     premiums paid to then, and the credits locked in before the valuation date,
     :func:`credit_cum_pp` at ``k_start()``; no credit of a year ahead, none being
-    guaranteed before it is made."""
+    guaranteed before it is made.  Where the contract states the guaranteed capital as an
+    amount, the core's ``guar_capital_pp()`` above 0: that amount and the
+    *Beitragsgarantie* the premiums after the valuation date add."""
+    if guar_capital_pp() > 0.0:                                      # noqa: F821
+        return (guar_capital_pp()                                    # noqa: F821
+                + (guar_floor_pp(acc_len_y()) - guar_floor_pp(k_start())))  # noqa: F821
     return guar_floor_pp(acc_len_y()) + credit_cum_pp(k_start())     # noqa: F821
 
 
@@ -2383,7 +2422,8 @@ def check_lock_in_resid(k):
     Where the core's ``account_move_columns()`` names an entry, the year's movements that
     move the guarantee, ``account_move_guar_pp(k)``, are taken from the step of
     ``guar_cap_pp`` first: a rule may lower the guarantee (a withdrawal), and the ratchet
-    holds of what the credits and the premiums do.
+    holds of what the credits and the premiums do, also on a guaranteed capital the contract
+    states as an amount.
     """
     if account_move_columns():                                       # noqa: F821
         return (min(0.0, guar_cap_pp(k + 1) - guar_cap_pp(k)

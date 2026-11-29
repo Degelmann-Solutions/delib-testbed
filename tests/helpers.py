@@ -389,7 +389,7 @@ CARRIED_COLUMNS = {
         "rf_form", "annuity_freq", "annuity_timing", "guarantee_period_m", "annuity_term_m",
         "annuity_esc_rate", "annuity_death_form", "survivor_share", "birth_year", "smoker",
         "issue_month", "main_due_month", "index_month", "index_m_elapsed_init",
-        "index_ytd_return_init", "av_prem_ytd_pp_init"),
+        "index_ytd_return_init", "av_prem_ytd_pp_init", "guar_capital_pp", "av_min_pp_init"),
     "kapitallebensversicherung": (
         "sex", "smoker", "issue_year", "issue_age", "duration_m_init", "pols_if_init",
         "policy_term_m", "prem_term_m", "sum_assured", "death_ratio", "prem_freq",
@@ -548,6 +548,16 @@ INDEX_YEAR_POINTS = {
     16: {"issue_month": "7", "main_due_month": "7"},
     23: {"index_month": "7", "index_m_elapsed_init": "5", "index_ytd_return_init": "0.03",
          "av_prem_ytd_pp_init": "600.0"},
+}
+
+
+# The values the Indexpolice's schema points stated in the guaranteed capital and the shadow
+# account before a formula of the Indexpolice read them (docs/core.md, "The Indexjahr and the
+# year begun of the Indexpolice", "The guaranteed capital at the valuation date"): the schema
+# points now take those carried columns from the points they descend from.
+INDEX_GUARANTEE_POINTS = {
+    22: {"guar_capital_pp": "30000.0"},
+    23: {"av_min_pp_init": "4500.0"},
 }
 
 

@@ -1727,7 +1727,7 @@ def capital_conv_pp():
     them less than the annuitants convert, and inventing one would be a charge no source
     supports.
     """
-    return max(float(model_point()["guar_capital_pp"]),
+    return max(guar_capital_pp(),                                    # noqa: F821
                capital_gross_pp() + val_reserve_pp())
 
 
@@ -2557,7 +2557,7 @@ def check_annuity_conv():
         return False
     if rf_form() != "current_only" and annuity_rate_appl() < rf_guar_pp() - roll_fwd_tol():  # noqa: F821
         return False
-    if capital_conv_pp() < float(model_point()["guar_capital_pp"]) - roll_fwd_tol() * scale:
+    if capital_conv_pp() < guar_capital_pp() - roll_fwd_tol() * scale:  # noqa: F821
         return False
     return True
 

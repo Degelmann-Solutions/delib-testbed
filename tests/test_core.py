@@ -495,6 +495,12 @@ CORE_CELLS = {
         # The first projected month of a period of the accounts, the valuation month in the
         # year begun (docs/core.md, "The Indexjahr and the year begun of the Indexpolice").
         "period_open_mth": dict.fromkeys(MODELS, "derived"),
+        # The guaranteed capital as an amount at the valuation date and the read cells of the
+        # guarantee (docs/core.md, "The guaranteed capital at the valuation date").
+        "guar_capital_pp": dict.fromkeys(MODELS, "derived"),
+        "guarantee_base": dict.fromkeys(MODELS, "derived"),
+        "guarantee_scope": dict.fromkeys(MODELS, "derived"),
+        "lockin_rule": dict.fromkeys(MODELS, "derived"),
         # The payout phase: Rentenbeginn as a date, the call phase up to it, the state in
         # payment at the valuation date and the questions of a month (docs/core.md, "The
         # payout phase").

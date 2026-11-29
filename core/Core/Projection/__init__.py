@@ -1376,6 +1376,53 @@ def lockin_pp_init():
     return float(model_point()["lockin_pp_init"])                    # noqa: F821
 
 
+def guar_capital_pp():
+    """The guaranteed capital per policy the contract states as an amount, in euros; 0.0 for
+    the capital that follows from the guarantee level.
+
+    From the model point's ``guar_capital_pp`` column.  A product whose guaranteed capital
+    is a ledger reads it as the amount at the valuation date where it is above 0 and
+    derives the opening of its ledger from the guarantee level and the credits locked in
+    where it is 0, the neutral value; what the amount is owed at, and of what, are the read
+    cells :func:`guarantee_scope` and :func:`guarantee_base`.
+    """
+    return float(model_point()["guar_capital_pp"])                   # noqa: F821
+
+
+def guarantee_base():
+    """What the guarantee refers to, from the model point's ``guarantee_base`` column:
+    ``"gross"``, the gross premiums, the neutral value, or ``"savings"``, their savings
+    parts.
+
+    Read by no formula yet: a rule of a guarantee on the savings parts reads it where it
+    strikes the guarantee on the premiums.
+    """
+    return str(model_point()["guarantee_base"])                      # noqa: F821
+
+
+def guarantee_scope():
+    """When the guarantee holds, from the model point's ``guarantee_scope`` column:
+    ``"maturity"``, at maturity, the neutral value, ``"surrender"``, on surrender as well, or
+    ``"call_phase"``, in the call phase as well.
+
+    Read by no formula yet: a rule of a guarantee owed before maturity reads it where it
+    floors a surrender value or a capital of the call phase at the guaranteed capital.
+    """
+    return str(model_point()["guarantee_scope"])                     # noqa: F821
+
+
+def lockin_rule():
+    """The rule by which gains are locked in, from the model point's ``lockin_rule``
+    column: ``"none"``, the neutral value, ``"annual"``, ``"monthly"`` or ``"plan"``.
+
+    Read by no formula yet: ``"none"`` adds no lock-in to the guarantee of the tariff, and a
+    tariff whose credits are locked in by its own terms locks them in on ``"none"`` as well;
+    a rule of a lock-in of the account's gains reads it where it books the gains into the
+    guarantee.
+    """
+    return str(model_point()["lockin_rule"])                         # noqa: F821
+
+
 def prem_cum_pp_init():
     """The premiums paid per policy before the valuation date, in euros; 0 for new business.
 

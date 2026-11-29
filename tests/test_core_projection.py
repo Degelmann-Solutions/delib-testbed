@@ -305,7 +305,10 @@ def test_lapse_is_closed_in_the_final_policy_year_without_reading_the_table(
     assert projection.lapse_rate._is_derived()
     assert projection.lapse_factor._is_defined()
     item = projection[model.Data.model_point_table().index[0]]
-    final = 12 * (item.proj_len_y() - 1)
+    # the Indexpolice's frame runs on over the payout: the lapse closes in the last year of
+    # its accumulation, acc_len_y(), and stays closed in the payout
+    years = item.acc_len_y() if product == "indexpolice" else item.proj_len_y()
+    final = 12 * (years - 1)
     for t in range(final, item.proj_len()):
         assert item.lapse_rate(t) == 0.0, t
         names = {node.obj.name for node in item.lapse_rate.precedents(t)}
@@ -416,9 +419,10 @@ def test_the_survivors_of_both_decrements_mature_in_the_last_month(product, prod
     model = product_models(product)
     projection = model.Projection
     item = projection[model.Data.model_point_table().index[0]]
-    if product == "fondsgebundene_rentenversicherung":
-        # FRV's frame runs on over the payout: its term ends with the last month of the
-        # deferment, the month before payout_t(), in its override of the core's count.
+    if product in ("fondsgebundene_rentenversicherung", "indexpolice"):
+        # FRV's and the Indexpolice's frames run on over the payout: the term ends with the
+        # last month of the deferment, the month before payout_t(), in their override of
+        # the core's count.
         assert projection.pols_maturity._is_defined()
         last = item.payout_t() - 1
         assert all(item.pols_maturity(t) == 0.0 for t in (last + 1, item.proj_len() - 1))
@@ -452,12 +456,16 @@ def test_rlv_opens_at_pols_if_init_on_new_and_in_force_points(product_models):
 def test_the_count_after_the_last_month_is_exactly_positive_zero(product, product_models):
     model = product_models(product)
     projection = model.Projection
-    assert projection.pols_if._is_derived()
+    # the Indexpolice counts its annuitants in a closed form of its own from payout_t() on,
+    # and its accumulation matures in the month before
+    payout = product == "indexpolice"
+    assert projection.pols_if._is_defined() if payout else projection.pols_if._is_derived()
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         closing = item.pols_if(item.proj_len())
         assert closing == 0.0 and math.copysign(1.0, closing) == 1.0, point_id
-        assert item.pols_maturity(item.proj_len() - 1) > 0.0, point_id
+        last = item.payout_t() - 1 if payout else item.proj_len() - 1
+        assert item.pols_maturity(last) > 0.0, point_id
 
 
 def test_klv_premium_is_the_instalment_times_the_in_force(product_models):

@@ -203,19 +203,26 @@ def test_a_copy_on_a_fixture_table_executes_the_fixture_law(tmp_path, quotas):
     assert figures["quota"] == figures["core"] / figures["executed"] == shipped["quota"]
 
 
+# The core cells of the annuity role that the Indexpolice's payout executes behind the end age
+# and the rate of the role, which the copy without a choice replaces by its own.
+PAYOUT_ROLE_CELLS = {"annuity_mort_table_name", "annuity_role_led", "annuity_mort_access"}
+
+
 def test_the_executed_cells_of_the_table_factory_count_as_core(tmp_path, quotas):
     """Index against a copy with a ``mort_rate_at_age`` of its own and no choice: in the
     copy the override is an executed product cell; in Index the core's hooks and the
     factory's cells are executed in its place, all core."""
     shipped = quotas["indexpolice"]
     figures = core_quota.measure(unswitched_copy(tmp_path))
-    tables = FACTORY_CELLS | {"tables.makeham"}
+    # the copy's payout reads an end age and a rate of its own in place of the annuity role
+    own = {"mort_rate_at_age", "annuity_omega_age", "annuity_mort_rate_table"}
+    tables = FACTORY_CELLS | {"tables.makeham"} | PAYOUT_ROLE_CELLS
     assert not [name for name in figures["executed_cells"] if "." in name]
     assert set(shipped["executed_cells"]) == set(figures["executed_cells"]) | tables | FACTORY_HOOKS
     assert set(shipped["core_cells"]) == (set(figures["core_cells"]) | tables | FACTORY_HOOKS
-                                          | {"mort_rate_at_age"})
-    assert "mort_rate_at_age" in figures["executed_cells"]
-    assert "mort_rate_at_age" not in figures["core_cells"]
+                                          | own)
+    assert own <= set(figures["executed_cells"])
+    assert not own & set(figures["core_cells"])
     assert shipped["executed"] == figures["executed"] + len(tables) + len(FACTORY_HOOKS)
-    assert shipped["core"] == figures["core"] + len(tables) + len(FACTORY_HOOKS) + 1
+    assert shipped["core"] == figures["core"] + len(tables) + len(FACTORY_HOOKS) + len(own)
     assert shipped["quota"] == shipped["core"] / shipped["executed"]

@@ -1673,8 +1673,10 @@ def test_the_runner_keeps_the_rates_of_an_earlier_point(tmp_path, monkeypatch):
     assert (count, checks, sha, digests) == (traced[0], traced[1], traced[2], traced[5])
     assert sha != shipped[2]
 
-    first = after[1]
-    assert first and all(key[0] == "period_fixture" for key in first)
+    # the annuitants of the payout read the annuity role, the shipped main table, beside it
+    assert {key[0] for key in after[1]} == {"period_fixture", "dav2008t_proxy"}
+    first = {key: rate for key, rate in after[1].items() if key[0] == "period_fixture"}
+    assert first
     sex, age = next((key[1], key[2]) for key in first)
     assert first[("period_fixture", sex, age, None, None)] == law(sex, age)
     for point_id in range(2, count + 1):
@@ -1798,8 +1800,10 @@ def test_index_best_estimate_is_the_factorys_rate_times_its_factor(product_model
     projection, tables = model.Projection, model.CoreTables
     cells = projection.cells
     for name in TABLE_HOOKS + ("birth_year", "mort_rate_at_age", "mort_rate_base",
-                               "mort_be_trend", "mort_rate", "mort_rate_mth", "pols_death"):
+                               "mort_be_trend", "mort_rate", "pols_death"):
         assert cells[name]._is_derived(), name
+    # the monthly rate is the core's in the accumulation; the payout reads the annuity role
+    assert "Override reason:" in cells["mort_rate_mth"].formula.source
     assert cells["mort_be_factor"]._is_defined()
     assert "Override reason:" in cells["mort_be_factor"].formula.source
     assert model.Data.param("mort_be_factor") == 0.75
@@ -1811,7 +1815,7 @@ def test_index_best_estimate_is_the_factorys_rate_times_its_factor(product_model
         assert item.mort_table_name() == "dav2008t_proxy"
         assert item.mort_be_factor() == 0.75
         assert item.birth_year() == item.model_point()["birth_year"] > 0
-        for t in range(item.t_start(), item.proj_len()):
+        for t in range(item.t_start(), item.payout_t()):
             x = item.age(t)
             rate = tables.q("dav2008t_proxy", sex, x)
             assert rate == makeham_rate(sex, x) < 1.0
@@ -1837,7 +1841,7 @@ def test_index_holds_no_mortality_file_reference_or_formula(product_models):
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if "mort" in name and cell._is_defined())
-    assert own == ["mort_be_factor"]
+    assert own == ["mort_be_factor", "mort_rate_mth", "payout_mort_be_factor"]
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]
     reachable = param_usage.scan(model).reachable
@@ -4270,6 +4274,17 @@ def unswitched_copy(tmp_path: Path) -> Path:
               '    """A rate of its own, read off no table.\n\n'
               '    Override reason: test fixture, tests/test_tables.py\n    """\n'
               '    return 0.001 if sex() == "M" else 0.0007\n')
+    # the payout reads the annuity role, its end age and its rates: the copy's own too
+    add_cells(folder / MODELS[INDEX] / "Projection" / "__init__.py",
+              'def annuity_omega_age():\n'
+              '    """An end age of its own, read off no table.\n\n'
+              '    Override reason: test fixture, tests/test_tables.py\n    """\n'
+              '    return 121\n')
+    add_cells(folder / MODELS[INDEX] / "Projection" / "__init__.py",
+              'def annuity_mort_rate_table(sex_code, x):\n'
+              '    """A rate of its own, read off no table.\n\n'
+              '    Override reason: test fixture, tests/test_tables.py\n    """\n'
+              '    return 1.0 if x >= 120 else 0.01\n')
     return folder
 
 
@@ -4316,7 +4331,7 @@ def test_the_hooks_deliver_the_chosen_table(tmp_path):
                 male, female = (tables.q("period_fixture", s, x) for s in "MF")
                 assert item.mort_rate_tariff_at_age(x, "prem") == 0.45 * male + (1.0 - 0.45) * female
             assert item.mort_rate_tariff_at_age(120, "prem") == 1.0
-            for t in (item.t_start(), item.t_start() + 13, item.proj_len() - 1):
+            for t in (item.t_start(), item.t_start() + 13, item.payout_t() - 1):
                 rate = tables.q("period_fixture", sex, item.age(t))
                 assert item.mort_be_trend(t) == 1.0 and item.mort_be_factor() == 0.75
                 assert item.mort_rate_base(t) == rate

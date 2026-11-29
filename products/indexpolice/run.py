@@ -22,10 +22,10 @@ proj = model.Projection[point_id]
 df = proj.result_cf()
 
 print("model point {}: {} - {}{} -> Rentenbeginn at {}, {} policy years "
-      "(t = {} .. {} months)".format(
+      "(t = {} .. {} months, payout from t = {})".format(
           point_id, proj.policy_id(), proj.sex(), proj.issue_age(),
-          proj.ret_age(), proj.proj_len_y() - proj.k_start(),
-          proj.t_start(), proj.proj_len() - 1))
+          proj.ret_age(), proj.acc_len_y() - proj.k_start(),
+          proj.t_start(), proj.proj_len() - 1, proj.payout_t()))
 print("premium form = {}   {:,.2f} EUR a year x {} years {} -> collected "
       "{:,.2f} EUR   Beitragssumme {:,.2f} EUR".format(
           proj.prem_form(), proj.prem_gross_pp(proj.k_start()),
@@ -69,7 +69,7 @@ print("credits: guaranteed interest {:,.2f}  safe arm {:,.2f}  index {:,.2f}  "
       "budget ratio {:.4f}".format(
           state["guar_int"].sum(), state["surplus_credit"].sum(),
           state["index_credit"].sum(), proj.index_budget_ratio()))
-n = proj.proj_len_y()
+n = proj.acc_len_y()
 print("at Rentenbeginn: account {:,.2f}  guaranteed capital {:,.2f}  "
       "benefit {:,.2f}  monthly Rente {:,.2f}".format(
           proj.av_pp(n), proj.guar_cap_pp(n), proj.mat_pp(n - 1),

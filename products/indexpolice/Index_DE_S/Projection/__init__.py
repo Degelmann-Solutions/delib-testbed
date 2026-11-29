@@ -13,10 +13,12 @@ projecting model point 1::
 
 .. rubric:: Two clocks: a monthly frame over an annual *Indexjahr*
 
-``t`` counts **policy months from issue**, 0-based. ``proj_len() = 12 x proj_len_y()`` is
-the **exclusive end** of the frame, with ``proj_len_y() = ret_age - issue_age`` the
-number of policy years, so ``result_cf().index[-1] == proj_len() - 1`` and the frame of an
-in-force point at ``duration_init = 8`` has 228 rows while still reporting ``proj_len() = 324``.
+``t`` counts **policy months from issue**, 0-based. ``proj_len()`` is the **exclusive end**
+of the frame, ``12 x (annuity_omega_age() - issue_age)``: the accumulation of
+``acc_len_y() = ret_age - issue_age`` policy years up to *Rentenbeginn*, :func:`payout_t`,
+and the payout behind it to the end of the table of the annuity role, so
+``result_cf().index[-1] == proj_len() - 1``, and an in-force point at ``duration_init = 8``
+opens at ``t = 96``.
 A **new-business** point starts at ``t = 0``; an **in-force** point starts at
 ``t = t_start() = 12 x duration_init``, because ``t`` is counted from the policy's own inception
 and not from the valuation date.
@@ -52,10 +54,12 @@ unchanged. What moved is the **split** of a year's exits between death and surre
 competing month by month rather than in one fixed annual order, and the expenses, which a
 policy leaving mid-year now bears only for the months it was there.
 
-At the end of month ``proj_len() - 1`` the accumulation contract ends: the capital falls
-due at *Rentenbeginn* as ``claims(12n - 1, "MATURITY")``, and whether it is taken as a
-*Kapitalabfindung* or converted at the *Rentenfaktor* changes what is **reported**, not
-the cash flow. The *Rentenphase* itself is ``products/sofortrente/``.
+At the end of month ``payout_t() - 1 = 12n - 1`` the accumulation ends at *Rentenbeginn*:
+the share of the capital not annuitised (:func:`annuitised_share`, led by ``ann_option``)
+falls due as ``claims(12n - 1, "MATURITY")``, and the share annuitised buys the annuity of
+the payout phase of the core, whose annuitants the frame carries from :func:`payout_t` on to
+the end of the table of the annuity role (``docs/core.md``, "The Indexpolice on the payout
+of the core").
 
 .. rubric:: Two frames, and the third
 
@@ -109,9 +113,10 @@ instead. The mapping is:
 Notes symbol               Cells                           Meaning
 =========================  ==============================  ===========================
 (none)                     model_point()                   The selected model point row
-n = ann_start - entry      proj_len_y()                    Number of projected policy
-                                                           years; last one is n - 1
-12 n                       proj_len()                      Exclusive end, in months
+n = ann_start - entry      acc_len_y()                     Policy years of the
+                                                           accumulation; last is n - 1
+12 n                       payout_t()                      First month of the payout
+(none)                     proj_len()                      Exclusive end, in months
 t0 = 12 duration_init      t_start()                       First projected month
 k0 = duration_init         k_start()                       First projected policy year
 (none)                     duration_mth(t)                 Elapsed policy months, = t
@@ -314,16 +319,32 @@ def death_min_rate():
 
 
 def ann_option():
-    """``"annuity"`` or ``"cash"``: how the terminal capital is **reported**.
+    """``"annuity"`` or ``"cash"``: what the capital at *Rentenbeginn* becomes.
 
-    It changes :func:`ann_monthly_pp` and nothing else.  The *Kapitalwahlrecht* is a
-    configuration of the model point, not a take-up rate: modelling it as a rate would
+    ``"annuity"`` converts the whole capital into the annuity of the payout, ``"cash"`` pays
+    it as a *Kapitalabfindung*; :func:`annuitised_share` reads it.  The *Kapitalwahlrecht*
+    is a configuration of the model point, not a take-up rate: modelling it as a rate would
     stand in for a tax comparison this model does not perform.
     """
     v = model_point()["ann_option"]
     if v not in ("annuity", "cash"):
         raise ValueError("invalid ann_option")
     return v
+
+
+def annuitised_share():
+    """The share of the capital at *Rentenbeginn* converted into the annuity: 1.0 where
+    :func:`ann_option` is ``"annuity"``, 0.0 where it is ``"cash"``.
+
+    One fact in two columns: ``ann_option`` leads, and the column ``annuitize_share``, which
+    states the same fact as a share, is read by no formula.  The rest of the capital, ``1 -``
+    the share, is paid at *Rentenbeginn* as ``claims_maturity``; the share buys the annuity,
+    and the core's instalments of the payout take it.
+
+    Override reason: the capital choice of the Indexpolice is its column ann_option, which
+    leads (docs/core.md, "The Indexpolice on the payout of the core")
+    """
+    return 1.0 if ann_option() == "annuity" else 0.0
 
 
 def surr_charge_on():
@@ -339,18 +360,62 @@ def surr_charge_on():
 # --- the frame ---------------------------------------------------------------
 
 def horizon_age():
-    """The attained age at which the projection ends: ``ret_age()``, *Rentenbeginn*.
+    """The attained age at which the projection ends: the core's ``annuity_omega_age()``, the
+    end age of the table of the annuity role.
 
-    So ``proj_len_y() = ret_age() - issue_age()``, n.  Policy year ``n - 1`` is the last and
-    ends at *Rentenbeginn*, at time ``n``, when the capital falls due.  There is no policy
-    year ``n``: the whole surviving cohort has matured, while ``av_pp(n)`` and
-    ``guar_cap_pp(n)`` are defined, being the time-``n`` per-policy amounts the maturity
-    benefit is struck on.
+    So ``proj_len() = 12 x (annuity_omega_age() - issue_age())``: the frame runs over the
+    accumulation up to *Rentenbeginn*, :func:`payout_t`, and over the payout behind it, up to
+    the age nobody in payment reaches.  The accumulation has :func:`acc_len_y` policy years,
+    n; policy year ``n - 1`` is its last and ends at *Rentenbeginn*, at time ``n``, when the
+    capital falls due, ``av_pp(n)`` and ``guar_cap_pp(n)`` being the time-``n`` per-policy
+    amounts the maturity benefit is struck on.
 
-    Override reason: the model projects the accumulation phase only, to *Rentenbeginn*,
-    products/indexpolice/technical-notes.md:42
+    Override reason: the frame runs over the accumulation and the payout of the annuity to
+    the end age of the annuitants' table (docs/core.md, "The Indexpolice on the payout of the
+    core")
     """
-    return ret_age()
+    return annuity_omega_age()                                       # noqa: F821
+
+
+def payout_t():
+    """The first month of the payout on the frame, whose start is *Rentenbeginn*.
+
+    The core's ``ret_start_mth()``, the policy months at *Rentenbeginn* (``12 x (ret_age -
+    issue_age)``, moved by ``ret_shift_m`` within ``ret_age_earliest`` and
+    ``ret_age_latest``), on this frame's clock, which counts policy months from issue.  The
+    accumulation is ``t = t_start() ... payout_t() - 1``: the end of its last month is
+    *Rentenbeginn*, where the capital is converted, and the core's phase
+    ``claim_status_mth`` turns ``annuity`` at ``payout_t()``; a point in the call phase
+    (``claim_status`` ``call_phase`` or ``call_from_m``) defers up to it.
+
+    The account of this tariff is annual, so *Rentenbeginn* falls on a policy anniversary: a
+    start inside a policy year raises ``ValueError``, as do a point in payment at the
+    valuation date (the core's ``is_payout_init()``) and a start at or before the valuation
+    month.  This product opens no Rentner.
+    """
+    if is_payout_init():                                             # noqa: F821
+        raise ValueError("the Indexpolice opens no point in payment at the valuation date: "
+                         "claim_status " + claim_status())           # noqa: F821
+    start = ret_start_mth()                                          # noqa: F821
+    if start <= t_start():                                           # noqa: F821
+        raise ValueError("Rentenbeginn at policy month " + str(start)
+                         + " lies at or before the valuation month " + str(t_start()))  # noqa: F821
+    if start % 12 != 0:
+        raise ValueError("Rentenbeginn at policy month " + str(start)
+                         + " lies inside a policy year: ret_shift_m " + str(ret_shift_m()))  # noqa: F821
+    return start
+
+
+def acc_len_y():
+    """n: the policy years of the accumulation, ``payout_t() // 12``.
+
+    The annual machinery runs over ``k = k_start() ... n - 1``: the premium, the charges,
+    the account, the *Indexjahr*, the surrender and the death benefit of the accumulation;
+    ``av_pp(n)`` and ``guar_cap_pp(n)`` are the time-``n`` amounts at *Rentenbeginn*.  No
+    cell reads a table by policy year (surrender, surplus, election, index returns) at a
+    year ``n`` or later.
+    """
+    return payout_t() // 12
 
 
 def horizon_rest_mth():
@@ -526,7 +591,7 @@ def prem_due(t):
     if duration_mth(t) % 12 != 0:
         return False
     k = duration(t)
-    if k < k_start() or k >= proj_len_y():
+    if k < k_start() or k >= acc_len_y():
         return False
     if prem_form() == "single":
         return k == k_start()
@@ -834,7 +899,7 @@ def index_credit_pp(k):
     Zero in the first period of a new-business point even when ``index_credit_rate(0)`` is
     positive, because ``G(0) = 0``.
     """
-    if k < k_start() or k >= proj_len_y():
+    if k < k_start() or k >= acc_len_y():
         return 0.0
     return index_credit_rate(k) * elect_index(k) * index_base_pp(k)
 
@@ -866,10 +931,10 @@ def index_budget_ratio():
     Returns 0.0 where nothing was elected to the index arm, there being no budget to
     compare against.
     """
-    budget = sum(opt_budget_pp(t) for t in range(k_start(), proj_len_y()))
+    budget = sum(opt_budget_pp(t) for t in range(k_start(), acc_len_y()))
     if budget <= 0.0:
         return 0.0
-    credits = sum(index_credit_pp(t) for t in range(k_start(), proj_len_y()))
+    credits = sum(index_credit_pp(t) for t in range(k_start(), acc_len_y()))
     return credits / budget
 
 
@@ -903,7 +968,7 @@ def av_pp(k):
     """``A(k)``: the *Deckungskapital* per policy at time k, the **start** of period k.
 
     ``av_pp_init()`` at ``k_start()``, then ``av_pp_at(k - 1, "AFT_CREDIT")``.  Defined at
-    ``k = proj_len_y()``, *Rentenbeginn*, where it is the balance the maturity benefit is
+    ``k = acc_len_y()``, *Rentenbeginn*, where it is the balance the maturity benefit is
     struck on.
 
     **Not monotone, and it must not be asserted to be.**  What ratchets is the ledger of
@@ -912,7 +977,7 @@ def av_pp(k):
     cohort once its premiums stop.  Testing the lock-in as "the account never falls" is a
     numbered pitfall.
     """
-    if k < k_start() or k > proj_len_y():
+    if k < k_start() or k > acc_len_y():
         return 0.0
     if k == k_start():
         return av_pp_init()
@@ -1036,13 +1101,15 @@ def av_moved(k):
 def av(k):
     """The *Deckungskapital* at fund level at time k: ``A(k) x pols_if(12k)``.
 
-    Zero at ``k = proj_len_y()``, the whole surviving cohort having matured — which is
-    why :func:`check_av_roll_fwd` closes in the final year only if the maturity is
-    accounted for in :func:`av_released`.
+    Zero from ``k = acc_len_y()`` on, the whole surviving cohort having matured and the
+    annuitants of the payout holding no account — which is why :func:`check_av_roll_fwd`
+    closes in the final year only if the maturity is accounted for in :func:`av_released`.
 
     A **balance**, not a cash flow.  It is published in :func:`result_index` because a
     reader cannot follow this product without it, and it is **not** summed into ``net_cf``.
     """
+    if k >= acc_len_y():
+        return 0.0
     return av_pp(k) * pols_if(12 * k)
 
 
@@ -1089,7 +1156,7 @@ def av_min_pp(k):
     the model point table.  That understates the floor for a policy whose first five years
     are behind it, and it is a stated simplification rather than a claim.
     """
-    if k < k_start() or k > proj_len_y():
+    if k < k_start() or k > acc_len_y():
         return 0.0
     if k == k_start():
         return av_pp_init()
@@ -1161,7 +1228,7 @@ def guar_floor_pp(k):
     ``guar_level() x prem_gross_cum_pp(k)`` — a fraction of the premiums **actually paid so
     far**, so it grows with the premium stream and is complete only once the last premium
     is in.  On the anchor it reaches ``0.90 x 64,800.00 = 58,320.00 EUR`` at
-    ``k = proj_len_y()``.
+    ``k = acc_len_y()``.
     """
     return guar_level() * prem_gross_cum_pp(k)
 
@@ -1220,6 +1287,124 @@ def mort_be_factor():
     return param("mort_be_factor")                                   # noqa: F821
 
 
+def payout_mort_be_factor():
+    """The step from the table of the annuity role to the best estimate of the annuitants in
+    payment: the item ``annuity_mort_be_factor`` of *param_tariff_type.csv*, 1.0, the
+    *Rententafel* itself.
+
+    Override reason: the best estimate in payment is a tariff parameter of the Indexpolice
+    (docs/core.md, "The Indexpolice on the payout of the core")
+    """
+    return param("annuity_mort_be_factor")                           # noqa: F821
+
+
+def mort_rate_mth(t):
+    """The **monthly** death rate applied in month t.
+
+    In the accumulation the core's geometric twelfth of ``mort_rate(t)``, the tariff's death
+    table times :func:`mort_be_factor`, a rate of 1 placed in the anniversary month; in the
+    payout, from :func:`payout_t` on, the core's ``payout_mort_rate_mth(t)``, the rate of the
+    table of the annuity role on the own sex at ``age(t)``, its keyed access and its age shift
+    by year of birth included, times :func:`payout_mort_be_factor`, split the same way.
+
+    Override reason: the annuitants in payment die on the table of the annuity role, the
+    insured in the accumulation on the tariff's death table (docs/core.md, "The Indexpolice
+    on the payout of the core")
+    """
+    if t >= payout_t():
+        return payout_mort_rate_mth(t)                               # noqa: F821
+    q = mort_rate(t)                                                 # noqa: F821
+    if q >= 1.0:
+        return 1.0 if is_anniv(t) else 0.0                           # noqa: F821
+    return 1.0 - (1.0 - q) ** (1.0 / 12.0)
+
+
+def pols_if(t):
+    """l(t): the policies in force at the **start** of month t, the weight on that month's row.
+
+    In the accumulation the core's recursion: ``pols_if_init()`` at ``t_start()``, then the
+    count of the month before less its deaths, its surrenders, its further exits where the
+    core's ``exit_other_columns()`` names one, and its maturities; 0 outside ``t_start() ..
+    proj_len()``.  In the payout, from :func:`payout_t` on, the annuitants:
+    :func:`pols_payout_start`, the policies that convert at *Rentenbeginn*, times
+    :func:`payout_survival`, a closed form and no recursion over the payout; 0.0 where nothing
+    is annuitised.
+
+    Override reason: the payout's count is the annuitants of the conversion, a closed form in
+    place of a recursion over up to 1 100 months (docs/core.md, "The Indexpolice on the payout
+    of the core")
+    """
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    if t == t_start():                                               # noqa: F821
+        return pols_if_init()                                        # noqa: F821
+    if t >= payout_t():
+        start = pols_payout_start()
+        if start == 0.0:
+            return 0.0
+        return start * payout_survival()[t - payout_t()]
+    left = pols_if(t - 1) - pols_death(t - 1) - pols_lapse(t - 1)   # noqa: F821
+    if exit_other_columns():                                         # noqa: F821
+        left = left - pols_exit_other(t - 1)                         # noqa: F821
+    return left - pols_maturity(t - 1)
+
+
+def pols_maturity(t):
+    """The policies that reach *Rentenbeginn* at the end of month t: the survivors of both
+    decrements in the last month of the accumulation, ``t = payout_t() - 1``, 0 in every
+    other month.
+
+    The core's count on the month before :func:`payout_t` in place of the frame's last month,
+    the further exits taken first where the core's ``exit_other_columns()`` names one.  The
+    share :func:`annuitised_share` of their capital buys the annuity, the rest is paid as
+    capital.
+
+    Override reason: the frame runs on over the payout, so the accumulation ends before the
+    frame's last month (docs/core.md, "The Indexpolice on the payout of the core")
+    """
+    if t != payout_t() - 1:
+        return 0.0
+    left = (pols_if_at(t, "AFT_DEATH")
+            * (1.0 - lapse_rate_mth(t)))                             # noqa: F821
+    if exit_other_columns():                                         # noqa: F821
+        return left - pols_exit_other(t)                             # noqa: F821
+    return left
+
+
+def pols_payout_start():
+    """The policies in payment at *Rentenbeginn*: :func:`pols_maturity` of the last month of
+    the accumulation where a share is annuitised (:func:`annuitised_share` above 0), else
+    0.0, the whole capital taken as a *Kapitalabfindung*."""
+    if annuitised_share() <= 0.0:
+        return 0.0
+    return pols_maturity(payout_t() - 1)
+
+
+def payout_survival():
+    """The probability that an annuitant alive at *Rentenbeginn* lives at the start of each
+    month of the payout, one value per month ``payout_t() ... proj_len()``: 1.0 at
+    :func:`payout_t`, then times ``1 -`` the month's :func:`mort_rate_mth`, the annuitant's
+    rate on the table of the annuity role.
+
+    A loop over the payout, not a recursion of a cell: the frame runs up to 1 100 months.
+    """
+    alive = 1.0
+    values = [alive]
+    for t in range(payout_t(), proj_len()):                          # noqa: F821
+        alive = alive * (1.0 - mort_rate_mth(t))
+        values.append(alive)
+    return tuple(values)
+
+
+def pols_next(t):
+    """The policies in force at the start of month t + 1 that were in force in month t:
+    :func:`pols_if` of month t + 1, but 0.0 in the last month of the accumulation, whose
+    survivors leave it as :func:`pols_maturity` and open the payout's count."""
+    if t == payout_t() - 1:
+        return 0.0
+    return pols_if(t + 1)
+
+
 def lapse_rate_base(t):
     """The table surrender rate for period t, **before** the terminal-year override.
 
@@ -1241,10 +1426,12 @@ def lapse_rate_base(t):
 
 
 def lapse_factor(t):
-    """The factor on the table surrender rate: 0 through the whole final policy year, else 1.
+    """The factor on the table surrender rate: 0 through the whole final policy year of the
+    accumulation and in the payout, else 1.
 
-    ``duration(t) == proj_len_y() - 1`` closes the lapse: that year ends at *Rentenbeginn*,
-    and the whole surviving cohort is booked as a maturity.
+    ``duration(t) >= acc_len_y() - 1`` closes the lapse: the last year of the accumulation
+    ends at *Rentenbeginn*, and the whole surviving cohort is booked as a maturity; an
+    annuitant does not surrender, so the surrender table is not read in the payout.
 
     Unlike a term product, where the two paid the same nothing, **here they pay different
     amounts** — a surrender carries the *Stornoabzug* and forfeits the running *Indexjahr*,
@@ -1256,9 +1443,10 @@ def lapse_factor(t):
     single benefit.
 
     Override reason: the surrender rate is zero through the whole final policy year, which
-    ends at *Rentenbeginn*, products/indexpolice/technical-notes.md:789
+    ends at *Rentenbeginn*, products/indexpolice/technical-notes.md:789, and in the payout
+    (docs/core.md, "The Indexpolice on the payout of the core")
     """
-    if duration(t) == proj_len_y() - 1:
+    if duration(t) >= acc_len_y() - 1:
         return 0.0
     return 1.0
 
@@ -1371,9 +1559,9 @@ def mat_pp(k):
     written against a flat index path, it does — and a model with no floor and a model with
     a floor that never binds look identical on every other point.
     """
-    if k != proj_len_y() - 1:
+    if k != acc_len_y() - 1:
         return 0.0
-    return max(av_pp(proj_len_y()), guar_cap_pp(proj_len_y()))
+    return max(av_pp(acc_len_y()), guar_cap_pp(acc_len_y()))
 
 
 def benefit_death_pp(t):
@@ -1388,9 +1576,14 @@ def benefit_death_pp(t):
     maturity includes the year's *Indexjahr* and the other two do not — and that is the
     product's own rule.
 
+    In the payout, from :func:`payout_t` on, the account is converted and nothing of it is
+    read: 0.0.
+
     Override reason: the death benefit is the policy year's account with the death floor,
     products/indexpolice/technical-notes.md:800
     """
+    if t >= payout_t():
+        return 0.0
     return db_pp(duration(t))
 
 
@@ -1400,22 +1593,31 @@ def benefit_lapse_pp(t):
     The § 169 Abs. 3-floored reserve less the *Stornoabzug*; the lapses are zero through the
     final policy year by construction.
 
+    0.0 in the payout, from :func:`payout_t` on: an annuitant does not surrender, and no
+    account of a year of the payout is read.
+
     Override reason: the surrender value is the policy year's floored reserve less the
     *Stornoabzug*, products/indexpolice/technical-notes.md:801
     """
+    if t >= payout_t():
+        return 0.0
     return cv_pp(duration(t))
 
 
 def benefit_maturity_pp(t):
-    """M(n - 1): the capital falling due at *Rentenbeginn*, ``mat_pp(duration(t))``.
+    """M(n - 1): the capital paid at *Rentenbeginn*, the share of ``mat_pp(duration(t))``
+    that is not annuitised, ``1 -`` :func:`annuitised_share`.
 
     Read in every month and weighted by ``pols_maturity(t)``, which is zero but at
-    ``t = 12n - 1``.
+    ``t = 12n - 1``; the share annuitised buys the annuity of the payout.  0.0 in the payout.
 
     Override reason: the maturity benefit is the capital at *Rentenbeginn*, the account or
-    the guarantee, products/indexpolice/technical-notes.md:802
+    the guarantee, products/indexpolice/technical-notes.md:802, less the share annuitised
+    (docs/core.md, "The Indexpolice on the payout of the core")
     """
-    return mat_pp(duration(t))
+    if t >= payout_t():
+        return 0.0
+    return mat_pp(duration(t)) * (1.0 - annuitised_share())
 
 
 def rentenfaktor():
@@ -1444,7 +1646,7 @@ def ann_monthly_pp():
     """
     if ann_option() != "annuity":
         return 0.0
-    return mat_pp(proj_len_y() - 1) / param("rf_unit") * rentenfaktor()       # noqa: F821
+    return mat_pp(acc_len_y() - 1) / param("rf_unit") * rentenfaktor()       # noqa: F821
 
 
 # --- expenses and the cash flow statement ------------------------------------
@@ -1590,56 +1792,62 @@ def check_av_roll_fwd():
     """
     return bool(all(abs(check_av_roll_fwd_resid(k)) <= roll_fwd_tol()  # noqa: F821
                     * max(abs(av(k)), 1.0)
-                    for k in range(k_start(), proj_len_y())))
+                    for k in range(k_start(), acc_len_y())))
 
 
 def check_pols_roll_fwd_resid(t):
     """The in-force roll-forward residual in **month** t; zero everywhere.
 
-    ``pols_if(t) - pols_if(t + 1) - pols_death(t) - pols_lapse(t) - pols_maturity(t)``.
+    ``pols_if(t) - pols_next(t) - pols_death(t) - pols_lapse(t) - pols_maturity(t)``.
     The recursion applies the two rates in sequence while the three exits are formed
     separately, so the two agree by algebra when — and only when — every one of them is
     read at the same ``t``.  What it catches is a **misindexed recursion**: rolling forward
     with ``w^m_l(t - 1)`` or ``q^m_d(t + 1)``, or applying the surrender rate to the opening
     in-force instead of to the survivors of death.
 
-    In the last month ``pols_if(12n)`` is zero, ``pols_lapse`` is zero and the
-    survivors leave through ``pols_maturity``, so the identity closes there as well — and
-    that is the month in which an implementation that lets the cohort simply vanish, or that
-    double-counts it as both a lapse and a maturity, fails.
+    In the last month of the accumulation, ``t = payout_t() - 1``, :func:`pols_next` is zero,
+    ``pols_lapse`` is zero and the survivors leave through ``pols_maturity``, so the
+    identity closes there as well — and that is the month in which an implementation that
+    lets the cohort simply vanish, or that double-counts it as both a lapse and a maturity,
+    fails.  In the payout the annuitants die or live on.
 
     Where the core's ``exit_other_columns()`` names an exit, the further exits of the month,
     ``pols_exit_other(t)``, are a fourth exit.
     """
     if exit_other_columns():                                         # noqa: F821
-        return (pols_if(t) - pols_if(t + 1)
+        return (pols_if(t) - pols_next(t)
                 - pols_death(t) - pols_lapse(t) - pols_exit_other(t)  # noqa: F821
                 - pols_maturity(t))
-    return (pols_if(t) - pols_if(t + 1)
+    return (pols_if(t) - pols_next(t)
             - pols_death(t) - pols_lapse(t) - pols_maturity(t))
 
 
 def check_pols_roll_fwd():
     """True when the decrements roll forward **and** close over the whole projection.
 
-    Two conditions, not one: the per-year residual above is zero at every ``t``, and the
-    three exits summed over the projection account for the whole opening cohort,
-    ``sum(deaths + surrenders + maturities) == pols_if_init()``.  The second is the
-    stronger statement — it is built by direct summation over the exit cells, with no
-    reference to the recursion that produced ``pols_if`` — and it is what catches a life
-    that leaves twice or never leaves at all.  The further exits of the core's
-    ``exit_other_columns()`` are counted beside the three where the list names one.
+    Three conditions, not one: the per-month residual above is zero at every ``t``; the
+    three exits summed over the accumulation account for the whole opening cohort,
+    ``sum(deaths + surrenders + maturities) == pols_if_init()``; and the deaths summed over
+    the payout account for the annuitants of the conversion, :func:`pols_payout_start`, of
+    whom nobody lives at the end of the table.  The sums are built by direct summation over
+    the exit cells, with no reference to the recursion that produced ``pols_if`` — and they
+    are what catches a life that leaves twice or never leaves at all.  The further exits of
+    the core's ``exit_other_columns()`` are counted beside the three where the list names
+    one.
     """
-    ts = range(t_start(), proj_len())
+    ts = range(t_start(), payout_t())
     if exit_other_columns():                                         # noqa: F821
         closure = sum(pols_death(t) + pols_lapse(t) + pols_exit_other(t)  # noqa: F821
                       + pols_maturity(t) for t in ts) - pols_if_init()
     else:
         closure = sum(pols_death(t) + pols_lapse(t) + pols_maturity(t)
                       for t in ts) - pols_if_init()
+    payout = (sum(pols_death(t) for t in range(payout_t(), proj_len()))
+              - pols_payout_start())
     tol = roll_fwd_tol() * max(pols_if_init(), 1.0)                  # noqa: F821
-    return bool(abs(closure) <= tol
-                and all(abs(check_pols_roll_fwd_resid(t)) <= tol for t in ts))
+    return bool(abs(closure) <= tol and abs(payout) <= tol
+                and all(abs(check_pols_roll_fwd_resid(t)) <= tol
+                        for t in range(t_start(), proj_len())))
 
 
 def check_surplus_alloc_resid(k):
@@ -1661,7 +1869,7 @@ def check_surplus_alloc():
     """True when the declared surplus is allocated exactly once in every policy year."""
     return bool(all(abs(check_surplus_alloc_resid(k)) <= roll_fwd_tol()  # noqa: F821
                     * max(abs(index_base_pp(k)), 1.0)
-                    for k in range(k_start(), proj_len_y())))
+                    for k in range(k_start(), acc_len_y())))
 
 
 def check_lock_in_resid(k):
@@ -1697,7 +1905,7 @@ def check_lock_in():
     """True when the guaranteed capital is monotone and no credit is negative."""
     return bool(all(abs(check_lock_in_resid(k)) <= roll_fwd_tol()    # noqa: F821
                     * max(abs(guar_cap_pp(k)), 1.0)
-                    for k in range(k_start(), proj_len_y())))
+                    for k in range(k_start(), acc_len_y())))
 
 
 def check_index_credit_resid(k):
@@ -1726,7 +1934,7 @@ def check_index_credit_resid(k):
 def check_index_credit():
     """True when the *Indexrendite* is inside its contractual bounds in every policy year."""
     return bool(all(abs(check_index_credit_resid(k)) <= roll_fwd_tol()  # noqa: F821
-                    for k in range(k_start(), proj_len_y())))
+                    for k in range(k_start(), acc_len_y())))
 
 
 # --- the result table --------------------------------------------------------
@@ -1808,7 +2016,7 @@ def result_index():
     readable off the monthly frame through :func:`index_return_mth` and
     :func:`index_return_capped_mth`.
     """
-    ks = list(range(k_start(), proj_len_y()))
+    ks = list(range(k_start(), acc_len_y()))
     return pd.DataFrame(                                             # noqa: F821
         {
             "pols_if": [pols_if(12 * k) for k in ks],

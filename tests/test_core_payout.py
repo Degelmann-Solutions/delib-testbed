@@ -252,7 +252,8 @@ def test_a_start_outside_its_bounds_raises_with_the_name_of_the_column(tmp_path)
 
 # --------------------------------------------------------------------------- the annuity and its streams
 
-SHARE_COLUMN = {"riester_rente": lambda item: 1.0 - item.teilkapital_share()}
+SHARE_COLUMN = {"riester_rente": lambda item: 1.0 - item.teilkapital_share(),
+                "indexpolice": lambda item: 1.0 if item.ann_option() == "annuity" else 0.0}
 
 
 @pytest.mark.parametrize("product", sorted(set(MODELS) - {RV, SOFORT, BASIS, "riester_rente",

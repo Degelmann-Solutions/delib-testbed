@@ -12,7 +12,9 @@ age.
 - The members of the amounts, the rates and the premium stand at their neutral values on
   every shipped point (``docs/core.md``, "The amounts, the rates and the premium of a claim"):
   the share of the benefit 1.0, the factors of the contract on the inception and the
-  reactivation 1.0 in both orders, the premium pattern 1.0 in every policy year, no change of the *BU-Rente*, the amount at the onset the
+  reactivation 1.0 in both orders, the premium pattern 1.0 in every policy year, the
+  one-off payments at the onset, the end of the benefit and the reactivation 0.0 and their
+  columns 0.0 in every month, no change of the *BU-Rente*, the amount at the onset the
   insured *BU-Rente* of the month, the premium and the rhythm of the month the constants.
   What a member does when it is set is ``tests/test_bu_amounts.py``, outside the slim set.
 """
@@ -279,6 +281,11 @@ def test_bu_members_of_the_amounts_stand_at_their_neutral_values(product_models)
                 item.recov_contract_factor(), item.recov_contract_factor_first()) == (
                     1.0, 1.0, 1.0, 1.0)
         assert {item.prem_pattern(y) for y in range(1, item.first_len() // 12 + 2)} == {1.0}
+        for t in range(0, item.proj_len()):
+            for column in ("claims_lump_sum", "claims_assist", "prem_refund"):
+                assert (item.inception_lump_pp(t, column), item.benefit_end_lump_pp(t, column),
+                        item.reactivation_lump_pp(t, column)) == (0.0, 0.0, 0.0)
+                assert item.cells[column](t) == 0.0, (point_id, t, column)
         for t in range(-24, item.proj_len()):
             assert item.bu_rente_mth_at(t) == item.bu_rente_mth(), (point_id, t)
             assert item.rente_inception_pp(t) == item.bu_rente_pp(t), (point_id, t)

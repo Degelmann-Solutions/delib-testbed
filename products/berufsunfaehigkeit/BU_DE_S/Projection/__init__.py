@@ -2070,12 +2070,19 @@ def prem_inst_pp(t):
 
 
 def claim_kinds():
-    """The three benefit kinds of :func:`claims`: ``BU_RENTE``, ``REINTEGRATION``, ``LAPSE``.
+    """The benefit kinds of :func:`claims`: ``BU_RENTE``, ``REINTEGRATION``, ``LAPSE``, and the
+    one-off payments ``LUMP_SUM``, ``ASSIST`` and ``PREM_REFUND``.
 
-    Override reason: the claims are the *BU-Rente*, the *Wiedereingliederungshilfe* and the
-    zero lapse benefit, products/berufsunfaehigkeit/technical-notes.md:777
+    The last three are the result columns :func:`claims_lump_sum`, :func:`claims_assist` and
+    :func:`prem_refund`, the payments of the core's hooks at the onset, the end of the
+    benefit and the reactivation, each 0.0 where the hooks pay nothing, so that the total
+    the net cash flow subtracts is the one of the three kinds before them.
+
+    Override reason: the claims are the *BU-Rente*, the *Wiedereingliederungshilfe*, the
+    zero lapse benefit and the one-off payments at the events of a claim,
+    products/berufsunfaehigkeit/technical-notes.md:777
     """
-    return ("BU_RENTE", "REINTEGRATION", "LAPSE")
+    return ("BU_RENTE", "REINTEGRATION", "LAPSE", "LUMP_SUM", "ASSIST", "PREM_REFUND")
 
 
 def claims_other(t, kind):
@@ -2095,6 +2102,10 @@ def claims_other(t, kind):
         inside the run-off never returns to work and is paid nothing.  It is
         not gated at the *Leistungsendalter*: a life may return to work after
         it while the cover still runs.
+
+    ``"LUMP_SUM"``, ``"ASSIST"``, ``"PREM_REFUND"``
+        the one-off payments at the events of a claim, the result columns
+        :func:`claims_lump_sum`, :func:`claims_assist` and :func:`prem_refund`.
 
     ``"LAPSE"`` is the core's, zero, always: :func:`benefit_lapse_pp` keeps its neutral 0.
     § 169 VVG through § 176 gives this contract a real *Rueckkaufswert* and § 165 a real
@@ -2122,6 +2133,12 @@ def claims_other(t, kind):
         return (wiedereingliederung_m()
                 * runoff_val(t, param("runoff_months"))              # noqa: F821
                 * (1.0 - mort_rate_mth(t)))
+    if kind == "LUMP_SUM":
+        return claims_lump_sum(t)                                    # noqa: F821
+    if kind == "ASSIST":
+        return claims_assist(t)
+    if kind == "PREM_REFUND":
+        return prem_refund(t)
     raise ValueError("invalid kind")
 
 
@@ -2230,7 +2247,9 @@ def check_net_cf_resid(t):
 
         net_cf(t) = prem_inst_pp(t) x pols_prem(t)
                     - claims(t, "BU_RENTE") - claims(t, "REINTEGRATION")
-                    - claims(t, "LAPSE") - expenses(t) - claim_expenses(t)
+                    - claims(t, "LAPSE") - claims(t, "LUMP_SUM")
+                    - claims(t, "ASSIST") - claims(t, "PREM_REFUND")
+                    - expenses(t) - claim_expenses(t)
 
     and the premium leg is deliberately rebuilt from the *Zahlbeitrag* **actually billed**
     times the premium-paying count rather than read from the frame's ``premiums``.  It
@@ -2246,6 +2265,9 @@ def check_net_cf_resid(t):
                         - claims(t, "BU_RENTE")
                         - claims(t, "REINTEGRATION")
                         - claims(t, "LAPSE")
+                        - claims(t, "LUMP_SUM")
+                        - claims(t, "ASSIST")
+                        - claims(t, "PREM_REFUND")
                         - expenses(t) - claim_expenses(t))
 
 
@@ -2447,14 +2469,70 @@ def claims_care(t):
     return 0.0
 
 
+def pols_benefit_end(t):
+    """The lives whose *BU-Rente* ends at the end of month t for its term, at the start of
+    month t + 1.
+
+    The survivors in claim of the cohorts paid in month t (:func:`dis_in_payment`) that are
+    not paid in month t + 1 because the benefit has ended there (:func:`benefit_ended`, the
+    *Leistungsendalter* or the calendar month of its end) or the cohort is past its longest
+    benefit term (:func:`dis_past_max`); a death or a reactivation ends no benefit here, and
+    the run-off is not counted.  0.0 once the benefit has ended.  The count on which
+    :func:`lump_payment` books the core's hook ``benefit_end_lump_pp``.
+    """
+    if benefit_ended(t):
+        return 0.0
+    pols = dis_cohorts(t + 1)[0]
+    paid = dis_in_payment(t)
+    m = min(len(paid), len(pols) - 1)
+    ends = paid[:m].copy()
+    if not benefit_ended(t + 1):
+        ends &= dis_past_max(t + 1)[1:m + 1]
+    return sum(pols[1:m + 1][ends].tolist())
+
+
+def lump_payment(t, column):
+    """The one-off payments of month t booked in the result column ``column``.
+
+    The core's hooks per life times the count of their event in month t, added in this order:
+    ``inception_lump_pp(t, column)`` on :func:`pols_inception`, ``benefit_end_lump_pp(t,
+    column)`` on :func:`pols_benefit_end` and ``reactivation_lump_pp(t, column)`` on
+    :func:`pols_reactivation`.  A hook of 0.0, the neutral value, adds nothing and reads no
+    count, so the payment is 0.0 where every hook pays nothing.
+    """
+    total = 0.0
+    amount = inception_lump_pp(t, column)                            # noqa: F821
+    if amount:
+        total = total + amount * pols_inception(t)
+    amount = benefit_end_lump_pp(t, column)                          # noqa: F821
+    if amount:
+        total = total + amount * pols_benefit_end(t)
+    amount = reactivation_lump_pp(t, column)                         # noqa: F821
+    if amount:
+        total = total + amount * pols_reactivation(t)
+    return total
+
+
+def claims_lump_sum(t):
+    """The one-off benefits of month t, a capital benefit or an immediate aid.
+
+    ``lump_payment(t, "claims_lump_sum")``: the core's hooks of the events of a claim booked
+    in this column, 0.0 where they pay nothing; a claim kind of :func:`claims`, ``LUMP_SUM``.
+
+    Override reason: BU books the one-off payments at the onset, the end of the benefit and
+    the reactivation of a claim on the counts of its ledgers, docs/core.md
+    """
+    return lump_payment(t, "claims_lump_sum")
+
+
 def claims_assist(t):
     """The one-off aids of month t for a reorganisation of the business and for rehabilitation,
-    beside the reintegration aid of ``claims_reintegration``; 0.
+    beside the reintegration aid of ``claims_reintegration``.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    ``lump_payment(t, "claims_assist")``, 0.0 where the core's hooks pay nothing; a claim kind
+    of :func:`claims`, ``ASSIST``.
     """
-    return 0.0
+    return lump_payment(t, "claims_assist")
 
 
 def surplus_payout(t):
@@ -2468,12 +2546,12 @@ def surplus_payout(t):
 
 def prem_refund(t):
     """The premiums paid during the assessment of a claim and refunded in month t after its
-    acknowledgement; 0.
+    acknowledgement.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    ``lump_payment(t, "prem_refund")``, 0.0 where the core's hooks pay nothing; a claim kind
+    of :func:`claims`, ``PREM_REFUND``, an outgo of the month.
     """
-    return 0.0
+    return lump_payment(t, "prem_refund")
 
 
 def pols_pending(t):
@@ -2511,7 +2589,10 @@ def result_cf_columns():
     ``claims_annuity_bonus``, ``prem_deferred_cf``, ``claims_lump_sum``, ``res_claim``,
     ``pols_paid_up``, ``claims_au``, ``claims_ci``, ``claims_care``, ``claims_assist``,
     ``surplus_payout``, ``prem_refund`` and ``pols_pending``: each is zero in every month, since
-    no formula computes it yet, and none enters ``net_cf`` or a check.
+    no formula computes it yet, and none enters ``net_cf`` or a check, but
+    ``claims_lump_sum``, ``claims_assist`` and ``prem_refund``, the one-off payments of the
+    core's hooks at the events of a claim, which are claim kinds of :func:`claims` and 0.0
+    where the hooks pay nothing.
 
     Override reason: the statement carries the three state counts, the paying count, the
     three claim kinds and the claims-handling cost,

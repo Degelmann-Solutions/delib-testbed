@@ -2355,6 +2355,39 @@ def recov_contract_factor():
     return 1.0
 
 
+def inception_lump_pp(t, column):
+    """The one-off payment per life whose claim begins at the end of month t, booked in the
+    result column ``column`` (``claims_lump_sum``, ``claims_assist`` or ``prem_refund``); 0.0.
+
+    A hook (``docs/core.md``, "The amounts, the rates and the premium of a claim"): the
+    product that keeps its claims in ledgers books it on its count of the month's onsets in
+    the column named, beside the payments it makes already.  A rule of an immediate aid, a
+    capital benefit at the onset or a refund of the premiums paid during the assessment
+    overrides it; 0.0, the neutral value, pays nothing and reads no count.
+    """
+    return 0.0
+
+
+def benefit_end_lump_pp(t, column):
+    """The one-off payment per life whose benefit ends at the end of month t, at the end of
+    its benefit term or of the benefit's age, booked in the result column ``column``; 0.0.
+
+    A hook, as :func:`inception_lump_pp`, on the product's count of the lives whose payment
+    ends for the term, not by death or reactivation.
+    """
+    return 0.0
+
+
+def reactivation_lump_pp(t, column):
+    """The one-off payment per life that returns to the active lives at the end of month t,
+    booked in the result column ``column``; 0.0.
+
+    A hook, as :func:`inception_lump_pp`, on the product's count of the month's
+    reactivations, beside a reintegration aid the product pays already.
+    """
+    return 0.0
+
+
 def prem_pattern(y):
     """The premium pattern of policy year y, a factor on the level premium of that year;
     1.0 in the core.

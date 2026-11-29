@@ -32,6 +32,10 @@ stored number:
   equivalence is struck on the pattern, the *Beitragssumme* counts the year twice, and only
   the premium, the expenses and the net cash flow move; a point that states its premium pays
   it doubled in policy year 3 and as shipped in every other year;
+- *a one-off payment* of the core's hooks at the onset of a claim into ``claims_lump_sum``, at
+  the end of the benefit into ``claims_assist`` and at the reactivation into
+  ``prem_refund``: the column is the amount times the count of the event, exactly, and only
+  that column and the net cash flow move;
 - *a change in month 0:* a hook that names month 0 agrees no change, and the copy writes
   the file as shipped (*without the fixture nothing*);
 - every copy runs with every check true, two of them also under ``--engine modelx``.
@@ -76,6 +80,12 @@ HOOKS = {
     "pattern": {"CoreProjection": {"prem_pattern": (
         "def prem_pattern(y):\n"
         "    return 2.0 if y == 3 else 1.0\n")}},
+    **{case: {"CoreProjection": {cell: (
+        f"def {cell}(t, column):\n"
+        f"    return 1000.0 if column == \"{column}\" else 0.0\n")}}
+       for case, cell, column in (("lump-inception", "inception_lump_pp", "claims_lump_sum"),
+                                  ("lump-end", "benefit_end_lump_pp", "claims_assist"),
+                                  ("lump-reactivation", "reactivation_lump_pp", "prem_refund"))},
     **{case: {"CoreProjection": {cell: f"def {cell}():\n    return 1.2\n"}}
        for case, cell in (("inc-be", "inc_contract_factor"),
                           ("inc-first", "inc_contract_factor_first"),
@@ -87,6 +97,7 @@ RUN_CASES = {
     "share-modelx": (HOOKS["share"], ["--engine", "modelx"]),
     "rente-change-modelx": (HOOKS["rente-change"], ["--engine", "modelx"]),
     "inc-be-modelx": (HOOKS["inc-be"], ["--engine", "modelx"]),
+    "lump-end-modelx": (HOOKS["lump-end"], ["--engine", "modelx"]),
 }
 
 
@@ -321,3 +332,53 @@ def test_a_premium_pattern_enters_the_equivalence_and_the_premium_of_each_year(p
         for t in range(0, item.proj_len()):
             factor = 2.0 if item.policy_year(t) == 3 else 1.0
             assert item.prem_gross_pp(t) == level * item.dyn_factor(t) * factor, (point_id, t)
+
+
+LUMPS = {"lump-inception": ("claims_lump_sum", "pols_inception"),
+         "lump-end": ("claims_assist", "pols_benefit_end"),
+         "lump-end-modelx": ("claims_assist", "pols_benefit_end"),
+         "lump-reactivation": ("prem_refund", "pols_reactivation")}
+
+
+@pytest.mark.parametrize("case", sorted(LUMPS))
+def test_a_one_off_payment_moves_its_column_and_the_net_cash_flow_alone(tables, case):
+    shipped, copies = tables
+    copy = copies[case]
+    column = LUMPS[case][0]
+    moved = set()
+    for point_id in points():
+        columns = changed_columns(shipped[point_id], copy[point_id])
+        assert columns <= {column, "net_cf", "liability_cf"}, (point_id, columns)
+        moved |= columns
+        assert all(float(row[column]) == 0.0 for row in shipped[point_id])
+    assert column in moved
+
+
+@pytest.mark.parametrize("case", ["lump-inception", "lump-end", "lump-reactivation"])
+def test_a_one_off_payment_is_the_amount_times_the_count_of_its_event(product_models, copy_of,
+                                                                      case):
+    space = copy_of(case)
+    column, count = LUMPS[case]
+    counted = 0
+    for point_id in (1, 7, 9):
+        shipped, item = product_models(BU).Projection[point_id], space[point_id]
+        for t in range(0, item.proj_len()):
+            assert item.cells[column](t) == 1000.0 * item.cells[count](t), (point_id, t)
+            counted += item.cells[count](t) > 0.0
+            assert item.net_cf(t) == shipped.net_cf(t) - item.cells[column](t) or close(
+                item.net_cf(t), shipped.net_cf(t) - item.cells[column](t)), (point_id, t)
+        assert item.check_net_cf()
+    assert counted
+
+
+def close(a, b):
+    return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
+
+
+def test_the_benefit_ends_for_the_lives_paid_before_the_benefit_s_end(product_models):
+    item = product_models(BU).Projection[9]
+    end = item.benefit_end_mth() - item.duration_m_init()
+    assert 0 < end < item.proj_len() and item.karenz_m() == 0
+    for t in range(0, item.proj_len()):
+        expected = (item.pols_dis(t + 1) - item.pols_dis_dur(t + 1, 1)) if t == end - 1 else 0.0
+        assert close(item.pols_benefit_end(t), expected), t

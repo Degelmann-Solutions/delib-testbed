@@ -17,3 +17,5 @@ suicide_share,0.03,Setzung,"[std] [R1] share of the deaths inside the section 16
 shock_lapse_lambda,0.0,Setzung,"[std] premium-shock lapse factor lambda_s; 0.0 switches the module off, so the base run reproduces the worked example; reference value 2.0; was a Reference on Projection"
 sel_lapse_lambda,0.0,Setzung,"[std] selective-lapse loading lambda on the second-order mortality; 0.0 switches the module off, one basis for stayers and leavers; reference value 0.30; was a Reference on Projection"
 sel_lapse_ref,0.25,Setzung,[std] the cumulative lapse w_ref above which the selective-lapse loading acts; a quarter of the cohort; was a Reference on Projection
+pup_deduction_pp,0.0,Setzung,"the deduction from the reserve at a Beitragsfreistellung, per policy, before the reserve buys the paid-up sum; 0.0, the neutral value: no deduction"
+pup_min_sum,0.0,Setzung,"the minimum paid-up sum, below which the paid-up contract leaves with its reserve less the deduction as surrender value; 0.0, the neutral value: no minimum"

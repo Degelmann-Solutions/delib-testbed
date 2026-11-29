@@ -1043,6 +1043,17 @@ def convert_m():
     return int(model_point()["convert_m"])                           # noqa: F821
 
 
+def benefit_paying_pp(t):
+    """The *Versicherungssumme* of the paying contract in period t, ``S0 f(t) u(t)``: the sum
+    of the plan :func:`plan_sum_pp` times the *Nachversicherungsgarantie* :func:`sum_uplift`.
+
+    The sum the tariff is struck on and the reserve of the paying contract values
+    (:func:`tariff_schedule`, :func:`res_pp_at`, :func:`res_paying_values`), also in a month
+    free of premium, where :func:`benefit_pp` is the paid-up sum.
+    """
+    return plan_sum_pp(t) * sum_uplift(t)
+
+
 def benefit_pp(t):
     """B(t): the *Versicherungssumme* in force in period t, ``S0 f(t) u(t)``.
 
@@ -1056,10 +1067,17 @@ def benefit_pp(t):
     where no change is agreed, the value of a change agreed in the core's hook
     ``sum_assured_changes`` from its event month on) or the level of ``sum_current_init``,
     times the factor of the plan of the month.  The annual tariff and the reserve
-    read this cell at the first month of a policy year, ``benefit_pp(12 y)``, so they take
-    the sum of the start of the year.
+    read the sum of the paying contract at the first month of a policy year,
+    ``benefit_paying_pp(12 y)``, so they take the sum of the start of the year.
+
+    In a month free of premium, from the *Beitragsfreistellung* :func:`pup_start_t` on, the
+    paid-up sum :func:`pup_sum_pp` on the course of the plan, ``pup_sum_pp() f(t)``: the
+    paid-up contract takes no *Nachversicherungsgarantie*.  Else
+    :func:`benefit_paying_pp`.
     """
-    return plan_sum_pp(t) * sum_uplift(t)
+    if is_pup_mth(t):
+        return pup_sum_pp() * benefit_factor(t)
+    return benefit_paying_pp(t)
 
 
 def benefit_paid_pp(t):
@@ -1096,7 +1114,14 @@ def benefit_paid_pp(t):
     with an argued range of 0.01 to 0.05: no German cause-of-death share was retrieved.
     It carries three times the weight of the French one-year factor simply because the
     German window is three times as long.
+
+    In a month free of premium (:func:`is_pup_mth`) the paid-up sum :func:`benefit_pp`, inside
+    the window of the base cover from issue switched as the base cover is.
     """
+    if is_pup_mth(t):
+        sigma = ((1.0 - param("suicide_share"))                      # noqa: F821
+                 if duration(t) < param("suicide_years") else 1.0)   # noqa: F821
+        return benefit_pp(t) * sigma
     total = 0.0
     for s in range(duration(t) + 1):
         delta = sum_uplift_y(s) - (sum_uplift_y(s - 1) if s > 0 else 0.0)
@@ -1220,10 +1245,13 @@ def tariff_schedule(y):
     death claim at the end of the month of death.  The same schedule weights the
     sum-exposure annuity :func:`tariff_term_annuity`, the base of the gamma loading.
 
+    The sum of the paying contract, :func:`benefit_paying_pp`: the tariff was struck at
+    conclusion, on a contract that pays.
+
     Override reason: the sum insured follows the benefit schedule and any
     *Nachversicherungsgarantie* uplift, products/risikolebensversicherung/technical-notes.md:441
     """
-    return benefit_pp(12 * y)
+    return benefit_paying_pp(12 * y)
 
 
 def prem_gross_level_pp():
@@ -1536,7 +1564,7 @@ def res_pp_at(y, timing):
     p_y = pols_tariff(y, "res")
     claims_pv = sum(
         disc_factor(u - y + 1, "res") * (pols_tariff(u, "res") / p_y)
-        * mort_rate_tariff(12 * u, "res") * benefit_pp(12 * u)
+        * mort_rate_tariff(12 * u, "res") * benefit_paying_pp(12 * u)
         for u in range(y, proj_len_y()))
     prem_pv = prem_net_level_pp("res") * sum(
         disc_factor(u - y, "res") * (pols_tariff(u, "res") / p_y)
@@ -1568,19 +1596,31 @@ def res_zill_pp_at(y, timing):
     return res_pp_at(y, timing) - zill
 
 
-def res_prem_pp(t):
-    """The reserve premium in month t: the net premium ``prem_net_level_pp("res")`` in the
-    first month of each premium-paying policy year, 0.0 in every other month.
+def res_prem_paying_pp(t):
+    """The reserve premium of the paying contract in month t: the net premium
+    ``prem_net_level_pp("res")`` in the first month of each premium-paying policy year, 0.0
+    in every other month.
 
-    The premium :func:`res_pp_at` subtracts, once a year at its start, so that the core's
-    reserve on the month grid (:func:`res_tariff_pp`) is this *Deckungskapital*.
-
-    Override reason: the net Deckungskapital stands on the net premium, due at the start of
-    each premium-paying policy year, products/risikolebensversicherung/technical-notes.md:82
+    The premium :func:`res_pp_at` subtracts, once a year at its start.
     """
     if duration_mth(t) % 12 != 0 or duration(t) >= prem_term():
         return 0.0
     return prem_net_level_pp("res")
+
+
+def res_prem_pp(t):
+    """The reserve premium in month t: :func:`res_prem_paying_pp`, 0.0 in a month free of
+    premium (:func:`is_pup_mth`).
+
+    So the core's reserve on the month grid (:func:`res_tariff_pp`) is this
+    *Deckungskapital*, and from the *Beitragsfreistellung* on that of the paid-up contract.
+
+    Override reason: the net Deckungskapital stands on the net premium, due at the start of
+    each premium-paying policy year, products/risikolebensversicherung/technical-notes.md:82
+    """
+    if is_pup_mth(t):
+        return 0.0
+    return res_prem_paying_pp(t)
 
 
 def res_death_pp(t):
@@ -1588,10 +1628,179 @@ def res_death_pp(t):
     ``benefit_pp(12 duration(t))``, without the § 161 VVG substitution, as :func:`res_pp_at`
     pays it.
 
+    The sum of the paying contract, :func:`benefit_paying_pp`; in a month free of premium
+    (:func:`is_pup_mth`) the paid-up sum :func:`pup_sum_pp` times the factor of the plan of
+    the policy year.
+
     Override reason: the reserve pays the scheduled sum insured of the policy year,
     products/risikolebensversicherung/technical-notes.md:82
     """
-    return benefit_pp(12 * duration(t))
+    if is_pup_mth(t):
+        return pup_sum_pp() * benefit_factor(12 * duration(t))
+    return benefit_paying_pp(12 * duration(t))
+
+
+# ==========================================================================
+# The paid-up contract
+
+
+def pup_start_mth():
+    """The completed policy months from which the agreed *Beitragsfreistellung* holds; -1, none.
+
+    The policy month of the model point's ``pup_m`` itself, ``pup_m() - 1``, the core's
+    ``pup_m()`` counted from 1, on the scale of the core's ``duration_mth``: from that month on
+    the contract is ``paid_up`` (the core's ``prem_status_mth``), pays no premium and insures
+    the paid-up sum :func:`pup_sum_pp`.  -1 where the point agrees none, ``pup_m`` 0, as on
+    every shipped point.
+
+    Override reason: RLV computes the agreed Beitragsfreistellung of the model point from the
+    policy month it names on, docs/core.md
+    """
+    if event_is_set(pup_m()):                                        # noqa: F821
+        return pup_m() - 1                                           # noqa: F821
+    return -1
+
+
+def pup_start_t():
+    """The month of the frame of the *Beitragsfreistellung*; -1, none.
+
+    The core's ``prem_free_start_mth()``, the completed policy months from which the contract
+    is free of premium, not before the valuation month (a state of the valuation date has no
+    past), as a month of the frame; -1 where it is -1, on every shipped point.
+    """
+    start = prem_free_start_mth()                                    # noqa: F821
+    if start < 0:
+        return -1
+    return max(start, duration_m_init()) - clock_offset_mth()        # noqa: F821
+
+
+def is_pup_mth(t):
+    """Whether month t is free of premium: at or after :func:`pup_start_t`, where that is 0
+    or more."""
+    start = pup_start_t()
+    return 0 <= start <= t
+
+
+def res_paying_values():
+    """The first-order reserve of the paying contract per policy, at the start of each month
+    ``t_start() .. proj_len() - 1`` before its payments, a tuple indexed by ``t - t_start()``.
+
+    The recursion of the core's reserve on the flows of the paying contract,
+    ``V(t) = -P(t) + v (q(t) B(t) + (1 - q(t)) V(t + 1))``, ``V(proj_len()) = 0``: the reserve
+    premium :func:`res_prem_paying_pp`, the sum of the paying contract of the policy year
+    :func:`benefit_paying_pp`, the death probability of the reserve :func:`res_mort_mth` and
+    the monthly discount at the interest of the purpose ``res``.  The reserve that buys the
+    paid-up sum: it reads no cell of the paid-up contract.
+    """
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    values = []
+    value = 0.0
+    for t in range(proj_len() - 1, t_start() - 1, -1):               # noqa: F821
+        q = res_mort_mth(t)
+        value = (v * (q * benefit_paying_pp(12 * duration(t)) + (1.0 - q) * value)  # noqa: F821
+                 - res_prem_paying_pp(t))
+        values.append(value)
+    values.reverse()
+    return tuple(values)
+
+
+def pup_reserve_pp():
+    """The reserve of the paying contract at the start of the month of the
+    *Beitragsfreistellung*, :func:`res_paying_values` at :func:`pup_start_t`; 0.0 where there
+    is none in the frame."""
+    start = pup_start_t()
+    if start < t_start() or start >= proj_len():                     # noqa: F821
+        return 0.0
+    return res_paying_values()[start - t_start()]                    # noqa: F821
+
+
+def pup_unit_value():
+    """The first-order value at the start of the month of the *Beitragsfreistellung* of the
+    death benefit per 1 EUR of sum on the course of the plan.
+
+    The death benefit of the policy year ``benefit_factor(12 duration(t))``, the factor of the
+    plan of its first month, at the death probability of the reserve :func:`res_mort_mth`,
+    discounted monthly at the interest of the purpose ``res``, without premium, to the end
+    of the frame; 0.0 where there is no *Beitragsfreistellung* in the frame.
+    """
+    start = pup_start_t()
+    if start < t_start() or start >= proj_len():                     # noqa: F821
+        return 0.0
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    value = 0.0
+    for t in range(proj_len() - 1, start - 1, -1):                   # noqa: F821
+        q = res_mort_mth(t)
+        value = v * (q * benefit_factor(12 * duration(t)) + (1.0 - q) * value)  # noqa: F821
+    return value
+
+
+def pup_deduction_pp():
+    """The deduction from the reserve at the *Beitragsfreistellung*, per policy, the item
+    ``pup_deduction_pp`` of the tariff type; 0.0, the neutral value."""
+    return param("pup_deduction_pp")                                 # noqa: F821
+
+
+def pup_min_sum():
+    """The minimum paid-up sum, the item ``pup_min_sum`` of the tariff type, compared with
+    :func:`pup_sum_pp`; 0.0, the neutral value: no minimum."""
+    return param("pup_min_sum")                                      # noqa: F821
+
+
+def pup_sum_pp():
+    """The paid-up sum, the level of the sum of the paid-up contract on the course of the
+    plan: the reserve less the deduction over the value per 1 EUR of sum,
+    ``(pup_reserve_pp() - pup_deduction_pp()) / pup_unit_value()``.
+
+    The sum of month t of the paid-up contract is this times the factor of the plan,
+    ``benefit_factor(t)``.  0.0 where there is no *Beitragsfreistellung* in the frame, where
+    the reserve less the deduction is not above 0 and where the value per 1 EUR is not above
+    0.
+    """
+    start = pup_start_t()
+    if start < t_start() or start >= proj_len():                     # noqa: F821
+        return 0.0
+    value = pup_reserve_pp() - pup_deduction_pp()
+    unit = pup_unit_value()
+    if value <= 0.0 or unit <= 0.0:
+        return 0.0
+    return value / unit
+
+
+def pup_surrendered():
+    """Whether the paid-up sum misses the minimum: a *Beitragsfreistellung* in the frame and
+    ``pup_sum_pp() < pup_min_sum()``; never on the neutral minimum 0.0."""
+    start = pup_start_t()
+    if start < t_start() or start >= proj_len():                     # noqa: F821
+        return False
+    return pup_sum_pp() < pup_min_sum()
+
+
+def pup_surrender_rate(t):
+    """The rate of the surrender of a paid-up contract that misses the minimum in month t: 1.0
+    in the month of the *Beitragsfreistellung*, 0.0 in every other."""
+    return 1.0 if t == pup_start_t() else 0.0
+
+
+def pup_surrender_pp(t):
+    """The surrender value per policy of a paid-up contract that misses the minimum: the
+    reserve less the deduction, not below 0.0."""
+    return max(0.0, pup_reserve_pp() - pup_deduction_pp())
+
+
+def exit_other_columns():
+    """The further exits: the surrender of a paid-up contract that misses the minimum, where
+    :func:`pup_surrendered`, ``("pup_surrender", pup_surrender_rate, pup_surrender_pp,
+    "claims_surrender")``; ``()``, none, on every other point.
+
+    The survivors of the month of the *Beitragsfreistellung* leave at its end with the
+    surrender value, paid into the result column ``claims_surrender``.
+
+    Override reason: a paid-up term assurance below the minimum sum leaves with its reserve,
+    docs/core.md
+    """
+    if not pup_surrendered():
+        return ()
+    return (("pup_surrender", pup_surrender_rate, pup_surrender_pp, "claims_surrender"),)
 
 
 def res_mort_mth(t):
@@ -1796,8 +2005,11 @@ def check_pols_roll_fwd_resid(t):
     closes there too — and that it closes at ``proj_len() - 1`` with nothing left over is
     what lets :func:`result_cf` stop there.
     """
-    return (pols_if(t) - pols_if(t + 1)
-            - pols_death(t) - pols_lapse(t) - pols_maturity(t))
+    resid = (pols_if(t) - pols_if(t + 1)
+             - pols_death(t) - pols_lapse(t) - pols_maturity(t))
+    if exit_other_columns():                                         # noqa: F821
+        return resid - pols_exit_other(t)                            # noqa: F821
+    return resid
 
 
 def check_pols_roll_fwd():
@@ -1814,6 +2026,9 @@ def check_pols_roll_fwd():
         return False
     exits = sum(pols_death(t) + pols_lapse(t) + pols_maturity(t)
                 for t in range(t_start(), proj_len()))
+    if exit_other_columns():                                         # noqa: F821
+        exits = exits + sum(pols_exit_other(t)                       # noqa: F821
+                            for t in range(t_start(), proj_len()))
     return abs(exits - pols_if_init()) <= tol
 
 
@@ -1882,7 +2097,7 @@ def check_res_roll_fwd_resid(y):
     """
     lhs = (res_pp_at(y, "AFT_PREM")) * (1.0 + int_rate("res"))       # noqa: F821
     q1 = mort_rate_tariff(12 * y, "res")
-    rhs = (q1 * benefit_pp(12 * y)
+    rhs = (q1 * benefit_paying_pp(12 * y)
            + (1.0 - q1) * res_pp_at(y + 1, "BEF_PREM"))
     return lhs - rhs
 
@@ -1917,12 +2132,25 @@ def check_no_cash_value_resid(t):
     with cash surrender values wires a surrender scale into the lapse decrement, and every
     total in the frame still looks plausible.  A named check that must stay at zero makes
     that edit fail loudly.
+
+    Beside them the surrender value of a paid-up contract that misses the minimum,
+    :func:`claims_surrender`.
     """
-    return claims(t, "LAPSE") + claims(t, "MATURITY")
+    return claims(t, "LAPSE") + claims(t, "MATURITY") + claims_surrender(t)
 
 
 def check_no_cash_value():
-    """True when a lapse and an expiry both pay nothing in every projected month."""
+    """True when a lapse and an expiry both pay nothing in every projected month, and no
+    surrender value is paid on a point without a *Beitragsfreistellung*.
+
+    On a point with one, :func:`pup_start_t` 0 or more, the surrender value of a paid-up
+    contract that misses the minimum may be paid; a lapse and an expiry pay nothing there
+    too.
+    """
+    if pup_start_t() >= 0:
+        return all(abs(claims(t, "LAPSE") + claims(t, "MATURITY"))  # noqa: F821
+                   <= param("check_tol")                             # noqa: F821
+                   for t in range(t_start(), proj_len()))
     return all(abs(check_no_cash_value_resid(t)) <= param("check_tol")       # noqa: F821
                for t in range(t_start(), proj_len()))
 
@@ -1988,9 +2216,13 @@ def claims_advance(t):
 def claims_surrender(t):
     """The small surrender value paid in month t where the paid-up minimum sum is missed; 0.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    A result column of the schema of the result tables, of this product class alone: the
+    payment of the further exit ``pup_surrender`` (:func:`exit_other_columns`), the core's
+    ``column_payment(t, "claims_surrender")``, where the column is one of the lists' columns;
+    0.0 on every other point, every shipped one among them.
     """
+    if "claims_surrender" in payment_columns():                      # noqa: F821
+        return column_payment(t, "claims_surrender")                 # noqa: F821
     return 0.0
 
 

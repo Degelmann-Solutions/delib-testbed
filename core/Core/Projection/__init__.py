@@ -1026,8 +1026,9 @@ def is_glide_mth(t):
     """Whether month t lies in the phase ``glide``, the *Ablaufmanagement* before
     *Rentenbeginn*: :func:`claim_status_mth` is ``glide``.
 
-    The question a product's glide of the return asks, in place of an arithmetic of its own
-    on the months before *Rentenbeginn*.
+    The question a product's glide of the return and the movements of
+    :func:`glide_shift_columns` ask, in place of an arithmetic of their own on the months
+    before *Rentenbeginn*.
     """
     return claim_status_mth(t) == "glide"                            # noqa: F821
 
@@ -4230,13 +4231,17 @@ def account_move_columns():
         ``True`` where the amount moves the guaranteed benefit too
         (:func:`account_move_guar_pp`), ``False``, neutral, where it does not.
 
-    A rule overrides the tuple in the product's ``Projection`` with its entry added; the
-    product's accounts, counts and checks read the sums below, so a new entry closes every
-    check without a change to a check.  With none, as here, no cell adds a term.  The name
-    ends in ``_columns`` as that of every tuple of cells: the runner releases a point's
-    cached tuples by that ending, since their cells refer back to the point.
+    The core's tuple is the entries of the pots, :func:`pot_move_columns`: the static
+    allocation of the new savings premium to the conventional pot and the reallocations
+    between the pots, each a booking inside the contract, column ``""``; none on the neutral
+    values.  A rule overrides the tuple in the product's ``Projection`` with its entry added
+    behind ``pot_move_columns()``; the product's accounts, counts and checks read the sums
+    below, so a new entry closes every check without a change to a check.  With none, as on
+    the neutral values, no cell adds a term.  The name ends in ``_columns`` as that of every
+    tuple of cells: the runner releases a point's cached tuples by that ending, since their
+    cells refer back to the point.
     """
-    return ()
+    return pot_move_columns()                                        # noqa: F821
 
 
 def accounts():
@@ -4453,6 +4458,169 @@ def column_payment(t, column):
     if column in payment_income_columns():                           # noqa: F821
         return flow
     return 0.0 - flow
+
+
+# ----------------------------------------
+# The pots of an account and the Garantiestand
+
+
+def conv_alloc_share():
+    """The share of the new savings premium that the conventional pot takes, the static
+    allocation of a hybrid contract; 0.0, none.
+
+    The hook of the allocation: a product with a conventional pot beside its fund, or a rule
+    of the allocation by ``fund_alloc_id``, overrides it.  Where it is not 0,
+    :func:`pot_move_columns` moves :func:`conv_alloc_pp` from the first account of
+    :func:`conv_alloc_accounts` into the second, at the timing ``start``.
+    """
+    return 0.0
+
+
+def conv_alloc_accounts():
+    """The two accounts of the static allocation, ``(the account the new savings premium
+    buys into, the conventional pot)``; ``()``, none.
+
+    A product with a conventional pot overrides it with the names of two of its
+    :func:`accounts`; a share :func:`conv_alloc_share` other than 0 without them raises
+    ``ValueError``.
+    """
+    return ()
+
+
+def pot_alloc_base_pp(k):
+    """The new savings premium of period k per policy that the static allocation splits;
+    0.0, none.
+
+    The hook of the base: a product with pots overrides it with the part of its premium
+    that buys into its account in the period (a unit-linked contract's *Anlagebeitrag*).
+    """
+    return 0.0
+
+
+def conv_alloc_pp(k):
+    """The amount of period k the static allocation moves into the conventional pot, per
+    policy: ``conv_alloc_share() x pot_alloc_base_pp(k)``."""
+    return conv_alloc_share() * pot_alloc_base_pp(k)                 # noqa: F821
+
+
+def conv_alloc_out_pp(k):
+    """The amount of period k the static allocation takes out of the account the premium
+    buys into, per policy, negative: ``0.0 - conv_alloc_pp(k)``."""
+    return 0.0 - conv_alloc_pp(k)                                    # noqa: F821
+
+
+def pot_shift_columns():
+    """The dynamic reallocations between the pots of an account, an open list; none.
+
+    Each entry is a tuple ``(name, amount, source, target)``: the reallocation's name, text;
+    the cell of the amount per policy and period, ``amount(k)``, moved from the account
+    ``source`` into the account ``target``, both of the product's :func:`accounts`, negative
+    for the way back; the movement falls at the timing ``end``, after the period's return.
+    The hook of the dynamic hybrid's reallocation into its *Wertsicherungsfonds* and out of
+    it (the pot ``av_guard``): a rule overrides the tuple with its entry; with none, as here,
+    nothing moves.
+    """
+    return ()
+
+
+def glide_shift_columns():
+    """The movements into a target fund in the phase ``glide``, an open list; none.
+
+    Entries of the form of :func:`pot_shift_columns`; their amounts are moved only in a
+    period whose ``end`` month lies in the phase ``glide`` (:func:`is_glide_mth`), and are
+    0.0 in every other.  The hook of an *Ablaufmanagement* that reallocates: a rule
+    overrides the tuple with its entry; with none, as here, the phase moves nothing and a
+    product's glide of the return stays the neutral way.
+    """
+    return ()
+
+
+def pot_move_columns():
+    """The entries the pots give the movements of :func:`account_move_columns`, in order;
+    ``()`` on the neutral values.
+
+    - *The static allocation,* where :func:`conv_alloc_share` is not 0: two entries at the
+      timing ``start``, :func:`conv_alloc_out_pp` out of the first account of
+      :func:`conv_alloc_accounts` and :func:`conv_alloc_pp` into the second.
+    - *The reallocations* of :func:`pot_shift_columns`: per entry two at the timing ``end``,
+      the amount out of ``source`` (``<name>_out``) and into ``target`` (``<name>_in``).
+    - *The movements of the glide* of :func:`glide_shift_columns`: the same, the amount
+      gated by the phase of the period's ``end`` month.
+
+    Every entry is a booking inside the contract: column ``""``, no payment, the guarantee
+    unmoved; the checks of the accounts count them as every movement.
+    """
+    out = ()
+    if conv_alloc_share() != 0.0:                                    # noqa: F821
+        names = conv_alloc_accounts()                                # noqa: F821
+        if names == ():
+            raise ValueError("conv_alloc_share needs the accounts of conv_alloc_accounts")
+        source, target = names
+        out = out + (("conv_alloc_out", conv_alloc_out_pp, source, "start", "", False),  # noqa: F821
+                     ("conv_alloc_in", conv_alloc_pp, target, "start", "", False))  # noqa: F821
+    for name, amount, source, target in pot_shift_columns():         # noqa: F821
+        out = out + ((name + "_out", lambda k, a=amount: 0.0 - a(k), source, "end", "",
+                      False),
+                     (name + "_in", amount, target, "end", "", False))
+    for name, amount, source, target in glide_shift_columns():       # noqa: F821
+        moved = (lambda k, a=amount:
+                 a(k) if is_glide_mth(account_move_month(k, "end")) else 0.0)  # noqa: F821
+        out = out + ((name + "_out", lambda k, a=moved: 0.0 - a(k), source, "end", "",
+                      False),
+                     (name + "_in", moved, target, "end", "", False))
+    return out
+
+
+def guar_value_init_pp():
+    """The *Garantiestand* per policy at the opening of the ledger; 0.0.
+
+    The hook of the opening: a rule of a contract in force overrides it (from the gains
+    locked in, the guaranteed part of a capital transferred in).
+    """
+    return 0.0
+
+
+def guar_add_pp(k):
+    """The guarantee booked in period k per policy, at the period's end, its growth in the
+    period included; 0.0, none.
+
+    The hook of the guarantee's build-up: a product whose guarantee follows its
+    conventional pot books the movements into the pot; a rule of a guaranteed share of the
+    premiums books that share.
+    """
+    return 0.0
+
+
+def guar_growth(k):
+    """The factor the *Garantiestand* grows by over period k; 1.0.
+
+    The hook of the guarantee's interest: a product whose guarantee is credited the
+    interest of its conventional pot overrides it with that pot's factor.
+    """
+    return 1.0
+
+
+def guar_first_period():
+    """The period in which the ledger of the *Garantiestand* opens: :func:`k_start`, the
+    policy year of the valuation date on the core's grid.
+
+    A product whose accounts count in months overrides it with its first projected month.
+    """
+    return k_start()                                                 # noqa: F821
+
+
+def guar_value_pp(k):
+    """The *Garantiestand* per policy at the start of period k, a ledger.
+
+    :func:`guar_value_init_pp` in the period :func:`guar_first_period` and before it;
+    after it ``guar_value_pp(k - 1) x guar_growth(k - 1) + guar_add_pp(k - 1)``.  0.0 over
+    the frame on the neutral values.  The level a guarantee of the account is measured
+    against; a rule of a guarantee fee, a shortfall or a lock-in reads it.
+    """
+    if k <= guar_first_period():                                     # noqa: F821
+        return guar_value_init_pp()                                  # noqa: F821
+    return (guar_value_pp(k - 1) * guar_growth(k - 1)                # noqa: F821
+            + guar_add_pp(k - 1))                                    # noqa: F821
 
 
 def adv_benefit_rate_mth(t):

@@ -472,6 +472,26 @@ CORE_CELLS = {
         "glide_start_mth": {**dict.fromkeys(MODELS, "derived"),
                             "fondsgebundene_rentenversicherung": "override"},
         "is_glide_mth": dict.fromkeys(MODELS, "derived"),
+        # The pots of an account and the Garantiestand (docs/core.md, "The pots of an
+        # account, the Garantiestand and the Ablaufmanagement").
+        "conv_alloc_share": dict.fromkeys(MODELS, "derived"),
+        "conv_alloc_accounts": {**dict.fromkeys(MODELS, "derived"),
+                                "fondsgebundene_rentenversicherung": "override"},
+        "pot_alloc_base_pp": {**dict.fromkeys(MODELS, "derived"),
+                              "fondsgebundene_rentenversicherung": "override"},
+        "conv_alloc_pp": dict.fromkeys(MODELS, "derived"),
+        "conv_alloc_out_pp": dict.fromkeys(MODELS, "derived"),
+        "pot_shift_columns": dict.fromkeys(MODELS, "derived"),
+        "glide_shift_columns": dict.fromkeys(MODELS, "derived"),
+        "pot_move_columns": dict.fromkeys(MODELS, "derived"),
+        "guar_value_init_pp": dict.fromkeys(MODELS, "derived"),
+        "guar_add_pp": {**dict.fromkeys(MODELS, "derived"),
+                        "fondsgebundene_rentenversicherung": "override"},
+        "guar_growth": {**dict.fromkeys(MODELS, "derived"),
+                        "fondsgebundene_rentenversicherung": "override"},
+        "guar_first_period": {**dict.fromkeys(MODELS, "derived"),
+                              "fondsgebundene_rentenversicherung": "override"},
+        "guar_value_pp": dict.fromkeys(MODELS, "derived"),
         # The payout phase: Rentenbeginn as a date, the call phase up to it, the state in
         # payment at the valuation date and the questions of a month (docs/core.md, "The
         # payout phase").

@@ -1189,13 +1189,160 @@ def units_cancelled_pp(t):
 
 
 def accounts():
-    """The account the movements of the core's ``account_move_columns()`` may move: ``av``,
-    the *Fondsguthaben* :func:`av_pp`, held in units.
+    """The accounts the movements of the core's ``account_move_columns()`` may move: ``av``,
+    the *Fondsguthaben* :func:`av_pp`, held in units, and the two pots beside it,
+    ``av_conv``, the conventional pot, and ``av_guard``, the pot in the
+    *Wertsicherungsfonds* (:func:`pot_pp`).
 
-    Override reason: the movements of a rule move the *Fondsguthaben*, docs/core.md ("The
-    account movements and the further exits", "Who books the movements")
+    Override reason: the movements of a rule move the Fondsguthaben and the pots beside it,
+    docs/core.md ("The account movements and the further exits", "Who books the movements";
+    "The pots of an account, the Garantiestand and the Ablaufmanagement")
     """
-    return ("av",)
+    return ("av", "av_conv", "av_guard")
+
+
+def conv_alloc_accounts():
+    """The accounts of the core's static allocation: the new *Anlagebeitrag* buys into
+    ``av``, the *Fondsguthaben*, and the core's ``conv_alloc_share()`` of it goes on into
+    ``av_conv``, the conventional pot.
+
+    Override reason: FRV's conventional pot stands beside its Fondsguthaben, docs/core.md
+    ("The pots of an account, the Garantiestand and the Ablaufmanagement")
+    """
+    return ("av", "av_conv")
+
+
+def pot_alloc_base_pp(t):
+    """The new savings premium of month t the core's static allocation splits: the
+    *Anlagebeitrag* :func:`prem_to_av_pp`.
+
+    Override reason: the savings premium of a unit-linked contract is its Anlagebeitrag,
+    docs/core.md ("The pots of an account, the Garantiestand and the Ablaufmanagement")
+    """
+    return prem_to_av_pp(t)
+
+
+def pot_accounts_used():
+    """Whether an entry of the core's ``account_move_columns()`` moves a pot, ``av_conv`` or
+    ``av_guard``; only then do the pots enter what a death, a surrender and *Rentenbeginn*
+    release (:func:`av_release_pp`) and the fund the net amount at risk is measured against
+    (:func:`av_risk_pp`).  False on the neutral values, where no term is added."""
+    for _name, _amount, account, _when, _column, _guar in account_move_columns():  # noqa: F821
+        if account == "av_conv" or account == "av_guard":
+            return True
+    return False
+
+
+def conv_growth_mth():
+    """The monthly factor of the conventional pot, ``(1 + int_rate("res"))^(1/12)``: the
+    pot is credited the interest of the reserve's bases, the contract's *Rechnungszins*
+    where ``param_basis.csv`` gives the purpose ``res`` none."""
+    return (1.0 + int_rate("res")) ** (1.0 / 12.0)                   # noqa: F821
+
+
+def guard_return_mth(t):
+    """The monthly return of the *Wertsicherungsfonds*, the fund of the pot ``av_guard``:
+    the month's net return of the scenario, :func:`fund_return_net_mth`, the one fund the
+    product carries; a rule of a guard fund of its own overrides it."""
+    return fund_return_net_mth(t)
+
+
+def pot_growth_mth(t, account):
+    """The factor a pot grows by over month t: :func:`conv_growth_mth` for ``av_conv``,
+    ``1 + guard_return_mth(t)`` for ``av_guard``; any other account raises ``ValueError``."""
+    if account == "av_conv":
+        return conv_growth_mth()
+    if account == "av_guard":
+        return 1.0 + guard_return_mth(t)
+    raise ValueError("invalid pot " + str(account))
+
+
+def pot_pp(t, account):
+    """A pot per policy at the **start** of month t, ``av_conv`` or ``av_guard``.
+
+    0.0 in the frame's first month, the pots opening empty, and from :func:`payout_t` on,
+    the pots being released at *Rentenbeginn* with the *Fondsguthaben*; else the closing
+    pot of the month before, :func:`pot_close_pp`.  0.0 over the frame on the neutral
+    values.
+    """
+    if t <= t_start() or t >= payout_t():                            # noqa: F821
+        return 0.0
+    return pot_close_pp(t - 1, account)
+
+
+def pot_close_pp(t, account):
+    """A pot per policy at the **end** of month t, before the month's decrements.
+
+    ``(pot_pp(t) + account_move_pp(t, account, "start")) x pot_growth_mth(t, account) +
+    account_move_pp(t, account, "end")``: the movements of ``start`` (the static allocation
+    of the *Anlagebeitrag*) bear the month's growth, those of ``end`` (the reallocations)
+    do not.  0.0 from :func:`payout_t` on.
+    """
+    if t >= payout_t():
+        return 0.0
+    return ((pot_pp(t, account) + account_move_pp(t, account, "start"))  # noqa: F821
+            * pot_growth_mth(t, account)
+            + account_move_pp(t, account, "end"))                    # noqa: F821
+
+
+def pots_close_pp(t):
+    """Both pots per policy at the end of month t, ``av_conv`` and ``av_guard``."""
+    return pot_close_pp(t, "av_conv") + pot_close_pp(t, "av_guard")
+
+
+def av_release_pp(t):
+    """What an exit of month t releases per policy, the contract's closing balance: the
+    closing *Fondsguthaben* ``av_pp_at(t, "BEF_DECR")``, plus both pots,
+    :func:`pots_close_pp`, where :func:`pot_accounts_used`.
+
+    A death, a surrender, a further exit and *Rentenbeginn* release it; the pots go with
+    the units.
+    """
+    if pot_accounts_used():
+        return av_pp_at(t, "BEF_DECR") + pots_close_pp(t)
+    return av_pp_at(t, "BEF_DECR")
+
+
+def av_risk_pp(t):
+    """The balance of month t per policy the death benefit's floor is measured against: the
+    *Fondsguthaben* ``av_pp_at(t, "AFT_WD")``, before the *Risikobeitrag*, plus both pots
+    where :func:`pot_accounts_used`."""
+    if pot_accounts_used():
+        return av_pp_at(t, "AFT_WD") + pots_close_pp(t)
+    return av_pp_at(t, "AFT_WD")
+
+
+def guar_first_period():
+    """The month the core's ledger of the *Garantiestand* opens in: the first projected
+    month, :func:`t_start`.
+
+    Override reason: FRV's accounts count in months, docs/core.md ("The pots of an account,
+    the Garantiestand and the Ablaufmanagement")
+    """
+    return t_start()                                                 # noqa: F821
+
+
+def guar_growth(t):
+    """The factor the core's *Garantiestand* grows by over month t: the factor of the
+    conventional pot, :func:`conv_growth_mth`.
+
+    Override reason: FRV's guarantee follows its conventional pot, docs/core.md ("The pots
+    of an account, the Garantiestand and the Ablaufmanagement")
+    """
+    return conv_growth_mth()
+
+
+def guar_add_pp(t):
+    """The guarantee booked in month t per policy: the movements of the conventional pot,
+    those of ``start`` with the month's growth, ``account_move_pp(t, "av_conv", "start") x
+    conv_growth_mth() + account_move_pp(t, "av_conv", "end")``, so that the *Garantiestand*
+    follows the pot.
+
+    Override reason: FRV's guarantee follows its conventional pot, docs/core.md ("The pots
+    of an account, the Garantiestand and the Ablaufmanagement")
+    """
+    return (account_move_pp(t, "av_conv", "start") * conv_growth_mth()  # noqa: F821
+            + account_move_pp(t, "av_conv", "end"))                  # noqa: F821
 
 
 def account_move_month(k, timing):
@@ -1406,7 +1553,7 @@ def stornoabzug_pp(t):
     which is precisely what stops an insurer recovering through the deduction what the
     five-year spreading denies it.  Zero on every shipped tariff but ``std_high``.
     """
-    return stornoabzug_rate() * av_pp_at(t, "BEF_DECR")
+    return stornoabzug_rate() * av_release_pp(t)
 
 
 def withdrawals_pp(t):
@@ -1451,7 +1598,7 @@ def db_floor_pp(t):
     elif form == "premium_refund":
         return prem_cum_end_pp(t)
     elif form == "pct_account":
-        return db_pct() * av_pp_at(t, "AFT_WD")
+        return db_pct() * av_risk_pp(t)
     return sum_assured()
 
 
@@ -1472,7 +1619,7 @@ def nar_pp(t):
     """
     if t >= payout_t():
         return 0.0
-    return max(db_floor_pp(t) - av_pp_at(t, "AFT_WD"), 0.0)
+    return max(db_floor_pp(t) - av_risk_pp(t), 0.0)
 
 
 def db_pp(t):
@@ -1483,7 +1630,7 @@ def db_pp(t):
     than writing ``max(floor, fund)`` is what keeps the unit and non-unit sides apart —
     the first term is the policyholder's own money and the second is the insurer's.
     """
-    return av_pp_at(t, "BEF_DECR") + nar_pp(t)
+    return av_release_pp(t) + nar_pp(t)
 
 
 # ----------------------------------------  decrements
@@ -2098,9 +2245,9 @@ def claims(t, kind):
             return payout_refund(t)                                  # noqa: F821
         return pols_death(t) * db_pp(t)
     elif kind == "LAPSE":
-        return pols_lapse(t) * av_pp_at(t, "BEF_DECR") * (1.0 - stornoabzug_rate())
+        return pols_lapse(t) * av_release_pp(t) * (1.0 - stornoabzug_rate())
     elif kind == "MATURITY":
-        return pols_maturity(t) * av_pp_at(t, "BEF_DECR") * (1.0 - annuitised_share())
+        return pols_maturity(t) * av_release_pp(t) * (1.0 - annuitised_share())
     else:
         raise ValueError("invalid kind")
 
@@ -2116,9 +2263,9 @@ def av_releases(t):
     """
     if exit_other_columns():                                         # noqa: F821
         return ((pols_death(t) + pols_lapse(t) + pols_maturity(t))
-                * av_pp_at(t, "BEF_DECR") + withdrawals(t) + exit_other_released(t))
+                * av_release_pp(t) + withdrawals(t) + exit_other_released(t))
     return ((pols_death(t) + pols_lapse(t) + pols_maturity(t))
-            * av_pp_at(t, "BEF_DECR") + withdrawals(t))
+            * av_release_pp(t) + withdrawals(t))
 
 
 def av_annuitised(t):
@@ -2132,7 +2279,7 @@ def av_annuitised(t):
     n = pols_maturity(t)
     if n == 0.0:
         return 0.0
-    return n * av_pp_at(t, "BEF_DECR") * annuitised_share()
+    return n * av_release_pp(t) * annuitised_share()
 
 
 def exit_other_released(t):
@@ -2142,7 +2289,7 @@ def exit_other_released(t):
 
     Read only where the core's ``exit_other_columns()`` names an exit.
     """
-    return pols_exit_other(t) * av_pp_at(t, "BEF_DECR")              # noqa: F821
+    return pols_exit_other(t) * av_release_pp(t)                     # noqa: F821
 
 
 def exit_other_paid(t):
@@ -2443,11 +2590,12 @@ def rentenfaktor_applied():
 def av_maturity_pp():
     """The *Fondsguthaben* per policy at *Rentenbeginn*.
 
-    ``av_pp_at(payout_t() - 1, "BEF_DECR")``: the closing balance of the last month of the
-    *Aufschubzeit*, after that month's charges.  It is what the surviving cohort releases;
+    ``av_release_pp(payout_t() - 1)``: the closing balance of the last month of the
+    *Aufschubzeit*, after that month's charges, ``av_pp_at(payout_t() - 1, "BEF_DECR")`` with
+    the pots beside the fund where a movement fills them.  It is what the surviving cohort releases;
     its share :func:`annuitised_share` is what the *Rentenfaktor* converts.
     """
-    return av_pp_at(payout_t() - 1, "BEF_DECR")
+    return av_release_pp(payout_t() - 1)
 
 
 def annuity_mth_pp():
@@ -2811,31 +2959,42 @@ def check_acq_charge():
 # ----------------------------------------  result tables
 
 def av_conv(t):
-    """The conventional pot of the account at month t; 0.
+    """The conventional pot of the account at the start of month t, in force:
+    ``pot_pp(t, "av_conv") x pols_if(t)``; 0.0 from :func:`payout_t` on.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    A result column of the schema of the result tables, of this product class alone; zero
+    in every month on the neutral values, where the core's ``conv_alloc_share()`` is 0 and
+    no reallocation moves the pot.
     """
-    return 0.0
+    if t >= payout_t():
+        return 0.0
+    return pot_pp(t, "av_conv") * pols_if(t)
 
 
 def av_guard(t):
     """The pot of the account in the *Wertsicherungsfonds*, the protected fund of the dynamic
-    hybrid, at month t; 0.
+    hybrid, at the start of month t, in force: ``pot_pp(t, "av_guard") x pols_if(t)``; 0.0
+    from :func:`payout_t` on.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    A result column of the schema of the result tables, of this product class alone; zero
+    in every month on the neutral values, where the core's ``pot_shift_columns()`` and
+    ``glide_shift_columns()`` name no reallocation.
     """
-    return 0.0
+    if t >= payout_t():
+        return 0.0
+    return pot_pp(t, "av_guard") * pols_if(t)
 
 
 def guar_value(t):
-    """The level of the guarantee (*Garantiestand*) at month t; 0.
+    """The level of the guarantee (*Garantiestand*) at the start of month t, in force: the
+    core's ledger ``guar_value_pp(t) x pols_if(t)``; 0.0 from :func:`payout_t` on.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    A result column of the schema of the result tables, of this product class alone; zero
+    in every month on the neutral values, where no guarantee is booked.
     """
-    return 0.0
+    if t >= payout_t():
+        return 0.0
+    return guar_value_pp(t) * pols_if(t)                             # noqa: F821
 
 
 def guar_shortfall(t):

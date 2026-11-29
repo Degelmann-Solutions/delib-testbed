@@ -28,9 +28,10 @@ German terms of art keep their German form in prose.
 - **Purpose.** Project **gross best-estimate liability cash flows, undiscounted** — *Beiträge*,
   *Pflegerente* payments, surrender payments, any *Todesfallleistung*, and expenses — for a
   single-policy model point, on an expected (probability-weighted) basis. The model publishes what
-  a valuation layer consumes; it does **not** discount the projected stream, does not compute a
-  *Deckungsrückstellung*, does not compute a *Zinszusatzreserve* and does not compute capital. Those
-  layers are referenced under *Valuation and reserve pointers*, never reproduced.
+  a valuation layer consumes; it does **not** discount the projected stream and does not compute
+  capital. Those layers are referenced under *Valuation and reserve pointers*, never reproduced. The
+  *Deckungskapital* on the first-order bases and its *Zinszusatzreserve* are computed since phase B,
+  block 37 ("The reserve" below).
 - **The one place a discount rate appears.** The *Beitrag* is a **priced** quantity, struck by
   equivalence at the *Rechnungszins* on the first-order (*erster Ordnung*) bases [REG-R8] [REG-R47],
   so the model carries a second, self-contained actuarial-value engine — the `tar_*` cells and
@@ -912,7 +913,7 @@ and then `liability_cf`:
 | 11 | `net_cf` | `premiums - claims_annuity - claims_lapse - claims_death - expenses - claim_expenses` |
 | 12 | `liability_cf` | The same stream outgo-positive, `-net_cf(t)` exactly. Published as a column because the conventions suite verifies the sign convention in the frame rather than in prose |
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries ten further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `prem_waived` and `res_active`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim` and `pols_paid_up` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `prem_waived` and `res_active` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff`, `zzr`, `res_claim`, `pols_paid_up` and `res_active` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries ten further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `prem_waived` and `res_active`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`); `res_tariff`, `zzr`, `res_claim` and `res_active` hold the reserve ("The reserve" below), and **every other one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim` and `pols_paid_up` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `prem_waived` and `res_active` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff`, `zzr`, `res_claim`, `pols_paid_up` and `res_active` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
@@ -1380,12 +1381,13 @@ grid. The valuation layers consume them and are cited, not reproduced.
   [REG-R14] [REG-R15] — and caps the *Zillmersatz* at 25 ‰ of the *Beitragssumme* [REG-R16]. Here
   the reserve rises for roughly thirty-five years, peaks where the incidence curve crosses the level
   premium, and runs off: an ageing reserve in economic function and a *Deckungsrückstellung* in law.
-  **The model does not compute it**, and the *Rückkaufswert* enters as contractual data rather than
-  as a derived reserve — which is what keeps `check_prem_equiv_resid(t)` a closure residual rather
+  The model computes it on the first-order bases without costs ("The reserve" below), and the
+  *Rückkaufswert* enters as contractual data rather than as a derived reserve — which is what keeps `check_prem_equiv_resid(t)` a closure residual rather
   than a reserve in disguise.
 - **The *Zinszusatzreserve*.** An HGB reserve with no counterpart elsewhere in this repository,
   driven by the ten-year *Referenzzins* of § 5 Abs. 3 DeckRV under the *Korridormethode* [REG-R17].
-  A long-dated, interest-sensitive contract is exactly what attracts it. Not computed here.
+  A long-dated, interest-sensitive contract is exactly what attracts it. Computed on the core's single
+  *Referenzzins* for fifteen years ("The reserve" below), not under the *Korridormethode*.
 - **The § 169 VVG floor.** A model carrying a zillmerised reserve applies **two** rules separately —
   what the DeckRV lets the insurer reserve, and what § 169 makes it pay with acquisition costs spread
   over at least five years — the tighter binding [REG-R16] [REG-R28]. `surrender_table.csv` encodes
@@ -1475,6 +1477,19 @@ Phase B, block 24 (`docs/vorbau.md`). The state of the valuation date seeds the 
 - **The caches by age.** `p_act_age(x, waiting)` and `p_pg_age(x, g)` keep one value per key, the age and the gate or the grade. A rate that depends on a duration is not put into them: it would stand at the duration of the month that first evaluated the age for every life of that age. A rate by duration is a cell keyed by the duration as well, applied per class of `pols_dur`, and the ledger of the grade then rolls by class and is the sum of its classes.
 
 **How a rule uses it.** A rule by the duration of a state (a *Dauerhaftigkeit* of a grade after some months in it, a dynamic of the annuity in its first months or of the active lives alone, a recovery or mortality by the months in care) reads `pols_pg_onset(t, g, d)` or `pols_pg_ingrade(t, g, d)`, never the columns `claim_duration_m_init` and `grade_duration_m_init`; a threshold or a rate the tariff fixes is an item of `param_tariff_type.csv`, a value per tariff or generation a row of `param_keyed.csv`, read through `param("<item>")`. A rule that needs more than 60 months widens `dur_cap_m()`. A rule of the contracts of the old law (a *Besitzstand*, a re-assessment of a *Pflegestufe*) reads `claim_status_origin()`; a rule of a pending claim (a decision after some months, a waiver backdated to the report) reads `claim_status_origin()` or `claim_status_mth(t)` and the core's `claim_pending_m_init()`, and changes the state in the ledger's seed; a rate it needs is an item of `param_tariff_type.csv`. A rule of the *Karenzzeit* of a claim begun (a payment backdated to the onset, a premium refunded after it) reads `seed_karenz_m_left()` and the ledger `pols_karenz(t, g, z)`, never the column.
+
+## The reserve
+
+Phase B, block 37 (`docs/vorbau.md`; `docs/core.md`, "The reserve of a product with claim cohorts", "Pflege"). The *Deckungskapital* is computed prospectively on the first-order transitions of the tariff's ledgers, the bases of the pricing run, at the interest of the purpose `res`, without costs, without lapse and without the *Beitragsrückgewähr*. `res_sweep` rolls the reserve per life back from the end of the frame over the states the tariff's ledgers keep: an active life, a life in the *Karenz* ledger of each grade at each month of its clock, and a life in each paying grade, per life and per 1 of its escalation weight. The reserve premium is the net premium of the tariff, `res_prem_net_pp()`, the core's `prem_net_level_pp("res")`, on the tariff's schedule `prem_due_tariff(t)`, paid by the active lives, the *Karenz* ledger and the grades not waived; so the reserve of new business is 0 at conclusion.
+
+| Column | What it holds at the start of month t |
+|---|---|
+| `res_active` | the reserve of an active life, `res_tariff_pp(t)`, times `pols_act(t)` |
+| `res_claim` | the reserve of the lives in care: each life of the paying ledger and each escalation weight of `esc_pg` times its value, and each life of the *Karenz* ledger times the value of its grade and clock |
+| `res_tariff` | `res_active` plus `res_claim` |
+| `zzr` | the *Zinszusatzreserve* (§ 5 Abs. 4 DeckRV): the same values at the *Referenzzins* for 180 months and the interest of the reserve after them, less the reserve, for the active lives (`zzr_pp`) and the lives in care (`zzr_claim`); 0 where the *Rechnungszins* is not above the *Referenzzins*, as on every shipped point |
+
+The reserve has no floor. It enters no cash flow and no check. **How a rule uses it:** `docs/core.md`, "The reserve of a product with claim cohorts", "How a rule uses Pflege's form": a load of the reserve is a row `res,...` of `param_basis.csv` that the first-order rate cells read on the purpose `res`; a benefit or a state is a term of `res_terms()` and a state of `res_sweep`; another reserve premium overrides `res_prem_net_pp()`; a reserve stated by the point overrides `res_tariff_pp` or `res_claim` at `t_start()`.
 
 <!-- BEGIN generated citation links -- regenerate with tools/gen_citation_links.py -->
 [R11]: #delib-pflegerentenversicherung-r11

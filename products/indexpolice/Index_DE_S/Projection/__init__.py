@@ -1577,13 +1577,16 @@ def benefit_death_pp(t):
     product's own rule.
 
     In the payout, from :func:`payout_t` on, the account is converted and nothing of it is
-    read: 0.0.
+    read: the core's refund ``annuity_refund_pp(t)`` by ``annuity_death_form``, 0.0 for
+    ``none`` and ``guarantee_period``, so that the deaths of the month, the deaths in
+    payment, pay the core's ``payout_refund(t)``.
 
     Override reason: the death benefit is the policy year's account with the death floor,
-    products/indexpolice/technical-notes.md:800
+    products/indexpolice/technical-notes.md:800, and in payment the refund of the payout
+    (docs/core.md, "The Indexpolice on the payout of the core")
     """
     if t >= payout_t():
-        return 0.0
+        return annuity_refund_pp(t)                                  # noqa: F821
     return db_pp(duration(t))
 
 
@@ -1621,32 +1624,296 @@ def benefit_maturity_pp(t):
 
 
 def rentenfaktor():
-    """The *Rentenfaktor* applied at *Rentenbeginn*: the **greater** of the two.
+    """The *Rentenfaktor* applied at *Rentenbeginn*: the core's ``rf_applied()``.
 
-    ``max(rentenfaktor_guar, rentenfaktor_curr)`` — a guarantee with upside, the chassis
-    rule of the German deferred annuity.  The two are set equal in the base run **[std]**
-    so that the max-of-two rule is exercised by a test rather than by the base path.
+    By ``rf_form``: ``guar_max`` the greater of the guaranteed factor :func:`rf_guar_pp`, the
+    tariff item ``rentenfaktor_guar``, and the current factor, the core's ``rf_curr()`` on
+    the present value of the annuity at the interest of the generation of *Rentenbeginn* and
+    the table of the annuity role; ``guar_only`` and ``current_only`` the one factor.
     """
-    return max(param("rentenfaktor_guar"), param("rentenfaktor_curr"))            # noqa: F821
+    return rf_applied()                                              # noqa: F821
 
 
 def ann_monthly_pp():
-    """The monthly *Leibrente* the terminal capital buys, per policy; **reported, not paid**.
+    """The monthly annuity per policy at *Rentenbeginn* that the capital buys: the core's
+    guaranteed annuity :func:`payout_guar_pp` times the share annuitised, the capital
+    annuitised times the factor over 10 000; 0.00 where ``ann_option`` is ``cash``.
 
-    ``M(n - 1) / 10,000 x rentenfaktor()`` where the *Kapitalwahlrecht* is not exercised, and
-    0.00 where it is.  It is not a cash flow of this model: the *Rentenphase* is a separate
-    contract state and a separate model.
-
-    **Neither this number nor the factor behind it is authoritative.**  The factor is a
-    **[std]** 25.00 EUR per ``rf_unit`` = 10,000 EUR (a row of *param_tariff_type.csv*) and
-    the mortality it is quoted against is a **[std]** period-table proxy, while the real
-    basis is DAV 2004 R, generational in age *and* calendar year.  A period proxy priced at a 40-year-old's annuitisation twenty-seven
-    years out understates the liability by a margin that dwarfs every other assumption here,
-    which is why the model **reports** an annuity and does not compute one.
+    The annuity the payout pays from :func:`payout_t` on, before the escalation and the
+    rhythm of the instalments, ``payout_guar_inst_pp(t)``.
     """
-    if ann_option() != "annuity":
+    return payout_guar_pp() * annuitised_share()
+
+
+# --- the payout --------------------------------------------------------------
+
+def rf_guar_pp():
+    """The guaranteed *Rentenfaktor* the point states, euros of monthly annuity per 10 000
+    euros: the tariff item ``rentenfaktor_guar`` of *param_tariff_type.csv*.
+
+    The core's ``rf_guar()`` takes it where it is above 0; on an item of 0 the core strikes
+    the factor on the bases of the contract, at the read cell ``rf_int()`` where it is above
+    0, else at ``int_rate("annuity")``.  The column ``rf_guar_pp`` is read by no formula.
+
+    Override reason: the guaranteed factor of the Indexpolice is a tariff item, not a column
+    of the point (docs/core.md, "The Indexpolice on the payout of the core")
+    """
+    return param("rentenfaktor_guar")                                # noqa: F821
+
+
+def capital_ret_pp():
+    """``M(n - 1)``: the capital per policy at *Rentenbeginn*, ``mat_pp(acc_len_y() - 1)``,
+    the account or the guaranteed capital, whichever is greater; the share
+    :func:`annuitised_share` of it is converted, the rest paid."""
+    return mat_pp(acc_len_y() - 1)
+
+
+def payout_guar_pp():
+    """The guaranteed annuity per policy and month at *Rentenbeginn* before the share, the
+    hook of the core's payout: the capital at *Rentenbeginn* times the applied
+    *Rentenfaktor* per ``rf_unit``, ``capital_ret_pp() x rf_applied() / rf_unit``; 0.0 where
+    nothing is annuitised, without reading a factor.
+
+    The core's ``rf_applied()`` follows ``rf_form``: the guaranteed factor :func:`rf_guar_pp`
+    and the current factor ``rf_curr()``, the core's present value at the interest of the
+    generation of *generation_table.csv* in the calendar year of *Rentenbeginn* on the table
+    of the annuity role.  The core's instalments ``payout_guar_inst_pp(t)`` take the share,
+    the rhythm ``annuity_freq`` and ``annuity_timing``, the *Zeitrente* and the escalation,
+    so that the monthly annuity at *Rentenbeginn* is the capital annuitised times the factor
+    over 10 000.  The whole annuity struck is guaranteed; the *Überschussrente* is the core's
+    hook ``payout_sur_pp()``, 0.
+
+    Override reason: the Indexpolice converts its capital at Rentenbeginn into a conventional
+    annuity at the applied Rentenfaktor (docs/core.md, "The Indexpolice on the payout of the
+    core")
+    """
+    if annuitised_share() == 0.0:
         return 0.0
-    return mat_pp(acc_len_y() - 1) / param("rf_unit") * rentenfaktor()       # noqa: F821
+    return capital_ret_pp() * rf_applied() / param("rf_unit")        # noqa: F821
+
+
+def payout_capital_pp():
+    """The capital annuitised per policy at *Rentenbeginn*, ``capital_ret_pp() x
+    annuitised_share()``, the base of the refund ``capital_less_annuity``.
+
+    Override reason: the Indexpolice converts the share of its capital at Rentenbeginn
+    (docs/core.md, "The Indexpolice on the payout of the core")
+    """
+    return capital_ret_pp() * annuitised_share()
+
+
+def pols_payout_died(t):
+    """The policies whose annuitant has died in payment before the start of month t: the
+    policies converting, :func:`pols_payout_start`, less those alive, ``1 -``
+    :func:`payout_survival` of them, a closed form; 0.0 before :func:`payout_t` and outside
+    the frame.
+
+    Override reason: in payment the annuitants only die, so the deaths before month t are
+    the policies converting less those alive, a closed form in place of a recursion over up
+    to 1 100 months (docs/core.md, "The Indexpolice on the payout of the core")
+    """
+    if t < payout_t() or t > proj_len():                             # noqa: F821
+        return 0.0
+    start = pols_payout_start()
+    if start == 0.0:
+        return 0.0
+    return start * (1.0 - payout_survival()[t - payout_t()])
+
+
+def payout_prem_paid_pp():
+    """The premiums paid per policy up to *Rentenbeginn*: ``prem_cum_pp_init()`` and the
+    premium of each month of the accumulation, :func:`prem_inst_pp`, added in a loop."""
+    total = prem_cum_pp_init()                                       # noqa: F821
+    for t in range(t_start(), payout_t()):                           # noqa: F821
+        total = total + prem_inst_pp(t)
+    return total
+
+
+def payout_prem_cum_pp(t):
+    """The premiums paid per policy up to and including month t: ``prem_cum_pp_init()``
+    before ``t_start()``, then the premiums of the months added, and in the payout those of
+    the accumulation, :func:`payout_prem_paid_pp`, no premium falling after it.
+
+    Override reason: no premium falls in the payout, so the sum is held level there without a
+    recursion over up to 1 100 months (docs/core.md, "The Indexpolice on the payout of the
+    core")
+    """
+    if t < t_start():                                                # noqa: F821
+        return prem_cum_pp_init()                                    # noqa: F821
+    if t >= payout_t():
+        return payout_prem_paid_pp()
+    total = prem_cum_pp_init()                                       # noqa: F821
+    for s in range(t_start(), t + 1):                                # noqa: F821
+        total = total + prem_inst_pp(s)
+    return total
+
+
+def payout_annuity_cum_values():
+    """The annuities paid per policy up to and including each month of the frame, one value
+    per month ``t_start() ... proj_len() - 1``: the core's guaranteed and surplus instalments
+    of each month added from 0.0, as the Indexpolice opens no point in payment, in a loop."""
+    total = 0.0
+    values = []
+    for t in range(t_start(), proj_len()):                          # noqa: F821
+        total = total + payout_guar_inst_pp(t) + payout_sur_inst_pp(t)  # noqa: F821
+        values.append(total)
+    return tuple(values)
+
+
+def payout_annuity_cum_pp(t):
+    """The annuities paid per policy up to and including month t, read off
+    :func:`payout_annuity_cum_values`; 0.0 before ``t_start()``.
+
+    Override reason: the Indexpolice opens no point in payment, and the sum runs in a loop in
+    place of a recursion over up to 1 100 months (docs/core.md, "The Indexpolice on the payout
+    of the core")
+    """
+    if t < t_start():                                                # noqa: F821
+        return 0.0
+    return payout_annuity_cum_values()[t - t_start()]                # noqa: F821
+
+
+def survivor_alive_values():
+    """The probability that the second life is alive at the start of each month ``t_start()
+    ... proj_len()``: ``life2_alive_init()`` at ``t_start()``, then times ``1 -`` the second
+    life's monthly rate ``mort_rate_mth2`` of the month before, a loop; no rate is read once
+    it is 0."""
+    alive = float(life2_alive_init())                                # noqa: F821
+    values = [alive]
+    for t in range(t_start(), proj_len()):                          # noqa: F821
+        if alive != 0.0:
+            alive = alive * (1.0 - mort_rate_mth2(t))                # noqa: F821
+        values.append(alive)
+    return tuple(values)
+
+
+def prob_alive2_annuity(t):
+    """The probability that the second life is alive at the start of month t, read off
+    :func:`survivor_alive_values`; 0 outside ``t_start() .. proj_len()``.
+
+    The tariff leads no annuity role, so the second life stands on the core's second
+    decrement order, ``mort_rate_mth2``, as the core's ``prob_alive2`` takes it.
+
+    Override reason: the survivor's annuity runs over up to 1 100 months, a loop in place of
+    a recursion (docs/core.md, "The Indexpolice on the payout of the core")
+    """
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    return survivor_alive_values()[t - t_start()]                    # noqa: F821
+
+
+def survivor_alive_basis_values(purpose):
+    """The first-order probability that the second life is alive at the start of each month
+    ``t_start() ... proj_len()`` on the annuity role's table of ``purpose``: as the core's
+    ``prob_alive2_basis``, a loop; no rate is read once it is 0."""
+    alive = float(life2_alive_init())                                # noqa: F821
+    values = [alive]
+    for t in range(t_start(), proj_len()):                          # noqa: F821
+        if alive != 0.0:
+            alive = alive * (1.0 - annuity_mort_rate_mth_of2(        # noqa: F821
+                duration_mth(t), annuity_mort_access_basis2("M", purpose),  # noqa: F821
+                annuity_mort_access_basis2("F", purpose)))           # noqa: F821
+        values.append(alive)
+    return tuple(values)
+
+
+def prob_alive2_basis(t, purpose):
+    """The first-order probability that the second life lives at the start of month t, read
+    off :func:`survivor_alive_basis_values`; 0 outside ``t_start() .. proj_len()``.
+
+    Override reason: the value of the survivor's annuity runs over up to 1 100 months, a loop
+    in place of a recursion (docs/core.md, "The Indexpolice on the payout of the core")
+    """
+    if t < t_start() or t > proj_len():                              # noqa: F821
+        return 0.0
+    return survivor_alive_basis_values(purpose)[t - t_start()]       # noqa: F821
+
+
+def annuity_outgo(t):
+    """The annuity paid in month t: the core's ``claims_annuity(t)``, the guaranteed
+    instalment on the annuitants alive, its ``claims_annuity_bonus(t)``, the
+    *Überschussrente* (0 on the neutral hook), its ``claims_guarantee(t)``, the instalment
+    paid on after a death inside the *Rentengarantiezeit*, and its ``claims_survivor(t)``,
+    the *Hinterbliebenenrente*; 0.0 in the accumulation.  The core's ``net_cf`` subtracts it.
+
+    Override reason: the Indexpolice pays its annuity through the payout of the core
+    (docs/core.md, "The Indexpolice on the payout of the core")
+    """
+    if t < payout_t():
+        return 0.0
+    return (claims_annuity(t) + claims_annuity_bonus(t)              # noqa: F821
+            + claims_guarantee(t) + claims_survivor(t))              # noqa: F821
+
+
+def res_from_mth():
+    """The first month of the reserve on the core's hooks: :func:`payout_t`.
+
+    The *Deckungskapital* of the accumulation is the account :func:`av_pp`, an annual
+    construction of this tariff; the reserve on the core's hooks stands in the payout alone,
+    so ``res_tariff`` and ``zzr`` are 0.0 before *Rentenbeginn*.
+
+    Override reason: the reserve of the Indexpolice's hooks is the reserve of the
+    conventional annuity in payment (docs/core.md, "The Indexpolice on the payout of the
+    core")
+    """
+    return payout_t()
+
+
+def res_payment_pp(t):
+    """The guaranteed instalment paid at the start of month t per annuitant, the core's
+    ``payout_guar_inst_pp(t)``, where the annuity is paid in advance; 0.0 in arrears and in
+    the accumulation.
+
+    Override reason: the reserve in payment stands on the guaranteed annuity, an instalment
+    in advance at the start of its month (docs/core.md, "The Indexpolice on the payout of the
+    core")
+    """
+    if t < payout_t() or annuity_timing() != "advance":              # noqa: F821
+        return 0.0
+    return payout_guar_inst_pp(t)                                    # noqa: F821
+
+
+def res_survival_pp(t):
+    """The guaranteed instalment paid at the end of month t per annuitant who lives over it,
+    the core's ``payout_guar_inst_pp(t)``, where the annuity is paid in arrears; 0.0 in
+    advance and in the accumulation.
+
+    Override reason: an instalment in arrears is paid at the end of its month to those alive
+    (docs/core.md, "The Indexpolice on the payout of the core")
+    """
+    if t < payout_t() or annuity_timing() != "arrears":              # noqa: F821
+        return 0.0
+    return payout_guar_inst_pp(t)                                    # noqa: F821
+
+
+def res_death_pp(t):
+    """The value at the end of month t of what a death of the annuitant in it leaves to pay,
+    the core's ``res_payout_death_pp(t)``: the rest of the *Rentengarantiezeit*, the
+    survivor's annuity and the refund of the form ``annuity_death_form``; 0.0 in the
+    accumulation.
+
+    Override reason: the guarantee, the survivor's annuity and the refund on death in payment
+    are the values of the states after the death, paid at the end of the month of the event
+    (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    if t < payout_t():
+        return 0.0
+    return res_payout_death_pp(t)                                    # noqa: F821
+
+
+def res_mort_mth(t):
+    """The first-order monthly death rate of the reserve in payment: the core's
+    ``annuity_mort_rate_mth_of`` on the accesses of the annuity role in the set of the
+    purpose ``res``, at the policy months of month t; 0.0 in the accumulation.
+
+    Override reason: the reserve in payment stands on the first-order table of the annuity
+    role, split geometrically (docs/core.md, "The Indexpolice on the payout of the core")
+    """
+    if t < payout_t():
+        return 0.0
+    return annuity_mort_rate_mth_of(                                 # noqa: F821
+        duration_mth(t), annuity_mort_access_basis("M", "res"),      # noqa: F821
+        annuity_mort_access_basis("F", "res"))                       # noqa: F821
 
 
 # --- expenses and the cash flow statement ------------------------------------
@@ -1724,10 +1991,14 @@ def check_net_cf_resid(t):
     :func:`premiums` carries, is added as ``payment_cf(t, column)``, income positive, as the
     core's ``net_cf`` adds it; with no entry, no term is added.
 
+    In the payout the annuity paid, :func:`annuity_outgo`, is subtracted beside the claims.
+
     Override reason: the claims enter as the kind-less total of the cells, not kind by kind
     from the frame, products/indexpolice/model.md:405
     """
     rebuilt = premiums(t) - claims(t) - expenses(t)
+    if t >= payout_t():
+        rebuilt = rebuilt - annuity_outgo(t)
     for column in payment_columns():                                 # noqa: F821
         if column != "premiums":
             rebuilt = rebuilt + payment_cf(t, column)                # noqa: F821

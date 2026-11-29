@@ -539,6 +539,11 @@ BASIS_CHOICE_READERS = {
     # Basis' first-order present value at Rentenbeginn, its diagnostic ``annuity_pv_first``
     # (docs/core.md, "The Basisrente on the payout of the core")
     "basisrente": {"mort_table": {"annuity_mort_access_basis"}},
+    # the Indexpolice's Rentenfaktor, its reserve in payment and the value of its survivor's
+    # annuity on the core's accesses of the annuity role, its main table (docs/core.md, "The
+    # Indexpolice on the payout of the core")
+    "indexpolice": {"mort_table": {"annuity_mort_access_basis", "annuity_mort_access_basis2",
+                                   "annuity_mort_access_gen"}},
     # Riester's Rentenfaktor on the purpose annuity, its present value ``ann_factor`` on the
     # core's access of the annuity role (docs/core.md, "The Riester-Rente on the payout of the
     # core")
@@ -550,6 +555,12 @@ BASIS_CHOICE_READERS = {
 # in the product that leads the role and publishes the column (docs/core.md, "The benefits
 # after a death in payment").
 SURVIVOR_CHOICE_READERS = {"riester_rente": {"annuity_mort_table": {"annuity_mort_access2"}}}
+
+
+# The cells of the Indexpolice that read its choice ``mort_table``: the main role's and the
+# core's accesses of the annuity role, whose table the tariff leads none of.
+INDEX_READERS = {"mort_table_name", "annuity_mort_access_basis", "annuity_mort_access_basis2",
+                 "annuity_mort_access_gen"}
 
 
 def tables_file(folder: Path, product: str = RLV) -> Path:
@@ -1841,7 +1852,7 @@ def test_index_holds_no_mortality_file_reference_or_formula(product_models):
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if "mort" in name and cell._is_defined())
-    assert own == ["mort_be_factor", "mort_rate_mth", "payout_mort_be_factor"]
+    assert own == ["mort_be_factor", "mort_rate_mth", "payout_mort_be_factor", "res_mort_mth"]
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]
     reachable = param_usage.scan(model).reachable
@@ -4285,6 +4296,26 @@ def unswitched_copy(tmp_path: Path) -> Path:
               '    """A rate of its own, read off no table.\n\n'
               '    Override reason: test fixture, tests/test_tables.py\n    """\n'
               '    return 1.0 if x >= 120 else 0.01\n')
+    # the Rentenfaktor, the reserve and the survivor's annuity of the payout read the
+    # accesses of the annuity role and its rates on them: the copy's own, naming no table
+    for cell in ("annuity_mort_access_basis(sex_code, purpose)",
+                 "annuity_mort_access_basis2(sex_code, purpose)",
+                 "annuity_mort_access_gen(sex_code, generation)"):
+        add_cells(folder / MODELS[INDEX] / "Projection" / "__init__.py",
+                  f'def {cell}:\n'
+                  '    """An access of its own, naming no table of the factory.\n\n'
+                  '    Override reason: test fixture, tests/test_tables.py\n    """\n'
+                  '    return ("unswitched", 0, 1.0)\n')
+    add_cells(folder / MODELS[INDEX] / "Projection" / "__init__.py",
+              'def annuity_mort_rate_of(x, access_m, access_f):\n'
+              '    """A rate of its own, read off no table.\n\n'
+              '    Override reason: test fixture, tests/test_tables.py\n    """\n'
+              '    return 1.0 if x >= 120 else 0.01\n')
+    add_cells(folder / MODELS[INDEX] / "Projection" / "__init__.py",
+              'def mort_table_name():\n'
+              '    """A name of its own, of no table of the factory.\n\n'
+              '    Override reason: test fixture, tests/test_tables.py\n    """\n'
+              '    return "unswitched"\n')
     return folder
 
 
@@ -4300,7 +4331,7 @@ def switched_copy(tmp_path: Path, table: str, birth_year: int | None = None) -> 
     if birth_year is not None:
         edit_point(folder, 1, birth_year=str(birth_year))
     path = folder / "param_tariff_type.csv"
-    drop_layer_rows(path, "mort_table")
+    drop_layer_rows(path, "mort_table", "unisex_mix_male")
     add_layer_rows(path, {"mort_table": table, "unisex_mix_male": "0.45"})
     return folder
 
@@ -4481,11 +4512,11 @@ def fixture_items(table: str) -> tuple[str, ...]:
 def choosing_copy(tmp_path: Path, table: str, file: str = "param_tariff_type.csv") -> Path:
     """A scratch copy of Index with the fixture tables that chooses ``table`` as its
     ``mort_table`` in ``file``, in place of the shipped choice, and is otherwise clean in the
-    usage scan: ``switched_copy`` without its row ``unisex_mix_male``, which no reachable
-    cell of Index reads."""
+    usage scan: ``switched_copy``, whose ``unisex_mix_male`` the current *Rentenfaktor* and
+    the reserve in payment read."""
     folder = switched_copy(tmp_path, table)
     path = folder / "param_tariff_type.csv"
-    drop_layer_rows(path, "mort_table", "unisex_mix_male")
+    drop_layer_rows(path, "mort_table")
     add_layer_rows(folder / file, {"mort_table": table})
     return folder
 
@@ -4573,7 +4604,7 @@ def test_the_scan_counts_the_items_of_a_chosen_table_as_read(tmp_path, file):
                                             for table in FIXTURE_DEFINITIONS}
     assert usage.choices == {"mort_table": "period_fixture"}
     readers = usage.reads["mort_table"]
-    assert readers == {"mort_table_name"} and readers <= usage.reachable
+    assert readers == INDEX_READERS and readers <= usage.reachable
     for item in fixture_items("period_fixture"):
         assert usage.reads[item] == readers, item
     read = set(usage.reads) & set(usage.layers["tables"])
@@ -4649,7 +4680,8 @@ def test_the_scan_reports_a_tables_item_of_no_table(tmp_path):
 def test_the_scan_reports_an_item_a_chosen_table_names_and_the_layer_lacks(tmp_path):
     usage = scan_of(choosing_copy(tmp_path, "broken_fixture"), "BrokenTableScanProbe")
     assert usage.problems == [
-        "item 'broken_fixture_f_b' read by mort_table_name stands in no layer"]
+        f"item 'broken_fixture_f_b' read by {', '.join(sorted(INDEX_READERS))} stands in no"
+        " layer"]
     assert set(fixture_items("broken_fixture")) <= set(usage.reads)
 
 

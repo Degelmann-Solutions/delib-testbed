@@ -14,9 +14,12 @@ Indexpolice on the payout of the core").
 - *The tables by policy year end with the accumulation:* a scratch copy whose surrender,
   surplus, election, index-return and index-parameter tables hold no row from the longest
   accumulation of the shipped points on gives the run as shipped, every check true.
-- *A capital choice:* a scratch copy gives point 1 ``ann_option`` ``cash``; it runs in both
-  engines of the runner, every check true, and the frame of that point alone differs from the
-  run as shipped.
+- *A capital choice and the options of the payout:* a scratch copy gives point 1
+  ``ann_option`` ``cash``, another gives point 8 the values of ``helpers.INDEX_PAYOUT_POINTS``
+  for schema point 21 (a start a year early, a quarterly *Zeitrente* in arrears rising by
+  1 %, a guarantee, a refund, the guaranteed factor alone and a survivor's share); each runs
+  in both engines of the runner, every check true, and the frame of that point alone
+  differs from the run as shipped.
 
 Run against run, never against a stored number.
 """
@@ -27,7 +30,7 @@ import subprocess
 
 import pytest
 
-from helpers import (MODELS, PRODUCTS_DIR, ROOT, TOOLS_DIR, edit_point, load_tool,
+from helpers import (INDEX_PAYOUT_POINTS, MODELS, PRODUCTS_DIR, ROOT, TOOLS_DIR, edit_point, load_tool,
                      once_per_session, parse_output, product_copy)
 from test_rv_payout_runs import table
 from test_schema_second_run import differing, frames
@@ -37,7 +40,7 @@ compare_parent = load_tool("compare_parent", TOOLS_DIR / "compare_parent.py")
 
 INDEX = "indexpolice"
 PROJECTION = f"products/{INDEX}/{MODELS[INDEX]}/Projection/__init__.py"
-CASES = {"cash": (1, {"ann_option": "cash"})}
+CASES = {"cash": (1, {"ann_option": "cash"}), "options": (8, INDEX_PAYOUT_POINTS[21])}
 YEAR_TABLES = ("lapse_table.csv", "surplus_rate_table.csv", "election_table.csv",
                "index_return_table.csv", "index_param_table.csv")
 

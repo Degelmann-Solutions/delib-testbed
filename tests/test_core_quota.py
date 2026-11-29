@@ -203,9 +203,13 @@ def test_a_copy_on_a_fixture_table_executes_the_fixture_law(tmp_path, quotas):
     assert figures["quota"] == figures["core"] / figures["executed"] == shipped["quota"]
 
 
-# The core cells of the annuity role that the Indexpolice's payout executes behind the end age
-# and the rate of the role, which the copy without a choice replaces by its own.
-PAYOUT_ROLE_CELLS = {"annuity_mort_table_name", "annuity_role_led", "annuity_mort_access"}
+# The core cells of the annuity role that the Indexpolice's payout executes behind the end age,
+# the rates and the accesses of the role, which the copy without a choice replaces by its own:
+# the role's table and access, the access at a generation of the current Rentenfaktor and the
+# unisex blend of its first-order rates.
+PAYOUT_ROLE_CELLS = {"annuity_mort_table_name", "annuity_role_led", "annuity_mort_access",
+                     "age_shift_of", "birth_year", "mort_tariff_unisex", "param_at", "smoker_key",
+                     "table_access_at", "unisex_blend", "unisex_mix_male"}
 
 
 def test_the_executed_cells_of_the_table_factory_count_as_core(tmp_path, quotas):
@@ -215,7 +219,8 @@ def test_the_executed_cells_of_the_table_factory_count_as_core(tmp_path, quotas)
     shipped = quotas["indexpolice"]
     figures = core_quota.measure(unswitched_copy(tmp_path))
     # the copy's payout reads an end age and a rate of its own in place of the annuity role
-    own = {"mort_rate_at_age", "annuity_omega_age", "annuity_mort_rate_table"}
+    own = {"mort_rate_at_age", "annuity_omega_age", "annuity_mort_rate_table",
+           "annuity_mort_access_basis", "annuity_mort_access_gen", "annuity_mort_rate_of"}
     tables = FACTORY_CELLS | {"tables.makeham"} | PAYOUT_ROLE_CELLS
     assert not [name for name in figures["executed_cells"] if "." in name]
     assert set(shipped["executed_cells"]) == set(figures["executed_cells"]) | tables | FACTORY_HOOKS

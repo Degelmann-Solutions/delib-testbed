@@ -848,7 +848,9 @@ def test_an_item_a_chosen_table_lacks_is_missing_and_exits_1(tmp_path, capsys):
     out, err = capsys.readouterr()
     assert any(line.split() == ["broken_fixture_f_b", "missing"] for line in out.splitlines())
     assert err.splitlines() == [
-        f"{INDEX}: item 'broken_fixture_f_b' read by mort_table_name stands in no layer"]
+        f"{INDEX}: item 'broken_fixture_f_b' read by annuity_mort_access_basis,"
+        " annuity_mort_access_basis2, annuity_mort_access_gen, mort_table_name stands in no"
+        " layer"]
 
 
 def test_a_choice_in_the_tariff_file_is_listed_in_the_tariff_layer(tmp_path, capsys):

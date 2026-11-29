@@ -174,7 +174,9 @@ BASIS_MOVED_REFERENCES = {
     "ann_freq": 12,
 }
 
-# The 10 numeric References Index' ``Projection`` held, as their former Python literals.
+# 9 of the 10 numeric References Index' ``Projection`` held, as their former Python literals;
+# the tenth, ``rentenfaktor_curr`` 25.0, an item until the Indexpolice paid its annuity through
+# the payout of the core, is the core's current factor ``rf_curr()`` since.
 INDEX_MOVED_REFERENCES = {
     "charge_acq_bsum_once": 0.025,
     "expense_acq_bsum_once": 0.025,
@@ -185,7 +187,6 @@ INDEX_MOVED_REFERENCES = {
     "expense_admin_pp_ann": 36.0,
     "stornoabzug_rate": 0.02,
     "rentenfaktor_guar": 25.0,
-    "rentenfaktor_curr": 25.0,
 }
 
 # 7 of the 10 numeric References Sofort's ``Projection`` held, as their former Python literals;
@@ -351,7 +352,8 @@ def test_index_references_stand_in_their_layer(product_models):
     model = product_models("indexpolice")
     data = model.Data
     layers = data.param_layers()
-    assert len(INDEX_MOVED_REFERENCES) == 10
+    assert len(INDEX_MOVED_REFERENCES) == 9
+    assert "rentenfaktor_curr" not in layers["tariff_type"]
     for item, literal in INDEX_MOVED_REFERENCES.items():
         value = data.param(item)
         assert type(value) is type(literal) and value == literal, item

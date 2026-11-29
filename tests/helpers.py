@@ -385,7 +385,9 @@ CARRIED_COLUMNS = {
         "prem_gross_level_pp", "prem_freq", "prem_term_m", "av_pp_init", "lockin_pp_init",
         "prem_cum_pp_init", "guar_level", "rechnungszins", "payoff_form", "index_id", "elect_id",
         "death_min_rate", "ann_option", "surr_charge_on", "issue_year", "prem_status",
-        "tariff_generation", "pup_m", "ret_shift_m", "ret_age_earliest", "ret_age_latest"),
+        "tariff_generation", "pup_m", "ret_shift_m", "ret_age_earliest", "ret_age_latest",
+        "rf_form", "annuity_freq", "annuity_timing", "guarantee_period_m", "annuity_term_m",
+        "annuity_esc_rate", "annuity_death_form", "survivor_share", "birth_year", "smoker"),
     "kapitallebensversicherung": (
         "sex", "smoker", "issue_year", "issue_age", "duration_m_init", "pols_if_init",
         "policy_term_m", "prem_term_m", "sum_assured", "death_ratio", "prem_freq",
@@ -525,7 +527,11 @@ FRV_PAYOUT_POINTS = {
 # schema point now takes those carried columns from the point it descends from, and a test of
 # the payout form sets these values on the points of a scratch copy (``set_points``).
 INDEX_PAYOUT_POINTS = {
-    21: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72"},
+    16: {"birth_year": "1986", "smoker": "N"},
+    21: {"ret_shift_m": "-12", "ret_age_earliest": "62", "ret_age_latest": "72",
+         "rf_form": "guar_only", "annuity_freq": "quarterly", "annuity_timing": "arrears",
+         "guarantee_period_m": "60", "annuity_term_m": "240", "annuity_esc_rate": "0.01",
+         "annuity_death_form": "capital_less_annuity", "survivor_share": "0.6"},
 }
 
 

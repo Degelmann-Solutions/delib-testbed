@@ -441,7 +441,8 @@ CARRIED_COLUMNS = {
         "sex2", "smoker2", "rating_factor", "duration_m_init", "issue_date", "rechnungszins",
         "pols_if_init", "issue_year", "prem_gross_level_pp", "prem_status", "tariff_generation",
         "issue_month", "main_due_month", "sum_current_init", "schedule_change_m",
-        "pup_m", "contract_date_offset_m", "suicide_clock_start_m"),
+        "pup_m", "contract_date_offset_m", "suicide_clock_start_m", "smoker_next",
+        "smoker_change_m"),
     "sofortrente": (
         "prem_form", "prem_gross_level_pp", "issue_age", "issue_year", "birth_year", "sex",
         "deferment_period_m", "guarantee_period_m", "annuity_death_form", "survivor_share",

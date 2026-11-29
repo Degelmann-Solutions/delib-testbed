@@ -666,7 +666,9 @@ def mort_be_factor():
 def mort_rate_base(t):
     """Q(t) tilde: the table rate on the policy's **own** sex, before loading or rating.
 
-    The first life reads :func:`mort_rate_at_age` on its sex and smoker status, the second
+    The first life reads :func:`mort_rate_at_age` on its sex and its smoker status of the
+    month, the core's ``smoker_mth(t)`` (the status of an agreed change from its month on,
+    :func:`smoker_changes`), the second
     the core's ``mort_rate_at_age2``, the table of its own smoker status ``smoker2()`` on its
     own sex ``sex2()`` at its keyed access (:func:`mort_table_access2`).  For ``lives = 2``
     the two lives are combined **at table level, before any loading**, on an independence
@@ -685,7 +687,7 @@ def mort_rate_base(t):
     combined to the first-death rate before loading,
     products/risikolebensversicherung/model.md:497
     """
-    q_a = mort_rate_at_age(sex(), smoker(), age(t))
+    q_a = mort_rate_at_age(sex(), smoker_mth(t), age(t))             # noqa: F821
     if lives() == 1:
         return q_a
     q_b = mort_rate_at_age2(age2(t))                                 # noqa: F821
@@ -1079,10 +1081,52 @@ def smoker_change_m():
     """The policy month of an agreed change of the smoker status, counted from 1; 0 = never.
 
     From the model point's ``smoker_change_m`` column, an event column of the class: the first
-    policy month in which the status ``smoker_next`` holds.  The read cell of the column; a
-    rule asks the core's ``event_in_effect(smoker_change_m(), t)``.
+    policy month in which the status ``smoker_next`` and the class ``occupation_next`` hold.
+    The read cell of the column, which :func:`smoker_changes` and
+    :func:`occupation_class_changes` give the core's form.
     """
     return int(model_point()["smoker_change_m"])                     # noqa: F821
+
+
+def smoker_next():
+    """The smoker status from the agreed change on, from the model point's ``smoker_next``
+    column; ``-``, no change."""
+    return str(model_point()["smoker_next"])                         # noqa: F821
+
+
+def occupation_next():
+    """The occupational rating class from the agreed change on, from the model point's
+    ``occupation_next`` column; ``-``, no change."""
+    return str(model_point()["occupation_next"])                     # noqa: F821
+
+
+def smoker_changes():
+    """The change of the smoker status, ``((smoker_change_m(), smoker_next()),)`` where
+    :func:`smoker_next` names a status, ``()`` where it is ``-``.
+
+    The core's ``smoker_mth(t)`` reads it, and the second-order rate :func:`mort_rate_base`
+    the table of the status of the month; the tariff and the reserve keep the status at
+    conclusion.
+
+    Override reason: the class states a change of the smoker status in the columns
+    smoker_change_m and smoker_next, products/risikolebensversicherung/schema_columns.csv
+    """
+    if smoker_next() == "-":
+        return ()
+    return ((smoker_change_m(), smoker_next()),)
+
+
+def occupation_class_changes():
+    """The change of the occupational rating class, ``((smoker_change_m(),
+    occupation_next()),)`` where :func:`occupation_next` names a class, ``()`` where it is
+    ``-``; the core's ``occupation_class_mth(t)`` reads it, no formula of the result yet.
+
+    Override reason: the class states a change of the occupation class from the month of the
+    change in the column occupation_next, products/risikolebensversicherung/schema_columns.csv
+    """
+    if occupation_next() == "-":
+        return ()
+    return ((smoker_change_m(), occupation_next()),)
 
 
 def convert_m():

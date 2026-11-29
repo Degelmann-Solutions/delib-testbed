@@ -320,9 +320,12 @@ def test_rlv_reads_its_event_columns_in_cells_of_their_name(product_models):
     projection = product_models(RLV).Projection
     item = projection[24]
     # schedule_change_m is carried since the sum follows a change of plan (docs/core.md, "The
-    # sum on a plan and the paid-up term assurance"): the schema point states 0, as point 10.
-    assert (item.schedule_change_m(), item.smoker_change_m(), item.convert_m()) == (0, 37, 97)
-    assert all(item.event_acts(m) and item.event_t(m) == m - 1 for m in (37, 97))
+    # sum on a plan and the paid-up term assurance"), smoker_change_m since the table follows
+    # a change of the smoker status (docs/core.md, "The change of the smoker status and the
+    # occupation class"): the schema point states 0 in both, as point 10.
+    assert (item.schedule_change_m(), item.smoker_change_m(), item.convert_m()) == (0, 0, 97)
+    assert item.event_acts(97) and item.event_t(97) == 96
+    assert not item.event_acts(item.smoker_change_m())
     assert not item.event_acts(item.schedule_change_m())
     assert (projection[1].schedule_change_m(), projection[1].smoker_change_m(),
             projection[1].convert_m()) == (0, 0, 0)

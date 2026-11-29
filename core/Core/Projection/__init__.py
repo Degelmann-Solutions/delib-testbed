@@ -680,6 +680,30 @@ def smoker_key():
     return str(model_point()["smoker"])                              # noqa: F821
 
 
+def smoker_changes():
+    """The agreed changes of the smoker status of the insured life: pairs ``(m, status)``, the
+    event month from which the status is ``status``; ``()``, none.
+
+    The hook of :func:`smoker_mth`.  Empty in the core; a product with a column of the change
+    returns its pair, a status the column leaves empty left out.
+    """
+    return ()
+
+
+def smoker_mth(t):
+    """The smoker status of the insured life in month t: :func:`smoker` changed by
+    :func:`smoker_changes`, ``event_value``; :func:`smoker` in every month where no change is
+    agreed.  A status outside :func:`smoker_codes` raises ``ValueError``.
+
+    The cell a table of the month reads its key at, the keyed access of the role of the
+    status (``table_access_of``); what the change does to the premium is a rule's.
+    """
+    v = event_value(smoker(), smoker_changes(), t)                   # noqa: F821
+    if v not in smoker_codes():                                      # noqa: F821
+        raise ValueError(f"invalid smoker status {v!r} from an agreed change")
+    return v
+
+
 def policy_term_m():
     """The policy term in months, from the model point's ``policy_term_m`` column."""
     return int(model_point()["policy_term_m"])                       # noqa: F821
@@ -2469,6 +2493,23 @@ def occupation_class():
     stay the product's.
     """
     return model_point()["occupation_class"]                         # noqa: F821
+
+
+def occupation_class_changes():
+    """The agreed changes of the occupational rating class: pairs ``(m, key)``, the event
+    month from which the class is ``key``; ``()``, none.
+
+    The hook of :func:`occupation_class_mth`.  Empty in the core; a product with a column of
+    the change returns its pair, a key the column leaves empty left out.
+    """
+    return ()
+
+
+def occupation_class_mth(t):
+    """The occupational rating class in month t: :func:`occupation_class` changed by
+    :func:`occupation_class_changes`, ``event_value``; :func:`occupation_class` in every month
+    where no change is agreed.  What the class loads stays the product's."""
+    return event_value(occupation_class(), occupation_class_changes(), t)   # noqa: F821
 
 
 def benefit_scale_id():

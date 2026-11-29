@@ -326,6 +326,14 @@ CORE_CELLS = {
         "rf_applied": dict.fromkeys(MODELS, "derived"),
         "rf_annuity_mth_pp": dict.fromkeys(MODELS, "derived"),
         "smoker_key": dict.fromkeys(MODELS, "derived"),
+        # A change of the smoker status and of the occupation class (docs/core.md, "The
+        # change of the smoker status and the occupation class").
+        "smoker_changes": {**dict.fromkeys(MODELS, "derived"),
+                           "risikolebensversicherung": "override"},
+        "smoker_mth": dict.fromkeys(MODELS, "derived"),
+        "occupation_class_changes": {**dict.fromkeys(MODELS, "derived"),
+                                     "risikolebensversicherung": "override"},
+        "occupation_class_mth": dict.fromkeys(MODELS, "derived"),
         "sum_assured": {"fondsgebundene_rentenversicherung": "derived",
                         "kapitallebensversicherung": "derived",
                         "risikolebensversicherung": "derived"},

@@ -290,8 +290,20 @@ def payoff_form():
     the large monthly moves and is hurt by volatility even in a year that ends well, while
     the *Quote* gives away a constant fraction in every state.  Model points 1 and 2 run
     them on the identical index path so the difference is visible rather than argued.
+
+    The value list ``payoff_form`` of the class holds three further forms, ``cap_quote`` (a
+    Cap and a *Partizipationsquote* together), ``quote_mth_pos`` (a *Partizipationsquote*
+    on the positive monthly returns) and ``quote_min_return`` (a *Partizipationsquote* with
+    a minimum return); the schema check accepts them, and no formula computes their payoff:
+    this cell, which every formula of the payoff reads, raises ``ValueError`` naming the
+    column and the value.  A rule of such a form computes its rate in
+    :func:`index_credit_rate` and its bound in :func:`check_index_credit_resid` and lets
+    this cell return the value.
     """
     v = model_point()["payoff_form"]
+    if v in ("cap_quote", "quote_mth_pos", "quote_min_return"):
+        raise ValueError("payoff_form " + repr(v) + " is a value of the schema whose payoff"
+                         " no formula computes yet")
     if v not in ("cap", "quote"):
         raise ValueError("invalid payoff_form")
     return v

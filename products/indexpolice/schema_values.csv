@@ -25,6 +25,9 @@ claim_status,call_phase,"the schema of the model points, the values of the class
 claim_status,annuity,"the schema of the model points, the values of the class"
 payoff_form,cap,the values the product's read cell accepts
 payoff_form,quote,the values the product's read cell accepts
+payoff_form,cap_quote,"a value of the list added in phase B, block 44; the product's read cell raises on it, no formula computes its payoff"
+payoff_form,quote_mth_pos,"a value of the list added in phase B, block 44; the product's read cell raises on it, no formula computes its payoff"
+payoff_form,quote_min_return,"a value of the list added in phase B, block 44; the product's read cell raises on it, no formula computes its payoff"
 ann_option,annuity,the values the product's read cell accepts
 ann_option,cash,the values the product's read cell accepts
 elect_step,0.0,"the schema of the model points, the values of the column of the class"

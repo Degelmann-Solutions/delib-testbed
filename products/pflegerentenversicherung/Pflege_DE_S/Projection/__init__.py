@@ -255,7 +255,8 @@ structurally zero) and the *Stornoabzug* (``stornoabzug_rate = 0``). Model point
 
 Three further constructions are described in the technical notes and **not** implemented,
 each for a stated reason: no *Überschussbeteiligung* in any application form, the surplus
-chassis belonging to ``products/kapitallebensversicherung/``; no *Beitragsdynamik*, whose
+chassis belonging to ``products/kapitallebensversicherung/`` (phase B gives the core's three
+streams bases on the *Deckungskapital*, :func:`surplus_int_base_pp`, at the rates 0); no *Beitragsdynamik*, whose
 acceptance rate is a behavioural assumption with nothing behind it (phase B gives a change of
 the *Pflegerente* and of the premium from an event month the form of :func:`rente_mth_changes`,
 which no shipped point uses); and no § 163 VVG re-rating,
@@ -3187,6 +3188,96 @@ def zzr_claim(t):
     if not zzr_int_rate() < int_rate("res"):                         # noqa: F821
         return 0.0
     return res_claim_value(t, True) - res_claim_value(t, False)
+
+
+# --- the surplus on the reserve ---
+
+def surplus_int_base_pp(t):
+    """The base of the interest surplus of month t: the *Deckungskapital* ``res_tariff(t)`` per
+    policy in force, :func:`pols_if`; 0.0 where no policy is in force.
+
+    Pflege's period of the surplus is the projection month ``t``.  The rate is the core's, 0;
+    a rule gives it the rate of the month, an annual declared rate ``i`` read as
+    ``(1 + i) ** (1 / 12) - 1``.
+
+    Override reason: Pflege's interest surplus arises on its Deckungskapital, the reserve of its
+    active lives and of its lives in care, by month, docs/core.md
+    """
+    pols = pols_if(t)
+    if pols == 0.0:
+        return 0.0
+    return res_tariff(t) / pols                                      # noqa: F821
+
+
+def res_risk_prem_pp(t):
+    """The first-order risk premium of an active life in month t (*Risikobeitrag*).
+
+    The month's reserve premium less its savings part on the reserve of an active life as the
+    value ledger stands (:func:`res_active_value`, at the weight of month t on both sides):
+    ``pi(t) + V(t) - v V(t + 1)``, ``v = (1 + int_rate("res")) ** (-1 / 12)``, which is the
+    discounted sum at risk of the entry into care, the value of the state entered less the
+    reserve, times its probability, less the reserve times the probability of death.  In a
+    month free of premium the premium is 0.0 and the values those of the *Pflegerente* alone.
+    0.0 outside the frame.
+    """
+    if t < t_start() or t >= proj_len():                             # noqa: F821
+        return 0.0
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    now = res_state_values(t, False)[0]
+    nxt = res_state_values(t + 1, False)[0]
+    prem = res_prem_net_pp() * float(res_terms()[5][t])
+    if rente_ledger_neutral():
+        return prem + now - v * nxt
+    count = pols_ledger(t)[0]
+    weight = rente_ledger(t)[0] / count if count != 0.0 else 1.0
+    unit_now = res_rente_values(t, False)[0]
+    unit_nxt = res_rente_values(t + 1, False)[0]
+    if res_is_paid_up(t):
+        return weight * (unit_now - v * unit_nxt)
+    return (prem + now + (weight - 1.0) * unit_now
+            - v * (nxt + (weight - 1.0) * unit_nxt))
+
+
+def surplus_risk_base_pp(t):
+    """The base of the risk surplus of month t: the first-order risk premium of the active
+    lives, :func:`res_risk_prem_pp` times :func:`pols_act`, per policy in force; 0.0 where no
+    policy is in force.  The lives in care give the stream nothing.
+
+    Override reason: Pflege's risk surplus arises on the first-order risk premium of its
+    reserve, by month, docs/core.md
+    """
+    pols = pols_if(t)
+    if pols == 0.0:
+        return 0.0
+    return res_risk_prem_pp(t) * pols_act(t) / pols
+
+
+def surplus_cost_base_pp(t):
+    """The base of the cost surplus of month t: the *Beitrag* instalment
+    :func:`prem_charged_inst_pp` of the units that pay, :func:`pols_prem`, per policy in force;
+    0.0 where no policy is in force.
+
+    Override reason: Pflege's cost surplus arises on the premium the lives that pay are charged,
+    by month, docs/core.md
+    """
+    pols = pols_if(t)
+    if pols == 0.0:
+        return 0.0
+    return prem_charged_inst_pp(t) * pols_prem(t) / pols
+
+
+def surplus_credit_pp(t):
+    """The surplus per policy the use of the contract receives in month t: the core's
+    ``surplus_total_pp(t)``, the three streams together, where it is not 0.0, else 0.0.
+
+    The one cell every use reads; what a use buys with it (a *Bonusrente*, a
+    *Beitragsverrechnung*, an account) and whether ``surplus_use`` ``none`` receives it is the
+    rule's.  No cash flow and no check reads it.
+    """
+    total = surplus_total_pp(t)                                      # noqa: F821
+    if total == 0.0:
+        return 0.0
+    return total
 
 
 def result_cf_columns():

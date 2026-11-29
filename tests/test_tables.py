@@ -547,9 +547,13 @@ BASIS_CHOICE_READERS = {
                                    "annuity_mort_access_gen"}},
     # Riester's Rentenfaktor on the purpose annuity, its present value ``ann_factor`` on the
     # core's access of the annuity role (docs/core.md, "The Riester-Rente on the payout of the
-    # core")
-    "riester_rente": {"mort_table": {"annuity_mort_access_basis"},
-                      "annuity_mort_table": {"annuity_mort_access", "annuity_mort_access_basis"}},
+    # core"); its reserve on the annual tariff's rate of the accumulation and the
+    # annuitant's rate of the payout (docs/core.md, "The reserve and the Zinszusatzreserve")
+    "riester_rente": {"mort_table": {"annuity_mort_access_basis", "mort_table_basis",
+                                     "annuity_mort_access_basis2"},
+                      "annuity_mort_table": {"annuity_mort_access", "annuity_mort_access_basis",
+                                             "annuity_mort_access_basis2",
+                                             "annuity_mort_table_name"}},
     RLV: {item: {"mort_table_access_smoker_basis"} for item in ("mort_nr_table", "mort_r_table")}}
 # The annuity role's table is read for the second life too, by the core's access of the
 # survivor's annuity, ``annuity_mort_access2``, which the column ``claims_survivor`` reaches,
@@ -3633,7 +3637,7 @@ def test_riester_holds_no_mortality_file_item_reference_or_formula(product_model
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if "mort" in name and cell._is_defined())
-    assert own == ["annuity_mort_rate", "mort_be_factor", "mort_rate"]
+    assert own == ["annuity_mort_rate", "mort_be_factor", "mort_rate", "res_mort_mth"]
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & set(model.Data.cells)

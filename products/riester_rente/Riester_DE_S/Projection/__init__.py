@@ -2436,6 +2436,122 @@ def garantieluecke_cf(t):
     return 0.0
 
 
+# === the reserve and the Zinszusatzreserve
+
+def res_by_account(t):
+    """Whether the reserve of month t is the account: the accumulation, :func:`is_accum`.
+
+    Override reason: in the accumulation the *Deckungskapital* of the Riester-Rente is its
+    guaranteed account :func:`dk_pp` (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    return is_accum(t)
+
+
+def res_account_pp(t):
+    """The account per policy at the start of month t: :func:`dk_pp` of the projection year
+    month t lies in, the balance at its start, before the year's *Sparbeitrag*.
+
+    Override reason: the account of the Riester-Rente is an annual construction, struck at
+    the anniversary (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    return dk_pp(proj_year(t))                                       # noqa: F821
+
+
+def res_prem_pp(t):
+    """The *Sparbeitrag* :func:`prem_to_av_pp` credited to the account in the first month of
+    a policy year of the accumulation; 0.0 in every other month and in payment.
+
+    Override reason: the guaranteed flows the account finances start from the year's
+    *Sparbeitrag* (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    if not is_accum(t) or duration_mth(t) % 12 != 0:                 # noqa: F821
+        return 0.0
+    return prem_to_av_pp(proj_year(t))                               # noqa: F821
+
+
+def res_guar_pp_mth(t):
+    """The guaranteed annuity the reserve stands on: the core's
+    ``res_capital_annuity_pp_mth(t)``, the guaranteed capital at *Rentenbeginn* at the
+    guaranteed *Rentenfaktor*, the stated annuity on a point in payment.
+
+    Override reason: the reserve values the annuity the account guarantees, not the one
+    struck on the capital with its surplus (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    return res_capital_annuity_pp_mth(t)                             # noqa: F821
+
+
+def res_payment_pp(t):
+    """The guaranteed instalment in advance, the core's ``res_payout_payment_pp(t)``.
+
+    Override reason: in payment the reserve stands on the guaranteed annuity (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    return res_payout_payment_pp(t)                                  # noqa: F821
+
+
+def res_survival_pp(t):
+    """What is paid at the end of month t to those alive: the guaranteed instalment in
+    arrears, the core's ``res_payout_survival_pp(t)``, and in the last month of the
+    accumulation the *Teilkapitalauszahlung* of the guaranteed capital,
+    :func:`teilkapital_share` times the core's ``res_guar_capital_pp`` at *Rentenbeginn*.
+
+    Override reason: the share of the capital not annuitised is paid at *Rentenbeginn* to the
+    living (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    value = res_payout_survival_pp(t)                                # noqa: F821
+    if not is_payout_init() and t == 12 * k_conv() - 1:              # noqa: F821
+        value = value + teilkapital_share() * res_guar_capital_pp(t + 1)  # noqa: F821
+    return value
+
+
+def res_death_pp(t):
+    """The value at the end of month t of a death in it: in the accumulation the guaranteed
+    account at the end of the year, :func:`dk_pp` of the next year, in payment the core's
+    ``res_payout_death_pp(t)``.
+
+    Override reason: the death benefit the account finances and the states after a death in
+    payment (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    if is_accum(t):
+        return dk_pp(proj_year(t) + 1)                               # noqa: F821
+    return res_payout_death_pp(t)                                    # noqa: F821
+
+
+def res_mort_mth(t):
+    """The first-order death probability of the reserve: in the accumulation the annual
+    tariff's ``res_mort_tariff_mth(t)``, in payment the core's ``res_annuitant_mort_mth(t)``;
+    0.0 in the run-off of the guarantee.
+
+    Override reason: the accumulation is an annual account, the payout a monthly annuity on
+    the annuity role (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    if is_accum(t):
+        return res_mort_tariff_mth(t)                                # noqa: F821
+    if claim_status_mth(t) != "annuity":                             # noqa: F821
+        return 0.0
+    return res_annuitant_mort_mth(t)                                 # noqa: F821
+
+
+def res_lapse_mth(t):
+    """The probability of a lapse (*Kündigung*) in month t, the core's ``lapse_rate_mth(t)``.
+
+    Override reason: the comparison of the Zinszusatzreserve takes the surrender of the
+    accumulation (docs/core.md, "The reserve and the Zinszusatzreserve", rule 3)
+    """
+    return lapse_rate_mth(t)                                         # noqa: F821
+
+
+def res_surr_pp(t):
+    """The guaranteed *Rückkaufswert* per lapse in month t: the guaranteed account at the end
+    of the year less the *Stornoabzug*; 0.0 in payment.
+
+    Override reason: the surrender value without the surplus is the guaranteed value of a
+    lapse (docs/core.md, "The reserve and the Zinszusatzreserve", rule 3)
+    """
+    if not is_accum(t):
+        return 0.0
+    return dk_pp(proj_year(t) + 1) * (1.0 - param("stornoabzug_rate"))       # noqa: F821
+
+
 def result_cf_columns():
     """The columns of :func:`result_cf`, ``(label, cell)`` pairs in their order.
 

@@ -32,7 +32,8 @@
   (KLV ``res_pp(k, "res")``, RLV ``res_pp_at(k, "BEF_PREM")``, Sofort the guaranteed annuity,
   the refund and the survivor's annuity summed here from its own cells, ``annuity_reserve``, at
   the first month and every twentieth policy year; RV its account ``av_pp`` in the deferment
-  and its guaranteed annuity in payment), but in the years before an agreed *Beitragsfreistellung* that
+  and its guaranteed annuity in payment, Riester its guaranteed account ``dk_pp`` and its
+  guaranteed annuity), but in the years before an agreed *Beitragsfreistellung* that
   succeeds, whose flows the core's reserve values as agreed; in every seventh month and the
   last it is the sum of the product's flows computed here, and ``res_tariff`` that value
   times the policies in force on the first point; the *Zinszusatzreserve* is that sum with
@@ -66,9 +67,10 @@ RLV = "risikolebensversicherung"
 KLV = "kapitallebensversicherung"
 SOFORT = "sofortrente"
 RV = "klassische_rentenversicherung"
+RIESTER = "riester_rente"
 # The products whose hooks give the reserve its flows (docs/core.md, "The reserve and the
 # Zinszusatzreserve"); every other product keeps the core's neutral hooks.
-WIRED = (KLV, RLV, SOFORT, RV)
+WIRED = (KLV, RLV, SOFORT, RV, RIESTER)
 # The products whose hooks give the reserve of the payout alone its flows, tested in their own
 # files (FRV: tests/test_frv_payout.py, the Indexpolice: tests/test_index_payout.py).
 PAYOUT_RESERVE = ("fondsgebundene_rentenversicherung", "indexpolice")
@@ -90,7 +92,8 @@ def points_of(model):
 # The products whose tests of their own reserve and of their flows read some shipped points
 # alone, each test within its time: the points of each kind of the product.
 SOME_POINTS = {"klassische_rentenversicherung": (1, 2, 6, 9, 13, 14),
-               "sofortrente": (1, 3, 4, 5, 6, 9, 10, 12)}
+               "sofortrente": (1, 3, 4, 5, 6, 9, 10, 12),
+               "riester_rente": (1, 2, 6, 10, 12, 13)}
 
 
 def wired_points(product, model):
@@ -257,7 +260,7 @@ def months_read(item, stride=7):
 
 # The products whose frames are long enough that the test of their flows sums them from
 # fewer months, and the months between two of them.
-STRIDE = {RV: 61, SOFORT: 13}
+STRIDE = {RV: 61, SOFORT: 13, RIESTER: 61}
 
 
 def test_the_reserve_is_the_prospective_value_of_its_flows():
@@ -407,17 +410,22 @@ OWN_RESERVE = {KLV: lambda item, t: item.res_pp(item.duration(t), "res"),
                RV: lambda item, t: (item.av_pp(item.duration(t)) if item.in_deferment(t)
                                     else annuity_reserve(item, t, item.res_guar_inst_pp,
                                                          item.res_survivor_inst_pp,
-                                                         item.annuity_refund_pp))}
+                                                         item.annuity_refund_pp)),
+               RIESTER: lambda item, t: (item.dk_pp(item.proj_year(t)) if item.is_accum(t)
+                                         else annuity_reserve(item, t, item.res_guar_inst_pp,
+                                                              item.res_survivor_inst_pp,
+                                                              item.annuity_refund_pp))}
 # The products whose own reserve the test sums month by month, and the months between two
 # months it compares.
-SUMMED = {SOFORT: 336, RV: 120}
+SUMMED = {SOFORT: 336, RV: 120, RIESTER: 120}
 # Whether a shipped point of the product states a Rechnungszins above the Referenzzins.
-SHIPS_A_ZZR = {KLV: True, RLV: False, SOFORT: True, RV: True}
+SHIPS_A_ZZR = {KLV: True, RLV: False, SOFORT: True, RV: True, RIESTER: False}
 
 
 def agreed_paid_up_from(item):
-    """The first policy year in which the point is paid-up by its agreed election, or None."""
-    if item.pup_start_mth() < 0:
+    """The first policy year in which the point is paid-up by its agreed election, or None;
+    None in a product whose reserve of the paid-up years is its account."""
+    if item.pup_start_mth() < 0 or "is_paid_up" not in item.cells:
         return None
     return next((k for k in range(item.k_start(), item.proj_len_y())
                  if item.is_prem_paid_up(12 * k) and item.is_paid_up(k)), None)

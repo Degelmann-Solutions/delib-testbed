@@ -36,6 +36,8 @@ PROJECTION = f"products/{RIESTER}/{MODELS[RIESTER]}/Projection/__init__.py"
 # the columns of the payout and what follows from them: the annuity and its count, the
 # Ueberschussrente, the guarantee, the survivor's annuity, the Teilkapital and the commutation
 # at Rentenbeginn, the refund on death in payment, the annuity expense, and the net flows
+# the columns of the reserve, which the hooks of the reserve move (tests/test_reserve_runs.py)
+RESERVE_COLUMNS = {"res_tariff", "zzr"}
 PAYOUT_COLUMNS = {"claims_annuity", "pols_annuity_pay", "claims_annuity_bonus",
                   "claims_survivor", "claims_lumpsum", "claims_commutation", "claims_death",
                   "expenses", "net_cf", "liability_cf"}
@@ -92,6 +94,8 @@ def test_only_the_payout_moves_and_only_from_rentenbeginn(runs, riester_runs, pr
         assert sorted(months) == sorted(new[point_id]), point_id
         for t, fields in months.items():
             for column, value in zip(old_header[2:], fields[2:]):
+                if column in RESERVE_COLUMNS:
+                    continue
                 if new[point_id][t][header.index(column)] != value:
                     assert column in PAYOUT_COLUMNS, (point_id, t, column)
                     assert projection[point_id].duration_mth(t) >= start, (point_id, t, column)

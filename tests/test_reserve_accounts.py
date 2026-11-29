@@ -15,6 +15,10 @@ a second time straight from the guaranteed flows the account finances.
   in every month of the deferment, and the core's value of the hooks' flows stands beside it
   for the *Zinszusatzreserve*.
 
+The products: the klassische RV (``RV_POINTS``) and the Riester-Rente
+(``RIESTER_POINTS``), whose guaranteed capital is its own guaranteed account ``dk_pp`` at
+*Rentenbeginn* and whose *Teilkapital* is paid there.
+
 The tests read shipped points only.
 """
 from __future__ import annotations
@@ -26,6 +30,10 @@ RV = "klassische_rentenversicherung"
 # the Referenzzins, new business with the death benefit of the account and no capital
 # election, new business with a premium refund and a capital election
 RV_POINTS = (6, 2, 1)
+RIESTER = "riester_rente"
+# shipped points of the Riester-Rente: new business with and without a Teilkapital, a point
+# in force with an account
+RIESTER_POINTS = (1, 2, 6)
 
 
 def rv_flows(item):
@@ -70,3 +78,44 @@ def test_the_reserve_of_rv_in_the_deferment_is_its_account(point_id, product_mod
     assert not item.res_by_account(start)
     assert item.res_tariff_pp(start) == item.res_values(item.int_rate("res"), False)[
         start - item.t_start()]
+
+
+def riester_flows(item):
+    """``(capital, value)`` of a point of the Riester-Rente: the guaranteed capital at
+    *Rentenbeginn*, the account at the valuation date and the years' *Sparbeiträge* rolled
+    at the interest of the purpose ``res``, and the value at the valuation date of its
+    guaranteed flows: less the *Sparbeitrag* at the start of each year, the guaranteed account
+    at the end of the year of a death on the annual tariff's rate, and at *Rentenbeginn* the
+    *Teilkapital* and the guaranteed annuity of the share annuitised."""
+    i = item.int_rate("res")
+    n = item.k_conv()
+    capital = item.dk_pp(0) * (1.0 + i) ** n
+    value, alive, end = 0.0, 1.0, item.dk_pp(0)
+    for k in range(n):
+        inflow = item.prem_to_av_pp(k)
+        capital += inflow * (1.0 + i) ** (n - k)
+        end = (end + inflow) * (1.0 + i)
+        q = item.mort_rate_tariff(12 * k + 11, "res")
+        value += alive * (-inflow * (1.0 + i) ** -k + q * end * (1.0 + i) ** -(k + 1))
+        alive *= 1.0 - q
+    annuity = capital * item.rf_guar() / 10000.0 * item.annuitised_share() * 12.0
+    start = item.annuity_start_mth()
+    value += alive * (1.0 + i) ** -n * (item.teilkapital_share() * capital
+                                        + annuity * item.annuity_pv(start, "res"))
+    return capital, value
+
+
+@pytest.mark.parametrize("point_id", RIESTER_POINTS)
+def test_the_reserve_of_riester_is_the_value_of_its_guaranteed_flows(point_id,
+                                                                    product_models):
+    item = product_models(RIESTER).Projection[point_id]
+    assert not item.is_payout_init() and not item.has_survivor() and item.k_conv() > 0
+    capital, value = riester_flows(item)
+    t_conv = 12 * item.k_conv()
+    assert item.res_guar_capital_pp(t_conv) == pytest.approx(capital, rel=1e-9)
+    assert item.res_guar_capital_pp(t_conv) == pytest.approx(item.dk_pp(item.k_conv()),
+                                                             rel=1e-9)
+    assert item.res_values(item.int_rate("res"), False)[0] == pytest.approx(value, rel=1e-9,
+                                                                         abs=1e-6)
+    for t in range(0, t_conv, 12):
+        assert item.res_tariff_pp(t) == item.dk_pp(t // 12), t

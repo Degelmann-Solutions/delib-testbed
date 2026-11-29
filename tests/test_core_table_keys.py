@@ -216,8 +216,9 @@ def test_the_usage_scan_reports_an_item_of_the_file_no_cell_reads_so(tmp_path):
     """Riester reads its annuitant table in a hook of its own that reads no keyed access; the
     row is read by the core's access of the insured, which its *Rentenfaktor* reaches
     (docs/core.md, "The Riester-Rente on the payout of the core"), and of the second life,
-    which its column ``claims_survivor`` reaches (docs/core.md, "The benefits after a death in
-    payment"). In a copy whose ``claims_survivor`` is a cell of its own and whose access of
+    which its column ``claims_survivor`` and its reserve's ``res_survivor_pp`` reach (docs/core.md,
+    "The benefits after a death in payment"). In a copy whose ``claims_survivor`` and
+    ``res_survivor_pp`` are cells of their own and whose access of
     the insured reads the item alone no cell reads the row: a problem."""
     folder = product_copy(tmp_path, RIESTER)
     write_keys(folder, "annuity_mort_table,-,F,-,dav2008t_nr_proxy,0,1.0")
@@ -241,6 +242,14 @@ SURVIVOR_ZERO = '''
 
 def claims_survivor(t):
     """No survivor's annuity in this copy.
+
+    Override reason: the test reaches no survivor, tests/test_core_table_keys.py
+    """
+    return 0.0
+
+
+def res_survivor_pp(t):
+    """No survivor's annuity in the reserve of this copy.
 
     Override reason: the test reaches no survivor, tests/test_core_table_keys.py
     """

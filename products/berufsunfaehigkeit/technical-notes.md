@@ -822,6 +822,8 @@ charging it again at the valuation date is pitfall 14.
 
 **The result columns of the schema build.** Behind the columns above, `result_cf()` carries fourteen further columns, in this order: `res_tariff`, `zzr`, `claims_annuity_bonus`, `prem_deferred_cf`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `claims_au`, `claims_ci`, `claims_care`, `claims_assist`, `surplus_payout`, `prem_refund` and `pols_pending`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_annuity_bonus`, `prem_deferred_cf`, `claims_lump_sum`, `res_claim` and `pols_paid_up` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `claims_au`, `claims_ci`, `claims_care`, `claims_assist`, `surplus_payout`, `prem_refund` and `pols_pending` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"); `surplus_payout`, which the catalogue names without a word on it, is still read off the name. `res_tariff`, `zzr`, `res_claim`, `pols_paid_up` and `pols_pending` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
+Since the reserve was built (`docs/vorbau.md`, block 36) `res_tariff`, `zzr` and `res_claim` hold the reserve of "The reserve" below, and since block 35 `claims_lump_sum`, `claims_assist` and `prem_refund` the one-off payments of the core's hooks, 0.0 where they pay nothing; the others are still zero.
+
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
 | `res_tariff` | The *Deckungskapital* on the tariff's own bases at month t |
@@ -1275,10 +1277,10 @@ grid. The valuation layers consume them and are cited, not reproduced.
   *Rechnungsgrundlagen erster Ordnung*, at the *Rechnungszins* capped by the DeckRV — and a
   *Leistungsrückstellung*, the *Deckungsrückstellung für laufende Renten*, for **claims in
   payment**, which is the present value of the remaining annuity on disabled-lives bases and is much
-  the larger per life [R9] [R21] [REG-R14]. This model computes neither. It does, however, carry the
-  machinery: the first-order shadow ledgers that fix `prem_gross_level_pp()` are exactly the ledgers
-  a *Deckungsrückstellung* recursion runs on, and discounting `liability_cf` at `rechnungszins` on
-  those ledgers is the natural extension.
+  the larger per life [R9] [R21] [REG-R14]. This model computes both on the first-order bases of the
+  pricing run, without costs and without a floor, in `res_tariff` (the active lives and the lives in
+  claim) and `res_claim` (the lives in claim), with the *Zinszusatzreserve* in `zzr` ("The reserve"
+  below); the cash-flow frame stays undiscounted.
 - **Why the active reserve is real here.** A level *Bruttobeitrag* charged against an inception rate
   that rises about 13 % per year of age after 45 overcharges heavily in the early years, and the
   excess accumulates. That is the *provision pour risques croissants* problem in German dress, and
@@ -1435,3 +1437,15 @@ Phase B, block 35 (`docs/vorbau.md`; `docs/core.md`, "The amounts, the rates and
 - **The premium of the month** `prem_gross_pp(t)` on the core's `prem_gross_level_pp_mth(t)`, and the instalment `prem_charged_inst_pp(t)` on the months between instalments in force, `prem_cycle_mth(t)`.
 
 **How a rule uses it.** A rule of the share a claim is paid (a degree, a *Staffel*, a waiver alone on `host_prem_waived_pp`) overrides `benefit_share()`; a rule of a loading of the contract on a rate overrides the factor of its order, `inc_contract_factor()`, `inc_contract_factor_first()`, `recov_contract_factor()` or `recov_contract_factor_first()`; a rule of a premium that steps by policy year overrides `prem_pattern(y)`; a rule of a one-off payment at the onset, the end of the benefit or the reactivation overrides the core's hook of its event for its column; a rule of a change of the agreed *BU-Rente* returns its pair in `bu_rente_changes()`, a change of the premium or the frequency the pair of the core's `prem_gross_level_pp_changes()` or `prem_freq_changes()`; a value the tariff fixes is an item of `param_tariff_type.csv`, read through `param("<item>")`.
+
+## The reserve
+
+The *Deckungskapital* is computed on the first-order bases of the pricing run (`docs/core.md`, "The reserve of a product with claim cohorts"; `docs/vorbau.md`, block 36). `res_sweep` rolls the values per life back from the *Endalter* over the three ledgers of the first-order run: an active life, a life in claim per claim duration and per 1 of the *BU-Rente* its cohort carries, and a life in each run-off slot and per 1 of its *BU-Rente*. The rates are those of the shadow ledgers (inception x 1.30, reactivation x 0.70, disabled-lives mortality x 0.70, active-lives mortality 0.60 of the first-order table, no lapse); the interest is that of the purpose `res`, the point's `rechnungszins`. The benefits are the *BU-Rente* after the *Karenzzeit*, to the longest benefit term and the *Leistungsendalter*, with the *Leistungsdynamik* from the onset, the § 174 run-off and the *Wiedereingliederungshilfe* on its completion, and the one-off payments of the core's hooks; a reactivated life returns to the active lives and is valued there again. The reserve premium `res_prem_net_pp()` is the net premium of the equivalence without costs, unzillmered, struck at inception: the reserve of an active life at conclusion is 0, and the value of its benefits and of its premium there are `pv_rente_first() + pv_wiedereingl_first()` and `pv_prem_unit_first()`.
+
+| Column | What it holds at the start of month t |
+|---|---|
+| `res_tariff` | the reserve of an active life, `res_tariff_pp(t)`, times `pols_actv(t)`, plus `res_claim(t)` |
+| `res_claim` | the reserve of the claim cohorts of `dis_cohorts(t)` and of the run-off, each cohort by its lives and its *BU-Rente* |
+| `zzr` | the *Zinszusatzreserve* (§ 5 Abs. 4 DeckRV): the same values at the *Referenzzins* for 180 months and the interest of the reserve after them, less the reserve, for the active lives (`zzr_pp`) and the lives in claim (`zzr_claim`); 0 where the *Rechnungszins* is not above the *Referenzzins*, as on every shipped point |
+
+The reserve has no floor: near the *Endalter*, and where the *Leistungsendalter* lies before it (model point 9), the level premium exceeds the value of the remaining cover and the reserve of an active life is negative. It enters no cash flow and no check.

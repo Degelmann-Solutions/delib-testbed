@@ -659,12 +659,14 @@ def test_rlv_net_cf_resid_rebuilds_net_cf_from_the_frame(product_models):
         item = projection[point_id]
         assert item.net_cf_income_columns() == ("premiums",)
         assert item.net_cf_outgo_columns() == (
-            "claims_death", "claims_lapse", "claims_maturity", "expenses", "commissions")
+            "claims_death", "claims_lapse", "claims_maturity", "expenses", "commissions",
+            "claims_advance")
         frame = item.result_cf()
         for t in frame.index:
             row = frame.loc[t]
             rebuilt = (row["premiums"] - row["claims_death"] - row["claims_lapse"]
-                       - row["claims_maturity"] - row["expenses"] - row["commissions"])
+                       - row["claims_maturity"] - row["expenses"] - row["commissions"]
+                       - row["claims_advance"])
             resid = item.check_net_cf_resid(t)
             assert resid == float(row["net_cf"] - rebuilt), (point_id, t)
             assert resid == 0.0, (point_id, t)

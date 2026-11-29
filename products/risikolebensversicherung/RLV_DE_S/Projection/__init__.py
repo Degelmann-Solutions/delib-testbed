@@ -1127,10 +1127,48 @@ def benefit_pp(t):
     paid-up sum :func:`pup_sum_pp` on the course of the plan, ``pup_sum_pp() f(t)``: the
     paid-up contract takes no *Nachversicherungsgarantie*.  Else
     :func:`benefit_paying_pp`.
+
+    The advance benefits paid lessen it where the tariff's effect is ``reduce``, the core's
+    ``adv_benefit_reduction_pp(t)``, not below 0; :func:`benefit_sum_pp` is the sum before
+    them.
     """
+    total = benefit_sum_pp(t)
+    reduction = adv_benefit_reduction_pp(t)                          # noqa: F821
+    if reduction == 0.0:
+        return total
+    return max(0.0, total - reduction)
+
+
+def benefit_sum_pp(t):
+    """The *Versicherungssumme* of period t before the advance benefits: in a month free of
+    premium the paid-up sum on the course of the plan, ``pup_sum_pp() f(t)``, else
+    :func:`benefit_paying_pp`."""
     if is_pup_mth(t):
         return pup_sum_pp() * benefit_factor(t)
     return benefit_paying_pp(t)
+
+
+def adv_benefit_count_init():
+    """The advance benefits drawn per policy up to the valuation date, from the model point's
+    ``adv_benefit_count_init`` column; 0.
+
+    The read cell of the column, the start of the core's counter ``adv_benefit_count(t)``.
+
+    Override reason: the class states the advance benefits drawn in a column of its own,
+    products/risikolebensversicherung/schema_columns.csv
+    """
+    return int(model_point()["adv_benefit_count_init"])              # noqa: F821
+
+
+def adv_benefit_pp(t):
+    """The payment per case of an advance benefit in month t: the death benefit still open,
+    the sum before the advances :func:`benefit_sum_pp` less those paid, the core's
+    ``adv_benefit_cum_pp(t)``, not below 0.
+
+    Override reason: the advance of a term assurance pays the death benefit still open,
+    products/risikolebensversicherung/schema_columns.csv
+    """
+    return max(0.0, benefit_sum_pp(t) - adv_benefit_cum_pp(t))       # noqa: F821
 
 
 def benefit_paid_pp(t):
@@ -1168,18 +1206,27 @@ def benefit_paid_pp(t):
     It carries three times the weight of the French one-year factor simply because the
     German window is three times as long.
 
-    In a month free of premium (:func:`is_pup_mth`) the paid-up sum :func:`benefit_pp`, inside
-    the window of the base cover from issue switched as the base cover is.
+    In a month free of premium (:func:`is_pup_mth`) the paid-up sum :func:`benefit_sum_pp`,
+    inside the window of the base cover switched as the base cover is.
+
+    The advance benefits paid per policy, the core's ``adv_benefit_cum_pp(t)``, are set
+    against what the death pays, not below 0, under either effect of the tariff: where it
+    reduces the sum the sum is lessened by them, where it credits the death benefit is.
     """
     if is_pup_mth(t):
-        return benefit_pp(t) * suicide_sigma(suicide_clock_base_mth(), t)
-    total = 0.0
-    base = sum_uplift_y(0)
-    if base != 0.0:
-        total += base * suicide_sigma(suicide_clock_base_mth(), t)
-    for clock, share in increase_tranches(t):                        # noqa: F821
-        total += share * suicide_sigma(clock, t)
-    return plan_sum_pp(t) * total
+        paid = benefit_sum_pp(t) * suicide_sigma(suicide_clock_base_mth(), t)
+    else:
+        total = 0.0
+        base = sum_uplift_y(0)
+        if base != 0.0:
+            total += base * suicide_sigma(suicide_clock_base_mth(), t)
+        for clock, share in increase_tranches(t):                    # noqa: F821
+            total += share * suicide_sigma(clock, t)
+        paid = plan_sum_pp(t) * total
+    advanced = adv_benefit_cum_pp(t)                                 # noqa: F821
+    if advanced == 0.0:
+        return paid
+    return max(0.0, paid - advanced)
 
 
 def suicide_factor(t):
@@ -2256,10 +2303,23 @@ def claims_advance(t):
     """The death benefit paid in advance and the partial benefits of month t: on a terminal illness,
     a severe illness, a severe accident injury, long-term care; 0.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    A result column of the schema of the result tables, of this product class alone: the
+    core's ``adv_benefit_paid(t)``, the cases of the hook ``adv_benefit_rate_mth`` times the
+    death benefit still open, :func:`adv_benefit_pp`; 0.0 on the neutral rate 0, on every
+    shipped point.  ``net_cf`` subtracts it and :func:`net_cf_outgo_columns` names it.
     """
-    return 0.0
+    return adv_benefit_paid(t)                                       # noqa: F821
+
+
+def net_cf_outgo_columns():
+    """The outgo columns the core's ``check_net_cf_resid`` subtracts: the core's, and
+    ``claims_advance``, the advance benefits the core's ``net_cf`` subtracts.
+
+    Override reason: the term assurance pays its advance benefits in a result column of the
+    class, products/risikolebensversicherung/technical-notes.md:927-938
+    """
+    return tuple("claims_" + kind.lower()                            # noqa: F821
+                 for kind in claim_kinds()) + ("expenses", "commissions", "claims_advance")  # noqa: F821
 
 
 def claims_surrender(t):
@@ -2299,8 +2359,10 @@ def result_cf_added_columns():
 
     ``res_tariff``, ``zzr``, ``claims_rider`` and ``prem_deferred_cf``, each the core's cell of
     its name, and ``claims_advance``, ``claims_surrender``, ``prem_guaranteed`` and
-    ``surplus_death_bonus``, cells of this tariff alone.  No formula computes them yet: every
-    column is zero in every month, and none enters ``net_cf`` or a check.
+    ``surplus_death_bonus``, cells of this tariff alone.  On the shipped points every column
+    is zero in every month; ``claims_surrender`` pays the further exit of a missed paid-up
+    minimum and ``claims_advance`` the advance benefits, which ``net_cf`` and the check of
+    the statement read.
 
     Override reason: the tariff publishes eight result columns of the schema behind the core's
     statement, products/risikolebensversicherung/technical-notes.md:927-938

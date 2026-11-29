@@ -4382,6 +4382,100 @@ def column_payment(t, column):
     return 0.0 - flow
 
 
+def adv_benefit_rate_mth(t):
+    """The monthly rate of an advance or partial benefit in month t, among the policies in
+    force at its start; 0.0, none.
+
+    The hook of the incidence (a terminal illness, a severe illness, an accident injury, long-term
+    care).  A case does not end the contract: the policy stays in force and in the count.  A
+    rule overrides the hook with its rate, an item of the product's parameter files.
+    """
+    return 0.0
+
+
+def adv_benefit_pp(t):
+    """The payment per case of an advance benefit in month t; 0.0.
+
+    The hook of the amount; a product with an advance on its death benefit overrides it with
+    the benefit still open, a rule of a partial benefit with its share of it.
+    """
+    return 0.0
+
+
+def adv_benefit_effect():
+    """How an advance benefit acts on the cover: ``reduce``, it lessens the sum insured, or
+    ``credit``, the sum stays and the advance is set against the death benefit; ``reduce``,
+    the neutral value.
+
+    The feature of the tariff; a rule of a tariff that credits overrides the hook with the
+    item it writes into the product's ``param_tariff_type.csv``.
+    """
+    return "reduce"
+
+
+def adv_benefit_count_init():
+    """The advance benefits drawn per policy up to the valuation date; 0.
+
+    The hook of the counter's start; a product with the column of the count overrides it
+    with the read of its column.
+    """
+    return 0
+
+
+def adv_benefit_cases(t):
+    """The cases of an advance benefit in month t: ``pols_if(t) x adv_benefit_rate_mth(t)``;
+    0.0 without reading the count where the rate is 0."""
+    rate = adv_benefit_rate_mth(t)                                   # noqa: F821
+    if rate == 0.0:
+        return 0.0
+    return pols_if(t) * rate                                         # noqa: F821
+
+
+def adv_benefit_paid(t):
+    """The advance benefits paid in month t, outgo positive: ``adv_benefit_pp(t) x
+    adv_benefit_cases(t)``; 0.0 where the rate is 0.
+
+    :func:`net_cf` subtracts it where it is not 0; a product publishes it in a result column
+    of its own and names that column in its ``net_cf_outgo_columns``.
+    """
+    if adv_benefit_rate_mth(t) == 0.0:                               # noqa: F821
+        return 0.0
+    return adv_benefit_pp(t) * adv_benefit_cases(t)                  # noqa: F821
+
+
+def adv_benefit_count(t):
+    """The advance benefits drawn per policy in force at the start of month t:
+    :func:`adv_benefit_count_init` at :func:`t_start`, then the rate of each month before
+    added; a case leaves no policy, so the count of a policy is that of the survivors."""
+    if t <= t_start():                                               # noqa: F821
+        return float(adv_benefit_count_init())                       # noqa: F821
+    return adv_benefit_count(t - 1) + adv_benefit_rate_mth(t - 1)    # noqa: F821
+
+
+def adv_benefit_cum_pp(t):
+    """The advance benefits paid per policy in force at the start of month t since the
+    valuation date: 0.0 at :func:`t_start`, then each month's rate times its payment per
+    case added.  An advance before the valuation date is in the sum the point states."""
+    if t <= t_start():                                               # noqa: F821
+        return 0.0
+    rate = adv_benefit_rate_mth(t - 1)                               # noqa: F821
+    if rate == 0.0:
+        return adv_benefit_cum_pp(t - 1)                             # noqa: F821
+    return adv_benefit_cum_pp(t - 1) + rate * adv_benefit_pp(t - 1)  # noqa: F821
+
+
+def adv_benefit_reduction_pp(t):
+    """The reduction of the sum insured in month t by the advance benefits, per policy:
+    :func:`adv_benefit_cum_pp` where :func:`adv_benefit_effect` is ``reduce``, 0.0 where it is
+    ``credit``; another effect raises ``ValueError``."""
+    effect = adv_benefit_effect()                                    # noqa: F821
+    if effect == "reduce":
+        return adv_benefit_cum_pp(t)                                 # noqa: F821
+    if effect == "credit":
+        return 0.0
+    raise ValueError(f"invalid adv_benefit_effect {effect!r}: reduce or credit")
+
+
 def rechnungszins():
     """i: the contract's *Rechnungszins*, fixed at conclusion, from the model point.
 
@@ -4850,7 +4944,8 @@ def net_cf(t):
     ``claim_kinds()`` in turn, less ``annuity_outgo(t)``, ``expenses(t)`` and
     ``commissions(t)``: each outgo subtracted exactly once, the commission apart from the
     expenses.  The library-wide sign; :func:`liability_cf` publishes the same stream
-    outgo-positive.  Behind them, the payments of the account movements and the further
+    outgo-positive.  Then the advance benefits :func:`adv_benefit_paid`, where they are not
+    0.  Behind them, the payments of the account movements and the further
     exits, :func:`payment_cf` of each column of :func:`payment_columns` but ``premiums``,
     which :func:`premiums` carries; with no entry, no term is added.
     """
@@ -4858,6 +4953,9 @@ def net_cf(t):
     for kind in claim_kinds():                                       # noqa: F821
         out = out - claims(t, kind)                                  # noqa: F821
     out = out - annuity_outgo(t) - expenses(t) - commissions(t)      # noqa: F821
+    advance = adv_benefit_paid(t)                                    # noqa: F821
+    if advance != 0.0:
+        out = out - advance
     for column in payment_columns():                                 # noqa: F821
         if column != "premiums":
             out = out + payment_cf(t, column)                        # noqa: F821

@@ -47,9 +47,10 @@ RESERVE_COLUMNS = {"res_tariff", "zzr", "res_guar", "res_claim", "res_active"}
 # and the point their scratch copy gives the fixture's 3 % (the Indexpolice: a point in force
 # with an account; at the conclusion of a point on regular premiums the value of its future
 # premiums at the Referenzzins may outweigh that of its benefits, and the core floors no
-# Zinszusatzreserve at 0; BU: its point in claim at the valuation date).
+# Zinszusatzreserve at 0; BU: its point in claim at the valuation date; Pflege: its point in
+# grade 3 at the valuation date).
 FIXTURE_POINT: dict[str, int] = {"riester_rente": 1, "indexpolice": 8,
-                                 "berufsunfaehigkeit": 7}
+                                 "berufsunfaehigkeit": 7, "pflegerentenversicherung": 12}
 FIXTURE_RATE = "0.0300"
 
 

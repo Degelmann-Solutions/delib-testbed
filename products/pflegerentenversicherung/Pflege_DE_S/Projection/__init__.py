@@ -2562,7 +2562,7 @@ def res_terms():
             np.array([rente for t in months]))                       # noqa: F821
 
 
-def res_sweep(rate):
+def res_sweep(rate, window):
     """The reserve per life of each state on the first-order bases, by a coupled recursion
     over the states from the end of the frame back: ``(active, karenz, paying, weight)``.
 
@@ -2581,8 +2581,13 @@ def res_sweep(rate):
     next and the last into the paying ledger at weight 1, deterioration, recovery and, out
     of grade 1, the reactivation to the active lives; no lapse, no costs.
 
-    The values at every month ``t_start() .. proj_len()``, each array indexed by
-    ``t - t_start()`` first, 0.0 at ``proj_len()``; one loop over the months.
+    ``window`` 0: the values at every month ``t_start() .. proj_len()``, each array indexed by
+    ``t - t_start()`` first, 0.0 at ``proj_len()``; ``window`` above 0, the
+    *Zinszusatzreserve*: for every month t of the frame the values at t of the flows of the
+    ``window`` months from t on at ``rate`` and, at their end, the values there at the
+    interest of the reserve, ``res_sweep(int_rate("res"), 0)``, each array indexed by
+    ``t - t_start()``; a window that reaches past the frame ends there.  One loop over the
+    months, every month of the frame at once where there is a window.
     """
     terms = res_terms()
     n = data.pflegegrad_count()                                      # noqa: F821
@@ -2593,11 +2598,20 @@ def res_sweep(rate):
     prem_net = res_prem_net_pp()
     v = (1.0 + rate) ** (-1.0 / 12)
     first, last = t_start(), proj_len()                              # noqa: F821
-    rows, steps = 1, last - first
-    state = [np.zeros(1), np.zeros((1, n, k)), np.zeros((1, n)),      # noqa: F821
-             np.zeros((1, n))]                                       # noqa: F821
-    kept = [[x[0]] for x in state]
-    base = np.array([first])                                         # noqa: F821
+    if window:
+        rows, steps = last - first, window
+        terms = tuple(np.concatenate([x, np.zeros((window,) + x.shape[1:])])  # noqa: F821
+                      for x in terms)
+        plain = res_sweep(int_rate("res"), 0)                        # noqa: F821
+        at = np.minimum(np.arange(first, last) + window, last) - first  # noqa: F821
+        state = [x[at] for x in plain]
+        base = np.arange(first, last)                                # noqa: F821
+    else:
+        rows, steps = 1, last - first
+        state = [np.zeros(1), np.zeros((1, n, k)), np.zeros((1, n)),  # noqa: F821
+                 np.zeros((1, n))]                                   # noqa: F821
+        kept = [[x[0]] for x in state]
+        base = np.array([first])                                     # noqa: F821
     zero = np.zeros((rows, 1))                                       # noqa: F821
     for j in range(steps - 1, -1, -1):
         m = base + j
@@ -2625,16 +2639,24 @@ def res_sweep(rate):
         wgt = rente + v * factor * (stay * wgt1 + worse * up + better * down)
         act = -due + v * (act_stay * act1 + act_care * (onset * share).sum(axis=1))
         state = [act, kar, pay, wgt]
-        for values, x in zip(kept, state):
-            values.append(x[0])
+        if not window:
+            for values, x in zip(kept, state):
+                values.append(x[0])
+    if window:
+        return tuple(state)
     return tuple(np.array(values[::-1]) for values in kept)          # noqa: F821
 
 
-def res_state_values(t):
+def res_state_values(t, window):
     """The reserve per life of each state at the start of month t, before its payments,
-    ``(active, karenz, paying, weight)`` as :func:`res_sweep`, at the interest of the
-    reserve."""
-    values = res_sweep(int_rate("res"))                              # noqa: F821
+    ``(active, karenz, paying, weight)`` as :func:`res_sweep`: at the interest of the
+    reserve, and with ``window`` the *Zinszusatzreserve*'s, at the core's ``zzr_int_rate()``
+    for the ``zzr_window_mth()`` months from t on and the interest of the reserve after them;
+    the same reserve premium :func:`res_prem_net_pp` on both."""
+    if window:
+        values = res_sweep(zzr_int_rate(), zzr_window_mth())         # noqa: F821
+    else:
+        values = res_sweep(int_rate("res"), 0)                       # noqa: F821
     i = t - t_start()                                                # noqa: F821
     return (float(values[0][i]), values[1][i], values[2][i], values[3][i])
 
@@ -2654,7 +2676,7 @@ def res_tariff_pp(t):
     """
     if t < res_from_mth() or t >= proj_len():                        # noqa: F821
         return 0.0
-    return res_state_values(t)[0]
+    return res_state_values(t, False)[0]
 
 
 def res_pols(t):
@@ -2666,9 +2688,9 @@ def res_pols(t):
     return pols_act(t)
 
 
-def res_claim_value(t):
+def res_claim_value(t, window):
     """The reserve of the lives in care at the start of month t, before its payments: on the
-    values of :func:`res_state_values`.
+    values of :func:`res_state_values`, with ``window`` on those of the *Zinszusatzreserve*.
 
     Grade by grade, each life of the paying ledger, :func:`pols_pg`, times the reserve per
     life of its grade and its escalation weight, :func:`esc_pg`, times the reserve per 1 of
@@ -2676,7 +2698,7 @@ def res_claim_value(t):
     of its grade and clock.
     """
     n = data.pflegegrad_count()                                      # noqa: F821
-    _act, kar, pay, wgt = res_state_values(t)
+    _act, kar, pay, wgt = res_state_values(t, window)
     state = pols_ledger(t)
     total = 0.0
     for g in range(1, n + 1):
@@ -2700,7 +2722,7 @@ def res_claim(t):
     """
     if t < res_from_mth() or t >= proj_len():                        # noqa: F821
         return 0.0
-    return res_claim_value(t)
+    return res_claim_value(t, False)
 
 
 def res_active(t):
@@ -2713,6 +2735,45 @@ def res_active(t):
     """
     pp = res_tariff_pp(t)
     return 0.0 if pp == 0.0 else pp * res_pols(t)
+
+
+def zzr_pp(t):
+    """The *Zinszusatzreserve* of an active life at the start of month t (§ 5 Abs. 4 DeckRV).
+
+    Where the *Referenzzins* lies below the interest of the reserve, the reserve of an active
+    life at the *Referenzzins* for the next fifteen years and the interest of the reserve
+    after them, ``res_state_values(t, True)``, less the reserve :func:`res_tariff_pp`; both on
+    the same transitions and the same reserve premium, no lapse.  0.0 outside the frame,
+    before :func:`res_from_mth`, and where the *Referenzzins* is not below the interest of the
+    reserve, without reading the window.  The core's ``zzr`` weights it by :func:`res_pols`.
+
+    Override reason: the reserve of Pflege's active lives is the value of the product's own
+    recursion over its states, which the window of the Referenzzins reaches into, the Karenz
+    ledger and the grades included, docs/core.md
+    """
+    if t < res_from_mth() or t >= proj_len():                        # noqa: F821
+        return 0.0
+    if not zzr_int_rate() < int_rate("res"):                         # noqa: F821
+        return 0.0
+    return res_state_values(t, True)[0] - res_state_values(t, False)[0]
+
+
+def zzr_claim(t):
+    """The *Zinszusatzreserve* of the lives in care at month t (§ 5 Abs. 4 DeckRV).
+
+    ``res_claim_value(t, True) - res_claim_value(t, False)``: the reserve of the paying and
+    the *Karenz* ledgers at the *Referenzzins* in the window less their reserve, where the
+    *Referenzzins* lies below the interest of the reserve; 0.0 where it does not, without
+    reading the window, and outside the frame.
+
+    Override reason: Pflege values its lives in care in its ledgers by grade and Karenz clock,
+    docs/core.md
+    """
+    if t < res_from_mth() or t >= proj_len():                        # noqa: F821
+        return 0.0
+    if not zzr_int_rate() < int_rate("res"):                         # noqa: F821
+        return 0.0
+    return res_claim_value(t, True) - res_claim_value(t, False)
 
 
 def result_cf_columns():

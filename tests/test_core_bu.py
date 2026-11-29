@@ -12,7 +12,7 @@ age.
 - The members of the amounts, the rates and the premium stand at their neutral values on
   every shipped point (``docs/core.md``, "The amounts, the rates and the premium of a claim"):
   the share of the benefit 1.0, the factors of the contract on the inception and the
-  reactivation 1.0 in both orders, no change of the *BU-Rente*, the amount at the onset the
+  reactivation 1.0 in both orders, the premium pattern 1.0 in every policy year, no change of the *BU-Rente*, the amount at the onset the
   insured *BU-Rente* of the month, the premium and the rhythm of the month the constants.
   What a member does when it is set is ``tests/test_bu_amounts.py``, outside the slim set.
 """
@@ -278,6 +278,7 @@ def test_bu_members_of_the_amounts_stand_at_their_neutral_values(product_models)
         assert (item.inc_contract_factor(), item.inc_contract_factor_first(),
                 item.recov_contract_factor(), item.recov_contract_factor_first()) == (
                     1.0, 1.0, 1.0, 1.0)
+        assert {item.prem_pattern(y) for y in range(1, item.first_len() // 12 + 2)} == {1.0}
         for t in range(-24, item.proj_len()):
             assert item.bu_rente_mth_at(t) == item.bu_rente_mth(), (point_id, t)
             assert item.rente_inception_pp(t) == item.bu_rente_pp(t), (point_id, t)

@@ -2355,6 +2355,20 @@ def recov_contract_factor():
     return 1.0
 
 
+def prem_pattern(y):
+    """The premium pattern of policy year y, a factor on the level premium of that year;
+    1.0 in the core.
+
+    A hook (``docs/core.md``, "The amounts, the rates and the premium of a claim"): a product
+    that strikes its premium by equivalence multiplies the premium of each policy year by it,
+    in the premium it charges and in the present value of the premiums its equivalence
+    divides by, so that the level premium is struck on the pattern.  A rule of a premium that
+    steps by policy year (a *Staffelbeitrag*, a reduced premium of the first years) overrides
+    it; 1.0, the neutral value, is the level premium.
+    """
+    return 1.0
+
+
 def recov_contract_factor_first():
     """The factor of the contract on the first-order reactivation rate; 1.0.
 

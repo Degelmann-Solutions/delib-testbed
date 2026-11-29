@@ -1262,10 +1262,12 @@ def beitragssumme_unit():
     ``sum over y = 1 .. (cover_end_age() - issue_age()) of (1 + g_B)^(y - 1)`` — 37 on the
     anchor cell, where the *Beitragsdynamik* is off.  It is the base of the acquisition
     charge, which § 4 DeckRV caps at 25 per mille (2.5 %) of it, and it is the whole
-    original term rather than the remaining one: the charge was incurred at inception.
+    original term rather than the remaining one: the charge was incurred at inception.  Each
+    year's premium is times the core's premium pattern ``prem_pattern(y)``, 1.0.
     """
     g = 1.0 + beitragsdyn_rate()
-    return sum(g ** (y - 1) for y in range(1, cover_end_age() - issue_age() + 1))
+    return sum(g ** (y - 1) * prem_pattern(y)                        # noqa: F821
+               for y in range(1, cover_end_age() - issue_age() + 1))
 
 
 def prem_gross_level_pp():
@@ -1323,9 +1325,11 @@ def prem_gross_pp(t):
     premium of the month is the core's ``prem_gross_level_pp_mth(t)``, the
     :func:`prem_gross_level_pp` of the equivalence changed by the core's hook
     ``prem_gross_level_pp_changes()`` (``docs/core.md``, "The agreed events"), the premium
-    itself where no change is agreed.
+    itself where no change is agreed, times the core's premium pattern of the policy year,
+    ``prem_pattern(policy_year(t))``, 1.0, the neutral value.
     """
-    return prem_gross_level_pp_mth(t) * dyn_factor(t)                # noqa: F821
+    return (prem_gross_level_pp_mth(t) * dyn_factor(t)               # noqa: F821
+            * prem_pattern(policy_year(t)))                          # noqa: F821
 
 
 def prem_due(t):
@@ -1612,9 +1616,13 @@ def pv_prem_unit_first():
     a twelfth of the annual premium in **every** month of the pricing run, weighted by the
     premium-paying population.  The *Ratenzahlungszuschlag* is deliberately **not** in it,
     which is what makes ``prem_freq_load`` a genuine loading on the tariff premium rather than
-    a re-expression of it.
+    a re-expression of it.  Each month's premium is times the core's premium pattern of its
+    policy year, ``prem_pattern(policy_year_first(s))``, 1.0, so that the level premium is
+    struck on the pattern the contract charges.
     """
-    return sum(disc_factor_mth(s, "prem") * dyn_factor_first(s) * pols_prem_first(s) / 12.0
+    return sum(disc_factor_mth(s, "prem") * dyn_factor_first(s)
+               * prem_pattern(policy_year_first(s))                  # noqa: F821
+               * pols_prem_first(s) / 12.0
                for s in range(0, first_len()))
 
 

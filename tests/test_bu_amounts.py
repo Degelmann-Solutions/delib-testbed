@@ -28,6 +28,10 @@ stored number:
   the benefits and the costs move; in the first order the rate of the pricing run is 1.2
   times as shipped, the best estimate stays, and only the premium, the expenses and the net
   cash flow move, on the points whose premium the equivalence strikes;
+- *a premium pattern* that doubles the premium of policy year 3: the level premium of the
+  equivalence is struck on the pattern, the *Beitragssumme* counts the year twice, and only
+  the premium, the expenses and the net cash flow move; a point that states its premium pays
+  it doubled in policy year 3 and as shipped in every other year;
 - *a change in month 0:* a hook that names month 0 agrees no change, and the copy writes
   the file as shipped (*without the fixture nothing*);
 - every copy runs with every check true, two of them also under ``--engine modelx``.
@@ -69,6 +73,9 @@ HOOKS = {
     "month-0": {"Projection": {"bu_rente_changes": (
         "def bu_rente_changes():\n"
         "    return ((0, 2.0 * bu_rente_mth()),)\n")}},
+    "pattern": {"CoreProjection": {"prem_pattern": (
+        "def prem_pattern(y):\n"
+        "    return 2.0 if y == 3 else 1.0\n")}},
     **{case: {"CoreProjection": {cell: f"def {cell}():\n    return 1.2\n"}}
        for case, cell in (("inc-be", "inc_contract_factor"),
                           ("inc-first", "inc_contract_factor_first"),
@@ -283,3 +290,34 @@ def test_a_factor_of_the_first_order_moves_the_premium_alone(tables, case):
         assert columns <= {"premiums", "expenses", "net_cf", "liability_cf"}, (point_id, columns)
         moved |= columns
     assert "premiums" in moved
+
+
+def test_a_premium_pattern_strikes_the_level_premium_on_the_pattern(tables):
+    shipped, copies = tables
+    copy = copies["pattern"]
+    moved = set()
+    for point_id, point in points().items():
+        columns = changed_columns(shipped[point_id], copy[point_id])
+        assert columns <= {"premiums", "expenses", "net_cf", "liability_cf"}, (point_id, columns)
+        moved |= columns
+        if states_premium(point):
+            for a, b in zip(shipped[point_id], copy[point_id]):
+                year = (int(point["duration_m_init"]) + int(a["t"])) // 12 + 1
+                factor = 2.0 if year == 3 else 1.0
+                assert float(b["premiums"]) == factor * float(a["premiums"]), (point_id, a["t"])
+    assert "premiums" in moved
+
+
+def test_a_premium_pattern_enters_the_equivalence_and_the_premium_of_each_year(product_models,
+                                                                               copy_of):
+    space = copy_of("pattern")
+    for point_id in FACTOR_POINTS:
+        shipped, item = product_models(BU).Projection[point_id], space[point_id]
+        assert item.beitragssumme_unit() == shipped.beitragssumme_unit() + 1.0
+        assert item.pv_prem_unit_first() > shipped.pv_prem_unit_first()
+        assert item.pv_rente_first() == shipped.pv_rente_first()
+        level = item.prem_gross_level_pp()
+        assert level < shipped.prem_gross_level_pp()
+        for t in range(0, item.proj_len()):
+            factor = 2.0 if item.policy_year(t) == 3 else 1.0
+            assert item.prem_gross_pp(t) == level * item.dyn_factor(t) * factor, (point_id, t)

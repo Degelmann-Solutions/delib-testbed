@@ -673,6 +673,7 @@ CORE_CELLS = {
         "inc_contract_factor_first": dict.fromkeys(MODELS, "derived"),
         "recov_contract_factor": dict.fromkeys(MODELS, "derived"),
         "recov_contract_factor_first": dict.fromkeys(MODELS, "derived"),
+        "prem_pattern": dict.fromkeys(MODELS, "derived"),
         "occupation_class": {"berufsunfaehigkeit": "derived"},
         "benefit_scale_id": {"pflegerentenversicherung": "derived"},
         "prem_term_y": {"fondsgebundene_rentenversicherung": "derived",

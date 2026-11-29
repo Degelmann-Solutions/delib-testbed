@@ -9,7 +9,8 @@ Sofortrente on the payout of the core").
   (``PAYOUT_COLUMNS``: the annuity, the guarantee, the refund and the survivor's payments, the
   obligation weight and the expenses on it and the streams that sum them) and only from the
   month of the point's *Rentenbeginn* on; the premiums and every month before *Rentenbeginn*
-  stay as they were. Every other product of the tree is compared by
+  stay as they were; the reserve and the *Zinszusatzreserve* (``RESERVE_COLUMNS``) are
+  compared in ``tests/test_reserve_runs.py``. Every other product of the tree is compared by
   ``tools/compare_parent.py`` before each commit.
 - *A point in payment, a point in the run-off:* scratch copies of Sofort set point 1 into
   payment at the valuation date with a guarantee left, and into the run-off of the guarantee
@@ -40,6 +41,9 @@ PROJECTION = f"products/{SOFORT}/{MODELS[SOFORT]}/Projection/__init__.py"
 PAYOUT_COLUMNS = {"pols_if", "annuity_payments", "claims_guarantee", "claims_refund",
                   "claims_survivor", "expenses", "liability_cf", "net_cf"}
 CASES = {"in-payment": IN_PAYMENT, "runoff": RUNOFF}
+# the columns of the reserve, which the hooks of the reserve move from the conclusion on
+# (tests/test_reserve_runs.py)
+RESERVE_COLUMNS = {"res_tariff", "zzr"}
 
 
 def reference_commit() -> str:
@@ -104,6 +108,8 @@ def test_only_the_payout_moves_and_only_from_rentenbeginn(runs, sofort_runs, pro
         assert sorted(months) == sorted(new[point_id]), point_id
         for t, fields in months.items():
             for column, value in zip(header[2:], fields[2:]):
+                if column in RESERVE_COLUMNS:
+                    continue
                 if new[point_id][t][header.index(column)] != value:
                     assert column in PAYOUT_COLUMNS, (point_id, t, column)
                     assert projection[point_id].duration_mth(t) >= start, (point_id, t,

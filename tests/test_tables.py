@@ -3908,7 +3908,7 @@ def test_sofort_holds_no_mortality_file_item_reference_or_formula(product_models
     assert own == ["mort_be_factor", "mort_be_trend", "mort_rate", "mort_rate2", "mort_rate_gen",
                    "mort_rate_gen_at", "mort_rate_gen_basis", "mort_rate_mth", "mort_rate_mth2",
                    "mort_rate_tariff", "mort_table_access_basis",
-                   "mort_table_access_life", "mort_tariff_sex"]
+                   "mort_table_access_life", "mort_tariff_sex", "res_mort_mth"]
     assert not [name for name, cell in model.Data.cells.items()
                 if ("mort" in name or "improve" in name) and cell._is_defined()]
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & set(model.Data.cells)

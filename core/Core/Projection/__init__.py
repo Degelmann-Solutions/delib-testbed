@@ -2086,11 +2086,86 @@ def prob_alive2_basis(t, purpose):
         annuity_mort_access_basis2("F", purpose)))                   # noqa: F821
 
 
+def res_guar_pp_mth(t):
+    """The guaranteed annuity a month in month t, before the share annuitised and the
+    escalation, on which the reserve in payment stands: :func:`payout_guar_pp_mth`.
+
+    A hook of the reserve: a product whose reserve values another guaranteed annuity than the
+    one it pays (the annuity the guaranteed capital buys at the guaranteed *Rentenfaktor*,
+    :func:`res_capital_annuity_pp_mth`) overrides it.  :func:`res_guar_inst_pp` and
+    :func:`res_survivor_inst_pp` read it.
+    """
+    return payout_guar_pp_mth(t)                                     # noqa: F821
+
+
+def res_guar_inst_pp(t):
+    """The guaranteed instalment of the reserve per policy in month t, in euros.
+
+    :func:`payout_guar_inst_pp` on the amount :func:`res_guar_pp_mth`: in a pay month
+    (:func:`is_annuity_pay_month`) the amount times the share annuitised, the escalation and
+    the months of the instalment; 0.0 in every other month and at once where the amount is
+    0.0.
+    """
+    base = res_guar_pp_mth(t)
+    if base == 0.0:
+        return 0.0
+    if not is_annuity_pay_month(t):                                  # noqa: F821
+        return 0.0
+    return (base * annuitised_share() * annuity_esc_factor(t)        # noqa: F821
+            * annuity_cycle())                                       # noqa: F821
+
+
+def res_survivor_inst_pp(t):
+    """The guaranteed instalment of the survivor's annuity of the reserve per policy in month
+    t: :func:`survivor_guar_inst_pp` on the amount :func:`res_guar_pp_mth`."""
+    base = res_guar_pp_mth(t)
+    if base == 0.0:
+        return 0.0
+    share = survivor_share()                                         # noqa: F821
+    if share == 0.0 or not is_survivor_pay_month(t):                 # noqa: F821
+        return 0.0
+    return (share * base * annuitised_share() * annuity_esc_factor(t)  # noqa: F821
+            * annuity_cycle())                                       # noqa: F821
+
+
+def res_payout_payment_pp(t):
+    """The guaranteed instalment of month t paid at its start, :func:`res_guar_inst_pp`, where
+    the annuity is paid in advance; 0.0 in arrears.  What a product's override of
+    :func:`res_payment_pp` reads in payment."""
+    if annuity_timing() != "advance":                                # noqa: F821
+        return 0.0
+    return res_guar_inst_pp(t)
+
+
+def res_payout_survival_pp(t):
+    """The guaranteed instalment of month t paid at its end to those alive,
+    :func:`res_guar_inst_pp`, where the annuity is paid in arrears; 0.0 in advance.  What a
+    product's override of :func:`res_survival_pp` reads in payment."""
+    if annuity_timing() != "arrears":                                # noqa: F821
+        return 0.0
+    return res_guar_inst_pp(t)
+
+
+def res_annuitant_mort_mth(t):
+    """The first-order monthly death rate of the annuitant in month t on the bases of the
+    purpose ``res``: :func:`annuity_mort_rate_mth_of` at the policy months of month t on the
+    annuity role's accesses of the purpose, :func:`annuity_mort_access_basis`.  What a
+    product's override of :func:`res_mort_mth` reads where its reserve stands on the
+    annuity role.  1.0 from the limiting age of the annuitants on,
+    :func:`annuity_omega_age`, which nobody reaches: a reserve whose flows run on beyond the
+    annuitant's life (a survivor's annuity of a younger second life) reads no rate there."""
+    if issue_age() + duration_mth(t) // 12 >= annuity_omega_age():  # noqa: F821
+        return 1.0
+    return annuity_mort_rate_mth_of(                                 # noqa: F821
+        duration_mth(t), annuity_mort_access_basis("M", "res"),      # noqa: F821
+        annuity_mort_access_basis("F", "res"))                       # noqa: F821
+
+
 def res_guarantee_rest_values():
     """The values per policy of the guaranteed instalments left in the *Rentengarantiezeit*,
     one per month ``t_start() .. proj_len() - 1``, at the start of the month.
 
-    The instalments :func:`payout_guar_inst_pp` of the month and after up to
+    The instalments :func:`res_guar_inst_pp` of the month and after up to
     :func:`guarantee_end_mth`, certain, discounted at the interest of the purpose ``res`` on
     the month grid, ``v = (1 + int_rate("res")) ** (-1 / 12)``: an instalment in advance at
     the start of its month, one in arrears at its end.
@@ -2101,7 +2176,7 @@ def res_guarantee_rest_values():
     values = []
     value = 0.0
     for t in range(proj_len() - 1, t_start() - 1, -1):               # noqa: F821
-        inst = payout_guar_inst_pp(t) if duration_mth(t) < end else 0.0  # noqa: F821
+        inst = res_guar_inst_pp(t) if duration_mth(t) < end else 0.0     # noqa: F821
         value = inst + v * value if advance else v * (inst + value)
         values.append(value)
     values.reverse()
@@ -2115,22 +2190,27 @@ def res_guarantee_rest_pp(t):
     In a month in payment whose annuitant lives at its start (the phase ``annuity`` and
     :func:`is_in_payout`) and whose guarantee runs, where the form lets the annuity run on
     (:func:`guarantee_runs_on_death`): :func:`res_guarantee_rest_values` at month t + 1, 0.0
-    behind the frame; 0.0 in every other month.
+    behind the frame, and in arrears the instalment of month t itself,
+    :func:`res_guar_inst_pp`, paid at its end whether the annuitant lives or not; 0.0 in
+    every other month.
     """
     if claim_status_mth(t) != "annuity" or not is_in_payout(t):      # noqa: F821
         return 0.0
     if not is_guarantee_running(t) or not guarantee_runs_on_death():  # noqa: F821
         return 0.0
-    if t + 1 >= proj_len():                                          # noqa: F821
-        return 0.0
-    return res_guarantee_rest_values()[t + 1 - t_start()]            # noqa: F821
+    rest = 0.0
+    if t + 1 < proj_len():                                           # noqa: F821
+        rest = res_guarantee_rest_values()[t + 1 - t_start()]        # noqa: F821
+    if annuity_timing() == "arrears":                                # noqa: F821
+        return res_guar_inst_pp(t) + rest
+    return rest
 
 
 def res_survivor_values():
     """The values per policy of the survivor's guaranteed annuity from each month on, one per
     month ``t_start() .. proj_len() - 1``, at the start of the month.
 
-    The instalments :func:`survivor_guar_inst_pp` of the month and after, each weighted by the
+    The instalments :func:`res_survivor_inst_pp` of the month and after, each weighted by the
     first-order probability that the second life lives at its payment,
     :func:`prob_alive2_basis` at ``res``, at the start of its month in advance and at its end
     in arrears, discounted at ``int_rate("res")`` on the month grid.
@@ -2140,7 +2220,7 @@ def res_survivor_values():
     values = []
     value = 0.0
     for t in range(proj_len() - 1, t_start() - 1, -1):               # noqa: F821
-        inst = survivor_guar_inst_pp(t)                              # noqa: F821
+        inst = res_survivor_inst_pp(t)
         if inst != 0.0:
             inst = inst * prob_alive2_basis(t if advance else t + 1, "res")  # noqa: F821
         value = inst + v * value if advance else v * (inst + value)

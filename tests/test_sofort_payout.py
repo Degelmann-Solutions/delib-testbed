@@ -205,3 +205,61 @@ def test_a_point_in_the_runoff_pays_the_guarantee_on_every_policy_up_to_its_end(
     for check in ("check_payment_factor", "check_guarantee_certain", "check_net_cf",
                   "check_lives_roll_fwd"):
         assert getattr(item, check)(), check
+
+
+# --- the reserve (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1) ----------
+
+NEW_BUSINESS = [p for p in range(1, 15) if p != 10]
+
+
+@pytest.mark.parametrize("point_id", NEW_BUSINESS)
+def test_the_reserve_at_conclusion_is_the_net_single_premium(point_id, shipped):
+    """Oracle 2: the reserve at conclusion on the bases of the purpose ``res``, which are the
+    bases of the premium on every shipped point, is the *Nettoeinmalbeitrag* less what the
+    pricing loads beside the guaranteed benefits, the loading ``load_admin_annval_once`` of
+    the annuity value, with the refund of a month's deaths paid at the end of that month, as
+    the reserve pays it, where the pricing sum discounts it from the month's start."""
+    projection, _tables = shipped
+    item = projection[point_id]
+    assert item.t_start() == 0 and item.annuity_inst_pp_init() == 0.0
+    rate = item.int_rate("res")
+    assert rate == item.int_rate("prem")
+    assert item.annuity_mort_access_basis("M", "res") == item.annuity_mort_access_basis(
+        "M", "prem")
+    data = item.parent.parent.Data
+    r = item.annuity_guar_inst_pp(0)
+    loading = data.param("load_admin_annval_once") * r * item.annuity_factor()
+    refund_end = 0.0
+    if item.annuity_death_form() != "none":
+        premium = float(item.model_point()["prem_gross_level_pp"])
+        refund_end = sum((1.0 + rate) ** (-(t + 1) / 12.0)
+                         * (item.tariff_lives(t) - item.tariff_lives(t + 1))
+                         * max(premium - item.refund_units(t) * r, 0.0)
+                         for t in range(item.proj_len()))
+        assert refund_end > 0.0
+    expected = item.net_single_prem() - loading - item.refund_pv() + refund_end
+    assert item.res_tariff_pp(0) == pytest.approx(expected, rel=1e-9)
+    assert item.res_tariff(0) == item.res_tariff_pp(0) * item.pols_if_init()
+
+
+def test_the_reserve_of_the_runoff_is_the_guarantee_left(fixtures):
+    """In the run-off of the guarantee every instalment up to its end is certain and the
+    reserve counts every policy, ``pols_if_init()``."""
+    item = fixtures["runoff"].Projection[1]
+    v = (1.0 + item.int_rate("res")) ** (-1.0 / 12)
+    for t in (item.t_start(), 100, 119):
+        expected = sum(v ** (m - t) * item.payout_guar_inst_pp(m) for m in range(t, 120))
+        assert item.res_tariff_pp(t) == pytest.approx(expected, rel=1e-12), t
+        assert item.res_pols(t) == item.pols_if_init()
+    assert item.res_tariff_pp(120) == 0.0 == item.res_tariff(120)
+
+
+def test_the_reserve_counts_the_living_annuitants(shipped):
+    """``res_pols`` is the count of the policies whose annuitant lives, not the weight of a
+    payment obligation ``pols_if``, which counts the guarantee after a death as well."""
+    projection, _tables = shipped
+    item = projection[1]
+    for t in (0, 60, 119, 200):
+        assert item.res_pols(t) == item.pols_if_init() * item.lives_if(t, 1), t
+        assert item.res_tariff(t) == item.res_tariff_pp(t) * item.res_pols(t), t
+    assert item.res_pols(60) < item.pols_if(60)

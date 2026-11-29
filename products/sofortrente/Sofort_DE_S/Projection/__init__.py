@@ -1897,6 +1897,74 @@ def check_death_option_xor():
                 or (guarantee_period_m() == 0 and survivor_share() == 0.0))  # noqa: F821
 
 
+# --- the reserve and the Zinszusatzreserve -----------------------------------
+
+def res_payment_pp(t):
+    """The guaranteed instalment paid at the start of month t per annuitant alive, the core's
+    ``res_payout_payment_pp(t)``, where the annuity is paid in advance; 0.0 in arrears and in
+    the *Aufschubzeit*.
+
+    Override reason: the reserve of the Sofortrente stands on its guaranteed annuity, an
+    instalment in advance at the start of its month (docs/core.md, "The reserve and the
+    Zinszusatzreserve", rule 1)
+    """
+    return res_payout_payment_pp(t)                                  # noqa: F821
+
+
+def res_survival_pp(t):
+    """The guaranteed instalment paid at the end of month t per annuitant who lives over it,
+    the core's ``res_payout_survival_pp(t)``, where the annuity is paid in arrears; 0.0 in
+    advance and in the *Aufschubzeit*.
+
+    Override reason: an instalment in arrears is paid at the end of its month to those alive
+    (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    return res_payout_survival_pp(t)                                 # noqa: F821
+
+
+def res_death_pp(t):
+    """The value at the end of month t of what a death of the annuitant in it leaves to pay.
+
+    In payment the core's ``res_payout_death_pp(t)``: the rest of the *Rentengarantiezeit*,
+    the *Hinterbliebenenrente* and the *Kapitalrückgewähr*; in the *Aufschubzeit* the refund
+    :func:`refund_pp`, the whole *Einmalbeitrag* where a refund is elected.
+
+    Override reason: the guarantee, the survivor's annuity and the refund are the values of
+    the states after the death, paid at the end of the month of the event (docs/core.md,
+    "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    if in_deferment(t):                                              # noqa: F821
+        return refund_pp(t)
+    return res_payout_death_pp(t)                                    # noqa: F821
+
+
+def res_mort_mth(t):
+    """The first-order monthly death rate of the reserve: the core's
+    ``res_annuitant_mort_mth(t)``, the annuitant's rate on the annuity role of the purpose
+    ``res``; 0.0 in the run-off of the guarantee, whose annuitant has died.
+
+    Override reason: the reserve of the Sofortrente stands on its monthly first-order rate of
+    the annuitant (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    if claim_status_mth(t) == "guarantee_runoff":                    # noqa: F821
+        return 0.0
+    return res_annuitant_mort_mth(t)                                 # noqa: F821
+
+
+def res_pols(t):
+    """The count the reserve per policy is weighted by in month t: the policies whose
+    annuitant lives, ``pols_if_init() x lives_if(t, 1)``; ``pols_if_init()`` on a point in the
+    run-off of the guarantee, whose instalments are certain.
+
+    Override reason: ``pols_if`` of the Sofortrente is the probability that a payment
+    obligation remains, not the count of the policies whose reserve the hooks value
+    (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    """
+    if claim_status() == "guarantee_runoff":                         # noqa: F821
+        return pols_if_init()                                        # noqa: F821
+    return pols_if_init() * lives_if(t, 1)                           # noqa: F821
+
+
 def payments_suspended(t):
     """The annuity payments withheld in month t for want of a proof of life, paid when it arrives;
     0.
@@ -1932,7 +2000,9 @@ def result_cf_columns():
     and no tail state: the annuitant's survival has reached zero and the guarantee has
     expired, so nothing remains to be paid.
 
-    Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
+    ``res_tariff`` and ``zzr`` are the reserve and the *Zinszusatzreserve* of the guaranteed
+    annuity on the core's hooks (docs/core.md, "The reserve and the Zinszusatzreserve").
+    Behind the statement stand the result columns of the schema build,
     ``claims_partial``, ``claims_rider``, ``claims_commutation``, ``claims_survivor``,
     ``payments_suspended`` and ``recoveries``: each is zero in every month, since no formula
     computes it yet, and none enters ``net_cf`` or a check.

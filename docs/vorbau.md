@@ -2978,3 +2978,19 @@ Asked for: the Indexpolice given a payout on the form of the core. (a) The frame
 - The table of the annuity role is the death table `dav2008t_proxy`; the second life of the survivor's annuity stands on the second decrement order at `mort_be_factor`. No Rentner at the valuation date, no *Überschussrente* in payment, no cost of the payout.
 - After the end of a *Zeitrente* the annuitants stay in `pols_if` without a payment; the reserve counts the annuitants alive, not the policies in the run-off of the guarantee; `zzr` is 0 on every shipped point, whose `rechnungszins` lies below the *Referenzzins*; `res_guar` stays 0.
 - The loops and closed forms of the payout are product cells in FRV and the Indexpolice, not yet cells of the core; `technical-notes.md` and `model.md` still describe a frame ending at *Rentenbeginn* and an annuity reported only.
+
+### Block 34: the reserve and the Zinszusatzreserve of the account products and the Sofortrente
+
+Asked for: the reserve and the *Zinszusatzreserve* on the hooks of the core (`docs/core.md`, "The reserve and the Zinszusatzreserve", rules 1 to 3) in the klassische RV, the Basisrente, the Riester-Rente and the Indexpolice, whose reserve in the deferment is the account per policy and whose hooks give the guaranteed flows the account finances, and in the Sofortrente, whose hooks give its guaranteed annuity, refund, rest of the guarantee and survivor's annuity; one commit per product; only `res_tariff`, `zzr` and the Indexpolice's `res_guar` move in these five products.
+
+**What is built**
+
+- **The Sofortrente** (`docs/core.md`, "The Sofortrente on the payout of the core", "The reserve and the Zinszusatzreserve"): the core's cells of the reserve in payment, `res_guar_pp_mth(t)`, `res_guar_inst_pp(t)`, `res_survivor_inst_pp(t)`, `res_payout_payment_pp(t)`, `res_payout_survival_pp(t)` and `res_annuitant_mort_mth(t)`; `res_guarantee_rest_values()` and `res_survivor_values()` read the instalments of the reserve, and in arrears `res_guarantee_rest_pp(t)` holds the instalment of the month of death. Sofort overrides `res_payment_pp`, `res_survival_pp`, `res_death_pp`, `res_mort_mth` and `res_pols`. Tests: `tests/test_core_reserve.py` (Sofort in `WIRED` and `OWN_RESERVE`, its reserve summed from its own cells, oracle 3 on the shipped points), `tests/test_sofort_payout.py` (oracle 2, the reserve at conclusion; the run-off; the count of the living annuitants), `tests/test_reserve_runs.py` (only the reserve moves against the commit before, both engines).
+
+**How a later rule uses it.** A reserve in payment overrides `res_payment_pp(t)` with `res_payout_payment_pp(t)`, `res_survival_pp(t)` with `res_payout_survival_pp(t)`, `res_death_pp(t)` with `res_payout_death_pp(t)` plus its own benefit of the deferment, and `res_mort_mth(t)` with `res_annuitant_mort_mth(t)`; a reserve on another guaranteed annuity than the one paid overrides `res_guar_pp_mth(t)`; a reserve on other bases is a row `res,...` of the product's `param_basis.csv`; a count other than `pols_if` overrides `res_pols(t)`.
+
+**Decisions**
+
+1. *The reserve of the Sofortrente holds no cost:* the loading `load_admin_annval_once` of the annuity value is no guaranteed flow, so at conclusion the reserve is the *Nettoeinmalbeitrag* less that loading; the refund of a month's deaths is paid at its end, where the pricing sum discounts it from the month's start.
+2. *The count of the reserve* is the policies whose annuitant lives, every policy in the run-off of the guarantee.
+3. *Arrears inside the guarantee:* the instalment of the month of death belongs to the value of the guarantee left; no shipped point of FRV or the Indexpolice is in arrears.

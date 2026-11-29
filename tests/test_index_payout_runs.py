@@ -40,6 +40,8 @@ compare_parent = load_tool("compare_parent", TOOLS_DIR / "compare_parent.py")
 
 INDEX = "indexpolice"
 PROJECTION = f"products/{INDEX}/{MODELS[INDEX]}/Projection/__init__.py"
+# the columns of the reserve, which the hooks of the reserve move (tests/test_reserve_runs.py)
+RESERVE_COLUMNS = {"res_tariff", "zzr", "res_guar"}
 CASES = {"cash": (1, {"ann_option": "cash"}), "options": (8, INDEX_PAYOUT_POINTS[21])}
 YEAR_TABLES = ("lapse_table.csv", "surplus_rate_table.csv", "election_table.csv",
                "index_return_table.csv", "index_param_table.csv")
@@ -124,6 +126,8 @@ def test_only_the_payout_moves_and_only_from_rentenbeginn(runs, index_runs, prod
         assert max(months) == start - 1, point_id
         for t, fields in months.items():
             for column, value in zip(old_header[2:], fields[2:]):
+                if column in RESERVE_COLUMNS:
+                    continue
                 if new[point_id][t][header.index(column)] != value:
                     assert t == start - 1 and column in last_month, (point_id, t, column)
 

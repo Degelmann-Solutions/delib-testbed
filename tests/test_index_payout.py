@@ -30,8 +30,10 @@ of the core").
   arrears rising by 1 %, a refund ``capital_less_annuity`` and the guaranteed factor alone
   (``helpers.INDEX_PAYOUT_POINTS``), point 22 a *Rentengarantiezeit* that runs on after a
   death, and point 3 a second life with a survivor's share; each pays by the core's form.
-- *The reserve:* ``res_tariff`` and ``zzr`` are 0 in the accumulation; at *Rentenbeginn* the
-  reserve per policy is the value of the guaranteed instalments on the first-order unisex
+- *The reserve:* in the accumulation the reserve per policy is the account ``av_pp`` and
+  ``zzr`` is 0; at *Rentenbeginn* the reserve per policy is the value of the guaranteed
+  instalments of the reserve, the guaranteed capital at the guaranteed factor
+  (``res_guar_inst_pp``), on the first-order unisex
   blend of the table of the annuity role at the contract's *Rechnungszins*, below the
   *Referenzzins*, so the *Zinszusatzreserve* is 0.
 - *The shift:* a scratch copy gives point 21 the values of ``helpers.INDEX_PAYOUT_POINTS``, a
@@ -280,7 +282,8 @@ def test_a_zeitrente_in_arrears_with_guarantee_and_refund_pays_by_the_form(optio
     refund = max(0.0, item.payout_capital_pp() - paid)
     assert refund > 0.0
     assert item.claims(t, "DEATH") == pytest.approx(refund * item.pols_death(t), rel=1e-9)
-    assert item.res_tariff_pp(start) > 0.0 and item.res_tariff(start - 1) == 0.0
+    assert item.res_tariff_pp(start) > 0.0
+    assert item.res_tariff_pp(start - 1) == item.av_pp(item.duration(start - 1))
     for t in (start, start + 2, end - 1, end + 2):
         assert item.net_cf(t) == pytest.approx(
             -item.expenses(t) - item.annuity_outgo(t) - item.claims(t, "DEATH"),
@@ -316,11 +319,12 @@ def test_a_survivor_s_annuity_follows_the_death_of_the_annuitant(options_copy):
 
 
 def reserve_value(model, item, rate: float) -> float:
-    """The value at *Rentenbeginn* of the guaranteed instalments, monthly in advance, each
+    """The value at *Rentenbeginn* of the guaranteed instalments of the reserve
+    (``res_guar_inst_pp``), monthly in advance, each
     weighted by the first-order probability of living on the unisex blend of the table of the
     annuity role read straight off the table factory, discounted at ``rate``."""
     start = item.payout_t()
-    return (item.payout_guar_inst_pp(start) * 12.0
+    return (item.res_guar_inst_pp(start) * 12.0
             * annuity_value(model, item, rate, start, item.guarantee_period_m()))
 
 
@@ -331,7 +335,8 @@ def test_the_reserve_in_payment_is_the_value_of_the_guaranteed_annuity(point_id,
     item = model.Projection[point_id]
     start = item.payout_t()
     for t in (item.t_start(), start - 1):
-        assert item.res_tariff(t) == 0.0 == item.zzr(t), t
+        assert item.res_tariff_pp(t) == item.av_pp(item.duration(t)), t
+        assert item.zzr(t) == 0.0, t
     if item.annuitised_share() == 0.0:
         assert item.res_tariff_pp(start) == 0.0
         return

@@ -219,9 +219,12 @@ def test_the_executed_cells_of_the_table_factory_count_as_core(tmp_path, quotas)
     shipped = quotas["indexpolice"]
     figures = core_quota.measure(unswitched_copy(tmp_path))
     # the copy's payout reads an end age and a rate of its own in place of the annuity role
+    # and the reserve of the accumulation a first-order rate of its own in place of the core's
+    # rate of the main role's table on the bases of a purpose
     own = {"mort_rate_at_age", "annuity_omega_age", "annuity_mort_rate_table",
-           "annuity_mort_access_basis", "annuity_mort_access_gen", "annuity_mort_rate_of"}
-    tables = FACTORY_CELLS | {"tables.makeham"} | PAYOUT_ROLE_CELLS
+           "annuity_mort_access_basis", "annuity_mort_access_gen", "annuity_mort_rate_of",
+           "mort_rate_tariff_at_age"}
+    tables = FACTORY_CELLS | {"tables.makeham"} | PAYOUT_ROLE_CELLS | {"mort_rate_table_basis"}
     assert not [name for name in figures["executed_cells"] if "." in name]
     assert set(shipped["executed_cells"]) == set(figures["executed_cells"]) | tables | FACTORY_HOOKS
     assert set(shipped["core_cells"]) == (set(figures["core_cells"]) | tables | FACTORY_HOOKS

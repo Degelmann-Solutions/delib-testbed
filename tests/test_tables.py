@@ -545,9 +545,10 @@ BASIS_CHOICE_READERS = {
                                   "annuity_mort_access_basis2"}},
     # the Indexpolice's Rentenfaktor, its reserve in payment and the value of its survivor's
     # annuity on the core's accesses of the annuity role, its main table (docs/core.md, "The
-    # Indexpolice on the payout of the core")
+    # Indexpolice on the payout of the core"); its reserve on the annual tariff's rate of the
+    # accumulation (docs/core.md, "The reserve and the Zinszusatzreserve")
     "indexpolice": {"mort_table": {"annuity_mort_access_basis", "annuity_mort_access_basis2",
-                                   "annuity_mort_access_gen"}},
+                                   "annuity_mort_access_gen", "mort_table_basis"}},
     # Riester's Rentenfaktor on the purpose annuity, its present value ``ann_factor`` on the
     # core's access of the annuity role (docs/core.md, "The Riester-Rente on the payout of the
     # core"); its reserve on the annual tariff's rate of the accumulation and the
@@ -568,7 +569,7 @@ SURVIVOR_CHOICE_READERS = {"riester_rente": {"annuity_mort_table": {"annuity_mor
 # The cells of the Indexpolice that read its choice ``mort_table``: the main role's and the
 # core's accesses of the annuity role, whose table the tariff leads none of.
 INDEX_READERS = {"mort_table_name", "annuity_mort_access_basis", "annuity_mort_access_basis2",
-                 "annuity_mort_access_gen"}
+                 "annuity_mort_access_gen", "mort_table_basis"}
 
 
 def tables_file(folder: Path, product: str = RLV) -> Path:
@@ -4324,6 +4325,13 @@ def unswitched_copy(tmp_path: Path) -> Path:
               '    """A name of its own, of no table of the factory.\n\n'
               '    Override reason: test fixture, tests/test_tables.py\n    """\n'
               '    return "unswitched"\n')
+    # the reserve of the accumulation reads the first-order rate of the tariff: the copy's
+    # own, naming no table
+    add_cells(folder / MODELS[INDEX] / "Projection" / "__init__.py",
+              'def mort_rate_tariff_at_age(x, purpose):\n'
+              '    """A first-order rate of its own, read off no table.\n\n'
+              '    Override reason: test fixture, tests/test_tables.py\n    """\n'
+              '    return 0.001\n')
     return folder
 
 

@@ -20,7 +20,11 @@ whose guaranteed capital is its own guaranteed account ``dk_pp`` at *Rentenbegin
 *Teilkapital* is paid there, and the Basisrente (``BASIS_POINTS``), whose account is two
 blocks, the premium-paying and the premium-free, on the valuation clock, whose death in the
 *Aufschubphase* pays the guaranteed capital to a permitted survivor where the survivor rider
-is on, and whose options reduce the guaranteed *Rentenfaktor*.
+is on, and whose options reduce the guaranteed *Rentenfaktor*; and the Indexpolice
+(``INDEX_POINTS``), whose guaranteed capital at *Rentenbeginn* is floored at its guarantee at
+maturity, whose death benefit is floored at the *Mindesttodesfallschutz*, and whose capital
+not annuitised is paid at *Rentenbeginn*; the value of its guarantee at maturity,
+``res_guar``, is computed a second time on the same bases.
 
 The tests read shipped points only.
 """
@@ -41,6 +45,10 @@ BASIS = "basisrente"
 # shipped points of the Basisrente: new business paying, with the survivor rider, a point in
 # force with a Rechnungszins above the Referenzzins, a point that opens beitragsfrei
 BASIS_POINTS = (1, 3, 6, 7)
+INDEX = "indexpolice"
+# shipped points of the Indexpolice: new business on regular premiums, a single premium taken
+# as a Kapitalabfindung, two points in force with an account
+INDEX_POINTS = (1, 7, 8, 13)
 
 
 def rv_flows(item):
@@ -171,3 +179,55 @@ def test_the_reserve_of_basis_is_the_value_of_its_guaranteed_flows(point_id, pro
         k = t // 12
         assert item.res_tariff_pp(t) == item.av(k) / item.pols_if(12 * k), t
     assert not item.res_by_account(t_conv)
+
+
+def index_flows(item):
+    """``(capital, value, guarantee)`` of a point of the Indexpolice: the guaranteed capital
+    at *Rentenbeginn*, the account at the valuation date and the years' net inflows rolled at
+    the interest of the purpose ``res``, floored at the guarantee at maturity; the value at
+    the valuation date of its guaranteed flows, less the inflow at the start of each year,
+    the rolled account at the end of the year of a death, floored at the
+    *Mindesttodesfallschutz*, on the annual tariff's rate, and at *Rentenbeginn* the capital
+    not annuitised and the guaranteed annuity of the share annuitised at the guaranteed
+    *Rentenfaktor*; and the value at the valuation date of the guarantee at maturity."""
+    i = item.int_rate("res")
+    ts, start = item.t_start(), item.payout_t()
+
+    def disc(m):
+        return (1.0 + i) ** (-(m - ts) / 12.0)
+
+    rolled = item.av_pp(ts // 12) * (1.0 + i) ** ((start - ts) / 12.0)
+    value, alive, end = 0.0, 1.0, item.av_pp(ts // 12)
+    floor = item.death_min_rate() * item.beitragssumme()
+    for k in range(ts // 12, start // 12):
+        inflow = item.prem_to_av_pp(k)
+        rolled += inflow * (1.0 + i) ** ((start - 12 * k) / 12.0)
+        end = (end + inflow) * (1.0 + i)
+        q = item.mort_rate_tariff(12 * k + 11, "res")
+        value += alive * (-inflow * disc(12 * k) + q * max(end, floor) * disc(12 * k + 12))
+        alive *= 1.0 - q
+    guarantee = item.guar_floor_pp(item.acc_len_y()) + item.credit_cum_pp(item.k_start())
+    capital = max(rolled, guarantee)
+    share = item.annuitised_share()
+    annuity = capital * item.rf_guar() / 10000.0 * share * 12.0
+    value += alive * disc(start) * ((1.0 - share) * capital
+                                    + (annuity * item.annuity_pv(start, "res") if share else 0.0))
+    return capital, value, alive * disc(start) * guarantee
+
+
+@pytest.mark.parametrize("point_id", INDEX_POINTS)
+def test_the_reserve_of_the_indexpolice_is_the_value_of_its_guaranteed_flows(point_id,
+                                                                           product_models):
+    item = product_models(INDEX).Projection[point_id]
+    assert not item.has_survivor() and item.annuity_death_form() in ("none",
+                                                                     "guarantee_period")
+    capital, value, guarantee = index_flows(item)
+    ts, start = item.t_start(), item.payout_t()
+    assert item.res_capital_conv_pp() == pytest.approx(capital, rel=1e-9)
+    assert item.res_values(item.int_rate("res"), False)[0] == pytest.approx(value, rel=1e-9,
+                                                                         abs=1e-6)
+    assert item.res_guar(ts) == pytest.approx(guarantee * item.pols_if(ts), rel=1e-9)
+    for t in range(ts, start, 12):
+        assert item.res_by_account(t)
+        assert item.res_tariff_pp(t) == item.av_pp(item.duration(t)), t
+    assert not item.res_by_account(start) and item.res_guar(start) == 0.0

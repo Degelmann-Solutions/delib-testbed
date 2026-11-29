@@ -4894,6 +4894,30 @@ def res_capital_annuity_pp_mth(t):
     return res_guar_capital_pp(start) * rf_guar() / 10000.0          # noqa: F821
 
 
+def res_endowment_values(end):
+    """The value per policy in force at the start of each month ``t_start() .. end`` of 1
+    paid at the start of month ``end`` to the policies then in force, on the reserve's
+    bases: discounted at the interest of the purpose ``res`` on the month grid,
+    ``v = (1 + int_rate("res")) ** (-1 / 12)`` a month, and weighted by the probability of
+    staying in force on the reserve's death probability :func:`res_mort_mth` alone, no lapse
+    and no election; a tuple indexed by ``t - t_start()``, 1.0 at ``end``.
+
+    What a product reads where a guaranteed sum falls due at a fixed month, the value of a
+    guarantee at maturity (the Indexpolice's ``res_guar``); an empty tuple where ``end`` lies
+    before ``t_start()``.
+    """
+    if end < t_start():                                              # noqa: F821
+        return ()
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    value = 1.0
+    values = [value]
+    for t in range(end - 1, t_start() - 1, -1):                      # noqa: F821
+        value = v * (1.0 - res_mort_mth(t)) * value
+        values.append(value)
+    values.reverse()
+    return tuple(values)
+
+
 def res_tariff_pp(t):
     """The tariff's reserve per policy in force at the start of month t, before its payments.
 

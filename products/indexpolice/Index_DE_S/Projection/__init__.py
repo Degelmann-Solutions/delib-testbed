@@ -1845,75 +1845,155 @@ def annuity_outgo(t):
             + claims_guarantee(t) + claims_survivor(t))              # noqa: F821
 
 
-def res_from_mth():
-    """The first month of the reserve on the core's hooks: :func:`payout_t`.
+def res_by_account(t):
+    """Whether the reserve of month t is the account: the accumulation, before
+    :func:`payout_t`.
 
-    The *Deckungskapital* of the accumulation is the account :func:`av_pp`, an annual
-    construction of this tariff; the reserve on the core's hooks stands in the payout alone,
-    so ``res_tariff`` and ``zzr`` are 0.0 before *Rentenbeginn*.
-
-    Override reason: the reserve of the Indexpolice's hooks is the reserve of the
-    conventional annuity in payment (docs/core.md, "The Indexpolice on the payout of the
-    core")
+    Override reason: in the accumulation the *Deckungskapital* of the Indexpolice is its
+    account :func:`av_pp` (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
     """
-    return payout_t()
+    return t < payout_t()
+
+
+def res_account_pp(t):
+    """The account per policy at the start of month t: :func:`av_pp` of the policy year
+    month t lies in, the balance at its start, before the year's premium.
+
+    Override reason: the account of the Indexpolice is an annual construction, struck at the
+    anniversary (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    return av_pp(duration(t))                                        # noqa: F821
+
+
+def res_prem_pp(t):
+    """The premium credited to the account per policy in the first month of a policy year of
+    the accumulation, :func:`prem_to_av_pp`, net of its charges; 0.0 in every other month
+    and in the payout.
+
+    Override reason: the guaranteed flows the account finances start from the year's net
+    inflow to the account (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    if t >= payout_t() or duration_mth(t) % 12 != 0:                 # noqa: F821
+        return 0.0
+    return prem_to_av_pp(duration(t))                                # noqa: F821
+
+
+def guar_maturity_pp():
+    """The guarantee at maturity per policy known at the valuation date: the
+    *Beitragsgarantie* :func:`guar_floor_pp` at *Rentenbeginn*, ``guar_level`` times the
+    premiums paid to then, and the credits locked in before the valuation date,
+    :func:`credit_cum_pp` at ``k_start()``; no credit of a year ahead, none being
+    guaranteed before it is made."""
+    return guar_floor_pp(acc_len_y()) + credit_cum_pp(k_start())     # noqa: F821
+
+
+def res_capital_conv_pp():
+    """The guaranteed capital per policy at *Rentenbeginn*: the greater of the core's
+    guaranteed capital ``res_guar_capital_pp`` at :func:`payout_t`, the account at the
+    valuation date and the inflows rolled at the *Rechnungszins*, and the guarantee at
+    maturity :func:`guar_maturity_pp`, as :func:`mat_pp` floors the account."""
+    return max(res_guar_capital_pp(payout_t()), guar_maturity_pp())  # noqa: F821
+
+
+def res_guar_pp_mth(t):
+    """The guaranteed annuity a month the reserve stands on: the guaranteed capital
+    :func:`res_capital_conv_pp` times the guaranteed *Rentenfaktor* ``rf_guar()`` per
+    ``rf_unit``; 0.0 where nothing is annuitised, without reading a factor.
+
+    Override reason: the reserve values the annuity the guaranteed capital buys at the
+    guaranteed factor, not the one struck on the capital with its index credits
+    (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
+    """
+    if annuitised_share() == 0.0:
+        return 0.0
+    return res_capital_conv_pp() * rf_guar() / param("rf_unit")           # noqa: F821
 
 
 def res_payment_pp(t):
-    """The guaranteed instalment paid at the start of month t per annuitant, the core's
-    ``payout_guar_inst_pp(t)``, where the annuity is paid in advance; 0.0 in arrears and in
-    the accumulation.
+    """The guaranteed instalment in advance, the core's ``res_payout_payment_pp(t)``.
 
-    Override reason: the reserve in payment stands on the guaranteed annuity, an instalment
-    in advance at the start of its month (docs/core.md, "The Indexpolice on the payout of the
-    core")
+    Override reason: in payment the reserve stands on the guaranteed annuity (docs/core.md,
+    "The reserve and the Zinszusatzreserve", rule 1)
     """
-    if t < payout_t() or annuity_timing() != "advance":              # noqa: F821
-        return 0.0
-    return payout_guar_inst_pp(t)                                    # noqa: F821
+    return res_payout_payment_pp(t)                                  # noqa: F821
 
 
 def res_survival_pp(t):
-    """The guaranteed instalment paid at the end of month t per annuitant who lives over it,
-    the core's ``payout_guar_inst_pp(t)``, where the annuity is paid in arrears; 0.0 in
-    advance and in the accumulation.
+    """What is paid at the end of month t to those in force: the guaranteed instalment in
+    arrears, the core's ``res_payout_survival_pp(t)``, and in the last month of the
+    accumulation the share of the guaranteed capital not annuitised, ``1 -``
+    :func:`annuitised_share`, the *Kapitalabfindung*.
 
-    Override reason: an instalment in arrears is paid at the end of its month to those alive
-    (docs/core.md, "The Indexpolice on the payout of the core")
+    Override reason: the capital not annuitised is paid at Rentenbeginn to those alive
+    (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)
     """
-    if t < payout_t() or annuity_timing() != "arrears":              # noqa: F821
-        return 0.0
-    return payout_guar_inst_pp(t)                                    # noqa: F821
+    value = res_payout_survival_pp(t)                                # noqa: F821
+    if t == payout_t() - 1 and annuitised_share() < 1.0:
+        value = value + (1.0 - annuitised_share()) * res_capital_conv_pp()
+    return value
+
+
+def res_guar_year_end_pp(t):
+    """The guaranteed account per policy at the end of the policy year of month t: the
+    core's ``res_guar_capital_pp`` at the next anniversary."""
+    return res_guar_capital_pp(12 * (duration(t) + 1))               # noqa: F821
 
 
 def res_death_pp(t):
-    """The value at the end of month t of what a death of the annuitant in it leaves to pay,
-    the core's ``res_payout_death_pp(t)``: the rest of the *Rentengarantiezeit*, the
-    survivor's annuity and the refund of the form ``annuity_death_form``; 0.0 in the
-    accumulation.
+    """The value at the end of month t of a death in it: in the accumulation the guaranteed
+    account at the end of the year, floored at the *Mindesttodesfallschutz*
+    ``death_min_rate x BS``, as :func:`db_pp` floors the account; in payment the core's
+    ``res_payout_death_pp(t)``, the rest of the guarantee, the survivor's annuity and the
+    refund of the form ``annuity_death_form``.
 
-    Override reason: the guarantee, the survivor's annuity and the refund on death in payment
-    are the values of the states after the death, paid at the end of the month of the event
-    (docs/core.md, "The reserve and the Zinszusatzreserve", rule 1)
+    Override reason: the death benefit the account finances and the states after a death in
+    payment (docs/core.md, "The reserve and the Zinszusatzreserve", rules 1 and 2)
     """
     if t < payout_t():
-        return 0.0
+        return max(res_guar_year_end_pp(t), death_min_rate() * beitragssumme())  # noqa: F821
     return res_payout_death_pp(t)                                    # noqa: F821
 
 
 def res_mort_mth(t):
-    """The first-order monthly death rate of the reserve in payment: the core's
-    ``annuity_mort_rate_mth_of`` on the accesses of the annuity role in the set of the
-    purpose ``res``, at the policy months of month t; 0.0 in the accumulation.
+    """The first-order death probability of the reserve: in the accumulation the annual
+    tariff's ``res_mort_tariff_mth(t)``, the year's deaths at its end, as the account is
+    struck per policy year; in payment the core's ``annuity_mort_rate_mth_of`` on the
+    accesses of the annuity role in the set of the purpose ``res``, at the policy months of
+    month t.
 
-    Override reason: the reserve in payment stands on the first-order table of the annuity
-    role, split geometrically (docs/core.md, "The Indexpolice on the payout of the core")
+    Override reason: the accumulation is an annual account, the reserve in payment stands on
+    the first-order table of the annuity role, split geometrically (docs/core.md, "The
+    reserve and the Zinszusatzreserve", rule 1)
     """
     if t < payout_t():
-        return 0.0
+        return res_mort_tariff_mth(t)                                # noqa: F821
     return annuity_mort_rate_mth_of(                                 # noqa: F821
         duration_mth(t), annuity_mort_access_basis("M", "res"),      # noqa: F821
         annuity_mort_access_basis("F", "res"))                       # noqa: F821
+
+
+def res_lapse_mth(t):
+    """The probability of a surrender in month t, the core's ``lapse_rate_mth(t)``: 0 in the
+    last policy year of the accumulation and in the payout, where the factor is 0.
+
+    Override reason: the comparison of the Zinszusatzreserve takes the surrender of the
+    accumulation (docs/core.md, "The reserve and the Zinszusatzreserve", rule 3)
+    """
+    return lapse_rate_mth(t)                                         # noqa: F821
+
+
+def res_surr_pp(t):
+    """The guaranteed *Rückkaufswert* per surrender in month t: the guaranteed account at the
+    end of the policy year less the *Stornoabzug* where the point carries it; 0.0 in the
+    payout.
+
+    Override reason: the surrender value without the index credits is the guaranteed value
+    of a surrender (docs/core.md, "The reserve and the Zinszusatzreserve", rule 3)
+    """
+    if t >= payout_t():
+        return 0.0
+    base = res_guar_year_end_pp(t)
+    return base - param("stornoabzug_rate") * surr_charge_on() * base    # noqa: F821
 
 
 # --- expenses and the cash flow statement ------------------------------------
@@ -2210,14 +2290,31 @@ def check_index_credit():
 
 # --- the result table --------------------------------------------------------
 
+def res_guar_pp(t):
+    """The prospective value per policy at the start of month t of the guarantee at
+    maturity, :func:`guar_maturity_pp`, owed at *Rentenbeginn*: the core's
+    ``res_endowment_values(payout_t())`` at month t, the reserve's bases, the *Rechnungszins*
+    and the first-order death probability alone; 0.0 from *Rentenbeginn* on, outside the
+    frame and where the guarantee is 0, without reading the interest."""
+    if t < t_start() or t >= payout_t():                             # noqa: F821
+        return 0.0
+    guarantee = guar_maturity_pp()
+    if guarantee == 0.0:
+        return 0.0
+    return guarantee * res_endowment_values(payout_t())[t - t_start()]   # noqa: F821
+
+
 def res_guar(t):
     """The prospective value of the guarantee at maturity at month t, the reference of the
-    *Zinszusatzreserve*; 0.
+    *Zinszusatzreserve*: :func:`res_guar_pp` times the count of the reserve
+    ``res_pols(t)``, 0.0 without reading the count where it is 0.0 per policy.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    A result column of the schema of the result tables, of this product class alone.
     """
-    return 0.0
+    value = res_guar_pp(t)
+    if value == 0.0:
+        return 0.0
+    return value * res_pols(t)                                       # noqa: F821
 
 
 def result_cf_columns():
@@ -2243,10 +2340,11 @@ def result_cf_columns():
     pitfall that :func:`check_net_cf` catches.  :func:`result_cf_annual` sums this frame
     into policy years.
 
-    Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
-    ``claims_partial``, ``claims_rider``, ``loan_cf``, ``claims_annuity``, ``claims_guarantee``,
-    ``bwr_alloc`` and ``res_guar``: each is zero in every month, since no formula computes it
-    yet, and none enters ``net_cf`` or a check.
+    Behind the statement stand the result columns of the schema build, the core's reserve
+    ``res_tariff`` and *Zinszusatzreserve* ``zzr`` and the value of the guarantee ``res_guar``,
+    on the hooks of the reserve, and ``claims_partial``, ``claims_rider``, ``loan_cf``,
+    ``claims_annuity``, ``claims_guarantee`` and ``bwr_alloc``, each zero in every month,
+    since no formula computes it yet; none enters ``net_cf`` or a check.
 
     Override reason: no commission column, and liability_cf before net_cf,
     products/indexpolice/technical-notes.md:845-846

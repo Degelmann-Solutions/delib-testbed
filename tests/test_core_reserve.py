@@ -35,7 +35,8 @@
   and its guaranteed annuity in payment, Riester its guaranteed account ``dk_pp`` and its
   guaranteed annuity, Basis its whole account ``av`` per policy in force at the start of the
   year in the *Aufschubphase* and its guaranteed annuity without a refund, the guarantee
-  continued to a permitted survivor alone), but in the years before an agreed *Beitragsfreistellung* that
+  continued to a permitted survivor alone, the Indexpolice its account ``av_pp`` in the
+  accumulation and its guaranteed annuity on the guaranteed capital), but in the years before an agreed *Beitragsfreistellung* that
   succeeds, whose flows the core's reserve values as agreed; in every seventh month and the
   last it is the sum of the product's flows computed here, and ``res_tariff`` that value
   times the policies in force on the first point; the *Zinszusatzreserve* is that sum with
@@ -71,12 +72,13 @@ SOFORT = "sofortrente"
 RV = "klassische_rentenversicherung"
 RIESTER = "riester_rente"
 BASIS = "basisrente"
+INDEX = "indexpolice"
 # The products whose hooks give the reserve its flows (docs/core.md, "The reserve and the
 # Zinszusatzreserve"); every other product keeps the core's neutral hooks.
-WIRED = (KLV, RLV, SOFORT, RV, RIESTER, BASIS)
+WIRED = (KLV, RLV, SOFORT, RV, RIESTER, BASIS, INDEX)
 # The products whose hooks give the reserve of the payout alone its flows, tested in their own
-# files (FRV: tests/test_frv_payout.py, the Indexpolice: tests/test_index_payout.py).
-PAYOUT_RESERVE = ("fondsgebundene_rentenversicherung", "indexpolice")
+# files (FRV: tests/test_frv_payout.py).
+PAYOUT_RESERVE = ("fondsgebundene_rentenversicherung",)
 NEUTRAL = [product for product in PRODUCTS if product not in WIRED + PAYOUT_RESERVE]
 AMOUNT_HOOKS = ("res_prem_pp", "res_payment_pp", "res_death_pp", "res_survival_pp",
                 "res_surr_pp", "res_capital_pp", "res_mort_mth", "res_lapse_mth",
@@ -97,7 +99,8 @@ def points_of(model):
 SOME_POINTS = {"klassische_rentenversicherung": (1, 2, 6, 9, 13, 14),
                "sofortrente": (1, 3, 4, 5, 6, 9, 10, 12),
                "riester_rente": (1, 2, 6, 10, 12, 13),
-               "basisrente": (1, 3, 4, 6, 7, 8, 12)}
+               "basisrente": (1, 3, 4, 6, 7, 8, 12),
+               "indexpolice": (1, 7, 8, 9, 12, 13)}
 
 
 def wired_points(product, model):
@@ -264,7 +267,7 @@ def months_read(item, stride=7):
 
 # The products whose frames are long enough that the test of their flows sums them from
 # fewer months, and the months between two of them.
-STRIDE = {RV: 61, SOFORT: 13, RIESTER: 61, BASIS: 61}
+STRIDE = {RV: 61, SOFORT: 13, RIESTER: 61, BASIS: 61, INDEX: 61}
 
 
 def test_the_reserve_is_the_prospective_value_of_its_flows():
@@ -428,12 +431,16 @@ OWN_RESERVE = {KLV: lambda item, t: item.res_pp(item.duration(t), "res"),
                    if item.in_deferment(t)
                    else annuity_reserve(item, t, item.res_guar_inst_pp,
                                         item.res_survivor_inst_pp, lambda m: 0.0,
-                                        item.param("elig_surv_prob")))}
+                                        item.param("elig_surv_prob"))),
+               INDEX: lambda item, t: (item.av_pp(item.duration(t)) if t < item.payout_t()
+                                       else annuity_reserve(item, t, item.res_guar_inst_pp,
+                                                            item.res_survivor_inst_pp,
+                                                            item.annuity_refund_pp))}
 # The products whose own reserve the test sums month by month, and the months between two
 # months it compares.
-SUMMED = {SOFORT: 336, RV: 120, RIESTER: 120, BASIS: 120}
+SUMMED = {SOFORT: 336, RV: 120, RIESTER: 120, BASIS: 120, INDEX: 120}
 # Whether a shipped point of the product states a Rechnungszins above the Referenzzins.
-SHIPS_A_ZZR = {KLV: True, RLV: False, SOFORT: True, RV: True, RIESTER: False, BASIS: True}
+SHIPS_A_ZZR = {KLV: True, RLV: False, SOFORT: True, RV: True, RIESTER: False, BASIS: True, INDEX: False}
 
 
 def agreed_paid_up_from(item):

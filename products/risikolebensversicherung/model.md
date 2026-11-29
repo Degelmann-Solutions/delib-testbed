@@ -166,7 +166,9 @@ this model carries **no account value, no `av_pp_at`, no surrender cells and no 
 state**, and a lapse is a pure decrement. `claims(t, "LAPSE")` and `claims(t, "MATURITY")`
 are published as zero columns rather than dropped — a non-zero lapse row is what a reader
 arriving from a US model with cash surrender values will import — and
-`check_no_cash_value()` asserts them everywhere.
+`check_no_cash_value()` asserts them everywhere. A paid-up contract (`technical-notes.md`,
+"The paid-up contract") insures the sum its reserve buys and pays a surrender value in
+`claims_surrender` only where that sum misses the minimum of the tariff, 0.0 as shipped.
 
 **Read that zero as an approximation of a small number, not as a rule of German law.** An
 earlier draft said § 165's *Beitragsfreistellung* right and the insurer-side paid-up
@@ -376,7 +378,7 @@ thing; this identity settles the reading.
 | `check_pols_roll_fwd()` | `pols_if(t+1) = pols_if(t) − pols_death(t) − pols_lapse(t) − pols_maturity(t)`, and the three exits sum to `pols_if_init()` |
 | `check_prem_split()` | `prem_pp(t) = prem_paid_pp(t) + prem_rebate_pp(t)`, with `0 ≤ prem_rebate_pp < prem_pp` where a premium is due and all three zero where none is |
 | `check_res_roll_fwd()` | The Thiele step `(res + Gn·1{t<k})(1+i) = q₁·B + (1−q₁)·res(t+1)`, plus `res_pp_at(0) = 0` and `res_pp_at(n) = 0` |
-| `check_no_cash_value()` | `claims(t,"LAPSE") = 0` and `claims(t,"MATURITY") = 0` at every `t` |
+| `check_no_cash_value()` | `claims(t,"LAPSE") = 0` and `claims(t,"MATURITY") = 0` at every `t`, and `claims_surrender(t) = 0` on a point without a *Beitragsfreistellung* |
 
 Two further identities are **scalar rather than per-period** — the first-order equivalence
 `G·ä = A + z·k·G + β·G·ä + γ·Γ` and the surplus equivalence

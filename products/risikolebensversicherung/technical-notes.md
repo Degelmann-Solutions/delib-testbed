@@ -1565,6 +1565,14 @@ values decided in the values package of epic-table-factory on 2026-11-18. What c
 
 ---
 
+## The sum on its plan
+
+The sum of a month is one cell, `plan_sum_pp(t)`: the level `sum_level_mth(t)` times the factor of the plan of the month, `benefit_factor(t)`; `benefit_pp(t)` adds the *Nachversicherungsgarantie*, `benefit_paid_pp(t)` the § 161 tranches. The plan is the point's `benefit_schedule_id`, which leads over `tariff_id`, and from the agreed change `schedule_change_m` on the plan of the hook `benefit_schedule_next()`, the point's own plan until a rule names another. The level is `sum_assured` (with the core's changes) where `sum_current_init` is 0; above 0 it is the level that gives the stated sum at the valuation date. A policy year without a row of its plan refuses the point with a `ValueError` naming `benefit_schedule_id`, the plan and the year. The loan columns `loan_rate_agreed`, `loan_repay_rate` and `repay_free_m` have read cells and no reader: a plan built from them is a later rule, which writes its rows into `benefit_schedule.csv` (`docs/core.md`, "The sum on a plan and the paid-up term assurance").
+
+## The paid-up contract
+
+A contract `paid_up` at the valuation date, or from the agreed `pup_m` (`pup_start_mth() = pup_m() - 1`), pays no premium from the month of the *Beitragsfreistellung* `pup_start_t()` on and insures the paid-up sum `pup_sum_pp()` on the course of its plan, `pup_sum_pp() x benefit_factor(t)`, without further *Nachversicherungsgarantie*. The paid-up sum is the first-order reserve of the paying contract at the start of that month, less the deduction `pup_deduction_pp`, over the first-order value there of the death benefit per 1 EUR of sum on the plan's factors; the tariff and `res_pp_at` stay those of the paying contract, and the reserve on the month grid (`res_tariff`) values the paid-up contract from that month on. A paid-up sum below the minimum `pup_min_sum` ends the contract in that month with the reserve less the deduction as its surrender value, the further exit `pup_surrender` paid into `claims_surrender`. Both items are 0.0 in `param_tariff_type.csv`, so no shipped point pays a surrender value, and `check_no_cash_value()` asks for no surrender value on every point without a *Beitragsfreistellung*; the earlier statement that § 165 and § 166 collapse into nil is the tariff's choice of the minimum, which a rule sets.
+
 ## Valuation and reserve pointers
 
 This library projects **gross best-estimate-style liability cash flows, undiscounted**, on a declared

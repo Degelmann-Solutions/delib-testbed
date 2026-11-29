@@ -1573,6 +1573,18 @@ The sum of a month is one cell, `plan_sum_pp(t)`: the level `sum_level_mth(t)` t
 
 A contract `paid_up` at the valuation date, or from the agreed `pup_m` (`pup_start_mth() = pup_m() - 1`), pays no premium from the month of the *Beitragsfreistellung* `pup_start_t()` on and insures the paid-up sum `pup_sum_pp()` on the course of its plan, `pup_sum_pp() x benefit_factor(t)`, without further *Nachversicherungsgarantie*. The paid-up sum is the first-order reserve of the paying contract at the start of that month, less the deduction `pup_deduction_pp`, over the first-order value there of the death benefit per 1 EUR of sum on the plan's factors; the tariff and `res_pp_at` stay those of the paying contract, and the reserve on the month grid (`res_tariff`) values the paid-up contract from that month on. A paid-up sum below the minimum `pup_min_sum` ends the contract in that month with the reserve less the deduction as its surrender value, the further exit `pup_surrender` paid into `claims_surrender`. Both items are 0.0 in `param_tariff_type.csv`, so no shipped point pays a surrender value, and `check_no_cash_value()` asks for no surrender value on every point without a *Beitragsfreistellung*; the earlier statement that § 165 and § 166 collapse into nil is the tariff's choice of the minimum, which a rule sets.
 
+## The increases and their waiting period
+
+The tranches of the *Nachversicherungsgarantie* are increases of the core's form: `sum_increases()` gives the steps of `nvg_schedule.csv` as pairs `(12 s + 1, u(s) - u(s - 1))`, and `sum_uplift(t)` adds the shares of the increases held in month t to the share `u(0)` of the base cover, the core's `sum_increase_factor`. The § 161 switch of `benefit_paid_pp(t)` runs tranche by tranche, each on its clock in months: the base cover from `suicide_clock_base_mth()`, the month of `suicide_clock_start_m` or, for 0, the contract date `contract_date_offset_m`, and each increase from the month it is insured, `increase_tranches(t)`; inside the period of a tranche its share is paid at `1 - suicide_share`. A further increase is a pair added to the hook (`docs/core.md`, "The increases and the waiting period").
+
+## The advance benefits
+
+An advance or partial benefit falls at the core's rate `adv_benefit_rate_mth(t)`, 0.0, among the policies in force and ends no contract; it pays the death benefit still open, `adv_benefit_pp(t)`, into `claims_advance`, which `net_cf` subtracts. Under the effect `reduce`, the neutral value of `adv_benefit_effect()`, the sum `benefit_pp(t)` is lessened by what was paid; under `credit` the sum stays; in both the death pays `benefit_paid_pp(t)` less the advances paid, not below 0. The counter `adv_benefit_count(t)` starts at `adv_benefit_count_init` (`docs/core.md`, "The advance benefits").
+
+## The change of the smoker status
+
+From `smoker_change_m` on, `smoker_next` and `occupation_next` hold: the hooks `smoker_changes()` and `occupation_class_changes()` give the core's `smoker_mth(t)` and `occupation_class_mth(t)`, and the second-order rate `mort_rate_base(t)` reads the table of the status of the month through the keyed access. The tariff, the premium and the reserve keep the status at conclusion; how the premium changes is a later rule (`docs/core.md`, "The change of the smoker status and the occupation class").
+
 ## Valuation and reserve pointers
 
 This library projects **gross best-estimate-style liability cash flows, undiscounted**, on a declared

@@ -79,7 +79,8 @@ PFLEGE = "pflegerentenversicherung"
 # The questions of a month and the state each asks for.
 QUESTIONS = {"is_prem_paying": "paying", "is_prem_paid_up": "paid_up",
              "is_prem_deferred": "deferred", "is_prem_paused": "paused",
-             "is_prem_arrears": "arrears", "is_prem_waived": "waiver"}
+             "is_prem_arrears": "arrears", "is_prem_waived": "waiver",
+             "is_prem_dormant": "dormant"}
 
 
 # The states in which a premium flows where a product overrides ``prem_flows``.

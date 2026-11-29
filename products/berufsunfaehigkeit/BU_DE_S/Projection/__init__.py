@@ -1182,7 +1182,14 @@ def bu_rente_pp(t):
     behind and moves at :func:`leistungsdyn_factor` instead.  Defined for negative ``t``,
     where it returns the policy-year-1 amount, so that a claim seeded at ``t = 0`` on an
     in-force point can recover the amount it came in on.
+
+    In a month in which the contract is free of premium, the core's ``is_prem_free(t)``
+    (``paid_up``, or ``dormant``, which BU computes as paid-up), it is the paid-up *BU-Rente*
+    :func:`pup_rente_mth`, the amount the reserve of the month of the *Beitragsfreistellung*
+    buys, without the *Beitragsdynamik* and the agreed changes after it.
     """
+    if is_prem_free(t):                                              # noqa: F821
+        return pup_rente_mth()
     return bu_rente_mth_at(t) * dyn_factor(t)
 
 
@@ -1383,6 +1390,23 @@ def prem_flows(t):
     return (prem_form() == "single"                                  # noqa: F821
             or is_prem_paying(t)                                     # noqa: F821
             or (is_prem_waived(t) and waiver_from_claim()))          # noqa: F821
+
+
+def pup_start_mth():
+    """The completed policy months from which the agreed *Beitragsfreistellung* holds; -1, none.
+
+    The policy month of the model point's ``pup_m`` itself, ``pup_m() - 1``, the core's
+    ``pup_m()`` counted from 1, on the scale of the core's ``duration_mth``: from that month on
+    the contract is ``paid_up`` (the core's ``prem_status_mth``), pays no premium and is paid,
+    in a claim that begins from then on, the paid-up *BU-Rente* :func:`pup_rente_mth`.  -1
+    where the point agrees none, ``pup_m`` 0, as on every shipped point.
+
+    Override reason: BU computes the agreed Beitragsfreistellung of the model point from the
+    policy month it names on, docs/core.md
+    """
+    if event_is_set(pup_m()):                                        # noqa: F821
+        return pup_m() - 1                                           # noqa: F821
+    return -1
 
 
 def prem_charged_inst_pp(t):
@@ -2553,7 +2577,31 @@ def res_term_matrices():
     return tuple(np.array([month[i] for month in months]) for i in range(len(months[0])))
 
 
+def res_pup_term_matrices():
+    """The terms of :func:`res_term_matrices` of a paid-up life per 1 EUR of insured monthly
+    *BU-Rente*: no reserve premium, the *BU-Rente* a claim that begins comes into payment on
+    the core's ``benefit_share()`` in every month, no *Beitragsdynamik*, and no one-off
+    payments; every rate, mask and the *Wiedereingliederungshilfe*, which is counted in
+    *Renten*, as the contract's.
+
+    The terms :func:`res_sweep_on` reads on the basis ``paid_up``: its values are those of the
+    benefits of the paid-up contract per 1 EUR of the paid-up *BU-Rente*.
+    """
+    terms = list(res_term_matrices())
+    terms[2] = np.zeros(len(terms[2]))
+    terms[3] = np.full(len(terms[3]), benefit_share())               # noqa: F821
+    for i in (5, 6, 7):
+        terms[i] = np.zeros(len(terms[i]))
+    return tuple(terms)
+
+
 def res_sweep(rate, window):
+    """The values per life of the reserve's flows of the contract as it pays, the basis
+    ``contract`` of :func:`res_sweep_on`."""
+    return res_sweep_on("contract", rate, window)
+
+
+def res_sweep_on(basis, rate, window):
     """The values per life of the reserve's flows on the first-order bases, by the product's
     recursion from the end of the cover back, the benefits and the reserve premium apart.
 
@@ -2578,11 +2626,18 @@ def res_sweep(rate, window):
     s, 0.0 at ``first_len()``; ``window`` above 0, the *Zinszusatzreserve*: for every
     projection month t the values at ``s = duration_m_init() + t`` of the flows of the
     ``window`` months from s on at ``rate`` and, at their end, the values there at the
-    interest of the reserve, ``res_sweep(int_rate("res"), 0)``, the arrays indexed by t; a
-    window that reaches past the end of the cover ends there, every value 0.0 from
+    interest of the reserve, ``res_sweep_on(basis, int_rate("res"), 0)``, the arrays indexed
+    by t; a window that reaches past the end of the cover ends there, every value 0.0 from
     ``first_len()`` on.
+
+    ``basis`` ``contract``: the terms of :func:`res_term_matrices`, the contract as it pays;
+    ``paid_up``: those of :func:`res_pup_term_matrices`, the benefits of a paid-up life per
+    1 EUR of insured monthly *BU-Rente*, whose values of the premium are 0.0.
     """
-    terms = res_term_matrices()
+    if basis == "paid_up":
+        terms = res_pup_term_matrices()
+    else:
+        terms = res_term_matrices()
     fl = first_len()
     n = res_len()
     slots = param("runoff_months")                                   # noqa: F821
@@ -2592,7 +2647,7 @@ def res_sweep(rate, window):
     if window:
         first, rows, steps = duration_m_init(), proj_len(), window   # noqa: F821
         terms = tuple(np.concatenate([x, np.zeros((window,) + x.shape[1:])]) for x in terms)
-        plain = res_sweep(int_rate("res"), 0)                        # noqa: F821
+        plain = res_sweep_on(basis, int_rate("res"), 0)              # noqa: F821
         at = np.minimum(np.arange(first, first + rows) + window, fl)
         state = [x[at] for x in plain]
     else:
@@ -2662,13 +2717,14 @@ def res_prem_net_pp():
 
 
 def res_state_values(s):
-    """The reserve per life at the start of month s of the first-order clock, before its
-    payments: ``(active, claim per life, claim per 1 of BU-Rente, run-off per life, run-off
-    per 1 of BU-Rente)``.
+    """The reserve per life of the contract as it pays at the start of month s of the
+    first-order clock, before its payments: ``(active, claim per life, claim per 1 of
+    BU-Rente, run-off per life, run-off per 1 of BU-Rente)``.
 
     The value of the benefits less :func:`res_prem_net_pp` times the value of the premium,
     of :func:`res_sweep` at the interest of the reserve; the first a float, the others arrays
-    per claim duration or run-off slot.
+    per claim duration or run-off slot.  The reserve of the month as the contract stands,
+    paying or free of premium, is :func:`res_life_values`.
     """
     plain = res_sweep(int_rate("res"), 0)                            # noqa: F821
     prem = res_prem_net_pp()
@@ -2676,15 +2732,76 @@ def res_state_values(s):
             plain[2][s], plain[3][s] - prem * plain[7][s], plain[4][s])
 
 
+def res_is_paid_up(s):
+    """Whether the contract is free of premium in month s of the first-order clock: the core's
+    ``is_prem_free`` at the projection month ``s - duration_m_init()``, ``paid_up`` or
+    ``dormant``."""
+    return is_prem_free(s - duration_m_init())                       # noqa: F821
+
+
+def pup_unit_value(s):
+    """The first-order value at the start of month s, before its payments, of the benefits of
+    an active life per 1 EUR of insured monthly *BU-Rente* without premium: the *BU-Rente* in
+    claim with its *Karenzzeit*, its longest term, the *Leistungsendalter*, the reactivation,
+    the § 174 run-off and the *Wiedereingliederungshilfe*, at the interest of the reserve, the
+    first value of :func:`res_sweep_on` on the basis ``paid_up``."""
+    return float(res_sweep_on("paid_up", int_rate("res"), 0)[0][s])  # noqa: F821
+
+
+def pup_rente_mth():
+    """The paid-up monthly *BU-Rente* (*beitragsfreie BU-Rente*), in euros.
+
+    The reserve of an active life of the paying contract at the start of the month of the
+    *Beitragsfreistellung*, the core's ``prem_free_start_mth()``, divided by the first-order
+    value of the benefits per 1 EUR of monthly *BU-Rente* there, :func:`pup_unit_value`: the
+    *BU-Rente* that reserve buys without further premium, so that the reserve of the paid-up
+    contract in that month is the reserve of the paying one.  0.0 where it lies below the
+    minimum of the tariff, the item ``pup_min_rente_mth`` of the product's
+    ``param_tariff_type.csv``, 0.0, the neutral value, under which a reserve of 0 or more
+    buys its *BU-Rente*, and where no benefit is left to buy.
+    """
+    s = prem_free_start_mth()                                        # noqa: F821
+    unit = pup_unit_value(s)
+    if unit <= 0.0:
+        return 0.0
+    rente = res_state_values(s)[0] / unit
+    if rente < param("pup_min_rente_mth"):                           # noqa: F821
+        return 0.0
+    return rente
+
+
+def res_pup_state_values(s):
+    """The reserve per life of the paid-up contract at the start of month s of the
+    first-order clock, before its payments, as :func:`res_state_values`: the values of
+    :func:`res_sweep_on` on the basis ``paid_up`` at the interest of the reserve, those per
+    life times the paid-up *BU-Rente* :func:`pup_rente_mth`, those per 1 of the *BU-Rente* a
+    cohort carries as they stand; no premium."""
+    unit = res_sweep_on("paid_up", int_rate("res"), 0)               # noqa: F821
+    rente = pup_rente_mth()
+    return (rente * float(unit[0][s]), rente * unit[1][s], unit[2][s], rente * unit[3][s],
+            unit[4][s])
+
+
+def res_life_values(s):
+    """The reserve per life at the start of month s of the first-order clock as the contract
+    stands in it: :func:`res_pup_state_values` where it is free of premium
+    (:func:`res_is_paid_up`), from the month of the *Beitragsfreistellung* on, else
+    :func:`res_state_values`, the paying contract's."""
+    if res_is_paid_up(s):
+        return res_pup_state_values(s)
+    return res_state_values(s)
+
+
 def res_tariff_pp(t):
     """The reserve of an active life at the start of month t, before its payments.
 
-    The first element of :func:`res_state_values` at ``s = duration_m_init() + t``: the
+    The first element of :func:`res_life_values` at ``s = duration_m_init() + t``: the
     prospective value on the first-order bases of the *BU-Rente* in claim, with its
     *Karenzzeit*, its longest term, the *Leistungsendalter*, the reactivation and the § 174
     run-off, and of the one-off payments, the *Wiedereingliederungshilfe* among them, less
-    the reserve premium :func:`res_prem_net_pp`; 0.0 outside the frame and before
-    :func:`res_from_mth`.  The core's ``res_tariff`` weights it by :func:`res_pols`.
+    the reserve premium :func:`res_prem_net_pp`; in a month free of premium the value of the
+    paid-up *BU-Rente* :func:`pup_rente_mth` without premium.  0.0 outside the frame and
+    before :func:`res_from_mth`.  The core's ``res_tariff`` weights it by :func:`res_pols`.
 
     Override reason: the reserve of BU's active lives is the value of a recursion of the
     product over the active lives, the claim cohorts and the run-off, whose lives return to
@@ -2692,7 +2809,7 @@ def res_tariff_pp(t):
     """
     if t < res_from_mth() or t >= proj_len():                        # noqa: F821
         return 0.0
-    return res_state_values(duration_m_init() + t)[0]                # noqa: F821
+    return res_life_values(duration_m_init() + t)[0]                 # noqa: F821
 
 
 def res_pols(t):
@@ -2706,7 +2823,7 @@ def res_pols(t):
 
 def res_claim_value(t, window):
     """The reserve of the lives in claim and in the run-off at the start of month t, before its
-    payments: on the reserve's values of :func:`res_state_values` at ``s = duration_m_init() +
+    payments: on the reserve's values of :func:`res_life_values` at ``s = duration_m_init() +
     t``, with ``window`` on those of the *Zinszusatzreserve*, :func:`zzr_state_values`.
 
     Each cohort of :func:`dis_cohorts` by its lives times the reserve per life of its claim
@@ -2717,7 +2834,7 @@ def res_claim_value(t, window):
     if window:
         values = zzr_state_values(t)
     else:
-        values = res_state_values(duration_m_init() + t)             # noqa: F821
+        values = res_life_values(duration_m_init() + t)              # noqa: F821
     pols, val = dis_cohorts(t)
     n = len(pols)
     run_pols, run_val = runoff_cohorts(t)
@@ -2753,7 +2870,14 @@ def zzr_state_values(t):
     """The values per life of the *Zinszusatzreserve* at the start of projection month t, as
     :func:`res_state_values`: on :func:`res_sweep` at the core's ``zzr_int_rate()`` for the
     ``zzr_window_mth()`` months from ``s = duration_m_init() + t`` on and the interest of the
-    reserve after them, the same reserve premium :func:`res_prem_net_pp`."""
+    reserve after them, the same reserve premium :func:`res_prem_net_pp`; in a month free of
+    premium (:func:`res_is_paid_up`) on :func:`res_sweep_on` on the basis ``paid_up``, those
+    per life times the paid-up *BU-Rente* :func:`pup_rente_mth`, as :func:`res_life_values`."""
+    if res_is_paid_up(duration_m_init() + t):                        # noqa: F821
+        window = res_sweep_on("paid_up", zzr_int_rate(), zzr_window_mth())  # noqa: F821
+        rente = pup_rente_mth()
+        return (rente * float(window[0][t]), rente * window[1][t], window[2][t],
+                rente * window[3][t], window[4][t])
     window = res_sweep(zzr_int_rate(), zzr_window_mth())             # noqa: F821
     prem = res_prem_net_pp()
     return (float(window[0][t] - prem * window[5][t]), window[1][t] - prem * window[6][t],
@@ -2779,7 +2903,7 @@ def zzr_pp(t):
         return 0.0
     if not zzr_int_rate() < int_rate("res"):                         # noqa: F821
         return 0.0
-    return zzr_state_values(t)[0] - res_state_values(duration_m_init() + t)[0]  # noqa: F821
+    return zzr_state_values(t)[0] - res_life_values(duration_m_init() + t)[0]  # noqa: F821
 
 
 def zzr_claim(t):

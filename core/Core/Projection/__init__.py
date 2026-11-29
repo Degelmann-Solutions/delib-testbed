@@ -874,6 +874,58 @@ def is_prem_waived(t):
     return prem_status_mth(t) == "waiver"                            # noqa: F821
 
 
+def is_prem_dormant(t):
+    """Whether the contract rests (*ruhend*) in month t, the state ``dormant``.
+
+    A contract that rests pays no premium, as every state but ``paying`` does
+    (:func:`prem_flows`); what it insures meanwhile and how it returns to the premium is the
+    product's.
+    """
+    return prem_status_mth(t) == "dormant"                           # noqa: F821
+
+
+def is_prem_free(t):
+    """Whether the contract is free of premium by its state in month t: ``paid_up`` or
+    ``dormant`` (:func:`is_prem_paid_up`, :func:`is_prem_dormant`).
+
+    The question a product asks where a contract that rests is computed as a paid-up one:
+    the premium stops and the benefit is the one the reserve of the month the contract became
+    free buys (:func:`prem_free_start_mth`).  The way back from ``dormant`` to the premium is a
+    rule of :func:`prem_status_mth`.
+    """
+    return is_prem_paid_up(t) or is_prem_dormant(t)                  # noqa: F821
+
+
+def prem_free_start_mth():
+    """The completed policy months from which the contract is free of premium
+    (:func:`is_prem_free`), the month of its *Beitragsfreistellung*; -1, never.
+
+    On the scale of :func:`duration_mth`: for a contract ``paid_up`` or ``dormant`` at the
+    valuation date the valuation month ``duration_m_init()``, or the month of the agreed
+    election :func:`pup_start_mth` where that lies before it; for a contract ``paying`` at the
+    valuation date the agreed election :func:`pup_start_mth`, -1 where none is agreed; for a
+    contract ``deferred`` or ``paused`` the agreed election, but not before the deferral or
+    the pause has run out; -1 in every other state.  The month a product values the paid-up
+    benefit at: the reserve of the paying contract at its start, before its payments, buys
+    the benefit of the paid-up one.
+    """
+    start = pup_start_mth()                                          # noqa: F821
+    s = prem_status()                                                # noqa: F821
+    if s in ("paid_up", "dormant"):
+        if 0 <= start < duration_m_init():                           # noqa: F821
+            return start
+        return duration_m_init()                                     # noqa: F821
+    if start < 0:
+        return -1
+    if s == "paying":
+        return start
+    if s == "deferred":
+        return max(start, duration_m_init() + deferral_m_left())     # noqa: F821
+    if s == "paused":
+        return max(start, duration_m_init() + pause_m_left())        # noqa: F821
+    return -1
+
+
 def prem_flows(t):
     """Whether the premium that falls due in month t flows: the state lets the policyholder pay.
 

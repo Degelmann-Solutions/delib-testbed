@@ -4330,6 +4330,21 @@ def account_move_month(k, timing):
     raise ValueError("invalid timing")
 
 
+def period_open_mth(k):
+    """The first projected month of period k of the accounts: the later of its first month,
+    ``account_move_month(k, "start")``, and the valuation month :func:`t_start`.
+
+    The first month of the period, but in the period the valuation date lies in, where a
+    point opens inside a policy year begun (``duration_m_init`` no multiple of 12), the
+    valuation month: there the account opens with the balance the point states, and an
+    annual account weights the quantities of that period at the count of this month,
+    ``pols_if(period_open_mth(k))``, the opening in-force of the frame, since the policies
+    of the months before the valuation date stand outside it.  On a point at the
+    anniversary it is the period's first month for every projected period.
+    """
+    return max(account_move_month(k, "start"), t_start())            # noqa: F821
+
+
 def account_move_period(t, timing):
     """The period whose movements at a timing fall in month t, -1 for none.
 

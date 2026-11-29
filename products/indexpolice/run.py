@@ -49,7 +49,7 @@ print("the twelve months of Indexjahr k = {} (cap {:.2%}, sum of capped months "
 print("  month   raw      capped")
 for t in range(12 * (k0 + 1), 12 * (k0 + 1) + 12):
     print("  {:>5}  {:+8.4%} {:+9.4%}".format(
-        proj.index_month(t), proj.index_return_mth(t),
+        proj.index_year_month(t), proj.index_return_mth(t),
         proj.index_return_capped_mth(t)))
 print()
 print("summed into policy years")

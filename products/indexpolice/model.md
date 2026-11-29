@@ -87,7 +87,7 @@ flow of the frame's last **month**.
 
 **What the finer grid buys, and it is the *Indexjahr* itself.** Its twelve monthly returns
 were always the mechanic, but they lived inside a single cells and were invisible from the
-frame. `index_month(t)`, `index_return_mth(t)` and `index_return_capped_mth(t)` put them on
+frame. `index_year_month(t)`, `index_return_mth(t)` and `index_return_capped_mth(t)` put them on
 the frame, one row each, so *capped above and not floored below* can be read month by month
 rather than inferred from a year's sum — and the run script prints them. What the grid
 cannot change is the **settlement**: `index_credit_pp(k)` is struck at the year's end and
@@ -118,7 +118,7 @@ table it was.
 
 **Time-like inputs.** No CSV value changed. `lapse_table.csv` is keyed on the 0-based policy
 year and is read through `duration(t)`; `index_return_table.csv` keeps one row per policy
-year and twelve return columns `m01 … m12`, which `index_month(t)` now selects directly;
+year and twelve return columns `m01 … m12`, which `index_year_month(t)` now selects directly;
 `election_table.csv` and `surplus_rate_table.csv` are keyed on the same 0-based policy year;
 the death rate of the table factory is read at the attained age, `age(t)`. On the model point
 table, `duration_m_init` is an elapsed count of policy **months**; its completed years,
@@ -376,7 +376,7 @@ is a point on the frame's axis.
 | File | Contents | Provenance |
 |---|---|---|
 | `model_point_table.csv` | Twenty-three model points, the thirteen of the tariff and behind them the ten schema points of the schema build, each computed as the point it descends from (`technical-notes.md`). **Point 1 is the worked-example anchor cell** (M40 → 67, 2 400,00 € a year for 27 years, Cap design, `eqidx_vol17`, `always_index`, 90 % *Beitragsgarantie* at `i_g = 1,00 %`). Points 2–13 exercise the *Quote* design, the house index, all four payment frequencies, a single premium, two in-force cells, the flat path where the guarantee binds, all four election paths, both *Kapitalwahlrecht* elections, both *Stornoabzug* settings and four *Rechnungszins* cohorts | anchor cell **[std]**, the technical notes' worked example |
-| `index_return_table.csv` | Twelve monthly returns per `(index_id, k)`, 40 policy years (`k = 0 … 39`), three paths. The monthly grid reads a single cell of it per row, through `index_month(t)` | **[std]**. `eqidx_vol17` from `default_rng(20260829).normal(0.0060, 0.0500, size=(40, 12))` rounded to 4 dp, **with `k = 8` and `k = 9` overwritten by the research file's Examples A and B**; `houseidx_vol5` from `default_rng(20260830).normal(0.0025, 0.0144, …)`; `zero_path` all zeros. The anchors a substitute must preserve are the two example rows: `k = 8` must sum, capped at 3 %, to **+8,90 %** and `k = 9` to **−2,60 %** on a compounded raw return of **+6,4402 %** |
+| `index_return_table.csv` | Twelve monthly returns per `(index_id, k)`, 40 policy years (`k = 0 … 39`), three paths. The monthly grid reads a single cell of it per row, through `index_year_month(t)` | **[std]**. `eqidx_vol17` from `default_rng(20260829).normal(0.0060, 0.0500, size=(40, 12))` rounded to 4 dp, **with `k = 8` and `k = 9` overwritten by the research file's Examples A and B**; `houseidx_vol5` from `default_rng(20260830).normal(0.0025, 0.0144, …)`; `zero_path` all zeros. The anchors a substitute must preserve are the two example rows: `k = 8` must sum, capped at 3 %, to **+8,90 %** and `k = 9` to **−2,60 %** on a compounded raw return of **+6,4402 %** |
 | `index_param_table.csv` | `cap` and `quote` by `(index_id, t)` | **[std]**, 3,00 % monthly and 60 % on the equity path, 6,00 % and 100 % on the house path; 3,00 % is the midpoint of an argued 1,5–5,0 % band. **Two carrier figures are now on record and neither is a market panel** [R21]: Allianz's worked illustration runs at a Cap of **3,2 %** with a *Partizipationssatz* of 75,00 % [S2] [S5], and Stuttgarter **publishes** a *Partizipationsquote* of **70 %** on its house multi-asset index for 1.2.2026–31.1.2027 [S8] — below the 100 % this file ships on the house path. Per year because the insurer redetermines them each *Indexjahr*; level here only because nothing else could be established |
 | `surplus_rate_table.csv` | The declared *Überschussanteilsatz* by policy year (`k = 0 … 39`) | **[std]** 2,50 % level — **below the 2026 evidence**, Assekurata's survey giving *Indexpolicen* an average declared 3,07 % and classic private annuities 2,62 % [R20], and Stuttgarter publishing 2,16 % for its own safe arm [S8]. **This rate is the option budget**; the model consumes a declared rate and does not derive one from an investment result under the MindZV minimum [R8] |
 | `election_table.csv` | `w` by `(elect_id, k)` (`k = 0 … 39`), four paths | **[std]** and **behavioural**. No election distribution for this product family is established, in either direction |

@@ -37,7 +37,7 @@ contractual 1-based label, ``age(t) = age_y(duration(t))`` steps on the **annive
 
 **The one place the finer grid earns its keep is the *Indexjahr* itself.** Its twelve
 monthly returns were already the mechanic and were already read month by month — but only
-inside a single cells, invisible from the frame. ``index_month(t)``,
+inside a single cells, invisible from the frame. ``index_year_month(t)``,
 ``index_return_mth(t)`` and ``index_return_capped_mth(t)`` now put them on the frame, one
 row each, so the asymmetry the product turns on — capped above, **not** floored below — can
 be read off month by month instead of inferred from a year's sum. What that cannot change
@@ -123,7 +123,7 @@ k0 = duration_init         k_start()                       First projected polic
 k(t)                       duration(t)                     0-based policy year of month t
 t + 1 (contractual)        policy_year(t)                  1-based policy year label
 (none)                     is_anniv(t)                     Last month of a policy year
-m(t)                       index_month(t)                  Month of the Indexjahr, 1-12
+m(t)                       index_year_month(t)             Month of the Indexjahr, 1-12
 x(k)                       age_y(k)                        Attained age in policy year k
 x(t)                       age(t)                          The same, read at a month
 l(t)                       pols_if(t)                      In force at the start of month t
@@ -427,16 +427,110 @@ def horizon_rest_mth():
     return 0
 
 
-def index_month(t):
-    """``m(t)``: which month of its *Indexjahr* month t is, **1-based**: ``t % 12 + 1``.
+def index_month():
+    """The calendar month, 1 to 12, in which the *Indexjahr* begins: the model point's column
+    ``index_month``.
 
-    The *Indexjahr* is aligned with the policy year **[std]**, so month 1 opens on the
-    anniversary and month 12 closes on the next one.  This is the column of
+    1 on every shipped point, which is issued in January, so the *Indexjahr* runs with the
+    policy year; :func:`index_year_offset_m` is the months from the anniversary to the
+    index date.
+    """
+    return int(model_point()["index_month"])                         # noqa: F821
+
+
+def index_year_offset_m():
+    """The months from a policy anniversary to the index date after it, 0 to 11:
+    ``(index_month() - issue_month()) % 12``, the core's calendar month of issue.
+
+    0 where the *Indexjahr* runs with the policy year, as on every shipped point.  The
+    account of this tariff is annual on the policy year (the premium at the anniversary,
+    the guaranteed interest per *Versicherungsperiode*, the credit at the year's end), so an
+    *Indexjahr* off the policy year has no balance at its index date to be struck on: an
+    offset other than 0 raises ``ValueError``; the rule that builds such an *Indexjahr*
+    gives the account its index dates (``docs/core.md``, "The Indexjahr and the year
+    begun of the Indexpolice").
+    """
+    offset = (index_month() - issue_month()) % 12                    # noqa: F821
+    if offset != 0:
+        raise ValueError("the Indexjahr begins in calendar month " + str(index_month())
+                         + ", " + str(offset) + " months after the policy anniversary: "
+                         "the account of the Indexpolice is annual on the policy year")
+    return offset
+
+
+def index_year_month(t):
+    """``m(t)``: which month of its *Indexjahr* month t is, **1-based**:
+    ``(duration_mth(t) - index_year_offset_m()) % 12 + 1``.
+
+    Month 1 opens on the index date, the anniversary where the *Indexjahr* runs with the
+    policy year, and month 12 closes on the next one.  This is the column of
     *index_return_table.csv* that month t reads — see :func:`index_return_mth` — and it is
     the one thing the annual grid could not name: the twelve capped returns were a sum
     computed inside a single row, and they are now twelve rows of the frame.
     """
-    return duration_mth(t) % 12 + 1
+    return (duration_mth(t) - index_year_offset_m()) % 12 + 1        # noqa: F821
+
+
+def index_m_elapsed_init():
+    """The months of the running *Indexjahr* elapsed at the valuation date, 0 to 11: the
+    model point's column ``index_m_elapsed_init``.
+
+    The state agrees with the clock: it is the month of the *Indexjahr* of the valuation
+    month less one, ``index_year_month(t_start()) - 1``, the months of the policy year begun
+    where the *Indexjahr* runs with it; a point that states another number raises
+    ``ValueError``.  0 on every shipped point, each at an anniversary.
+    """
+    elapsed = int(model_point()["index_m_elapsed_init"])             # noqa: F821
+    if elapsed != index_year_month(t_start()) - 1:                   # noqa: F821
+        raise ValueError("index_m_elapsed_init " + str(elapsed) + " is not the month "
+                         + str(index_year_month(t_start()) - 1)      # noqa: F821
+                         + " of the Indexjahr at the valuation date")
+    return elapsed
+
+
+def index_ytd_return_init():
+    """The index return of the running *Indexjahr* up to the valuation date: the model
+    point's column ``index_ytd_return_init``, of meaning only where
+    :func:`index_m_elapsed_init` is above 0.
+
+    One return for the elapsed months, in the measure of the design: in the Cap design the
+    sum of their capped monthly returns, which :func:`index_sum` adds to those of the months
+    to come; in the *Partizipationsquote* design their compounded raw return, which
+    :func:`index_return_year` compounds with those of the months to come.
+    """
+    return float(model_point()["index_ytd_return_init"])             # noqa: F821
+
+
+def av_prem_ytd_pp_init():
+    """The premiums and top-ups credited to the account since the last index date, per
+    policy, at the valuation date: the model point's column ``av_prem_ytd_pp_init``, of
+    meaning only where :func:`index_m_elapsed_init` is above 0.
+
+    They stand in the account :func:`av_pp_init` states and do not take part in the
+    running *Indexjahr*: :func:`index_base_pp` of the year begun leaves them out.
+    """
+    return float(model_point()["av_prem_ytd_pp_init"])               # noqa: F821
+
+
+def index_year_begun(k):
+    """Whether policy year k is the *Indexjahr* begun at the valuation date: the year
+    ``k_start()`` of a point whose :func:`index_m_elapsed_init` is above 0.
+
+    That year's months before the valuation date stand outside the frame: their return is
+    :func:`index_ytd_return_init`, the table is read for the months from the valuation
+    month on, :func:`index_months_open`, and its base leaves out the premiums since the
+    index date.  False on every shipped point.
+    """
+    return k == k_start() and index_m_elapsed_init() > 0             # noqa: F821
+
+
+def index_months_open(k):
+    """The months of *Indexjahr* k whose returns the table gives, 1-based: 1 to 12, and in
+    the year begun at the valuation date the months after the elapsed ones,
+    ``index_m_elapsed_init() + 1`` to 12."""
+    if index_year_begun(k):
+        return tuple(range(index_m_elapsed_init() + 1, 13))
+    return tuple(range(1, 13))
 
 
 # --- the premium and its charges ---------------------------------------------
@@ -545,10 +639,11 @@ def prem_to_av_pp(k):
 def prem_to_av(k):
     """The premium credited to the account at fund level: ``P+(k) x l(k)``.
 
-    Struck on the **opening** in-force of the policy year, ``pols_if(12k)``, because the
-    lives that decrement during the year have already paid the year's premium in advance.
+    Struck on the **opening** in-force of the policy year, :func:`pols_year_open`, because
+    the lives that decrement during the year have already paid the year's premium in
+    advance.
     """
-    return prem_to_av_pp(k) * pols_if(12 * k)
+    return prem_to_av_pp(k) * pols_year_open(k)
 
 
 def prem_gross_cum_pp(k):
@@ -579,7 +674,9 @@ def prem_due(t):
     on the level form where the premium flows, the core's ``prem_flows(t)``, not in a state
     that stops it.  This cell is the only source of a zero for the end of the premium term:
     the premium cells of the year grid read it at ``12 k``, the first month of their year,
-    and none tests the term itself.
+    and none tests the term itself.  No month before ``t_start()`` makes one payable: on a
+    point in a policy year begun the year's premium was paid at its anniversary, before the
+    valuation date, and stands in the account and in ``prem_cum_pp_init()`` the point states.
 
     The *Beitrag* of this tariff is payable in advance for the *Versicherungsperiode*,
     which is the year (§ 12 Abs. 1 VVG), and the *Indexjahr* the whole product turns on is
@@ -588,7 +685,7 @@ def prem_due(t):
     *Ratenzahlungszuschlag* :func:`prem_freq_load` is what a sub-annual *Zahlweise* costs,
     and it remains the whole of what the *Zahlweise* does here.
     """
-    if duration_mth(t) % 12 != 0:
+    if duration_mth(t) % 12 != 0 or t < t_start():                   # noqa: F821
         return False
     k = duration(t)
     if k < k_start() or k >= acc_len_y():
@@ -684,7 +781,14 @@ def index_base_pp(k):
     any carrier.  delib takes the whole capital **[std]**.  This is the largest
     unquantified uncertainty in the product file: a different reading rescales every credit
     in the model, and it is a documentary gap rather than a modelling choice.
+
+    In the *Indexjahr* begun at the valuation date (:func:`index_year_begun`) the opening
+    balance of the year lies before the frame: the base is the account the point states
+    less the premiums credited since the index date, ``av_pp(k) - av_prem_ytd_pp_init()``,
+    which take part from the following year, as a premium paid during a year does.
     """
+    if index_year_begun(k):
+        return av_pp(k) - av_prem_ytd_pp_init()
     return av_pp(k)
 
 
@@ -778,12 +882,12 @@ def index_return(k, m):
 def index_return_mth(t):
     """``r(t)``: the index return of **month t**, read on the monthly frame.
 
-    ``index_return(duration(t), index_month(t))`` — the same number the annual grid summed
+    ``index_return(duration(t), index_year_month(t))`` — the same number the annual grid summed
     inside a single row, now addressable as a row of the frame.  It is what the monthly grid
     buys on this product: the *Indexjahr*'s twelve months **are** the mechanic, and until now
     they were invisible outside one cells.
     """
-    return index_return(duration(t), index_month(t))
+    return index_return(duration(t), index_year_month(t))
 
 
 def index_return_capped_mth(t):
@@ -794,7 +898,7 @@ def index_return_capped_mth(t):
     Twelve of these sum to :func:`index_sum`, which is the contract's formula and is what
     the test module asserts.
     """
-    return index_return_capped(duration(t), index_month(t))
+    return index_return_capped(duration(t), index_year_month(t))
 
 
 def index_cap(k):
@@ -850,7 +954,14 @@ def index_sum(k):
     Example A the twelve capped returns sum to exactly **+8.90 %** while compounding the
     same twelve gives 8.9599 %, an error small enough to look like rounding and large
     enough to be wrong at every duration.
+
+    In the *Indexjahr* begun at the valuation date the months before it are the point's
+    :func:`index_ytd_return_init`, the sum of their capped returns, and the table gives the
+    months from the valuation month on, :func:`index_months_open`.
     """
+    if index_year_begun(k):
+        return index_ytd_return_init() + sum(index_return_capped(k, m)
+                                             for m in index_months_open(k))
     return sum(index_return_capped(k, m) for m in range(1, 13))
 
 
@@ -862,7 +973,16 @@ def index_return_year(k):
     matters most, because on the research file's Example B ``Y(9) = +6.4402 %`` while the
     Cap design credits **zero**.  The index rose and the credit was nothing; that is the
     feature the product is most criticised for and the one most often misdescribed.
+
+    In the *Indexjahr* begun at the valuation date the months before it are the point's
+    :func:`index_ytd_return_init`, their compounded raw return, and the table gives the
+    months from the valuation month on, :func:`index_months_open`.
     """
+    if index_year_begun(k):
+        out = 1.0 + index_ytd_return_init()
+        for m in index_months_open(k):
+            out = out * (1.0 + index_return(k, m))
+        return out - 1.0
     out = 1.0
     for m in range(1, 13):
         out = out * (1.0 + index_return(k, m))
@@ -951,17 +1071,28 @@ def accounts():
     return ("av",)
 
 
+def pols_year_open(k):
+    """The opening in-force of policy year k, which the premium, the charges, the guaranteed
+    interest and the account at fund level are struck on: ``pols_if`` at the core's
+    ``period_open_mth(k)``, the year's first month ``12k``, and in the year begun at the
+    valuation date, on a point in force inside a policy year, the valuation month, where the
+    account opens with the balance the point states and the frame with its count."""
+    return pols_if(period_open_mth(k))                               # noqa: F821
+
+
 def account_move_pols(k, timing):
-    """The count the movements of period k are paid on: ``pols_if(12k)``, at either timing.
+    """The count the movements of period k are paid on: :func:`pols_year_open`, at either
+    timing.
 
     The opening in-force of the policy year, on which the premium, the charges, the
     guaranteed interest and the account at fund level are struck: a policy leaving inside
     the year carries the balance the movements are in.
 
     Override reason: the annual account is weighted at the count of the anniversary,
-    ``pols_if(12k)``, products/indexpolice/technical-notes.md:436
+    ``pols_if(12k)``, that of the valuation month in a year begun,
+    products/indexpolice/technical-notes.md:436
     """
-    return pols_if(12 * k)                                           # noqa: F821
+    return pols_year_open(k)
 
 
 def av_pp(k):
@@ -970,6 +1101,14 @@ def av_pp(k):
     ``av_pp_init()`` at ``k_start()``, then ``av_pp_at(k - 1, "AFT_CREDIT")``.  Defined at
     ``k = acc_len_y()``, *Rentenbeginn*, where it is the balance the maturity benefit is
     struck on.
+
+    On a point in force inside a policy year the account opens in the valuation month, not
+    at the anniversary before it: ``av_pp_init()`` is the balance at the valuation date, the
+    year's premium paid at the anniversary in it (:func:`prem_due` makes none payable before
+    ``t_start()``), and the year's charge, guaranteed interest and credits are struck on it
+    at the year's end as on a balance after the premium, the account knowing no balance
+    inside the year; its fund level is weighted at the count of the valuation month,
+    :func:`pols_year_open`.
 
     **Not monotone, and it must not be asserted to be.**  What ratchets is the ledger of
     credits, not the balance: with the reserve charge at or above the guaranteed rate the
@@ -1047,8 +1186,9 @@ def av_charge_pp(k):
 
 
 def av_charge(k):
-    """The reserve charge at fund level: ``F(k) x l(12k)``, on the year's opening in-force."""
-    return av_charge_pp(k) * pols_if(12 * k)
+    """The reserve charge at fund level: ``F(k)`` times the year's opening in-force,
+    :func:`pols_year_open`."""
+    return av_charge_pp(k) * pols_year_open(k)
 
 
 def guar_int_pp(k):
@@ -1071,35 +1211,38 @@ def guar_int(k):
     deliberately does **not** refine: the *Rechnungszins* of this tariff is credited per
     *Versicherungsjahr*, and pro-rating it would be a crediting rule no wording states.
     """
-    return guar_int_pp(k) * pols_if(12 * k)
+    return guar_int_pp(k) * pols_year_open(k)
 
 
 def av_at(k, timing):
-    """The account at fund level at a within-year point: ``av_pp_at(k, timing) x l(k)``.
+    """The account at fund level at a within-year point: ``av_pp_at(k, timing)`` times the
+    year's opening in-force, :func:`pols_year_open`.
 
     Struck on the year's opening in-force at every timing, so that the difference between
     two timings is a movement of the same population.  The count changes through the year,
     and that change is carried by :func:`av_released` rather than by re-weighting the
     balance.
     """
-    return av_pp_at(k, timing) * pols_if(12 * k)
+    return av_pp_at(k, timing) * pols_year_open(k)
 
 
 def av_moved(k):
     """The movements of the account ``av`` in period k at fund level: the core's
     ``account_move_pp(k, "av", timing)`` at both timings times the opening in-force
-    ``pols_if(12k)``, the population every annual quantity of the account is struck on.
+    :func:`pols_year_open`, the population every annual quantity of the account is struck
+    on.
 
     Read only where the core's ``account_move_columns()`` names an entry, by
     :func:`check_av_roll_fwd_resid`.
     """
     return ((account_move_pp(k, "av", "start")                       # noqa: F821
              + account_move_pp(k, "av", "end"))                      # noqa: F821
-            * pols_if(12 * k))
+            * pols_year_open(k))
 
 
 def av(k):
-    """The *Deckungskapital* at fund level at time k: ``A(k) x pols_if(12k)``.
+    """The *Deckungskapital* at fund level at time k: ``A(k)`` times the opening in-force
+    of policy year k, :func:`pols_year_open`.
 
     Zero from ``k = acc_len_y()`` on, the whole surviving cohort having matured and the
     annuitants of the payout holding no account — which is why :func:`check_av_roll_fwd`
@@ -1110,7 +1253,7 @@ def av(k):
     """
     if k >= acc_len_y():
         return 0.0
-    return av_pp(k) * pols_if(12 * k)
+    return av_pp(k) * pols_year_open(k)
 
 
 def av_released(k):
@@ -2273,9 +2416,16 @@ def check_index_credit_resid(k):
     being replaced by it; but one that compounds the capped returns, or that applies the
     Cap to the annual return instead of the monthly one, or that forgets the floor
     altogether, breaks a bound here.
+
+    In the Cap design of the *Indexjahr* begun at the valuation date the bound is the
+    elapsed months' :func:`index_ytd_return_init` and a Cap for each month to come, the
+    months before the valuation date being given, not capped by the model.
     """
     if payoff_form() == "quote":
         upper = index_quote(k) * max(index_return_year(k), 0.0)
+    elif index_year_begun(k):
+        upper = (index_ytd_return_init()
+                 + len(index_months_open(k)) * index_cap(k))
     else:
         upper = 12.0 * index_cap(k)
     return (min(0.0, index_credit_rate(k))
@@ -2388,7 +2538,7 @@ def result_index():
     ks = list(range(k_start(), acc_len_y()))
     return pd.DataFrame(                                             # noqa: F821
         {
-            "pols_if": [pols_if(12 * k) for k in ks],
+            "pols_if": [pols_year_open(k) for k in ks],
             "index_cap": [index_cap(k) for k in ks],
             "index_sum": [index_sum(k) for k in ks],
             "index_return_year": [index_return_year(k) for k in ks],

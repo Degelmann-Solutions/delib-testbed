@@ -50,7 +50,7 @@ shipped index path so that the mechanics are asserted against them cell by cell.
   argument**, and the model runs on two clocks. What the monthly step is *for* is the *Indexjahr*
   itself: its twelve monthly observations were always the mechanic, and on the annual grid they lived
   inside a single cells, read from a wide external table and invisible from the frame.
-  `index_month(t)`, `index_return_mth(t)` and `index_return_capped_mth(t)` now put them on the frame,
+  `index_year_month(t)`, `index_return_mth(t)` and `index_return_capped_mth(t)` now put them on the frame,
   one row each, so *capped above and not floored below* can be read month by month. The grid also
   dates the forfeiture — a surrender in month 7 of an *Indexjahr* loses that year's credit — where the
   annual grid silently gave every exit the favourable year-end date. What it does **not** change is
@@ -426,7 +426,7 @@ points, four *Rechnungszins* cohorts and four *Garantieniveaus*.
 |---|---|---|
 | `proj_len_y()`, `proj_len()` | the number of projected policy years; `12 ×` that, the frame's exclusive end in months | once per model point |
 | `k_start()`, `t_start()` | the first projected policy year, `duration_init`; the first projected month, `12 × duration_init` | once per model point |
-| `duration(t)`, `policy_year(t)`, `is_anniv(t)`, `index_month(t)` | the bridge between the clocks: the 0-based policy year of month `t`, its 1-based label, whether `t` is the year's last month, and which month of the *Indexjahr* it is | derived |
+| `duration(t)`, `policy_year(t)`, `is_anniv(t)`, `index_year_month(t)` | the bridge between the clocks: the 0-based policy year of month `t`, its 1-based label, whether `t` is the year's last month, and which month of the *Indexjahr* it is | derived |
 | `age(t)` | attained age in month `t` = `issue_age + duration(t)`; **steps on the anniversary** | annual step |
 | `pols_if(t)` | policies in force at time `t`, the **start of month** `t`; `pols_if(t_start()) = pols_if_init()` | monthly recursion |
 | `pols_if_at(t, timing)` | the within-month points of the same count: `"BEF_DECR"`, `"AFT_DEATH"`, `"AFT_LAPSE"`; `"AFT_DEATH"` subtracts the month's deaths, and `"AFT_LAPSE"` is the cohort after both decrements and before the maturity, read by `pols_surv_year_end` | within month `t` |
@@ -661,7 +661,7 @@ oversight.
 |---|---|---|
 | `t` | — | the 0-based **month** index, `t = t₀ … 12n−1`; `t₀ = t_start() = 12·duration_init` |
 | `k` | `duration(t)` | the 0-based **policy year**, `t // 12`; `k₀ = k_start() = duration_init`, `n = proj_len_y() = ret_age − issue_age`; the contractual policy year is `k + 1`. Every annual construction below takes `k` |
-| `m(t)` | `index_month(t)` | which month of its *Indexjahr* `t` is, 1-based: `t % 12 + 1` |
+| `m(t)` | `index_year_month(t)` | which month of its *Indexjahr* `t` is, 1-based: `t % 12 + 1` |
 | `x(t)` | `age(t)` | attained age in month `t` = `issue_age + duration(t)`, stepping on the anniversary |
 | `l(t)` | `pols_if(t)` | policies in force at time `t`, the start of **month** `t`; `l(t₀) = pols_if_init()` |
 | `φ` | `prem_freq_load()` | the *Ratenzahlungszuschlag* multiplier |
@@ -958,7 +958,7 @@ A8. **End of the year — credit and lock in.** Add `X(k)` and `U(k)` to the acc
 The monthly block, for `t = t₀ … 12n−1`:
 
 M1. **Open the month.** `duration(t) = t // 12` selects the year's state; the population is `l(t)`;
-    `index_month(t)` says which month of the *Indexjahr* this is, and `index_return_mth(t)` and
+    `index_year_month(t)` says which month of the *Indexjahr* this is, and `index_return_mth(t)` and
     `index_return_capped_mth(t)` publish its raw and capped returns.
 M2. **Collect the premium where one is due**, `prem_due(t)` in the first month of the policy year:
     `premiums(t) = P(duration(t))·l(t)`.

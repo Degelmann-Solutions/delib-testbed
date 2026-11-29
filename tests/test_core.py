@@ -492,6 +492,9 @@ CORE_CELLS = {
         "guar_first_period": {**dict.fromkeys(MODELS, "derived"),
                               "fondsgebundene_rentenversicherung": "override"},
         "guar_value_pp": dict.fromkeys(MODELS, "derived"),
+        # The first projected month of a period of the accounts, the valuation month in the
+        # year begun (docs/core.md, "The Indexjahr and the year begun of the Indexpolice").
+        "period_open_mth": dict.fromkeys(MODELS, "derived"),
         # The payout phase: Rentenbeginn as a date, the call phase up to it, the state in
         # payment at the valuation date and the questions of a month (docs/core.md, "The
         # payout phase").

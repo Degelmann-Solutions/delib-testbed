@@ -387,7 +387,9 @@ CARRIED_COLUMNS = {
         "death_min_rate", "ann_option", "surr_charge_on", "issue_year", "prem_status",
         "tariff_generation", "pup_m", "ret_shift_m", "ret_age_earliest", "ret_age_latest",
         "rf_form", "annuity_freq", "annuity_timing", "guarantee_period_m", "annuity_term_m",
-        "annuity_esc_rate", "annuity_death_form", "survivor_share", "birth_year", "smoker"),
+        "annuity_esc_rate", "annuity_death_form", "survivor_share", "birth_year", "smoker",
+        "issue_month", "main_due_month", "index_month", "index_m_elapsed_init",
+        "index_ytd_return_init", "av_prem_ytd_pp_init"),
     "kapitallebensversicherung": (
         "sex", "smoker", "issue_year", "issue_age", "duration_m_init", "pols_if_init",
         "policy_term_m", "prem_term_m", "sum_assured", "death_ratio", "prem_freq",
@@ -534,6 +536,18 @@ INDEX_PAYOUT_POINTS = {
          "rf_form": "guar_only", "annuity_freq": "quarterly", "annuity_timing": "arrears",
          "guarantee_period_m": "60", "annuity_term_m": "240", "annuity_esc_rate": "0.01",
          "annuity_death_form": "capital_less_annuity", "survivor_share": "0.6"},
+}
+
+
+# The values the Indexpolice's schema points stated in the columns of the Indexjahr and of its
+# dates before a formula of the Indexpolice read them (docs/core.md, "The Indexjahr and the
+# year begun of the Indexpolice"): point 16 issued in July with its main due date there, point
+# 23 in the sixth month of an Indexjahr that begins in July; the schema points now take those
+# carried columns from the points they descend from.
+INDEX_YEAR_POINTS = {
+    16: {"issue_month": "7", "main_due_month": "7"},
+    23: {"index_month": "7", "index_m_elapsed_init": "5", "index_ytd_return_init": "0.03",
+         "av_prem_ytd_pp_init": "600.0"},
 }
 
 

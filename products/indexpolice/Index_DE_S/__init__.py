@@ -85,7 +85,7 @@ capital roll once a year. The in force, the two decrements, the claims and the e
 year's own amount.
 
 What the finer grid earns here is the *Indexjahr* itself: its twelve monthly returns were
-always the mechanic but lived inside a single cells, and ``index_month(t)``,
+always the mechanic but lived inside a single cells, and ``index_year_month(t)``,
 ``index_return_mth(t)`` and ``index_return_capped_mth(t)`` now put them on the frame, one
 row each, so *capped above and not floored below* can be read month by month. It also dates
 the forfeiture — a surrender in month 7 of an *Indexjahr* loses that year's credit, and the

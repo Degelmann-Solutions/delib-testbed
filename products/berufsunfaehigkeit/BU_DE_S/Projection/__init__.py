@@ -938,13 +938,15 @@ def inc_rate_base(t):
 def inc_rate(t):
     """The **composed** annual inception rate at month t.
 
-    ``inc_rate_base(t) x occ_factor() x accept_factor x au_uplift()`` — and those are the
-    **only three** multipliers on it.  ``rating_factor`` is deliberately not among them: it
+    ``inc_rate_base(t) x occ_factor() x accept_factor x au_uplift() x inc_contract_factor()``
+    — and those are the **only three** multipliers of the tariff on it, the fourth the core's
+    factor of the contract, 1.0, the neutral value.  ``rating_factor`` is deliberately not among them: it
     loads the *Bruttobeitrag* and leaves every claim untouched.  Publishing the
     composition explicitly is what makes a substituted table that is already net of
     declinature visible rather than silent.
     """
-    return inc_rate_base(t) * occ_factor() * param("accept_factor") * au_uplift()       # noqa: F821
+    return (inc_rate_base(t) * occ_factor() * param("accept_factor") * au_uplift()  # noqa: F821
+            * inc_contract_factor())                                 # noqa: F821
 
 
 def inc_rate_mth(t):
@@ -992,7 +994,8 @@ def mort_rate_dis_mth_year(x):
 def recov_rate(z):
     """r(z): the **annual** *Reaktivierungswahrscheinlichkeit* at claim duration z.
 
-    ``recov_rates()[claim_year(z) - 1]``: 0.250 in the first claim year, 0.130 in the
+    ``recov_rates()[claim_year(z) - 1] x recov_contract_factor()``, the core's factor of the
+    contract 1.0: 0.250 in the first claim year, 0.130 in the
     second, and 0.006 from the eleventh.  **The front-loading is the point** — a claim
     that survives its first two years is very likely to run to the *Leistungsendalter* —
     and a flat rate is a modelling error rather than a simplification, worth roughly a
@@ -1003,7 +1006,7 @@ def recov_rate(z):
     no public data separates them, so the model publishes exactly one
     claim-termination-other-than-death rate.
     """
-    return recov_rates()[claim_year(z) - 1]
+    return recov_rates()[claim_year(z) - 1] * recov_contract_factor()  # noqa: F821
 
 
 def recov_rate_mth(z):
@@ -1017,8 +1020,10 @@ def recov_rate_mth_year():
     Constant in ``t``, because the shipped reactivation basis carries no age-at-disablement
     dimension — DAV 1997 RI does, and that absence is named rather than hidden.  The
     disabled-ledger recursions read this; :func:`recov_rate_mth` is the addressable view.
+    Each rate is times the core's factor of the contract, ``recov_contract_factor()``.
     """
-    return tuple(1.0 - (1.0 - r) ** (1.0 / 12.0) for r in recov_rates())
+    factor = recov_contract_factor()                                 # noqa: F821
+    return tuple(1.0 - (1.0 - r * factor) ** (1.0 / 12.0) for r in recov_rates())
 
 
 # --- the first-order (pricing) rates ---
@@ -1027,14 +1032,16 @@ def inc_rate_first(s):
     """The **annual** first-order inception rate at month s of the pricing run.
 
     ``inc_rate_at_age(age_first(s)) x occ_factor() x accept_factor x au_uplift() x
-    inc_load_first``.  Prudence for a disability product means a **higher** incidence, so
+    inc_load_first x inc_contract_factor_first()``, the last the core's first-order factor of
+    the contract, 1.0.  Prudence for a disability product means a **higher** incidence, so
     the load is above one: a claim that starts more often.  The load is the premium's,
     ``param_basis("prem", "inc_load_first")``: the set of the purpose ``prem`` in the
     product's ``param_basis.csv`` where it holds the item, else the tariff type's.
     """
     return (inc_rate_at_age(age_first(s)) * occ_factor()
             * param("accept_factor") * au_uplift()                   # noqa: F821
-            * param_basis("prem", "inc_load_first"))                 # noqa: F821
+            * param_basis("prem", "inc_load_first")                  # noqa: F821
+            * inc_contract_factor_first())                           # noqa: F821
 
 
 def inc_rate_first_mth(s):
@@ -1045,11 +1052,14 @@ def inc_rate_first_mth(s):
 def recov_rate_first(z):
     """The **annual** first-order reactivation rate at claim duration z.
 
-    ``recov_rate(z) x recov_load_first``, and the load is **below** one: prudence means a
-    claim that ends less often and therefore lasts longer.  The load is the premium's,
-    ``param_basis("prem", "recov_load_first")``.
+    ``recov_rates()[claim_year(z) - 1] x recov_load_first x recov_contract_factor_first()``,
+    and the load is **below** one: prudence means a claim that ends less often and therefore
+    lasts longer.  The load is the premium's, ``param_basis("prem", "recov_load_first")``;
+    the factor of the contract is the core's first-order one, 1.0, not the best estimate's.
     """
-    return recov_rate(z) * param_basis("prem", "recov_load_first")   # noqa: F821
+    return (recov_rates()[claim_year(z) - 1]
+            * param_basis("prem", "recov_load_first")                # noqa: F821
+            * recov_contract_factor_first())                         # noqa: F821
 
 
 def recov_rate_first_mth(z):
@@ -1059,9 +1069,11 @@ def recov_rate_first_mth(z):
 
 def recov_rate_first_mth_year():
     """The eleven monthly first-order reactivation rates by claim year, as a tuple, at the
-    premium's load ``param_basis("prem", "recov_load_first")``."""
+    premium's load ``param_basis("prem", "recov_load_first")`` and the core's first-order
+    factor of the contract ``recov_contract_factor_first()``."""
     load = param_basis("prem", "recov_load_first")                   # noqa: F821
-    return tuple(1.0 - (1.0 - r * load) ** (1.0 / 12.0)
+    factor = recov_contract_factor_first()                           # noqa: F821
+    return tuple(1.0 - (1.0 - r * load * factor) ** (1.0 / 12.0)
                  for r in recov_rates())
 
 

@@ -11,7 +11,8 @@ age.
   copy with a twelfth row reads it.
 - The members of the amounts, the rates and the premium stand at their neutral values on
   every shipped point (``docs/core.md``, "The amounts, the rates and the premium of a claim"):
-  the share of the benefit 1.0, no change of the *BU-Rente*, the amount at the onset the
+  the share of the benefit 1.0, the factors of the contract on the inception and the
+  reactivation 1.0 in both orders, no change of the *BU-Rente*, the amount at the onset the
   insured *BU-Rente* of the month, the premium and the rhythm of the month the constants.
   What a member does when it is set is ``tests/test_bu_amounts.py``, outside the slim set.
 """
@@ -274,6 +275,9 @@ def test_bu_members_of_the_amounts_stand_at_their_neutral_values(product_models)
     for point_id in model.Data.model_point_table().index:
         item = model.Projection[point_id]
         assert item.benefit_share() == 1.0 and item.bu_rente_changes() == ()
+        assert (item.inc_contract_factor(), item.inc_contract_factor_first(),
+                item.recov_contract_factor(), item.recov_contract_factor_first()) == (
+                    1.0, 1.0, 1.0, 1.0)
         for t in range(-24, item.proj_len()):
             assert item.bu_rente_mth_at(t) == item.bu_rente_mth(), (point_id, t)
             assert item.rente_inception_pp(t) == item.bu_rente_pp(t), (point_id, t)

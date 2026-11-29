@@ -22,6 +22,12 @@ stored number:
   event on, exactly, and only the premium, the expenses and the net cash flow move;
 - *a frequency changed from policy month 25:* the instalments follow the annual rhythm from
   the month of the event on; only the premium, the expenses and the net cash flow move;
+- *a factor of the contract 1.2* on the inception or the reactivation, in the best estimate
+  or in the first order: in the best estimate the rate is 1.2 times the rate as shipped in
+  every month, the rate of the other order and the premium per policy stay, and the counts,
+  the benefits and the costs move; in the first order the rate of the pricing run is 1.2
+  times as shipped, the best estimate stays, and only the premium, the expenses and the net
+  cash flow move, on the points whose premium the equivalence strikes;
 - *a change in month 0:* a hook that names month 0 agrees no change, and the copy writes
   the file as shipped (*without the fixture nothing*);
 - every copy runs with every check true, two of them also under ``--engine modelx``.
@@ -37,6 +43,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import modelx as mx
 import pytest
 
 from helpers import MODELS, ROOT, TOOLS_DIR, load_tool, once_per_session, parse_output, product_copy
@@ -62,11 +69,17 @@ HOOKS = {
     "month-0": {"Projection": {"bu_rente_changes": (
         "def bu_rente_changes():\n"
         "    return ((0, 2.0 * bu_rente_mth()),)\n")}},
+    **{case: {"CoreProjection": {cell: f"def {cell}():\n    return 1.2\n"}}
+       for case, cell in (("inc-be", "inc_contract_factor"),
+                          ("inc-first", "inc_contract_factor_first"),
+                          ("recov-be", "recov_contract_factor"),
+                          ("recov-first", "recov_contract_factor_first"))},
 }
 RUN_CASES = {
     **{case: (hooks, []) for case, hooks in HOOKS.items()},
     "share-modelx": (HOOKS["share"], ["--engine", "modelx"]),
     "rente-change-modelx": (HOOKS["rente-change"], ["--engine", "modelx"]),
+    "inc-be-modelx": (HOOKS["inc-be"], ["--engine", "modelx"]),
 }
 
 
@@ -199,3 +212,74 @@ def test_a_change_from_an_event_month_acts_from_that_month_on(tables, case, allo
                     assert float(b["premiums"]) == 2.0 * float(a["premiums"]), (point_id, a["t"])
     assert moved and kept
     assert any(event_t(point) < 0 for point in points().values())
+
+
+@pytest.fixture
+def copy_of(tmp_path):
+    """``copy_of(case)``: the model of a scratch copy of BU with the hooks of ``case``; closed
+    after the test."""
+    opened = []
+
+    def read(case):
+        folder = product_copy(tmp_path, BU, f"copy{len(opened)}")
+        for space, cells in HOOKS[case].items():
+            for cell, source in cells.items():
+                override(folder, space, cell, source)
+        model = mx.read_model(folder / MODELS[BU], name=f"BuAmounts{len(opened)}")
+        opened.append(model)
+        return model.Projection
+
+    yield read
+    for model in opened:
+        model.close()
+
+
+FACTOR_POINTS = (1, 5, 7)
+
+
+@pytest.mark.parametrize("case", ["inc-be", "inc-first", "recov-be", "recov-first"])
+def test_a_factor_of_the_contract_moves_the_rate_of_its_order_alone(product_models, copy_of,
+                                                                    case):
+    space = copy_of(case)
+    for point_id in FACTOR_POINTS:
+        shipped, item = product_models(BU).Projection[point_id], space[point_id]
+        rates = {"inc-be": ("inc_rate", range(0, item.proj_len())),
+                 "inc-first": ("inc_rate_first", range(0, item.first_len())),
+                 "recov-be": ("recov_rate", range(1, 200)),
+                 "recov-first": ("recov_rate_first", range(1, 200))}
+        for name, months in rates.values():
+            for x in months:
+                expected = shipped.cells[name](x)
+                if name == rates[case][0]:
+                    expected = expected * 1.2
+                assert item.cells[name](x) == expected, (point_id, name, x)
+        same = item.prem_gross_level_pp() == shipped.prem_gross_level_pp()
+        assert same == case.endswith("-be"), point_id
+
+
+@pytest.mark.parametrize("case", ["inc-be", "inc-be-modelx", "recov-be"])
+def test_a_factor_of_the_best_estimate_moves_the_flows_and_not_the_premium_rate(tables, case):
+    shipped, copies = tables
+    copy = copies[case]
+    moved = set()
+    for point_id in points():
+        moved |= changed_columns(shipped[point_id], copy[point_id])
+        first = changed_columns(shipped[point_id][:1], copy[point_id][:1])
+        allowed = ({"claim_expenses", "net_cf", "liability_cf"} if case.startswith("inc")
+                   else set())
+        assert first <= allowed, (point_id, first)
+    assert {"pols_actv", "pols_dis", "claims_bu_rente", "premiums"} <= moved
+
+
+@pytest.mark.parametrize("case", ["inc-first", "recov-first"])
+def test_a_factor_of_the_first_order_moves_the_premium_alone(tables, case):
+    shipped, copies = tables
+    copy = copies[case]
+    moved = set()
+    for point_id, point in points().items():
+        columns = changed_columns(shipped[point_id], copy[point_id])
+        if states_premium(point):
+            assert not columns, point_id
+        assert columns <= {"premiums", "expenses", "net_cf", "liability_cf"}, (point_id, columns)
+        moved |= columns
+    assert "premiums" in moved

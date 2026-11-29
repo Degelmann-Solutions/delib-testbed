@@ -2323,6 +2323,46 @@ def benefit_share():
     return 1.0
 
 
+def inc_contract_factor():
+    """The factor of the contract on the best-estimate rate of the onset of a claim
+    (*Invalidisierung*, the inception of care); 1.0 in the core.
+
+    A hook (``docs/core.md``, "The amounts, the rates and the premium of a claim"): the
+    product multiplies its composed best-estimate inception rate by it, after the factors it
+    carries already.  A rule of an individual loading or an exclusion of the contract
+    overrides it; 1.0, the neutral value, leaves the rate as composed.  The first order has a
+    factor of its own, :func:`inc_contract_factor_first`.
+    """
+    return 1.0
+
+
+def inc_contract_factor_first():
+    """The factor of the contract on the first-order rate of the onset of a claim; 1.0.
+
+    The first-order counterpart of :func:`inc_contract_factor`, a hook of its own, so that a
+    rule may load the pricing basis and the best estimate differently.
+    """
+    return 1.0
+
+
+def recov_contract_factor():
+    """The factor of the contract on the best-estimate rate of the end of a claim other than
+    by death (*Reaktivierung*); 1.0 in the core.
+
+    A hook, as :func:`inc_contract_factor`: the product multiplies its best-estimate
+    reactivation rate by it; 1.0, the neutral value, leaves the rate of the table.
+    """
+    return 1.0
+
+
+def recov_contract_factor_first():
+    """The factor of the contract on the first-order reactivation rate; 1.0.
+
+    The first-order counterpart of :func:`recov_contract_factor`, after the first-order load.
+    """
+    return 1.0
+
+
 def occupation_class():
     """The occupational rating class of the insured person, a key of the product's table.
 

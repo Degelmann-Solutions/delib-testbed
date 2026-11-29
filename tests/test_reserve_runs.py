@@ -1,6 +1,7 @@
 """The reserve and the *Zinszusatzreserve* of the products whose hooks the block of the
-account products and the Sofortrente gives its flows, run against run (``docs/core.md``,
-"The reserve and the Zinszusatzreserve", rules 1 to 3).
+account products and the Sofortrente gives its flows, and of BU, whose reserve is a recursion
+of its own over its ledgers, run against run (``docs/core.md``, "The reserve and the
+Zinszusatzreserve", rules 1 to 3, "The reserve of a product with claim cohorts").
 
 - *Only the reserve moves:* the run of each product as shipped beside its run at the commit
   before its hooks gave the reserve its flows (the parent of the commit that brought the
@@ -37,15 +38,17 @@ RESERVE_PRODUCTS = {"sofortrente": "def res_pols",
                     "klassische_rentenversicherung": "def res_by_account",
                     "riester_rente": "def res_by_account",
                     "basisrente": "def res_by_account",
-                    "indexpolice": "def res_by_account"}
+                    "indexpolice": "def res_by_account",
+                    "berufsunfaehigkeit": "def res_sweep"}
 # The columns of the reserve.
-RESERVE_COLUMNS = {"res_tariff", "zzr", "res_guar"}
+RESERVE_COLUMNS = {"res_tariff", "zzr", "res_guar", "res_claim"}
 # The products none of whose shipped points states a Rechnungszins above the Referenzzins,
 # and the point their scratch copy gives the fixture's 3 % (the Indexpolice: a point in force
 # with an account; at the conclusion of a point on regular premiums the value of its future
 # premiums at the Referenzzins may outweigh that of its benefits, and the core floors no
-# Zinszusatzreserve at 0).
-FIXTURE_POINT: dict[str, int] = {"riester_rente": 1, "indexpolice": 8}
+# Zinszusatzreserve at 0; BU: its point in claim at the valuation date).
+FIXTURE_POINT: dict[str, int] = {"riester_rente": 1, "indexpolice": 8,
+                                 "berufsunfaehigkeit": 7}
 FIXTURE_RATE = "0.0300"
 
 

@@ -2578,7 +2578,9 @@ def res_sweep(rate, window):
     s, 0.0 at ``first_len()``; ``window`` above 0, the *Zinszusatzreserve*: for every
     projection month t the values at ``s = duration_m_init() + t`` of the flows of the
     ``window`` months from s on at ``rate`` and, at their end, the values there at the
-    interest of the reserve, ``res_sweep(int_rate("res"), 0)``, the arrays indexed by t.
+    interest of the reserve, ``res_sweep(int_rate("res"), 0)``, the arrays indexed by t; a
+    window that reaches past the end of the cover ends there, every value 0.0 from
+    ``first_len()`` on.
     """
     terms = res_term_matrices()
     fl = first_len()
@@ -2631,6 +2633,10 @@ def res_sweep(rate, window):
         act_p_new = prem + v * (onset * dis_p[:, 0] + stays * act_p)
         state = [act_b_new, dis_b_new, val_new, run_b_new, runv_new, act_p_new, dis_p_new,
                  run_p_new]
+        beyond = np.arange(first + k, first + k + rows) >= fl
+        if beyond.any():
+            for x in state:
+                x[beyond] = 0.0
         if not window:
             for values, x in zip(kept, state):
                 values.append(x[0])
@@ -2698,17 +2704,20 @@ def res_pols(t):
     return pols_actv(t)
 
 
-def res_claim_value(t):
+def res_claim_value(t, window):
     """The reserve of the lives in claim and in the run-off at the start of month t, before its
-    payments, on the reserve's values of :func:`res_state_values` at ``s = duration_m_init() +
-    t``.
+    payments: on the reserve's values of :func:`res_state_values` at ``s = duration_m_init() +
+    t``, with ``window`` on those of the *Zinszusatzreserve*, :func:`zzr_state_values`.
 
     Each cohort of :func:`dis_cohorts` by its lives times the reserve per life of its claim
     duration and by the *BU-Rente* it carries times the reserve per 1 of *BU-Rente*, and each
     slot of :func:`runoff_cohorts` alike, added cohort by cohort from the first, the claim
     ledger before the run-off; the cohorts of the *Karenzzeit* among them.
     """
-    values = res_state_values(duration_m_init() + t)                 # noqa: F821
+    if window:
+        values = zzr_state_values(t)
+    else:
+        values = res_state_values(duration_m_init() + t)             # noqa: F821
     pols, val = dis_cohorts(t)
     n = len(pols)
     run_pols, run_val = runoff_cohorts(t)
@@ -2737,7 +2746,57 @@ def res_claim(t):
     """
     if t < res_from_mth() or t >= proj_len():                        # noqa: F821
         return 0.0
-    return res_claim_value(t)
+    return res_claim_value(t, False)
+
+
+def zzr_state_values(t):
+    """The values per life of the *Zinszusatzreserve* at the start of projection month t, as
+    :func:`res_state_values`: on :func:`res_sweep` at the core's ``zzr_int_rate()`` for the
+    ``zzr_window_mth()`` months from ``s = duration_m_init() + t`` on and the interest of the
+    reserve after them, the same reserve premium :func:`res_prem_net_pp`."""
+    window = res_sweep(zzr_int_rate(), zzr_window_mth())             # noqa: F821
+    prem = res_prem_net_pp()
+    return (float(window[0][t] - prem * window[5][t]), window[1][t] - prem * window[6][t],
+            window[2][t], window[3][t] - prem * window[7][t], window[4][t])
+
+
+def zzr_pp(t):
+    """The *Zinszusatzreserve* of an active life at the start of month t (§ 5 Abs. 4 DeckRV).
+
+    Where the *Referenzzins* lies below the interest of the reserve, the reserve of an active
+    life at the *Referenzzins* for the next fifteen years and the interest of the reserve
+    after them, :func:`zzr_state_values`, less the reserve :func:`res_tariff_pp`; both on the
+    same flows, rates and reserve premium, no lapse and no capital election.  0.0 outside the
+    frame, before :func:`res_from_mth`, and where the *Referenzzins* is not below the interest
+    of the reserve, without reading the window.  The core's ``zzr`` weights it by
+    :func:`res_pols`.
+
+    Override reason: the reserve of BU's active lives is the value of the product's own
+    recursion over its ledgers, which the window of the Referenzzins reaches into, the
+    claim cohorts and the run-off included, docs/core.md
+    """
+    if t < res_from_mth() or t >= proj_len():                        # noqa: F821
+        return 0.0
+    if not zzr_int_rate() < int_rate("res"):                         # noqa: F821
+        return 0.0
+    return zzr_state_values(t)[0] - res_state_values(duration_m_init() + t)[0]  # noqa: F821
+
+
+def zzr_claim(t):
+    """The *Zinszusatzreserve* of the lives in claim at month t (§ 5 Abs. 4 DeckRV).
+
+    ``res_claim_value(t, True) - res_claim_value(t, False)``: the reserve of the claim
+    cohorts and the run-off at the *Referenzzins* in the window less their reserve, where the
+    *Referenzzins* lies below the interest of the reserve; 0.0 where it does not, without
+    reading the window, and outside the frame.
+
+    Override reason: BU values its lives in claim in cohorts and in the run-off, docs/core.md
+    """
+    if t < res_from_mth() or t >= proj_len():                        # noqa: F821
+        return 0.0
+    if not zzr_int_rate() < int_rate("res"):                         # noqa: F821
+        return 0.0
+    return res_claim_value(t, True) - res_claim_value(t, False)
 
 
 # --- the result frames ---
@@ -2894,7 +2953,8 @@ def result_cf_columns():
     core's hooks at the events of a claim, which are claim kinds of :func:`claims` and 0.0
     where the hooks pay nothing, and the reserve: ``res_tariff``, the *Deckungskapital* of the
     active lives (:func:`res_tariff_pp` times :func:`res_pols`) and of the lives in claim,
-    ``res_claim`` (:func:`res_claim`), at the start of the month, enter no other cell.
+    ``res_claim`` (:func:`res_claim`), at the start of the month, and ``zzr``, the
+    *Zinszusatzreserve* of both (:func:`zzr_pp`, :func:`zzr_claim`), enter no other cell.
 
     Override reason: the statement carries the three state counts, the paying count, the
     three claim kinds and the claims-handling cost,

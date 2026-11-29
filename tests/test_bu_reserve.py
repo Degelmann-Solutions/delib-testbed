@@ -20,6 +20,13 @@ and reserve premium discounted to that month.
   the best-estimate ledgers in that month, each cohort with its lives and the *BU-Rente* it
   carries, on the shipped point in claim at the valuation date and on active points whose
   lives fall into claim; ``res_tariff`` is the reserve of the active lives plus ``res_claim``.
+- *The Zinszusatzreserve:* on every shipped point the interest of the reserve is not above the
+  *Referenzzins*, and ``zzr`` is 0.0 in every month, without reading the window. On a scratch
+  copy whose point in claim and whose active point in force state a *Rechnungszins* of 3 %,
+  the *Zinszusatzreserve* of an active life and of the lives in claim in every 61st month and
+  the last is the direct value at the *Referenzzins* for 180 months and at 3 % after them, less
+  the direct value at 3 %, the same reserve premium on both sides; ``zzr`` is the first times
+  the active lives plus the second, and above 0 in the first month.
 - *The reserve premium* is the net premium of the equivalence: the value of the benefits and
   of 1 of the annual premium of an active life at inception are the present values of the
   pricing run, ``pv_rente_first() + pv_wiedereingl_first()`` and ``pv_prem_unit_first()``,
@@ -27,12 +34,16 @@ and reserve premium discounted to that month.
 - *New business:* the reserve of an active life at the conclusion of every new-business point
   is 0, up to the float order.
 
-The tests read shipped points only; no file is written.
+The tests read shipped points and a scratch copy of the product; no file of the repository is
+written.
 """
 from __future__ import annotations
 
+import modelx as mx
 import numpy as np
 import pytest
+
+from helpers import MODELS, PRODUCTS_DIR, edit_point, product_copy
 
 BU = "berufsunfaehigkeit"
 
@@ -46,7 +57,7 @@ def points_of(model):
     return list(model.Data.model_point_table().index)
 
 
-def direct_value(item, s0, active, pols, val, run_pols, run_val):
+def direct_value(item, s0, active, pols, val, run_pols, run_val, ref=None, window=0):
     """The value at the start of month ``s0`` of the first-order clock of the reserve's
     streams of a state, rolled forward month by month to the end of the cover: ``active``
     lives, the claim cohorts ``pols`` and the *BU-Rente* they carry, ``val``, by duration
@@ -55,8 +66,10 @@ def direct_value(item, s0, active, pols, val, run_pols, run_val):
     *Wiedereingliederungshilfe* on the completed run-off, less the reserve premium of the
     active lives and the cohorts inside the *Karenzzeit*; then the deaths, the inceptions, the
     reactivations into the run-off and the returns to the active lives, as the shadow ledgers
-    of the pricing run take them."""
+    of the pricing run take them. With ``ref`` and ``window`` the first ``window`` months are
+    discounted at ``ref`` and the months after them at the interest of the reserve."""
     v = (1.0 + item.int_rate("res")) ** (-1.0 / 12)
+    v_ref = v if ref is None else (1.0 + ref) ** (-1.0 / 12)
     prem = item.res_prem_net_pp()
     karenz, paid_end = item.karenz_m(), item.paid_dur_end()
     benefit_end, reint = item.benefit_end_mth(), item.wiedereingliederung_m()
@@ -76,7 +89,7 @@ def direct_value(item, s0, active, pols, val, run_pols, run_val):
             flows += val[karenz:paid_end].sum() + sum(run_val)
         flows += reint * run_val[-1] * (1.0 - qa)
         total += disc * flows
-        disc *= v
+        disc *= v_ref if s - s0 < window else v
         keep = (1.0 - qd) * (1.0 - r)
         step = np.where(np.arange(1, n + 1) % 12 == 0, g, 1.0)
         onset = active * (1.0 - qa) * inc
@@ -176,3 +189,71 @@ def test_the_reserve_of_the_lives_in_claim_is_the_value_of_their_streams(bu, poi
         in_claim += item.pols_dis(t) > 0.0
     assert in_claim > 0
     assert item.res_claim(-1) == 0.0 and item.res_claim(item.proj_len()) == 0.0
+
+
+def test_no_zzr_on_the_shipped_points_whose_interest_is_not_above_the_referenzzins(bu):
+    for point_id in points_of(bu):
+        item = bu.Projection[point_id]
+        assert item.zzr_int_rate() == item.int_rate("res") <= item.zzr_ref_rate()
+        for t in range(0, item.proj_len()):
+            assert item.zzr_pp(t) == 0.0 and item.zzr_claim(t) == 0.0, (point_id, t)
+            value = item.zzr(t)
+            assert value == 0.0 and type(value) is float, (point_id, t)
+
+
+def _raise_none():
+    raise AssertionError("read")
+
+
+def test_no_zzr_reads_the_window_where_the_interest_is_not_above_the_referenzzins():
+    model = mx.read_model(PRODUCTS_DIR / BU / MODELS[BU], name="BuZzrUnread")
+    try:
+        space = model.Projection
+        space.zzr_window_mth.formula = _raise_none
+        for point_id in (1, 7):
+            item = space[point_id]
+            assert all(item.zzr(t) == 0.0 for t in range(0, item.proj_len())), point_id
+    finally:
+        model.close()
+
+
+# The point the fixture gives an interest above the Referenzzins (a point in claim at the
+# valuation date, in force), the fixture's interest and the months the test sums from.
+FIXTURE_POINTS = (7, 6)
+FIXTURE_RATE = "0.0300"
+
+
+@pytest.fixture(scope="module")
+def fixture_space(tmp_path_factory):
+    folder = product_copy(tmp_path_factory.mktemp("bu-zzr"), BU)
+    for point_id in FIXTURE_POINTS:
+        edit_point(folder, point_id, rechnungszins=FIXTURE_RATE)
+    model = mx.read_model(folder / MODELS[BU], name="BuZzrFixture")
+    yield model.Projection
+    model.close()
+
+
+@pytest.mark.parametrize("point_id", FIXTURE_POINTS)
+def test_the_zzr_at_an_interest_above_the_referenzzins_is_the_difference_of_the_values(
+        fixture_space, point_id):
+    item = fixture_space[point_id]
+    rate, ref = item.int_rate("res"), item.zzr_ref_rate()
+    assert rate == 0.03 and item.zzr_int_rate() == ref < rate
+    window = item.zzr_window_mth()
+    slots = item.param("runoff_months")
+    for t in months_read(item, 61):
+        s = item.duration_m_init() + t
+        pols, val = item.dis_cohorts(t)
+        run_pols, run_val = item.runoff_cohorts(t)
+        states = {"active": (1.0, [], [], [0.0] * slots, [0.0] * slots),
+                  "claim": (0.0, pols, val, run_pols, run_val)}
+        zzr = {}
+        for name, state in states.items():
+            at_ref = direct_value(item, s, *state, ref=ref, window=window)
+            at_rate = direct_value(item, s, *state)
+            zzr[name] = at_ref - at_rate
+        assert item.zzr_pp(t) == pytest.approx(zzr["active"], rel=1e-9, abs=1e-6), t
+        assert item.zzr_claim(t) == pytest.approx(zzr["claim"], rel=1e-9, abs=1e-6), t
+        active = item.zzr_pp(t) * item.pols_actv(t)
+        assert item.zzr(t) == pytest.approx(active + item.zzr_claim(t), rel=1e-12, abs=1e-9), t
+    assert item.zzr(0) > 0.0

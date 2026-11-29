@@ -5141,13 +5141,28 @@ def zzr(t):
 
     A result column of the schema of the result tables: ``zzr_pp(t) x res_pols(t)``, the
     *Zinszusatzreserve* per policy at the start of the month times the policies in force
-    then; 0.0 without reading the count where it is 0.0 per policy.  It enters no other
-    cell: not the reserve, not the surrender value, not the reserve premium.
+    then, 0.0 without reading the count where it is 0.0 per policy; and the
+    *Zinszusatzreserve* of the lives in claim, :func:`zzr_claim`, added where it is not 0.0.
+    It enters no other cell: not the reserve, not the surrender value, not the reserve
+    premium.
     """
     pp = zzr_pp(t)
-    if pp == 0.0:
-        return 0.0
-    return pp * res_pols(t)
+    active = 0.0 if pp == 0.0 else pp * res_pols(t)
+    claim = zzr_claim(t)
+    if claim == 0.0:
+        return active
+    return active + claim
+
+
+def zzr_claim(t):
+    """The *Zinszusatzreserve* of the lives in claim at month t (§ 5 Abs. 4 DeckRV); 0.0.
+
+    A hook beside :func:`res_claim`: a product that values its lives in claim in ledgers of
+    their own overrides it with their reserve at the *Referenzzins* for the next fifteen
+    years and the interest of the reserve after them, less their reserve at the interest of
+    the reserve, where the *Referenzzins* lies below it; :func:`zzr` adds it.
+    """
+    return 0.0
 
 
 def claims_partial(t):

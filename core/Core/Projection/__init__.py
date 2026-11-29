@@ -990,14 +990,46 @@ def claim_status_mth(t):
     the frame, a benefit in payment and a claim alike.  On the neutral values, ``none``,
     ``call_from_m`` 0 and ``ret_shift_m`` 0, the phase is ``none`` before *Rentenbeginn* and
     ``annuity`` from it, as the formulas of the deferred annuities count it.
+
+    The *Ablaufmanagement* is a phase too: ``none`` and ``call_phase`` turn ``glide`` from
+    the hook :func:`glide_start_mth` on, -1 in the core, and ``glide``, stated or reached,
+    turns ``annuity`` at *Rentenbeginn*.
     """
     s = claim_status()                                               # noqa: F821
     if s == "none" and event_in_effect(call_from_m(), t):            # noqa: F821
         s = "call_phase"
     if s == "none" or s == "call_phase":
+        glide = glide_start_mth()                                    # noqa: F821
+        if glide >= 0 and duration_mth(t) >= glide:                  # noqa: F821
+            s = "glide"
+    if s == "none" or s == "call_phase" or s == "glide":
         if has_ret_start() and duration_mth(t) >= ret_start_mth():   # noqa: F821
             return "annuity"
     return s
+
+
+def glide_start_mth():
+    """The completed policy months from which the *Ablaufmanagement* runs, the phase
+    ``glide``; -1, none.
+
+    The hook of the way into the phase that :func:`claim_status_mth` reads: from this month
+    on, on the scale of :func:`duration_mth`, the phases ``none`` and ``call_phase`` turn
+    ``glide``, up to *Rentenbeginn*, where ``glide`` turns ``annuity``.  A point that states
+    ``glide`` at the valuation date is in the phase from it on.  The core computes no rule of
+    its own; a product with an *Ablaufmanagement* overrides the hook with the month its rule
+    starts in.
+    """
+    return -1
+
+
+def is_glide_mth(t):
+    """Whether month t lies in the phase ``glide``, the *Ablaufmanagement* before
+    *Rentenbeginn*: :func:`claim_status_mth` is ``glide``.
+
+    The question a product's glide of the return asks, in place of an arithmetic of its own
+    on the months before *Rentenbeginn*.
+    """
+    return claim_status_mth(t) == "glide"                            # noqa: F821
 
 
 def call_from_m():

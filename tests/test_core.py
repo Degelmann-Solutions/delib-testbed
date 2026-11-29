@@ -467,6 +467,11 @@ CORE_CELLS = {
                              "klassische_rentenversicherung": "override",
                              "sofortrente": "override"},
         "claim_status_mth": dict.fromkeys(MODELS, "derived"),
+        # The Ablaufmanagement as a phase (docs/core.md, "The pots of an account, the
+        # Garantiestand and the Ablaufmanagement").
+        "glide_start_mth": {**dict.fromkeys(MODELS, "derived"),
+                            "fondsgebundene_rentenversicherung": "override"},
+        "is_glide_mth": dict.fromkeys(MODELS, "derived"),
         # The payout phase: Rentenbeginn as a date, the call phase up to it, the state in
         # payment at the valuation date and the questions of a month (docs/core.md, "The
         # payout phase").

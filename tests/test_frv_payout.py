@@ -69,7 +69,11 @@ def test_the_frame_runs_to_the_annuity_table_s_end_and_the_phase_turns_at_renten
     start = 12 * (item.ret_age() - item.issue_age())
     assert item.payout_t() == item.ret_start_mth() == start and item.t_start() < start
     for t in (item.t_start(), start - 1):
-        assert item.in_deferment(t) and item.claim_status_mth(t) in ("none", "call_phase"), t
+        # The Ablaufmanagement is a phase of the deferment: a point whose rule glides is in
+        # it in the last months before Rentenbeginn (tests/test_frv_glide.py).
+        glide = item.glide_start_mth()
+        phases = ("glide",) if 0 <= glide <= t else ("none", "call_phase")
+        assert item.in_deferment(t) and item.claim_status_mth(t) in phases, t
     for t in (start, start + 1, item.proj_len() - 1):
         assert not item.in_deferment(t) and item.claim_status_mth(t) == "annuity", t
         assert item.prem_inst_pp(t) == 0.0 and item.charge_admin_fund(t) == 0.0, t
@@ -148,7 +152,8 @@ def test_a_shift_inside_the_window_moves_the_payout_and_outside_it_raises(payout
     origin = product_models(FRV).Projection[21]
     assert item.payout_t() == origin.payout_t() - 12
     assert item.claim_status_mth(item.payout_t()) == "annuity"
-    assert item.claim_status_mth(item.payout_t() - 1) == "none"
+    assert item.claim_status_mth(item.payout_t() - 1) == ("glide" if item.ablauf_flag()
+                                                           else "none")
     assert item.lapse_rate_mth(item.payout_t() - 1) == 0.0
     assert item.pols_if(item.payout_t()) == item.pols_maturity(item.payout_t() - 1)
     with pytest.raises(Exception) as raised:

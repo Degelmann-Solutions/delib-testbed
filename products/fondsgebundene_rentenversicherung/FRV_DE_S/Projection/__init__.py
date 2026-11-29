@@ -533,6 +533,24 @@ def ablauf_flag():
     return bool(data.glide_rule_table_dict()["glide"][glide_rule_id()])   # noqa: F821
 
 
+def glide_start_mth():
+    """The policy month from which the *Ablaufmanagement* runs, the core's phase ``glide``:
+    ``payout_t() - glide_months``, not before 0, where :func:`ablauf_flag` is set; -1, none.
+
+    The glide covers the last ``glide_months`` months of the *Aufschubzeit*, the months
+    whose ``(payout_t() - 1) - t`` lies below ``glide_months``, and the core's
+    ``claim_status_mth`` turns ``annuity`` at :func:`payout_t`; FRV's clock counts policy
+    months from inception, so the month is on the scale of ``duration_mth``.
+
+    Override reason: the Ablaufmanagement of the rule of glide_rule_table.csv runs over the
+    last glide_months months before Rentenbeginn,
+    products/fondsgebundene_rentenversicherung/model.md:379
+    """
+    if not ablauf_flag():
+        return -1
+    return max(0, payout_t() - param("glide_months"))                # noqa: F821
+
+
 def kapitalwahl():
     """Whether the *Kapitalwahlrecht* is elected at *Rentenbeginn*.
 
@@ -1036,15 +1054,17 @@ def fund_return_gross_ann(t):
     return, and PRIIPs deliberately does not — its scenarios are derived from an
     underlying's own return history, so nothing here may be compared with one.
 
-    Where ``ablauf_flag()`` is set, the *Ablaufmanagement* glide overrides it in the last
-    ``glide_months`` months with a linear ramp down to ``mmkt_return_ann``, reaching the
-    money-market rate exactly in the final month.
+    In the phase ``glide`` of the month, the core's ``is_glide_mth(t)``, which
+    :func:`glide_start_mth` opens where ``ablauf_flag()`` is set, the *Ablaufmanagement*
+    glide overrides it in the last ``glide_months`` months with a linear ramp down to
+    ``mmkt_return_ann``, reaching the money-market rate exactly in the final month.  The
+    ramp is the neutral way of the phase; a movement into a target fund is a rule's.
     """
     table = data.fund_scenario_table_dict_of(                        # noqa: F821
         table_generation(data.fund_scenario_table_generations()))    # noqa: F821
     base = table["gross_return_ann"][(scenario_id(), policy_year(t))]
     base = float(base)
-    if not ablauf_flag():
+    if not is_glide_mth(t):                                          # noqa: F821
         return base
     remaining = (payout_t() - 1) - t
     if remaining >= param("glide_months"):                           # noqa: F821

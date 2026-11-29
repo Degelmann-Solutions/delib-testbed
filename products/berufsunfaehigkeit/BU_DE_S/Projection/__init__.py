@@ -2923,6 +2923,88 @@ def zzr_claim(t):
     return res_claim_value(t, True) - res_claim_value(t, False)
 
 
+# --- the surplus on the reserve ---
+
+def res_risk_prem_pp(t):
+    """The first-order risk premium (*Risikobeitrag*) of an active life in month t.
+
+    The reserve premium of the month less its savings part, ``pi(s) + V(s) - v V(s + 1)`` at
+    ``s = duration_m_init() + t``: ``V`` the reserve of an active life of
+    :func:`res_life_values`, ``pi`` the month's reserve premium, :func:`res_prem_net_pp` times
+    the month's premium unit of :func:`res_term_matrices`, 0.0 where the contract is free of
+    premium, and ``v`` the month's discount at the interest of the reserve.  By the recursion
+    of :func:`res_sweep_on` it is the one-off payment at the onset times its probability and
+    the discounted sum at risk, the value of a claim that begins less the reserve, times the
+    probability of the onset, less the reserve times the probability of death.
+    """
+    s = duration_m_init() + t                                        # noqa: F821
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    prem = 0.0
+    if not res_is_paid_up(s):
+        prem = res_prem_net_pp() * float(res_term_matrices()[2][s])
+    return prem + res_life_values(s)[0] - v * res_life_values(s + 1)[0]
+
+
+def surplus_int_base_pp(t):
+    """The base of the interest surplus of month t per policy: the *Deckungskapital*
+    ``res_tariff(t)`` per policy in force, :func:`pols_if`; 0.0 where none is in force.
+
+    BU allocates by month, its projection month t; the core's rate ``surplus_int_rate(t)`` is
+    0.0, and a rule's rate is the rate of the month.
+
+    Override reason: BU's interest surplus is the interest on its Deckungskapital, the
+    reserve of the active lives and of the lives in claim, docs/core.md
+    """
+    pols = pols_if(t)                                                # noqa: F821
+    if pols == 0.0:
+        return 0.0
+    return float(res_tariff(t) / pols)                               # noqa: F821
+
+
+def surplus_risk_base_pp(t):
+    """The base of the risk surplus of month t per policy: the first-order risk premium of the
+    active lives, :func:`res_risk_prem_pp` times :func:`pols_actv`, per policy in force; 0.0
+    where none is in force.
+
+    Override reason: BU's risk surplus is a share of the first-order risk premium of its active
+    lives, docs/core.md
+    """
+    pols = pols_if(t)                                                # noqa: F821
+    if pols == 0.0:
+        return 0.0
+    return float(res_risk_prem_pp(t) * pols_actv(t) / pols)
+
+
+def surplus_cost_base_pp(t):
+    """The base of the cost surplus of month t per policy: the *Bruttobeitrag* instalment
+    :func:`prem_charged_inst_pp` of the lives that pay, :func:`pols_prem`, per policy in
+    force; 0.0 where none is in force.
+
+    Override reason: BU's cost surplus is a share of the premium the tariff charges, docs/core.md
+    """
+    pols = pols_if(t)                                                # noqa: F821
+    if pols == 0.0:
+        return 0.0
+    return float(prem_charged_inst_pp(t) * pols_prem(t) / pols)
+
+
+def surplus_credit_pp(t):
+    """The surplus the use of the contract receives in month t, per policy.
+
+    The core's ``surplus_total_pp(t)``, the interest, the risk and the cost surplus of the
+    month, where it is not 0.0 and the use ``surplus_use()`` is not ``beitragsverrechnung``;
+    0.0 else, the use read only where there is a surplus.  The *Beitragsverrechnung* stays
+    the share of the premium the column ``beitragsverrechnung`` states
+    (:func:`prem_rebate_inst_pp`) and receives no stream; every other use of the class's list
+    (``bonusrente``, ``ansammlung``, ``fonds``, ``schlussueberschuss``, ``bar``) reads this
+    cell, and what it buys is the rule's.  No cash flow and no check reads it.
+    """
+    total = surplus_total_pp(t)                                      # noqa: F821
+    if total == 0.0 or surplus_use() == "beitragsverrechnung":       # noqa: F821
+        return 0.0
+    return total
+
+
 # --- the result frames ---
 
 def claims_au(t):

@@ -11,7 +11,8 @@
   times its base; the total is the sum of the three streams in their order, bit for bit, the
   interest surplus where the other two are 0.
 - The core allocates no interest surplus: on every shipped point of a product that does not
-  read the streams the interest surplus is 0 too. Basis shows its interest surplus as a
+  read the streams the interest surplus is 0 too, also where the product gives the stream a
+  base of its own (BU's *Deckungskapital*). Basis shows its interest surplus as a
   stream beside the credit, the declared rate above the *Rechnungszins* on the account after
   the premium, and its credit stays the declared rate whole.
 - FRV's bases of the risk and the cost surplus are the month's *Risikobeitrag* and charges
@@ -143,8 +144,11 @@ def test_the_core_allocates_no_interest_surplus(product, product_models):
     model = product_models(product)
     for point_id in read_points(PRODUCTS_DIR / product)[1]:
         item = model.Projection[point_id]
+        own_base = not model.Projection.cells["surplus_int_base_pp"]._is_derived()
         for k in periods_of(item):
-            assert stream(item, "int", k) == (0.0, 0.0, 0.0)
+            rate, base, value = stream(item, "int", k)
+            assert rate == 0.0 and value == 0.0 and type(base) is float
+            assert own_base or base == 0.0
             assert item.surplus_total_pp(k) == 0.0
 
 

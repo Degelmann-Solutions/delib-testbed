@@ -743,17 +743,21 @@ def alpha_rate(purpose):
     set the core's :func:`zillmer_amount` reads, and no set of a purpose replaces a charge
     (``docs/core.md``, "The calculation bases per purpose").
 
-    Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is
-    not a *Nettotarif*, the rate is the tariff's own ``charge_acq_makler_bsum_once``, 40 ‰ of
-    the *Beitragssumme* in every cost group, read through ``param``; the *Nettotarif* keeps
-    the cost group's rate, as the ``standard`` point does. On a ``direkt`` point that is not
-    a *Nettotarif* there is no one-off acquisition charge on the *Beitragssumme*: the rate is
-    0, no *Zillmerung* and no instalment, and the running charge :func:`acq_run_pp` takes its
-    place. The *Zuzahlung* charge :func:`alpha_zuz_pp` is no part of it.
+    Tariff feature (``docs/core.md``, "The tariff features"): on a *Nettotarif* the rate is
+    0 on every sales channel: no one-off acquisition charge on the *Beitragssumme*, no
+    *Zillmerung* and no instalment. On a ``makler`` point that is not a *Nettotarif*, the
+    rate is the tariff's own ``charge_acq_makler_bsum_once``, 40 ‰ of the *Beitragssumme* in
+    every cost group, read through ``param``; the ``standard`` point keeps the cost group's
+    rate. On a ``direkt`` point that is not a *Nettotarif* there is no one-off acquisition
+    charge on the *Beitragssumme* either: the rate is 0, and the running charge
+    :func:`acq_run_pp` takes its place. The *Zuzahlung* charge :func:`alpha_zuz_pp` is no
+    part of it.
     """
-    if sales_channel() == "makler" and not is_net_tariff():          # noqa: F821
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
+    if sales_channel() == "makler":                                  # noqa: F821
         return param("charge_acq_makler_bsum_once")                  # noqa: F821
-    if sales_channel() == "direkt" and not is_net_tariff():          # noqa: F821
+    if sales_channel() == "direkt":                                  # noqa: F821
         return 0.0
     table = data.charge_table_dict_of(                               # noqa: F821
         table_generation(data.charge_table_generations()))           # noqa: F821
@@ -796,7 +800,12 @@ def alpha_zuz_pp(k):
     A *Zuzahlung* is not part of the *Beitragssumme* and so carries no share of the
     *Zillmerung*; it carries its own single charge instead, which is the normal German
     treatment of a top-up.  Zero where no *Zuzahlung* is paid.
+
+    Tariff feature (``docs/core.md``, "The tariff features"): zero on a *Nettotarif* on every
+    sales channel, which charges no acquisition cost on a *Zuzahlung* either.
     """
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
     return param("charge_acq_sp_once") * zuz_pp(k)                   # noqa: F821
 
 
@@ -2008,19 +2017,22 @@ def comm_init_rate():
     acquisition commission was paid before the valuation date and is not a projected cash
     flow.
 
-    Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is
-    not a *Nettotarif*, the rate is the tariff's own ``comm_acq_bsum_makler``, 40 ‰ of the
-    *Beitragssumme*, in place of ``comm_acq_bsum_once``; the *Nettotarif* and the ``standard``
-    point keep the latter. On a ``direkt`` point that is not a *Nettotarif* no initial
-    commission is paid: the rate is 0.
+    Tariff feature (``docs/core.md``, "The tariff features"): on a *Nettotarif* no initial
+    commission is paid on any sales channel: the rate is 0. On a ``makler`` point that is not
+    a *Nettotarif*, the rate is the tariff's own ``comm_acq_bsum_makler``, 40 ‰ of the
+    *Beitragssumme*, in place of ``comm_acq_bsum_once``; the ``standard`` point keeps the
+    latter. On a ``direkt`` point that is not a *Nettotarif* no initial commission is paid
+    either: the rate is 0.
 
     Override reason: the initial commission is the tariff's ``comm_acq_bsum_once`` of the
     *Beitragssumme*, products/basisrente/technical-notes.md:866, and on a makler point its own
-    ``comm_acq_bsum_makler``, and on a direkt point none
+    ``comm_acq_bsum_makler``, and on a direkt point, and on a *Nettotarif*, none
     """
-    if sales_channel() == "makler" and not is_net_tariff():          # noqa: F821
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
+    if sales_channel() == "makler":                                  # noqa: F821
         return param("comm_acq_bsum_makler")                         # noqa: F821
-    if sales_channel() == "direkt" and not is_net_tariff():          # noqa: F821
+    if sales_channel() == "direkt":                                  # noqa: F821
         return 0.0
     return param("comm_acq_bsum_once")                               # noqa: F821
 
@@ -2036,19 +2048,22 @@ def comm_renew(t):
     rule; an in-force point is past its first policy year and pays it on its premium at
     ``t = 0`` as well.  **[std]**.
 
-    Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is
+    Tariff feature (``docs/core.md``, "The tariff features"): on a *Nettotarif* no renewal
+    commission is paid on any sales channel: the rate is 0. On a ``makler`` point that is
     not a *Nettotarif*, the rate is the tariff's own ``comm_renew_makler``, 1,0 % instead of
     1,5 %, from policy year 2 on the same premiums and *Zuzahlungen*. On a ``direkt`` point
-    that is not a *Nettotarif* no renewal commission is paid: the rate is 0.
+    that is not a *Nettotarif* no renewal commission is paid either: the rate is 0.
 
     Override reason: the renewal commission is a rate on the premiums and *Zuzahlungen*
     from policy year 2, products/basisrente/technical-notes.md:867
     """
     if duration(t) < 1 or t >= proj_len():
         return 0.0
-    if sales_channel() == "direkt" and not is_net_tariff():          # noqa: F821
+    if is_net_tariff():                                              # noqa: F821
         return 0.0
-    if sales_channel() == "makler" and not is_net_tariff():          # noqa: F821
+    if sales_channel() == "direkt":                                  # noqa: F821
+        return 0.0
+    if sales_channel() == "makler":                                  # noqa: F821
         rate = param("comm_renew_makler")                            # noqa: F821
     else:
         rate = param("comm_renew_prem_inst")                         # noqa: F821

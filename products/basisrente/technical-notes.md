@@ -197,7 +197,7 @@ basis and provenance.
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
 | `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
-| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point. Read by `is_net_tariff()`; a *Nettotarif* keeps the cost group's Abschlusskostensatz on every channel | none |
+| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point. Read by `is_net_tariff()`; a *Nettotarif* carries no acquisition cost and no commission on any channel (section "Charges and the premium credited to the account", "The net tariff") | none |
 | `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point. Read by `sales_channel()`; a `makler` point that is not a *Nettotarif* carries the Abschlusskostensatz `charge_acq_makler_bsum_once` of 40 ‰ of the *Beitragssumme* in every cost group (section "Charges and the premium credited to the account"), and the commission `comm_acq_bsum_makler` (40 ‰) and `comm_renew_makler` (1,0 %) in place of `comm_acq_bsum_once` and `comm_renew_prem_inst` (section "Commissions on the sales channel `makler`"); `direkt` keeps the cost group's rate and the tariff's commissions | none |
 | `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
 | `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
@@ -726,7 +726,8 @@ so an in-force point that is past duration 5 sees none of it:
 zillmer_amount = charge_acq_bsum_once × S
 α(k)           = zillmer_amount / acq_spread_years     if d(k) < acq_spread_years and premiums are due
                = 0                                  otherwise
-α_z(k)         = charge_acq_sp_once × Z(k)
+α_z(k)         = charge_acq_sp_once × Z(k)              if net_tariff = 0
+               = 0                                      if net_tariff = 1
 u(k)           = charge_admin_pp_ann × (1 + expense_infl)^k
 N(k)           = ( P(k) + Z(k) ) × (1 − β) − α(k) − α_z(k) − u(k) − a_run(k)
 ```
@@ -735,10 +736,25 @@ All four charges are annual and fall once a *Versicherungsjahr*, with the contri
 struck on. The fifth term `a_run(k)`, the running acquisition charge of a `direkt` point, is zero on
 every other point (see "The sales channel `direkt`" below).
 
+**The net tariff (`net_tariff` = 1).** A *Nettotarif* carries no acquisition cost and no commission,
+whatever its sales channel (`is_net_tariff()`, read by `alpha_rate()`, `alpha_zuz_pp()`,
+`comm_init_rate()` and `comm_renew()`, never through `model_point()`):
+
+```
+zillmer_amount = 0                                   if net_tariff = 1  (no Satz on the Beitragssumme)
+α_z(k)         = 0                                   if net_tariff = 1  (no cost on a Zuzahlung)
+a_run(k)       = 0                                   if net_tariff = 1  (no laufende Abschlusskosten)
+comm_init_rate = 0, comm_renew = 0                   if net_tariff = 1  (no Provision of either kind)
+```
+
+The tariff's administrative costs (`charge_admin_prem_inst`, `charge_admin_pp_ann`, the *Stückkosten*) and the
+insurer's own expenses (`expense_acq_pp_once`, the maintenance and annuity administration) are unchanged.
+On a `net_tariff` = 0 point none of this is changed by the rule, so every shipped point, all of which carry
+`net_tariff` = 0, computes as before.
+
 **The sales channel `makler` (task Vertriebsweg makler).** On a point with `sales_channel` = `makler`
-that is not a *Nettotarif* (`net_tariff` = 1, which keeps the rate of its cost group), the rate
-`charge_acq_bsum_once` is replaced by the tariff's own `charge_acq_makler_bsum_once` = 40 ‰ in every
-cost group, read through `param()` by `alpha_rate()`:
+that is not a *Nettotarif* (`net_tariff` = 0), the rate `charge_acq_bsum_once` is replaced by the tariff's
+own `charge_acq_makler_bsum_once` = 40 ‰ in every cost group, read through `param()` by `alpha_rate()`:
 
 ```
 zillmer_amount = charge_acq_makler_bsum_once × S     if sales_channel = makler and net_tariff = 0
@@ -766,17 +782,19 @@ It is struck on the *Beitrag* alone, not on the *Zuzahlung* (which keeps α_z(k)
 the account in the same way as the premium charge β: a term of `prem_to_av_pp(k)` in the same year,
 an insurer income and not an expense. It ends with the premium term and with the *Beitragsfreistellung*,
 since `P(k)` is zero there. The insurer's own acquisition expense `expense_acq_pp_once` is not changed.
-On a *Nettotarif* the rule does not apply, whatever the channel, and the cost group's rate stays. On
-`standard` and `makler` points the term is zero and no error is raised.
+On a *Nettotarif* the rule does not apply, whatever the channel, and the term is zero, as the net tariff
+rule above sets it. On `standard` and `makler` points the term is zero and no error is raised.
 
 **Commissions on the sales channel `makler` (task Vertriebsweg makler, Provision).** On the same point
 (`sales_channel` = `makler`, `net_tariff` = 0) the two commissions of the tariff are replaced by its own
 rows, read through `param()` by `comm_init_rate()` and `comm_renew()`:
 
 ```
-comm_init_rate  = comm_acq_bsum_makler      = 40 ‰ of the Beitragssumme   (makler, net_tariff = 0)
+comm_init_rate  = 0                          on a Nettotarif (net_tariff = 1), whatever the channel
+                = comm_acq_bsum_makler      = 40 ‰ of the Beitragssumme   (makler, net_tariff = 0)
                 = comm_acq_bsum_once        = 25 ‰                        otherwise
-comm_renew      = comm_renew_makler         = 1,0 % of premiums and Zuzahlungen, from policy year 2
+comm_renew      = 0                          on a Nettotarif (net_tariff = 1), whatever the channel
+                = comm_renew_makler         = 1,0 % of premiums and Zuzahlungen, from policy year 2
                                               (makler, net_tariff = 0)
                 = comm_renew_prem_inst      = 1,5 %                       otherwise
 ```
@@ -961,7 +979,8 @@ commissions(t)       = comm_init_rate × S × pols_if_init × 1{t = 0 and durati
                          comm_init_rate = comm_acq_bsum_makler (else comm_acq_bsum_once)
                          comm_renew_rate = comm_renew_makler (else comm_renew_prem_inst)
                          the makler rates on a sales_channel = makler point, net_tariff = 0;
-                         both rates 0 on a sales_channel = direkt point, net_tariff = 0
+                         both rates 0 on a sales_channel = direkt point, net_tariff = 0,
+                         and both 0 on every point with net_tariff = 1
 net_cf(t)            = premiums(t)
                        − claims(t, "DEATH") − claims(t, "ANNUITY") − claims(t, "SURVIVOR")
                        − expenses(t) − commissions(t)

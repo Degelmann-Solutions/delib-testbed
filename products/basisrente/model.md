@@ -218,6 +218,13 @@ same number as `zillmer_amount()`, because the initial commission rate and the
 inception is sized to what it may write into the reserve — and it is why moving
 `comm_acq_bsum_once` without moving `charge_acq_bsum_once` opens a first-year hole that nothing closes.
 
+**Nettotarif.** On a point with `net_tariff` = 1 the tariff charges no acquisition cost and pays no
+commission, whatever its sales channel: no Abschlusskostensatz of 0 on the *Beitragssumme* in place of the
+cost group's rate (so no *Zillmerung* and no instalment α), no acquisition charge on a *Zuzahlung*, no
+laufende Abschlusskosten, no Abschlussprovision and no Folgeprovision. The tariff's administrative costs
+(the premium charge, the *Stückkosten*) and the insurer's own expenses are unchanged. On a point with
+`net_tariff` = 0 this rule changes nothing.
+
 **Vertriebsweg makler.** On a point with `sales_channel` = `makler` that is not a *Nettotarif*, the
 Abschlusskostensatz is the tariff's `charge_acq_makler_bsum_once`, 40 ‰ of the *Beitragssumme* in every
 cost group, in place of the cost group's `charge_acq_bsum_once`. It is zillmered and spread over the same
@@ -234,7 +241,8 @@ no one-off Abschlusskostensatz on the *Beitragssumme* and so no *Zillmerung* and
 the contract carries laufende Abschlusskosten of `acq_run_prem_direkt` = 2,5 % of each laufender Beitrag
 over the whole premium term, taken from the account as β is: insurer income, struck on the *Beitrag* and
 not on the *Zuzahlung*, zero once the premiums stop. The commissions are zero too: no Abschlussprovision and
-no Folgeprovision. The insurer's own acquisition expense is unchanged. On a *Nettotarif* none of this applies.
+no Folgeprovision. The insurer's own acquisition expense is unchanged. On a *Nettotarif* none of this applies,
+and the "Nettotarif" paragraph above governs instead.
 
 ## The premium is a stream, not a level amount
 

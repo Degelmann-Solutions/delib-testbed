@@ -192,7 +192,9 @@ The *Risikobeitrag* is priced on a **death** table, the first-order DAV 2008 T p
 ``dav2008t_proxy`` of the core's table factory, which the tariff chooses in the row
 ``mort_table`` of ``param_tariff_type.csv``. The tariff rate is the core's
 ``mort_rate_tariff_at_age``, the unisex blend of the table's two sexes at
-``unisex_mix_male = 0.5``, the same whatever the policy's sex. The projection decrements
+``unisex_mix_male = 0.5`` for the generations from 2013, and for the generations 2000, 2005,
+2007, 2008 and 2012 the table of the policy's own sex (:func:`mort_tariff_unisex`, 0 there).
+The projection decrements
 on the **second-order** best estimate, ``mort_be_factor = 0.75`` times the table's rate on
 the policy's **own sex**, the core's ``mort_rate_at_age``. The difference is the
 *Risikoergebnis*. It is no fixed share of the *Risikobeitrag*: at 40 the best estimate is
@@ -1866,13 +1868,35 @@ def db_pp(t):
 
 # ----------------------------------------  decrements
 
+def mort_tariff_unisex():
+    """Whether the first-order rate reads the unisex blend of the two sexes (1) or the table
+    of the insured's own sex (0): the item ``mort_tariff_unisex``, read for the point, 1 in
+    the tariff type and 0 for the generations 2000, 2005, 2007, 2008 and 2012 in
+    ``param_keyed.csv``.
+
+    The blend is the male share ``unisex_mix_male``, 0.5, which the core's
+    :func:`unisex_blend` applies. The first-order rate that reads it is the tariff rate of
+    the *Risikobeitrag*, :func:`mort_rate_tariff_mth`, through the core's
+    ``mort_rate_tariff_at_age``, and the annuity role's rate of the *Rentenfaktor* and of the
+    reserve, through ``annuity_mort_rate_of``; the best estimate :func:`mort_rate` stays on
+    the own sex.
+
+    Override reason: the generations 2000, 2005, 2007, 2008 and 2012 price the first order on
+    the insured's own sex, the generations from 2013 on the unisex blend, as the owner decided
+    on 2026-11-30, products/fondsgebundene_rentenversicherung/technical-notes.md
+    """
+    return int(param("mort_tariff_unisex"))                          # noqa: F821
+
+
 def mort_be_factor():
     """The step from the first-order death table to the best estimate, 0.75.
 
     The core's :func:`mort_rate` applies it to ``mort_rate_base(t)``, the rate of the
     tariff's table on the policy's own sex, and passes a table rate of 1 through as 1.
-    The tariff rate is the unisex blend of the same table, so the best estimate is no
-    fixed share of it: 0.858 of the tariff rate for a man of 40, 0.642 for a woman.
+    The tariff rate is the unisex blend of the same table from the generation 2013 on, and
+    the table of the own sex for the generations 2000 to 2012, so the best estimate is no
+    fixed share of it: 0.858 of the tariff rate for a man of 40, 0.642 for a woman, on the
+    unisex blend.
 
     Override reason: the best estimate is a flat 0.75 of the first-order death table on
     the policy's own sex, a tariff parameter in *param_tariff_type.csv*,
@@ -1898,7 +1922,9 @@ def mort_rate_tariff_mth(t):
 
     ``mort_rate_tariff(t)`` is the core's cell: the unisex blend of the tariff's death
     table at the attained age, ``0.5 q_M + 0.5 q_F`` of ``dav2008t_proxy``, at the neutral
-    load, the same whatever the policy's sex, and 1 where the blend is 1.  This cells and
+    load, the same whatever the policy's sex, and 1 where the blend is 1 (from the
+    generation 2013 on; for the generations 2000 to 2012 the rate of the policy's own sex,
+    :func:`mort_tariff_unisex`).  This cells and
     :func:`rentenfaktor_guar` stand on the model's two mortality bases, and **no cells
     reads both**: a German fondsgebundene contract prices its death charge on a death
     table and its conversion guarantee on an annuity table, and using one for both
@@ -2446,7 +2472,8 @@ def charge_policy_fee(t):
 def charge_risk(t):
     """*Risikobeitrag* collected in month t, in force.
 
-    Priced on the first-order table, on its unisex blend.  ``sum(charge_risk) -
+    Priced on the first-order table, on its unisex blend from the generation 2013 on and on
+    the own sex's rate for the generations 2000 to 2012 (:func:`mort_tariff_unisex`).  ``sum(charge_risk) -
     sum(death_strain)`` is the *Risikoergebnis*.  It is no fixed share of the charge, the
     deaths occurring at ``mort_be_factor`` times the rate of the policy's own sex: 14.19 %
     of it on the anchor, a man, and about 36 % on a woman.

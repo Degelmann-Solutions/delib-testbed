@@ -40,7 +40,8 @@ the frame rather than merely asserted in prose.
 **Two mortality bases at once.** The *Risikobeitrag* the tariff charges is priced on a
 **death** table (DAV 2008 T, first order); the projection decrements on the
 **second-order** best estimate. The wedge between them is the *Risikoergebnis*. The tariff
-rate is the unisex blend of the death table and the best estimate the shipped flat
+rate is the unisex blend of the death table from the generation 2013 on, and the rate of the
+policy's own sex for the generations 2000 to 2012 (the item ``mort_tariff_unisex``), and the best estimate the shipped flat
 ``mort_be_factor = 0.75`` on the rate of the policy's own sex, so the wedge is no fixed
 share of the *Risikobeitrag* collected: about 14 % of it on a man and about 36 % on a
 woman. A model that uses one basis for both makes the risk result identically zero

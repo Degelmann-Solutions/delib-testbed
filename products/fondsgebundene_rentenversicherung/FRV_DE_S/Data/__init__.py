@@ -72,7 +72,9 @@ row ``mort_table`` of ``param_tariff_type.csv``: a **[std] Makeham-form proxy** 
     q(M, x) = 0.00022 + b x 1.10^x,   b from the anchor q(M, 37) = 0.0012
     q(F, x) = 0.00016 + b x 1.10^(x - 3)
 
-The tariff rate is the 50/50 blend of the two (``unisex_mix_male = 0.5``), 0.001048144 at
+The tariff rate is the 50/50 blend of the two (``unisex_mix_male = 0.5``) from the
+generation 2013 on, and the rate of the policy's own sex for the generations 2000 to 2012
+(``mort_tariff_unisex``); 0.001048144 at
 37, the value the notes' worked example rests on — it produces
 ``mort_rate_tariff_mth(0) = 0.001048144/12`` — and the best estimate is
 ``mort_be_factor = 0.75`` times the rate of the policy's own sex, ``mort_rate(0) =

@@ -274,7 +274,10 @@ table.** The core's `mort_rate_tariff_at_age` reads `dav2008t_proxy` of the core
 (`docs/core.md`, "The table factory"), the tariff's choice in the row `mort_table` of
 `param_tariff_type.csv`: a **[std]** first-order DAV 2008 T proxy [R17] [REG-R48], blended over
 the two sexes at `unisex_mix_male = 0.5`, so the *Risikobeitrag* rate is the same whatever the
-policy's sex [REG-R34]. `rentenfaktor_guar` reads `rentenfaktor_table.csv`, standing in for
+policy's sex [REG-R34] for the generations from 2013. For the generations 2000, 2005, 2007, 2008
+and 2012 the item `mort_tariff_unisex` is 0 (`param_keyed.csv`, decision of the owner, 2026-11-30):
+the first-order rate is the table of the policy's own sex, so the *Risikobeitrag* follows the sex
+there, and the rate of the annuity role reads the own sex the same way. `rentenfaktor_guar` reads `rentenfaktor_table.csv`, standing in for
 DAV 2004 R [R16] [REG-R49]. **No cells reads both** — the arithmetic form of the
 statement that a German fondsgebundene contract carries two mortality bases at once; a model
 pricing the death charge on an annuitant table understates it. The projection then decrements
@@ -494,8 +497,10 @@ care:
 | `D(t)` | `db_floor_pp` / `db_pp` | The guaranteed floor and what a death actually pays; keeping them apart makes `death_strain` exactly the net amount at risk |
 | (expense / commission) | `expense_acq_pp` / `comm_acq_pp`, `expenses` / `commissions` | Two lines, not one. `expenses` is the insurer's own outgo **excluding** commission and `commissions` is the *Abschluss-* and *Bestandsprovision*, which is what those two names mean on every delib model that has a commission to publish |
 
-`sex` drives no price — the tariff is unisex from 21 December 2012 [REG-R34], and only the
-best-estimate death rate reads the table on the policy's sex — and `kapitalwahl` drives no
+`sex` drives the price only for the generations 2000, 2005, 2007, 2008 and 2012, whose first-order
+rate reads the table of the policy's own sex (`mort_tariff_unisex` 0, decision of the owner,
+2026-11-30); from the generation 2013 the tariff is unisex [REG-R34], and the best-estimate death
+rate reads the table on the policy's sex in every generation — and `kapitalwahl` drives no
 formula, the capital option being a reporting split; but both are exposed as documented
 cells rather than dropped, because the notes' model point attribute table lists them.
 

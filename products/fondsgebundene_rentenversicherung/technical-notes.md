@@ -513,7 +513,8 @@ geschlechtsunabhängigen Ausscheideordnung auf Basis der Sterbetafel DAV 1994 T"
 DAV 2008 T [R17] [REG-R48] for its underwritten *Risiko-Zusatzversicherung*. On an unwritten
 *Beitragsrückgewähr* cover, a first-order basis can be an old heavy table scaled **down** as
 easily as a modern table loaded **up**; the proxy stands for either. Both orders are
-**unisex**, which is [REG-R34] showing in a real *Rechnungsgrundlage*. DAV tables are the property
+**unisex** from the generation 2013 on, which is [REG-R34] showing in a real *Rechnungsgrundlage*
+(for the generations 2000 to 2012 the first order reads the own sex, see the paragraph below). DAV tables are the property
 of the Deutsche Aktuarvereinigung, are not public and are **not redistributed by this library**.
 The product ships no mortality file: the first-order table is `dav2008t_proxy` of the core's
 table factory (`docs/core.md`, "The table factory"), which the tariff chooses in the row
@@ -525,8 +526,9 @@ table factory (`docs/core.md`, "The table factory"), which the tariff chooses in
     mort_rate_tariff_at_age(x) = 0.5 × q(M, x) + 0.5 × q(F, x)
 
 The tariff rate is the **unisex blend** of the two at `unisex_mix_male = 0.5` **[std]**, the same
-whatever the policy's sex: `0.5 × 0.001200000 + 0.5 × 0.000896289 = 0.001048144` at 37, the number
-the worked example rests on. The 10 % per year of age is an insured-lives death gradient, not a
+whatever the policy's sex, for the generations from 2013 (and the neutral 2025): `0.5 × 0.001200000 + 0.5 × 0.000896289 = 0.001048144` at 37, the number
+the worked example rests on. For the generations 2000, 2005, 2007, 2008 and 2012 it is the table of
+the policy's own sex instead (the paragraph below). The 10 % per year of age is an insured-lives death gradient, not a
 population one — a German term insurer's book is **selected**, and a proxy built on population
 mortality overstates claims at the working ages this product lives at [REG-R48] [REG-R52]. The
 best estimate is a flat factor on the table rate of the policy's **own sex**:
@@ -542,6 +544,21 @@ Until the switch to the table factory the tariff's own unisex file was the base 
 the *Risikoergebnis* was exactly 25 % of the *Risikobeitrag*; that identity is gone. What a
 replacement must preserve: a first-order margin **above** the best estimate for a death cover,
 which is the opposite direction from the annuity table [REG-R47].
+
+**The tariff of the own sex for the generations 2000 to 2012, decision of the owner, 2026-11-30.**
+The first-order rate of a contract of the generations 2000, 2005, 2007, 2008 and 2012 reads the
+table of the insured's own sex instead of the blend: `mort_tariff_unisex` is 0 for them, a row of
+`param_keyed.csv` (`-,<generation>,mort_tariff_unisex,0`), and 1 in `param_tariff_type.csv` for
+every other generation, the generations from 2013 on and the neutral 2025 included. The choice is
+read by the core's `mort_tariff_unisex()`, overridden in the product's `Projection` with its reason,
+and reached through `mort_rate_tariff_at_age`, which the *Risikobeitrag* reads, and through the
+annuity role's rate, which the *Rentenfaktor* and the reserve read. So a man of the generation 2008
+at 37 is charged `q(M, 37) = 0.001200000` on the first order, a woman of the same generation
+`q(F, 37) = 0.000896289`, and a contract of the generation 2013 is charged the blend `0.001048144`
+whatever its sex. The best estimate `mort_rate` stays on the own sex in every generation, so the
+*Risikoergebnis* of a contract of the generations 2000 to 2012 is the difference between the table
+of its own sex at the first order and `mort_be_factor` times that same table. The generations
+2013, 2015, 2022 and 2025 keep the blend at `unisex_mix_male = 0.5`; nothing changes for them.
 
 **The additive rating [std], task of 2026-11-30.** A rated risk carries an extra mortality of
 `rating_add_permille` per mille of the sum, a yearly rate `a = rating_add_permille / 1000`, added

@@ -1621,13 +1621,23 @@ def expenses_acq(t):
 
 
 def expenses_maint(t):
-    """The maintenance expense, ``(expense_admin_pp_ann / 12) inflation_factor(t) pols_if(t)``.
+    """The maintenance expense, ``(expense_admin_pp_ann / 12) inflation_factor(t) pols_if(t)``,
+    with ``expense_admin_defer_pp_ann`` in place of ``expense_admin_pp_ann`` in a month of the
+    *Aufschubzeit*, the phase before *Rentenbeginn* that :func:`in_deferment` gives.
+
+    The rule asks the question of the month and reads no ``claim_status`` of its own. On a
+    point whose month is in payment, ``in_deferment`` is false and the maintenance is the one
+    of the table; the tariff loadings are unchanged.
 
     Override reason: maintenance is a twelfth of the annual amount, inflated, on the
-    obligation weight, products/sofortrente/technical-notes.md:839
+    obligation weight, and in the *Aufschubzeit* the rate of its own,
+    products/sofortrente/technical-notes.md:839
     """
-    return ((param("expense_admin_pp_ann") / 12.0)                     # noqa: F821
-            * inflation_factor(t) * pols_if(t))
+    if in_deferment(t):                                              # noqa: F821
+        annual = param("expense_admin_defer_pp_ann")                 # noqa: F821
+    else:
+        annual = param("expense_admin_pp_ann")                       # noqa: F821
+    return (annual / 12.0) * inflation_factor(t) * pols_if(t)
 
 
 def expenses_claim(t):

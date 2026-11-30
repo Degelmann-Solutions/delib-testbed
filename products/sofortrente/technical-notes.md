@@ -556,7 +556,7 @@ three-class split, and confusing them is pitfall 12's neighbour.
 | `load_acq_sp_once` α — acquisition loading in the tariff | **2,5 %** of `SP`, a row of `param_tariff_type.csv`; **4,0 %** (`load_acq_makler_sp_once`) on a makler point that is not a *Nettotarif*; **0** on a *Nettotarif* (`net_tariff` = 1), see "The sales channel makler" and "The net tariff" below | **[std]** (c1) |
 | `load_admin_annval_once` β — administration loading on the annuity value | **2,0 %**, a row of `param_tariff_type.csv` | **[std]** (c1) |
 | `expense_acq_sp_once`, `expense_acq_pp_once` — acquisition expense actually incurred at `t = 0` | **2,0 %** of `SP` **plus 200 €**, two rows of `param_tariff_type.csv`; on the same makler point the rate is **3,5 %** (`expense_acq_makler_sp_once`); on a *Nettotarif* the rate is **0**, the 200 € alone | **[std]** (c1) |
-| `expense_admin_pp_ann` — maintenance expense per annum, per unit of `pols_if` | **60 €**, a row of `param_tariff_type.csv`, accrued monthly | **[std]** (c1) |
+| `expense_admin_pp_ann` — maintenance expense per annum, per unit of `pols_if`, from *Rentenbeginn* on | **60 €**, a row of `param_tariff_type.csv`, accrued monthly; in each month of the *Aufschubzeit* (`in_deferment(t)`) **24 €** instead, the row `expense_admin_defer_pp_ann`, a [std] level set by the task | **[std]** (c1) |
 | `expense_pay_pp_inst` — cost of running one instalment | **1,50 €** per instalment paid, a row of `param_tariff_type.csv` | **[std]** (c1) |
 | `expense_infl` — expense inflation | **2,0 %** p.a., the house-wide rate (acceptance of 2026-11-09; was 1,5 %), an item of the core file `param_core.csv`, stepping at the policy anniversary | **[std]** (c1) |
 | `unisex_mix_male` ρ_M | **0.45**, a row of `param_tariff_type.csv` | **[std]** |
@@ -571,7 +571,7 @@ expenses are sized so that the tariff **over-recovers modestly**, which is the r
 the source of the *Kostenüberschuss*: on the anchor cell the acquisition loading takes 2 500 € against
 2 200 € incurred, and the β loading collects roughly 2 % of the *Nettoeinmalbeitrag* against a
 maintenance-plus-payment stream of about 78 € a year. A user with real expense data should replace all
-six numbers; the two loadings and the four expenses must be replaced **together**, because moving one
+seven numbers; the two loadings and the five expenses (the *Aufschubzeit* maintenance of 24 € included) must be replaced **together**, because moving one
 without the other silently changes the modelled profit rather than the modelled cost.
 
 **The sales channel makler (task Vertriebsweg makler).** The rule reads `sales_channel()` and
@@ -693,7 +693,7 @@ tagged in the tables above.
 | `C(t)`, `K(t)` | `cum_annuity_guar_pp`, `refund_pp` | cumulative guaranteed instalments; the refund then due |
 | `ä` | `annuity_factor` | value at `t = 0` of one unit of instalment on the tariff basis |
 | `ω`, `ρ_M` | `omega_age`, `unisex_mix_male` | limiting age; portfolio male share |
-| `c_e`, `c_p`, `π` | `expense_admin_pp_ann`, `expense_pay_pp_inst`, `expense_infl` | maintenance p.a.; per-instalment cost; inflation |
+| `c_e`, `c_p`, `π` | `expense_admin_pp_ann` (`expense_admin_defer_pp_ann` in the *Aufschubzeit*), `expense_pay_pp_inst`, `expense_infl` | maintenance p.a.; per-instalment cost; inflation |
 | `E₀` | — | acquisition expense incurred at `t = 0` |
 
 `q`, `tr`, `T`, `l`, `γ`, `F` are dimensionless; `SP`, `R`, `U`, `A`, `K`, `C` and every cash flow are EUR;
@@ -1155,7 +1155,7 @@ on the **first-order unisex** path and the projection decrements on the **second
 `surplus_growth = 1,0 %` p.a. **[std]**, so the *Überschussrente* opens at a tenth of the *garantierte
 Rente* and steps up 1 % at each policy anniversary, ratcheting under the *Bonusrente* mechanic [R23].
 *Expenses.* Acquisition `2,0 % of prem_gross_level_pp + 200 € = 2,200.00 €` at `t = 0` **[std]**; maintenance
-`60 €` a year accrued monthly on `pols_if(t)` **[std]**; `1,50 €` per instalment paid **[std]**; all
+`60 €` a year accrued monthly on `pols_if(t)` **[std]** from *Rentenbeginn* on, `24 €` a year in an *Aufschubzeit* (the rows of the table above; the anchor point has none); `1,50 €` per instalment paid **[std]**; all
 three inflating at `expense_infl = 2,0 %` p.a., stepping at the policy anniversary.
 *Decrements.* Death only — no lapse, no surrender, no paid-up, no option exercise [R1] [R2] [R5].
 *Tolerances.* `roll_fwd_tol()` = 1e-8 (`check_tol`, the core file `param_core.csv`); the refund solve is not exercised on this cell.

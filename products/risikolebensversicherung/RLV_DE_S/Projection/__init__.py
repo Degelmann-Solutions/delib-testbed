@@ -1370,6 +1370,71 @@ def lapse_cum(t):
 
 
 # ==========================================================================
+# The direkt route: no Abschlusskostenzuschlag, no commission, a higher premium loading
+
+
+def direkt_route():
+    """Whether the direkt rule applies: ``sales_channel`` ``direkt`` outside a net tariff.
+
+    The rule reads the channel through the core's ``sales_channel()`` and the net tariff
+    through the core's ``is_net_tariff()``; a net tariff goes first, so on a net tariff with
+    ``sales_channel`` ``direkt`` the rule does not apply and the net tariff's own treatment
+    stands.  On ``standard`` and ``makler`` the rule is off, and every cell below returns
+    what it returned before the rule.
+    """
+    return sales_channel() == "direkt" and not is_net_tariff()       # noqa: F821
+
+
+def acq_run_prem_rate():
+    """The running share the direkt route adds to the premium loading, 2,5 points.
+
+    ``acq_run_prem_direkt`` of *param_tariff_type.csv* on the direkt route; 0 otherwise.  It is
+    added to the tariff's ``load_admin_prem_inst`` in :func:`load_admin_prem_eff`, so the
+    premium loading of a direkt contract goes from 5 % to 7,5 % of each *Bruttobeitrag* and the
+    *Bruttobeitrag* follows through the equivalence.
+    """
+    if not direkt_route():                                           # noqa: F821
+        return 0.0
+    return param("acq_run_prem_direkt")                              # noqa: F821
+
+
+def load_admin_prem_eff(purpose):
+    """beta: the premium loading of the tariff of ``purpose``, ``load_admin_prem_inst`` plus
+    :func:`acq_run_prem_rate`.
+
+    Used by the equivalence of :func:`prem_gross_level_pp` and by the cost base of the
+    surplus, :func:`surplus_cost_base_pp`, so that both read the one loading of the tariff.
+    """
+    return param_basis(purpose, "load_admin_prem_inst") + acq_run_prem_rate()   # noqa: F821
+
+
+def acq_load_rate(purpose):
+    """z: the *Abschlusskostenzuschlag* of ``purpose``, ``load_acq_bsum_once``; zero on the
+    direkt route.
+
+    The direkt route carries no one-off acquisition loading, so the equivalence of
+    :func:`prem_gross_level_pp` and the *Zillmerung* of :func:`res_zill_pp_at` both read zero
+    there, and the reserve is not zillmered.  The actual one-off cost is
+    :func:`acq_cost_pp`, which is not a loading.
+    """
+    if direkt_route():                                               # noqa: F821
+        return 0.0
+    return param_basis(purpose, "load_acq_bsum_once")                # noqa: F821
+
+
+def expense_collect_prem_rate():
+    """a: the collection cost per ``Zahlbeitrag`` instalment, a share of each instalment.
+
+    ``expense_collect_prem_direkt`` of *param_tariff_type.csv* on the direkt route, the
+    running cost of 2,5 % of each premium paid that the direkt route carries in place of the
+    standard 3,0 % ``expense_collect_prem_inst``; the standard value otherwise.
+    """
+    if direkt_route():                                               # noqa: F821
+        return param("expense_collect_prem_direkt")                  # noqa: F821
+    return param("expense_collect_prem_inst")                        # noqa: F821
+
+
+# ==========================================================================
 # Pricing: the Bruttobeitrag by first-order equivalence, struck once at issue
 
 
@@ -1429,9 +1494,9 @@ def prem_gross_level_pp():
     stated = float(model_point()["prem_gross_level_pp"])
     if stated > 0.0:
         return stated
-    denom = ((1.0 - param_basis("prem", "load_admin_prem_inst"))  # noqa: F821
+    denom = ((1.0 - load_admin_prem_eff("prem"))                     # noqa: F821
              * tariff_annuity("prem")
-             - param_basis("prem", "load_acq_bsum_once") * prem_term())   # noqa: F821
+             - acq_load_rate("prem") * prem_term())                  # noqa: F821
     if denom <= 0.0:
         raise ValueError("degenerate premium equivalence: loadings exceed the annuity")
     return (tariff_benefit_pv("prem")
@@ -1595,7 +1660,7 @@ def surplus_cost_base_pp(y):
     loads, products/risikolebensversicherung/technical-notes.md:708
     """
     prem = prem_gross_level_pp_mth(12 * y) if y < prem_term() else 0.0   # noqa: F821
-    return (param_basis("prem", "load_admin_prem_inst") * prem          # noqa: F821
+    return (load_admin_prem_eff("prem") * prem                       # noqa: F821
             + param_basis("prem", "load_admin_sum_ann") * benefit_pp(12 * y))   # noqa: F821
 
 
@@ -1730,7 +1795,7 @@ def res_zill_pp_at(y, timing):
     p_y = pols_tariff(y, "res") if y < proj_len_y() else 1.0
     remaining = sum(disc_factor(u - y, "res") * (pols_tariff(u, "res") / p_y)
                     for u in range(max(y, 0), prem_term()))
-    zill = (param_basis("res", "load_acq_bsum_once") * prem_term()    # noqa: F821
+    zill = (acq_load_rate("res") * prem_term()                       # noqa: F821
             * prem_gross_level_pp()
             * remaining / tariff_annuity("res"))
     return res_pp_at(y, timing) - zill
@@ -2002,7 +2067,14 @@ def acq_cost_pp():
     is the economic reason an early lapse hurts on a product with no surrender value to
     forfeit.  On an **in-force** model point it is sunk and is not incurred at all.  The
     loading of the premium paid out, so it reads the costs of the premium, ``prem``.
+
+    On the direkt route the one-off cost is ``acq_cost_bsum_direkt`` of the *Beitragssumme*,
+    5 per mille, without commission; it is an actual cost and not a loading, so the
+    equivalence does not read it (:func:`acq_load_rate` is zero there).
     """
+    if direkt_route():                                               # noqa: F821
+        return (param("acq_cost_bsum_direkt")                        # noqa: F821
+                * prem_term() * prem_gross_level_pp())
     return (param_basis("prem", "load_acq_bsum_once")                # noqa: F821
             * prem_term() * prem_gross_level_pp())
 
@@ -2010,8 +2082,8 @@ def acq_cost_pp():
 def is_makler():
     """Whether the model point is sold through the *Vertriebsweg* Makler, ``sales_channel`` ``makler``.
 
-    The switch of the initial commission of :func:`comm_init_pp`.  ``standard`` and ``direkt``
-    keep the standard route.
+    The switch of the initial commission of :func:`comm_init_pp`.  ``standard`` keeps the
+    standard route; ``direkt`` pays no commission at all (:func:`comm_std_pp`).
     """
     return sales_channel() == "makler"                               # noqa: F821
 
@@ -2022,7 +2094,11 @@ def comm_std_pp():
     ``comm_acq_bsum_once`` of the generation, ``c0 k G``.  The commission the *Abschlusskosten*
     without commission are struck with, :func:`expenses_acq`, whatever the sales channel: a
     makler contract's higher commission does not change the other acquisition cost.
+
+    Zero on the direkt route, which pays no commission at all (:func:`direkt_route`).
     """
+    if direkt_route():                                               # noqa: F821
+        return 0.0
     return param("comm_acq_bsum_once") * prem_term() * prem_gross_level_pp()       # noqa: F821
 
 
@@ -2065,8 +2141,10 @@ def maint_pp(t):
     twelve times, and that is what a collection cost is.
 
     The tariff loads 5,0 % of each *Bruttobeitrag* against a modelled collection cost of
-    3,0 % of the *Zahlbeitrag*, and the gap is the ***Kostenüberschuss***.  The model does
-    **not** return it: splitting the MindZV's *übriges Ergebnis* limb, whose minimum share
+    3,0 % of the *Zahlbeitrag*, and the gap is the ***Kostenüberschuss***.  On the direkt route
+    the collection cost is ``expense_collect_prem_direkt``, 2,5 % of each premium paid, and the
+    tariff loads 7,5 % (:func:`expense_collect_prem_rate`, :func:`load_admin_prem_eff`).
+    The model does **not** return it: splitting the MindZV's *übriges Ergebnis* limb, whose minimum share
     is different, has no basis in the research corpus, so the cost result emerges in
     :func:`net_cf` and stays there.  That is a stated simplification —
     ``prem_rebate_inst_pp`` is invariant to ``expense_collect_prem_inst`` and
@@ -2075,7 +2153,7 @@ def maint_pp(t):
     """
     return (param_basis("prem", "load_admin_sum_ann")                # noqa: F821
             * benefit_pp(t) * inflation_factor(t) / 12.0
-            + param("expense_collect_prem_inst") * prem_inst_pp(t))       # noqa: F821
+            + expense_collect_prem_rate() * prem_inst_pp(t))         # noqa: F821
 
 
 def expenses_acq(t):
@@ -2139,9 +2217,13 @@ def comm_renew(t):
     point that reproduces the annual model's commission exactly, both the rate and the
     collection sitting on the anniversary.
 
+    Zero on the direkt route, which pays no renewal commission either (:func:`direkt_route`).
+
     Override reason: the renewal commission is a rate on each *Zahlbeitrag* instalment from
     policy year 2, products/risikolebensversicherung/technical-notes.md:611
     """
+    if direkt_route():                                               # noqa: F821
+        return 0.0
     return (param("comm_renew_prem_inst") * prem_inst_pp(t) * pols_if(t)       # noqa: F821
             if duration(t) >= 1 else 0.0)
 

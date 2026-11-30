@@ -638,8 +638,9 @@ rather than buried.
 | — of which initial commission `comm_acq_bsum_once` | **20 ‰ of the *Beitragssumme***, a row of `param_tariff_type.csv`; **32 ‰** for the same generations, a row of `param_keyed.csv` | **[std]** (4) |
 | — of which other acquisition cost | **5 ‰ of the *Beitragssumme***, struck on the standard commission whatever the sales channel | **[std]** (4) |
 | Initial commission of a makler contract `comm_acq_bsum_makler` | **40 ‰ of the *Beitragssumme*** in every generation, for `sales_channel` `makler` outside a net tariff, a row of `param_tariff_type.csv`, in place of `comm_acq_bsum_once`; paid on top of the 5 ‰ other acquisition cost, which does not change. On a net tariff (`net_tariff` 1) the rule does not apply and the standard commission stays | **[std]** |
-| Tariff premium loading `load_admin_prem_inst` | **5,0 %** of each *Bruttobeitrag*, a row of `param_tariff_type.csv`, inside the equivalence | **[std]** (4) |
-| Modelled collection cost `expense_collect_prem_inst` | **3,0 %** of each *Zahlbeitrag*, a row of `param_tariff_type.csv` | **[std]** (4) |
+| Direkt route (`sales_channel` `direkt` outside a net tariff) | **No one-off loading**: `z` is 0 in the equivalence and in the *Zillmerung*, so the reserve is not zillmered. **No commission at all**: `comm_std` and `comm_pp` are 0, and so is the renewal commission `c_r`. The one-off cost is `acq_cost_bsum_direkt` = **5 ‰** of the *Beitragssumme* at issue, without commission, an actual cost and not priced. The premium loading rises by `acq_run_prem_direkt` = **2,5 points**, to **7,5 %** of each *Bruttobeitrag*, and the running collection cost is `expense_collect_prem_direkt` = **2,5 %** of each *Zahlbeitrag* in place of 3,0 % (rows of `param_tariff_type.csv`); the rule reads `sales_channel()` and `is_net_tariff()`, and a net tariff keeps the standard route | **[std]**, the direkt rule; no German figure is public |
+| Tariff premium loading `load_admin_prem_inst` | **5,0 %** of each *Bruttobeitrag*, a row of `param_tariff_type.csv`, inside the equivalence; **7,5 %** on the direkt route (`load_admin_prem_eff`) | **[std]** (4) |
+| Modelled collection cost `expense_collect_prem_inst` | **3,0 %** of each *Zahlbeitrag*, a row of `param_tariff_type.csv`; **2,5 %** on the direkt route (`expense_collect_prem_direkt`) | **[std]** (4) |
 | Renewal commission `comm_renew_prem_inst` | **1,0 %** of each *Zahlbeitrag* from policy year 2, a row of `param_tariff_type.csv` | **[std]** (4) |
 | Sum-related admin `load_admin_sum_ann` | **0,30 ‰** of `benefit_pp(t)` a year, a row of `param_tariff_type.csv` | **[std]** (4) |
 | Expense inflation `expense_infl` | **2,0 %** a year, the house-wide rate, an item of the core file `param_core.csv`, on the sum-related admin only; the tariff's γ is level | **[std]** (5) |
@@ -706,9 +707,10 @@ rather than buried.
 | `G`, `Gn` | `prem_pp` before frequency loading; `prem_net_level_pp`, the actuarial *Nettoprämie* |
 | `φ` | `prem_freq_load`, the *Ratenzahlungszuschlag* multiplier |
 | `v_d` | `beitragsverrechnung_rate()`, the declared *Beitragsverrechnungssatz*, struck once at issue |
-| `z`, `β`, `γ` | `load_acq_bsum_once` = 0.025; `load_admin_prem_inst` = 0.05; `load_admin_sum_ann` = 0.00030 |
-| `c₀`, `c_r` | `comm_acq_bsum_once` = 0.020 of the *Beitragssumme*; `comm_renew_prem_inst` = 0.010 of the *Zahlbeitrag*; for a makler contract outside a net tariff the initial commission is `comm_acq_bsum_makler` = 0.040 of the *Beitragssumme* (`c₀ᵐ`) |
-| `a`, `π`, `ec` | `expense_collect_prem_inst` = 0.03; `expense_infl` = 0.02; `expense_claim_pp_once` = 250 |
+| `z`, `β`, `γ` | `load_acq_bsum_once` = 0.025 (0 on the direkt route); `load_admin_prem_inst` = 0.05, plus `acq_run_prem_direkt` = 0.025 on the direkt route; `load_admin_sum_ann` = 0.00030 |
+| `c₀`, `c_r` | `comm_acq_bsum_once` = 0.020 of the *Beitragssumme* (0 on the direkt route); `comm_renew_prem_inst` = 0.010 of the *Zahlbeitrag* (0 on the direkt route); for a makler contract outside a net tariff the initial commission is `comm_acq_bsum_makler` = 0.040 of the *Beitragssumme* (`c₀ᵐ`) |
+| `a`, `π`, `ec` | `expense_collect_prem_inst` = 0.03 (`expense_collect_prem_direkt` = 0.025 on the direkt route); `expense_infl` = 0.02; `expense_claim_pp_once` = 250 |
+| `acq_direkt` | `acq_cost_bsum_direkt` = 0.005 of the *Beitragssumme*, the one-off cost on the direkt route, without commission |
 | `r` | `instalments()` ∈ {1, 2, 4, 12}, the number of premium instalments a policy year |
 | `P_inst(t)` | `prem_inst_pp(t)`, the *Zahlbeitrag* instalment collected in month `t`, or zero |
 
@@ -846,10 +848,13 @@ its total does not.
     claims(t)             = Σ_kind claims(t, kind)
 
     acq_pp   = z·k·G                                                  incurred once, at issue
+             = 0.005·k·G  if sales_channel = direkt and net_tariff = 0  [std] direkt rule
     comm_std = c₀·k·G                                                 standard commission
+             = 0  if sales_channel = direkt and net_tariff = 0
     comm_pp  = c₀ᵐ·k·G  if sales_channel = makler and net_tariff = 0  [std] makler rule
              = comm_std  otherwise
-    maint(t) = γ · B(t) · (1 + π)^duration(t) / 12  +  a · P_inst(t)
+    maint(t) = γ · B(t) · (1 + π)^duration(t) / 12  +  a · P_inst(t),
+               a = 0.025 on the direkt route, 0.03 otherwise
 
     expenses(t)    = (acq_pp − comm_std)·1{t = 0 and duration_init = 0}
                      + maint(t)·l(t) + ec·pols_death(t)

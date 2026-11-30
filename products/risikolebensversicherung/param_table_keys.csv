@@ -1,0 +1,11 @@
+item,tariff_generation,sex,smoker,value,age_shift,factor,basis,provenance
+mort_nr_table,1987,-,-,st1986_proxy,0,1.0,Setzung,"Pooled table of generation 1987 for non-smokers, the proxy of the Sterbetafel 1986 read on each life's own sex; decision of the owner, 2026-11-30"
+mort_r_table,1987,-,-,st1986_proxy,0,1.0,Setzung,"Pooled table of generation 1987 for smokers, the same proxy of the Sterbetafel 1986 as for non-smokers of the generation; decision of the owner, 2026-11-30"
+mort_nr_table,1994,-,-,dav1994t_proxy,0,1.0,Setzung,"Pooled table of generation 1994 for non-smokers, the proxy of DAV 1994 T read on each life's own sex; decision of the owner, 2026-11-30"
+mort_r_table,1994,-,-,dav1994t_proxy,0,1.0,Setzung,"Pooled table of generation 1994 for smokers, the same proxy of DAV 1994 T as for non-smokers of the generation; decision of the owner, 2026-11-30"
+mort_nr_table,2000,-,-,dav1994t_proxy,0,1.0,Setzung,"Pooled table of generation 2000 for non-smokers, the proxy of DAV 1994 T read on each life's own sex; decision of the owner, 2026-11-30"
+mort_r_table,2000,-,-,dav1994t_proxy,0,1.0,Setzung,"Pooled table of generation 2000 for smokers, the same proxy of DAV 1994 T as for non-smokers of the generation; decision of the owner, 2026-11-30"
+mort_nr_table,2004,-,-,dav1994t_proxy,0,1.0,Setzung,"Pooled table of generation 2004 for non-smokers, the proxy of DAV 1994 T read on each life's own sex; decision of the owner, 2026-11-30"
+mort_r_table,2004,-,-,dav1994t_proxy,0,1.0,Setzung,"Pooled table of generation 2004 for smokers, the same proxy of DAV 1994 T as for non-smokers of the generation; decision of the owner, 2026-11-30"
+mort_nr_table,2007,-,-,dav1994t_proxy,0,1.0,Setzung,"Pooled table of generation 2007 for non-smokers, the proxy of DAV 1994 T read on each life's own sex; decision of the owner, 2026-11-30"
+mort_r_table,2007,-,-,dav1994t_proxy,0,1.0,Setzung,"Pooled table of generation 2007 for smokers, the same proxy of DAV 1994 T as for non-smokers of the generation; decision of the owner, 2026-11-30"

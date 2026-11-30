@@ -58,7 +58,9 @@ The death rates come from the model-wide table factory, the space ``CoreTables``
 ``Projection`` reads through its Reference ``tables``. *param_tariff_type.csv* names the
 tariff's two tables: ``mort_nr_table`` = ``dav2008t_nr_proxy`` for non-smokers and
 ``mort_r_table`` = ``dav2008t_r_proxy`` for smokers, and the smoker status of a life
-selects its table.  Both are **[std]** first-order proxies on the law of Makeham::
+selects its table, unless the rows of the optional *param_table_keys.csv* give the generation
+of the life a table of its own: ``1987`` reads ``st1986_proxy`` and ``1994`` to ``2007`` read
+``dav1994t_proxy``, one pooled table for both smoker statuses. Both are **[std]** first-order proxies on the law of Makeham::
 
     q(sex, x) = a(sex) + b(sex) x 1.1^x        capped at 1, ages 0 to 120, q = 1 at 120
 

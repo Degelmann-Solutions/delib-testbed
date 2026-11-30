@@ -178,7 +178,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `pols_if_init` | float | Policy count the model point stands for, the opening value of `pols_if`; 1.0 on every shipped point, a per-policy projection. A model-point column since phase 3, where the count was the literal 1.0 | all |
 | `issue_date` | date | Reporting only; the model runs on integer durations | none |
 | `tariff_id` | enum {risiko_konstant, risiko_linear, risiko_tilgungsplan, risiko_jaehrlich, risiko_brg, restschuld} | The tariff within the product class. Neutral value `risiko_konstant` on every point | none |
-| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2013` on points 8 and 22 (issue 2014); a schema point carries it from the point it descends from | none |
+| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it except the keyed access of the death tables for the generations `1987` to `2007` (`param_table_keys.csv`, see *Mortality*). Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2013` on points 8 and 22 (issue 2014); a schema point carries it from the point it descends from | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
@@ -480,7 +480,7 @@ paid-up state. That is a statutory fact about the product, not a modelling simpl
 `decision of the owner, 2026-11-27`. The windows follow one another without a gap or an overlap,
 and a generation's rate is at or below the *Höchstrechnungszins* of every issue year of its window;
 the generations start with the market start of the class, and a tariff runs on until a falling
-*Höchstrechnungszins*, a change of law or a change of table forces a new one. The death tables of the generations are those of the class: Sterbetafel 1986 for `1987`, DAV 1994 T from `1994`, DAV 2008 T with smoker and non-smoker rates from `2009` and the unisex blend from `2013`; the tables stay with the later rules that give the generations their meaning.
+*Höchstrechnungszins*, a change of law or a change of table forces a new one. The death tables of the generations are those of the class: Sterbetafel 1986 for `1987`, DAV 1994 T from `1994`, DAV 2008 T with smoker and non-smoker rates from `2009` and the unisex blend from `2013`; the tables stay with the later rules that give the generations their meaning. The rows of `param_table_keys.csv` carry the death tables of `1987` to `2007` (see *Mortality*).
 
 | Generation | Issue years | *Rechnungszins* |
 |---|---|---|
@@ -499,8 +499,9 @@ the generations start with the market start of the class, and a tariff runs on u
 
 Every shipped point carries the generation whose window holds its `issue_year`, and its own
 `rechnungszins` is at or below the rate of that generation. The point's rate stays a column of its
-own, which need not follow from the year of issue. No cell reads the table or the column
-`tariff_generation` yet.
+own, which need not follow from the year of issue. No cell reads the window or the *Rechnungszins*
+of a generation; the column `tariff_generation` is read only by the keyed access of the death
+tables, for the generations `1987` to `2007` (*Mortality*).
 
 ### (a) Contractual / guaranteed elements (cited)
 
@@ -572,7 +573,9 @@ two **[std] first-order** proxies, period tables on the law `makeham`, items of 
 **The smoker status of a life selects its table and is no factor on one** (`mort_table_smoker`):
 `N` reads the table of the row `mort_nr_table`, the proxy of DAV 2008 T NR, `R` that of
 `mort_r_table`, the proxy of DAV 2008 T R, and the two lives of a `lives = 2` contract each read
-their own. Every value is a Setzung. The non-smoker table is **0.8 times** the aggregate proxy
+their own.
+
+**The generation of a life can choose its table too** (`param_table_keys.csv`, one row per generation and table choice). For the generations `1987` to `2007` the smoker status is no factor there either: `1987` reads the proxy of the Sterbetafel 1986, `st1986_proxy`, and `1994`, `2000`, `2004` and `2007` the proxy of DAV 1994 T, `dav1994t_proxy`, as one pooled table of the generation for **both** smoker statuses, each life on its own sex. The first-order rate and the best estimate (`mort_be_factor`) read that same table. Every row has the sex and the smoker status `-`, age shift `0` and factor `1.0`, and the two rows of a generation are the choices `mort_nr_table` and `mort_r_table`, ten rows in all. From the generation `2009` on the tables by smoker status stay as above. Both pooled tables are [std] proxies of the factory, Setzungen of `param_tables.csv`, not the tables of the Deutsche Aktuarvereinigung. Every value is a Setzung. The non-smoker table is **0.8 times** the aggregate proxy
 `dav2008t_proxy` in every `a` and `b` and the smoker table **1.76 times** it, so the smoker rate is
 **2.2 times** the non-smoker rate at every age below the cap — the mid-point of the two-to-three
 range reported for insured-lives smoker mortality at working ages [unverified] — and the
@@ -661,6 +664,7 @@ rather than buried.
 | Claim expense `expense_claim_pp_once` | **250 €** per death claim, a row of `param_tariff_type.csv` | **[std]** (4) |
 | Non-smoker death table `mort_nr_table` | `dav2008t_nr_proxy`, a table of the table factory, a row of `param_tariff_type.csv` | **[std]** |
 | Smoker death table `mort_r_table` | `dav2008t_r_proxy`, a table of the table factory, a row of `param_tariff_type.csv` | **[std]** |
+| Death tables of the generations `1987` to `2007` `mort_nr_table`, `mort_r_table` | `st1986_proxy` for `1987`, `dav1994t_proxy` for `1994`, `2000`, `2004`, `2007`, both smoker statuses, rows of `param_table_keys.csv` | **[std]** |
 | Best-estimate mortality factor `mort_be_factor` | **0.75** of the first-order table rate, a row of `param_tariff_type.csv` | **[std]** (6) |
 | *Ratenzahlungszuschlag* `prem_freq_load` | 1.000 annual · **1.02** half-yearly · **1.03** quarterly · **1.05** monthly | convention **[std]** (7) |
 
@@ -1567,7 +1571,7 @@ values decided in the values package of epic-table-factory on 2026-11-18. What c
 1. **The mortality basis.** Two **first-order** proxy tables by smoker status, `dav2008t_nr_proxy`
    and `dav2008t_r_proxy`, named by the rows `mort_nr_table` and `mort_r_table`, stand where the
    second-order file, the model-point column `mort_table_id` and the row `mort_load_first` stood.
-   Six input CSVs are left and none holds a death rate; the model-point column `mort_table_id` the schema build added later is read by no formula.
+   Six input CSVs are left and none holds a death rate; `param_table_keys.csv` names only tables of the factory and holds no rate; the model-point column `mort_table_id` the schema build added later is read by no formula.
 2. **No *Sicherheitszuschlag* parameter.** The tariff rate is the unisex blend times the rating
    factor; the best estimate is `mort_be_factor = 0,75` of the own-sex table rate. So
    `mort_rate_tariff / mort_rate` is 1,164 for a male and 1,560 for a female at age 35 and moves with

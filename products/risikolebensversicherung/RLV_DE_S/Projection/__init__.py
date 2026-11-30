@@ -494,8 +494,11 @@ def mort_table_smoker(smoker_code):
     table the row ``mort_nr_table`` of *param_tariff_type.csv* names, the proxy of
     DAV 2008 T NR, and ``R`` the table of ``mort_r_table``, the proxy of DAV 2008 T R, at
     2.2 times the non-smoker rate at every age below the cap.  The two lives of a
-    *verbundene Leben* contract each read the table of their own status.  Any other code
-    raises ``ValueError``; :func:`smoker` and :func:`smoker2` admit none.
+    *verbundene Leben* contract each read the table of their own status.  Where the keyed
+    access of the point's generation gives a table (the generations ``1987`` to ``2007``,
+    *param_table_keys.csv*), :func:`mort_table_access_smoker` reads that table for both
+    statuses instead.  Any other code raises ``ValueError``; :func:`smoker` and
+    :func:`smoker2` admit none.
     """
     if smoker_code == "N":
         return param("mort_nr_table")                                # noqa: F821

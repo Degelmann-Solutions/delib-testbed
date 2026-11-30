@@ -521,6 +521,15 @@ before, and the initial commission; the generations `2015`, `2017` and `2022` ke
 `param_tariff_type.csv`, which is the neutral value of the generation `2022`. No other item differs by
 generation.
 
+The sales channel `makler` (a row of `param_tariff_type.csv`, `charge_acq_makler_bsum_once`) overrides
+the generation's acquisition charge: on a point with `sales_channel` = `makler` that is not a
+*Nettotarif* (`is_net_tariff()` false), the charge rate is **40 ‰** of the *Beitragssumme* in every
+generation, spread as before over five years, read through `param` by `alpha_rate()`. The rule reads
+the channel through `sales_channel()` and the net tariff through `is_net_tariff()`, never through
+`model_point()`. A *Nettotarif* is not touched by it: the rule does not apply there and the generation's
+rate stands. A `standard` or `direkt` point keeps the generation's rate, so the neutral value changes
+nothing.
+
 ### (a) Contractual and guaranteed elements (cited)
 
 | Input | Value | Basis |
@@ -756,7 +765,8 @@ All of it is **annual** and takes `k`: one contribution, two charges, one *Sparb
     B(k)   = E(k) + Z(k) + contrib_extra_pp · 1{is_accum_y(k)}      charge base, unloaded
     C(k)   = E(k)·φ + Z(k) + contrib_extra_pp · 1{is_accum_y(k)}    cash actually received
     K_a(k) = charge_acq_bsum_once · beitragssumme / 5      if d(k) < 5 and k ≤ T, else 0
-           (charge_acq_bsum_once of the point's generation: 0,040 for 2002–2012, else 0,025)
+           (charge_acq_bsum_once of the point's generation: 0,040 for 2002–2012, else 0,025;
+            charge_acq_makler_bsum_once = 0,040 on a makler point that is not a Nettotarif)
     K_v(k) = charge_admin_prem_inst · B(k) + charge_admin_pp_ann + E(k)·(φ − 1)
     S(k)   = C(k) − K_a(k) − K_v(k)
            = B(k) − K_a(k) − charge_admin_prem_inst · B(k) − charge_admin_pp_ann

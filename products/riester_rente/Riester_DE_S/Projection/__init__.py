@@ -1126,8 +1126,10 @@ def alpha_rate(purpose):
     Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is
     not a *Nettotarif* the rate is the tariff's own ``charge_acq_makler_bsum_once``, 40 ‰ of
     the *Beitragssumme* in every generation, read through ``param``, in place of the
-    generation's ``charge_acq_bsum_once`` (25 ‰ or 40 ‰). On a *Nettotarif* the rule does not
-    apply and the generation's rate stands; a ``standard`` or ``direkt`` point keeps it too.
+    generation's ``charge_acq_bsum_once`` (25 ‰ or 40 ‰). On a ``direkt`` point that is not a
+    *Nettotarif* there is no acquisition charge: the rate is 0, and the administration charge
+    carries the addition instead (:func:`admin_charge_pp`). On a *Nettotarif* the rule does not
+    apply and the generation's rate stands; a ``standard`` point keeps it too.
 
     The charge is a term of the account, the same for every purpose: ``purpose`` names the
     set the core's :func:`zillmer_amount` reads, and no set of a purpose replaces a charge
@@ -1135,6 +1137,8 @@ def alpha_rate(purpose):
     """
     if not is_net_tariff() and sales_channel() == "makler":          # noqa: F821
         return param("charge_acq_makler_bsum_once")                  # noqa: F821
+    if not is_net_tariff() and sales_channel() == "direkt":          # noqa: F821
+        return 0.0
     return param("charge_acq_bsum_once")                             # noqa: F821
 
 
@@ -1164,13 +1168,21 @@ def admin_charge_pp(k):
     ``charge_admin_pp_ann`` a year, plus the *Ratenzuschlag* ``E(k)(phi - 1)`` that
     :func:`contrib_total_pp` collected.  The percentage base is the **unloaded**
     contribution, so the loading is neither charged twice nor credited.
+
+    Tariff feature (``docs/core.md``, "The tariff features"): on a ``direkt`` point that is not
+    a *Nettotarif* the percentage rate is raised by ``acq_run_prem_direkt`` (2.5 percentage
+    points, 4.0 % to 6.5 %) on the same base, read through ``param``; the fixed charge and the
+    *Ratenzuschlag* are unchanged. On a *Nettotarif* the rule does not apply.
     """
     if k > k_conv():
         return 0.0
     base = (eigenbeitrag_pp(k) + zulage_pp(k)
             + (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k))
                else 0.0))
-    return (param("charge_admin_prem_inst") * base                   # noqa: F821
+    rate = param("charge_admin_prem_inst")                           # noqa: F821
+    if not is_net_tariff() and sales_channel() == "direkt":          # noqa: F821
+        rate = rate + param("acq_run_prem_direkt")                   # noqa: F821
+    return (rate * base
             + param("charge_admin_pp_ann")                           # noqa: F821
             + eigenbeitrag_pp(k) * (prem_freq_load() - 1.0))
 
@@ -2097,8 +2109,9 @@ def comm_init_rate():
     Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is not
     a *Nettotarif* the rate is the tariff's own ``comm_acq_bsum_makler``, 40 per mille of the
     *Beitragssumme* in every generation, in place of the generation's ``comm_acq_bsum_once``.
+    On a ``direkt`` point that is not a *Nettotarif* no initial commission is paid: the rate is 0.
     On a *Nettotarif* the rule does not apply and the generation's rate stands; a ``standard``
-    or ``direkt`` point keeps it too.
+    point keeps it too.
 
     Override reason: the initial commission is ``comm_acq_bsum_once`` of the *Beitragssumme* at
     issue, products/riester_rente/technical-notes.md:533, and on a makler point that is not a
@@ -2106,6 +2119,8 @@ def comm_init_rate():
     """
     if not is_net_tariff() and sales_channel() == "makler":          # noqa: F821
         return param("comm_acq_bsum_makler")                         # noqa: F821
+    if not is_net_tariff() and sales_channel() == "direkt":          # noqa: F821
+        return 0.0
     return param("comm_acq_bsum_once")                               # noqa: F821
 
 
@@ -2120,7 +2135,8 @@ def comm_renew(t):
     Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is not
     a *Nettotarif* the rate is the tariff's own ``comm_renew_makler``, 1.0 % instead of 1.5 %,
     on the same contributions and Zulagen. On a *Nettotarif* the rule does not apply and the
-    generation's rate stands; a ``standard`` or ``direkt`` point keeps it too.
+    generation's rate stands; a ``standard`` point keeps it too. On a ``direkt`` point that is not
+    a *Nettotarif* the renewal commission is 0.
 
     Override reason: the renewal commission is a rate on the *Eigenbeitrag* and the Zulagen
     in the month they fall, products/riester_rente/technical-notes.md:533
@@ -2130,6 +2146,8 @@ def comm_renew(t):
     if not prem_due(t):
         return 0.0
     k = proj_year(t)
+    if not is_net_tariff() and sales_channel() == "direkt":          # noqa: F821
+        return 0.0
     if not is_net_tariff() and sales_channel() == "makler":          # noqa: F821
         rate = param("comm_renew_makler")                            # noqa: F821
     else:

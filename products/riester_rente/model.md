@@ -192,14 +192,17 @@ by the owner's decision of 2026-11-30, and 0,025 (the tariff type's value) for 2
 On a point with `sales_channel` = `makler` that is not a *Nettotarif*, the rate is instead
 `charge_acq_makler_bsum_once` = 0,040 in every generation, a row of `param_tariff_type.csv` read
 through `param` by `alpha_rate()`, the generation's rows of `param_keyed.csv` not applying to it.
+On a point with `sales_channel` = `direkt` that is not a *Nettotarif*, the rate is **0**: no
+acquisition charge at all, read through `alpha_rate()` (see the administration charge below).
 A *Nettotarif* keeps the generation's rate. On the anchor, which is generation 2022, 168,00 € at
 `k = 0` and `k = 1` and nothing from `k = 2`.
 The same channel sets the commissions, a task of the Vertriebsweg makler [std]: on a `makler` point that is
 not a *Nettotarif* the initial commission is `comm_acq_bsum_makler` = 0,040 of the *Beitragssumme* in every
 generation, read by `comm_init_rate()`, and the renewal commission is `comm_renew_makler` = 0,010 of the
 contributions credited, Zulagen included, in place of `comm_renew_prem_inst` = 0,015, read by `comm_renew()`.
-Both are rows of `param_tariff_type.csv`. A *Nettotarif* keeps the generation's commission and the 0,015; the
-`standard` and `direkt` channels are unchanged. The account's acquisition charge above is not touched by it.
+Both are rows of `param_tariff_type.csv`. A *Nettotarif* keeps the generation's commission and the 0,015. On a
+`direkt` point that is not a *Nettotarif*, neither the initial nor the renewal commission is paid (both 0,
+`comm_init_rate()` and `comm_renew()`); the `standard` channel is unchanged. The account's acquisition charge above is not touched by it.
 It never appears in `result_cf()`, being a deduction *before* the account, but 168,00 € of the
 488,90 € rise in the *Sparbeitrag* between `k = 1` and `k = 2` is the charge ending rather
 than the contribution rising.
@@ -215,6 +218,13 @@ and so carries the loading, and `admin_charge_pp` deducts it straight back out w
 its percentage on the **unloaded** `E + Z + extra`. Deducting it in both places — which the
 notes' drafted `S = C − K_a − K_v` with an unloaded `C` did — makes the *Sparbeitrag* fall with
 the payment frequency, the opposite of the product fact.
+
+On a point with `sales_channel` = `direkt` that is not a *Nettotarif*, the percentage rate of
+`admin_charge_pp` is `charge_admin_prem_inst` + `acq_run_prem_direkt` = 4,0 % + 2,5 points = 6,5 %
+on the same base (`E + Z + extra`, Zulagen included), read through `param`. The fixed charge
+`charge_admin_pp_ann` and the *Ratenzuschlag* are unchanged. The `direkt` channel carries no acquisition
+charge and pays no commission; its cost sits in the administration rate instead. A *Nettotarif*
+keeps the 4,0 %.
 
 It is also why the contribution keeps the **annual** grid on a monthly frame. φ prices a
 fractionated mode by loading the amount rather than by moving the contribution year, so

@@ -527,8 +527,10 @@ the generation's acquisition charge: on a point with `sales_channel` = `makler` 
 generation, spread as before over five years, read through `param` by `alpha_rate()`. The rule reads
 the channel through `sales_channel()` and the net tariff through `is_net_tariff()`, never through
 `model_point()`. A *Nettotarif* is not touched by it: the rule does not apply there and the generation's
-rate stands. A `standard` or `direkt` point keeps the generation's rate, so the neutral value changes
-nothing.
+rate stands. A `standard` point keeps the generation's rate, so the neutral value changes
+nothing. On a `direkt` point that is not a *Nettotarif* (`sales_channel()` and `is_net_tariff()`, as above)
+the acquisition charge is **0**: no *Abschlusskosten* on the *Beitragssumme* and no *Zillmerung*, read
+through `alpha_rate()`.
 
 The same channel sets the commissions (task Vertriebsweg makler, Provision; [std]). On a point with
 `sales_channel` = `makler` that is not a *Nettotarif*, the initial commission (*Abschlussprovision*) is
@@ -538,8 +540,16 @@ the renewal commission (*Folgeprovision*) is `comm_renew_makler` = **1,0 %** of 
 Zulagen included, instead of `comm_renew_prem_inst` = 1,5 % (`comm_renew()`). Both rows are rows of
 `param_tariff_type.csv`, and the rule reads the channel through `sales_channel()` and the net tariff through
 `is_net_tariff()`, never through `model_point()`. A *Nettotarif* keeps the generation's commission and the
-standard 1,5 %; the `standard` and `direkt` channels are unchanged. The acquisition charge of the account
-above is not touched by this commission rule.
+standard 1,5 %; the `standard` channel is unchanged. On a `direkt` point that is not a *Nettotarif* there is
+no initial commission and no renewal commission: both rates are 0 (`comm_init_rate()`, `comm_renew()`). The
+acquisition charge of the account above is not touched by this commission rule.
+
+The `direkt` channel (task Vertriebsweg direkt) also changes the administration charge: on a point with
+`sales_channel` = `direkt` that is not a *Nettotarif*, the percentage rate of `K_v` is raised by
+`acq_run_prem_direkt` = **2,5 Prozentpunkte** (a row of `param_tariff_type.csv`), from 4,0 % to **6,5 %**, on
+the same base `E + Z + extra`, Zulagen included, and for as long as contributions are paid. The fixed charge
+`charge_admin_pp_ann` and the *Ratenzuschlag* are unchanged, and so are the insurer's actual acquisition
+expenses (`expense_acq_pp_once`, `expense_acq_bsum_once`). A *Nettotarif* keeps 4,0 %.
 
 ### (a) Contractual and guaranteed elements (cited)
 
@@ -595,7 +605,7 @@ above is not touched by this commission rule.
 | *Schlussüberschussanteil* | **2,0 %** (`slueb_rate`, a row of `param_tariff_type.csv`) of contributions credited, declared at *Rentenbeginn*, and **counted toward the guarantee** | **[std]** (6), gap 9 |
 | *Bewertungsreserven* share | **1,0 %** (`bwr_rate`, a row of `param_tariff_type.csv`) of the account at *Rentenbeginn*, the *hälftige* participation of § 153 Abs. 3 VVG | [REG-R24]; level **[std]** (6) |
 | Acquisition charge | **2,5 %** (`charge_acq_bsum_once`, a row of `param_tariff_type.csv`) of `beitragssumme` for the generations `2015`, `2017` and `2022`, and **4,0 %** (`charge_acq_bsum_once`, a row of `param_keyed.csv` per generation) for the generations `2002`, `2004`, `2005`, `2006`, `2007` and `2012`, in five equal instalments in contract years 1 to 5, **whether or not contributions are paid** | [R1] [REG-R16]; level **[std]** (7) — against **1,0 % of the *Eigenbeiträge*** at the one carrier now in hand [S4]. The 4,0 % of the older generations lies **above** the 2,5 % *Höchstzillmersatz* and is the owner's decision (2026-11-30), not a cap the model applies |
-| Administration charge | **4,0 %** of each contribution credited, Zulagen **included**, plus a fixed **12,00** per year (`charge_admin_prem_inst`, `charge_admin_pp_ann`, rows of `param_tariff_type.csv`) | Charging the Zulagen is **confirmed** [S2] [S4] [S6] [S9], gap 14 closed; the **rate** is contradicted — 2,1 % on contributions against **6,0 % on Zulagen** at [S4] — and the levels stay **[std]** (7) |
+| Administration charge | **4,0 %** of each contribution credited, Zulagen **included**, plus a fixed **12,00** per year (`charge_admin_prem_inst`, `charge_admin_pp_ann`, rows of `param_tariff_type.csv`); on the *Vertriebsweg* **direkt** that is not a *Nettotarif*, **6,5 %** (the 4,0 % plus `acq_run_prem_direkt` = 2,5 points) | Charging the Zulagen is **confirmed** [S2] [S4] [S6] [S9], gap 14 closed; the **rate** is contradicted — 2,1 % on contributions against **6,0 % on Zulagen** at [S4] — and the levels stay **[std]** (7) |
 | Frequency loading | 1.0000 / 1.0100 / 1.0200 / 1.0300 for annual / half-yearly / quarterly / monthly, treated as a **charge** and never credited to the account | **[std]** (7). One scale is now observed and has a different **mechanic**: +1,0 / +2,0 / +3,0 percentage points on the administration **rate** for half-yearly / quarterly / monthly [S4] |
 | *Risikobeitrag* | **Zero** — the death benefit is the account value, so there is no sum at risk | design consequence **[std]** |
 | *Stornoabzug*; transfer charge | **2,0 %** of the account on surrender; **50,00** flat on an *Anbieterwechsel*, with **no** *Stornoabzug* (`stornoabzug_rate`, `charge_transfer_pp_once`, rows of `param_tariff_type.csv`) | § 169 Abs. 5 VVG requires a deduction to be "vereinbart, **beziffert** und angemessen" [REG-R28]. **The transfer-charge ceiling is 150,00 and gap 8 closes** — AltZertG § 1 Abs. 1 Satz 3 [R1]; 50,00 is what one fund provider charges [S9] and one insurer charges nothing [S4]. Levels **[std]** (7) |
@@ -777,8 +787,10 @@ All of it is **annual** and takes `k`: one contribution, two charges, one *Sparb
     C(k)   = E(k)·φ + Z(k) + contrib_extra_pp · 1{is_accum_y(k)}    cash actually received
     K_a(k) = charge_acq_bsum_once · beitragssumme / 5      if d(k) < 5 and k ≤ T, else 0
            (charge_acq_bsum_once of the point's generation: 0,040 for 2002–2012, else 0,025;
-            charge_acq_makler_bsum_once = 0,040 on a makler point that is not a Nettotarif)
-    K_v(k) = charge_admin_prem_inst · B(k) + charge_admin_pp_ann + E(k)·(φ − 1)
+            charge_acq_makler_bsum_once = 0,040 on a makler point that is not a Nettotarif;
+            0 on a direkt point that is not a Nettotarif)
+    K_v(k) = (charge_admin_prem_inst + acq_run_prem_direkt · 1{direkt, not Nettotarif}) · B(k)
+           + charge_admin_pp_ann + E(k)·(φ − 1)
     S(k)   = C(k) − K_a(k) − K_v(k)
            = B(k) − K_a(k) − charge_admin_prem_inst · B(k) − charge_admin_pp_ann
 
@@ -952,7 +964,8 @@ account is struck; the cash flows that pay them are **monthly**, with `k = proj_
     commissions(t)= comm_acq_bsum_once · beitragssumme · l(0) · 1{t = 0 and duration_init = 0}
                     + comm_renew_prem_inst · ( E(k) + Z(k) ) · l(t)   in the month the contribution falls
                     with comm_acq_bsum_once = comm_acq_bsum_makler (40 ‰), comm_renew_prem_inst = comm_renew_makler
-                    (1,0 %) on a makler point that is not a Nettotarif; the generation's rates otherwise
+                    (1,0 %) on a makler point that is not a Nettotarif; the generation's rates otherwise;
+                    both 0 on a direkt point that is not a Nettotarif
 
     net_cf(t)     = premiums(t) + zulagen(t)
                     − claims_death(t) − claims_lapse(t) − claims_transfer(t)

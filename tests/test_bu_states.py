@@ -31,8 +31,8 @@ symlinks) with one shipped point changed, run against run, never against a store
   1 runs five months past its *Endalter*, premiums flowing and no benefit after the
   anniversary of the *Leistungsendalter*; the benefit of point 9 runs five months past its
   anniversary with the counts as shipped; every check is true;
-- *the refused states:* ``claim_pending`` and ``au_claim`` raise, and so does a run-off
-  whose months are all paid.
+- *the refused states:* ``au_claim`` raises, and so does a run-off whose months are all
+  paid; ``claim_pending`` is a state of its own (``tests/test_bu_pending.py``).
 
 The values of the fixtures are settings of this test; the copies change shipped points only.
 """
@@ -189,10 +189,9 @@ def test_a_limited_claim_does_not_reactivate_before_its_end(product_models, copy
         assert item.cells[check](), check
 
 
-@pytest.mark.parametrize("columns", [{"claim_status": "claim_pending"},
-                                     {"claim_status": "au_claim"},
+@pytest.mark.parametrize("columns", [{"claim_status": "au_claim"},
                                      {"claim_status": "runoff", "runoff_m_init": "3"}],
-                         ids=["claim_pending", "au_claim", "runoff-all-paid"])
+                         ids=["au_claim", "runoff-all-paid"])
 def test_a_state_the_product_does_not_compute_is_refused(copy_of, columns):
     item = copy_of({CLAIM_POINT: columns})[CLAIM_POINT]
     with pytest.raises(Exception, match="invalid"):

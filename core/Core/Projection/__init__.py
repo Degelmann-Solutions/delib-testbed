@@ -2496,6 +2496,31 @@ def claim_pending_m_init():
     return int(model_point()["claim_pending_m_init"])                # noqa: F821
 
 
+def claim_decision_m():
+    """The months a reported claim is assessed (*Leistungsprüfung*) before it is decided, a
+    duration of the tariff; 0 in the core.
+
+    A hook (``docs/core.md``, "The status and the phases", "The pending claim"): a product that
+    keeps its claims in a ledger puts a claim that begins into a pending state for these
+    months, its lives paying premium and paid nothing, and decides it at the end of the last
+    of them at :func:`claim_accept_share`.  0, the neutral value, decides a claim at its onset:
+    no claim that begins enters the pending state, and only a point seeded in it
+    (``claim_status`` = ``claim_pending``) is decided, at the end of the valuation month.
+    """
+    return 0
+
+
+def claim_accept_share():
+    """The share of the pending claims that is accepted at the decision (*Annahmequote*); 1.0
+    in the core.
+
+    A hook beside :func:`claim_decision_m`: at the decision the share enters the claim with
+    the payment of the months of the assessment and the refund of the premiums paid in them,
+    the rest returns to the active lives.  1.0, the neutral value, accepts every claim.
+    """
+    return 1.0
+
+
 def waiver_from_claim():
     """Whether the *Beitragsbefreiung* of the valuation date stems from the claim.
 

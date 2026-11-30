@@ -324,17 +324,19 @@ def claim_status():
     (*befristetes Anerkenntnis*), seeds it there too, its cohort running
     :func:`seed_ack_m_left` months without reactivation (:func:`dis_cohorts`,
     :func:`dis_exits`); ``runoff``, the payment after the end of a claim already paid, seeds
-    it into the § 174 run-off at slot :func:`seed_runoff_slot` (:func:`runoff_cohorts`).
-    ``claim_pending`` and ``au_claim`` are refused.  It does **not** affect the first-order
+    it into the § 174 run-off at slot :func:`seed_runoff_slot` (:func:`runoff_cohorts`);
+    ``claim_pending``, a claim reported and not yet decided, seeds it into the pending ledger
+    at slot :func:`pending_seed_slot` (:func:`pending_cohorts`).  ``au_claim`` is refused.
+    It does **not** affect the first-order
     shadow used to price the contract: that always runs from inception as an active life,
     because the *Bruttobeitrag* was struck there.
 
-    Override reason: the product computes the states ``none``, ``claim``, ``claim_limited`` and
-    ``runoff`` alone and refuses every other state of its class,
+    Override reason: the product computes the states ``none``, ``claim``, ``claim_limited``,
+    ``runoff`` and ``claim_pending`` alone and refuses every other state of its class,
     products/berufsunfaehigkeit/technical-notes.md:104
     """
     v = model_point()["claim_status"]
-    if v not in ("none", "claim", "claim_limited", "runoff"):
+    if v not in ("none", "claim", "claim_limited", "runoff", "claim_pending"):
         raise ValueError("invalid claim_status")
     return v
 
@@ -453,6 +455,207 @@ def runoff_seed_rente_pp():
     claim that ended, with no further *Leistungsdynamik*.
     """
     return rente_pay_pp(0, claim_duration_m_init() + 1)              # noqa: F821
+
+
+# --- the pending claim ---
+
+def claim_decision_m():
+    """The *Prüfdauer*: the months a reported claim is assessed before it is decided.
+
+    The item ``claim_decision_m`` of the product's ``param_tariff_type.csv``, 0, the neutral
+    value: a claim is decided at its onset and goes into the disabled ledger as it begins.
+    Above 0 a claim that begins at the end of month t stands in the pending ledger
+    (:func:`pending_cohorts`) for these months and is decided at the end of the last of them.
+
+    Override reason: BU reads the Prüfdauer of its tariff, an item of its
+    param_tariff_type.csv, docs/core.md
+    """
+    return int(param("claim_decision_m"))                            # noqa: F821
+
+
+def claim_accept_share():
+    """The *Annahmequote*: the share of the pending claims accepted at the decision.
+
+    The item ``claim_accept_share`` of the product's ``param_tariff_type.csv``, 1.0, the
+    neutral value.
+
+    Override reason: BU reads the Annahmequote of its tariff, an item of its
+    param_tariff_type.csv, docs/core.md
+    """
+    return float(param("claim_accept_share"))                        # noqa: F821
+
+
+def pending_seed_slot():
+    """The slot of the pending ledger the initial population occupies, or 0 if it is not
+    seeded there.
+
+    ``claim_pending_m_init() + 1`` on a ``claim_pending`` point, the core's read of the months
+    the reported claim has been pending at the valuation date, 0 on every other: a claim
+    pending these months stands at the start of the valuation month at claim duration
+    ``claim_pending_m_init() + 1``, its onset taken at its report.
+    """
+    if claim_status() == "claim_pending":
+        return claim_pending_m_init() + 1                            # noqa: F821
+    return 0
+
+
+def pending_len():
+    """The slots of the pending ledger, ``max(claim_decision_m(), pending_seed_slot())``.
+
+    Slot k, element ``k - 1`` of the arrays of :func:`pending_cohorts`, holds the claims
+    pending at claim duration k.  0 where no claim is pending at the valuation date and the
+    *Prüfdauer* is 0, as on every shipped point: then no cell of the pending ledger is read
+    and every other cell computes as without it.
+    """
+    return max(claim_decision_m(), pending_seed_slot())
+
+
+def pending_q(t):
+    """The monthly death rate of the pending claims in month t, per slot: the disabled lives'
+    rate :func:`dis_q_year` of the claim year of each slot's duration."""
+    return dis_q_year(age(t))[cohort_year_idx(pending_len())]        # noqa: F821
+
+
+def pending_paid(t):
+    """Which slots of the pending ledger in month t would be paid the *BU-Rente* if their claim
+    were accepted, as 0.0 or 1.0: past the *Karenzzeit* (index from ``karenz_m()``), below
+    :func:`paid_dur_end` and before the end of the benefit.  The months on which the payment
+    from the onset and the refund of the premiums are counted."""
+    n = pending_len()
+    if benefit_ended(t):
+        return np.zeros(n)
+    idx = np.arange(n)
+    return ((idx >= karenz_m()) & (idx < paid_dur_end())).astype(float)  # noqa: F821
+
+
+def pending_cohorts(t):
+    """The pending ledger at the start of month t: ``(populations, values, back pay, refund)``.
+
+    Four arrays of length :func:`pending_len`, element ``k - 1`` the claims at claim duration
+    k, reported and not yet decided: their lives, their lives times the monthly *BU-Rente* they
+    would be paid (the amount at the onset, stepped at its anniversary as in the disabled
+    ledger), the *BU-Renten* of the months of the assessment they would have been paid, and the
+    premiums they paid in those months.  The pending lives pay premium, are paid nothing and
+    die at the disabled lives' rate of their duration (:func:`pending_q`); they neither lapse
+    nor reactivate.
+
+    At ``t <= 0`` a ``claim_pending`` point seeds :func:`pols_if_init` at slot
+    :func:`pending_seed_slot`, its *BU-Rente* ``rente_pay_pp(0, k0)``, the months before the
+    valuation date in which it would have been paid counted in the back pay at their amounts;
+    the premiums before the valuation date are not counted.  Thereafter slot 1 holds the
+    inceptions of the previous month where the *Prüfdauer* :func:`claim_decision_m` is above
+    0, and every slot below it the previous slot's survivors; a slot of the *Prüfdauer* or
+    above is decided at the end of its month (:func:`pending_exits`).
+    """
+    n = pending_len()
+    pols = np.zeros(n)
+    val = np.zeros(n)
+    back = np.zeros(n)
+    refund = np.zeros(n)
+    if t <= 0:
+        k0 = pending_seed_slot()
+        if k0:
+            pols[k0 - 1] = pols_if_init()                            # noqa: F821
+            val[k0 - 1] = pols_if_init() * rente_pay_pp(0, k0)       # noqa: F821
+            before = 0.0
+            for z in range(1, k0):
+                if pending_paid(z - k0)[z - 1]:
+                    before = before + rente_pay_pp(z - k0, z)
+            back[k0 - 1] = pols_if_init() * before                   # noqa: F821
+        return pols, val, back, refund
+    ppols, pval, pback, prefund = pending_cohorts(t - 1)
+    d = claim_decision_m()
+    if d:
+        surv = 1.0 - pending_q(t - 1)
+        paid = pending_paid(t - 1)
+        step = cohort_anniv_step(n)
+        m = d - 1
+        pols[1:d] = ppols[:m] * surv[:m]
+        val[1:d] = pval[:m] * surv[:m] * step[:m]
+        back[1:d] = (pback[:m] + pval[:m] * paid[:m]) * surv[:m]
+        refund[1:d] = ((prefund[:m] + ppols[:m] * prem_inst_pp(t - 1) * paid[:m])
+                       * surv[:m])
+        inc = pols_inception(t - 1)
+        pols[0] = inc
+        val[0] = inc * rente_inception_pp(t - 1)
+    return pols, val, back, refund
+
+
+def pending_exits(t):
+    """The pending ledger's month-end exits at t: ``(deaths, decided, decided values, back pay,
+    refund)``.
+
+    The deaths of every slot at :func:`pending_q`; the survivors of the slots decided at the
+    end of the month, those of index ``claim_decision_m() - 1`` and above, per slot, with their
+    values stepped as they move to the next duration; and over those slots the *BU-Renten* of
+    the months of the assessment that would have been paid, the month itself among them, and
+    the premiums paid in them, on the survivors.  The decision splits them at
+    :func:`claim_accept_share` (:func:`pending_accepted`, :func:`pending_declined`).
+    """
+    pols, val, back, refund = pending_cohorts(t)
+    n = len(pols)
+    q = pending_q(t)
+    surv = 1.0 - q
+    paid = pending_paid(t)
+    dec = np.arange(n) >= claim_decision_m() - 1
+    dec_pols = np.where(dec, pols * surv, 0.0)
+    dec_val = np.where(dec, val * surv * cohort_anniv_step(n), 0.0)
+    dec_back = sum(np.where(dec, (back + val * paid) * surv, 0.0).tolist())
+    dec_refund = sum(np.where(dec, (refund + pols * prem_inst_pp(t) * paid) * surv,
+                              0.0).tolist())
+    return (sum((pols * q).tolist()), dec_pols, dec_val, float(dec_back), float(dec_refund))
+
+
+def pending_accepted(t):
+    """The lives of the pending claims accepted at the end of month t, entering the disabled
+    ledger: :func:`claim_accept_share` times the decided survivors of :func:`pending_exits`."""
+    return claim_accept_share() * sum(pending_exits(t)[1].tolist())
+
+
+def pending_declined(t):
+    """The lives of the pending claims declined at the end of month t, returning to the active
+    lives: the decided survivors of :func:`pending_exits` beside the accepted share."""
+    return (1.0 - claim_accept_share()) * sum(pending_exits(t)[1].tolist())
+
+
+def pending_back_pay(t):
+    """The *BU-Renten* paid at the start of month t back to the onset on the claims accepted at
+    the end of month t - 1: the share :func:`claim_accept_share` of the back pay of
+    :func:`pending_exits`; 0.0 at ``t = 0``.  Booked with the *BU-Rente* in ``claims_bu_rente``."""
+    if t <= 0:
+        return 0.0
+    return claim_accept_share() * pending_exits(t - 1)[3]
+
+
+def pending_refund(t):
+    """The premiums refunded at the start of month t on the claims accepted at the end of month
+    t - 1: the share :func:`claim_accept_share` of the premiums of :func:`pending_exits` paid in
+    the months of the assessment that the claim would have waived; 0.0 at ``t = 0``.  Booked in
+    :func:`prem_refund`."""
+    if t <= 0:
+        return 0.0
+    return claim_accept_share() * pending_exits(t - 1)[4]
+
+
+def pols_dis_in(t):
+    """The lives entering the disabled ledger at the end of month t.
+
+    :func:`pols_inception` where no claim is pending (:func:`pending_len` 0); else the
+    inceptions where the *Prüfdauer* is 0, none where it is above 0, since they enter the
+    pending ledger, and the accepted claims :func:`pending_accepted`.  Read by
+    :func:`check_dis_roll_fwd_resid`.
+    """
+    if not pending_len():
+        return pols_inception(t)
+    inc = 0.0 if claim_decision_m() else pols_inception(t)
+    return inc + pending_accepted(t)
+
+
+def seed_dur_reach():
+    """The claim duration a life of the valuation date can reach in the disabled ledger at
+    ``t = 0``: :func:`seed_claim_dur`, or the slots of the pending ledger where they reach
+    further, since a decided slot enters the disabled ledger at its next duration."""
+    return max(seed_claim_dur(), pending_len())
 
 
 def occ_factor():
@@ -783,24 +986,25 @@ def seed_claim_dur():
 def max_claim_dur():
     """The longest claim duration the cohort vectors have to carry.
 
-    ``proj_len() + seed_claim_dur() + 1``.  A cohort seeded at ``seed_claim_dur()``
+    ``proj_len() + seed_dur_reach() + 1``.  A cohort seeded at ``seed_claim_dur()``
     reaches ``seed_claim_dur() + proj_len()`` at ``t = proj_len()``, the month past the
     end of the frame that the roll-forward checks read, and the extra element is what
     makes the duration shift lossless — the last slot is structurally zero, so nothing
-    falls off the end.
+    falls off the end.  :func:`seed_dur_reach` is :func:`seed_claim_dur` but where a claim
+    of the pending ledger reaches further.
     """
-    return proj_len() + seed_claim_dur() + 1
+    return proj_len() + seed_dur_reach() + 1
 
 
 def cohort_len(t):
     """The number of claim-duration cohorts that can be non-zero at the start of month t.
 
-    ``min(max_claim_dur(), t + seed_claim_dur() + 1)``.  The vectors are truncated to this
+    ``min(max_claim_dur(), t + seed_dur_reach() + 1)``.  The vectors are truncated to this
     length rather than carried at full :func:`max_claim_dur` from month zero, which is
     purely a cost decision: :func:`pols_dis_dur` returns zero past the end of the array, so
     nothing about the two-dimensional view changes.
     """
-    return min(max_claim_dur(), t + seed_claim_dur() + 1)
+    return min(max_claim_dur(), t + seed_dur_reach() + 1)
 
 
 def cohort_len_first(s):
@@ -1738,8 +1942,11 @@ def pols_actv(t):
         return 0.0
     if t == 0:
         return pols_if_init() if claim_status() == "none" else 0.0
-    return (pols_actv(t - 1) - pols_death_actv(t - 1) - pols_lapse(t - 1)
+    actv = (pols_actv(t - 1) - pols_death_actv(t - 1) - pols_lapse(t - 1)
             - pols_inception(t - 1) + pols_reactivation(t - 1))
+    if pending_len():
+        actv = actv + pending_declined(t - 1)
+    return actv
 
 
 def pols_death_actv(t):
@@ -1830,6 +2037,14 @@ def dis_cohorts(t):
     pols[1:m + 1] = ppols[:m] * keep
     val[1:m + 1] = pval[:m] * keep * step
     inc = pols_inception(t - 1)
+    if pending_len():
+        if claim_decision_m():
+            inc = 0.0
+        _deaths, dec_pols, dec_val, _back, _refund = pending_exits(t - 1)
+        share = claim_accept_share()
+        k = len(dec_pols)
+        pols[1:k + 1] = pols[1:k + 1] + share * dec_pols
+        val[1:k + 1] = val[1:k + 1] + share * dec_val
     pols[0] = inc
     val[0] = inc * rente_inception_pp(t - 1)
     if benefit_term_max_m():
@@ -2012,7 +2227,10 @@ def pols_death(t):
     Override reason: the deaths are the sum of the three ledgers' deaths, active, disabled
     and run-off, each at its own rate, products/berufsunfaehigkeit/technical-notes.md:744
     """
-    return pols_death_actv(t) + pols_death_dis(t) + pols_death_runoff(t)
+    deaths = pols_death_actv(t) + pols_death_dis(t) + pols_death_runoff(t)
+    if pending_len():
+        deaths = deaths + pending_exits(t)[0]
+    return deaths
 
 
 def pols_if(t):
@@ -2064,8 +2282,12 @@ def pols_prem(t):
     """
     dis = dis_cohorts(t)[0]
     if seed_karenz_m_left():
-        return pols_actv(t) + sum(dis[dis_in_karenz(t)].tolist())
-    return pols_actv(t) + sum(dis[:karenz_m()].tolist())
+        paying = pols_actv(t) + sum(dis[dis_in_karenz(t)].tolist())
+    else:
+        paying = pols_actv(t) + sum(dis[:karenz_m()].tolist())
+    if pending_len():
+        paying = paying + pols_pending(t)
+    return paying
 
 
 # --- the cash flows ---
@@ -2109,6 +2331,24 @@ def claim_kinds():
     return ("BU_RENTE", "REINTEGRATION", "LAPSE", "LUMP_SUM", "ASSIST", "PREM_REFUND")
 
 
+def bu_rente_paid(t):
+    """The *BU-Rente* of month t to the disabled cohorts in payment and to the § 174 run-off.
+
+    The cohorts past the *Karenzzeit* and below :func:`paid_dur_end`, on a ``claim`` point
+    with :func:`seed_karenz_m_left` above 0 those of :func:`dis_in_payment`, and all run-off
+    slots, each carried as a population times its own *BU-Rente*; 0.0 from the end of the
+    benefit.  :func:`claims_other` adds to it the back pay of the pending claims accepted,
+    :func:`pending_back_pay`, where a claim is pending.
+    """
+    if benefit_ended(t):
+        return 0.0
+    val = dis_cohorts(t)[1]
+    if seed_karenz_m_left():
+        return sum(val[dis_in_payment(t)].tolist()) + sum(runoff_cohorts(t)[1])
+    return (sum(val[karenz_m():paid_dur_end()].tolist())
+            + sum(runoff_cohorts(t)[1]))
+
+
 def claims_other(t, kind):
     """Benefit outgo at the start of month t of the kinds beside the core's lapse.
 
@@ -2118,7 +2358,9 @@ def claims_other(t, kind):
         carried as a population times its own *BU-Rente*.  Zero from the
         *Leistungsendalter*, where the mass is held rather than deleted.  On a
         ``claim`` point with :func:`seed_karenz_m_left` above 0 the cohorts of
-        :func:`dis_in_payment` are paid.
+        :func:`dis_in_payment` are paid (:func:`bu_rente_paid`).  Where a claim is
+        pending the back pay of the claims accepted, :func:`pending_back_pay`,
+        is added, also after the end of the benefit.
 
     ``"REINTEGRATION"``
         the *Wiedereingliederungshilfe*, ``wiedereingliederung_m()``
@@ -2144,13 +2386,9 @@ def claims_other(t, kind):
     decrement
     """
     if kind == "BU_RENTE":
-        if benefit_ended(t):
-            return 0.0
-        val = dis_cohorts(t)[1]
-        if seed_karenz_m_left():
-            return sum(val[dis_in_payment(t)].tolist()) + sum(runoff_cohorts(t)[1])
-        return (sum(val[karenz_m():paid_dur_end()].tolist())
-                + sum(runoff_cohorts(t)[1]))
+        if pending_len():
+            return bu_rente_paid(t) + pending_back_pay(t)
+        return bu_rente_paid(t)
     if kind == "REINTEGRATION":
         if wiedereingliederung_m() == 0:
             return 0.0
@@ -2337,7 +2575,10 @@ def check_states_resid(t):
     a first-order error in a multi-state model, and none of them shows in the cash flows
     as anything but a number that is slightly wrong.
     """
-    return pols_if(t) - pols_actv(t) - pols_dis(t) - pols_runoff(t)
+    resid = pols_if(t) - pols_actv(t) - pols_dis(t) - pols_runoff(t)
+    if pending_len():
+        resid = resid - pols_pending(t)
+    return resid
 
 
 def check_states():
@@ -2384,7 +2625,7 @@ def check_dis_roll_fwd_resid(t):
     here.
     """
     return (pols_dis(t + 1) - pols_dis(t) + pols_death_dis(t)
-            + pols_recovery(t) - pols_inception(t))
+            + pols_recovery(t) - pols_dis_in(t))
 
 
 def check_dis_roll_fwd():
@@ -2453,6 +2694,8 @@ def check_cover_end_resid(t):
     resid = 0.0
     if benefit_ended(t):
         resid += claims(t, "BU_RENTE")
+        if pending_len():
+            resid -= pending_back_pay(t)
     if duration_mth(t) >= first_len():                               # noqa: F821
         resid += premiums(t)
     return resid
@@ -3114,18 +3357,25 @@ def prem_refund(t):
     acknowledgement.
 
     ``lump_payment(t, "prem_refund")``, 0.0 where the core's hooks pay nothing; a claim kind
-    of :func:`claims`, ``PREM_REFUND``, an outgo of the month.
+    of :func:`claims`, ``PREM_REFUND``, an outgo of the month.  Where a claim is pending,
+    :func:`pending_len` above 0, the refund of the premiums paid in the months of the
+    assessment on the claims accepted, :func:`pending_refund`, is added.
     """
+    if pending_len():
+        return lump_payment(t, "prem_refund") + pending_refund(t)
     return lump_payment(t, "prem_refund")
 
 
 def pols_pending(t):
-    """The count of lives at month t whose claim is reported and not yet decided; 0.
+    """The count of lives at the start of month t whose claim is reported and not yet decided.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    The lives of the pending ledger :func:`pending_cohorts`; 0.0 where no claim is pending,
+    :func:`pending_len` 0, as on every shipped point.  A count, not a flow: a life in it is
+    in force (:func:`check_states`) and pays premium (:func:`pols_prem`).
     """
-    return 0.0
+    if not pending_len():
+        return 0.0
+    return sum(pending_cohorts(t)[0].tolist())
 
 
 def result_cf_columns():

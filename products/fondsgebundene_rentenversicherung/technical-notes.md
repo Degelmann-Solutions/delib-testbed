@@ -320,7 +320,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
 | `fund_switches_used_init` | int ≥ 0 | The number of free fund switches used in the running year at the valuation date. Neutral value `0` on every point | none |
-| `guarantee_fee_ann` | number ≥ 0 | The fee of the guarantee as a rate of the account value of a year. Neutral value `0.0` on every point | none |
+| `guarantee_fee_ann` | number ≥ 0 | The fee of the guarantee as a rate of the account value of a year. A twelfth of it is taken from the *Fondsguthaben* each month of the *Aufschubzeit*, with the fund-based administration charge (`guarantee_fee_pp`). Neutral value `0.0` on every point | none |
 | `annuity_phase_form` | enum {conventional, fund_linked} | Whether the annuity phase is conventional or fund-linked. Neutral value `conventional` on every point | none |
 | `subsidy_pp_ann` | number ≥ 0 | The allowance of a year paid into a contract of the Riester layer, per policy. Neutral value `0.0` on every point | none |
 | `index_choice` | enum {none, index, interest} | The choice between the participation in an index and the secure interest; none for a tariff without an index. Neutral value `none` on every point | none |
@@ -344,7 +344,7 @@ zero-return fund — the decay case; 8 *Ablaufmanagement*; 9 *Zuzahlung* and *Te
 twelve-year deferment on the stress path, which is the acquisition-spread boundary; 13 a
 *Rentenbeginn* at 70 with a current *Rentenfaktor* above the guaranteed one, so the `max()` bites.
 
-**The points of the schema build.** Points 14 to 23 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from; the computation behind the columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right. The table names, per point, the point it descends from, the group and the columns set.
+**The points of the schema build.** Points 14 to 23 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from; the computation behind the columns is not built, with one exception: point 23 carries `guarantee_fee_ann` = `0.005` (0.50 % a year), and the *Garantiegebühr* of the fund section is taken on it, so its fund and its cash flow differ from point 10's. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right. The table names, per point, the point it descends from, the group and the columns set.
 
 | # | Descends from | Group of the schema | Columns set, each with a value that is not neutral |
 |---|---|---|---|
@@ -673,6 +673,7 @@ The makler rule reads the channel through the core's `sales_channel()` and the n
 | `A(t)` | `prem_to_av_pp(t)` | *Anlagebeitrag* — what actually buys units |
 | `α(t)` | `charge_acq_pp(t)` | acquisition instalment, plus *Zuzahlungskosten* on any `Z(t)` |
 | `β`, `γₘ`, `SK` | `charge_admin_prem_inst`, `gamma_rate_mth`, `charge_admin_pp_mth` | premium-based rate; `charge_admin_av_ann/12`; *Stückkosten* |
+| `g`, `G(t)` | `guarantee_fee_ann`, `guarantee_fee_pp(t)` | *Garantiegebühr* as a yearly rate of the *Fondsguthaben* (column `guarantee_fee_ann`, read by the cell of its name); its monthly part `G(t)` |
 | `S` | `beitragssumme()` | sum of premiums payable at the initial level |
 | `C(t)` | `prem_cum_end_pp(t)` | cumulative **gross** premiums paid to and including month `t` |
 | `D(t)`, `K(t)` | `db_floor_pp(t)`, `nar_pp(t)` | guaranteed minimum death benefit; *riskiertes Kapital* |
@@ -717,7 +718,8 @@ say whether it acts, so policy month 1 is `t = 0`, an event month like any other
     p(t)  = p_open(t) · (1 + i(t))
     F_BEF_CHARGE(t) = ( u(t) + Δu(t) ) · p(t)
 
-    charge_admin_fund_pp(t) = γₘ · F_BEF_CHARGE(t)
+    G(t)  = max( 0, min( g/12 · F_BEF_CHARGE(t),  F_BEF_CHARGE(t) − γₘ · F_BEF_CHARGE(t) ) )   Garantiegebühr, 0 when g = 0
+    charge_admin_fund_pp(t) = γₘ · F_BEF_CHARGE(t) + G(t)
     charge_policy_fee_pp(t) = min( SK, F_BEF_CHARGE(t) − charge_admin_fund_pp(t) )
     F_AFT_CHARGE(t) = F_BEF_CHARGE(t) − charge_admin_fund_pp(t) − charge_policy_fee_pp(t)
 
@@ -901,7 +903,7 @@ weighted by that row's `pols_if`, so dividing a flow by it recovers the per-poli
 end-of-month count is `pols_if_at(t, "AFT_DECR")`, and the closing fund of the surviving cohort is
 `av_pp(t+1) × pols_if(t+1)`, not `av_at(t, ·)`.
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries fourteen further columns, in this order: `res_tariff`, `zzr`, `claims_rider`, `claims_annuity`, `fees_event`, `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp` and `annuity_curr_pp`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_rider`, `claims_annuity` and `fees_event` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp` and `annuity_curr_pp` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff`, `zzr`, `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `annuity_guar_pp` and `annuity_curr_pp` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The cell behind the column `annuity_guar_pp` is `annuity_rf_guar_pp(t)`, since `annuity_guar_pp` is the name of a model point column too; every other of the fourteen cells has the name of its column. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries fourteen further columns, in this order: `res_tariff`, `zzr`, `claims_rider`, `claims_annuity`, `fees_event`, `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp` and `annuity_curr_pp`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one but `guarantee_fee` is zero in every month**: no formula computes them yet. `guarantee_fee` is the *Garantiegebühr* of the month on the in-force book, `G(t) · pols_if(t)`, zero where `guarantee_fee_ann` is 0. It is already taken inside `charge_admin_fund`, which enters `net_cf` and the checks, so it is **not** added to any sum. None of the others enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_rider`, `claims_annuity` and `fees_event` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `surplus_credit`, `kickback_cf`, `guarantee_fee`, `annuity_guar_pp` and `annuity_curr_pp` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff`, `zzr`, `av_conv`, `av_guard`, `guar_value`, `guar_shortfall`, `annuity_guar_pp` and `annuity_curr_pp` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The cell behind the column `annuity_guar_pp` is `annuity_rf_guar_pp(t)`, since `annuity_guar_pp` is the name of a model point column too; every other of the fourteen cells has the name of its column. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
@@ -916,7 +918,7 @@ end-of-month count is `pols_if_at(t, "AFT_DECR")`, and the closing fund of the s
 | `guar_shortfall` | The amount by which the account lies below the present value of the guarantee at month t |
 | `surplus_credit` | The surplus credited to the account in month t |
 | `kickback_cf` | The refunds of the fund companies (*Rückvergütung*) of month t, a stream of its own of which a share per fund is passed on |
-| `guarantee_fee` | The guarantee fee charged in month t |
+| `guarantee_fee` | The guarantee fee charged in month t on the in-force book, `G(t) · pols_if(t)`; part of `charge_admin_fund`, not a sum term |
 | `annuity_guar_pp` | The annuity per policy by the guaranteed annuity factor at month t, a state of the conversion |
 | `annuity_curr_pp` | The annuity per policy by the current annuity factor at month t, a state of the conversion |
 
@@ -953,7 +955,9 @@ For `t = t₀ … n − 1`, in this order:
 5. **Buy units** at the opening price: `Δu(t) = A(t)/p_open(t)`.
 6. **Investment return.** `p(t) = p_open(t)·(1 + i(t))`; unit count unchanged; strike
    `F_BEF_CHARGE(t)`.
-7. **Cancel units for the fund-based admin charge** `γₘ · F_BEF_CHARGE(t)`.
+7. **Cancel units for the fund-based admin charge** `γₘ · F_BEF_CHARGE(t)`, and for the
+   *Garantiegebühr* `G(t)` where `g > 0`, at the same moment and on the same base: both are
+   the one `charge_admin_fund_pp(t)`.
 8. **Cancel units for the *Stückkosten*** `SK`, floored at the remaining balance.
 9. **Settle any *Teilentnahme*** `W(t)`, floored at the remaining balance.
 10. **Observe** `D(t)` and `K(t) = max(D(t) − F_AFT_WD(t), 0)`.

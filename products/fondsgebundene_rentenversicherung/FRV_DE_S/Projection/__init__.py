@@ -508,6 +508,16 @@ def wd_amount():
     return float(model_point()["wd_amount"])
 
 
+def guarantee_fee_ann():
+    """The fee of the guarantee as a yearly rate of the account value, from the model point's
+    ``guarantee_fee_ann`` column; 0.0, the neutral value of the class.
+
+    Read by :func:`guarantee_fee_pp`, which takes a twelfth of it out of the *Fondsguthaben*
+    in every month of the *Aufschubzeit* where it is above 0.
+    """
+    return float(model_point()["guarantee_fee_ann"])
+
+
 def glide_rule_id():
     """The key of the policy's *Ablaufmanagement* rule, a row of *glide_rule_table.csv*.
 
@@ -1244,8 +1254,8 @@ def units_moved_pp(t, timing):
 def units_cancelled_pp(t):
     """Units cancelled in month t for charges and any *Teilentnahme*, at the closing price.
 
-    The fund-based administration charge, the *Stückkosten*, the *Teilentnahme* and the
-    *Risikobeitrag*, all divided by ``unit_price(t)``.  Together with
+    The fund-based administration charge, with the *Garantiegebühr* where one is charged, the
+    *Stückkosten*, the *Teilentnahme* and the *Risikobeitrag*, all divided by ``unit_price(t)``.  Together with
     :func:`units_bought_pp` this closes :func:`check_units_roll_fwd`, an identity with
     **no price term in it at all** — which is exactly why it catches a charge taken in
     euro without the matching units being cancelled.
@@ -1640,16 +1650,44 @@ def av_at(t, timing):
 
 # ----------------------------------------  the charges taken out of the fund
 
+def guarantee_fee_pp(t):
+    """The *Garantiegebühr* in month t, per policy: a twelfth of :func:`guarantee_fee_ann` on the
+    *Fondsguthaben*, floored at what remains of it after the *Gammakosten* of the month.
+
+    ``guarantee_fee_ann() / 12 x av_pp_at(t, "BEF_CHARGE")``, taken by **cancelling units** at
+    the same moment as :func:`gamma_rate_mth`'s charge, on the same base, and so a part of
+    :func:`charge_admin_fund_pp` and of the units cancelled in :func:`units_cancelled_pp`.  The
+    cap is the balance that remains after the *Gammakosten* of the month, so the two together
+    never take more than the fund holds and :func:`charge_policy_fee_pp` keeps its floor.  0.0
+    where :func:`guarantee_fee_ann` is 0, the neutral value, and from :func:`payout_t` on, where
+    no fund is held.
+
+    Override reason: the guarantee fee is a fund-based charge taken alongside the
+    *Gammakosten*, products/fondsgebundene_rentenversicherung/technical-notes.md:720
+    """
+    if t >= payout_t():
+        return 0.0
+    rate = guarantee_fee_ann()
+    if rate == 0.0:
+        return 0.0
+    total = av_pp_at(t, "BEF_CHARGE")
+    remaining = total - gamma_rate_mth() * total
+    return max(0.0, min(rate / 12.0 * total, remaining))
+
+
 def charge_admin_fund_pp(t):
     """*Kapitalbezogene Verwaltungskosten* in month t, per policy.
 
-    ``gamma_rate_mth() x av_pp_at(t, "BEF_CHARGE")`` — taken by **cancelling units**, on
-    the fund as it stands after the premium and the month's return.  It continues when
-    premiums stop, which is what makes a paid-up unit-linked contract decay; a model that
-    netted it out of the *Beitrag* instead would be right until ``t = 120`` on model
-    point 7 and wrong from then on.
+    ``gamma_rate_mth() x av_pp_at(t, "BEF_CHARGE") + guarantee_fee_pp(t)`` — taken by
+    **cancelling units**, on the fund as it stands after the premium and the month's return.
+    The *Garantiegebühr* is a part of it where :func:`guarantee_fee_ann` is above 0, so the
+    fund-based costs the roll-forward, the cash flow and the checks read take it in one
+    place.  It continues when premiums stop, which is what makes a paid-up unit-linked contract
+    decay; a model that netted it out of the *Beitrag* instead would be right until ``t = 120``
+    on model point 7 and wrong from then on.
     """
-    return gamma_rate_mth() * av_pp_at(t, "BEF_CHARGE")
+    return (gamma_rate_mth() * av_pp_at(t, "BEF_CHARGE")
+            + guarantee_fee_pp(t))
 
 
 def charge_policy_fee_pp(t):
@@ -2350,7 +2388,9 @@ def charge_admin_fund(t):
     """*Kapitalbezogene Verwaltungskosten* collected in month t, in force.
 
     The charge that survives *Beitragsfreistellung*, and the one that grows with the fund
-    — on a thirty-year contract it is the dominant term in the reduction in yield.
+    — on a thirty-year contract it is the dominant term in the reduction in yield.  Where
+    :func:`guarantee_fee_ann` is above 0 it carries the *Garantiegebühr* of the month too,
+    :func:`charge_admin_fund_pp`.
     """
     return charge_admin_fund_pp(t) * pols_if(t)
 
@@ -3309,11 +3349,17 @@ def kickback_cf(t):
 
 
 def guarantee_fee(t):
-    """The guarantee fee charged in month t; 0.
+    """The guarantee fee charged in month t, :func:`guarantee_fee_pp` times the in-force
+    policies ``pols_if(t)``; 0.0 where no fee is charged.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    A result column of the schema of the result tables, of this product class alone. It
+    shows the fee of the month on the in-force book and is **not** a sum term: the fee is
+    already part of :func:`charge_admin_fund`, the charge that enters :func:`net_cf`, so
+    adding this column to a sum would count it twice.
     """
+    fee = guarantee_fee_pp(t)
+    if fee != 0.0:
+        return fee * pols_if(t)
     return 0.0
 
 
@@ -3362,11 +3408,14 @@ def result_cf_columns():
 
     Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
     ``claims_rider``, ``claims_annuity``, ``fees_event``, ``av_conv``, ``av_guard``,
-    ``guar_value``, ``guar_shortfall``, ``surplus_credit``, ``kickback_cf``, ``guarantee_fee``,
+    ``guar_value``, ``guar_shortfall``, ``surplus_credit``, ``kickback_cf``,
     ``annuity_guar_pp`` and ``annuity_curr_pp``: each is zero in every month, since no formula
     computes it yet, and none enters ``net_cf`` or a check, but ``claims_rider``, the riders'
     benefits, which ``net_cf`` and ``check_net_cf_resid`` subtract where it is not 0, and
-    ``surplus_credit``, which the use ``fonds`` computes.
+    ``surplus_credit``, which the use ``fonds`` computes.  ``guarantee_fee`` is the
+    *Garantiegebühr* of the month on the in-force book where :func:`guarantee_fee_ann` is
+    above 0; it is already taken inside ``charge_admin_fund``, which enters ``net_cf``, and
+    it enters no sum of its own.
 
     Override reason: the statement carries the premium split into the unit fund, the
     charges, the *Stornoabzug*, the unit-fund outgo and the death strain,

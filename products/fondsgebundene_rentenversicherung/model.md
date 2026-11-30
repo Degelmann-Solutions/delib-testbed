@@ -169,8 +169,9 @@ prem_to_av_pp(t) = B(t) + Z(t) − charge_acq_pp(t) − charge_admin_prem_inst �
 units_bought_pp(t) = prem_to_av_pp(t) / unit_price_open(t)
 ```
 
-while the *kapitalbezogene Verwaltungskosten*, the *Stückkosten* and the *Risikobeitrag* are
-levied **after** the month's return, by cancelling units that already exist.
+while the *kapitalbezogene Verwaltungskosten* (with the *Garantiegebühr* where one is agreed),
+the *Stückkosten* and the *Risikobeitrag* are levied **after** the month's return, by cancelling
+units that already exist.
 `check_prem_split()` asserts that the premium splits exactly three ways, so a model that also
 netted the *Stückkosten* or the fund-based charge out of the *Beitrag* fails there. What the
 model avoids is the shortcut that looks identical while premiums are paid: netting

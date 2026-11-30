@@ -182,7 +182,7 @@ the choices that a retrieved AVB now settles say so in their Basis column.
 | Design type | Single-life *aufgeschobene Rentenversicherung*, *Schicht 3*, profit-participating, general account; *Neue Klassik* guarantee architecture | [S1] [S6] [R15] |
 | Where the capital sits | *Sicherungsvermögen*; no *Anlagestock*, no units, no policy-level asset allocation | [R15] [REG-R7]; reading argued above |
 | *Überschussverwendung* | *Indexbeteiligung* or *sichere Verzinsung*, at the policyholder's **annual** election | [R1]; clause-level wording **[std]** (1) |
-| Lives basis | Single life; no joint-life form in this family. Sex may not be a rating factor — unisex since 21 December 2012 | [S1]; [REG-R34] |
+| Lives basis | Single life; no joint-life form in this family. Sex may not be a rating factor — unisex since 21 December 2012. The first-order reserve of the generations 2007 and 2012, issued before that date, reads the insured's own sex (`mort_tariff_unisex`, `model.md`); no premium or benefit does | [S1]; [REG-R34] |
 | *Eintrittsalter* | 25 to 55 | **[std]** (2) |
 | *Rentenbeginn* age | 62 to 70; 67 representative | **[std]** (2) |
 | *Aufschubdauer* | 12 to 40 years; 12 is the tax minimum | **[std]** (2); [R14] [REG-R45] |

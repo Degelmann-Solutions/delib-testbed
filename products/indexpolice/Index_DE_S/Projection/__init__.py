@@ -1789,6 +1789,25 @@ def payout_mort_be_factor():
     return param("annuity_mort_be_factor")                           # noqa: F821
 
 
+def mort_tariff_unisex():
+    """Whether the first-order rate reads the unisex blend of the two sexes (1) or the table
+    of the insured's own sex (0): the item ``mort_tariff_unisex``, read for the point, 1 in
+    the tariff type and 0 for the generations 2007 and 2012 in ``param_keyed.csv``.
+
+    The blend is the male share ``unisex_mix_male``, 0.5, which the core's
+    :func:`unisex_blend` applies. The first-order rates that read it are the reserve's
+    tariff rate, ``mort_rate_tariff_at_age`` through ``res_mort_tariff_mth``, and the annuity
+    role's rate in the current *Rentenfaktor* and in the reserve in payment, through
+    ``annuity_mort_rate_of``; the best estimate :func:`mort_rate` stays on the own sex.
+
+    Override reason: the generations 2007 and 2012, issued before the unisex date of
+    21 December 2012, price the first order on the insured's own sex, the generations from
+    2013 on the unisex blend, as the owner decided on 2026-11-30,
+    products/indexpolice/technical-notes.md
+    """
+    return int(param("mort_tariff_unisex"))                          # noqa: F821
+
+
 def mort_rate_mth(t):
     """The **monthly** death rate applied in month t.
 

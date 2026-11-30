@@ -100,7 +100,7 @@ shipped index path so that the mechanics are asserted against them cell by cell.
   precision internally, displayed money to the cent and `pols_if` to six decimals **[std]**.
 - **Unisex pricing, sex-distinct best-estimate mortality.** Sex may not be a rating factor [REG-R34], and
   it is not: no premium, charge or benefit in this model depends on `sex`. It selects the sex the
-  death table is read at for the best estimate only, and mortality here is a **timing** assumption — the death benefit is
+  death table is read at for the best estimate and, in the generations 2007 and 2012, for the first-order rate of the reserve (`mort_tariff_unisex`, below), and mortality here is a **timing** assumption — the death benefit is
   the account value with a floor, not a sum insured — so the choice moves the result very little.
 
 ### Model inputs — the external CSVs
@@ -571,6 +571,8 @@ understates a long-deferred annuitisation [REG-R49]; and it carries no selection
 because **mortality in this model is a timing assumption, not an amount assumption** — the death benefit
 is the account value with a floor — but both matter greatly to the *Rentenfaktor* the terminal capital
 buys, which is why the *Rentenfaktor* is a **[std]** input rather than a computed one.
+
+**The first-order rate, unisex or own sex.** The reserve's tariff rate (`res_mort_tariff_mth`) and the annuity role's rate in the current *Rentenfaktor* and in the reserve in payment (`annuity_mort_rate_of`) are read by the choice `mort_tariff_unisex()`. It is the unisex blend of the two sexes, with the male share `unisex_mix_male = 0,5`, for the generations 2013, 2015, 2017, 2022 and 2025 and for the neutral value. For the generations 2007 and 2012, issued before the unisex date of 21 December 2012, it is the table of the insured's own sex. The item is `mort_tariff_unisex` = `1` in `param_tariff_type.csv` and the rows `-,2007,mort_tariff_unisex,0` and `-,2012,mort_tariff_unisex,0` in `param_keyed.csv` (decision of the owner, 2026-11-30). The best estimate `mort_rate(t)` and the payout's best-estimate rate read the own sex in every generation, as before; the generations 2013 and later keep the unisex blend, so their figures do not move.
 
 **Lapse.** The GDV publishes one market-wide *Stornoquote* by count for all *Hauptversicherungen*
 together — **2,56 % in 2023, 2,51 % in 2022** — with **no product split, no duration split and no index

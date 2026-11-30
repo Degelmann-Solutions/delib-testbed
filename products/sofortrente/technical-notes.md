@@ -529,9 +529,13 @@ cohort attaining an age before 2005, which is correct and is not floored. No shi
 every frame opens at the valuation date 1 January 2027, so the smallest exponent read is 22 — the
 1962 anchor cohort at 65, and point 10's 1947 cohort at 80.
 
-**The base table of the generations 1994, 2000 and 2004 [std].** Contracts of the tariff generations
-`1994`, `2000` and `2004` (`tariff_generation`, issued 1995 to 2004) are not priced on
-`dav2004r_proxy` but on the proxy of the base table DAV 1994 R, `dav1994r_proxy`: a period table with
+**The base table of the generations 1987, 1994, 2000 and 2004 [std].** Contracts of the tariff generations
+`1987` (issued 1987 to 1994), `1994`, `2000` and `2004` (`tariff_generation`, issued 1995 to 2004) are not
+priced on `dav2004r_proxy`. The generation `1987` is priced on the proxy of the base table Sterbetafel 1987 R,
+`st1987r_proxy` (`mort_table,1987,-,-,st1987r_proxy,0,1.0` in `param_table_keys.csv`), a period table with no
+trend in the table factory, read at the attained age plus the same age shift by year of birth as below, with
+its own 13 rows for the generation 1987 in `param_age_shift.csv` (the same bands as for 1994). The three
+generations 1994, 2000 and 2004 are priced on the proxy of the base table DAV 1994 R, `dav1994r_proxy`: a period table with
 no trend in the table factory (`core/Core/Tables/__init__.py`, end age 121). Its rate is read at the
 attained age plus an age shift by year of birth, the row of `param_age_shift.csv` for the life's
 generation and its year of birth, `birth_year(life)` (`birth_year2` for the second life). The shift
@@ -542,8 +546,9 @@ cohort being 1955; a shift of one year reads the table one year older. It is the
 2026-11-30. Where the attained age plus the shift reaches the end age of the base table, the rate is 1
 (the core's `mort_rate_table_of`). The change is the three rows of `param_table_keys.csv` (item
 `mort_table`, the generation, `-`, `-`, `dav1994r_proxy`, shift 0, factor 1.0) and the 39 rows of
-`param_age_shift.csv`; no cell changes. The best estimate on this table is `mort_be_factor` 1.2 times
-the rate, and `mort_be_trend` is 1, the table being a period table. The tariff rate, the derived
+`param_age_shift.csv`, the generation 1987 adding one row of `param_table_keys.csv` and 13 rows of
+`param_age_shift.csv` (`st1987r_proxy`); no cell changes. The best estimate on these tables is `mort_be_factor`
+1.2 times the rate, and `mort_be_trend` is 1, the tables being period tables. The tariff rate, the derived
 annuity, the reserve and `check_equivalence` read the same access. Every other generation, `2025`
 included, keeps `dav2004r_proxy` and no shift. No model point carries the generations 1994, 2000 or
 2004, so the shipped results are unchanged. The row of `UPSTREAM.md` that the form asks for a new file
@@ -580,7 +585,7 @@ three-class split, and confusing them is pitfall 12's neighbour.
 | `expense_pay_pp_inst` — cost of running one instalment | **1,50 €** per instalment paid, a row of `param_tariff_type.csv` | **[std]** (c1) |
 | `expense_infl` — expense inflation | **2,0 %** p.a., the house-wide rate (acceptance of 2026-11-09; was 1,5 %), an item of the core file `param_core.csv`, stepping at the policy anniversary | **[std]** (c1) |
 | `unisex_mix_male` ρ_M | **0.45**, a row of `param_tariff_type.csv` | **[std]** |
-| `mort_table` | **`dav2004r_proxy`**, a row of `param_tariff_type.csv`, the table of the core's table factory both lives read; its end age 121 is `omega_age()` and its base year 2005 replaces the former item `mort_base_year` 2025. For the generations 1994, 2000 and 2004 the rows of `param_table_keys.csv` give `dav1994r_proxy`, read with the age shifts of `param_age_shift.csv` (section "The base table of the generations 1994, 2000 and 2004") | **[std]** |
+| `mort_table` | **`dav2004r_proxy`**, a row of `param_tariff_type.csv`, the table of the core's table factory both lives read; its end age 121 is `omega_age()` and its base year 2005 replaces the former item `mort_base_year` 2025. For the generation 1987 the row of `param_table_keys.csv` gives `st1987r_proxy`, and for the generations 1994, 2000 and 2004 the rows give `dav1994r_proxy`, each read with the age shifts of `param_age_shift.csv` (section "The base table of the generations 1987, 1994, 2000 and 2004") | **[std]** |
 | `mort_be_factor`, `mort_be_trend_factor` | **1.2** and **0.8**, two rows of `param_tariff_type.csv`: the best estimate's level over the table rate and the share of the table's trend it improves at | **[std]** |
 | `check_tol` | **1e-8**, an item of the core file `param_core.csv`, the tolerance every `check_*` closes to | **[std]** |
 | Bisection tolerance and iteration cap | **1e-10**, **200**, literals in `annuity_pp_derived()` — the bisection controls for the refund solve, solver settings and so code | **[std]** |

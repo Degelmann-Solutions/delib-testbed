@@ -155,7 +155,8 @@ once bought as paid-up annuity, does not come back off. A projection of it is a 
 estimate of a stream the insurer may reduce, never a guaranteed cash flow.
 
 ``mort_rate(t, life)`` and ``mort_rate_tariff(t, life)`` are **different objects, not two
-readings of one table**, though both stand on the table factory's ``dav2004r_proxy``. The
+readings of one table**, though both stand on the table factory's ``dav2004r_proxy`` (for the
+generations 1987, 1994, 2000 and 2004 on their period base tables, read at the age shift by year of birth). The
 first is second order and sex-specific and drives the projection: the own sex's table rate
 times ``mort_be_factor`` 1.2 and the trend term ``mort_be_trend``, which lets it improve at
 only 0.8 of the table's trend. The second is first order and unisex, the table rate itself

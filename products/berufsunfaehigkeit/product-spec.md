@@ -759,7 +759,10 @@ allocation of *Rohüberschuss* to the RfB by source, the risk-result minimum bei
 governs a BU book [R14] [REG-R18] [REG-R19]. **Unisex pricing** has been compulsory since
 21 December 2012 [R15] [REG-R34] and bites unusually hard here: the underlying
 *Invalidisierungswahrscheinlichkeiten* differ materially by sex `[unverified]`, so a unisex tariff
-embeds a portfolio mix assumption the insurer bears the risk of. BaFin supervises *Leistungsprüfung*
+embeds a portfolio mix assumption the insurer bears the risk of. The tariffs of the generations
+`1994`, `2000`, `2004`, `2007`, `2008` and `2012`, concluded before that date, read their first-order
+mortality on the insured's own sex (`mort_tariff_unisex` 0, decision of the owner, 2026-11-30), so their
+premium may depend on sex; the generations `2013` to `2025` keep the unisex blend. BaFin supervises *Leistungsprüfung*
 practice as a conduct matter and publishes the *Beschwerdestatistik*, in which BU is persistently
 over-represented relative to its premium share `[unverified]` [R19].
 

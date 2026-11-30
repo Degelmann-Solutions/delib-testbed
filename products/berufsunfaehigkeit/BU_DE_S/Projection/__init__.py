@@ -287,7 +287,9 @@ event with no cash-flow consequence here — right in amount, early in timing.
 Germany for contracts written from 21 December 2012. The first-order pricing run
 therefore reads both mortality tables as the unisex blend of their two sexes, with the
 male share ``unisex_mix_male``, and the inception, reactivation and lapse tables are
-unisex. The best estimate reads the two mortality tables on the model point's own sex,
+unisex; the tariffs of the generations ``1994`` to ``2012`` read the insured's own sex
+instead (``mort_tariff_unisex()`` 0, decision of the owner, 2026-11-30). The best estimate
+reads the two mortality tables on the model point's own sex,
 so ``sex`` moves the projected decrements and cash flows and not the *Bruttobeitrag* —
 model points 1 and 2 differ in it and in nothing else, and they are struck at the same
 premium while their frames differ.
@@ -1486,6 +1488,21 @@ def recov_rate_first_mth_year():
     factor = recov_contract_factor_first()                           # noqa: F821
     return tuple(1.0 - (1.0 - r * load * factor) ** (1.0 / 12.0)
                  for r in recov_rates())
+
+
+def mort_tariff_unisex():
+    """Whether the first-order rate reads the unisex blend of the two sexes (1) or the table
+    of the insured's own sex (0).
+
+    The item ``mort_tariff_unisex`` of the product's param_tariff_type.csv, 1, the neutral
+    value; the generations of the own sex carry 0 in param_keyed.csv, so the first-order
+    rates of their points read the sex of the life, and the premium of those contracts
+    moves with it.
+
+    Override reason: BU reads the tariff's choice of its first-order rate, an item of its
+    param_tariff_type.csv and param_keyed.csv, docs/core.md
+    """
+    return int(param("mort_tariff_unisex"))                          # noqa: F821
 
 
 def mort_rate_first_at_age(x):

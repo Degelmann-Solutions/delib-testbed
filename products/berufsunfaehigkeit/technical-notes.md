@@ -85,7 +85,11 @@ German ones, and each now carries a document that was read.
   **must not** enter the premium: sex-differentiated pricing has been unlawful in Germany for new
   contracts since 21 December 2012 [R15] [REG-R34]. The first-order basis therefore reads both
   mortality tables as the unisex blend of their two sexes, with the male share `unisex_mix_male`
-  0,50, and the inception, reactivation and lapse tables are unisex; the best estimate reads the
+  0,50, and the inception, reactivation and lapse tables are unisex; the exception is the tariff
+  of the generations `1994`, `2000`, `2004`, `2007`, `2008` and `2012`, whose first-order rates
+  (active lives and lives in claim) read the insured's own sex, the item `mort_tariff_unisex` 0 in
+  `param_keyed.csv` (decision of the owner, 2026-11-30; section "Generations of the own sex"); the
+  generations `2013`, `2015`, `2017`, `2022` and `2025` keep the blend at `unisex_mix_male`. The best estimate reads the
   two mortality tables on the model point's own sex. So `sex` moves the projected decrements and
   cash flows and never the *Bruttobeitrag*, and that invariance of the premium is a test.
 - **Currency, sign and rounding.** EUR throughout. `net_cf(t)` is **income-positive** (the premium collected +,
@@ -124,7 +128,7 @@ German ones, and each now carries a document that was read.
 | `rechnungszins` | float p.a. | *Rechnungszins*, the *Höchstrechnungszins* of 1,00 %: DeckRV § 2 Abs. 1 fixes it at 1 Prozent and § 2 Abs. 2 makes the rate used at conclusion apply for the whole term; the 1 January 2025 commencement is [unverified] [R13] [REG-R14] [REG-R15]; used only in the equivalence | all at 0,01 |
 | `policy_id` | str | The carrier's reference of the policy, for reporting. Here the text `BU-` and the `point_id` in six digits | all, derived |
 | `tariff_id` | enum {sbu, buz_rente, buz_beitragsbefreiung, staffel, eu, grundfaehigkeit, du, starter, risikobeitrag, schueler, kapital, einmalbeitrag} | The tariff within the product class. Neutral value `sbu` on every point | none |
-| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2012` on points 6 and 19 (issue 2012), `2008` on points 7 and 20 (issue 2011); a schema point carries it from the point it descends from | 6 (2012), 7 (2008), 19 (2012), 20 (2008), through the rows of `param_keyed.csv` for `load_acq_bsum_once` (generations `1994`, `2000`, `2004`, `2007`, `2008`, `2012`, `2013` at 0,040) |
+| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2012` on points 6 and 19 (issue 2012), `2008` on points 7 and 20 (issue 2011); a schema point carries it from the point it descends from | 6 (2012), 7 (2008), 19 (2012), 20 (2008), through the rows of `param_keyed.csv` for `load_acq_bsum_once` (generations `1994`, `2000`, `2004`, `2007`, `2008`, `2012`, `2013` at 0,040) and for `mort_tariff_unisex` (generations `1994`, `2000`, `2004`, `2007`, `2008`, `2012` at 0) |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
@@ -630,6 +634,20 @@ every later one keep `dav2008t_proxy`, so no point of generation 2008 or later c
 order (`mort_actv_load_first`) and the best estimate (`mort_be_factor`) read the same table. The
 table of the lives in claim is not affected by these rows.
 
+**Generations of the own sex: the first-order rates before unisex.** The tariffs of the generations
+`1994`, `2000`, `2004`, `2007`, `2008` and `2012`, concluded before the unisex date of 21 December 2012,
+read their first-order mortality on the model point's own sex rather than on the unisex blend.
+Decision of the owner, 2026-11-30. The item `mort_tariff_unisex` is `1` in `param_tariff_type.csv`, the
+neutral value, and `0` for each of these six generations in `param_keyed.csv`, one row per generation with
+`tariff_id` `-`. The core's cell `mort_tariff_unisex()` is overridden in the product's `Projection`, which
+returns `int(param("mort_tariff_unisex"))`. The first-order active-lives rate `mort_rate_first_at_age(x)`
+reads the rate of the own sex through `mort_rate_tariff_at_age`, and the first-order disabled-lives rate
+`mort_rate_dis_first_at_age(x)` reads it too, so the premium equivalence moves with the sex of the life for
+these generations. The best estimate already reads the own sex and does not change. The inception,
+reactivation and lapse tables are unisex and do not change. The generations `2013`, `2015`, `2017`, `2022`
+and `2025` keep the blend at `unisex_mix_male` 0,50 and see no change and no error. The model points of
+generations `2008` and `2012` (points 7, 20, 6 and 19 as shipped) change their results; the change is intended.
+
 The table of the active lives is a first-order death table, ages 0 to 120. The best estimate is
 `mort_be_factor` **0,75** times its rate on the model point's own sex — the first-order margin of
 DAV 2008 T is 34 %, `1 / 1,34 = 0,75` (bib
@@ -660,6 +678,7 @@ basis does not anticipate them. The loads are **[std]**:
 | `mort_dis_load_first` | **0,70** | disabled-lives mortality, on the unisex blend of `dav1997ti_proxy` at the claim year — longer claims; −30 %, the first-order loading of DAV 1997 TI (bib `DAV-Fortbildung/Tagungen/2021_04_Jahrestagung/e-JTG21_LEBEN_Präsentation_Boekenheide+Kurz.pdf` p. 31; acceptance of 2026-11-09, was 0,80) |
 | `mort_actv_load_first` | **0,60** | active-lives mortality, on the unisex blend of the generation's table (`dav2008t_proxy` from generation 2008; `st1986_proxy` for 1994, `dav1994t_proxy` for 2000, 2004 and 2007) — fewer premium-paying lives lost; `0,80 × 0,75`, so that the first order stays 20 % below the best estimate of the blend: the load stands on a first-order death table, and 0,80 on it would lie above the best estimate (acceptance of the table factory's values, 2026-11-18; was 0,80 on a best-estimate column) |
 | `unisex_mix_male` | **0,50** | the male share of the unisex blend of both mortality tables, 50/50 absent a portfolio |
+| `mort_tariff_unisex` | **1** | the first-order rate on the unisex blend (1) or on the insured's own sex (0); the generations `1994`, `2000`, `2004`, `2007`, `2008` and `2012` carry 0 in `param_keyed.csv` (decision of the owner, 2026-11-30; "Generations of the own sex") |
 | lapse | **0** | no lapse in the first-order basis |
 | `rechnungszins` | **1,00 % p.a.** | the *Höchstrechnungszins*: DeckRV § 2 Abs. 1 fixes it "auf 1 Prozent" and § 2 Abs. 2 makes the rate used at conclusion apply for the whole term [R13]. **The figure is sourced; the 1 January 2025 commencement is not** — the consolidated text carries no commencement date for it, so that date stays `[unverified]` [REG-R14] [REG-R15] |
 
@@ -771,7 +790,7 @@ The first order `inc_rate_first(s)` takes the same `ε` after its own loads.
 **No German BU rate card exists in this corpus**, so the *Bruttobeitrag* is an **output of a stated
 first-order basis**, not an input. Run the same four-ledger chain on *Rechnungsgrundlagen erster
 Ordnung* — `i × λ_i`, `r × λ_r`, `u(q^i) × λ_d`, `u(q^a) × λ_a` with `u` the unisex blend of a
-table's two sexes and `q^a` here the table rate before `mort_be_factor`, **no lapse** — write the
+table's two sexes (the rate of the insured's own sex for the generations of `mort_tariff_unisex` 0, see "Generations of the own sex") and `q^a` here the table rate before `mort_be_factor`, **no lapse** — write the
 resulting ledgers `l_a^1`, `l_d^1`, `l_r^1`, `L_p^1`, `L^1`, and form, with `d(t) = v^t`:
 
     PV_prem  = Σ_t d(t) x (1 + g_B)^(y(t)-1) x L_p^1(t) / 12         per 1 EUR p.a. of Bruttobeitrag

@@ -250,7 +250,11 @@ set the factor to 1,00 or the effect is counted twice [REG-R53].
 `sex` **must not price**: sex-differentiated premiums and benefits have been unlawful in Germany
 for contracts written from 21 December 2012 [R15] [REG-R34]. The first-order pricing run reads
 both mortality tables as the unisex blend of their two sexes (`unisex_mix_male` 0,50), so model
-points 1 and 2, which differ in `sex` alone, are struck at the same *Bruttobeitrag*. The best
+points 1 and 2, which differ in `sex` alone, are struck at the same *Bruttobeitrag*. The exception
+is the tariff of the generations `1994`, `2000`, `2004`, `2007`, `2008` and `2012`, concluded before
+21 December 2012: its first-order rates read the insured's own sex (`mort_tariff_unisex` 0 in
+`param_keyed.csv`, decision of the owner, 2026-11-30), so there the *Bruttobeitrag* depends on `sex`;
+the generations `2013` to `2025` keep the blend. The best
 estimate reads the two tables on the own sex, so their frames differ: the woman of model point 1
 draws 12 739,97 € of *BU-Rente* over the projection, the man of model point 2 11 898,90 €.
 
@@ -465,7 +469,7 @@ only the *levels* that no retrievable document supplies.
 | Lapse table | 4,0 % falling to 2,0 % | No German insurer publishes a BU *Stornoquote*. The level is low, which is a product fact [S16]; **lapse selection is not modelled**, and the direction of that error is one-sided |
 | Monthly conversion | `p_m = 1 − (1 − p)^(1/12)` on every annual rate | One convention applied uniformly to `i`, `r`, `q^a`, `q^i` and `w` |
 | Processing order | mortality → lapse → inception; then disabled deaths → terminations; then the run-off | Taking incidence first gives `0.000068776010` against `0.000068540138` in month 0 — 0,34 %, compounding over 444 months |
-| First-order loads | 1,30 / 0,70 / 0,70 / 0,60, **no lapse** | Prudence for a disability product forks: higher incidence, lower reactivation, lower disabled and active mortality, and no anticipation of a favourable decrement. The two mortality loads stand on the unisex blend of their tables, `unisex_mix_male` 0,50; the active one on a first-order death table, 0,60 = 0,80 × 0,75, so the first order stays 20 % below the best estimate |
+| First-order loads | 1,30 / 0,70 / 0,70 / 0,60, **no lapse** | Prudence for a disability product forks: higher incidence, lower reactivation, lower disabled and active mortality, and no anticipation of a favourable decrement. The two mortality loads stand on the unisex blend of their tables, `unisex_mix_male` 0,50, or for the generations of the own sex (`mort_tariff_unisex` 0) on the rate of the insured's own sex; the active one on a first-order death table, 0,60 = 0,80 × 0,75, so the first order stays 20 % below the best estimate |
 | `rechnungszins` | **1,00 % p.a.** | The *Höchstrechnungszins*. **The figure is sourced**: DeckRV § 2 Abs. 1 fixes it "auf 1 Prozent", and § 2 Abs. 2 makes the rate used at conclusion apply for the whole term [R13]. **The 1 January 2025 commencement is not in the consolidated text and stays `[unverified]`** [REG-R15]. Used only in the equivalence. A model-point column, fixed at conclusion for the whole term; every shipped point carries this rate |
 | `pols_if_init` | **1,0** on every model point | The policy count a model point stands for, the opening value of `pols_if`: the model is a per-policy probability projection. A model-point column since phase 3, where it was the literal 1.0 |
 | `load_acq_bsum_once` | **2,5 % of the *Beitragssumme***, once at issue; **4,0 %** for the generations `1994`, `2000`, `2004`, `2007`, `2008`, `2012` and `2013` (issue up to 2014) | Sits **at** the § 4 DeckRV *Höchstzillmersatz*: "Der Zillmersatz darf 25 Promille der Summe aller Prämien nicht überschreiten" [R13] [REG-R16], restated by both retrieved AVB as 2,5 % of the premiums payable over the term [S1] [S6]. The ceiling is the only sourced number in the charge structure, and the level is a choice to sit at it. For the seven generations above the rate is the earlier cap of 40 ‰, before the LVRG cut to 25 ‰ from 1 January 2015 [REG-R16] [REG-R20]; the rows are in `param_keyed.csv`, the premium and the costs read them through `param_basis("prem", ...)`, and the reserve reads no cost |

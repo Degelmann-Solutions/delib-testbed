@@ -446,7 +446,7 @@ Nine of the ten remaining named carriers still supply no charge level of any kin
 
 | Charge | German name | Base | Timing and mechanism | Composite level | Argued range |
 |---|---|---|---|---|---|
-| Acquisition | *Abschluss- und Vertriebskosten* (*Alpha-Kosten*) | *Beitragssumme* | withheld from the premium, spread evenly over the first 60 months | **2.50 %** of the *Beitragssumme* — 1,800.00 EUR, i.e. 30.00 EUR per month | 0 % (*Nettotarif*) to 2.5 % (the statutory cap) |
+| Acquisition | *Abschluss- und Vertriebskosten* (*Alpha-Kosten*) | *Beitragssumme* | withheld from the premium, spread evenly over the first 60 months | **2.50 %** of the *Beitragssumme* — 1,800.00 EUR, i.e. 30.00 EUR per month (generations 2000 to 2013: **4.00 %**, see "By generation" below) | 0 % (*Nettotarif*) to 2.5 % (the statutory cap) |
 | Premium admin | *beitragsbezogene Verwaltungskosten* (*Beta-Kosten*) | each gross *Beitrag* | withheld from the premium, whole premium-paying term | **4.00 %** of each premium | 2 % to 10 % |
 | Fund admin | *kapitalbezogene Verwaltungskosten* (*Gamma-Kosten*) | *Fondsguthaben* | monthly, by cancelling units | **0.30 % p.a.**, taken as 0.025 % per month | 0.10 % to 1.20 % p.a. |
 | Policy fee | *Stückkosten* | per policy | monthly, by cancelling units | **3.00 EUR** per month | 0 to 5 EUR per month |
@@ -650,6 +650,14 @@ The arithmetic on the anchor cell, because it is the shape the model reproduces:
 over 60 months = **30,00 € per month**, which is **15 % of each of the first 60 premiums** and
 **nothing thereafter**. The step at month 61 — the *Anlagebeitrag* jumping from 162,00 € to
 192,00 € on an unchanged premium — is the single most legible fact in the projection.
+
+**By generation.** The rate above is that of the generations from 2015 on and of the generation
+2025 the anchor cells carry. For the generations `2000`, `2005`, `2007`, `2008`, `2012` and `2013`
+(conclusions up to 2014) the acquisition charge and the initial commission are **40 ‰** of the
+*Beitragssumme* instead of 25 ‰ on the cost groups `std_gross` and `std_high`; `std_netto` and
+`std_low` keep their rates, and the spread over the first 60 months stays. The 40 ‰ rate lies above
+the 25 ‰ *Höchstzillmersatz* of § 4 DeckRV that this section names as the cap; the rule sets it
+regardless (`charge_table.csv`, `param_keyed.csv`).
 
 Two derived rules follow. On an **in-force** contract past month 60 the composite's `α` is
 **zero**, and so is any acquisition expense: the money was spent, and charging it again is a

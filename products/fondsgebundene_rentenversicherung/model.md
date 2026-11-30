@@ -195,6 +195,13 @@ premiums, `t = 0 … 59`, and **nothing from `t = 60`**, where the *Anlagebeitra
 contract's early values and it is why this model runs monthly: an annual grid cannot place
 the sixtieth month.
 
+**By generation.** For the generations `2000`, `2005`, `2007`, `2008`, `2012` and `2013` (conclusions
+up to 2014) the rate `charge_acq_bsum_once` of the cost groups `std_gross` and `std_high` is
+0.040 instead of 0.025, read from the rows of `charge_table.csv` that carry the generation in
+`tariff_generation`; the initial commission `comm_acq_bsum_once` is 0.040 for those generations,
+read through `param()` from `param_keyed.csv`. The window of 60 months is unchanged. `std_netto`
+and `std_low` keep their rates. Neutral generation `2025` keeps 0.025 throughout.
+
 The instalment **count** is the window divided by the frequency — 60 monthly, 20 quarterly, 10
 half-yearly, 5 annual, and **24** on model point 12, whose premium term is two years; a
 shortened term still spread over sixty months would understate every instalment.

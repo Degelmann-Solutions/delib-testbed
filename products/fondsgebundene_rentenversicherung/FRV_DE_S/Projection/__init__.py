@@ -2512,8 +2512,9 @@ def comm_acq_pp(t):
     No German commission scale was established, so any other level would be an unsourced
     number pretending to be an observation.
 
-    ``comm_acq_bsum_once`` is a **flat scalar**, so that equality holds on ``std_gross`` and
-    fails on the two low-load tariffs: on ``std_netto`` and ``std_low`` the assumed
+    ``comm_acq_bsum_once`` is a **flat scalar** per generation (``param_keyed.csv`` gives the
+    generations 2000 to 2013 40 per mille, the tariff type 25), so that equality holds on
+    ``std_gross`` and fails on the two low-load tariffs: on ``std_netto`` and ``std_low`` the assumed
     commission exceeds the tariff's own acquisition charge and those cells carry a
     projected loss.  That is the flat assumption showing, not a product fact — a real
     *Nettotarif* pays **no** acquisition commission at all, the adviser being paid a fee

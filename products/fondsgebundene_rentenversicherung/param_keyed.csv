@@ -1,0 +1,7 @@
+tariff_id,tariff_generation,item,value,basis,provenance
+-,2000,comm_acq_bsum_once,0.040,Setzung,[std] generation 2000 (Abschluesse bis 2014): acquisition commission 40 permille of the Beitragssumme instead of 25; set by the task of 2026-11-30; the tariff type holds 25 permille for every other generation
+-,2005,comm_acq_bsum_once,0.040,Setzung,[std] generation 2005 (Abschluesse bis 2014): acquisition commission 40 permille of the Beitragssumme instead of 25; set by the task of 2026-11-30; the tariff type holds 25 permille for every other generation
+-,2007,comm_acq_bsum_once,0.040,Setzung,[std] generation 2007 (Abschluesse bis 2014): acquisition commission 40 permille of the Beitragssumme instead of 25; set by the task of 2026-11-30; the tariff type holds 25 permille for every other generation
+-,2008,comm_acq_bsum_once,0.040,Setzung,[std] generation 2008 (Abschluesse bis 2014): acquisition commission 40 permille of the Beitragssumme instead of 25; set by the task of 2026-11-30; the tariff type holds 25 permille for every other generation
+-,2012,comm_acq_bsum_once,0.040,Setzung,[std] generation 2012 (Abschluesse bis 2014): acquisition commission 40 permille of the Beitragssumme instead of 25; set by the task of 2026-11-30; the tariff type holds 25 permille for every other generation
+-,2013,comm_acq_bsum_once,0.040,Setzung,[std] generation 2013 (Abschluesse bis 2014): acquisition commission 40 permille of the Beitragssumme instead of 25; set by the task of 2026-11-30; the tariff type holds 25 permille for every other generation

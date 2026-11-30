@@ -624,7 +624,7 @@ with a PRIIPs performance scenario**.
 
 | Input | Value | Basis |
 |---|---|---|
-| Acquisition commission `comm_acq_bsum_once` | **2.50 % of the *Beitragssumme***, a row of `param_tariff_type.csv`, paid at `t = 0` | **[std]** (5) |
+| Acquisition commission `comm_acq_bsum_once` | **2.50 % of the *Beitragssumme***, a row of `param_tariff_type.csv`, paid at `t = 0`; **4.00 %** for the generations 2000, 2005, 2007, 2008, 2012 and 2013 (rows of `param_keyed.csv`) | **[std]** (5) |
 | Issue expense `expense_acq_pp_once` | 200.00 EUR at `t = 0`, a row of `param_tariff_type.csv` | **[std]** (5) |
 | Maintenance expense `expense_admin_pp_mth` | 4.00 EUR per policy per month, a row of `param_tariff_type.csv`, inflating at `expense_infl` | **[std]** (5) |
 | Expense inflation `expense_infl` | 2.0 % p.a., the house-wide rate, an item of the core file `param_core.csv`, applied as `1.02^(t/12)` | **[std]** |
@@ -1107,7 +1107,7 @@ instalment is `1 800,00 / 60 = 30,00 € per month` — **15 % of each of the fi
 **Assumptions, each tagged.** *Charges*, from row `std_gross` of `charge_table.csv`, every level
 **[std]** except where noted: acquisition rate `charge_acq_bsum_once = 2.50 %` of the *Beitragssumme*, which
 is the *Höchstzillmersatz* [R12] [REG-R16] and, as it happens, the rate one real tariff charges
-[S15], spread over the tariff's `acq_spread_years = 5`, a row of `param_tariff_type.csv`, set equal to the § 169 Abs. 3 VVG floor `surr_spread_years`
+[S15] (for the generations 2000, 2005, 2007, 2008, 2012 and 2013 on `std_gross` and `std_high` the rate is 4.00 % of the *Beitragssumme*, the rows of `charge_table.csv` carrying their generation; this exceeds the 25 ‰ *Höchstzillmersatz* that the rate is said to sit at, and the rule sets it regardless), spread over the tariff's `acq_spread_years = 5`, a row of `param_tariff_type.csv`, set equal to the § 169 Abs. 3 VVG floor `surr_spread_years`
 [R1] [REG-R28], which a real tariff applies to only *part* of its acquisition cost, taking the
 rest as a percentage of every premium for the whole term [S2]; premium-based admin
 `charge_admin_prem_inst = 4.00 %` of each gross *Beitrag*, against 6,90 % observed [S15]; fund-based admin

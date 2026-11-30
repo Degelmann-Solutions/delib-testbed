@@ -31,8 +31,9 @@ symlinks) with one shipped point changed, run against run, never against a store
   1 runs five months past its *Endalter*, premiums flowing and no benefit after the
   anniversary of the *Leistungsendalter*; the benefit of point 9 runs five months past its
   anniversary with the counts as shipped; every check is true;
-- *the refused states:* ``au_claim`` raises, and so does a run-off whose months are all
-  paid; ``claim_pending`` is a state of its own (``tests/test_bu_pending.py``).
+- *the refused states:* ``au_claim`` on a point without an AU benefit raises, and so does a
+  run-off whose months are all paid; ``claim_pending`` and ``au_claim`` are states of their
+  own (``tests/test_bu_pending.py``, ``tests/test_bu_au.py``).
 
 The values of the fixtures are settings of this test; the copies change shipped points only.
 """
@@ -198,7 +199,7 @@ def test_a_state_the_product_does_not_compute_is_refused(copy_of, columns):
         if columns["claim_status"] == "runoff":
             item.runoff_cohorts(0)
         else:
-            item.claim_status()
+            item.au_seed_slot()
 
 
 def test_a_claim_in_its_karenzzeit_is_paid_after_the_months_left(product_models, copy_of):

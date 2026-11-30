@@ -326,17 +326,19 @@ def claim_status():
     :func:`dis_exits`); ``runoff``, the payment after the end of a claim already paid, seeds
     it into the § 174 run-off at slot :func:`seed_runoff_slot` (:func:`runoff_cohorts`);
     ``claim_pending``, a claim reported and not yet decided, seeds it into the pending ledger
-    at slot :func:`pending_seed_slot` (:func:`pending_cohorts`).  ``au_claim`` is refused.
+    at slot :func:`pending_seed_slot` (:func:`pending_cohorts`); ``au_claim``, an AU benefit
+    in payment, seeds it into the AU ledger at slot :func:`au_seed_slot` (:func:`au_cohorts`).
     It does **not** affect the first-order
     shadow used to price the contract: that always runs from inception as an active life,
     because the *Bruttobeitrag* was struck there.
 
     Override reason: the product computes the states ``none``, ``claim``, ``claim_limited``,
-    ``runoff`` and ``claim_pending`` alone and refuses every other state of its class,
+    ``runoff``, ``claim_pending`` and ``au_claim`` alone and refuses every other state of its
+    class,
     products/berufsunfaehigkeit/technical-notes.md:104
     """
     v = model_point()["claim_status"]
-    if v not in ("none", "claim", "claim_limited", "runoff", "claim_pending"):
+    if v not in ("none", "claim", "claim_limited", "runoff", "claim_pending", "au_claim"):
         raise ValueError("invalid claim_status")
     return v
 
@@ -642,20 +644,180 @@ def pols_dis_in(t):
 
     :func:`pols_inception` where no claim is pending (:func:`pending_len` 0); else the
     inceptions where the *Prüfdauer* is 0, none where it is above 0, since they enter the
-    pending ledger, and the accepted claims :func:`pending_accepted`.  Read by
+    pending ledger, and the accepted claims :func:`pending_accepted`, and the lives of the AU
+    state that become disabled, :func:`au_to_bu`.  Read by
     :func:`check_dis_roll_fwd_resid`.
     """
-    if not pending_len():
+    if not pending_len() and not au_len():
         return pols_inception(t)
     inc = 0.0 if claim_decision_m() else pols_inception(t)
-    return inc + pending_accepted(t)
+    if pending_len():
+        inc = inc + pending_accepted(t)
+    if au_len():
+        inc = inc + au_to_bu(t)
+    return inc
 
 
 def seed_dur_reach():
     """The claim duration a life of the valuation date can reach in the disabled ledger at
     ``t = 0``: :func:`seed_claim_dur`, or the slots of the pending ledger where they reach
-    further, since a decided slot enters the disabled ledger at its next duration."""
-    return max(seed_claim_dur(), pending_len())
+    further, since a decided slot enters the disabled ledger at its next duration, or the
+    slots of the AU ledger, whose lives enter it at the duration of their months in the AU
+    state."""
+    return max(seed_claim_dur(), pending_len(), au_len())
+
+
+# --- the benefit on an Arbeitsunfähigkeit ---
+
+def au_m_max():
+    """The longest payment on an *Arbeitsunfähigkeit* in months; 0, no AU benefit.
+
+    From the model point's ``au_m_max`` column, a column of the class: an AU benefit runs at
+    most these months of an *Arbeitsunfähigkeit*, the slots of the AU ledger
+    (:func:`au_cohorts`).  0, the neutral value, has no AU state.
+    """
+    return int(model_point()["au_m_max"])
+
+
+def au_m_used_init():
+    """The months of the AU benefit used up to the valuation date.
+
+    From the model point's ``au_m_used_init`` column, a column of the class; of meaning only
+    with ``claim_status`` = ``au_claim``, where :func:`au_seed_slot` reads it.
+    """
+    return int(model_point()["au_m_used_init"])
+
+
+def au_seed_slot():
+    """The slot of the AU ledger the initial population occupies, or 0 if it is not seeded there.
+
+    ``au_m_used_init() + 1`` on an ``au_claim`` point, 0 on every other: an *Arbeitsunfähigkeit*
+    whose benefit has run ``au_m_used_init()`` months stands at the start of the valuation
+    month in its next month of the benefit.  An ``au_claim`` point without an AU benefit,
+    ``au_m_max()`` 0, or with every month of it used raises ``ValueError``.
+    """
+    if claim_status() != "au_claim":
+        return 0
+    if au_m_used_init() >= au_m_max():
+        raise ValueError("invalid au_claim")
+    return au_m_used_init() + 1
+
+
+def au_inc_rate():
+    """The annual rate at which an active life enters an *Arbeitsunfähigkeit* with AU benefit.
+
+    The item ``au_inc_rate`` of the product's ``param_tariff_type.csv``, 0.0, the neutral
+    value: no active life enters the AU state.
+    """
+    return float(param("au_inc_rate"))                               # noqa: F821
+
+
+def au_bu_rate():
+    """The annual rate at which a life in the AU state goes into the disabled ledger, its BU
+    acknowledged; the item ``au_bu_rate`` of ``param_tariff_type.csv``, 0.0, the neutral value."""
+    return float(param("au_bu_rate"))                                # noqa: F821
+
+
+def au_recov_rate():
+    """The annual rate at which a life in the AU state recovers and returns to the active
+    lives; the item ``au_recov_rate`` of ``param_tariff_type.csv``, 0.0, the neutral value."""
+    return float(param("au_recov_rate"))                             # noqa: F821
+
+
+def au_len():
+    """The slots of the AU ledger: :func:`au_m_max` where a life can be in the AU state, a
+    point seeded in it or a rate :func:`au_inc_rate` above 0; else 0, as on every shipped
+    point, and then no cell of the AU ledger is read and every other cell computes as
+    without it."""
+    if au_seed_slot() or (au_m_max() and au_inc_rate() > 0.0):
+        return au_m_max()
+    return 0
+
+
+def au_inceptions(t):
+    """The active lives that enter the AU state at the end of month t: the survivors of the
+    month's deaths and lapses that do not become disabled, :func:`pols_inception`, times the
+    monthly rate of :func:`au_inc_rate`."""
+    base = pols_actv(t) - pols_death_actv(t) - pols_lapse(t) - pols_inception(t)
+    return base * (1.0 - (1.0 - au_inc_rate()) ** (1.0 / 12.0))
+
+
+def au_cohorts(t):
+    """The AU ledger at the start of month t: ``(populations, values)``.
+
+    Two arrays of length :func:`au_len`, element ``k - 1`` the lives in the k-th month of their
+    AU benefit and the lives times the monthly AU benefit they are paid, the insured *BU-Rente*
+    at the onset of the *Arbeitsunfähigkeit* (:func:`rente_inception_pp`), frozen.  The lives
+    in the AU state are paid it in advance (:func:`claims_au`), pay no premium, die at the
+    active lives' rate and neither lapse nor become disabled by the inception rate.
+
+    At ``t <= 0`` an ``au_claim`` point seeds :func:`pols_if_init` at slot :func:`au_seed_slot`,
+    its benefit the *BU-Rente* at the onset ``au_seed_slot()`` months before; thereafter slot 1
+    holds the previous month's :func:`au_inceptions` and every other slot the previous slot's
+    lives that stay (:func:`au_exits`).
+    """
+    n = au_len()
+    pols = np.zeros(n)
+    val = np.zeros(n)
+    if t <= 0:
+        k0 = au_seed_slot()
+        if k0:
+            pols[k0 - 1] = pols_if_init()                            # noqa: F821
+            val[k0 - 1] = pols_if_init() * rente_inception_pp(-k0)
+        return pols, val
+    _deaths, _bu, _bu_val, _back, stay, stay_val = au_exits(t - 1)
+    pols[1:] = stay[:-1]
+    val[1:] = stay_val[:-1]
+    inc = au_inceptions(t - 1)
+    pols[0] = inc
+    val[0] = inc * rente_inception_pp(t - 1)
+    return pols, val
+
+
+def au_exits(t):
+    """The AU ledger's month-end exits at t: ``(deaths, to BU, their values, back to the active
+    lives, staying, their values)``.
+
+    In this order: deaths at the active lives' rate :func:`mort_rate_mth`, then the move into
+    the disabled ledger at :func:`au_bu_rate` on the survivors, per slot, then the recoveries
+    at :func:`au_recov_rate` on the rest; of the lives that stay, those of the last slot have
+    used every month of :func:`au_m_max` and return to the active lives with the recovered.
+    The values of the lives that become disabled are stepped as they move to the next
+    duration.
+    """
+    pols, val = au_cohorts(t)
+    n = len(pols)
+    qa = mort_rate_mth(t)                                            # noqa: F821
+    bu = 1.0 - (1.0 - au_bu_rate()) ** (1.0 / 12.0)
+    rec = 1.0 - (1.0 - au_recov_rate()) ** (1.0 / 12.0)
+    surv = pols * (1.0 - qa)
+    surv_val = val * (1.0 - qa)
+    rest = surv * (1.0 - bu)
+    stay = rest * (1.0 - rec)
+    stay_val = surv_val * (1.0 - bu) * (1.0 - rec)
+    back = sum((rest * rec).tolist()) + float(stay[n - 1])
+    stay[n - 1] = 0.0
+    stay_val[n - 1] = 0.0
+    return (sum((pols * qa).tolist()), surv * bu, surv_val * bu * cohort_anniv_step(n),
+            back, stay, stay_val)
+
+
+def au_to_bu(t):
+    """The lives of the AU state that go into the disabled ledger at the end of month t."""
+    return sum(au_exits(t)[1].tolist())
+
+
+def au_returns(t):
+    """The lives of the AU state that return to the active lives at the end of month t,
+    recovered or with every month of the AU benefit used."""
+    return au_exits(t)[3]
+
+
+def pols_au(t):
+    """The lives in the AU state at the start of month t; 0.0 where :func:`au_len` is 0."""
+    if not au_len():
+        return 0.0
+    return sum(au_cohorts(t)[0].tolist())
 
 
 def occ_factor():
@@ -1946,6 +2108,8 @@ def pols_actv(t):
             - pols_inception(t - 1) + pols_reactivation(t - 1))
     if pending_len():
         actv = actv + pending_declined(t - 1)
+    if au_len():
+        actv = actv - au_inceptions(t - 1) + au_returns(t - 1)
     return actv
 
 
@@ -2045,6 +2209,11 @@ def dis_cohorts(t):
         k = len(dec_pols)
         pols[1:k + 1] = pols[1:k + 1] + share * dec_pols
         val[1:k + 1] = val[1:k + 1] + share * dec_val
+    if au_len():
+        _deaths, to_bu, to_bu_val, _back, _stay, _stay_val = au_exits(t - 1)
+        k = len(to_bu)
+        pols[1:k + 1] = pols[1:k + 1] + to_bu
+        val[1:k + 1] = val[1:k + 1] + to_bu_val
     pols[0] = inc
     val[0] = inc * rente_inception_pp(t - 1)
     if benefit_term_max_m():
@@ -2230,6 +2399,8 @@ def pols_death(t):
     deaths = pols_death_actv(t) + pols_death_dis(t) + pols_death_runoff(t)
     if pending_len():
         deaths = deaths + pending_exits(t)[0]
+    if au_len():
+        deaths = deaths + au_exits(t)[0]
     return deaths
 
 
@@ -2317,7 +2488,8 @@ def prem_inst_pp(t):
 
 def claim_kinds():
     """The benefit kinds of :func:`claims`: ``BU_RENTE``, ``REINTEGRATION``, ``LAPSE``, and the
-    one-off payments ``LUMP_SUM``, ``ASSIST`` and ``PREM_REFUND``.
+    one-off payments ``LUMP_SUM``, ``ASSIST`` and ``PREM_REFUND``; where a life can be in the
+    AU state (:func:`au_len` above 0) the AU benefit ``AU``, the result column :func:`claims_au`.
 
     The last three are the result columns :func:`claims_lump_sum`, :func:`claims_assist` and
     :func:`prem_refund`, the payments of the core's hooks at the onset, the end of the
@@ -2328,7 +2500,10 @@ def claim_kinds():
     zero lapse benefit and the one-off payments at the events of a claim,
     products/berufsunfaehigkeit/technical-notes.md:777
     """
-    return ("BU_RENTE", "REINTEGRATION", "LAPSE", "LUMP_SUM", "ASSIST", "PREM_REFUND")
+    kinds = ("BU_RENTE", "REINTEGRATION", "LAPSE", "LUMP_SUM", "ASSIST", "PREM_REFUND")
+    if au_len():
+        return kinds + ("AU",)
+    return kinds
 
 
 def bu_rente_paid(t):
@@ -2401,6 +2576,8 @@ def claims_other(t, kind):
         return claims_assist(t)
     if kind == "PREM_REFUND":
         return prem_refund(t)
+    if kind == "AU":
+        return claims_au(t)
     raise ValueError("invalid kind")
 
 
@@ -2530,6 +2707,7 @@ def check_net_cf_resid(t):
                         - claims(t, "LUMP_SUM")
                         - claims(t, "ASSIST")
                         - claims(t, "PREM_REFUND")
+                        - (claims(t, "AU") if au_len() else 0.0)
                         - expenses(t) - claim_expenses(t))
 
 
@@ -2578,6 +2756,8 @@ def check_states_resid(t):
     resid = pols_if(t) - pols_actv(t) - pols_dis(t) - pols_runoff(t)
     if pending_len():
         resid = resid - pols_pending(t)
+    if au_len():
+        resid = resid - pols_au(t)
     return resid
 
 
@@ -3251,12 +3431,16 @@ def surplus_credit_pp(t):
 # --- the result frames ---
 
 def claims_au(t):
-    """The benefits of month t on an *Arbeitsunfähigkeit*; 0.
+    """The benefits of month t on an *Arbeitsunfähigkeit*.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    The values of the AU ledger :func:`au_cohorts`, each life paid its AU benefit in advance
+    in every month of it, at most :func:`au_m_max` months; 0.0 from the end of the benefit and
+    where no life can be in the AU state (:func:`au_len` 0), as on every shipped point.  A
+    claim kind of :func:`claims`, ``AU``, where it can be above 0.
     """
-    return 0.0
+    if not au_len() or benefit_ended(t):
+        return 0.0
+    return sum(au_cohorts(t)[1].tolist())
 
 
 def claims_ci(t):

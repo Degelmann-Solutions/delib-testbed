@@ -2102,9 +2102,18 @@ def pup_unit_value():
 
 
 def pup_deduction_pp():
-    """The deduction from the reserve at the *Beitragsfreistellung*, per policy, the item
-    ``pup_deduction_pp`` of the tariff type; 0.0, the neutral value."""
-    return param("pup_deduction_pp")                                 # noqa: F821
+    """The deduction from the reserve at the *Beitragsfreistellung*, per policy: the euro
+    amount ``pup_deduction_pp`` of the tariff type plus the share ``charge_surr_av_once`` of
+    the tariff type times :func:`pup_reserve_pp`, the reserve at the start of the
+    *Beitragsfreistellung*; 0.0, the neutral value, on a point without one, where the reserve
+    is 0.0 and the amount is 0.0.
+
+    The share is 40 % of the reserve; the paid-up sum buys the rest, see :func:`pup_sum_pp`.
+    The deduction is no payment: it leaves the payment flows and lowers the reserve that a
+    later surrender value reads.
+    """
+    return (param("pup_deduction_pp")                                # noqa: F821
+            + param("charge_surr_av_once") * pup_reserve_pp())       # noqa: F821
 
 
 def pup_min_sum():

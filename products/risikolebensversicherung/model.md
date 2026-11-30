@@ -168,7 +168,7 @@ are published as zero columns rather than dropped — a non-zero lapse row is wh
 arriving from a US model with cash surrender values will import — and
 `check_no_cash_value()` asserts them everywhere. A paid-up contract (`technical-notes.md`,
 "The paid-up contract") insures the sum its reserve buys and pays a surrender value in
-`claims_surrender` only where that sum misses the minimum of the tariff, 0.0 as shipped.
+`claims_surrender` only where that sum misses the minimum of the tariff, 0.0 as shipped. At the *Beitragsfreistellung* the tariff deducts 40 % of the *Deckungskapital* (`charge_surr_av_once` 0.40 in `param_tariff_type.csv`) before the other 60 % buy the paid-up sum; the deduction is no payment and lowers the reserve a later surrender value reads. On a point without a *Beitragsfreistellung* it is 0.0.
 
 **Read that zero as an approximation of a small number, not as a rule of German law.** An
 earlier draft said § 165's *Beitragsfreistellung* right and the insurer-side paid-up

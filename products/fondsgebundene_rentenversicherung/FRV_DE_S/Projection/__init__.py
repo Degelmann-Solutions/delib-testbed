@@ -215,6 +215,21 @@ because nothing is priced off it and the annual rate is the observable to reprod
 fund **return** is compounded geometrically for the same reason the lapse rate is: it is
 an effective annual rate, while a German tariff's charge rates are nominal.
 
+.. rubric:: The additive rating
+
+A rated risk carries an additive extra mortality, ``rating_add_permille`` per mille of the
+sum (:func:`rating_add_pp`, a yearly rate). It is added to the annual rate **after** every
+other factor and capped at 1: to the first-order rate of :func:`mort_rate_tariff_mth`, so
+the *Risikobeitrag* of the month rises with it, and to the second-order rate of
+:func:`mort_rate_mth`, so the decrement of the projection rises with it. The *Risikoergebnis*
+therefore stays the difference of the two, as before. The rating acts only in the
+*Aufschubzeit*; the payout runs on the table of the annuity role as it does without it. The
+*Risikobeitrag* stays limited to the *Fondsguthaben* (:func:`charge_risk_pp`). Zero on the
+neutral value, where both rates are those of the tables, unchanged. The column's other
+rating items, ``rating_factor``, ``rating_age_shift`` and ``rating_end_m``, are not read
+here: the rule has no end month, so a point with ``rating_end_m`` above 0 is rated for the
+whole *Aufschubzeit*.
+
 .. rubric:: The acquisition charge, its window, and the in-force cell
 
 ``zillmer_amount("res") = charge_acq_bsum_once x beitragssumme()`` — 2.50 % of the sum of premiums
@@ -1866,6 +1881,18 @@ def mort_be_factor():
     return param("mort_be_factor")                                   # noqa: F821
 
 
+def rating_add_pp():
+    """The additive extra mortality of the risk, a yearly rate: ``rating_add_permille`` per
+    mille of the sum, divided by 1000; 0.0 on the neutral value of the class.
+
+    From the model point's ``rating_add_permille`` column, read on the scale of the
+    rate, so 2.5 per mille is 0.0025 a year.  It is added to the annual death rate of
+    the first order (:func:`mort_rate_tariff_mth`) and of the second order
+    (:func:`mort_rate_mth`) after every other factor, and only in the *Aufschubzeit*.
+    """
+    return float(model_point()["rating_add_permille"]) / 1000.0      # noqa: F821
+
+
 def mort_rate_tariff_mth(t):
     """The first-order **monthly** death rate, ``mort_rate_tariff(t) / 12``.
 
@@ -1877,13 +1904,23 @@ def mort_rate_tariff_mth(t):
     table and its conversion guarantee on an annuity table, and using one for both
     misprices one of them.
 
+    The additive rating :func:`rating_add_pp` is added to the annual rate before the
+    twelfth is taken, and the sum is capped at 1, so a rated risk is priced on the
+    loaded rate in the *Risikobeitrag* as well as in the decrement.  Before
+    :func:`payout_t` only: the rating does not act in the payout.  Zero on the neutral
+    value, where the cell is the rate of the table, unchanged.
+
     Split **linearly**, not geometrically, because the tariff's *Risikobeitrag* is
     ``q(x)/12`` times the *riskiertes Kapital* and the charge and the decrement must rest
     on the same split.  At q = 0.001048 the two splits differ by 0.05 % — a difference that
     would land entirely in the risk result, which is exactly the quantity the model is
     trying to measure.
     """
-    return mort_rate_tariff(t, "prem") / 12.0
+    q = mort_rate_tariff(t, "prem")                                  # noqa: F821
+    add = rating_add_pp()
+    if add > 0.0 and t < payout_t():
+        q = min(1.0, q + add)
+    return q / 12.0
 
 
 def mort_rate_mth(t):
@@ -1891,11 +1928,13 @@ def mort_rate_mth(t):
 
     The projection's decrement, and 0.000075 in policy year 1 of the anchor cell.  Split
     the same way as the tariff rate, for the reason given in
-    :func:`mort_rate_tariff_mth`.
+    :func:`mort_rate_tariff_mth`.  On a rated point the additive rating :func:`rating_add_pp`
+    is added to the annual rate ``mort_rate(t)`` after the factor :func:`mort_be_factor`
+    and the trend, capped at 1, before the twelfth is taken.
 
     In the payout, from :func:`payout_t` on, the annuitant's rate on the table of the
     annuity role, the core's ``payout_mort_rate_mth(t)``: the *Rententafel* times
-    :func:`payout_mort_be_factor`, split geometrically.
+    :func:`payout_mort_be_factor`, split geometrically; the rating does not act there.
 
     Override reason: the split is linear, as the tariff's *Risikobeitrag* is ``q/12`` times
     the *riskiertes Kapital* and charge and decrement rest on the same split,
@@ -1905,7 +1944,11 @@ def mort_rate_mth(t):
     """
     if t >= payout_t():
         return payout_mort_rate_mth(t)                               # noqa: F821
-    return mort_rate(t) / 12.0
+    q = mort_rate(t)                                                 # noqa: F821
+    add = rating_add_pp()
+    if add > 0.0:
+        q = min(1.0, q + add)
+    return q / 12.0
 
 
 def payout_mort_be_factor():

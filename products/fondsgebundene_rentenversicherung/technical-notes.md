@@ -187,7 +187,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `benefit_scale_id` | enum {none, all_or_nothing, delib_std, bahr} | Key of the scale that gives the share of the benefit by degree. Neutral value `none` on every point | none |
 | `risk_rider_sum` | number ≥ 0 | The sum insured of a term rider. Neutral value `0.0` on every point | none |
 | `rating_factor` | number ≥ 0 | Multiplier of the risk premium for a substandard risk; 1 at standard rates. Neutral value `1.0` on every point | none |
-| `rating_add_permille` | number ≥ 0 | Additive extra mortality in per mille of the sum. Neutral value `0.0` on every point | none |
+| `rating_add_permille` | number ≥ 0 | Additive extra mortality in per mille of the sum: added to the annual death rate of both bases after every other factor, capped at 1, in the *Aufschubzeit* only (`rating_add_pp()`, the section "The additive rating"). Neutral value `0.0` on every point | 17 (2.5) |
 | `rating_age_shift` | int | Age shift in years for a substandard risk. Neutral value `0` on every point | none |
 | `rating_end_m` | int ≥ 0 | Last policy month with the rating; 0 for never ending. Neutral value `0` on every point | none |
 | `rating_kind` | enum {none, medical, occupation, both, unknown} | The reason for the rating. Neutral value `none` on every point | none |
@@ -542,6 +542,22 @@ Until the switch to the table factory the tariff's own unisex file was the base 
 the *Risikoergebnis* was exactly 25 % of the *Risikobeitrag*; that identity is gone. What a
 replacement must preserve: a first-order margin **above** the best estimate for a death cover,
 which is the opposite direction from the annuity table [REG-R47].
+
+**The additive rating [std], task of 2026-11-30.** A rated risk carries an extra mortality of
+`rating_add_permille` per mille of the sum, a yearly rate `a = rating_add_permille / 1000`, added
+**after** every other factor and capped at 1:
+
+    qᴵ(t) = min(1, q_tariff(t) + a)        q(t) = min(1, mort_be_factor × q(sex, age(t)) + a)
+
+The first-order rate prices the *Risikobeitrag*, `qᴵ(t)/12 × riskiertes Kapital`, and the
+second-order rate drives the decrement, so the *Risikoergebnis* stays the difference of the two as
+before. The rating acts only in the *Aufschubzeit* (`t < payout_t()`); the payout runs on the table
+of the annuity role unchanged. The *Risikobeitrag* stays limited to the *Fondsguthaben*. On the
+neutral value 0 both rates are those of the tables, unchanged. The rule has **no end month**: the
+column's `rating_end_m`, `rating_factor` and `rating_age_shift` are not read by it, so model point 17,
+which carries `rating_add_permille` = 2.5 (0.0025 a year) and `rating_end_m` = 60, is loaded for its
+whole *Aufschubzeit*. That is not what its `rating_end_m` states and is an open point: the end month
+is a decision of the owner, not of this rule.
 
 **Monthly conversion, and the asymmetry between mortality and lapse [std].** Mortality is split
 **linearly**, `mort_rate_mth(t) = mort_rate(t)/12`, because the tariff's own *Risikobeitrag* is

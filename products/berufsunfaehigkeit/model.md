@@ -313,8 +313,9 @@ another same-schema file and the projection follows, with no formula change.
 of `param_tariff_type.csv` for the active lives and the § 174 run-off and `dav1997ti_proxy` in
 the row `mort_dis_table` for the lives in claim, and `Projection` reads both through the one
 lookup `tables.q`, the first through the core's cells, the second in its cell
-`mort_rate_dis_at_age` at each claim year as the table's select duration. The tables' parameters
-are rows of `core/Core/Data/param_tables.csv`.
+`mort_rate_dis_at_age` at each claim year as the table's select duration. Generation `1994` reads
+`vt1990ti_proxy` for the lives in claim instead, a row of `param_table_keys.csv` (decision of the owner,
+2026-11-30). The tables' parameters are rows of `core/Core/Data/param_tables.csv`.
 
 | Reference | Cells | File | Contents and provenance |
 |---|---|---|---|

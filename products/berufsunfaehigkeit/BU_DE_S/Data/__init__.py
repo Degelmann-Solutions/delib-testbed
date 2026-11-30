@@ -69,7 +69,9 @@ the tariff chooses ``dav2008t_proxy`` in the row ``mort_table`` of
 DAV 2008 T of which the projection takes 0.75, the row ``mort_be_factor``, as the best
 estimate, and ``dav1997ti_proxy`` in the row ``mort_dis_table`` for the lives in claim, a
 proxy of DAV 1997 TI at the best-estimate level, select on the claim year with the
-factors 3.0 / 2.0 / 1.6 / 1.4 / 1.3 and 1.2 from claim year 6.  Both are distinct by sex
+factors 3.0 / 2.0 / 1.6 / 1.4 / 1.3 and 1.2 from claim year 6; generation ``1994`` reads
+``vt1990ti_proxy`` in that row instead, a table built alike, through ``param_table_keys.csv``.
+Both are distinct by sex
 and ``[std]`` proxies on the law of Makeham.  What a replacement must preserve is the
 **excess of disabled over active mortality** — never one table for both states — and
 that disabled-lives mortality is itself select on claim duration.

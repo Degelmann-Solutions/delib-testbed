@@ -775,7 +775,8 @@ leave disabled-life mortality unspecified, which no multi-state BU model can do 
 [R18]; generation `1994` is priced on a Verbandstafel 1990 proxy for the inception rates instead of the
 DAV 1997 I proxy, scaled to it by age (0.73 at 20, 0.75 at 30, 0.90 at 40, 1.05 at 50, 1.24 at 60, 1.12 at 64),
 and its reactivation rates on the Verbandstafel 1990 proxy instead of the DAV 1997 RI proxy, scaled to it by claim
-year at age 45 (1.25, 1.15, 1.0, 1.0, 0.9, then 1.1 from year 6), decision of the owner, 2026-11-30; and **the age of the basis is a finding in itself** — tables built in 1997 on older
+year at age 45 (1.25, 1.15, 1.0, 1.0, 0.9, then 1.1 from year 6), and its disabled-lives mortality on a
+Verbandstafel 1990 proxy, `vt1990ti_proxy`, built like the DAV 1997 TI proxy, instead of that proxy, decision of the owner, 2026-11-30; and **the age of the basis is a finding in itself** — tables built in 1997 on older
 experience, against a population whose causes mix has moved decisively towards psychiatric diagnoses
 and whose incentives changed when the statutory *Berufsunfähigkeitsrente* closed to the post-1960
 cohorts, carry a heavy safety loading, which is **why the German BU market runs a large and

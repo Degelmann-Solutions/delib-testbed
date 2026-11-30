@@ -576,6 +576,17 @@ Makeham and distinct by sex:
         q(F, x, d) = 0.8 x 0.00140 x 1.095^(x - 30) x sel(d)
         sel(d)     = 3.0 / 2.0 / 1.6 / 1.4 / 1.3 / 1.2 from claim year 6
 
+**Generation `1994`: Verbandstafel 1990 instead of DAV 1997 TI for the lives in claim.** The lives in
+claim of generation `1994` read `vt1990ti_proxy`, decision of the owner, 2026-11-30, a table of the
+factory built like `dav1997ti_proxy`: the same law of Makeham, the same six select factors on the claim
+year and the ages 18 to 120. Its level and slope are a **[std]** Setzung read off the ratio of DAV 1997
+TI to Verbandstafel 1990 at the ages 30, 40, 50 and 60: men 0,67 / 0,87 / 0,97 / 1,0 and women 0,73 /
+0,90 / 1,18 / 1,27. The shipped parameters, `vt1990ti_proxy_*` in `core/Core/Data/param_tables.csv`, give
+about 0,71 and 1,06 for men and about 0,75 and 1,33 for women at the ages 30 and 60, so they are the
+owner's values and not an exact fit to the read ratios. The row is `mort_dis_table`, `1994`, `-`, `-`,
+`vt1990ti_proxy`, age shift 0, factor 1,0 in `param_table_keys.csv`. Every other generation keeps
+`dav1997ti_proxy`, and the Verbandstafel 1990 itself is not shipped.
+
 The table of the active lives is a first-order death table, ages 0 to 120. The best estimate is
 `mort_be_factor` **0,75** times its rate on the model point's own sex — the first-order margin of
 DAV 2008 T is 34 %, `1 / 1,34 = 0,75` (bib

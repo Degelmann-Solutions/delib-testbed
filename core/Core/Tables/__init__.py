@@ -76,6 +76,9 @@ def definitions():
             "m_a", "m_b", "m_c", "f_a", "f_b", "f_c", "first_age", "end_age")),
         "st1987r_proxy": (makeham, None, (
             "m_a", "m_b", "m_c", "f_a", "f_b", "f_c", "first_age", "end_age")),
+        "vt1990ti_proxy": (makeham, None, (
+            "m_a", "m_b", "m_c", "f_a", "f_b", "f_c",
+            "sel_1", "sel_2", "sel_3", "sel_4", "sel_5", "sel_6", "first_age", "end_age")),
     }
 
 

@@ -1266,7 +1266,8 @@ def mort_rate_dis_at_age(sex_code, x):
     access's factor, capped at 1, a rate of 1 passing through, and indexed by
     ``claim_year(z) - 1``: the table is select on the claim year, 3.0 times its ultimate
     level in the first year of a claim falling to 1.2 times from the sixth, and it is
-    distinct by sex.  The product's one read of the table factory besides the core's
+    distinct by sex. Generation ``1994`` reads ``vt1990ti_proxy``, the Verbandstafel 1990
+    proxy built alike, through the keyed access (decision of the owner, 2026-11-30).  The product's one read of the table factory besides the core's
     hooks, which read the table of the active lives.  The age is not clamped: the table
     covers the ages 18 to 120.  **Using one rate for both states is a numbered pitfall**,
     which is why the two are two tables.  See :func:`recov_rates` for why it is a tuple.

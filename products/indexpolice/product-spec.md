@@ -440,7 +440,7 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
 | Sales channel *direkt* (not a *Nettotarif*): *Abschluss- und Vertriebskosten* | **None** — no acquisition charge on the *Beitragssumme*, in the account and in the shadow account. The insurer's actual *Abschlusskosten* are **5 ‰ of the *Beitragssumme*** in every generation, at inception (policing without a sales commission). The *Verwaltungskosten* rate `β` rises by **2,5 percentage points** (3 % to 5,5 %) over the whole *Beitragszahlungsdauer*, and for an *Einmalbeitrag* on the single premium, in the account and in the shadow account alike. A *Nettotarif* is exempt and keeps the standard charges | **[std]**, task Vertriebsweg direkt; (31) |
 | *Abschluss- und Vertriebskosten* on a *Nettotarif* (`net_tariff` = 1) | **None**, in every generation and on every sales channel, the keyed cap of the generations included; no *Amortisationszuschlag* and no running acquisition charge. The insurer's actual *Abschlusskosten* are **5 ‰ of the *Beitragssumme*** in every generation, at inception (policing without an acquisition commission). The *Verwaltungskosten* and the *Stornoabzug* are unchanged | **[std]**, task Nettotarif; (32) |
 | *Verwaltungskosten*, premium-based `β` | **3 % of each gross premium**; **5,5 %** on the sales channel *direkt* (not a *Nettotarif*), see the row above | **[std]** (26) |
-| *Verwaltungskosten*, reserve-based `γ` | **0,25 % of the *Deckungskapital* per year** | **[std]** (26) |
+| *Verwaltungskosten*, reserve-based `γ` | **0,25 % of the *Deckungskapital* per year**; **0,35 % per year in a policy year in which the contract is premium-free** (*beitragsfrei*, from the policy month of the *Beitragsfreistellung* on), on the same base, in the account and in the shadow account of the *Mindestrückkaufswert* alike; the other charges continue unchanged | **[std]** (26), (33) |
 | *Stückkosten* | **36,00 € per policy per year**, inflating at 2,0 % | **[std]** (26) |
 | *Stornoabzug* | **2 % of the *Deckungskapital***, subject to the § 169 Abs. 3 floor | **[std]** (27) |
 | Option dealing cost and spread | **Inside the Cap**, not a charge line — a wider spread simply produces a lower Cap | structural (28) |
@@ -519,6 +519,15 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
     actual acquisition expense is 5 ‰ of the *Beitragssumme* at inception. The rate is **[std]**, set by the
     task, and held in `param_tariff_type.csv` as `expense_acq_net_bsum_once`. The *Verwaltungskosten* and the
     *Stornoabzug* are unchanged. Shipped points carry `net_tariff` = 0, so nothing changes for them.
+
+33. **The paid-up reserve charge is a task of the product, not a market finding.** A contract that is
+    premium-free in a policy year bears *Verwaltungskosten* of 0,35 % a year of its account, where a paying
+    contract bears 0,25 %: a paid-up contract still carries administration cost, so the rate rises by
+    0,10 percentage points. The rate is **[std]**, set by the task, and held in `param_tariff_type.csv` as
+    `charge_admin_pup_av_ann`. The state is read through the core's question of the month, `is_prem_paid_up(t)`,
+    at the first month of the policy year, the premium of a year being paid in advance. The rule does not touch
+    the premium, the acquisition charge, the expenses or the *Stornoabzug*, and the check cells are unchanged. On
+    a paying point (`prem_status` = `paying` and no `pup_m`) nothing changes.
 
 ---
 

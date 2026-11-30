@@ -157,7 +157,7 @@ A(k)                       av_pp(k)                        Deckungskapital at th
 (within year)              av_pp_at(k, timing)             BEF_PREM / AFT_PREM /
                                                            AFT_CHARGE / AFT_GUAR /
                                                            AFT_CREDIT
-gamma, F(k)                charge_admin_av_ann, av_charge_pp(k)    Reserve charge rate; amount
+gamma, F(k)                charge_admin_av_ann, av_charge_pp(k)    Reserve charge rate; amount; charge_admin_pup_av_ann while premium-free
 i_g, I(k)                  int_rate(p), guar_int_pp(k)     Rechnungszins; guaranteed
                                                            interest
 (shadow)                   av_min_pp(k), av_min_pp_at(..)  The 169 Abs. 3 account
@@ -1471,14 +1471,32 @@ def av_pp_at(k, timing):
     raise ValueError("invalid timing")
 
 
+def charge_admin_av_rate(k):
+    """``gamma(k)``: the reserve-charge rate of period k, per year, on the post-premium balance.
+
+    ``charge_admin_av_ann``, 0.25 %, in a period in which the contract pays its premium; in a
+    period in which it is premium-free (*beitragsfrei*, ``is_prem_paid_up(12 k)``, the state
+    of the first month of the policy year, as the premium of the year is paid in advance)
+    ``charge_admin_pup_av_ann``, 0.35 % **[std]**: a paid-up contract still bears
+    *Verwaltungskosten* out of the account.  The same rate in the account
+    :func:`av_charge_pp` and in the shadow account of the § 169 Abs. 3 floor
+    :func:`av_min_pp_at`.  On the neutral state (``paying``, no election) it is the rate of
+    the paying contract, as before.
+    """
+    if is_prem_paid_up(12 * k):                                      # noqa: F821
+        return param("charge_admin_pup_av_ann")                      # noqa: F821
+    return param("charge_admin_av_ann")                              # noqa: F821
+
+
 def av_charge_pp(k):
     """``F(k)``: the reserve charge of period k, ``gamma`` on the post-premium balance.
 
-    0.25 % a year of ``av_pp_at(k, "AFT_PREM")`` **[std]** — *Verwaltungskosten* taken
+    0.25 % a year of ``av_pp_at(k, "AFT_PREM")`` **[std]**, 0.35 % a year in a period in which
+    the contract is premium-free (:func:`charge_admin_av_rate`) — *Verwaltungskosten* taken
     from the account rather than from the premium.  A **charge**, not an expense: it
     reduces the policyholder's *Deckungskapital* and does not appear in ``net_cf``.
     """
-    return param("charge_admin_av_ann") * av_pp_at(k, "AFT_PREM")       # noqa: F821
+    return charge_admin_av_rate(k) * av_pp_at(k, "AFT_PREM")            # noqa: F821
 
 
 def av_charge(k):
@@ -1632,7 +1650,7 @@ def av_min_pp_at(k, timing):
                 - prem_charge_adm_pp(k))
     if timing == "AFT_CHARGE":
         return (av_min_pp_at(k, "AFT_PREM")
-                * (1.0 - param("charge_admin_av_ann")))              # noqa: F821
+                * (1.0 - charge_admin_av_rate(k)))                    # noqa: F821
     if timing == "AFT_GUAR":
         if account_move_columns():                                   # noqa: F821
             return (av_min_pp_at(k, "AFT_CHARGE") * (1.0 + int_rate("surr"))

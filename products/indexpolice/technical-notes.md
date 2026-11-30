@@ -646,7 +646,7 @@ an expense is the insurer's cash outgo in `net_cf`. All levels **[std]**.
 | *Amortisationszuschlag* `charge_acq_makler_bsum_once` | 1,5 % of the *Beitragssumme* on `sales_channel` = `makler` that is not a *Nettotarif*, else 0; a row of `param_tariff_type.csv`, read by `charge_acq_makler_bsum()` | added to the acquisition charge **outside** `acq_charge_cap_bsum()`, on the same years (at once on a single premium), in the account and in the § 169 shadow account alike [std] (task Vertriebsweg makler) |
 | Aufschlag auf die Abschlusskosten `expense_acq_makler_bsum_once` | 1,5 % of the *Beitragssumme* on the same points, else 0; a row of `param_tariff_type.csv`, read by `expense_acq_makler_bsum()` | added to `expense_acq_bsum_once` at inception, so the insurer's acquisition outgo rises by the amount the charges recover [std] (task Vertriebsweg makler) |
 | Premium charge `β` (`charge_admin_prem_inst`) | 3 % of each gross premium collected, a row of `param_tariff_type.csv`; 5,5 % on `sales_channel` = `direkt` that is not a *Nettotarif* (`acq_run_prem_direkt` added, `charge_admin_prem_rate()`) | *Verwaltungskosten* |
-| Reserve charge `γ` (`charge_admin_av_ann`) | 0,25 % a year of the post-premium balance, a row of `param_tariff_type.csv` | *Verwaltungskosten* |
+| Reserve charge `γ` (`charge_admin_av_ann`) | 0,25 % a year of the post-premium balance, a row of `param_tariff_type.csv`; **0,35 %** (`charge_admin_pup_av_ann`, a row of `param_tariff_type.csv`) in a policy year in which the contract is premium-free (`is_prem_paid_up(12 k)`, read by `charge_admin_av_rate(k)`), in the account and in the § 169 shadow account alike | *Verwaltungskosten* |
 | Maintenance expense | 36,00 € per policy a year (`expense_admin_pp_ann`, a row of `param_tariff_type.csv`), inflating at `expense_infl` = 2,0 %, an item of the core file `param_core.csv` | *Stückkosten* |
 | Claim expense | **none** — not modeled | no source, and immaterial beside the benefit |
 
@@ -714,7 +714,7 @@ points, and on every shipped point, nothing changes and no error is raised.
 | `β·P(k)` | `prem_charge_adm_pp(k)` | the premium-based administration charge |
 | `P⁺(k)` | `prem_to_av_pp(k)` | the premium credited to the account, `P(k) − α(k) − β·P(k)` |
 | `A(k)` | `av_pp(k)` | *Deckungskapital* per policy at time `k`, the start of policy year `k` |
-| `γ`, `F(k)` | `charge_admin_av_ann`, `av_charge_pp(k)` | the reserve charge rate; the amount charged, `γ·(A(k) + P⁺(k))` |
+| `γ`, `F(k)` | `charge_admin_av_ann`, `charge_admin_pup_av_ann` while premium-free, `charge_admin_av_rate(k)`, `av_charge_pp(k)` | the reserve charge rate; the amount charged, `γ·(A(k) + P⁺(k))` |
 | `i_g`, `I(k)` | `rechnungszins`, `guar_int_pp(k)` | the guaranteed rate; the guaranteed interest, `i_g·av_pp_at(k,"AFT_CHARGE")` |
 | `G(k)` | `index_base_pp(k)` | the participating capital of the *Indexjahr* of policy year `k` = `A(k)` |
 | `b(k)`, `w(k)` | `surplus_rate(k)`, `elect_index(k)` | the declared surplus rate; the fraction of it directed to the index arm |
@@ -770,7 +770,8 @@ identical to the annual-step model's.
 
     av_pp_at(k, "BEF_PREM")   = A(k)
     av_pp_at(k, "AFT_PREM")   = A(k) + P⁺(k)
-    F(k)                      = γ · av_pp_at(k, "AFT_PREM")
+    γ(k)                      = γ_paying, or γ_pup = 0,35 % where is_prem_paid_up(12 k)
+    F(k)                      = γ(k) · av_pp_at(k, "AFT_PREM")
     av_pp_at(k, "AFT_CHARGE") = av_pp_at(k, "AFT_PREM") − F(k)
     I(k)                      = i_g · av_pp_at(k, "AFT_CHARGE")
     av_pp_at(k, "AFT_GUAR")   = av_pp_at(k, "AFT_CHARGE") + I(k)
@@ -824,8 +825,12 @@ cohort. The ratchet protects the credits, not the balance.
 **The § 169 Abs. 3 shadow account** runs the identical recursion, and carries the identical within-year
 timings, with `α₅` in place of `α` — the credits are the same, so only the acquisition profile differs:
 
-    av_min_pp_at(k, "AFT_GUAR") = ( av_min_pp(k) + P(k) − α₅(k) − β·P(k) ) · (1 − γ) · (1 + i_g)
+    av_min_pp_at(k, "AFT_GUAR") = ( av_min_pp(k) + P(k) − α₅(k) − β·P(k) ) · (1 − γ(k)) · (1 + i_g)
     av_min_pp(k+1)              = av_min_pp_at(k, "AFT_GUAR") + X(k) + U(k)
+
+`γ(k)` is the same rate as in the account, 0,25 % in a paying policy year and 0,35 % in a premium-free one
+(`charge_admin_av_rate(k)`), so the two accounts move by the same charge and the floor stays a no-op on the
+shipped points.
 
 With `acq_spread_years = 5` the two accounts coincide exactly and the floor is a no-op, which is the point:
 delib's charge profile is already at the statutory floor. Set `acq_spread_years = 1` and the floor bites.

@@ -306,6 +306,13 @@ account, and the makler surcharge is off as well. The insurer's actual acquisiti
 `param_tariff_type.csv`, a **[std]** level set by the task. On `net_tariff` = 0, every shipped point, nothing
 changes.
 
+In a policy year in which the contract is premium-free, `is_prem_paid_up(12 k)`, the reserve charge is
+`charge_admin_pup_av_ann`, 0,35 % a year instead of `charge_admin_av_ann`, 0,25 %, on the same base, in the
+account (`av_charge_pp(k)`) and in the shadow account (`av_min_pp_at(k, "AFT_CHARGE")`) alike; both read the
+rate through `charge_admin_av_rate(k)`. The state is the core's question of the month, not a column. On a
+paying point (`prem_status` = `paying`, `pup_m` = 0) the rate is 0,25 % throughout and nothing changes; no
+check cell is changed.
+
 `av_min_pp(k)` is a **shadow** account carrying the same recursion with the acquisition
 charge on the statutory five-year spread of § 169 Abs. 3 VVG, and it exists only to produce
 `min_surr_pp(k)`. It is not the reserve, it is not published in the cash flow statement, and
@@ -542,7 +549,7 @@ deliberately, not a side effect of a provenance pass. The list is complete.
 | Surrender | 5 / 5 / 3 … 6 (year 12) / 2 %, zero in the final year | No index-specific rate exists; the year-12 step is the EStG threshold [R14], and the terminal zero is a convention that moves real money here |
 | Decrement order | death, then surrender on the survivors of death | Sequential rather than competing rates; declared rather than assumed |
 | *Abschlusskosten* | 2,5 % of `BS`, zillmerised over 5 years; 4,0 % of `BS` for the generations 2007, 2012 and 2013 (issue 2007 to 2014), with the same ceiling of 40 ‰ in place of 25 ‰ | At the DeckRV § 4 Abs. 1 ceiling ("25 Promille der Summe aller Prämien") [R7] — **and equal to both retrieved carrier disclosures**: Allianz's *Einstiegskosten* of "2,5% der kumulierten Anlagen" [S4] and Stuttgarter's *Abschluss- und Vertriebskosten* of 2,50 % of premiums [S11]. The 40 ‰ generations are the level before the cut of 1 January 2015 [REG-R16] [REG-R20]; their values are rows of `param_keyed.csv`, the core's 25 ‰ stays for every other generation |
-| *Verwaltungskosten* | `β = 3 %` of premium, `γ = 0,25 %` of the account a year | Inherited from delib products 1 and 2, and **below both retrieved comparators**: Allianz charges 3,5 % of the annual payment plus 1,0 % of value a year plus 0,1 % transaction costs, and a second entry charge of 1,5 % of the payment from year 6 [S4]; Stuttgarter 9,00 % of premiums plus 0,04 % of capital monthly [S11]. Total disclosed cost is 1,6 % a year and 1,80 points respectively |
+| *Verwaltungskosten* | `β = 3 %` of premium, `γ = 0,25 %` of the account a year, `0,35 %` a year in a premium-free policy year (`charge_admin_pup_av_ann`) | Inherited from delib products 1 and 2, and **below both retrieved comparators**: Allianz charges 3,5 % of the annual payment plus 1,0 % of value a year plus 0,1 % transaction costs, and a second entry charge of 1,5 % of the payment from year 6 [S4]; Stuttgarter 9,00 % of premiums plus 0,04 % of capital monthly [S11]. Total disclosed cost is 1,6 % a year and 1,80 points respectively |
 | Acquisition expense | 2,5 % of `BS` at inception | Set equal to the charge, so the *Zillmer* strain is visible in `net_cf` rather than assumed away |
 | Maintenance expense | 36,00 € a year inflating at 2,0 %, the house-wide `expense_infl` | *Stückkosten*, inflated from **issue** so an in-force point carries its accumulated inflation |
 | *Stornoabzug* | 2 % of the floored base | Deliberately mild inside an observed 0–20 % band [R2] |

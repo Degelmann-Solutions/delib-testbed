@@ -595,6 +595,7 @@ Makeham and distinct by sex:
         q(M, x, d) = 1.2 x 0.00140 x 1.095^(x - 30) x sel(d)      best-estimate level
         q(F, x, d) = 0.8 x 0.00140 x 1.095^(x - 30) x sel(d)
         sel(d)     = 3.0 / 2.0 / 1.6 / 1.4 / 1.3 / 1.2 from claim year 6
+    (generations 2022 and 2025 read dav2021ti_proxy in this row, see below; generation 1994 vt1990ti_proxy)
 
 **Generation `1994`: Verbandstafel 1990 instead of DAV 1997 TI for the lives in claim.** The lives in
 claim of generation `1994` read `vt1990ti_proxy`, decision of the owner, 2026-11-30, a table of the
@@ -606,6 +607,17 @@ about 0,71 and 1,06 for men and about 0,75 and 1,33 for women at the ages 30 and
 owner's values and not an exact fit to the read ratios. The row is `mort_dis_table`, `1994`, `-`, `-`,
 `vt1990ti_proxy`, age shift 0, factor 1,0 in `param_table_keys.csv`. Every other generation keeps
 `dav1997ti_proxy`, and the Verbandstafel 1990 itself is not shipped.
+
+**Generations `2022` and `2025`: DAV 2021 I instead of DAV 1997 TI for the lives in claim.** The lives in
+claim of generations `2022` and `2025` read `dav2021ti_proxy`, decision of the owner, 2026-11-30, a table of
+the factory built like `dav1997ti_proxy`: the same law of Makeham, the same six select factors on the claim
+year and the ages 18 to 120, with the slope 1,095 of `dav1997ti_proxy` for both sexes. Its level is a
+**[std]** Setzung at 0,41 (men) and 0,53 (women) of the level of `dav1997ti_proxy`, and its select factors
+are 3,3 / 3,4 / 2,4 / 1,8 / 1,5 / 1,2 for claim years 1 to 6, the last holding for every later claim year.
+The shipped parameters, `dav2021ti_proxy_*` in `core/Core/Data/param_tables.csv`, are the owner's values, the
+rows are `mort_dis_table`, `2022` and `2025`, `-`, `-`, `dav2021ti_proxy`, age shift 0, factor 1,0 in
+`param_table_keys.csv`. The points of these generations change, as intended; every other generation keeps
+the table it read before, and the DAV 2021 I table itself is not shipped.
 
 **Generations `1994`, `2000`, `2004` and `2007`: the older death tables for the active lives.** The
 active lives of these generations read their table through the keyed access of `mort_table`, decision
@@ -1113,7 +1125,10 @@ occupational factor `κ = 1,00` for BG1 **[std]**; acceptance factor `α = 0,75`
 table factory's `dav2008t_proxy` for a woman **[std]** [R17], so `q^a(30) = 0,000403`;
 disabled-lives mortality `q^i(x) = 0,8 × 0,00140 × 1,095^(x − 30)`, the table `dav1997ti_proxy`
 for a woman **[std]** [R16], with its select factors 3,0 / 2,0 / 1,6 / 1,4 / 1,3 / 1,2 from
-claim year 6 **[std]**. Lapse 4,0 % / 4,0 % / 3,5 % / 3,0 % / 2,5 % / 2,0 % from policy year 6
+claim year 6 **[std]**. **Stale:** point 1 is of generation `2025`, which reads `dav2021ti_proxy` for the
+lives in claim since the decision of 2026-11-30 (Mortality section), not `dav1997ti_proxy`; the disabled-lives
+figures of this example, and the totals that rest on them, are those of `dav1997ti_proxy` and are not
+re-derived here. Lapse 4,0 % / 4,0 % / 3,5 % / 3,0 % / 2,5 % / 2,0 % from policy year 6
 **[std]**, with **no selection loading** (`λ = 0`). All annual rates converted by
 `p_m = 1 − (1 − p)^(1/12)` **[std]**. First-order loads for the equivalence: inception × **1,30**,
 reactivation × **0,70**, disabled-lives mortality × **0,70** and active-lives mortality × **0,60**,

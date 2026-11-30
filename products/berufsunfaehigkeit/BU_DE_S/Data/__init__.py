@@ -58,7 +58,7 @@ exemption, because a model point is a *configuration* and not an assumption.
 
 **Nothing in this directory is a DAV table.** DAV 1997 I (*Invalidisierungswahrschein-
 lichkeiten*), DAV 1997 RI (*Reaktivierungswahrscheinlichkeiten*), DAV 1997 TI
-(*Sterbewahrscheinlichkeiten der Invaliden*) and DAV 2008 T are the property of the
+(*Sterbewahrscheinlichkeiten der Invaliden*), DAV 2021 I and DAV 2008 T are the property of the
 Deutsche Aktuarvereinigung, are not published and are **not redistributed by delib**.
 They are cited by name in the product's ``sources.md`` and the tables shipped beside this
 model are anchored ``[std]`` constructions that reproduce their *shape* and nothing more.
@@ -70,7 +70,10 @@ DAV 2008 T of which the projection takes 0.75, the row ``mort_be_factor``, as th
 estimate, and ``dav1997ti_proxy`` in the row ``mort_dis_table`` for the lives in claim, a
 proxy of DAV 1997 TI at the best-estimate level, select on the claim year with the
 factors 3.0 / 2.0 / 1.6 / 1.4 / 1.3 and 1.2 from claim year 6; generation ``1994`` reads
-``vt1990ti_proxy`` in that row instead, a table built alike, through ``param_table_keys.csv``.
+``vt1990ti_proxy`` in that row instead, a table built alike, through ``param_table_keys.csv``;
+generations ``2022`` and ``2025`` read ``dav2021ti_proxy``, a DAV 2021 I proxy built like the
+DAV 1997 TI proxy at 0.41 (men) and 0.53 (women) of its level, with the select factors
+3.3 / 3.4 / 2.4 / 1.8 / 1.5 / 1.2, in that row as well.
 Both are distinct by sex
 and ``[std]`` proxies on the law of Makeham.  What a replacement must preserve is the
 **excess of disabled over active mortality** — never one table for both states — and

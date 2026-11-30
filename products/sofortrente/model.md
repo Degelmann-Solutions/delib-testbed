@@ -240,11 +240,20 @@ below the best estimate for every life. Collapsing the two bases destroys the sy
 *Risikoüberschuss* the *Überschussrente* is largely financed from.
 
 **Unisex.** German new business has had to be unisex since 21 December 2012 [REG-R34], so
-the tariff factor is struck at `table_sex = "U"`, a `unisex_mix_male = 0.45` blend of the
+for the generations from 2013 on (`mort_tariff_unisex` = 1, the tariff type's row) the tariff
+factor is struck at `table_sex = "U"`, a `unisex_mix_male = 0.45` blend of the
 two sexes of the table computed in the model, the core's `unisex_blend`, and never a table of
 its own, because no real sex-distinct table carries one. Letting `sex()` into the tariff
-reproduces a tariff unlawful in Germany. The direction of `ρ_M` is argued and its magnitude is
+of those generations reproduces a tariff unlawful in Germany. The direction of `ρ_M` is argued and its magnitude is
 not observed, and **no German carrier publishes a mix** (research gap 13).
+
+**Own sex before the switch.** The generations 1987, 1994, 2000, 2004, 2005, 2007 and 2012 are
+priced on the first-order table rate of the insured's own sex (`mort_tariff_unisex` = 0, a row of
+`param_keyed.csv`, decision of the owner, 2026-11-30): `mort_tariff_sex(life)` reads the life's
+own sex, and `mort_rate_tariff` the table of that sex at the life's access; the best estimate
+still reads the own sex times `mort_be_factor` and the trend term, unchanged. The generation 2012
+holds this only for contracts concluded before 21 December 2012; a contract of that generation
+concluded later is unisex by law [REG-R34], and the model does not check the date of conclusion.
 
 ## Payment frequency, timing and the *Aufschubzeit*
 

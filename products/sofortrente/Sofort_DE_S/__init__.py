@@ -37,7 +37,9 @@ gate for the same reason. :func:`~.Sofort_DE_S.Projection.check_guarantee_certai
 two annuitants of the same age and different cohorts are priced on different mortality;
 and the tariff annuity factor is struck on a blended unisex basis while the projection
 decrements on the model point's own sex, because German new business has been unisex
-since 21 December 2012. Both read the core's table factory, the first-order annuitant
+since 21 December 2012. The generations 1987, 1994, 2000, 2004, 2005, 2007 and 2012 are
+priced on the first-order table rate of the insured's own sex (`mort_tariff_unisex` 0,
+`param_keyed.csv`, decision of the owner, 2026-11-30). Both read the core's table factory, the first-order annuitant
 table ``dav2004r_proxy`` at each life's birth year (for the generation 1987 the period table
 ``st1987r_proxy``, for the generations 1994, 2000 and 2004 the period table ``dav1994r_proxy``, each
 at an age shift by year of birth); the best estimate lies above it in

@@ -73,9 +73,14 @@ repeated in prose.
   `issue_year == birth_year(1) + issue_age(1)`, which is a **[std]** internal-consistency
   convention, not a contract fact; a real book will carry a fractional offset of up to a year.
 - **Unisex pricing.** The tariff annuity factor is computed on a **unisex blend** of the sex-distinct
-  proxy tables, at a **[std]** portfolio male share; the model point's own `sex` drives only the
-  best-estimate decrement path [REG-R34] [REG-R49]. Letting `sex` reach the annuity factor
-  reproduces a tariff unlawful in Germany since 21 December 2012 and is pitfall 10.
+  proxy tables, at a **[std]** portfolio male share, for the generations from 2013 on; the model point's own `sex`
+  drives only the best-estimate decrement path [REG-R34] [REG-R49]. Letting `sex` reach the annuity factor
+  of a generation from 2013 on reproduces a tariff unlawful in Germany since 21 December 2012 and is pitfall 10.
+  The generations `1987`, `1994`, `2000`, `2004`, `2005`, `2007` and `2012` are the exception: their first-order
+  rate is the table rate of the insured's own sex, the item `mort_tariff_unisex` = 0 in `param_keyed.csv`
+  (decision of the owner, 2026-11-30). For the generation 2012 this holds only for contracts concluded before
+  21 December 2012; a contract of that generation concluded later is priced unisex by law [REG-R34], which the
+  model does not check.
 - **Currency, sign and rounding.** EUR throughout. `net_cf(t)` is **income-positive** (the
   *Einmalbeitrag* +, annuity payments, death benefits and expenses −), with the outgo-positive
   orientation of these notes published as `liability_cf(t) = −net_cf(t)`. No intermediate rounding;
@@ -1077,7 +1082,8 @@ becomes a test.
    positive and the cap does not bind; a level-only margin would hold the ratio at `mort_be_factor`.
 10. **Letting `sex` into the tariff.** German new business has been unisex since 21 December 2012
     [REG-R34]. Assert that two points identical but for `sex` produce the **same**
-    `annuity_pp_derived()` and **different** `lives_if`.
+    `annuity_pp_derived()` and **different** `lives_if` for a generation from 2013 on; the generations
+    1987 to 2012 read the own sex by `mort_tariff_unisex` = 0 and are not covered by this assertion.
 11. **Counting the *Einmalbeitrag* on an in-force model point.** Assert `premiums(t) == 0` for every
     `t` in model point 10's frame, and `Σ premiums == prem_gross_level_pp() × pols_if_init()` on model
     point 1.

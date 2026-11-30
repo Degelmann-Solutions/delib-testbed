@@ -71,7 +71,8 @@ the trend is 2,5 % a year up to age 75, grading linearly to 1,25 % at 90 and to 
 
 The projection derives two rates from it. The **tariff rate** is the unisex blend
 ``0.45 q_M + 0.55 q_F`` at ``unisex_mix_male``, the same for a man and a woman of equal
-age and birth year. The **best estimate** is the own sex's rate times
+age and birth year, for the generations from 2013 on; the generations 1987 to 2012 take the
+table rate of the insured's own sex (``mort_tariff_unisex`` 0). The **best estimate** is the own sex's rate times
 ``mort_be_factor = 1.2`` and a trend term ``T = ((1 - 0.8 trend(x)) / (1 - trend(x)))^(g
 + x - 2005)`` at ``mort_be_trend_factor = 0.8``: below the cap that is
 ``1.2 x q_base x (1 - 0.8 trend(x))^(g + x - 2005)``, a best estimate that improves at

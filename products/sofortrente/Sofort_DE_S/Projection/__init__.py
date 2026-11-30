@@ -166,8 +166,9 @@ the same blend. So the
 first-order margin reaches the improvement trend as well as the level. Because the tariff
 blends the sexes, a man's best estimate lies 1.5 to 1.9 times above it below the cap, and a
 woman's, whose table rate is 0.6 of a man's, close to it, 0.9 to 1.1 of it on the shipped
-cohorts. Letting the model point's ``sex`` into the tariff would reproduce a tariff
-unlawful in Germany since 21 December 2012.
+cohorts. Letting the model point's ``sex`` into the tariff of a generation from 2013 on would
+reproduce a tariff unlawful in Germany since 21 December 2012; the generations 1987 to 2012
+read their own sex by their choice of ``mort_tariff_unisex`` (``param_keyed.csv``).
 
 ``annuity_factor()`` is the notes' ``ä`` and is **not** the market's ``a12``:
 ``a12 = annuity_factor() / ann_freq()``, so a research figure of ``a12 = 20.426``
@@ -296,11 +297,14 @@ def birth_year(life=1):
 
 
 def sex(life=1):
-    """The sex of each life, M or F.  **Decrement only — it must not enter the tariff.**
+    """The sex of each life, M or F.  **Decrement only — it enters the tariff only where
+    ``mort_tariff_unisex()`` is 0, the generations 1987 to 2012.**
 
     German new business has had to be unisex since 21 December 2012, so the annuity factor
-    is struck on a blend of the sex-distinct tables at ``unisex_mix_male`` and never on the
-    model point's own sex; see :func:`mort_rate_tariff`.  The tension worth knowing is that the
+    of a generation from 2013 on is struck on a blend of the sex-distinct tables at
+    ``unisex_mix_male`` and never on the model point's own sex; see :func:`mort_rate_tariff`.
+    The generations 1987 to 2012 are the exception of :func:`mort_tariff_unisex`, which reads
+    the own sex's table rate for them.  The tension worth knowing is that the
     underlying tables remain sex-distinct, so a realised portfolio mix away from the
     assumed one shows up as a *Risikoergebnis* — which is precisely why a unisex annuity is
     a better deal for women than for men and why the female share of a voluntary annuitant
@@ -656,10 +660,29 @@ def mort_rate_gen_basis(x, table_sex, life, purpose):
     return mort_rate_gen_at(x, table_sex, life, table, age_shift, factor)
 
 
+def mort_tariff_unisex():
+    """Whether the first-order tariff rate reads the unisex blend of the two sexes (1) or the
+    table of the insured's own sex (0), from *param_tariff_type.csv*, by generation from
+    *param_keyed.csv*.
+
+    1 for the generations from 2013 on: the blend at ``unisex_mix_male`` 0.45, 50 % men in the
+    portfolio and five percentage points of safety margin in favour of women.  0 for the
+    generations 1987, 1994, 2000, 2004, 2005, 2007 and 2012 (contracts concluded before the
+    unisex switch), whose first-order rate is the table of the insured's own sex; the best
+    estimate ``mort_be_factor`` times the table rate of the own sex, as before.
+
+    Override reason: the tariff generations before the unisex switch read the rate of their
+    own sex, a choice of the product per generation (docs/core.md, "The keyed table access",
+    rule 4)
+    """
+    return int(param("mort_tariff_unisex"))                          # noqa: F821
+
+
 def mort_tariff_sex(life):
     """The sex the tariff rate of ``life`` is read at: ``U``, the unisex blend, where the
-    tariff's ``mort_tariff_unisex()`` is 1, as in every shipped tariff, and the life's own
-    sex where it is 0 (``docs/core.md``, "The keyed table access", rule 4)."""
+    tariff's ``mort_tariff_unisex()`` is 1, as in every tariff from 2013 on, and the life's own
+    sex where it is 0 (the generations 1987 to 2012 named in ``param_keyed.csv``;
+    ``docs/core.md``, "The keyed table access", rule 4)."""
     if mort_tariff_unisex():                                         # noqa: F821
         return "U"
     return sex(life)
@@ -731,7 +754,8 @@ def mort_rate_mth2(t):
 
 
 def mort_rate_tariff(t, purpose, life=1):
-    """The **annual** first-order rate on the **unisex** blend, the rate of the pricing.
+    """The **annual** first-order rate on the **unisex** blend, the rate of the pricing; on the
+    own sex's table where ``mort_tariff_unisex()`` is 0 (the generations 1987 to 2012).
 
     The pricing reads it through the core's cells of the annuity role on the same access and
     blend (:func:`tariff_rate_mth`, the core's ``annuity_pv_of``); this cell is the product's

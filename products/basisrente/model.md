@@ -218,6 +218,15 @@ same number as `zillmer_amount()`, because the initial commission rate and the
 inception is sized to what it may write into the reserve — and it is why moving
 `comm_acq_bsum_once` without moving `charge_acq_bsum_once` opens a first-year hole that nothing closes.
 
+**Offene Abschlusskosten.** A contract in force may still owe part of its acquisition cost at the valuation
+date. Where the model point's `acq_open_pp_init` = `A₀` is above 0, that amount per policy replaces the
+instalments the duration would derive; it is repaid out of the account in equal monthly parts
+`A₀ / acq_m_left_init` from the valuation month, and a projection year carries the parts of its months.
+The repayment ends with *Rentenbeginn*, where the rest falls away, and with the *Beitragsfreistellung*, as
+the instalments do. Above 0 with `acq_m_left_init` = 0 the model rejects the point with an error naming both
+columns. Where `acq_open_pp_init` is 0, every shipped point, nothing changes (technical-notes, "The open
+acquisition cost").
+
 **Nettotarif.** On a point with `net_tariff` = 1 the tariff charges no acquisition cost and pays no
 commission, whatever its sales channel: no Abschlusskostensatz of 0 on the *Beitragssumme* in place of the
 cost group's rate (so no *Zillmerung* and no instalment α), no acquisition charge on a *Zuzahlung*, no

@@ -130,6 +130,7 @@ Z(k)                       zuz_pp(k)                       Zuzahlung per paying 
 (none)                     prem_total_pp(k)                Total contribution incl. BUZ
 charge_acq_bsum_once x S   zillmer_amount(purpose)         Zillmerised acquisition charge
 alpha(k)                   alpha_amort_pp(k)               Its annual instalment
+(open balance)             acq_open_amort_pp(k)            Open-cost repayment, year k
 alpha_z(k)                 alpha_zuz_pp(k)                 Acquisition charge on a Zuzahlung
 (direkt)                   acq_run_pp(k)                   Running acq. charge on the Beitrag
 (none)                     expense_infl()                  Expense inflation, core, 2 %
@@ -765,8 +766,52 @@ def alpha_rate(purpose):
         model_point()["cost_group"]])
 
 
+def acq_open_pp_init():
+    """The open acquisition cost per policy at the valuation date, in euros: the column
+    ``acq_open_pp_init`` of the model point.
+
+    Zero on every shipped point. Above 0 it replaces the instalments the duration would derive
+    in :func:`alpha_amort_pp`, the open balance repaid from the account from ``t_start()``.
+    """
+    return float(model_point()["acq_open_pp_init"])                  # noqa: F821
+
+
+def acq_m_left_init():
+    """The months over which :func:`acq_open_pp_init` is still repaid, counted from ``t_start()``,
+    whole months from the column ``acq_m_left_init``.
+
+    Zero where there is no open balance. A positive :func:`acq_open_pp_init` needs a positive
+    number of months; :func:`alpha_amort_pp` raises a ``ValueError`` naming both columns
+    otherwise.
+    """
+    return int(model_point()["acq_m_left_init"])                     # noqa: F821
+
+
+def acq_open_amort_pp(k):
+    """The open acquisition cost repaid in projection year k, per policy.
+
+    The balance is repaid in equal monthly parts ``acq_open_pp_init() / acq_m_left_init()``, the
+    first in month ``t_start()`` and the last in month ``t_start() + acq_m_left_init() - 1``. The
+    rate of year ``k`` is the sum of the parts whose months fall into the year's twelve months
+    ``12 k … 12 k + 11``, so a year carries the count of its months times the part. Nothing is
+    carried forward: the rest of the balance at *Rentenbeginn* is dropped there, as
+    :func:`alpha_amort_pp` stops at ``k_conv()``. Zero where there is no open balance.
+
+    Raises ``ValueError`` where the balance is above 0 and ``acq_m_left_init`` is 0.
+    """
+    open_pp = acq_open_pp_init()                                     # noqa: F821
+    if open_pp <= 0.0:
+        return 0.0
+    n = acq_m_left_init()                                            # noqa: F821
+    if n <= 0:
+        raise ValueError("acq_open_pp_init above 0 needs acq_m_left_init above 0")
+    first = max(12 * k, t_start())                                   # noqa: F821
+    last = min(12 * k + 11, t_start() + n - 1)                       # noqa: F821
+    return open_pp / n * max(0, last - first + 1)
+
+
 def alpha_amort_pp(k):
-    """alpha(k): the *Zillmerung* instalment struck against the account in year k.
+    """alpha(k): the acquisition instalment struck against the account in year k.
 
     ``zillmer_amount() / acq_spread_years`` in equal instalments over the contract's first
     ``acq_spread_years = 5`` years of *Aufschubphase* — **of the contract**, not of the
@@ -780,14 +825,26 @@ def alpha_amort_pp(k):
     the instalment is equal at ``k = 0 ... 4``, zero from ``k = 5``, and the five sum to
     ``charge_acq_bsum_once x beitragssumme()`` exactly.
 
+    Where the model point carries an open acquisition cost (:func:`acq_open_pp_init` above 0)
+    the open balance replaces the derived instalments: the instalment is
+    :func:`acq_open_amort_pp` in every year, the same account deduction, from ``t_start()`` to
+    the end of the balance or to *Rentenbeginn*, whichever is earlier. It ends with the
+    *Beitragsfreistellung*, since a paid-up point strikes none. A point with an open balance
+    and :func:`acq_m_left_init` = 0 is rejected here with a ``ValueError`` naming both columns,
+    whatever the year.
+
     Whether the AltZertG's five-year spreading of acquisition and distribution costs
     reaches *Basisrentenverträge* at all was not established; the five years here are the
     LVRG-era German market shape and are **[std]**.
     """
+    if acq_open_pp_init() > 0.0 and acq_m_left_init() <= 0:         # noqa: F821
+        raise ValueError("acq_open_pp_init above 0 needs acq_m_left_init above 0")
     if k < 0 or k >= k_conv() or k >= proj_len_y():
         return 0.0
     if is_prem_paid_up(t_start()):                                   # noqa: F821
         return 0.0
+    if acq_open_pp_init() > 0.0:                                     # noqa: F821
+        return acq_open_amort_pp(k)
     if duration_y(k) >= param("acq_spread_years"):                     # noqa: F821
         return 0.0
     return zillmer_amount("res") / param("acq_spread_years")              # noqa: F821

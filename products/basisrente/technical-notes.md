@@ -285,8 +285,8 @@ basis and provenance.
 | `prem_deposit_pp_init` | number ≥ 0 | The premium deposit per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `admin_res_pp_init` | number ≥ 0 | The reserve for administration expenses per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `res_topup_pp_init` | number ≥ 0 | The strengthening of the reserve per policy at the valuation date. Neutral value `0.0` on every point | none |
-| `acq_open_pp_init` | number ≥ 0 | The acquisition cost per policy not yet amortised; 0 for the amount derived from the duration. Neutral value `0.0` on every point | none |
-| `acq_m_left_init` | int ≥ 0 | Months over which the open acquisition cost is still amortised. Neutral value `0` on every point | none |
+| `acq_open_pp_init` | number ≥ 0 | The acquisition cost per policy not yet amortised; 0 for the amount derived from the duration. Neutral value `0.0` on every point | "The open acquisition cost" (α(k)) |
+| `acq_m_left_init` | int ≥ 0 | Months over which the open acquisition cost is still amortised. Neutral value `0` on every point | "The open acquisition cost" (α(k)) |
 | `dyn_objections_init` | int ≥ 0 | Number of indexation steps declined up to the valuation date. Neutral value `0` on every point | none |
 | `nv_count_init` | int ≥ 0 | Number of guaranteed insurability increases already taken. Neutral value `0` on every point | none |
 | `nv_sum_used_init` | number ≥ 0 | The sum of guaranteed insurability increases already taken. Neutral value `0.0` on every point | none |
@@ -724,7 +724,8 @@ so an in-force point that is past duration 5 sees none of it:
 
 ```
 zillmer_amount = charge_acq_bsum_once × S
-α(k)           = zillmer_amount / acq_spread_years     if d(k) < acq_spread_years and premiums are due
+α(k)           = acq_open_amort_pp(k)                   if acq_open_pp_init = A₀ > 0 (task offene Abschlusskosten)
+               = zillmer_amount / acq_spread_years     if d(k) < acq_spread_years and premiums are due
                = 0                                  otherwise
 α_z(k)         = charge_acq_sp_once × Z(k)              if net_tariff = 0
                = 0                                      if net_tariff = 1
@@ -807,6 +808,33 @@ policy year 2 as before. The Abschlussprovision of 40 ‰ equals the makler's zi
 makler point the first-year commission and the *Zillmerung* are the same number, as on the standard
 point at 25 ‰. The costs of the tariff (`expense_acq_pp_once`, the charges β, γ and the *Stückkosten*) and
 the account are not changed by this rule.
+
+**The open acquisition cost (`acq_open_pp_init` above 0, [std], task offene Abschlusskosten).** An
+in-force contract may still owe part of its acquisition cost at the valuation date. Where the column
+`acq_open_pp_init` = `A₀` is above 0, that amount per policy replaces the instalments the duration would
+derive, `zillmer_amount / acq_spread_years` over the first five years of the contract. It is repaid out of
+the account in equal monthly parts `A₀ / acq_m_left_init`, the first in month `t_start()`, the last in month
+`t_start() + acq_m_left_init − 1`. The rate of a projection year `k` is the sum of the parts whose months fall
+into the twelve months `12 k … 12 k + 11`, that is the count of those months times the part:
+
+```
+α(k) = A₀ / n × #{ months m of year k : t_start ≤ m ≤ t_start + n − 1 }    if acq_open_pp_init = A₀ > 0
+                                                                            (n = acq_m_left_init)
+```
+
+The instalment is a term of `prem_to_av_pp(k)` like the derived instalments, an account deduction and an
+insurer income, not an expense. It is not capped at the premium, as the derived instalments are not. It
+ends in three ways, all through existing rules: at *Rentenbeginn* (`k ≥ k_conv()`), where the rest of the
+balance falls away and is not repaid from the annuity; with the *Beitragsfreistellung*, because the
+premium-free block `A^f` carries no instalment and a frozen policy leaves the paying ledger; and at the end
+of the balance. Nothing not repaid in a year is carried forward. A point that opens *beitragsfrei* has no
+instalment at all (`is_prem_paid_up(t_start())`), as before.
+
+Where `acq_open_pp_init` is 0, which is every shipped point, nothing changes. Above 0 with
+`acq_m_left_init` = 0 the model raises a `ValueError` that names both columns, whatever the projection year.
+The columns are read through `acq_open_pp_init()` and `acq_m_left_init()`, never from the model point inside a
+formula. The insurer's own acquisition expense `expense_acq_pp_once`, the commissions and the other charges
+are not changed by this rule.
 
 Open point: 40 ‰ lies above the *Höchstzillmersatz* of 25 ‰ of § 4 Abs. 1 DeckRV from 1 January 2015
 (`zillmer_cap_bsum`). The Projection does not cap the makler rate at it, because the task sets the rate

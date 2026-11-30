@@ -287,7 +287,11 @@ Footnotes to **[std]** rows:
    *Leistungsausschlüsse* being used sparingly [unverified]. `rating_factor` therefore multiplies the
    **mortality basis** — first-order and second-order alike — so an impaired life pays more **and is
    expected to claim more**. The alternative reading, in which the loading is pure price and falls
-   through to surplus, is a listed pitfall rather than an alternative default.
+   through to surplus, is a listed pitfall rather than an alternative default. The additive form,
+   `rating_add_permille`, adds `rating_add_permille / 1000` to the annual death probability of the
+   first life after the factor, capped at 1, in both orders; the second life is not loaded. The
+   neutral value 0 changes nothing. No German or French scale of additive loadings is public
+   **[std]**.
 10. **2 % / 3 % / 5 % is a market convention with no carrier attribution**, inherited from the
     sibling delib research (gap 21). Whether German carriers strike it on the *Bruttobeitrag* or the
     *Zahlbeitrag* was **not established**; the implementation loads the **billed** amount, so the
@@ -732,7 +736,7 @@ schedule** — a cumulative uplift by policy year, the increment repriced at the
 own three-year window — and ships a `keine` schedule as the base. ***Dynamik*** is **the same
 mechanic with a schedule instead of a trigger**, with a right of *Widerspruch* that typically lapses
 after a stated number of consecutive objections [unverified], so one input serves both.
-***Risikozuschlag*** is `rating_factor` (footnote 9).
+***Risikozuschlag*** is `rating_factor` (footnote 9), and an **additive** *Risikozuschlag* of the first life is `rating_add_permille` (footnote 9): an extra annual death probability of `rating_add_permille` per mille, added after the factor and capped at 1, in both the first and the second order.
 
 **Described, not modeled — and the omissions are deliberate.** ***Verlängerungsoption***, extension
 at expiry without renewed underwriting at the tariff then in force. ***Umtauschoption***, conversion

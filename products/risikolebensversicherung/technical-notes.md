@@ -217,7 +217,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `benefit_scale_id` | enum {none, all_or_nothing, delib_std, bahr} | Key of the scale that gives the share of the benefit by degree. Neutral value `none` on every point | none |
 | `death_benefit_form` | enum {sum, premium_refund} | The form of the death benefit before the annuity starts. Neutral value `sum` on every point | none |
 | `risk_rider_sum` | number ≥ 0 | The sum insured of a term rider. Neutral value `0.0` on every point | none |
-| `rating_add_permille` | number ≥ 0 | Additive extra mortality in per mille of the sum. Neutral value `0.0` on every point | none |
+| `rating_add_permille` | number ≥ 0 | Additive extra mortality of the first life, in per mille a year, added after `rating_factor` and capped at 1 in both orders (`mort_rate_tariff(t)` and `mort_rate(t)`, see *The two-order split*). The second life is untouched. Neutral value `0.0` on every point, where nothing changes and no error is raised | none |
 | `rating_age_shift` | int | Age shift in years for a substandard risk. Neutral value `0` on every point | none |
 | `rating_end_m` | int ≥ 0 | Last policy month with the rating; 0 for never ending. Neutral value `0` on every point | none |
 | `rating_kind` | enum {none, medical, occupation, both, unknown} | The reason for the rating. Neutral value `none` on every point | none |
@@ -585,10 +585,12 @@ on a Destatis table without a selection adjustment overstates claims by a wide m
 **The two-order split.** The tables are first order themselves, so the tariff rate carries no
 *Sicherheitszuschlag* of its own, and the best estimate is a step down from the table:
 
-    mort_rate_tariff(t) = rating_factor × [ ω·q_tab(M, x(t)) + (1 − ω)·q_tab(F, x(t)) ]
-    mort_rate(t)        = min( 1, mort_be_factor × rating_factor × q_tab(own sex, x(t)) )
+    mort_rate_tariff(t) = min( 1, rating_factor × [ ω·q_tab(M, x(t)) + (1 − ω)·q_tab(F, x(t)) ] + a·(1 − q_B1(t)) )
+    mort_rate(t)        = min( 1, mort_be_factor × rating_factor × q_tab(own sex, x(t)) + a·(1 − q_B2(t)) )
 
 with `q_tab` the table of the life's smoker status, the unisex mix `ω = unisex_mix_male = 0.50` **[std]** and `mort_be_factor = 0.75` **[std]**, both rows of `param_tariff_type.csv`. So `q₂ = 0.75 × q₁` **for the tariff's own unisex life**, and for a real policy the ratio `q₁/q₂` is `unisex blend / (0.75 × own-sex rate)`, which moves with age: on the non-smoker table **1.164 at age 35 and 1.167 at 59 for a male, 1.560 and 1.555 for a female**.
+
+**The additive extra mortality** (`rating_add_permille`, a model-point column). With `a = rating_add_permille / 1000` a year, the first life's rate rises by `a` after its factor, and the cap at 1 applies to the result. For a single life the term is `a`. For `lives = 2` the first-death rate of two independent lives, `q_A + q_B − q_A·q_B`, rises by exactly `a·(1 − q_B)` when `q_A` rises by `a`; `q_B1` and `q_B2` are the second life's loaded first-order rate and its second-order rate `mort_rate2(t)`. The second life is not loaded additively, and the neutral value `a = 0` returns the two formulas above unchanged. **[std]**, and no German or French scale of additive loadings is public.
 That asymmetry is the unisex cross-subsidy, and it is a product fact, not a modelling artefact. The margin share `1 − mort_be_factor` = 0.25 is what sets the *Brutto*/*Zahlbeitrag* spread. **The level of a carrier's *Sicherheitszuschläge* is not
 public** — the DAV *Richtlinie* regulates the **procedure** for setting them, not the level [R12] — and the research file's argued range of **1.0 to 1.5** for a loading `m` on a second-order base
 (research gap 6) belongs to a parameter this model does not carry.

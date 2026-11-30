@@ -757,14 +757,47 @@ def mort_rate(t):
     age stepping on the anniversary.  What the projection applies is
     :func:`mort_rate_mth`.
 
+    The additive extra mortality of the first life, ``rating_add_permille`` / 1000, comes
+    after the factor :func:`rating_factor` and is capped at 1 with the rest: see
+    :func:`rating_add_first_inc`.  The second life's rate :func:`mort_rate2` is not touched.
+    On the neutral point (``rating_add_permille = 0``) the result is the rate it was before.
+
     Override reason: the second-order rate carries the *Risikozuschlag* and the
-    selective-lapse loading beside the best-estimate factor,
-    products/risikolebensversicherung/model.md:498
+    selective-lapse loading beside the best-estimate factor, and the additive extra
+    mortality of the first life, products/risikolebensversicherung/model.md:504
     """
     q = mort_rate_base(t)
     if q >= 1.0:
         return 1.0
-    return min(1.0, mort_be_factor() * rating_factor() * q * sel_lapse_factor(t))
+    rated = mort_be_factor() * rating_factor() * q * sel_lapse_factor(t)
+    if rating_add_rate() == 0.0:
+        return min(1.0, rated)
+    q_second = mort_rate2(t) if lives() == 2 else 0.0
+    return min(1.0, rated + rating_add_first_inc(q_second))
+
+
+def rating_add_rate():
+    """The additive extra mortality of the first life, ``rating_add_permille`` / 1000.
+
+    A rate per year, in the model point's per-mille column of the same name; 0.0 on the
+    neutral point, where no rule applies and no error is raised.
+    """
+    return float(model_point()["rating_add_permille"]) / 1000.0      # noqa: F821
+
+
+def rating_add_first_inc(q_second):
+    """The increase of the first-death rate from the additive loading of the first life.
+
+    ``rating_add_rate()`` is added to the first life's own rate, after its factor.  For a
+    single life that is the whole increase.  For ``lives = 2`` the first-death rate of two
+    independent lives is ``q_A + q_B - q_A q_B``, so raising ``q_A`` by ``a`` raises it by
+    exactly ``a (1 - q_B)``.  ``q_second`` is the second life's rate on the same basis: its
+    second-order rate :func:`mort_rate2` in the projection, and its loaded first-order rate
+    in the tariff.  The second life itself receives no additive loading.
+    """
+    if lives() == 1:
+        return rating_add_rate()
+    return rating_add_rate() * (1.0 - q_second)
 
 
 def mort_rate2(t):
@@ -824,6 +857,33 @@ def mort_rate_tariff_base(t, purpose):
     products/risikolebensversicherung/technical-notes.md:445
     """
     return mort_rate_blend(t, purpose)
+
+
+def mort_rate_tariff(t, purpose):
+    """The first-order (tariff) annual death rate of ``purpose`` in month ``t``.
+
+    The core's product of the loading and the base, :func:`mort_load_tariff` times
+    :func:`mort_rate_tariff_base`, and then the first life's additive extra mortality
+    :func:`rating_add_rate` after that factor, capped at 1.  It is the rate the premium, the
+    reserve and the tariff survivorship read, so the loading enters the equivalence and the
+    first-order *Deckungskapital* alike.  The second life's first-order rate is not loaded
+    additively; :func:`rating_add_first_inc` gives the first-death increase.  On the neutral
+    point the result is the core's ``mort_load_tariff(t, purpose) x mort_rate_tariff_base``.
+
+    Override reason: the first-order rate carries the additive extra mortality of the first
+    life beside the *Risikozuschlag*, products/risikolebensversicherung/model.md:504
+    """
+    q = mort_rate_tariff_base(t, purpose)                            # noqa: F821
+    if q >= 1.0:
+        return 1.0
+    loaded = mort_load_tariff(t, purpose) * q                        # noqa: F821
+    if rating_add_rate() == 0.0:
+        return loaded
+    q_second = 0.0
+    if lives() == 2:
+        q_second = min(1.0, mort_load_tariff(t, purpose)              # noqa: F821
+                       * mort_rate_tariff_smoker2(age2(t), purpose))  # noqa: F821
+    return min(1.0, loaded + rating_add_first_inc(q_second))
 
 
 # ==========================================================================

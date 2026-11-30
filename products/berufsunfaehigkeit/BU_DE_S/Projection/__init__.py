@@ -102,6 +102,7 @@ BS_unit                    beitragssumme_unit()            Beitragssumme per 1 E
 i(x)                       inc_rate_base(t)                Table inception rate at x(t)
 i(x) kappa alpha upsilon   inc_rate(t)                     Composed annual inception rate
 i_m(t)                     inc_rate_mth(t)                 The same, monthly
+(none)                     rating_add_rate()               Additive rise of the annual inception rate, per mille / 1000
 r(z)                       recov_rate(z)                   Annual reactivation rate
 r_m(z)                     recov_rate_mth(z)               The same, monthly
 q^a(x)                     mort_rate(t)                    Annual active-lives mortality
@@ -1304,18 +1305,49 @@ def inc_rate_base(t):
     return inc_rate_at_age(age(t))
 
 
+def rating_add_rate():
+    """The additive rise of the annual inception rate, ``rating_add_permille`` / 1000.
+
+    A rate per year, read from the model point's per-mille column of the same name; 0.0 on
+    the neutral point, where no rule applies and no error is raised.  A negative value is
+    not a rating and raises ``ValueError``.
+    """
+    v = float(model_point()["rating_add_permille"])
+    if v < 0.0:
+        raise ValueError("invalid rating_add_permille")
+    return v / 1000.0
+
+
+def inc_rate_rated(rate):
+    """``rate`` with the additive rise of :func:`rating_add_rate` added, capped at 1.
+
+    The rise comes after every factor the rate carries, in both orders:
+    ``min(1, rate + rating_add_rate())``.  The rise is a rise in the **annual** probability
+    of an active life becoming *berufsunfaehig*, so the monthly rate follows from it as
+    before.  On the neutral point the rate passes through unchanged.  Tod, Reaktivierung and
+    Leistungsbezug are not touched.
+    """
+    add = rating_add_rate()
+    if add == 0.0:
+        return rate
+    return min(1.0, rate + add)
+
+
 def inc_rate(t):
     """The **composed** annual inception rate at month t.
 
-    ``inc_rate_base(t) x occ_factor() x accept_factor x au_uplift() x inc_contract_factor()``
-    — and those are the **only three** multipliers of the tariff on it, the fourth the core's
-    factor of the contract, 1.0, the neutral value.  ``rating_factor`` is deliberately not among them: it
-    loads the *Bruttobeitrag* and leaves every claim untouched.  Publishing the
-    composition explicitly is what makes a substituted table that is already net of
-    declinature visible rather than silent.
+    ``inc_rate_base(t) x occ_factor() x accept_factor x au_uplift() x inc_contract_factor()``,
+    then the additive rise of the rating, :func:`inc_rate_rated`, capped at 1.  The
+    multiplicative factors of the tariff are the **three** named ones, the fourth the
+    core's factor of the contract, 1.0, the neutral value.  ``rating_factor`` is deliberately
+    not among them: it loads the *Bruttobeitrag* and leaves every claim untouched.  The
+    additive rise (``rating_add_permille``, 0 on the neutral point) is the one rating that
+    does reach the claims.  Publishing the composition explicitly is what makes a substituted
+    table that is already net of declinature visible rather than silent.
     """
-    return (inc_rate_base(t) * occ_factor() * param("accept_factor") * au_uplift()  # noqa: F821
-            * inc_contract_factor())                                 # noqa: F821
+    return inc_rate_rated(
+        inc_rate_base(t) * occ_factor() * param("accept_factor") * au_uplift()  # noqa: F821
+        * inc_contract_factor())                                     # noqa: F821
 
 
 def inc_rate_mth(t):
@@ -1402,15 +1434,19 @@ def inc_rate_first(s):
 
     ``inc_rate_at_age(age_first(s)) x occ_factor() x accept_factor x au_uplift() x
     inc_load_first x inc_contract_factor_first()``, the last the core's first-order factor of
-    the contract, 1.0.  Prudence for a disability product means a **higher** incidence, so
+    the contract, 1.0, and then the additive rise of the rating, :func:`inc_rate_rated`, capped
+    at 1.  Prudence for a disability product means a **higher** incidence, so
     the load is above one: a claim that starts more often.  The load is the premium's,
     ``param_basis("prem", "inc_load_first")``: the set of the purpose ``prem`` in the
-    product's ``param_basis.csv`` where it holds the item, else the tariff type's.
+    product's ``param_basis.csv`` where it holds the item, else the tariff type's.  The
+    additive rise is the same model point column as in :func:`inc_rate`, so the premium
+    equivalence and the reserve carry it as the claims do.
     """
-    return (inc_rate_at_age(age_first(s)) * occ_factor()
-            * param("accept_factor") * au_uplift()                   # noqa: F821
-            * param_basis("prem", "inc_load_first")                  # noqa: F821
-            * inc_contract_factor_first())                           # noqa: F821
+    return inc_rate_rated(
+        inc_rate_at_age(age_first(s)) * occ_factor()
+        * param("accept_factor") * au_uplift()                       # noqa: F821
+        * param_basis("prem", "inc_load_first")                      # noqa: F821
+        * inc_contract_factor_first())                               # noqa: F821
 
 
 def inc_rate_first_mth(s):

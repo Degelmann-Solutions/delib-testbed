@@ -170,7 +170,7 @@ German ones, and each now carries a document that was read.
 | `benefit_scale_id` | enum {none, all_or_nothing, delib_std, bahr} | Key of the scale that gives the share of the benefit by degree. Neutral value `all_or_nothing` on every point | none |
 | `death_benefit_form` | enum {none} | The form of the death benefit before the annuity starts. Neutral value `none` on every point | none |
 | `risk_rider_sum` | number ≥ 0 | The sum insured of a term rider. Neutral value `0.0` on every point | none |
-| `rating_add_permille` | number ≥ 0 | Additive extra mortality in per mille of the sum. Neutral value `0.0` on every point | none |
+| `rating_add_permille` | number ≥ 0 | Additive rise of the annual *Invalidisierungswahrscheinlichkeit* in per mille: `inc_rate(t)` and `inc_rate_first(s)` rise by this / 1000 after all their factors, capped at 1 (`rating_add_rate()`, `inc_rate_rated()`); the monthly rate follows. Neutral value `0.0` on every point | none |
 | `rating_age_shift` | int | Age shift in years for a substandard risk. Neutral value `0` on every point | none |
 | `rating_end_m` | int ≥ 0 | Last policy month with the rating; 0 for never ending. Neutral value `0` on every point | none |
 | `rating_kind` | enum {none, medical, occupation, both, unknown} | The reason for the rating. Neutral value `none` on every point | none |
@@ -685,7 +685,11 @@ strictly below the annual one wherever the annual one is positive.
 
 `κ`, `α` and `υ` are the **only** three multipliers on the inception rate, and their composition is
 the model's published definition of `inc_rate(t)`. `ρ` (`rating_factor`) is **not** among them: it
-loads the premium and nothing else.
+loads the premium and nothing else. The additive rise of the rating, `rating_add_permille / 1000`
+(`ε`), comes **after** these multipliers and the core's contract factor, on the annual rate, capped
+at 1: `inc_rate(t) = min(1, i(x(t)) κ α υ × inc_contract_factor() + ε)`, and the monthly rate
+`i_m(t)` follows from it as above. On the neutral point `ε = 0` and the composition is unchanged.
+The first order `inc_rate_first(s)` takes the same `ε` after its own loads.
 
 ### The premium — and the equivalence that fixes it
 
@@ -939,8 +943,8 @@ is a test.
    `rente_pay_pp(t, 13) = 1,02 × rente_pay_pp(t, 12)` and `rente_pay_pp(t, 12) = rente_pay_pp(t, 1)`.
 10. **Double-counting the *Anerkennungsquote*.** The shipped inception table is **gross** of
     declinature and `accept_factor = 0,75` sits on top of it [REG-R53]. Assert the published
-    composition `inc_rate(t) = inc_rate_base(t) × occ_factor × accept_factor × au_uplift` exactly,
-    so that a substitution which is already net is visible rather than silent.
+    composition `inc_rate(t) = inc_rate_base(t) × occ_factor × accept_factor × au_uplift` exactly
+    (with `rating_add_permille = 0`; a positive value adds its per mille on top, capped at 1), so that a substitution which is already net is visible rather than silent.
 11. **Confusing the two rating multipliers.** `occ_factor` loads the **inception rate** and reaches
     the premium only through the equivalence; `rating_factor` loads the **premium alone**. On model
     point 11 (`ρ = 1,50`) assert every claim and every decrement is identical to the unloaded twin

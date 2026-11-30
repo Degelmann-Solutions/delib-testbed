@@ -223,6 +223,13 @@ internally consistent, acyclic, and understating what the market would charge.
   equivalence. Model point 3 is the anchor at BG4: `inc_rate` scales by exactly 3,00 while
   the premium scales by **2,932349**, slightly *below* it, because the flat administration
   and assessment charges do not scale with the risk.
+- **`rating_add_permille`** is the one rating that **does** reach the claims, and it does so
+  additively: `inc_rate(t)` and `inc_rate_first(s)` rise by `rating_add_permille / 1000` a
+  year, after every factor above, capped at 1 (`inc_rate_rated`, `rating_add_rate()`). The
+  monthly rate follows from the annual one as before. It moves the premium equivalence and
+  the reserve through the first order and the projected claims through the second. Death,
+  reactivation and the benefit are untouched. On the neutral point (0 on every shipped point)
+  nothing changes and no error is raised.
 - **`rating_factor`** (ρ) loads the ***Bruttobeitrag* alone**. Model point 11 carries 1,50: its
   premium and surplus credit scale by exactly 1,50 while every decrement, claim and claim
   expense is bit-for-bit what it would be at 1,00. A *Risikozuschlag* prices an individually
@@ -355,6 +362,7 @@ arriving in another, or arrives in two. The first fixes the definition, the seco
 | *Wiedereingliederungshilfe* | `wiedereingliederung_m` | `6`, and `0` on model point 12 | Monthly *Renten* paid on each **completed** run-off |
 | *Leistungsdynamik* | `annuity_esc_rate` | `0.02`, and `0.00` on model point 12 | In-claim escalation on each onset anniversary |
 | *Risikozuschlag* | `rating_factor` | `1.00` | A multiplier on the *Bruttobeitrag* alone |
+| Additiver Zuschlag auf die Invalidisierung | `rating_add_permille` | `0.0` | Raises the annual inception rate by `rating_add_permille / 1000` after all factors, capped at 1, in both orders; the monthly rate follows. Shipped at 0 on every point |
 | Premium override | `prem_current_pp` | `0.0` = derive by equivalence | Model point 13 supplies 2 400,00 € p.a. instead; a premium stated in `prem_gross_level_pp`, 0 on every shipped point, would stand as the *Bruttobeitrag* after the *Risikozuschlag* |
 
 Model point 12 is the anchor with both escalations off: its equivalence gives 824,13 € against

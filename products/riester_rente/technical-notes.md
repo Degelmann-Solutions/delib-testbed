@@ -787,7 +787,9 @@ All of it is **annual** and takes `k`: one contribution, two charges, one *Sparb
 
     B(k)   = E(k) + Z(k) + contrib_extra_pp · 1{is_accum_y(k)}      charge base, unloaded
     C(k)   = E(k)·φ + Z(k) + contrib_extra_pp · 1{is_accum_y(k)}    cash actually received
-    K_a(k) = charge_acq_bsum_once · beitragssumme / 5      if d(k) < 5 and k ≤ T, else 0
+    K_a(k) = Σ_{t ∈ [12k, 12k+11], t < min(m, 12T)} acq_open_pp_init / m
+                                                           if acq_open_pp_init > 0 (open cost, below)
+    K_a(k) = charge_acq_bsum_once · beitragssumme / 5      otherwise, if d(k) < 5 and k ≤ T, else 0
            (charge_acq_bsum_once of the point's generation: 0,040 for 2002–2012, else 0,025;
             charge_acq_makler_bsum_once = 0,040 on a makler point that is not a Nettotarif;
             0 on a direkt point that is not a Nettotarif; 0 on every Nettotarif)
@@ -816,6 +818,21 @@ on it, **6,0 %** of each Zulage against **2,1 %** of each *Eigenbeitrag* [S4]. *
 both at the same rate, which that one observation contradicts** — see *Model-relevant contradictions*
 above. It is material for the reason the note always gave: in the low-income cases the Zulagen are
 the majority of `C(k)`. The model's **[std]** is now a level, not a structural guess.
+
+**The open acquisition cost of the in-force book.** The model point carries `acq_open_pp_init` (EUR per
+policy, 0 by default: the amount derived from the duration) and `acq_m_left_init` (months, 0 by default).
+Where `acq_open_pp_init > 0`, that amount replaces the duration-derived instalments still to come. It is
+amortised from the valuation date in equal monthly parts over `acq_m_left_init` months: each month
+carries `acq_open_pp_init / acq_m_left_init`, and the account reads the year's rate `K_a(k)` as the sum of
+the parts that fall in projection year `k`, the months `12k … 12k + 11` before the end of the amortisation
+and before the conversion month `12T`. Whatever is still open at *Rentenbeginn* lapses. The instalment is
+taken from the account in every year, the years without a contribution included, exactly as `K_a` above;
+`S(k)` and the *Deckungskapital* therefore fall in the same way. The cell is `acq_open_charge_pp(k)`, read
+through `acq_charge_pp(k)`; the cells are `acq_open_pp_init()` and `acq_m_left_init()`, read through
+`model_point()`. Where `acq_open_pp_init > 0` and `acq_m_left_init = 0` the model raises a `ValueError`
+naming both columns. The neutral value `acq_open_pp_init = 0` changes nothing, whatever
+`acq_m_left_init` holds, and no `check_` cell is changed by the rule: the account roll-forward closes on
+`prem_to_av_pp(k)`, which carries it.
 
 ### The account: two balances, one credited rate
 

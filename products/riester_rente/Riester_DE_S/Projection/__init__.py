@@ -1146,6 +1146,49 @@ def alpha_rate(purpose):
     return param("charge_acq_bsum_once")                             # noqa: F821
 
 
+def acq_open_pp_init():
+    """The open acquisition cost per policy at the valuation date, ``acq_open_pp_init``.
+
+    0 for the amount derived from the duration, which :func:`acq_charge_pp` spreads over
+    the contract years.  Above 0 the amount replaces the duration-derived instalments still
+    to come: it is amortised from the valuation date in equal monthly parts over
+    :func:`acq_m_left_init` months, see :func:`acq_open_charge_pp`.
+    """
+    return float(model_point()["acq_open_pp_init"])
+
+
+def acq_m_left_init():
+    """The months over which the open acquisition cost is still amortised, ``acq_m_left_init``.
+
+    Read only where :func:`acq_open_pp_init` is above 0; there it must be at least 1.
+    """
+    return int(model_point()["acq_m_left_init"])
+
+
+def acq_open_charge_pp(k):
+    """The instalment of the open acquisition cost in projection year k, per policy.
+
+    The open amount ``acq_open_pp_init`` is amortised in equal monthly parts over
+    ``acq_m_left_init`` months from the valuation date, ``t = 0``, so each month carries
+    ``acq_open_pp_init / acq_m_left_init``.  The account reads years, so the rate of year k is
+    the sum of the monthly parts that fall in it: the months ``12 k`` to ``12 k + 11`` that lie
+    before the end of the amortisation and before *Rentenbeginn*, ``t_conv()``.  Whatever is
+    still open at *Rentenbeginn* lapses.  The instalment is taken from the account as the
+    duration-derived ones are, in every year, the years without a contribution included.
+
+    A positive amount with ``acq_m_left_init`` of 0 is refused with an error naming both
+    columns; the neutral value 0 of ``acq_open_pp_init`` never reaches this cell.
+    """
+    open_pp = acq_open_pp_init()
+    m = acq_m_left_init()
+    if m < 1:
+        raise ValueError("acq_open_pp_init " + repr(open_pp) + " is positive but acq_m_left_init"
+                         " is " + str(m) + ": the open acquisition cost needs at least one month"
+                         " to amortise over")
+    months_in_year = min(12 * k + 12, m, t_conv()) - 12 * k
+    return open_pp * max(0, months_in_year) / m
+
+
 def acq_charge_pp(k):
     """K_a(k): the acquisition charge deducted in period k, per policy.
 
@@ -1157,7 +1200,13 @@ def acq_charge_pp(k):
     contract years **whether or not contributions are paid**, so on a *beitragsfrei*
     contract it drives :func:`prem_to_av_pp` negative; stopping it at *Beitragsfreistellung*
     is a listed pitfall.
+
+    On an in-force point with an open acquisition cost, ``acq_open_pp_init`` above 0, the
+    open amount replaces the duration-derived instalments: this cell then returns
+    :func:`acq_open_charge_pp` for the year, and the duration-derived charge is not taken.
     """
+    if acq_open_pp_init() > 0:
+        return acq_open_charge_pp(k)
     if k > k_conv() or duration_y(k) >= param("acq_spread_years"):       # noqa: F821
         return 0.0
     return zillmer_amount("res") / param("acq_spread_years")              # noqa: F821

@@ -652,6 +652,16 @@ changes the *shape* of the early-duration charge run-off and so of the early-dur
 value; and the **commission cash still leaves at issue** while the charge is recovered over five
 years, so the new-business strain is carried by the insurer, not by the contract.
 
+**Open acquisition cost of the in-force book.** An in-force contract may carry an acquisition cost
+that is still open at the valuation date, stated per policy in the model point (`acq_open_pp_init`)
+with the number of months over which it is still to be amortised (`acq_m_left_init`). Where the
+open amount is above 0 it replaces the instalments the duration would still give: from 1 January
+2027 it is amortised in equal monthly parts over those months, and each contract year bears the
+sum of the parts that fall in it. It is taken from the account like the five-year instalments, also
+in years without a contribution, and it ends with *Rentenbeginn*; whatever is still open then
+lapses. Where the open amount is above 0 and the months are 0, the model refuses the point with an
+error naming both columns. On the neutral value 0 of the open amount nothing changes.
+
 ### *Rentenbeginn*: conversion, the lump sum and the *Rentenfaktor*
 
 At the contractually fixed *Rentenbeginn*, bounded below by the statutory age [R1], four things

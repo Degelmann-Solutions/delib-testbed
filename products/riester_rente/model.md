@@ -209,6 +209,15 @@ It never appears in `result_cf()`, being a deduction *before* the account, but 1
 488,90 € rise in the *Sparbeitrag* between `k = 1` and `k = 2` is the charge ending rather
 than the contribution rising.
 
+**An open acquisition cost of the in-force book.** A model point may carry an acquisition cost still
+open at the valuation date: `acq_open_pp_init` (per policy) and `acq_m_left_init` (months). Where the
+open amount is above 0 it replaces the duration-derived instalments still to come. From 1 January 2027 it
+is amortised in equal monthly parts over the months, and `acq_charge_pp(k)` returns in each projection
+year the sum of the parts that fall in it (`acq_open_charge_pp(k)`), stopping at *Rentenbeginn*; what is
+still open then lapses. The instalment is taken from the account in years without a contribution too.
+Where the open amount is above 0 and the months are 0 the model refuses the point with an error naming
+both columns. On the neutral value 0 nothing changes and no error is raised.
+
 The charge runs **whether or not contributions are paid**: on model point 10, *beitragsfrei*
 from `k = 3`, `prem_to_av_pp(3) = 175,00 − 168,00 − 19,00 = −12,00 €` and the
 *Deckungskapital* falls — the cost-spreading rule, not a modelling artefact, and the reason

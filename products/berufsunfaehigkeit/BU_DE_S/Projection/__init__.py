@@ -1220,7 +1220,10 @@ def cohort_anniv_step(n):
 def inc_rate_at_age(x):
     """i(x): the table *Invalidisierungswahrscheinlichkeit* at attained age x, per year.
 
-    A lookup into *inception_table.csv*, clamped to the table's range 18-66.  **[std]**
+    A lookup into *inception_table.csv*, clamped to the table's range 18-66, at the rows of
+    the point's generation (``table_generation``): generation 1994 reads the Verbandstafel 1990
+    rates, a multiple of the rows of every generation by age (decision of the owner,
+    2026-11-30).  **[std]**
     and **gross of declinature**: ``accept_factor`` sits on top of it, and a
     replacement table already net of declinature must be used with that factor at 1.00 or
     the *Anerkennungsquote* is counted twice.

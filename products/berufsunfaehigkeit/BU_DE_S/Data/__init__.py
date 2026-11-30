@@ -127,7 +127,8 @@ def inception_table():
     Space docstring for what a replacement must preserve.
 
     The rows of every generation (``table_rows``; docs/core.md, "Values per
-    tariff and generation").
+    tariff and generation"); generation ``1994`` has rows of its own, the Verbandstafel 1990
+    rates as a multiple of these, read through ``inception_table_dict_of``.
     """
     return table_rows(inception_file, "age", "-")                    # noqa: F821
 

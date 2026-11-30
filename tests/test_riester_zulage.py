@@ -1,4 +1,4 @@
-"""The Zulage of the Riester-Rente: its lag in months (``docs/core.md``, "The Zulage of the
+"""The Zulage of the Riester-Rente: its lag in months and the *Förderberechtigung* per year (``docs/core.md``, "The Zulage of the
 Riester-Rente"; Riester's ``technical-notes.md``, "The Zulage on the month grid").
 
 The Zulage of contribution year j reaches the contract ``zulage_lag_mth()`` months after the
@@ -11,8 +11,13 @@ core and the product, run against run, never against a stored number:
   year flows in the fourth month of the year after it, the Zulage still owed at the valuation
   date in the fourth month of the frame, and in no other month; the account credits the same
   Zulage in the same year as the product as shipped; every check is true.
+- *A year without Förderberechtigung*, a row of the copy's *zulage_schedule.csv* stating
+  ``none``: the points of that path draw no Zulage for the year, neither in the account nor
+  in the cash of the year after it, and every other year's Zulage and the contribution stay
+  as shipped; every check is true. A value outside the list raises naming it.
 - *Without a fixture nothing:* on the core item, 12 months, every shipped point takes the
-  Zulage of a contribution year in the first month of the year after it.
+  Zulage of a contribution year in the first month of the year after it, and every year of
+  every path is ``unmittelbar``.
 
 The values of the fixtures are settings of this test; the tests read shipped points and
 change a working copy only.
@@ -30,6 +35,27 @@ POINTS = sorted(read_points(PRODUCTS_DIR / RIESTER)[1])
 CHECKS = ("check_net_cf", "check_av_roll_fwd", "check_guar_roll_fwd", "check_pols_roll_fwd",
           "check_conversion", "check_zulage_lag")
 LAG = 15
+# The year without Förderberechtigung on the path grund_only, a value off the list on k2_mixed.
+NONE_ID, NONE_YEAR = "grund_only", 2
+BAD_ID, BAD_YEAR = "k2_mixed", 3
+
+
+def set_eligibility(folder, rows: dict) -> None:
+    """State another eligibility in rows ``(zulage_id, t)`` of a working copy's schedule."""
+    path = folder / "zulage_schedule.csv"
+    lines = path.read_bytes().decode("utf-8").split("\n")
+    columns = lines[0].split(",")
+    at = columns.index("eligibility")
+    done = []
+    for number, line in enumerate(lines[1:-1], start=1):
+        fields = line.split(",", len(columns) - 1)
+        key = (fields[0], int(fields[1]))
+        if key in rows:
+            fields[at] = rows[key]
+            lines[number] = ",".join(fields)
+            done.append(key)
+    assert sorted(done) == sorted(rows)
+    path.write_bytes("\n".join(lines).encode("utf-8"))
 
 
 def set_core_item(folder, item: str, value: str) -> None:
@@ -53,6 +79,15 @@ def lagged(tmp_path_factory):
     model.close()
 
 
+@pytest.fixture(scope="module")
+def eligible(tmp_path_factory):
+    folder = product_copy(tmp_path_factory.mktemp("riester-eligibility"), RIESTER)
+    set_eligibility(folder, {(NONE_ID, NONE_YEAR): "none", (BAD_ID, BAD_YEAR): "partly"})
+    model = mx.read_model(folder / MODELS[RIESTER], name="RiesterZulageEligibility")
+    yield model.Projection
+    model.close()
+
+
 @pytest.mark.parametrize("point_id", POINTS)
 def test_without_a_fixture_the_zulage_flows_in_the_first_month_of_the_next_year(
         shipped, point_id):
@@ -70,6 +105,9 @@ def test_without_a_fixture_the_zulage_flows_in_the_first_month_of_the_next_year(
         if t % 12:
             assert item.zulagen(t) == 0.0, t
     assert item.check_zulage_lag()
+    for k in range(max(n, 0)):
+        if item.is_accum_y(k):
+            assert item.zulage_eligibility(k) == "unmittelbar" and item.zulage_eligible(k)
 
 
 @pytest.mark.parametrize("point_id", POINTS)
@@ -89,4 +127,38 @@ def test_a_lag_of_fifteen_months_lets_the_zulage_flow_in_its_month(lagged, shipp
     for k in range(item.proj_len_y()):
         assert item.zulage_pp(k) == origin.zulage_pp(k), k
         assert item.dk_pp(k) == origin.dk_pp(k), k
-    assert all(getattr(item, check)() for check in CHECKS)
+    # the account is the shipped one; the checks of the cash and of the lag read the months
+    # (every check of every point: tests/test_riester_zulage_runs.py)
+    assert item.check_zulage_lag() and item.check_net_cf()
+
+
+@pytest.mark.parametrize("point_id", POINTS)
+def test_a_year_without_eligibility_draws_no_zulage(eligible, shipped, point_id):
+    item, origin = eligible[point_id], shipped[point_id]
+    if item.zulage_id() == BAD_ID:
+        with pytest.raises(Exception) as raised:
+            item.zulage_granted_pp(BAD_YEAR)
+        assert "ValueError" in str(raised.value)
+        assert "eligibility 'partly'" in str(raised.value)
+        return
+    n = item.k_conv()
+    j = NONE_YEAR
+    hit = item.zulage_id() == NONE_ID and j < n and item.is_accum_y(j)
+    for k in range(item.proj_len_y()):
+        assert item.eigenbeitrag_pp(k) == origin.eigenbeitrag_pp(k), k
+        if hit and k == j:
+            assert not item.zulage_eligible(k) and item.zulage_eligibility(k) == "none"
+            assert origin.zulage_granted_pp(k) != 0.0
+            assert item.zulage_granted_pp(k) == 0.0
+        else:
+            assert item.zulage_granted_pp(k) == origin.zulage_granted_pp(k), k
+        if hit and k == j + 1:
+            assert item.zulage_pp(k) == 0.0
+            assert item.zulagen(12 * k) == 0.0 and origin.zulagen(12 * k) != 0.0
+        else:
+            assert item.zulage_pp(k) == origin.zulage_pp(k), k
+            assert item.zulagen(12 * k) == origin.zulagen(12 * k), k
+    if hit:
+        assert item.dk_pp(j + 2) < origin.dk_pp(j + 2)
+        assert item.guar_pp(j + 2) < origin.guar_pp(j + 2)
+        assert all(getattr(item, check)() for check in CHECKS)

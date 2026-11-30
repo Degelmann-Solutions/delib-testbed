@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from helpers import ROOT, TOOLS_DIR, load_tool, once_per_session, parse_output, product_copy
-from test_riester_zulage import LAG, RIESTER, set_core_item
+from test_riester_zulage import LAG, NONE_ID, NONE_YEAR, RIESTER, set_core_item, set_eligibility
 
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
@@ -25,9 +25,14 @@ def lag_fixture(folder):
     set_core_item(folder, "zulage_lag_m", str(LAG))
 
 
+def eligibility_fixture(folder):
+    set_eligibility(folder, {(NONE_ID, NONE_YEAR): "none"})
+
+
 # case -> the fixture written into the working copy
 CASES = {
     "lag": lag_fixture,
+    "eligibility": eligibility_fixture,
 }
 ENGINES = {"export": [], "modelx": ["--engine", "modelx"]}
 

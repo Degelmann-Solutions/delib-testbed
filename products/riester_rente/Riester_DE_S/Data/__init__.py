@@ -119,7 +119,9 @@ def zulage_schedule():
     ``n_kinder_post2008``, the counts of children for whom *Kindergeld* is drawn at the
     185 € and the 300 € rate — a permanent **birth-cohort** split, not a transition, so a
     contract can carry both at once; and ``bonus``, the once-in-a-lifetime
-    *Berufseinsteiger-Bonus*.  The schedule is exogenous because *Kindergeld* is a
+    *Berufseinsteiger-Bonus*.  Beside them the text column ``eligibility``, the
+    *Förderberechtigung* of the year, ``none``, ``unmittelbar`` or ``mittelbar``, which
+    ``Projection.zulage_eligibility`` reads.  The schedule is exogenous because *Kindergeld* is a
     household fact the insurance contract does not observe, which is the most awkward
     feature of this product for a per-policy projection.
     """
@@ -147,7 +149,7 @@ def zulage_schedule_dict():
 
     Built once per model from ``zulage_schedule()``; ``Projection.zulage_entitlement_pp``
     reads its ``unmittelbar``, ``n_kinder_pre2008``, ``n_kinder_post2008`` and ``bonus``
-    columns.
+    columns and ``Projection.zulage_eligibility`` its ``eligibility`` column.
     """
     return zulage_schedule().to_dict()
 

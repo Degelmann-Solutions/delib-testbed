@@ -981,16 +981,42 @@ def eigenbeitrag_paid_pp(k):
     return eigenbeitrag_pp(k) * prem_freq_load()
 
 
+def zulage_eligibility(k):
+    """The *Förderberechtigung* of the saver in contribution year k: the column
+    ``eligibility`` of *zulage_schedule.csv* at ``(zulage_id(), k)``.
+
+    ``unmittelbar`` (directly eligible, § 10a Abs. 1 EStG), ``mittelbar`` (indirectly
+    eligible through the spouse, § 79 Satz 2 EStG) or ``none`` (no Zulage for the year);
+    every shipped row is ``unmittelbar``.  Another value raises ``ValueError`` naming it.
+    """
+    value = data.zulage_schedule_dict()["eligibility"][(zulage_id(), k)]  # noqa: F821
+    if value not in ("none", "unmittelbar", "mittelbar"):
+        raise ValueError("eligibility " + repr(value) + " of zulage_id "
+                         + repr(zulage_id()) + " in year " + str(k))
+    return value
+
+
+def zulage_eligible(k):
+    """Whether contribution year k draws a Zulage at all: its :func:`zulage_eligibility` is
+    not ``none``.  ``mittelbar`` draws it as ``unmittelbar`` does; what differs between them
+    is a rule's."""
+    return zulage_eligibility(k) != "none"
+
+
 def zulage_granted_pp(k):
     """Zhat(k): the entitlement of contribution year k after the § 86 Kürzung.
 
     ``Z*(k) x min(1, E(k) / M(k))``.  The sanction for underpaying is **proportional, not a
     cliff edge**: a saver paying half the *Mindesteigenbeitrag* draws half the Zulagen
     rather than none.  Model point 7 sits at exactly that.  Zero where the minimum is zero,
-    which is the case once contributions have ceased.
+    which is the case once contributions have ceased, and zero in a year without
+    *Förderberechtigung*, :func:`zulage_eligible` false; the *Mindesteigenbeitrag* of such a
+    year is struck as for an eligible one.
     """
     m = mindesteigenbeitrag_pp(k)
     if m <= 0.0:
+        return 0.0
+    if not zulage_eligible(k):
         return 0.0
     return zulage_entitlement_pp(k) * min(1.0, eigenbeitrag_pp(k) / m)
 

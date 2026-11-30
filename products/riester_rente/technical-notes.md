@@ -530,6 +530,17 @@ the channel through `sales_channel()` and the net tariff through `is_net_tariff(
 rate stands. A `standard` or `direkt` point keeps the generation's rate, so the neutral value changes
 nothing.
 
+The same channel sets the commissions (task Vertriebsweg makler, Provision; [std]). On a point with
+`sales_channel` = `makler` that is not a *Nettotarif*, the initial commission (*Abschlussprovision*) is
+`comm_acq_bsum_makler` = **40 ‰** of the *Beitragssumme* in every generation, paid once at issue as before
+(`comm_init_rate()`, read through `param`; the generation's `comm_acq_bsum_once` does not apply to it), and
+the renewal commission (*Folgeprovision*) is `comm_renew_makler` = **1,0 %** of the contributions credited,
+Zulagen included, instead of `comm_renew_prem_inst` = 1,5 % (`comm_renew()`). Both rows are rows of
+`param_tariff_type.csv`, and the rule reads the channel through `sales_channel()` and the net tariff through
+`is_net_tariff()`, never through `model_point()`. A *Nettotarif* keeps the generation's commission and the
+standard 1,5 %; the `standard` and `direkt` channels are unchanged. The acquisition charge of the account
+above is not touched by this commission rule.
+
 ### (a) Contractual and guaranteed elements (cited)
 
 | Input | Value | Basis |
@@ -940,6 +951,8 @@ account is struck; the cash flows that pay them are **monthly**, with `k = proj_
                     + expense_claim_pp_once · ( pols_death(t) + pols_lapse(t) + pols_transfer(t) )
     commissions(t)= comm_acq_bsum_once · beitragssumme · l(0) · 1{t = 0 and duration_init = 0}
                     + comm_renew_prem_inst · ( E(k) + Z(k) ) · l(t)   in the month the contribution falls
+                    with comm_acq_bsum_once = comm_acq_bsum_makler (40 ‰), comm_renew_prem_inst = comm_renew_makler
+                    (1,0 %) on a makler point that is not a Nettotarif; the generation's rates otherwise
 
     net_cf(t)     = premiums(t) + zulagen(t)
                     − claims_death(t) − claims_lapse(t) − claims_transfer(t)

@@ -2094,9 +2094,18 @@ def comm_init_rate():
     is a **separate** column from :func:`expenses` and :func:`net_cf` subtracts each exactly
     once.
 
+    Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is not
+    a *Nettotarif* the rate is the tariff's own ``comm_acq_bsum_makler``, 40 per mille of the
+    *Beitragssumme* in every generation, in place of the generation's ``comm_acq_bsum_once``.
+    On a *Nettotarif* the rule does not apply and the generation's rate stands; a ``standard``
+    or ``direkt`` point keeps it too.
+
     Override reason: the initial commission is ``comm_acq_bsum_once`` of the *Beitragssumme* at
-    issue, products/riester_rente/technical-notes.md:890
+    issue, products/riester_rente/technical-notes.md:533, and on a makler point that is not a
+    Nettotarif its own ``comm_acq_bsum_makler``
     """
+    if not is_net_tariff() and sales_channel() == "makler":          # noqa: F821
+        return param("comm_acq_bsum_makler")                         # noqa: F821
     return param("comm_acq_bsum_once")                               # noqa: F821
 
 
@@ -2108,16 +2117,24 @@ def comm_renew(t):
     the month the contribution does and in no other; zero from *Rentenbeginn*, and zero in
     the month of the initial commission, which is paid instead of it.
 
+    Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is not
+    a *Nettotarif* the rate is the tariff's own ``comm_renew_makler``, 1.0 % instead of 1.5 %,
+    on the same contributions and Zulagen. On a *Nettotarif* the rule does not apply and the
+    generation's rate stands; a ``standard`` or ``direkt`` point keeps it too.
+
     Override reason: the renewal commission is a rate on the *Eigenbeitrag* and the Zulagen
-    in the month they fall, products/riester_rente/technical-notes.md:891
+    in the month they fall, products/riester_rente/technical-notes.md:533
     """
     if t == 0 and is_new_business():
         return 0.0
     if not prem_due(t):
         return 0.0
     k = proj_year(t)
-    return (param("comm_renew_prem_inst")                            # noqa: F821
-            * (eigenbeitrag_pp(k) + zulage_pp(k)) * pols_if(t))
+    if not is_net_tariff() and sales_channel() == "makler":          # noqa: F821
+        rate = param("comm_renew_makler")                            # noqa: F821
+    else:
+        rate = param("comm_renew_prem_inst")                         # noqa: F821
+    return rate * (eigenbeitrag_pp(k) + zulage_pp(k)) * pols_if(t)
 
 
 def income_other(t):

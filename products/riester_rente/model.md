@@ -194,6 +194,12 @@ On a point with `sales_channel` = `makler` that is not a *Nettotarif*, the rate 
 through `param` by `alpha_rate()`, the generation's rows of `param_keyed.csv` not applying to it.
 A *Nettotarif* keeps the generation's rate. On the anchor, which is generation 2022, 168,00 € at
 `k = 0` and `k = 1` and nothing from `k = 2`.
+The same channel sets the commissions, a task of the Vertriebsweg makler [std]: on a `makler` point that is
+not a *Nettotarif* the initial commission is `comm_acq_bsum_makler` = 0,040 of the *Beitragssumme* in every
+generation, read by `comm_init_rate()`, and the renewal commission is `comm_renew_makler` = 0,010 of the
+contributions credited, Zulagen included, in place of `comm_renew_prem_inst` = 0,015, read by `comm_renew()`.
+Both are rows of `param_tariff_type.csv`. A *Nettotarif* keeps the generation's commission and the 0,015; the
+`standard` and `direkt` channels are unchanged. The account's acquisition charge above is not touched by it.
 It never appears in `result_cf()`, being a deduction *before* the account, but 168,00 € of the
 488,90 € rise in the *Sparbeitrag* between `k = 1` and `k = 2` is the charge ending rather
 than the contribution rising.

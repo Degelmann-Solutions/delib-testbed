@@ -288,8 +288,15 @@ On the sales channel `makler` (`sales_channel()`, outside a *Nettotarif*, `is_ne
 tariff adds an *Amortisationszuschlag* of 15 ‰ of the *Beitragssumme* to its acquisition charge, outside
 the *Höchstzillmersatz* cap and in the same years, and the insurer's acquisition expense rises by the
 same 15 ‰ at inception. Both rates are rows of `param_tariff_type.csv`. Neither figure comes from a
-carrier document; the rule is the task's and is **[std]**. The standard and direct channels, and every
-shipped point, are unchanged.
+carrier document; the rule is the task's and is **[std]**.
+
+On the sales channel `direkt` (`sales_channel()`, outside a *Nettotarif*), the tariff takes **no**
+acquisition charge: `charge_acq_base_bsum()` is 0 in the account and in the shadow account. The
+premium-based *Verwaltungskosten* rate `β` rises by `acq_run_prem_direkt` (2,5 percentage points, 3 % to
+5,5 %) over the premium-paying term, read by `charge_admin_prem_rate()`, and the insurer's actual
+acquisition expense is 5 ‰ of the *Beitragssumme* at inception (`expense_acq_direkt_bsum_once`). These
+are the task's **[std]** levels, rows of `param_tariff_type.csv`. The standard channel, and every shipped
+point, are unchanged.
 
 `av_min_pp(k)` is a **shadow** account carrying the same recursion with the acquisition
 charge on the statutory five-year spread of § 169 Abs. 3 VVG, and it exists only to produce

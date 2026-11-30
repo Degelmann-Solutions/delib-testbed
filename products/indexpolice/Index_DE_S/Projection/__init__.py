@@ -668,6 +668,53 @@ def expense_acq_makler_bsum():
     return param("expense_acq_makler_bsum_once")                      # noqa: F821
 
 
+def is_direkt_point():
+    """True on the sales channel *direkt* outside a *Nettotarif*, read through the cells only.
+
+    The *Nettotarif* goes first: on ``net_tariff`` = 1 the direct-sales rule does not apply, and
+    nothing in it changes. ``sales_channel()`` is ``standard`` on every shipped point, so the
+    rule is off there and raises nothing.
+    """
+    return not is_net_tariff() and sales_channel() == "direkt"        # noqa: F821
+
+
+def charge_acq_base_bsum():
+    """The tariff's acquisition charge per unit of the *Beitragssumme*, before the *Makler* surcharge.
+
+    ``min(charge_acq_bsum_once, acq_charge_cap_bsum())``, the cap holding as before. On the
+    sales channel *direkt* (not a *Nettotarif*, :func:`is_direkt_point`) there is no
+    acquisition charge at all: 0.0, in the account and in the shadow account alike.
+    """
+    if is_direkt_point():
+        return 0.0
+    return min(param("charge_acq_bsum_once"), acq_charge_cap_bsum())  # noqa: F821
+
+
+def expense_acq_base_bsum():
+    """The tariff's acquisition expense per unit of the *Beitragssumme*, before the *Makler* surcharge.
+
+    ``expense_acq_bsum_once`` (2.5 %, the generations' keyed rows included). On the sales
+    channel *direkt* (not a *Nettotarif*) the insurer's actual acquisition cost is 5 per mille
+    in every generation: ``expense_acq_direkt_bsum_once``, which no keyed row reaches.
+    """
+    if is_direkt_point():
+        return param("expense_acq_direkt_bsum_once")                  # noqa: F821
+    return param("expense_acq_bsum_once")                             # noqa: F821
+
+
+def charge_admin_prem_rate():
+    """``beta``: the premium-based *Verwaltungskosten* rate per unit of the premium collected.
+
+    ``charge_admin_prem_inst``, 3 %. On the sales channel *direkt* (not a *Nettotarif*) the
+    rate rises by ``acq_run_prem_direkt`` (2.5 percentage points) over the whole premium-paying
+    term, so 5.5 %; the same rate in the account and in the shadow account.
+    """
+    rate = param("charge_admin_prem_inst")                            # noqa: F821
+    if is_direkt_point():
+        rate = rate + param("acq_run_prem_direkt")                    # noqa: F821
+    return rate
+
+
 def prem_charge_acq_pp(k):
     """``alpha(k)``: the acquisition charge deducted from the premium in period k.
 
@@ -690,8 +737,7 @@ def prem_charge_acq_pp(k):
     """
     if not prem_due(12 * k):
         return 0.0
-    charge = (min(param("charge_acq_bsum_once"),                      # noqa: F821
-                  acq_charge_cap_bsum())
+    charge = (charge_acq_base_bsum()
               + charge_acq_makler_bsum()) * beitragssumme()           # noqa: F821
     if prem_form() == "single":
         return charge
@@ -717,8 +763,7 @@ def prem_charge_acq_min_pp(k):
     """
     if not prem_due(12 * k):
         return 0.0
-    charge = (min(param("charge_acq_bsum_once"),                      # noqa: F821
-                  acq_charge_cap_bsum())
+    charge = (charge_acq_base_bsum()
               + charge_acq_makler_bsum()) * beitragssumme()           # noqa: F821
     if prem_form() == "single":
         return charge
@@ -732,7 +777,7 @@ def prem_charge_adm_pp(k):
     *Verwaltungskosten* taken as the premium is credited.  **[std]**: no German insurer
     publishes a charge level for this product.
     """
-    return param("charge_admin_prem_inst") * prem_pp(k)        # noqa: F821
+    return charge_admin_prem_rate() * prem_pp(k)
 
 
 def prem_to_av_pp(k):
@@ -2437,10 +2482,14 @@ def exp_acq_pp(t):
     On a *Makler* point that is not a *Nettotarif* the expense rises by
     :func:`expense_acq_makler_bsum` (15 per mille of ``BS``), the same amount the charge
     adds, so the strain is still set equal to what the charges recover.
+
+    On the sales channel *direkt* (not a *Nettotarif*) the base is
+    :func:`expense_acq_base_bsum` (5 per mille) instead of 2.5 %, and the charge is 0: the
+    insurer's expense then exceeds what the charges recover, which is the rule's intent.
     """
     if t != t_start() or not is_new_business():
         return 0.0
-    return (param("expense_acq_bsum_once")                            # noqa: F821
+    return (expense_acq_base_bsum()
             + expense_acq_makler_bsum()) * beitragssumme()            # noqa: F821
 
 

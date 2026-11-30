@@ -436,8 +436,9 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
 |---|---|---|
 | *Abschluss- und Vertriebskosten* | **2,5 % of the *Beitragssumme***, financed by *Zillmerung*, against a DeckRV § 4 *Höchstzillmersatz* of **25 ‰** ("Der Zillmersatz darf 25 Promille der Summe aller Prämien nicht überschreiten"), cut from 40 ‰ on 1 January 2015 | **matches both retrieved carrier disclosures** [S4] [S11]; ceiling [R7] [REG-R16] [REG-R20]. For the generations 2007, 2012 and 2013 (issue 2007 to 2014) the charge and the expense are **4,0 %** of the *Beitragssumme* and the ceiling **40 ‰**, the level then in force; the ceiling is the tariff's own value, not the core's 25 ‰ |
 | Acquisition-cost spread | Over the **first five years** | **[std]** (25); [REG-R28] |
-| *Amortisationszuschlag* on the sales channel *Makler* (not a *Nettotarif*) | **15 ‰ of the *Beitragssumme***, in the same instalments and years as the acquisition charge (at once for an *Einmalbeitrag*), outside the *Höchstzillmersatz* cap; the same amount in the account and in the shadow account of the *Mindestrückkaufswert*; the insurer's *Abschlusskosten* rise by the same 15 ‰ at inception. A *Nettotarif* is exempt; the channels *standard* and *direkt* are unchanged | **[std]**, task Vertriebsweg makler; (30) |
-| *Verwaltungskosten*, premium-based `β` | **3 % of each gross premium** | **[std]** (26) |
+| *Amortisationszuschlag* on the sales channel *Makler* (not a *Nettotarif*) | **15 ‰ of the *Beitragssumme***, in the same instalments and years as the acquisition charge (at once for an *Einmalbeitrag*), outside the *Höchstzillmersatz* cap; the same amount in the account and in the shadow account of the *Mindestrückkaufswert*; the insurer's *Abschlusskosten* rise by the same 15 ‰ at inception. A *Nettotarif* is exempt; the channel *standard* is unchanged | **[std]**, task Vertriebsweg makler; (30) |
+| Sales channel *direkt* (not a *Nettotarif*): *Abschluss- und Vertriebskosten* | **None** — no acquisition charge on the *Beitragssumme*, in the account and in the shadow account. The insurer's actual *Abschlusskosten* are **5 ‰ of the *Beitragssumme*** in every generation, at inception (policing without a sales commission). The *Verwaltungskosten* rate `β` rises by **2,5 percentage points** (3 % to 5,5 %) over the whole *Beitragszahlungsdauer*, and for an *Einmalbeitrag* on the single premium, in the account and in the shadow account alike. A *Nettotarif* is exempt and keeps the standard charges | **[std]**, task Vertriebsweg direkt; (31) |
+| *Verwaltungskosten*, premium-based `β` | **3 % of each gross premium**; **5,5 %** on the sales channel *direkt* (not a *Nettotarif*), see the row above | **[std]** (26) |
 | *Verwaltungskosten*, reserve-based `γ` | **0,25 % of the *Deckungskapital* per year** | **[std]** (26) |
 | *Stückkosten* | **36,00 € per policy per year**, inflating at 2,0 % | **[std]** (26) |
 | *Stornoabzug* | **2 % of the *Deckungskapital***, subject to the § 169 Abs. 3 floor | **[std]** (27) |
@@ -504,6 +505,13 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
     charge and the insurer pays the same 15 ‰ beyond its acquisition expense. Neither figure was taken from
     a carrier document; both are **[std]** levels set by the task and held in `param_tariff_type.csv`. The
     statutory reading of a charge above the *Höchstzillmersatz* is open.
+
+31. **The direct sales channel is a task of the sales channel, not a market finding.** On the sales channel
+    *direkt*, outside a *Nettotarif*, the tariff takes no acquisition charge and carries the acquisition cost
+    as 2,5 percentage points more of *Verwaltungskosten* over the premium-paying term, the insurer's actual
+    acquisition expense being 5 ‰ of the *Beitragssumme*. The rates are **[std]** levels set by the task and
+    held in `param_tariff_type.csv` (`acq_run_prem_direkt`, `expense_acq_direkt_bsum_once`). The neutral
+    channel *standard* and the channel *makler* are unchanged.
 
 ---
 

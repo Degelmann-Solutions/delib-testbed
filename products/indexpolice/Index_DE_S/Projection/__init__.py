@@ -683,9 +683,11 @@ def charge_acq_base_bsum():
 
     ``min(charge_acq_bsum_once, acq_charge_cap_bsum())``, the cap holding as before. On the
     sales channel *direkt* (not a *Nettotarif*, :func:`is_direkt_point`) there is no
-    acquisition charge at all: 0.0, in the account and in the shadow account alike.
+    acquisition charge at all: 0.0, in the account and in the shadow account alike. A
+    *Nettotarif* (``is_net_tariff()``) takes none in any channel and in any generation, so
+    it goes first and returns 0.0 before the cap is read.
     """
-    if is_direkt_point():
+    if is_net_tariff() or is_direkt_point():                          # noqa: F821
         return 0.0
     return min(param("charge_acq_bsum_once"), acq_charge_cap_bsum())  # noqa: F821
 
@@ -695,8 +697,12 @@ def expense_acq_base_bsum():
 
     ``expense_acq_bsum_once`` (2.5 %, the generations' keyed rows included). On the sales
     channel *direkt* (not a *Nettotarif*) the insurer's actual acquisition cost is 5 per mille
-    in every generation: ``expense_acq_direkt_bsum_once``, which no keyed row reaches.
+    in every generation: ``expense_acq_direkt_bsum_once``, which no keyed row reaches. On a
+    *Nettotarif* (``is_net_tariff()``) it is the same 5 per mille in every generation and
+    channel, ``expense_acq_net_bsum_once``, since the policing carries no sales commission.
     """
+    if is_net_tariff():                                               # noqa: F821
+        return param("expense_acq_net_bsum_once")                     # noqa: F821
     if is_direkt_point():
         return param("expense_acq_direkt_bsum_once")                  # noqa: F821
     return param("expense_acq_bsum_once")                             # noqa: F821
@@ -2486,6 +2492,9 @@ def exp_acq_pp(t):
     On the sales channel *direkt* (not a *Nettotarif*) the base is
     :func:`expense_acq_base_bsum` (5 per mille) instead of 2.5 %, and the charge is 0: the
     insurer's expense then exceeds what the charges recover, which is the rule's intent.
+
+    On a *Nettotarif* the base is :func:`expense_acq_base_bsum` too, 5 per mille in every
+    generation, and the charge is 0 (:func:`charge_acq_base_bsum`), so the same holds there.
     """
     if t != t_start() or not is_new_business():
         return 0.0

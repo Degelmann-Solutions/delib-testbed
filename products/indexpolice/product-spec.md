@@ -438,6 +438,7 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
 | Acquisition-cost spread | Over the **first five years** | **[std]** (25); [REG-R28] |
 | *Amortisationszuschlag* on the sales channel *Makler* (not a *Nettotarif*) | **15 ‰ of the *Beitragssumme***, in the same instalments and years as the acquisition charge (at once for an *Einmalbeitrag*), outside the *Höchstzillmersatz* cap; the same amount in the account and in the shadow account of the *Mindestrückkaufswert*; the insurer's *Abschlusskosten* rise by the same 15 ‰ at inception. A *Nettotarif* is exempt; the channel *standard* is unchanged | **[std]**, task Vertriebsweg makler; (30) |
 | Sales channel *direkt* (not a *Nettotarif*): *Abschluss- und Vertriebskosten* | **None** — no acquisition charge on the *Beitragssumme*, in the account and in the shadow account. The insurer's actual *Abschlusskosten* are **5 ‰ of the *Beitragssumme*** in every generation, at inception (policing without a sales commission). The *Verwaltungskosten* rate `β` rises by **2,5 percentage points** (3 % to 5,5 %) over the whole *Beitragszahlungsdauer*, and for an *Einmalbeitrag* on the single premium, in the account and in the shadow account alike. A *Nettotarif* is exempt and keeps the standard charges | **[std]**, task Vertriebsweg direkt; (31) |
+| *Abschluss- und Vertriebskosten* on a *Nettotarif* (`net_tariff` = 1) | **None**, in every generation and on every sales channel, the keyed cap of the generations included; no *Amortisationszuschlag* and no running acquisition charge. The insurer's actual *Abschlusskosten* are **5 ‰ of the *Beitragssumme*** in every generation, at inception (policing without an acquisition commission). The *Verwaltungskosten* and the *Stornoabzug* are unchanged | **[std]**, task Nettotarif; (32) |
 | *Verwaltungskosten*, premium-based `β` | **3 % of each gross premium**; **5,5 %** on the sales channel *direkt* (not a *Nettotarif*), see the row above | **[std]** (26) |
 | *Verwaltungskosten*, reserve-based `γ` | **0,25 % of the *Deckungskapital* per year** | **[std]** (26) |
 | *Stückkosten* | **36,00 € per policy per year**, inflating at 2,0 % | **[std]** (26) |
@@ -512,6 +513,12 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
     acquisition expense being 5 ‰ of the *Beitragssumme*. The rates are **[std]** levels set by the task and
     held in `param_tariff_type.csv` (`acq_run_prem_direkt`, `expense_acq_direkt_bsum_once`). The neutral
     channel *standard* and the channel *makler* are unchanged.
+
+32. **The net tariff is a task of the tariff, not a market finding.** On a *Nettotarif* (`net_tariff` = 1),
+    whatever the generation and the sales channel, the tariff levies no acquisition charge, and the insurer's
+    actual acquisition expense is 5 ‰ of the *Beitragssumme* at inception. The rate is **[std]**, set by the
+    task, and held in `param_tariff_type.csv` as `expense_acq_net_bsum_once`. The *Verwaltungskosten* and the
+    *Stornoabzug* are unchanged. Shipped points carry `net_tariff` = 0, so nothing changes for them.
 
 ---
 

@@ -298,6 +298,14 @@ acquisition expense is 5 ‰ of the *Beitragssumme* at inception (`expense_acq_d
 are the task's **[std]** levels, rows of `param_tariff_type.csv`. The standard channel, and every shipped
 point, are unchanged.
 
+On a **net tariff** (`net_tariff` = 1, `is_net_tariff()`), the tariff takes **no** acquisition charge in
+any generation and on any sales channel: `charge_acq_base_bsum()` is 0, in the account and in the shadow
+account, and the makler surcharge is off as well. The insurer's actual acquisition expense is 5 ‰ of the
+*Beitragssumme* at inception (`expense_acq_net_bsum_once`), in place of the generation's expense. The
+*Verwaltungskosten*, the reserve charge and the *Stornoabzug* are unchanged. The rate is a row of
+`param_tariff_type.csv`, a **[std]** level set by the task. On `net_tariff` = 0, every shipped point, nothing
+changes.
+
 `av_min_pp(k)` is a **shadow** account carrying the same recursion with the acquisition
 charge on the statutory five-year spread of § 169 Abs. 3 VVG, and it exists only to produce
 `min_surr_pp(k)`. It is not the reserve, it is not published in the cash flow statement, and

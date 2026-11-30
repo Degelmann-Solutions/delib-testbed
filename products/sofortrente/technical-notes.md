@@ -553,9 +553,9 @@ three-class split, and confusing them is pitfall 12's neighbour.
 
 | Input | Value | Basis |
 |---|---|---|
-| `load_acq_sp_once` α — acquisition loading in the tariff | **2,5 %** of `SP`, a row of `param_tariff_type.csv`; **4,0 %** (`load_acq_makler_sp_once`) on a makler point that is not a *Nettotarif*, see "The sales channel makler" below | **[std]** (c1) |
+| `load_acq_sp_once` α — acquisition loading in the tariff | **2,5 %** of `SP`, a row of `param_tariff_type.csv`; **4,0 %** (`load_acq_makler_sp_once`) on a makler point that is not a *Nettotarif*; **0** on a *Nettotarif* (`net_tariff` = 1), see "The sales channel makler" and "The net tariff" below | **[std]** (c1) |
 | `load_admin_annval_once` β — administration loading on the annuity value | **2,0 %**, a row of `param_tariff_type.csv` | **[std]** (c1) |
-| `expense_acq_sp_once`, `expense_acq_pp_once` — acquisition expense actually incurred at `t = 0` | **2,0 %** of `SP` **plus 200 €**, two rows of `param_tariff_type.csv`; on the same makler point the rate is **3,5 %** (`expense_acq_makler_sp_once`) | **[std]** (c1) |
+| `expense_acq_sp_once`, `expense_acq_pp_once` — acquisition expense actually incurred at `t = 0` | **2,0 %** of `SP` **plus 200 €**, two rows of `param_tariff_type.csv`; on the same makler point the rate is **3,5 %** (`expense_acq_makler_sp_once`); on a *Nettotarif* the rate is **0**, the 200 € alone | **[std]** (c1) |
 | `expense_admin_pp_ann` — maintenance expense per annum, per unit of `pols_if` | **60 €**, a row of `param_tariff_type.csv`, accrued monthly | **[std]** (c1) |
 | `expense_pay_pp_inst` — cost of running one instalment | **1,50 €** per instalment paid, a row of `param_tariff_type.csv` | **[std]** (c1) |
 | `expense_infl` — expense inflation | **2,0 %** p.a., the house-wide rate (acceptance of 2026-11-09; was 1,5 %), an item of the core file `param_core.csv`, stepping at the policy anniversary | **[std]** (c1) |
@@ -588,9 +588,18 @@ The loading reaches the annuity of the equivalence `R = SP_net / (ä (1 + beta))
 and `check_equivalence()` through `net_single_prem()` alone, so all three move together and the
 identity still closes. A guaranteed annuity the point states (`annuity_pp_init` above 0) is taken as
 given and enters no formula; only the expense at `t = 0` moves, and an in-force point carries none.
-On `standard` and `direkt` points, and on a *Nettotarif*, every value above is the one of the table.
-No shipped point changes: the one makler point, 15, is a *Nettotarif*. The rates are **[std]** and
+On `standard` and `direkt` points every value above is the one of the table. The rates are **[std]** and
 rows of `param_tariff_type.csv`; the fixed 200 € per contract is not channel-dependent.
+
+**The net tariff (task Nettotarif).** On a point with `net_tariff` = 1 the tariff levies no acquisition
+charge, whatever the sales channel. The rule reads `is_net_tariff()`, never `model_point()`, in the
+cells that read the charge: `acq_loading_sp()` returns 0 (so `SP_net = SP`, and the annuity of the
+equivalence, the refund solve and `check_equivalence()` follow through `net_single_prem()`), and
+`expense_acq_sp_rate()` returns 0, so the acquisition expense at `t = 0` is `pols_if_init · expense_acq_pp_once`
+alone, the fixed 200 € per contract and no share of the *Einmalbeitrag*. The administration charge on the
+annuity value, `load_admin_annval_once` β, stays. On `net_tariff` = 0 nothing changes and no error is raised.
+Point 15 is the one shipped point with `net_tariff` = 1 and is affected: its net single premium rises
+to the whole *Einmalbeitrag* and its expense at `t = 0` falls to the 200 €.
 
 ### The tariff generations
 
@@ -666,7 +675,7 @@ tagged in the tables above.
 | `m`, `p` | `ann_freq`, `pay_period_mths` | instalments per year; months between them, `p = 12/m` |
 | `D`, `G` | `defer_mths`, `guar_years` | deferment in months; guarantee period in years |
 | `SP`, `SP_net` | `prem_gross_level_pp`, `net_single_prem` | *Einmalbeitrag*; `SP(1 − α)` |
-| `α`, `β` | `load_acq_sp_once` (`load_acq_makler_sp_once` on a makler point), `load_admin_annval_once` | acquisition and annuity-administration loadings |
+| `α`, `β` | `load_acq_sp_once` (`load_acq_makler_sp_once` on a makler point, 0 on a net point), `load_admin_annval_once` | acquisition and annuity-administration loadings |
 | `i`, `v` | `rechnungszins` | tariff *Rechnungszins*; `v = 1/(1 + i)` |
 | `R` | `annuity_pp_derived`, `annuity_guar_inst_pp(t)` | the *garantierte Rente* per instalment |
 | `U(t)`, `A(t)` | `annuity_surp_pp`, `annuity_pp` | *Überschussrente* instalment; total instalment `R + U(t)` |
@@ -895,7 +904,8 @@ buried in a total.
 **Expenses.**
 
     expenses(t) = 1{t = 0} · pols_if_init · ( expense_acq_sp_rate · SP + expense_acq_pp_once )
-                  with expense_acq_sp_rate = expense_acq_makler_sp_once on a makler point (below)
+                  with expense_acq_sp_rate = expense_acq_makler_sp_once on a makler point (below),
+                  and 0 on a net point (net_tariff = 1, "The net tariff" below)
                 + ( c_e / 12 ) · inflation_factor(t) · pols_if(t)
                 + 1{payment month} · c_p · inflation_factor(t) · pols_if_init · payment_factor(t)
 

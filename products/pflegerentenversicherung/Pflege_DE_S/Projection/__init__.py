@@ -491,6 +491,11 @@ def benefit_pct(g):
     only the final months at grade 5 — so the time-weighted average percentage over a spell
     is far below 100 %, and two tariffs with the same top step and different middle steps
     differ by more than the headline suggests.
+
+    The generation of the point selects the rows: the generations 1994, 2004, 2007, 2009,
+    2012, 2013 and 2015 read their own ``delib_std`` rows, 0 / 40 / 70 / 100 / 100 %, and
+    every other generation the rows of every generation.  The read is
+    ``table_generation(...)`` of the table, so no formula here branches on the generation.
     """
     table = data.benefit_scale_table_dict_of(                        # noqa: F821
         table_generation(data.benefit_scale_table_generations()))    # noqa: F821

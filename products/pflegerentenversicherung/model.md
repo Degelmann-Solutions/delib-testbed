@@ -163,6 +163,11 @@ get the premium stream wrong:
 - a life inside its *Karenzzeit* is **not** waived, because no annuity is yet payable;
 - a *Pflegegrad* 1 life is **not** waived on `delib_std`, where `π_1 = 0`, and **is** waived on
   `bahr`, where it is 10 % — the same life, two schedules, opposite answers;
+- the schedule of a point depends on its generation as well: in generations 1994, 2004, 2007, 2009,
+  2012, 2013 and 2015 `delib_std` reads 0 / 40 / 70 / 100 / 100 % (the *Pflegestufen* of 1992 carried
+  over to the grades, decision of the owner, 2026-11-30), so `π_2` is 40 % there and 30 % in the
+  other generations, and `π_3` is 70 % against 50 %; the waiver follows the same row, and grade 1
+  stays unwaived on every schedule;
 - a life downgraded out of the insured grades **leaves** the waived population and starts paying
   again, so `pols_prem` is structurally non-monotone.
 

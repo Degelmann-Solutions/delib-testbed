@@ -137,6 +137,11 @@ def benefit_scale_table():
     fixed by German statute; it is carried for comparison, since a *Pflegerente* written
     by a *Lebensversicherer* cannot be a *geförderter Tarif*.
 
+    The generations 1994, 2004, 2007, 2009, 2012, 2013 and 2015 have rows of their own for
+    ``delib_std``: 0 / 40 / 70 / 100 / 100 %, the *Leistungsspektrum* of the *Pflegestufen* of
+    1992 carried over to the grades (decision of the owner, 2026-11-30).  ``bahr`` and the
+    other generations read the rows of every generation.
+
     The rows of every generation (``table_rows``; docs/core.md, "Values per
     tariff and generation").
     """

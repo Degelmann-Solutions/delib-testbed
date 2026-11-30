@@ -186,7 +186,10 @@ year, like the two balances it moves between, so it sits in `result_acct()` with
 The AltZertG requires acquisition costs to be spread over **at least five years** [R1] — a
 tighter cap on *Zillmerung* than anything the VVG imposes on a Schicht-3 contract. So
 `acq_charge_pp(k)` is one fifth of `charge_acq_bsum_once × beitragssumme` in contract years 1 to 5
-and zero after: on the anchor, 168,00 € at `k = 0` and `k = 1` and nothing from `k = 2`.
+and zero after. `charge_acq_bsum_once` is read per generation through `param_keyed.csv`: 0,040 for
+the generations 2002, 2004, 2005, 2006, 2007 and 2012, which lies above the 25 ‰ *Höchstzillmersatz*
+by the owner's decision of 2026-11-30, and 0,025 (the tariff type's value) for 2015, 2017 and 2022.
+On the anchor, which is generation 2022, 168,00 € at `k = 0` and `k = 1` and nothing from `k = 2`.
 It never appears in `result_cf()`, being a deduction *before* the account, but 168,00 € of the
 488,90 € rise in the *Sparbeitrag* between `k = 1` and `k = 2` is the charge ending rather
 than the contribution rising.

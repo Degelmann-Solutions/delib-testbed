@@ -2078,9 +2078,11 @@ def expenses_claim(t):
 def comm_init_rate():
     """``comm_acq_bsum_once``, the initial commission rate on the *Beitragssumme* **[std]**.
 
-    Paid at issue on a point written at the valuation date.  The initial rate sits at the
-    *Höchstzillmersatz*; **the cash leaves at issue while the charge is recovered over five
-    years**, and that gap is the new-business strain the insurer carries.  The commission
+    Paid at issue on a point written at the valuation date.  The initial rate of the generations
+    2015 to 2022 sits at the *Höchstzillmersatz*; the generations 2002 to 2012 carry 40 per mille,
+    a row of ``param_keyed.csv`` read by :func:`param`.  **The cash leaves at issue while the
+    charge is recovered over five years**, and that gap is the new-business strain the insurer
+    carries.  The commission
     is a **separate** column from :func:`expenses` and :func:`net_cf` subtracts each exactly
     once.
 

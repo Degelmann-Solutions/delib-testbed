@@ -510,8 +510,16 @@ the generations start with the market start of the class, and a tariff runs on u
 
 Every shipped point carries the generation whose window holds its `issue_year`, and its own
 `rechnungszins` is at or below the rate of that generation. The point's rate stays a column of its
-own, which need not follow from the year of issue. No cell reads the table or the column
-`tariff_generation` yet.
+own, which need not follow from the year of issue. No cell reads the table yet; the column
+`tariff_generation` is read by `param` for the items of `param_keyed.csv`.
+
+The acquisition cost differs by generation (decision of the owner, 2026-11-30), written as rows of
+`param_keyed.csv`, the value per generation of the items `charge_acq_bsum_once` and
+`comm_acq_bsum_once`. The generations `2002`, `2004`, `2005`, `2006`, `2007` and `2012` (issues up to
+2014) carry **40 ‰** of the *Beitragssumme* for both the acquisition charge, spread over five years as
+before, and the initial commission; the generations `2015`, `2017` and `2022` keep **25 ‰**, the value of
+`param_tariff_type.csv`, which is the neutral value of the generation `2022`. No other item differs by
+generation.
 
 ### (a) Contractual and guaranteed elements (cited)
 
@@ -566,7 +574,7 @@ own, which need not follow from the year of issue. No cell reads the table or th
 | *Risikoüberschuss* and *Kostenüberschuss* | **Zero** in the base run | **[std]** (5) |
 | *Schlussüberschussanteil* | **2,0 %** (`slueb_rate`, a row of `param_tariff_type.csv`) of contributions credited, declared at *Rentenbeginn*, and **counted toward the guarantee** | **[std]** (6), gap 9 |
 | *Bewertungsreserven* share | **1,0 %** (`bwr_rate`, a row of `param_tariff_type.csv`) of the account at *Rentenbeginn*, the *hälftige* participation of § 153 Abs. 3 VVG | [REG-R24]; level **[std]** (6) |
-| Acquisition charge | **2,5 %** (`charge_acq_bsum_once`, a row of `param_tariff_type.csv`) of `beitragssumme`, in five equal instalments in contract years 1 to 5, **whether or not contributions are paid** | [R1] [REG-R16]; level **[std]** (7) — against **1,0 % of the *Eigenbeiträge*** at the one carrier now in hand [S4] |
+| Acquisition charge | **2,5 %** (`charge_acq_bsum_once`, a row of `param_tariff_type.csv`) of `beitragssumme` for the generations `2015`, `2017` and `2022`, and **4,0 %** (`charge_acq_bsum_once`, a row of `param_keyed.csv` per generation) for the generations `2002`, `2004`, `2005`, `2006`, `2007` and `2012`, in five equal instalments in contract years 1 to 5, **whether or not contributions are paid** | [R1] [REG-R16]; level **[std]** (7) — against **1,0 % of the *Eigenbeiträge*** at the one carrier now in hand [S4]. The 4,0 % of the older generations lies **above** the 2,5 % *Höchstzillmersatz* and is the owner's decision (2026-11-30), not a cap the model applies |
 | Administration charge | **4,0 %** of each contribution credited, Zulagen **included**, plus a fixed **12,00** per year (`charge_admin_prem_inst`, `charge_admin_pp_ann`, rows of `param_tariff_type.csv`) | Charging the Zulagen is **confirmed** [S2] [S4] [S6] [S9], gap 14 closed; the **rate** is contradicted — 2,1 % on contributions against **6,0 % on Zulagen** at [S4] — and the levels stay **[std]** (7) |
 | Frequency loading | 1.0000 / 1.0100 / 1.0200 / 1.0300 for annual / half-yearly / quarterly / monthly, treated as a **charge** and never credited to the account | **[std]** (7). One scale is now observed and has a different **mechanic**: +1,0 / +2,0 / +3,0 percentage points on the administration **rate** for half-yearly / quarterly / monthly [S4] |
 | *Risikobeitrag* | **Zero** — the death benefit is the account value, so there is no sum at risk | design consequence **[std]** |
@@ -666,7 +674,7 @@ not from data.
 | Commutation take-up | **Computed, not assumed** — the model tests the annuity against the threshold | The one behavioural quantity here that does not need a rate |
 | *Teilkapitalauszahlung* take-up | **30 %** on the anchor, 0 % on model point 12 | German commentary reports the lump sum as usual `[unverified]`; **gap 10 records that this rests on nothing** |
 | Expenses `expense_admin_pp_ann`, `expense_annuity_pp_ann`, `expense_claim_pp_once`, `expense_acq_pp_once`, `expense_acq_bsum_once`, rows of `param_tariff_type.csv` | **30.00** p.a. per in-force policy inflating at **2,0 %** (`expense_infl`, an item of the core file `param_core.csv`); **24.00** p.a. per annuitant; **80.00** per claim; **150.00 + 2,0 %** of `beitragssumme` at issue | No German insurer publishes a unit cost. The per-policy maintenance figure carries the Zulage administration — the *Dauerzulageantrag* (§ 89 Abs. 1a), the annual data transmission (§ 89 Abs. 3), the quarterly reclaim remittance (§ 90 Abs. 3), the *Leistungsmitteilung* (§ 22 Nr. 5 Satz 7, due on first receipt and on change rather than annually) and the separate annual information duty of AltZertG § 7a [R4] [R11] [R12] — which is a real and product-specific cost |
-| Commission | **2,5 %** of `beitragssumme` at issue, **1,5 %** of contributions thereafter (`comm_acq_bsum_once`, `comm_renew_prem_inst`, rows of `param_tariff_type.csv`) | The initial rate is set at the *Höchstzillmersatz* [REG-R16] [REG-R20]. **The cash leaves at issue while the charge is recovered over five years** [R1]; that gap is the new-business strain and it is carried by the insurer |
+| Commission | **2,5 %** of `beitragssumme` at issue for the generations `2015`, `2017` and `2022`, **4,0 %** for the generations `2002`, `2004`, `2005`, `2006`, `2007` and `2012` (`comm_acq_bsum_once`, a row of `param_tariff_type.csv` and one of `param_keyed.csv` per older generation); **1,5 %** of contributions thereafter (`comm_renew_prem_inst`, a row of `param_tariff_type.csv`) | The initial rate of the newer generations is set at the *Höchstzillmersatz* [REG-R16] [REG-R20]; the 4,0 % of the older ones lies above it, by the owner's decision of 2026-11-30. **The cash leaves at issue while the charge is recovered over five years** [R1]; that gap is the new-business strain and it is carried by the insurer |
 
 9. ***Beitragsfreistellung* is the German Riester book's dominant exit** [R25], and the model
    represents it as a **switch on the model point** rather than as a decrement. The reason is
@@ -748,6 +756,7 @@ All of it is **annual** and takes `k`: one contribution, two charges, one *Sparb
     B(k)   = E(k) + Z(k) + contrib_extra_pp · 1{is_accum_y(k)}      charge base, unloaded
     C(k)   = E(k)·φ + Z(k) + contrib_extra_pp · 1{is_accum_y(k)}    cash actually received
     K_a(k) = charge_acq_bsum_once · beitragssumme / 5      if d(k) < 5 and k ≤ T, else 0
+           (charge_acq_bsum_once of the point's generation: 0,040 for 2002–2012, else 0,025)
     K_v(k) = charge_admin_prem_inst · B(k) + charge_admin_pp_ann + E(k)·(φ − 1)
     S(k)   = C(k) − K_a(k) − K_v(k)
            = B(k) − K_a(k) − charge_admin_prem_inst · B(k) − charge_admin_pp_ann

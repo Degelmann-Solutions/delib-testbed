@@ -211,6 +211,15 @@ each gross premium instead of 0.015. The acquisition charge, the instalments and
 unchanged. A net tariff is not touched by the rule, and no shipped point is a makler point that is
 not a net tariff.
 
+**The direct channel.** A model point with `sales_channel` `direkt` that is not a *Nettotarif*
+(`is_direkt_channel()`, reading `sales_channel()` and `is_net_tariff()`) has no acquisition charge
+on the *Beitragssumme*: `alpha_rate()` returns `acq_bsum_direkt` = 0, so the zillmer amount and its
+instalments are zero, in every cost group and on a single premium. The *Zuzahlungskosten* stay. It
+pays no commission: `comm_acq_bsum_direkt` = 0 in place of the initial commission and
+`comm_renew_direkt` = 0 in place of the renewal commission. Its premium-based charge
+`charge_admin_prem_inst()` rises by `acq_run_prem_direkt` = 0.025 (4.0 % to 6.5 %) while premiums
+flow. The rule is read from `param_tariff_type.csv`; no shipped point carries `direkt`.
+
 The instalment **count** is the window divided by the frequency — 60 monthly, 20 quarterly, 10
 half-yearly, 5 annual, and **24** on model point 12, whose premium term is two years; a
 shortened term still spread over sixty months would understate every instalment.

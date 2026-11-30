@@ -522,6 +522,15 @@ commission of **1.0 %** of each gross premium instead of 1.5 % **[std]**. Both r
 `param_tariff_type.csv`. The acquisition charge, the expenses and the unit-linked charges are not
 changed by the channel, and a *Nettotarif* keeps the commission its own cells give it.
 
+**The direct channel pays no commission and no one-off acquisition charge.** A contract sold
+*Vertriebsweg* direkt (`sales_channel` `direkt`) that is not a *Nettotarif* has **no acquisition
+charge on the *Beitragssumme***, no *Zillmerung* and no instalment (`acq_bsum_direkt` = 0), and
+**no commission**, neither initial nor renewal. In exchange the premium-based charge of its cost
+group rises by **2.5 percentage points** (`acq_run_prem_direkt`) while premiums flow, so 4.00 %
+becomes **6.5 %** on the composite. The charge on a *Zuzahlung* stays, and the insurer's own
+expenses are unchanged. A *Nettotarif* keeps its own cells, the standard channel is not touched
+**[std]**, task of 2026-11-30; all rates are rows of `param_tariff_type.csv`.
+
 ### Termination and values
 
 | Parameter | Representative value | Basis |

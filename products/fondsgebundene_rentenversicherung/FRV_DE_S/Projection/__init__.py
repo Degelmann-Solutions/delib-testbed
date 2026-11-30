@@ -674,7 +674,14 @@ def alpha_rate(purpose):
     The charge is a term of the account, the same for every purpose: ``purpose`` names the
     set the core's :func:`zillmer_amount` reads, and no set of a purpose replaces a charge
     (``docs/core.md``, "The calculation bases per purpose").
+
+    On the *Vertriebsweg* direkt (:func:`is_direkt_channel`) the rate is ``acq_bsum_direkt``,
+    0 in every cost group and on a single premium too: no zillmered acquisition charge, so
+    the instalments of :func:`charge_acq_pp` are 0 as well. The *Zuzahlungskosten* of
+    :func:`charge_acq_sp_once` stay on a *Zuzahlung* (:func:`charge_acq_pp`).
     """
+    if is_direkt_channel():                                          # noqa: F821
+        return param("acq_bsum_direkt")                              # noqa: F821
     if prem_form() == "single":
         return charge_acq_sp_once()
     return float(charge_row()["charge_acq_bsum_once"])
@@ -698,8 +705,15 @@ def charge_admin_prem_inst():
     Withheld from the premium before units are bought, for the whole premium-paying term,
     and it stops when premiums stop.  **[std]** at 4.00 % on the composite against an
     argued range of 2 % to 10 %; no carrier level was established.
+
+    On the *Vertriebsweg* direkt (:func:`is_direkt_channel`) the rate of the cost group is
+    raised by ``acq_run_prem_direkt``, 2.5 percentage points, while premiums flow, withheld
+    in the same way (:func:`charge_admin_prem_pp`).
     """
-    return float(charge_row()["charge_admin_prem_inst"])
+    rate = float(charge_row()["charge_admin_prem_inst"])
+    if is_direkt_channel():                                          # noqa: F821
+        rate = rate + param("acq_run_prem_direkt")                   # noqa: F821
+    return rate
 
 
 def charge_admin_av_ann():
@@ -2511,10 +2525,23 @@ def is_makler_commission():
     return sales_channel() == "makler" and not is_net_tariff()       # noqa: F821
 
 
+def is_direkt_channel():
+    """Whether the direct channel rules apply to the model point: ``sales_channel`` is
+    ``direkt`` and the point is not a *Nettotarif*.
+
+    The question cell of the *Vertriebsweg* direkt (docs/core.md, "The tariff features"),
+    read through :func:`sales_channel` and :func:`is_net_tariff`, never through
+    ``model_point()``. A net tariff keeps what its own cells give it, the *Nettotarif* taking
+    precedence over the channel; the standard and the makler channel are not touched.
+    """
+    return sales_channel() == "direkt" and not is_net_tariff()       # noqa: F821
+
+
 def comm_acq_pp(t):
     """The *Abschlussprovision* per policy issued, in the first projected month of new
     business: ``comm_acq_bsum_once x S``, or ``comm_acq_bsum_makler x S`` on a makler
-    contract (:func:`is_makler_commission`), in every generation.
+    contract (:func:`is_makler_commission`), in every generation; ``comm_acq_bsum_direkt x S``,
+    0, on a direkt contract (:func:`is_direkt_channel`).
 
     On the anchor cell 2.50 % of a 72 000,00 EUR *Beitragssumme* = **1 800,00 EUR**, and
     zero at every other month.
@@ -2542,9 +2569,12 @@ def comm_acq_pp(t):
     """
     if t != t_start() or not is_new_business():                      # noqa: F821
         return 0.0
-    rate = (param("comm_acq_bsum_makler")                            # noqa: F821
-            if is_makler_commission()                                # noqa: F821
-            else param("comm_acq_bsum_once"))                        # noqa: F821
+    if is_direkt_channel():                                          # noqa: F821
+        rate = param("comm_acq_bsum_direkt")                         # noqa: F821
+    elif is_makler_commission():                                     # noqa: F821
+        rate = param("comm_acq_bsum_makler")                         # noqa: F821
+    else:
+        rate = param("comm_acq_bsum_once")                          # noqa: F821
     return rate * beitragssumme()                                    # noqa: F821
 
 
@@ -2617,9 +2647,12 @@ def comm_renew(t):
     Override reason: the renewal commission is a rate on each gross premium,
     products/fondsgebundene_rentenversicherung/technical-notes.md:753
     """
-    rate = (param("comm_renew_makler")                               # noqa: F821
-            if is_makler_commission()                                # noqa: F821
-            else param("comm_renew_prem_inst"))                      # noqa: F821
+    if is_direkt_channel():                                          # noqa: F821
+        rate = param("comm_renew_direkt")                            # noqa: F821
+    elif is_makler_commission():                                     # noqa: F821
+        rate = param("comm_renew_makler")                            # noqa: F821
+    else:
+        rate = param("comm_renew_prem_inst")                         # noqa: F821
     return rate * prem_charged_inst_pp(t) * pols_if(t)
 
 

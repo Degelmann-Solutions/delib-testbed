@@ -2498,9 +2498,23 @@ def expense_acq_pp(t):
     return param("expense_acq_pp_once")                              # noqa: F821
 
 
+def is_makler_commission():
+    """Whether the Makler commission rules apply to the model point: ``sales_channel`` is
+    ``makler`` and the point is not a *Nettotarif*.
+
+    The question cell of the commission of the *Vertriebsweg* Makler (docs/core.md, "The
+    tariff features"), read through :func:`sales_channel` and :func:`is_net_tariff`, never
+    through ``model_point()``. A net tariff keeps the commission its own cells give it: the
+    *Nettotarif* takes precedence over the channel. The standard and the direkt channel keep
+    the tariff's own commission in every generation.
+    """
+    return sales_channel() == "makler" and not is_net_tariff()       # noqa: F821
+
+
 def comm_acq_pp(t):
     """The *Abschlussprovision* per policy issued, in the first projected month of new
-    business: ``comm_acq_bsum_once x S``.
+    business: ``comm_acq_bsum_once x S``, or ``comm_acq_bsum_makler x S`` on a makler
+    contract (:func:`is_makler_commission`), in every generation.
 
     On the anchor cell 2.50 % of a 72 000,00 EUR *Beitragssumme* = **1 800,00 EUR**, and
     zero at every other month.
@@ -2528,7 +2542,10 @@ def comm_acq_pp(t):
     """
     if t != t_start() or not is_new_business():                      # noqa: F821
         return 0.0
-    return param("comm_acq_bsum_once") * beitragssumme()             # noqa: F821
+    rate = (param("comm_acq_bsum_makler")                            # noqa: F821
+            if is_makler_commission()                                # noqa: F821
+            else param("comm_acq_bsum_once"))                        # noqa: F821
+    return rate * beitragssumme()                                    # noqa: F821
 
 
 def inflation_years(t):
@@ -2594,13 +2611,16 @@ def comm_init(t):
 
 def comm_renew(t):
     """The *Bestandsprovision* ``comm_renew_prem_inst x prem_charged_inst_pp(t)`` on every
-    gross *Beitrag* **[std]**.
+    gross *Beitrag* **[std]**, or ``comm_renew_makler x prem_charged_inst_pp(t)`` on a makler
+    contract (:func:`is_makler_commission`), 1,0 % instead of 1,5 %.
 
     Override reason: the renewal commission is a rate on each gross premium,
     products/fondsgebundene_rentenversicherung/technical-notes.md:753
     """
-    return (param("comm_renew_prem_inst")                            # noqa: F821
-            * prem_charged_inst_pp(t) * pols_if(t))
+    rate = (param("comm_renew_makler")                               # noqa: F821
+            if is_makler_commission()                                # noqa: F821
+            else param("comm_renew_prem_inst"))                      # noqa: F821
+    return rate * prem_charged_inst_pp(t) * pols_if(t)
 
 
 def net_cf(t):

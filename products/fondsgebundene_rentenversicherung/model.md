@@ -202,6 +202,15 @@ up to 2014) the rate `charge_acq_bsum_once` of the cost groups `std_gross` and `
 read through `param()` from `param_keyed.csv`. The window of 60 months is unchanged. `std_netto`
 and `std_low` keep their rates. Neutral generation `2025` keeps 0.025 throughout.
 
+**The Makler channel.** A model point with `sales_channel` `makler` that is not a *Nettotarif*
+(`is_makler_commission()`, reading `sales_channel()` and `is_net_tariff()`) pays the initial
+commission `comm_acq_bsum_makler` of 0.040 of the *Beitragssumme* in every generation, read
+through `param()` from `param_tariff_type.csv`, in place of `comm_acq_bsum_once` and of the
+generation rows of `param_keyed.csv`; its renewal commission is `comm_renew_makler` of 0.010 of
+each gross premium instead of 0.015. The acquisition charge, the instalments and the expenses are
+unchanged. A net tariff is not touched by the rule, and no shipped point is a makler point that is
+not a net tariff.
+
 The instalment **count** is the window divided by the frequency — 60 monthly, 20 quarterly, 10
 half-yearly, 5 annual, and **24** on model point 12, whose premium term is two years; a
 shortened term still spread over sixty months would understate every instalment.

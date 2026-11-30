@@ -625,10 +625,14 @@ with a PRIIPs performance scenario**.
 | Input | Value | Basis |
 |---|---|---|
 | Acquisition commission `comm_acq_bsum_once` | **2.50 % of the *Beitragssumme***, a row of `param_tariff_type.csv`, paid at `t = 0`; **4.00 %** for the generations 2000, 2005, 2007, 2008, 2012 and 2013 (rows of `param_keyed.csv`) | **[std]** (5) |
+| Makler acquisition commission `comm_acq_bsum_makler` | **4.00 % of the *Beitragssumme*** at `t = 0` in every generation, a row of `param_tariff_type.csv`, for a point with `sales_channel` `makler` that is not a *Nettotarif* (`is_makler_commission()`); in place of `comm_acq_bsum_once`, the generation rows included | **[std]** |
 | Issue expense `expense_acq_pp_once` | 200.00 EUR at `t = 0`, a row of `param_tariff_type.csv` | **[std]** (5) |
 | Maintenance expense `expense_admin_pp_mth` | 4.00 EUR per policy per month, a row of `param_tariff_type.csv`, inflating at `expense_infl` | **[std]** (5) |
 | Expense inflation `expense_infl` | 2.0 % p.a., the house-wide rate, an item of the core file `param_core.csv`, applied as `1.02^(t/12)` | **[std]** |
 | Renewal commission `comm_renew_prem_inst` | 1.5 % of each gross premium, a row of `param_tariff_type.csv` | **[std]** (5) |
+| Makler renewal commission `comm_renew_makler` | **1.0 %** of each gross premium on the same makler point, a row of `param_tariff_type.csv`, in place of 1.5 % | **[std]** |
+
+The makler rule reads the channel through the core's `sales_channel()` and the net tariff through `is_net_tariff()`. Where `net_tariff` is 1 the rule does not apply and the commission is the tariff's own, as before: the *Nettotarif* takes precedence. Point 14 is such a point (`sales_channel` `makler`, `net_tariff` 1), so the rule leaves its commission unchanged; no other shipped point carries `makler`. The `standard` and `direkt` channels keep the tariff's own commission in every generation.
 | Claim expense `expense_claim_pp_once` | 150.00 EUR per death claim, a row of `param_tariff_type.csv` | **[std]** |
 | Surrender expense `expense_surr_pp_once` | 50.00 EUR per surrender, a row of `param_tariff_type.csv` | **[std]** |
 | Annuitisation expense `expense_conv_pp_once` | 100.00 EUR per policy converting at *Rentenbeginn*, a row of `param_tariff_type.csv` | **[std]** |
@@ -776,8 +780,10 @@ composite it is the *Fondsguthaben* exactly, and `claims_lapse` is then the whol
                    + expense_claim_pp_once · pols_death(t)
                    + expense_surr_pp_once  · pols_lapse(t)
                    + expense_conv_pp_once · pols_maturity(t)
-    commissions(t) = comm_acq_bsum_once · S · l(t) · 1{t = 0}
-                   + comm_renew_prem_inst · B(t) · l(t)
+    commissions(t) = comm_acq · S · l(t) · 1{t = 0}
+                   + comm_renew · B(t) · l(t)
+    comm_acq   = comm_acq_bsum_makler   if is_makler_commission(), else comm_acq_bsum_once
+    comm_renew = comm_renew_makler      if is_makler_commission(), else comm_renew_prem_inst
 
     net_cf(t) = charge_acq(t) + charge_admin_prem(t) + charge_admin_fund(t)
                 + charge_policy_fee(t) + charge_risk(t) + stornoabzug(t)

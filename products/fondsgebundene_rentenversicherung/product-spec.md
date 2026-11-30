@@ -515,6 +515,13 @@ commission of 1.5 % of each premium **[std]**. **No German commission scale was 
 any carrier.** The equality is deliberate: it makes the model demonstrate, in one number, the
 financing problem the *Höchstzillmersatz* and the five-year spread exist to regulate.
 
+**The Makler channel pays more at inception and less afterwards.** A contract sold through the
+*Vertriebsweg* Makler (`sales_channel` `makler`) that is not a *Nettotarif* pays an acquisition
+commission of **40 ‰ of the *Beitragssumme*** at inception in every generation, and a renewal
+commission of **1.0 %** of each gross premium instead of 1.5 % **[std]**. Both rates are rows of
+`param_tariff_type.csv`. The acquisition charge, the expenses and the unit-linked charges are not
+changed by the channel, and a *Nettotarif* keeps the commission its own cells give it.
+
 ### Termination and values
 
 | Parameter | Representative value | Basis |

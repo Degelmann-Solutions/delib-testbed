@@ -728,6 +728,59 @@ def charge_acq_spread_pp(k):
     return zillmer_amount("res") / years if 0 <= k < years else 0.0
 
 
+def surcharge_total_bsum_frac():
+    """The non-zillmered rest of the *Abschlusskosten*, a share of the *Beitragssumme*.
+
+    For a makler contract (``sales_channel() == "makler"``, the core's read cell) the total
+    acquisition charge is ``acq_total_bsum_makler`` of *param_tariff_type.csv*, 40 ‰ of the
+    *Beitragssumme*, of which only the cost group's own rate, :func:`alpha_rate`, is zillmered.
+    The surcharge recovers the rest, ``max(0, acq_total_bsum_makler - alpha_rate("res"))``:
+    15 ‰ on ``zillmer_25`` and nothing on ``zillmer_40``. It is 0 for every other channel and for
+    a net tariff (``is_net_tariff()``), where the rule does not apply.
+
+    Override reason: the makler's total acquisition charge is 40 ‰ of the *Beitragssumme* and only
+    the zillmered rate is zillmered, products/klassische_rentenversicherung/product-spec.md, "Charges"
+    """
+    if is_net_tariff() or sales_channel() != "makler":              # noqa: F821
+        return 0.0
+    return max(0.0, float(param("acq_total_bsum_makler"))            # noqa: F821
+               - alpha_rate("res"))
+
+
+def surcharge_years():
+    """The number of policy years the surcharge is collected over: ``acq_surcharge_years``, 5.
+
+    A single premium (``prem_form() == "single"``) collects the whole surcharge in its first
+    policy year, so it returns 1 there. The instalments run over policy years ``k = 0 ..
+    surcharge_years() - 1``; a year without a premium loses its instalment (see
+    :func:`charge_surcharge_pp`), the years are not cut to the premium term.
+
+    Override reason: the surcharge runs over the first five policy years of the contract,
+    products/klassische_rentenversicherung/product-spec.md, "Charges"
+    """
+    if prem_form() == "single":                                      # noqa: F821
+        return 1
+    return int(param("acq_surcharge_years"))                         # noqa: F821
+
+
+def charge_surcharge_pp(k):
+    """The surcharge instalment of period k: the non-zillmered rest of the makler's
+    *Abschlusskosten*, ``surcharge_total_bsum_frac() x beitragssumme()``, in equal instalments
+    over :func:`surcharge_years` policy years.
+
+    Zero outside the years of the surcharge, and zero in a policy year without a premium
+    (*beitragsfrei*, or after the end of the premium term): that instalment is lost, it is not
+    carried forward. It is a charge, not a cost, and it is part of :func:`charge_due_pp`, so it
+    is met from the premium of the year like the other charges and reduces the *Deckungskapital*.
+    The zillmered charge, :func:`charge_acq_pp`, and the spread that the § 169 Abs. 3 floor reads
+    are unchanged: the floor is struck on the zillmered part only.
+    """
+    years = surcharge_years()
+    if not 0 <= k < years or prem_pp(k) <= 0.0:                      # noqa: F821
+        return 0.0
+    return surcharge_total_bsum_frac() * beitragssumme() / years
+
+
 def charge_prem_pp(k):
     """beta(k): the premium charge, ``charge_admin_prem_inst x P(k)`` **[std]**.
 
@@ -786,13 +839,16 @@ def charge_risk_pp(k):
 
 
 def charge_due_pp(k):
-    """The total charge falling due in period k: ``alpha + beta + gamma + rho``.
+    """The total charge falling due in period k: ``alpha + beta + gamma + rho + surcharge``.
 
     What the tariff deducts, before asking where it comes from.  :func:`charge_from_prem_pp`
-    and :func:`charge_from_av_pp` split it between the premium and the *Deckungskapital*.
+    and :func:`charge_from_av_pp` split it between the premium and the *Deckungskapital*. The
+    surcharge, :func:`charge_surcharge_pp`, is the makler's non-zillmered acquisition cost; it is
+    0 on every other channel and on a net tariff.
     """
     return (charge_acq_pp(k) + charge_prem_pp(k)
-            + charge_admin_pp(k) + charge_risk_pp(k))
+            + charge_admin_pp(k) + charge_risk_pp(k)
+            + charge_surcharge_pp(k))
 
 
 def charge_from_prem_pp(k):

@@ -627,6 +627,21 @@ groups differ in; the items equal in both are rows of `param_tariff_type.csv`, e
 | `stornoabzug_rate` | 0,020 of the pre-deduction value | 0,000 | conditions [R1] [REG-R28]; level and flat, duration-free shape **[std]** — observed forms are none [S8] [S9], a flat 250 EUR [S4], or percentages tapering to nil over the last ten years [S11] |
 | `min_annuity_mth` (`param_tariff_type.csv`) | 30,00 € a month | 30,00 € | § 165 threshold [R2]; level **[std]**, against 25,00 € a month at two carriers [S4] [S9] |
 | (not in the table: no payout administration charge) | — | — | **not applied** — see pitfall 12 |
+| `acq_total_bsum_makler` (`param_tariff_type.csv`) | 0,040 of the *Beitragssumme*, the total *Abschlusskosten* of a makler contract, of which 0,025 zillmered | 0,040, of which nothing zillmered | **[std]**; "The makler surcharge" below |
+| `acq_surcharge_years` (`param_tariff_type.csv`) | 5 policy years (1 on a single premium) | 5 | **[std]**; "The makler surcharge" below |
+
+**The makler surcharge (sales channel `makler`, [std]).** On `sales_channel = makler`
+the total *Abschlusskosten* are `acq_total_bsum_makler` = 40 ‰ of the *Beitragssumme*. Only the cost
+group's own rate is zillmered (`alpha_rate`, unchanged); the rest up to 40 ‰ is the surcharge
+`σ(k)`, that is 15 ‰ on `zillmer_25` and nothing on `zillmer_40`. It is collected in
+`acq_surcharge_years` = 5 equal instalments in policy years 1 to 5 (`k = 0 … 4`) out of the premium of
+the year, as the other charges are, and it reduces the *Sparbeitrag* and the *Deckungskapital*. A
+policy year without a premium (*beitragsfrei*, or after the end of the premium term) loses its
+instalment; it is not carried forward. On a single premium the whole surcharge falls in the first
+policy year. The surcharge does not enter `zillmer_amount`, `α̃(k)` or the § 169 Abs. 3 floor, which
+stay on the zillmered part alone. On `net_tariff = 1` the rule does not apply, whatever the channel;
+on `standard` and `direkt` it is zero. The instalment is a charge, so it is in `charge_due_pp`, and
+`check_prem_split` reads it through that cell.
 
 `prem_freq_table.csv` carries the *Ratenzahlungszuschlag* **[std]** (gap 14): annual 1,000 (1
 instalment), half-yearly 1,020 (2), quarterly 1,030 (4), monthly 1,050 (12). No retrieved wording
@@ -666,6 +681,7 @@ instalment stream is therefore in the frame.
 | `P(k)` | `prem_pp` | gross premium per policy for policy year `k`, after the frequency loading, payable in advance |
 | `α(k)`, `α̃(k)` | `charge_acq_pp`, `charge_acq_spread_pp` | zillmered and evenly-spread acquisition charge |
 | `β(k)`, `γ(k)`, `ρ(k)` | `charge_prem_pp`, `charge_admin_pp`, `charge_risk_pp` | premium, reserve-based and risk charges |
+| `σ(k)` | `charge_surcharge_pp` | the makler's non-zillmered acquisition charge, instalment of the year; 0 off the makler channel and on a net tariff |
 | `S(k)` | `prem_to_av_pp` | *Sparbeitrag* — the premium net of what the charges take from it |
 | `C(k)` | `charge_from_av_pp` | the part of the charges the premium could not meet, taken from `V` |
 | `i`, `d(k)`, `b(k)` | `rechnungszins`, `decl_rate`, `bonus_rate` | *Rechnungszins*; declared rate; `max(0, d(k) − i)` |
@@ -707,7 +723,10 @@ frequency loading is inside `P`, so it is inside the *Beitragssumme* too.
           = V(k)                                      if death_benefit_form = reserve
           = max(of the two)                           if death_benefit_form = max
     ρ(k)  = q*(12k) × max(0, Ď(k) − V(k))             for k < n, else 0
-    charge_due_pp(k)      = α(k) + β(k) + γ(k) + ρ(k)
+    σ(k)  = [ sales_channel = makler and not net_tariff ] × max(0, acq_total_bsum_makler − zillmer_rate)
+            × beitragssumme / surcharge_years              if 0 ≤ k < surcharge_years and P(k) > 0
+          = 0                                              otherwise           makler surcharge, see below
+    charge_due_pp(k)      = α(k) + β(k) + γ(k) + ρ(k) + σ(k)
     charge_from_prem_pp(k)= min( P(k), charge_due_pp(k) )
     C(k)                  = charge_due_pp(k) − charge_from_prem_pp(k)
     S(k)                  = P(k) − charge_from_prem_pp(k)

@@ -643,7 +643,8 @@ surrender, no assignment, no provider transfer, no commutation. That is the prod
 | `P₀`, `δ`, `φ` | `prem_gross_level_pp`, `dyn_rate`, `prem_freq_load()` | base premium at inception, *Beitragsdynamik*, *Ratenzahlungszuschlag* |
 | `S` | `beitragssumme()` | the *Beitragssumme* at inception |
 | `α`, `α_z`, `β`, `γ`, `u(k)` | `alpha_amort_pp(k)`, `alpha_zuz_pp(k)`, `charge_admin_prem_inst`, `charge_admin_av_ann`, `unit_cost_pp(k)` | the four charges struck against the account, all annual |
-| `N(k)` | `prem_to_av_pp(k)` | premium credited to the account after all four charges |
+| `a_run(k)` | `acq_run_pp(k)` | the running acquisition charge of a `direkt` point, 0 elsewhere; struck against the account like β |
+| `N(k)` | `prem_to_av_pp(k)` | premium credited to the account after all four charges and the running acquisition charge |
 | `i(k)` | `cred_rate(k)` | credited rate, `max(rechnungszins, decl_rate(k))` |
 | `σ` | `terminal_bonus_rate` | *Schlussüberschussanteil* rate at *Rentenbeginn* |
 | `F` | `fund_at_conv()` | the fund converted at *Rentenbeginn*, including the terminal bonus |
@@ -727,11 +728,12 @@ zillmer_amount = charge_acq_bsum_once × S
                = 0                                  otherwise
 α_z(k)         = charge_acq_sp_once × Z(k)
 u(k)           = charge_admin_pp_ann × (1 + expense_infl)^k
-N(k)           = ( P(k) + Z(k) ) × (1 − β) − α(k) − α_z(k) − u(k)
+N(k)           = ( P(k) + Z(k) ) × (1 − β) − α(k) − α_z(k) − u(k) − a_run(k)
 ```
 
 All four charges are annual and fall once a *Versicherungsjahr*, with the contribution they are
-struck on.
+struck on. The fifth term `a_run(k)`, the running acquisition charge of a `direkt` point, is zero on
+every other point (see "The sales channel `direkt`" below).
 
 **The sales channel `makler` (task Vertriebsweg makler).** On a point with `sales_channel` = `makler`
 that is not a *Nettotarif* (`net_tariff` = 1, which keeps the rate of its cost group), the rate
@@ -745,8 +747,27 @@ zillmer_amount = charge_acq_makler_bsum_once × S     if sales_channel = makler 
 
 Everything else follows the same rate: the instalments α(k) spread the whole amount over
 `acq_spread_years` as before, and the instalments end with the *Beitragsfreistellung* as before. The
-*Zuzahlung* charge `charge_acq_sp_once` (α_z) is not changed. The `direkt` channel and the `standard`
-channel keep the cost group's rate.
+*Zuzahlung* charge `charge_acq_sp_once` (α_z) is not changed. The `standard` channel keeps the cost
+group's rate; the `direkt` channel has no one-off rate, see the next paragraph.
+
+**The sales channel `direkt` (task Vertriebsweg direkt).** On a point with `sales_channel` = `direkt`
+that is not a *Nettotarif* (`net_tariff` = 0), there is no one-off acquisition charge on the
+*Beitragssumme*: the rate is 0, so `alpha_rate()` returns 0, the *Zillmerung* is zero and no instalment
+α(k) is struck. In its place the contract carries **laufende Abschlusskosten** of
+`acq_run_prem_direkt` = 0,0250 (2,5 %) of each laufender Beitrag `P(k)` over the whole premium term,
+read through `param()` by `acq_run_pp(k)`:
+
+```
+a_run(k) = acq_run_prem_direkt × P(k)     if sales_channel = direkt and net_tariff = 0
+         = 0                              otherwise
+```
+
+It is struck on the *Beitrag* alone, not on the *Zuzahlung* (which keeps α_z(k)), and it is taken from
+the account in the same way as the premium charge β: a term of `prem_to_av_pp(k)` in the same year,
+an insurer income and not an expense. It ends with the premium term and with the *Beitragsfreistellung*,
+since `P(k)` is zero there. The insurer's own acquisition expense `expense_acq_pp_once` is not changed.
+On a *Nettotarif* the rule does not apply, whatever the channel, and the cost group's rate stays. On
+`standard` and `makler` points the term is zero and no error is raised.
 
 **Commissions on the sales channel `makler` (task Vertriebsweg makler, Provision).** On the same point
 (`sales_channel` = `makler`, `net_tariff` = 0) the two commissions of the tariff are replaced by its own
@@ -759,6 +780,9 @@ comm_renew      = comm_renew_makler         = 1,0 % of premiums and Zuzahlungen,
                                               (makler, net_tariff = 0)
                 = comm_renew_prem_inst      = 1,5 %                       otherwise
 ```
+
+On a `direkt` point that is not a *Nettotarif* no commission is paid at all: `comm_init_rate` is 0 and
+`comm_renew` is 0 in every year, and the `direkt` channel adds no provision of either kind.
 
 The initial commission is still paid only at inception on new business, the renewal commission from
 policy year 2 as before. The Abschlussprovision of 40 ‰ equals the makler's zillmered rate, so on a
@@ -936,7 +960,8 @@ commissions(t)       = comm_init_rate × S × pols_if_init × 1{t = 0 and durati
                        + comm_renew_rate × premiums(t)                             for d(t) ≥ 1
                          comm_init_rate = comm_acq_bsum_makler (else comm_acq_bsum_once)
                          comm_renew_rate = comm_renew_makler (else comm_renew_prem_inst)
-                         the makler rates on a sales_channel = makler point, net_tariff = 0
+                         the makler rates on a sales_channel = makler point, net_tariff = 0;
+                         both rates 0 on a sales_channel = direkt point, net_tariff = 0
 net_cf(t)            = premiums(t)
                        − claims(t, "DEATH") − claims(t, "ANNUITY") − claims(t, "SURVIVOR")
                        − expenses(t) − commissions(t)

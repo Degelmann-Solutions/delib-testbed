@@ -229,6 +229,13 @@ The 40 ‰ lies above the 25 ‰ *Höchstzillmersatz* of § 4 DeckRV, which the 
 not apply to this rate; the statutory reading stays open (technical-notes, "Charges and the premium
 credited to the account").
 
+**Vertriebsweg direkt.** On a point with `sales_channel` = `direkt` that is not a *Nettotarif*, there is
+no one-off Abschlusskostensatz on the *Beitragssumme* and so no *Zillmerung* and no instalment α. Instead
+the contract carries laufende Abschlusskosten of `acq_run_prem_direkt` = 2,5 % of each laufender Beitrag
+over the whole premium term, taken from the account as β is: insurer income, struck on the *Beitrag* and
+not on the *Zuzahlung*, zero once the premiums stop. The commissions are zero too: no Abschlussprovision and
+no Folgeprovision. The insurer's own acquisition expense is unchanged. On a *Nettotarif* none of this applies.
+
 ## The premium is a stream, not a level amount
 
 A Basisrente model that offers only a level regular premium models the wrong product

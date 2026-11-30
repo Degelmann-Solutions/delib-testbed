@@ -131,6 +131,7 @@ Z(k)                       zuz_pp(k)                       Zuzahlung per paying 
 charge_acq_bsum_once x S   zillmer_amount(purpose)         Zillmerised acquisition charge
 alpha(k)                   alpha_amort_pp(k)               Its annual instalment
 alpha_z(k)                 alpha_zuz_pp(k)                 Acquisition charge on a Zuzahlung
+(direkt)                   acq_run_pp(k)                   Running acq. charge on the Beitrag
 (none)                     expense_infl()                  Expense inflation, core, 2 %
 k                          inflation_years(t)              proj_year(t), from valuation
 u(k)                       unit_cost_pp(k)                 Stueckkosten, inflating
@@ -745,11 +746,15 @@ def alpha_rate(purpose):
     Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is
     not a *Nettotarif*, the rate is the tariff's own ``charge_acq_makler_bsum_once``, 40 ‰ of
     the *Beitragssumme* in every cost group, read through ``param``; the *Nettotarif* keeps
-    the cost group's rate, as the ``standard`` and ``direkt`` points do. The *Zuzahlung*
-    charge :func:`alpha_zuz_pp` is no part of it.
+    the cost group's rate, as the ``standard`` point does. On a ``direkt`` point that is not
+    a *Nettotarif* there is no one-off acquisition charge on the *Beitragssumme*: the rate is
+    0, no *Zillmerung* and no instalment, and the running charge :func:`acq_run_pp` takes its
+    place. The *Zuzahlung* charge :func:`alpha_zuz_pp` is no part of it.
     """
     if sales_channel() == "makler" and not is_net_tariff():          # noqa: F821
         return param("charge_acq_makler_bsum_once")                  # noqa: F821
+    if sales_channel() == "direkt" and not is_net_tariff():          # noqa: F821
+        return 0.0
     table = data.charge_table_dict_of(                               # noqa: F821
         table_generation(data.charge_table_generations()))           # noqa: F821
     return float(table["charge_acq_bsum_once"][
@@ -795,6 +800,27 @@ def alpha_zuz_pp(k):
     return param("charge_acq_sp_once") * zuz_pp(k)                   # noqa: F821
 
 
+def acq_run_pp(k):
+    """The running acquisition charge of a *direkt* contract, per paying policy, in year k.
+
+    ``acq_run_prem_direkt x P(k)``: 2,5 % of each *laufender Beitrag* over the whole premium
+    term, ``acq_run_prem_direkt`` of *param_tariff_type.csv* **[std]**. It is struck on the
+    *Beitrag* alone, not on the *Zuzahlung*, which keeps its own charge :func:`alpha_zuz_pp`,
+    and it is taken from the account in the same way as the premium charge β of
+    :func:`prem_to_av_pp`: a deduction from the policyholder's *Deckungskapital*, insurer
+    income, not an expense. Zero where no premium is paid, so it ends with the premium term
+    and with a *Beitragsfreistellung*.
+
+    Tariff feature (``docs/core.md``, "The tariff features"): only on a ``direkt`` point that
+    is not a *Nettotarif*; on every other point the function is zero, and no error is raised.
+    The one-off rate of the *Beitragssumme* is zero on the same point (:func:`alpha_rate`),
+    and the insurer's own acquisition expense :func:`expenses_acq` is unchanged.
+    """
+    if sales_channel() != "direkt" or is_net_tariff():               # noqa: F821
+        return 0.0
+    return param("acq_run_prem_direkt") * prem_pp(k)                 # noqa: F821
+
+
 def inflation_years(t):
     """The years of expense inflation in month t, ``proj_year(t)``: from the valuation date.
 
@@ -825,7 +851,8 @@ def prem_to_av_pp(k):
     """N(k): the premium credited to the account in year k, after all four charges.
 
     ``(P(k) + Z(k)) x (1 - charge_admin_prem_inst) - alpha_amort_pp(k) - alpha_zuz_pp(k) -
-    unit_cost_pp(k)``.
+    unit_cost_pp(k) - acq_run_pp(k)``, the last term the running acquisition charge of a
+    *direkt* point, zero on every other point (:func:`acq_run_pp`).
 
     **N(k) may be negative** in the first years of a heavily zillmerised contract, and it
     is **not floored**: there is no *Rückkaufswert* on this product for a floor to protect,
@@ -839,7 +866,7 @@ def prem_to_av_pp(k):
         return 0.0
     beta = param("charge_admin_prem_inst")                           # noqa: F821
     return ((prem_pp(k) + zuz_pp(k)) * (1.0 - beta)
-            - alpha_amort_pp(k) - alpha_zuz_pp(k) - unit_cost_pp(k))
+            - alpha_amort_pp(k) - alpha_zuz_pp(k) - unit_cost_pp(k) - acq_run_pp(k))
 
 
 def prem_due(t):
@@ -1984,14 +2011,17 @@ def comm_init_rate():
     Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is
     not a *Nettotarif*, the rate is the tariff's own ``comm_acq_bsum_makler``, 40 ‰ of the
     *Beitragssumme*, in place of ``comm_acq_bsum_once``; the *Nettotarif* and the ``standard``
-    and ``direkt`` points keep the latter.
+    point keep the latter. On a ``direkt`` point that is not a *Nettotarif* no initial
+    commission is paid: the rate is 0.
 
     Override reason: the initial commission is the tariff's ``comm_acq_bsum_once`` of the
     *Beitragssumme*, products/basisrente/technical-notes.md:866, and on a makler point its own
-    ``comm_acq_bsum_makler``
+    ``comm_acq_bsum_makler``, and on a direkt point none
     """
     if sales_channel() == "makler" and not is_net_tariff():          # noqa: F821
         return param("comm_acq_bsum_makler")                         # noqa: F821
+    if sales_channel() == "direkt" and not is_net_tariff():          # noqa: F821
+        return 0.0
     return param("comm_acq_bsum_once")                               # noqa: F821
 
 
@@ -2008,12 +2038,15 @@ def comm_renew(t):
 
     Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is
     not a *Nettotarif*, the rate is the tariff's own ``comm_renew_makler``, 1,0 % instead of
-    1,5 %, from policy year 2 on the same premiums and *Zuzahlungen*.
+    1,5 %, from policy year 2 on the same premiums and *Zuzahlungen*. On a ``direkt`` point
+    that is not a *Nettotarif* no renewal commission is paid: the rate is 0.
 
     Override reason: the renewal commission is a rate on the premiums and *Zuzahlungen*
     from policy year 2, products/basisrente/technical-notes.md:867
     """
     if duration(t) < 1 or t >= proj_len():
+        return 0.0
+    if sales_channel() == "direkt" and not is_net_tariff():          # noqa: F821
         return 0.0
     if sales_channel() == "makler" and not is_net_tariff():          # noqa: F821
         rate = param("comm_renew_makler")                            # noqa: F821

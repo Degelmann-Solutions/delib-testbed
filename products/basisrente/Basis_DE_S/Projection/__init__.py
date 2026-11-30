@@ -1981,9 +1981,17 @@ def comm_init_rate():
     acquisition commission was paid before the valuation date and is not a projected cash
     flow.
 
+    Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is
+    not a *Nettotarif*, the rate is the tariff's own ``comm_acq_bsum_makler``, 40 ‰ of the
+    *Beitragssumme*, in place of ``comm_acq_bsum_once``; the *Nettotarif* and the ``standard``
+    and ``direkt`` points keep the latter.
+
     Override reason: the initial commission is the tariff's ``comm_acq_bsum_once`` of the
-    *Beitragssumme*, products/basisrente/technical-notes.md:866
+    *Beitragssumme*, products/basisrente/technical-notes.md:866, and on a makler point its own
+    ``comm_acq_bsum_makler``
     """
+    if sales_channel() == "makler" and not is_net_tariff():          # noqa: F821
+        return param("comm_acq_bsum_makler")                         # noqa: F821
     return param("comm_acq_bsum_once")                               # noqa: F821
 
 
@@ -1998,12 +2006,19 @@ def comm_renew(t):
     rule; an in-force point is past its first policy year and pays it on its premium at
     ``t = 0`` as well.  **[std]**.
 
+    Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is
+    not a *Nettotarif*, the rate is the tariff's own ``comm_renew_makler``, 1,0 % instead of
+    1,5 %, from policy year 2 on the same premiums and *Zuzahlungen*.
+
     Override reason: the renewal commission is a rate on the premiums and *Zuzahlungen*
     from policy year 2, products/basisrente/technical-notes.md:867
     """
     if duration(t) < 1 or t >= proj_len():
         return 0.0
-    rate = param("comm_renew_prem_inst")                             # noqa: F821
+    if sales_channel() == "makler" and not is_net_tariff():          # noqa: F821
+        rate = param("comm_renew_makler")                            # noqa: F821
+    else:
+        rate = param("comm_renew_prem_inst")                         # noqa: F821
     return rate * premiums(t)
 
 

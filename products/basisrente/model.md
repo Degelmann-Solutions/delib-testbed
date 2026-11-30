@@ -221,8 +221,11 @@ inception is sized to what it may write into the reserve — and it is why movin
 **Vertriebsweg makler.** On a point with `sales_channel` = `makler` that is not a *Nettotarif*, the
 Abschlusskostensatz is the tariff's `charge_acq_makler_bsum_once`, 40 ‰ of the *Beitragssumme* in every
 cost group, in place of the cost group's `charge_acq_bsum_once`. It is zillmered and spread over the same
-five years and ends with the *Beitragsfreistellung* as before. The commission and the *Zuzahlung* charge
-are unchanged. The 40 ‰ lies above the 25 ‰ *Höchstzillmersatz* of § 4 DeckRV, which the Projection does
+five years and ends with the *Beitragsfreistellung* as before. The *Zuzahlung* charge is unchanged.
+The commissions follow the channel too: on the same point the Abschlussprovision is 40 ‰ of the
+*Beitragssumme* in place of 25 ‰, and the Folgeprovision is 1,0 % of the premiums and *Zuzahlungen*
+from the second policy year in place of 1,5 %; the costs of the tariff and the account are unchanged.
+The 40 ‰ lies above the 25 ‰ *Höchstzillmersatz* of § 4 DeckRV, which the Projection does
 not apply to this rate; the statutory reading stays open (technical-notes, "Charges and the premium
 credited to the account").
 

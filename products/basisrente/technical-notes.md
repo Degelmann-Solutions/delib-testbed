@@ -198,7 +198,7 @@ basis and provenance.
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
 | `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
 | `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point. Read by `is_net_tariff()`; a *Nettotarif* keeps the cost group's Abschlusskostensatz on every channel | none |
-| `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point. Read by `sales_channel()`; a `makler` point that is not a *Nettotarif* carries the Abschlusskostensatz `charge_acq_makler_bsum_once` of 40 ‰ of the *Beitragssumme* in every cost group (section "Charges and the premium credited to the account"); `direkt` keeps the cost group's rate | none |
+| `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point. Read by `sales_channel()`; a `makler` point that is not a *Nettotarif* carries the Abschlusskostensatz `charge_acq_makler_bsum_once` of 40 ‰ of the *Beitragssumme* in every cost group (section "Charges and the premium credited to the account"), and the commission `comm_acq_bsum_makler` (40 ‰) and `comm_renew_makler` (1,0 %) in place of `comm_acq_bsum_once` and `comm_renew_prem_inst` (section "Commissions on the sales channel `makler`"); `direkt` keeps the cost group's rate and the tariff's commissions | none |
 | `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
 | `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
 | `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. Neutral value `none` on every point | none |
@@ -609,6 +609,7 @@ best-estimate factor for a Basisrente, and the research file records the absence
 | Acquisition expense `expense_acq_pp_once` | **250,00 €** at inception | Round-number placeholder |
 | Initial commission `comm_acq_bsum_once` | **2,5 % of `beitragssumme`**, paid at inception | Sized to the *Zillmerung* cap [R16], the German design in which what the insurer pays out is what it may write into the reserve. **A carrier's published figure now matches it exactly**: NÜRNBERGER's *Muster*-PIB puts *Abschluss- und Vertriebskosten* at "*2,50 % der vereinbarten Beiträge*", 900,00 € on a 36 000 € *Beitragssumme* [S13] — that is the cost, not the commission, but on the German design they are the same lever. [S2]'s 1 575 € specimen *Abschlussprovision* stays [unverified] |
 | Renewal commission `comm_renew_prem_inst` | **1,5 %** of premiums plus *Zuzahlungen* from policy year 2 | Market convention; no level established |
+| Makler commissions `comm_acq_bsum_makler`, `comm_renew_makler` | **40 ‰** of `beitragssumme`, paid at inception; **1,0 %** of premiums plus *Zuzahlungen* from policy year 2; on a `makler` point that is not a *Nettotarif* only | Task Vertriebsweg makler, Provision; [std]; the Abschlussprovision lies above the 25 ‰ *Höchstzillmersatz*, as the makler charge does |
 | Maintenance expense `expense_admin_pp_ann` | **60,00 €** per in-force policy p.a., inflating | Placeholder |
 | Annuity administration `expense_annuity_pp_ann` | **36,00 €** per annuitant p.a., inflating | Placeholder; the payout phase is administratively cheaper than the accumulation phase |
 | Expense inflation `expense_infl` | **2,0 %** p.a. | The house-wide rate, the item `expense_infl` of the core file `core/Core/Data/param_core.csv` |
@@ -744,12 +745,31 @@ zillmer_amount = charge_acq_makler_bsum_once × S     if sales_channel = makler 
 
 Everything else follows the same rate: the instalments α(k) spread the whole amount over
 `acq_spread_years` as before, and the instalments end with the *Beitragsfreistellung* as before. The
-*Zuzahlung* charge `charge_acq_sp_once` (α_z) and the commission `comm_acq_bsum_once` are not changed. The
-`direkt` channel and the `standard` channel keep the cost group's rate.
+*Zuzahlung* charge `charge_acq_sp_once` (α_z) is not changed. The `direkt` channel and the `standard`
+channel keep the cost group's rate.
+
+**Commissions on the sales channel `makler` (task Vertriebsweg makler, Provision).** On the same point
+(`sales_channel` = `makler`, `net_tariff` = 0) the two commissions of the tariff are replaced by its own
+rows, read through `param()` by `comm_init_rate()` and `comm_renew()`:
+
+```
+comm_init_rate  = comm_acq_bsum_makler      = 40 ‰ of the Beitragssumme   (makler, net_tariff = 0)
+                = comm_acq_bsum_once        = 25 ‰                        otherwise
+comm_renew      = comm_renew_makler         = 1,0 % of premiums and Zuzahlungen, from policy year 2
+                                              (makler, net_tariff = 0)
+                = comm_renew_prem_inst      = 1,5 %                       otherwise
+```
+
+The initial commission is still paid only at inception on new business, the renewal commission from
+policy year 2 as before. The Abschlussprovision of 40 ‰ equals the makler's zillmered rate, so on a
+makler point the first-year commission and the *Zillmerung* are the same number, as on the standard
+point at 25 ‰. The costs of the tariff (`expense_acq_pp_once`, the charges β, γ and the *Stückkosten*) and
+the account are not changed by this rule.
 
 Open point: 40 ‰ lies above the *Höchstzillmersatz* of 25 ‰ of § 4 Abs. 1 DeckRV from 1 January 2015
 (`zillmer_cap_bsum`). The Projection does not cap the makler rate at it, because the task sets the rate
-at 40 ‰; the statutory reading of the makler rate stays open until it is settled.
+at 40 ‰; the statutory reading of the makler rate stays open until it is settled. The same holds for the
+commission of 40 ‰.
 
 `N(k)` may be negative in the first years of a heavily zillmerised contract; that is correct and is
 the reason a German *Deckungskapital* starts near zero. It is **not** floored, because there is no
@@ -912,8 +932,11 @@ claims(t, "SURVIVOR")= ann_mth_pp(t) × g(t)                        the Rentenga
 expenses(t)          = expense_acq_pp_once × pols_if_init × 1{t = 0 and duration_init = 0}
                        + expense_admin_pp_ann / 12 × (1 + expense_infl)^k × l(t)     for t < 12T
                        + expense_annuity_pp_ann / 12 × (1 + expense_infl)^k × ( l(t) + g(t) )  for t ≥ 12T
-commissions(t)       = comm_acq_bsum_once × S × pols_if_init × 1{t = 0 and duration_init = 0}
-                       + comm_renew_prem_inst × premiums(t)                        for d(t) ≥ 1
+commissions(t)       = comm_init_rate × S × pols_if_init × 1{t = 0 and duration_init = 0}
+                       + comm_renew_rate × premiums(t)                             for d(t) ≥ 1
+                         comm_init_rate = comm_acq_bsum_makler (else comm_acq_bsum_once)
+                         comm_renew_rate = comm_renew_makler (else comm_renew_prem_inst)
+                         the makler rates on a sales_channel = makler point, net_tariff = 0
 net_cf(t)            = premiums(t)
                        − claims(t, "DEATH") − claims(t, "ANNUITY") − claims(t, "SURVIVOR")
                        − expenses(t) − commissions(t)

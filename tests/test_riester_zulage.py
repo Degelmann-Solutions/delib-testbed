@@ -1,4 +1,5 @@
-"""The Zulage of the Riester-Rente: its lag in months and the *Förderberechtigung* per year (``docs/core.md``, "The Zulage of the
+"""The Zulage of the Riester-Rente: its lag in months, the *Förderberechtigung* per year and
+the reclaim of Zulagen as a movement of the account (``docs/core.md``, "The Zulage of the
 Riester-Rente"; Riester's ``technical-notes.md``, "The Zulage on the month grid").
 
 The Zulage of contribution year j reaches the contract ``zulage_lag_mth()`` months after the
@@ -15,9 +16,15 @@ core and the product, run against run, never against a stored number:
   ``none``: the points of that path draw no Zulage for the year, neither in the account nor
   in the cash of the year after it, and every other year's Zulage and the contribution stay
   as shipped; every check is true. A value outside the list raises naming it.
+- *A reclaim of Zulagen* in a projection year, the hooks ``zulage_reclaim_on`` and
+  ``zulage_reclaim_pp`` of the copy's Riester: the *Deckungskapital* at the end of the year
+  and the *Beitragsgarantie* sink by exactly the amount, the subsidised pool by it, the
+  column ``zulagen_reclaimed`` pays it in the year's last month on the count of the year's
+  start and ``net_cf`` pays it; the years before it stay as shipped; every
+  check is true.
 - *Without a fixture nothing:* on the core item, 12 months, every shipped point takes the
-  Zulage of a contribution year in the first month of the year after it, and every year of
-  every path is ``unmittelbar``.
+  Zulage of a contribution year in the first month of the year after it, every year of
+  every path is ``unmittelbar``, and no point reclaims a Zulage.
 
 The values of the fixtures are settings of this test; the tests read shipped points and
 change a working copy only.
@@ -38,6 +45,12 @@ LAG = 15
 # The year without Förderberechtigung on the path grund_only, a value off the list on k2_mixed.
 NONE_ID, NONE_YEAR = "grund_only", 2
 BAD_ID, BAD_YEAR = "k2_mixed", 3
+# The reclaim: its amount per policy and its projection year.
+RECLAIM, RECLAIM_YEAR = 250.0, 1
+RECLAIM_ON = ("def zulage_reclaim_on():\n"
+              "    return True\n")
+RECLAIM_PP = ("def zulage_reclaim_pp(k):\n"
+              f"    return {RECLAIM!r} if k == {RECLAIM_YEAR} else 0.0\n")
 
 
 def set_eligibility(folder, rows: dict) -> None:
@@ -88,6 +101,17 @@ def eligible(tmp_path_factory):
     model.close()
 
 
+@pytest.fixture(scope="module")
+def reclaimed(tmp_path_factory):
+    folder = product_copy(tmp_path_factory.mktemp("riester-reclaim"), RIESTER)
+    model = mx.read_model(folder / MODELS[RIESTER], name="RiesterZulageReclaim")
+    space = model.Projection
+    space.cells["zulage_reclaim_on"].formula = RECLAIM_ON
+    space.cells["zulage_reclaim_pp"].formula = RECLAIM_PP
+    yield space
+    model.close()
+
+
 @pytest.mark.parametrize("point_id", POINTS)
 def test_without_a_fixture_the_zulage_flows_in_the_first_month_of_the_next_year(
         shipped, point_id):
@@ -108,6 +132,9 @@ def test_without_a_fixture_the_zulage_flows_in_the_first_month_of_the_next_year(
     for k in range(max(n, 0)):
         if item.is_accum_y(k):
             assert item.zulage_eligibility(k) == "unmittelbar" and item.zulage_eligible(k)
+    assert not item.zulage_reclaim_on() and item.subsidy_move_columns() == ()
+    assert item.account_move_columns() == () and item.payment_columns() == ()
+    assert item.zulagen_reclaimed(0) == 0.0
 
 
 @pytest.mark.parametrize("point_id", POINTS)
@@ -162,3 +189,37 @@ def test_a_year_without_eligibility_draws_no_zulage(eligible, shipped, point_id)
         assert item.dk_pp(j + 2) < origin.dk_pp(j + 2)
         assert item.guar_pp(j + 2) < origin.guar_pp(j + 2)
         assert all(getattr(item, check)() for check in CHECKS)
+
+
+def near(a, b, scale):
+    return abs(a - b) <= 1e-9 * max(1.0, abs(scale))
+
+
+@pytest.mark.parametrize("point_id", POINTS)
+def test_a_reclaim_lowers_account_and_guarantee_by_exactly_its_amount(
+        reclaimed, shipped, point_id):
+    item, origin = reclaimed[point_id], shipped[point_id]
+    k = RECLAIM_YEAR
+    assert item.payment_columns() == ("zulagen_reclaimed",)
+    if not item.accounts_open(k):
+        assert item.account_move_pp(k, "dk", "end") == 0.0
+        assert item.zulagen_reclaimed(12 * k + 11) == 0.0
+        return
+    for j in range(k + 1):
+        assert item.dk_pp(j) == origin.dk_pp(j), j
+        assert item.guar_pp(j) == origin.guar_pp(j), j
+    assert item.account_move_pp(k, "dk", "end") == -RECLAIM
+    assert near(item.dk_pp(k + 1), origin.dk_pp(k + 1) - RECLAIM, origin.dk_pp(k + 1))
+    assert near(item.guar_pp(k + 1), origin.guar_pp(k + 1) - RECLAIM, origin.guar_pp(k + 1))
+    assert near(item.pool_gefoerdert_pp(k), origin.pool_gefoerdert_pp(k) - RECLAIM,
+                origin.pool_gefoerdert_pp(k))
+    assert item.pool_ungefoerdert_pp(k) == origin.pool_ungefoerdert_pp(k)
+    month = 12 * k + 11
+    paid = RECLAIM * origin.pols_if(12 * k)
+    for t in range(12 * k, 12 * k + 12):
+        assert item.zulagen_reclaimed(t) == (paid if t == month else 0.0), t
+    # net_cf pays the reclaim; the deaths and exits of that month take the lower account,
+    # and check_net_cf holds the statement to its columns
+    assert item.net_cf(month) < origin.net_cf(month)
+    assert item.zulagen(12 * k) == origin.zulagen(12 * k)
+    assert all(getattr(item, check)() for check in CHECKS)

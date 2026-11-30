@@ -2485,12 +2485,61 @@ def claims_va(t):
     return 0.0
 
 
-def zulagen_reclaimed(t):
-    """The *Zulagen* the allowance office reclaims in month t, charged to the contract; 0.
+def zulage_reclaim_on():
+    """Whether the allowance office reclaims *Zulagen* from the contract: False, the hook a
+    rule of the reclaim overrides with True beside :func:`zulage_reclaim_pp`.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    Only where it is True does :func:`subsidy_move_columns` give the reclaim its entries, so
+    that on the neutral values the lists of the movements stay empty and no cell adds a term.
     """
+    return False
+
+
+def zulage_reclaim_pp(k):
+    """R(k): the *Zulagen* the allowance office reclaims from the account in projection year
+    k, per policy, positive for an amount reclaimed; 0.0, the hook of a rule of the reclaim
+    (§ 90 Abs. 3 EStG, a Zulage granted without the right to it)."""
+    return 0.0
+
+
+def zulage_reclaim_move_pp(k):
+    """The reclaim as a movement of the account in projection year k: ``-zulage_reclaim_pp(k)``,
+    a negative inflow."""
+    return 0.0 - zulage_reclaim_pp(k)
+
+
+def subsidy_move_columns():
+    """The entries of the Zulagen in the core's ``account_move_columns()``: the reclaim, where
+    :func:`zulage_reclaim_on` is True; none otherwise.
+
+    Two entries of the amount :func:`zulage_reclaim_move_pp` at the timing ``end`` of the
+    year: ``zulage_reclaim`` out of the *Deckungskapital* ``dk``, paid into the column
+    ``zulagen_reclaimed`` and moving the *Beitragsgarantie*, so that the account, the
+    guarantee and the checks count it as every movement; and ``zulage_reclaim_pool`` out of
+    the subsidised pool ``pool_gefoerdert``, with no column and without moving the guarantee,
+    the pool recording the Zulagen it holds.
+
+    Override reason: the Zulagen are a state subsidy of the account, which the allowance
+    office reclaims as a movement out of it, docs/core.md ("The Zulage of the Riester-Rente")
+    """
+    if not zulage_reclaim_on():
+        return ()
+    return (("zulage_reclaim", zulage_reclaim_move_pp, "dk", "end", "zulagen_reclaimed",
+             True),
+            ("zulage_reclaim_pool", zulage_reclaim_move_pp, "pool_gefoerdert", "end", "",
+             False))
+
+
+def zulagen_reclaimed(t):
+    """The *Zulagen* the allowance office reclaims in month t, charged to the contract, an
+    outgo positive: the core's ``column_payment(t, "zulagen_reclaimed")`` where an entry of
+    the movements pays into the column (:func:`subsidy_move_columns`), 0.0 otherwise.
+
+    The reclaim of projection year k falls in its last month, ``12 k + 11``, on the count of
+    the year's start, ``pols_if(12 k)``.
+    """
+    if "zulagen_reclaimed" in payment_columns():                     # noqa: F821
+        return column_payment(t, "zulagen_reclaimed")                # noqa: F821
     return 0.0
 
 

@@ -16,7 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from helpers import ROOT, TOOLS_DIR, load_tool, once_per_session, parse_output, product_copy
-from test_riester_zulage import LAG, NONE_ID, NONE_YEAR, RIESTER, set_core_item, set_eligibility
+from helpers import MODELS
+from test_riester_zulage import (LAG, NONE_ID, NONE_YEAR, RECLAIM_ON, RECLAIM_PP, RIESTER,
+                                 set_core_item, set_eligibility)
 
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
@@ -29,10 +31,22 @@ def eligibility_fixture(folder):
     set_eligibility(folder, {(NONE_ID, NONE_YEAR): "none"})
 
 
+def reclaim_fixture(folder):
+    """The hooks of the reclaim rewritten in the copy's Riester ``Projection``."""
+    path = folder / MODELS[RIESTER] / "Projection" / "__init__.py"
+    text = path.read_text(encoding="utf-8")
+    for cell, formula in (("zulage_reclaim_on", RECLAIM_ON), ("zulage_reclaim_pp", RECLAIM_PP)):
+        start = text.index(f"def {cell}(")
+        end = text.index("\n\n\ndef ", start)
+        text = text[:start] + formula.rstrip("\n") + text[end:]
+    path.write_text(text, encoding="utf-8")
+
+
 # case -> the fixture written into the working copy
 CASES = {
     "lag": lag_fixture,
     "eligibility": eligibility_fixture,
+    "reclaim": reclaim_fixture,
 }
 ENGINES = {"export": [], "modelx": ["--engine", "modelx"]}
 

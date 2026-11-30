@@ -4281,14 +4281,27 @@ def account_move_columns():
     The core's tuple is the entries of the pots, :func:`pot_move_columns`: the static
     allocation of the new savings premium to the conventional pot and the reallocations
     between the pots, each a booking inside the contract, column ``""``; none on the neutral
-    values.  A rule overrides the tuple in the product's ``Projection`` with its entry added
+    values; behind them the entries of a state subsidy, :func:`subsidy_move_columns` (a
+    reclaim of the *Zulagen*), none in the core.  A rule overrides the tuple in the product's ``Projection`` with its entry added
     behind ``pot_move_columns()``; the product's accounts, counts and checks read the sums
     below, so a new entry closes every check without a change to a check.  With none, as on
     the neutral values, no cell adds a term.  The name ends in ``_columns`` as that of every
     tuple of cells: the runner releases a point's cached tuples by that ending, since their
     cells refer back to the point.
     """
-    return pot_move_columns()                                        # noqa: F821
+    return pot_move_columns() + subsidy_move_columns()               # noqa: F821
+
+
+def subsidy_move_columns():
+    """The entries a state subsidy gives the movements of :func:`account_move_columns`, in
+    order; none.
+
+    A product whose contract draws a state subsidy into its account (the *Zulagen* of
+    § 83 EStG) overrides it with the entries of the subsidy that are no contribution of the
+    saver, a reclaim of the *Zulagen* by the allowance office among them, each in the form
+    of :func:`account_move_columns`; with none no cell adds a term.
+    """
+    return ()
 
 
 def accounts():

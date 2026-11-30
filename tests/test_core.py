@@ -693,6 +693,8 @@ CORE_CELLS = {
         "rider_premiums": dict.fromkeys(MODELS, "derived"),
         "rider_claims": dict.fromkeys(MODELS, "derived"),
         "account_move_columns": dict.fromkeys(MODELS, "derived"),
+        "subsidy_move_columns": {**dict.fromkeys(MODELS, "derived"),
+                                 "riester_rente": "override"},
         "accounts": {**dict.fromkeys(MODELS, "derived"),
                      "basisrente": "override",
                      "fondsgebundene_rentenversicherung": "override",

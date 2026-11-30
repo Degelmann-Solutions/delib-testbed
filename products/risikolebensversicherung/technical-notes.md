@@ -636,7 +636,8 @@ rather than buried.
 |---|---|---|
 | Acquisition cost, total | `load_acq_bsum_once × prem_term × G` = **25 ‰ of the *Beitragssumme***, at issue, `load_acq_bsum_once` a row of `param_tariff_type.csv`; **40 ‰** for the generations 1987 to 2013 (issue years up to 2014), a row of `param_keyed.csv` | ceiling [R10] [REG-R16]; level **[std]** (4) |
 | — of which initial commission `comm_acq_bsum_once` | **20 ‰ of the *Beitragssumme***, a row of `param_tariff_type.csv`; **32 ‰** for the same generations, a row of `param_keyed.csv` | **[std]** (4) |
-| — of which other acquisition cost | **5 ‰ of the *Beitragssumme*** | **[std]** (4) |
+| — of which other acquisition cost | **5 ‰ of the *Beitragssumme***, struck on the standard commission whatever the sales channel | **[std]** (4) |
+| Initial commission of a makler contract `comm_acq_bsum_makler` | **40 ‰ of the *Beitragssumme*** in every generation, for `sales_channel` `makler` outside a net tariff, a row of `param_tariff_type.csv`, in place of `comm_acq_bsum_once`; paid on top of the 5 ‰ other acquisition cost, which does not change. On a net tariff (`net_tariff` 1) the rule does not apply and the standard commission stays | **[std]** |
 | Tariff premium loading `load_admin_prem_inst` | **5,0 %** of each *Bruttobeitrag*, a row of `param_tariff_type.csv`, inside the equivalence | **[std]** (4) |
 | Modelled collection cost `expense_collect_prem_inst` | **3,0 %** of each *Zahlbeitrag*, a row of `param_tariff_type.csv` | **[std]** (4) |
 | Renewal commission `comm_renew_prem_inst` | **1,0 %** of each *Zahlbeitrag* from policy year 2, a row of `param_tariff_type.csv` | **[std]** (4) |
@@ -706,7 +707,7 @@ rather than buried.
 | `φ` | `prem_freq_load`, the *Ratenzahlungszuschlag* multiplier |
 | `v_d` | `beitragsverrechnung_rate()`, the declared *Beitragsverrechnungssatz*, struck once at issue |
 | `z`, `β`, `γ` | `load_acq_bsum_once` = 0.025; `load_admin_prem_inst` = 0.05; `load_admin_sum_ann` = 0.00030 |
-| `c₀`, `c_r` | `comm_acq_bsum_once` = 0.020 of the *Beitragssumme*; `comm_renew_prem_inst` = 0.010 of the *Zahlbeitrag* |
+| `c₀`, `c_r` | `comm_acq_bsum_once` = 0.020 of the *Beitragssumme*; `comm_renew_prem_inst` = 0.010 of the *Zahlbeitrag*; for a makler contract outside a net tariff the initial commission is `comm_acq_bsum_makler` = 0.040 of the *Beitragssumme* (`c₀ᵐ`) |
 | `a`, `π`, `ec` | `expense_collect_prem_inst` = 0.03; `expense_infl` = 0.02; `expense_claim_pp_once` = 250 |
 | `r` | `instalments()` ∈ {1, 2, 4, 12}, the number of premium instalments a policy year |
 | `P_inst(t)` | `prem_inst_pp(t)`, the *Zahlbeitrag* instalment collected in month `t`, or zero |
@@ -845,10 +846,12 @@ its total does not.
     claims(t)             = Σ_kind claims(t, kind)
 
     acq_pp   = z·k·G                                                  incurred once, at issue
-    comm_pp  = c₀·k·G                                                 of which commission
+    comm_std = c₀·k·G                                                 standard commission
+    comm_pp  = c₀ᵐ·k·G  if sales_channel = makler and net_tariff = 0  [std] makler rule
+             = comm_std  otherwise
     maint(t) = γ · B(t) · (1 + π)^duration(t) / 12  +  a · P_inst(t)
 
-    expenses(t)    = (acq_pp − comm_pp)·1{t = 0 and duration_init = 0}
+    expenses(t)    = (acq_pp − comm_std)·1{t = 0 and duration_init = 0}
                      + maint(t)·l(t) + ec·pols_death(t)
     commissions(t) = comm_pp·1{t = 0 and duration_init = 0}
                      + c_r·P_inst(t)·l(t)·1{duration(t) ≥ 1}

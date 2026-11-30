@@ -356,6 +356,7 @@ standard German three-part one and is not in doubt; no level for any of them is 
 | α — *Abschluss- und Vertriebskosten* | **25 ‰ of the *Beitragssumme***, incurred at issue and amortised in the tariff | ceiling [R10] [REG-R16]; level **[std]** (13) |
 | *Höchstzillmersatz* | The *Zillmersatz* may not exceed **25 ‰ of the *Beitragssumme***, cut from 40 ‰ by the LVRG with effect from 1 January 2015; **the rate in force at conclusion applies for the whole term** | [R10] [REG-R16] [REG-R20]; inherited corroboration |
 | Of which *Abschlussprovision* | **20 ‰ of the *Beitragssumme***, the rest being non-commission acquisition cost | **[std]** (13) |
+| *Abschlussprovision* through a Makler (`sales_channel` `makler`, outside a net tariff) | **40 ‰ of the *Beitragssumme*** in every generation, in place of the 20 ‰; the non-commission acquisition cost stays at 5 ‰ on the standard commission. A net tariff keeps the standard commission | **[std]** |
 | β — premium-related *Verwaltungskosten* (tariff loading) | **5,0 % of each *Bruttobeitrag*** | **[std]** (13) |
 | β — premium-related administration (actual cost) | **3,0 % of each *Zahlbeitrag*** | **[std]** (14) |
 | *Bestandspflegeprovision* | **1,0 % of each *Zahlbeitrag*** from policy year 2 | **[std]** (14) |

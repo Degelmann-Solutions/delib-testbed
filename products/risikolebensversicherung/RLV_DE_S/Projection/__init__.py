@@ -1995,8 +1995,9 @@ def acq_cost_pp():
     """The total acquisition cost per policy, ``z k G`` — incurred **once, at issue**.
 
     25 permille of the *Beitragssumme*, the *Höchstzillmersatz* ceiling, of which
-    ``comm_init_pp()`` is the initial *Abschlussprovision* and the remainder is other
-    acquisition cost.  **A year-one outgo, not an annualised loading**: the tariff
+    ``comm_std_pp()`` is the standard initial *Abschlussprovision* and the remainder is other
+    acquisition cost; a makler contract's commission (:func:`comm_init_pp`) is paid on top of
+    it and does not change this total, which the premium equivalence still carries.  **A year-one outgo, not an annualised loading**: the tariff
     amortises it through the equivalence, the cash flow incurs it at issue, and that gap
     is the economic reason an early lapse hurts on a product with no surrender value to
     forfeit.  On an **in-force** model point it is sunk and is not incurred at all.  The
@@ -2004,6 +2005,25 @@ def acq_cost_pp():
     """
     return (param_basis("prem", "load_acq_bsum_once")                # noqa: F821
             * prem_term() * prem_gross_level_pp())
+
+
+def is_makler():
+    """Whether the model point is sold through the *Vertriebsweg* Makler, ``sales_channel`` ``makler``.
+
+    The switch of the initial commission of :func:`comm_init_pp`.  ``standard`` and ``direkt``
+    keep the standard route.
+    """
+    return sales_channel() == "makler"                               # noqa: F821
+
+
+def comm_std_pp():
+    """The initial *Abschlussprovision* of the standard route, per policy: 20 permille of the *Beitragssumme*.
+
+    ``comm_acq_bsum_once`` of the generation, ``c0 k G``.  The commission the *Abschlusskosten*
+    without commission are struck with, :func:`expenses_acq`, whatever the sales channel: a
+    makler contract's higher commission does not change the other acquisition cost.
+    """
+    return param("comm_acq_bsum_once") * prem_term() * prem_gross_level_pp()       # noqa: F821
 
 
 def comm_init_pp():
@@ -2015,8 +2035,16 @@ def comm_init_pp():
     because no *Abschlussprovision* is paid to an intermediary, leaving more of the
     *Bruttobeitrag* available for *Beitragsverrechnung*.  **[std]**: no German scale is
     public.
+
+    A makler contract (:func:`is_makler`) outside a net tariff pays 40 ‰ of the *Beitragssumme*
+    in every generation, ``comm_acq_bsum_makler`` of *param_tariff_type.csv*, in place of the
+    generation's ``comm_acq_bsum_once``.  A net tariff keeps the standard route, the makler rule
+    not applying to it.  Override reason: the makler's commission is its own rate,
+    products/risikolebensversicherung/technical-notes.md, "Expenses and commission"
     """
-    return param("comm_acq_bsum_once") * prem_term() * prem_gross_level_pp()       # noqa: F821
+    if is_makler() and not is_net_tariff():                          # noqa: F821
+        return param("comm_acq_bsum_makler") * prem_term() * prem_gross_level_pp()   # noqa: F821
+    return comm_std_pp()
 
 
 def maint_pp(t):
@@ -2051,7 +2079,11 @@ def maint_pp(t):
 
 
 def expenses_acq(t):
-    """The acquisition cost net of the initial commission, at issue, or zero.
+    """The acquisition cost net of the standard initial commission, at issue, or zero.
+
+    The commission struck is :func:`comm_std_pp`, the standard route's, whatever the sales
+    channel: the makler's higher commission is paid out in :func:`commissions` and does not
+    lower the other acquisition cost, which stays at ``acq_cost_pp() − comm_std_pp()``.
 
     A single amount in month ``t = 0`` and only on new business — not an
     annualised loading and not a twelfth of one.  Commission is **not** in the expenses.  It
@@ -2064,7 +2096,7 @@ def expenses_acq(t):
     Override reason: the acquisition cost less the initial commission falls at issue on new
     business only, products/risikolebensversicherung/technical-notes.md:820
     """
-    return (acq_cost_pp() - comm_init_pp()) if (t == 0 and is_new_business()) else 0.0
+    return (acq_cost_pp() - comm_std_pp()) if (t == 0 and is_new_business()) else 0.0
 
 
 def expenses_maint(t):

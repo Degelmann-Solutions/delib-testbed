@@ -230,6 +230,8 @@ pays no commission: `comm_acq_bsum_direkt` = 0 in place of the initial commissio
 `charge_admin_prem_inst()` rises by `acq_run_prem_direkt` = 0.025 (4.0 % to 6.5 %) while premiums
 flow. The rule is read from `param_tariff_type.csv`; no shipped point carries `direkt`.
 
+**The cost group `std_netto`.** A model point whose `cost_group` is `std_netto` (`is_netto_cost_group()`, reading the product's `cost_group()`) pays no commission: `comm_acq_pp()` and `comm_renew()` are 0, so there is neither an *Abschlussprovision* nor a *Folgeprovision*, whatever its `sales_channel` and whether or not it is a *Nettotarif*. The adviser is paid by the client outside the contract. The charges of the cost group (`charge_admin_prem_inst`, `charge_admin_av_ann`, `charge_admin_pp_mth`, the stornoabzug), its acquisition rate, the fund and the insurer's own expenses are unchanged, and no check cell is changed. On the shipped points this reaches model point 11, whose cost group is `std_netto` and whose `net_tariff` is 0. Every other cost group keeps its commission, and no error is raised.
+
 The instalment **count** is the window divided by the frequency — 60 monthly, 20 quarterly, 10
 half-yearly, 5 annual, and **24** on model point 12, whose premium term is two years; a
 shortened term still spread over sixty months would understate every instalment.

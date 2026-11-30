@@ -2549,6 +2549,19 @@ def is_direkt_channel():
     return sales_channel() == "direkt" and not is_net_tariff()       # noqa: F821
 
 
+def is_netto_cost_group():
+    """Whether the point is in the cost group ``std_netto``: the *Honorartarif* whose charge
+    scale carries no acquisition load (:func:`cost_group`, a row of ``charge_table.csv``).
+
+    The adviser of such a contract is paid by the client outside the contract, so neither
+    the initial (*Abschlussprovision*) nor the renewal (*Folgeprovision*) commission is paid
+    on it (:func:`comm_acq_pp`, :func:`comm_renew`). The charges and the expenses of the
+    cost group are not touched. Read through the product's own cell :func:`cost_group`,
+    never through ``model_point()``.
+    """
+    return cost_group() == "std_netto"                               # noqa: F821
+
+
 def comm_acq_pp(t):
     """The *Abschlussprovision* per policy issued, in the first projected month of new
     business: ``comm_acq_bsum_once x S``, or ``comm_acq_bsum_makler x S`` on a makler
@@ -2567,13 +2580,15 @@ def comm_acq_pp(t):
 
     ``comm_acq_bsum_once`` is a **flat scalar** per generation (``param_keyed.csv`` gives the
     generations 2000 to 2013 40 per mille, the tariff type 25), so that equality holds on
-    ``std_gross`` and fails on the two low-load tariffs: on ``std_netto`` and ``std_low`` the assumed
+    ``std_gross`` and fails on the low-load tariff: on ``std_low`` the assumed
     commission exceeds the tariff's own acquisition charge and those cells carry a
     projected loss.  That is the flat assumption showing, not a product fact.
 
     A *Nettotarif* (:func:`is_net_tariff`) pays **no** acquisition commission at all, on every
     channel: the adviser is paid a fee by the client under a separate *Vergütungsvereinbarung*,
-    so the rate is 0 there and the flat scale does not reach it.
+    so the rate is 0 there and the flat scale does not reach it.  The same holds for the cost
+    group ``std_netto`` (:func:`is_netto_cost_group`), whatever its channel and whether or not
+    it is flagged a *Nettotarif*.
 
     It falls in the frame's first month ``t_start()`` on new business, the core's
     ``is_new_business()``, the inception month ``t = 0``, and only there, so an in-force
@@ -2582,6 +2597,8 @@ def comm_acq_pp(t):
     if t != t_start() or not is_new_business():                      # noqa: F821
         return 0.0
     if is_net_tariff():                                              # noqa: F821
+        return 0.0
+    if is_netto_cost_group():
         return 0.0
     if is_direkt_channel():                                          # noqa: F821
         rate = param("comm_acq_bsum_direkt")                         # noqa: F821
@@ -2657,12 +2674,15 @@ def comm_renew(t):
     """The *Bestandsprovision* ``comm_renew_prem_inst x prem_charged_inst_pp(t)`` on every
     gross *Beitrag* **[std]**, or ``comm_renew_makler x prem_charged_inst_pp(t)`` on a makler
     contract (:func:`is_makler_commission`), 1,0 % instead of 1,5 %. Zero on a *Nettotarif*
-    (:func:`is_net_tariff`), whatever its channel: no *Folgeprovision* is paid.
+    (:func:`is_net_tariff`) and in the cost group ``std_netto`` (:func:`is_netto_cost_group`),
+    whatever its channel: no *Folgeprovision* is paid.
 
     Override reason: the renewal commission is a rate on each gross premium,
     products/fondsgebundene_rentenversicherung/technical-notes.md:753
     """
     if is_net_tariff():                                              # noqa: F821
+        return 0.0
+    if is_netto_cost_group():
         return 0.0
     if is_direkt_channel():                                          # noqa: F821
         rate = param("comm_renew_direkt")                            # noqa: F821

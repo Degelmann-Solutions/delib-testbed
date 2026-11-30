@@ -532,6 +532,8 @@ The tariff's other charges (the premium-based and the fund-based administration 
 *Stückkosten*, the *Risikobeitrag*) and the insurer's own expenses are unchanged; with `net_tariff`
 = 0 nothing changes **[std]**, task of 2026-11-30.
 
+**The cost group `std_netto` pays no commission.** A contract in the cost group `std_netto`, the *Honorartarif* without an acquisition charge in its tariff, pays neither the initial (*Abschlussprovision*) nor the renewal (*Folgeprovision*) commission, on every channel and in every generation: the adviser is paid by the client outside the contract. The charges of the cost group, its fund and the insurer's own expenses are unchanged, and no check is changed. The rule is a question cell of the product (`is_netto_cost_group()`) and reaches only that cost group; the other cost groups keep their commission **[std]**, task of 2026-11-30.
+
 **The direct channel pays no commission and no one-off acquisition charge.** A contract sold
 *Vertriebsweg* direkt (`sales_channel` `direkt`) that is not a *Nettotarif* has **no acquisition
 charge on the *Beitragssumme***, no *Zillmerung* and no instalment (`acq_bsum_direkt` = 0), and

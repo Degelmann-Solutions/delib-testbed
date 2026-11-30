@@ -635,6 +635,7 @@ with a PRIIPs performance scenario**.
 | Direkt running charge `acq_run_prem_direkt` | **+2.5 percentage points** on the premium-based charge `charge_admin_prem_inst` of the cost group (4.00 % to 6.5 % on the composite) while premiums flow, withheld in the same way, on the same direkt point; a row of `param_tariff_type.csv` | **[std]**, task of 2026-11-30 |
 | Direkt commissions `comm_acq_bsum_direkt`, `comm_renew_direkt` | **0** on the initial and on the renewal commission of the same direkt point, rows of `param_tariff_type.csv`, in place of the generation rows and of `comm_renew_prem_inst` | **[std]**, task of 2026-11-30 |
 | *Nettotarif* (`net_tariff` = 1) | **0** on the acquisition rate of the *Beitragssumme* (`alpha_rate()`), on the *Zuzahlungskosten* (`charge_acq_sp_once()`), and on both commissions (`comm_acq_pp()`, `comm_renew()`), on every channel, in every cost group and generation; the rest of the cost group and the expenses unchanged | **[std]**, task of 2026-11-30 |
+| Cost group `std_netto` (`is_netto_cost_group()`, reading `cost_group()`) | **0** on both commissions, `comm_acq_pp()` and `comm_renew()`, on every channel and generation (the adviser is paid by the client outside the contract); the charges of the cost group, its acquisition rate, the fund and the expenses unchanged; the other cost groups unchanged | **[std]**, task of 2026-11-30 |
 
 The makler rule reads the channel through the core's `sales_channel()` and the net tariff through `is_net_tariff()`. Where `net_tariff` is 1 the rule does not apply, and the net tariff pays no commission at all (see the *Nettotarif* row below): the *Nettotarif* takes precedence. Point 14 is such a point (`sales_channel` `makler`, `net_tariff` 1), so its commission is 0 and the makler rate does not reach it; no other shipped point carries `makler`. The direkt rule works the same way: a point with `sales_channel` `direkt` that is not a *Nettotarif* (`is_direkt_channel()`, reading `sales_channel()` and `is_net_tariff()`) pays no acquisition charge on the *Beitragssumme* and no instalment, so `alpha_rate()` returns `acq_bsum_direkt` = 0 in every cost group; it pays no initial and no renewal commission (`comm_acq_bsum_direkt`, `comm_renew_direkt`, both 0); and its premium-based charge rises by `acq_run_prem_direkt` = 2.5 percentage points while premiums flow. The *Zuzahlungskosten* of `charge_acq_sp_once` stay on a *Zuzahlung* of a direkt point, and the insurer's own expenses are unchanged. The `standard` channel keeps the tariff's own commission and charges in every generation.
 
@@ -790,7 +791,8 @@ composite it is the *Fondsguthaben* exactly, and `claims_lapse` is then the whol
                    + comm_renew · B(t) · l(t)
     comm_acq   = comm_acq_bsum_makler   if is_makler_commission(), else comm_acq_bsum_once
     comm_renew = comm_renew_makler      if is_makler_commission(), else comm_renew_prem_inst
-    (both 0 on a Nettotarif, is_net_tariff(), on every channel; the direkt rates apply where is_direkt_channel())
+    (both 0 on a Nettotarif, is_net_tariff(), on every channel; both 0 in the cost group std_netto,
+    is_netto_cost_group(); the direkt rates apply where is_direkt_channel())
 
     net_cf(t) = charge_acq(t) + charge_admin_prem(t) + charge_admin_fund(t)
                 + charge_policy_fee(t) + charge_risk(t) + stornoabzug(t)

@@ -546,7 +546,7 @@ def mort_table_access_smoker(sex_code, smoker_code):
     return access
 
 
-def rating_age_first(table, x):
+def rating_age_first(table, x, shifted=True):
     """The attained age at which the table of the first life is read: ``x`` plus the age
     shift of the substandard risk, :func:`rating_age_shift`, held within the ages of
     ``table``.
@@ -560,15 +560,62 @@ def rating_age_first(table, x):
     0) the age is returned unchanged, so nothing is clamped and no error is raised.  The
     second life is not shifted.  The age shift of a keyed access, where a row of
     ``param_table_keys.csv`` gives one, is added after this by the core as before.
+
+    ``shifted`` is False where the rating has ended for the month or the purpose at hand
+    (:func:`rating_on`): the table is then read at ``x``, unshifted.
     """
     shift = rating_age_shift()                                       # noqa: F821
-    if shift == 0:
+    if shift == 0 or not shifted:
         return x
     return min(max(x + shift, tables.first_age(table)),              # noqa: F821
                tables.end_age(table) - 1)                            # noqa: F821
 
 
-def mort_rate_at_age(sex_code, smoker_code, x):
+def rating_end_m():
+    """The last policy month of the first life's temporary *Risikozuschlag*, ``rating_end_m``;
+    0 for a rating that never ends.
+
+    The model point's ``rating_end_m`` column, an end and not an event: the rating holds up to
+    and including that policy month and ends from the month after it, see
+    :func:`rating_in_force`.  0 on the neutral point, where the rating is never ended and no
+    rule applies.
+    """
+    return int(model_point()["rating_end_m"])                        # noqa: F821
+
+
+def rating_in_force(t):
+    """Whether the first life's *Risikozuschlag* holds in month ``t`` of the frame.
+
+    Where ``rating_end_m`` is 0 it holds in every month.  Otherwise it holds up to the frame
+    month of the end's last policy month, ``event_t(rating_end_m())``, and not after it:
+    the ends are counted in policy months from 1, so the last rated month is the frame month
+    ``rating_end_m() - 1``, and the months from the next one on are unrated.  An end at or
+    before the valuation date, ``duration_m_init``, leaves every month from the valuation
+    date on unrated.  The factor of the second life follows this function too, the additive
+    term and the age shift are the first life's alone; see :func:`rating_on`.
+    """
+    end = rating_end_m()
+    if end == 0:
+        return True
+    return t <= event_t(end)                                         # noqa: F821
+
+
+def rating_on(t, purpose):
+    """Whether the first life's *Risikozuschlag*, factor, additive extra mortality and age
+    shift, enters the first-order mortality of ``purpose`` in month ``t``.
+
+    The first-order reserve, ``res``, reads the rate without the rating from the month after
+    ``rating_end_m``; the premium, ``prem``, and the declared-surplus basis, ``bonus``, keep
+    the rating over the whole term, so the *Bruttobeitrag* and the declaration struck at issue
+    stay as they are.  Any other purpose is rated throughout.  The second-order projection
+    reads :func:`rating_in_force` directly, see :func:`mort_rate`.
+    """
+    if purpose == "res":
+        return rating_in_force(t)
+    return True
+
+
+def mort_rate_at_age(sex_code, smoker_code, x, shifted=True):
     """q(x) tilde: the first-order table rate for one life at one attained age.
 
     The core's ``mort_rate_table_of`` at the access of the life's smoker status,
@@ -576,8 +623,8 @@ def mort_rate_at_age(sex_code, smoker_code, x):
     factory's rate of the role's table at ``x`` plus the access's age shift, times its
     factor, capped at 1, a rate of 1 passing through; at age shift 0 and factor 1, on every
     shipped point, the table's rate itself.  No rating and no combination across lives.
-    The age is first moved by the *Risikozuschlag*'s age shift, :func:`rating_age_first`;
-    on the neutral point it is ``x`` itself.
+    The age is first moved by the *Risikozuschlag*'s age shift, :func:`rating_age_first`
+    (not where ``shifted`` is False); on the neutral point it is ``x`` itself.
     The best estimate of both lives is built from this one cell, and the first order from
     it where the set of the purpose chooses no table of the role
     (:func:`mort_rate_smoker_basis`).  The tables are **[std]** proxies of DAV 2008 T NR and
@@ -590,7 +637,7 @@ def mort_rate_at_age(sex_code, smoker_code, x):
     table factory"
     """
     table, age_shift, factor = mort_table_access_smoker(sex_code, smoker_code)
-    return mort_rate_table_of(table, sex_code, rating_age_first(table, x),  # noqa: F821
+    return mort_rate_table_of(table, sex_code, rating_age_first(table, x, shifted),  # noqa: F821
                               age_shift, factor)                     # noqa: F821
 
 
@@ -612,7 +659,7 @@ def mort_table_access_smoker_basis(sex_code, smoker_code, purpose):
     return mort_table_access_smoker(sex_code, smoker_code)
 
 
-def mort_rate_smoker_basis(sex_code, smoker_code, x, purpose):
+def mort_rate_smoker_basis(sex_code, smoker_code, x, purpose, shifted=True):
     """The first-order table rate of the first life, of ``sex_code`` and ``smoker_code``, at
     attained age ``x`` in the set of calculation bases of ``purpose``.
 
@@ -620,10 +667,11 @@ def mort_rate_smoker_basis(sex_code, smoker_code, x, purpose):
     the set of the purpose chooses for the life's role at age shift 0 and factor 1, else the
     rate of the life's keyed access, :func:`mort_rate_at_age` on every shipped point.  The
     age is first moved by the *Risikozuschlag*'s age shift, :func:`rating_age_first`, so the
-    first-order tariff rate and the reserve read the shifted table as the projection does.
+    first-order tariff rate and the reserve read the shifted table as the projection does;
+    ``shifted`` False reads it unshifted, see :func:`rating_on`.
     """
     table, age_shift, factor = mort_table_access_smoker_basis(sex_code, smoker_code, purpose)
-    return mort_rate_table_of(table, sex_code, rating_age_first(table, x),  # noqa: F821
+    return mort_rate_table_of(table, sex_code, rating_age_first(table, x, shifted),  # noqa: F821
                               age_shift, factor)                     # noqa: F821
 
 
@@ -666,7 +714,7 @@ def mort_rate_tariff_smoker2(x, purpose):
                         mort_rate_smoker_basis2("F", x, purpose))
 
 
-def mort_rate_tariff_smoker(smoker_code, x, purpose):
+def mort_rate_tariff_smoker(smoker_code, x, purpose, shifted=True):
     """The first-order rate of the first life, of ``smoker_code``, at attained age ``x`` for
     ``purpose``: the unisex blend or the rate of the own sex.
 
@@ -675,9 +723,9 @@ def mort_rate_tariff_smoker(smoker_code, x, purpose):
     own sex, ``sex()``, where it is 0 (``docs/core.md``, "The keyed table access", rule 4).
     """
     if not mort_tariff_unisex():                                     # noqa: F821
-        return mort_rate_smoker_basis(sex(), smoker_code, x, purpose)  # noqa: F821
-    return unisex_blend(mort_rate_smoker_basis("M", smoker_code, x, purpose),  # noqa: F821
-                        mort_rate_smoker_basis("F", smoker_code, x, purpose))
+        return mort_rate_smoker_basis(sex(), smoker_code, x, purpose, shifted)  # noqa: F821
+    return unisex_blend(mort_rate_smoker_basis("M", smoker_code, x, purpose, shifted),  # noqa: F821
+                        mort_rate_smoker_basis("F", smoker_code, x, purpose, shifted))  # noqa: F821
 
 
 def mort_be_factor():
@@ -718,7 +766,8 @@ def mort_rate_base(t):
     combined to the first-death rate before loading,
     products/risikolebensversicherung/model.md:497
     """
-    q_a = mort_rate_at_age(sex(), smoker_mth(t), age(t))             # noqa: F821
+    q_a = mort_rate_at_age(sex(), smoker_mth(t), age(t),             # noqa: F821
+                           rating_in_force(t))
     if lives() == 1:
         return q_a
     q_b = mort_rate_at_age2(age2(t))                                 # noqa: F821
@@ -741,7 +790,8 @@ def mort_rate_blend(t, purpose):
     sex-distinct.  The mixing ratio is proprietary at every carrier and the 50/50 here is
     **[std]**.
     """
-    q_a = mort_rate_tariff_smoker(smoker(), age(t), purpose)
+    q_a = mort_rate_tariff_smoker(smoker(), age(t), purpose,         # noqa: F821
+                                  rating_on(t, purpose))
     if lives() == 1:
         return q_a
     q_b = mort_rate_tariff_smoker2(age2(t), purpose)
@@ -792,7 +842,10 @@ def mort_rate(t):
     :func:`rating_add_first_inc`.  The age shift of the *Risikozuschlag*, ``rating_age_shift``,
     moves the age at which the first life's table is read, :func:`rating_age_first`, inside
     :func:`mort_rate_base`.  The second life's rate :func:`mort_rate2` is not touched.
-    On the neutral point (``rating_add_permille = 0``, ``rating_age_shift = 0``) the result
+    A temporary rating ends after the policy month ``rating_end_m``: from the next month the
+    factor, the additive extra mortality and the age shift of the first life are gone and
+    the second life's factor with them (:func:`rating_in_force`).  On the neutral point
+    (``rating_end_m = 0``, ``rating_add_permille = 0``, ``rating_age_shift = 0``) the result
     is the rate it was before.
 
     Override reason: the second-order rate carries the *Risikozuschlag* and the
@@ -802,11 +855,14 @@ def mort_rate(t):
     q = mort_rate_base(t)
     if q >= 1.0:
         return 1.0
-    rated = mort_be_factor() * rating_factor() * q * sel_lapse_factor(t)
-    if rating_add_rate() == 0.0:
+    inforce = rating_in_force(t)
+    factor = rating_factor() if inforce else 1.0
+    rated = mort_be_factor() * factor * q * sel_lapse_factor(t)
+    add = rating_add_rate() if inforce else 0.0
+    if add == 0.0:
         return min(1.0, rated)
     q_second = mort_rate2(t) if lives() == 2 else 0.0
-    return min(1.0, rated + rating_add_first_inc(q_second))
+    return min(1.0, rated + rating_add_first_inc(q_second, add))
 
 
 def rating_add_rate():
@@ -818,19 +874,23 @@ def rating_add_rate():
     return float(model_point()["rating_add_permille"]) / 1000.0      # noqa: F821
 
 
-def rating_add_first_inc(q_second):
+def rating_add_first_inc(q_second, add=None):
     """The increase of the first-death rate from the additive loading of the first life.
 
-    ``rating_add_rate()`` is added to the first life's own rate, after its factor.  For a
-    single life that is the whole increase.  For ``lives = 2`` the first-death rate of two
-    independent lives is ``q_A + q_B - q_A q_B``, so raising ``q_A`` by ``a`` raises it by
-    exactly ``a (1 - q_B)``.  ``q_second`` is the second life's rate on the same basis: its
-    second-order rate :func:`mort_rate2` in the projection, and its loaded first-order rate
-    in the tariff.  The second life itself receives no additive loading.
+    ``add``, by default :func:`rating_add_rate`, is added to the first life's own rate, after
+    its factor; it is 0 once the rating has ended for the month or the purpose
+    (:func:`rating_in_force`, :func:`rating_on`).  For a single life that is the whole
+    increase.  For ``lives = 2`` the first-death rate of two independent lives is
+    ``q_A + q_B - q_A q_B``, so raising ``q_A`` by ``a`` raises it by exactly ``a (1 - q_B)``.
+    ``q_second`` is the second life's rate on the same basis: its second-order rate
+    :func:`mort_rate2` in the projection, and its loaded first-order rate in the tariff.  The
+    second life itself receives no additive loading.
     """
+    if add is None:
+        add = rating_add_rate()
     if lives() == 1:
-        return rating_add_rate()
-    return rating_add_rate() * (1.0 - q_second)
+        return add
+    return add * (1.0 - q_second)
 
 
 def mort_rate2(t):
@@ -850,7 +910,8 @@ def mort_rate2(t):
     q = mort_rate_base2(t)                                           # noqa: F821
     if q >= 1.0:
         return 1.0
-    return min(1.0, mort_be_factor() * rating_factor() * q * sel_lapse_factor(t))
+    factor = rating_factor() if rating_in_force(t) else 1.0
+    return min(1.0, mort_be_factor() * factor * q * sel_lapse_factor(t))
 
 
 def mort_load_tariff(t, purpose):
@@ -870,10 +931,15 @@ def mort_load_tariff(t, purpose):
     for a male and 1.56 for a female.  That is the unisex cross-subsidy, and expecting
     1.33 for both is the pitfall.
 
+    The factor is the contract's *Risikozuschlag* multiplier, the column ``rating_factor``, and
+    it applies to the combined first-death rate of both lives; where the temporary rating has
+    ended for the month and the purpose it is 1 (:func:`rating_on`), for the second life as
+    for the first.  The additive extra mortality and the age shift are the first life's alone.
+
     Override reason: the tariff rate is the unisex blend loaded by the rating factor,
     products/risikolebensversicherung/technical-notes.md:445
     """
-    return rating_factor()
+    return rating_factor() if rating_on(t, purpose) else 1.0
 
 
 def mort_rate_tariff_base(t, purpose):
@@ -910,13 +976,14 @@ def mort_rate_tariff(t, purpose):
     if q >= 1.0:
         return 1.0
     loaded = mort_load_tariff(t, purpose) * q                        # noqa: F821
-    if rating_add_rate() == 0.0:
+    add = rating_add_rate() if rating_on(t, purpose) else 0.0
+    if add == 0.0:
         return loaded
     q_second = 0.0
     if lives() == 2:
         q_second = min(1.0, mort_load_tariff(t, purpose)              # noqa: F821
                        * mort_rate_tariff_smoker2(age2(t), purpose))  # noqa: F821
-    return min(1.0, loaded + rating_add_first_inc(q_second))
+    return min(1.0, loaded + rating_add_first_inc(q_second, add))
 
 
 # ==========================================================================

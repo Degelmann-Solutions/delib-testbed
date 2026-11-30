@@ -297,7 +297,7 @@ Footnotes to **[std]** rows:
    the ages of the table, so that above the table's last age the closing rate applies and below
    its first age the rate of that first age. Her contract age, term and end age do not move, and
    the second life is not shifted. The neutral value 0 changes nothing. **[std]**: no German
-   scale of age shifts is public.
+   scale of age shifts is public. **Temporary rating**: where `rating_end_m` is above 0, the first life's rating ends after that policy month: from the next month the factor, the additive loading and the age shift are gone in the second-order projection and in the first-order reserve, while the premium and the declared-surplus basis keep the rating struck at issue. No German scale of temporary ratings is public **[std]**.
 10. **2 % / 3 % / 5 % is a market convention with no carrier attribution**, inherited from the
     sibling delib research (gap 21). Whether German carriers strike it on the *Bruttobeitrag* or the
     *Zahlbeitrag* was **not established**; the implementation loads the **billed** amount, so the

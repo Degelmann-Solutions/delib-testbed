@@ -158,7 +158,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `av_pp_init` | EUR | Opening *Deckungskapital* | 6, 14 |
 | `av_sur_pp_init` | EUR | Opening *Ansammlungsguthaben* | 6, 14 |
 | `prem_cum_pp_init` | EUR | Premiums paid before the valuation date — the *Beitragsrückgewähr* base | 6, 14 |
-| `alpha_amort_pp_init` | EUR | Acquisition charge already amortised before the valuation date | 6 (2 592), 14 (900) |
+| `alpha_amort_pp_init` | EUR | Acquisition charge already amortised before the valuation date. Read only where `acq_open_pp_init` is 0; above 0 the open cost replaces the zillmered balance it would derive (see "The open acquisition cost") | 6 (2 592), 14 (900) |
 | `tariff_id` | enum {rente_aufgeschoben, rente_einmalbeitrag, rente_hinterbliebene, rente_ohne_kapitalwahl, rente_beziffert, rente_beitragsgarantie, rueckdeckung} | The tariff within the product class. Neutral value `rente_aufgeschoben` on every point | none |
 | `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on the points of issue 2027, `2005` on points 6 and 20 (issue 2005), `2017` on point 14 (issue 2017); a schema point carries it from the point it descends from | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
@@ -248,8 +248,8 @@ The right-hand column names the points that exercise each attribute away from it
 | `prem_deposit_pp_init` | number ≥ 0 | The premium deposit per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `admin_res_pp_init` | number ≥ 0 | The reserve for administration expenses per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `res_topup_pp_init` | number ≥ 0 | The strengthening of the reserve per policy at the valuation date. Neutral value `0.0` on every point | none |
-| `acq_open_pp_init` | number ≥ 0 | The acquisition cost per policy not yet amortised; 0 for the amount derived from the duration. Neutral value `0.0` on every point | none |
-| `acq_m_left_init` | int ≥ 0 | Months over which the open acquisition cost is still amortised. Neutral value `0` on every point | none |
+| `acq_open_pp_init` | number ≥ 0 | The acquisition cost per policy not yet amortised; 0 for the amount derived from the duration. Neutral value `0.0` on every point but 20 (400 EUR) | 20 |
+| `acq_m_left_init` | int ≥ 0 | Months over which the open acquisition cost is still amortised. Neutral value `0` on every point but 20 (36 months) | 20 |
 | `dyn_objections_init` | int ≥ 0 | Number of indexation steps declined up to the valuation date. Neutral value `0` on every point | none |
 | `nv_count_init` | int ≥ 0 | Number of guaranteed insurability increases already taken. Neutral value `0` on every point | none |
 | `nv_sum_used_init` | number ≥ 0 | The sum of guaranteed insurability increases already taken. Neutral value `0.0` on every point | none |
@@ -353,7 +353,7 @@ the paid-up conversion that fails the *Mindestversicherungsleistung* and is cash
 commutation at *Rentenbeginn* (9), the guaranteed *Rentenfaktor* binding over a lower current one
 together with a binding `guar_capital_pp` (13), and a *Rentengarantiezeit* of zero (9).
 
-**The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from, except where a rule already reads one of its new values (point 15, `net_tariff`, "The net tariff"); the computation behind the other columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right. The table names, per point, the point it descends from, the group and the columns set.
+**The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from, except where a rule already reads one of its new values (point 15, `net_tariff`, "The net tariff"; point 20, `acq_open_pp_init`, "The open acquisition cost"); the computation behind the other columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right. The table names, per point, the point it descends from, the group and the columns set.
 
 | # | Descends from | Group of the schema | Columns set, each with a value that is not neutral |
 |---|---|---|---|
@@ -630,6 +630,7 @@ groups differ in; the items equal in both are rows of `param_tariff_type.csv`, e
 | `acq_total_bsum_makler` (`param_tariff_type.csv`) | 0,040 of the *Beitragssumme*, the total *Abschlusskosten* of a makler contract, of which 0,025 zillmered | 0,040, of which nothing zillmered | **[std]**; "The makler surcharge" below |
 | `acq_surcharge_years` (`param_tariff_type.csv`) | 5 policy years (1 on a single premium) | 5 | **[std]**; "The makler surcharge" below |
 | `acq_run_prem_direkt` (`param_tariff_type.csv`) | 0,0250 of each premium over the premium term, the direkt channel's running acquisition charge, zillmer rate 0 | 0,0250, zillmer rate 0 | **[std]** (task Vertriebsweg direkt); "The direkt running charge" below |
+| `acq_open_pp_init` / `acq_m_left_init` (model point) | the open acquisition cost per policy at the valuation date and its repayment months; above 0 they replace the zillmered balance still open | the same | **[std]** (task offene Abschlusskosten); "The open acquisition cost" below |
 
 **The makler surcharge (sales channel `makler`, [std]).** On `sales_channel = makler`
 the total *Abschlusskosten* are `acq_total_bsum_makler` = 40 ‰ of the *Beitragssumme*. Only the cost
@@ -654,6 +655,24 @@ cover it, from the *Deckungskapital*, as the other charges are, and it is part o
 policy year without a premium carries none. A single premium carries none either, as on `KLV_DE_S`,
 where the running cost is likewise not charged on an *Einmalbeitrag*. On `net_tariff = 1` the rule does
 not apply, whatever the channel; on `standard` and `makler` it is zero.
+
+**The open acquisition cost (`acq_open_pp_init` above 0, [std], task offene Abschlusskosten).** An
+in-force contract may still owe part of its acquisition cost at the valuation date. Where the column
+`acq_open_pp_init` = `A₀` is above 0, that amount per policy replaces the zillmered balance the model
+would otherwise derive from `zillmer_amount − alpha_amort_pp_init`. It is repaid out of the premium in
+equal monthly parts `A₀ / acq_m_left_init`, the first in month `t_start()`, so the rate of a policy year
+`k` is the number of those months that fall into the twelve months of the year, times the part. The
+rate is taken like the zillmered charge: from the premium of the year, at most the premium, and in a
+year without a premium it falls away. What the premium does not reach is not carried forward and no
+repayment is caught up later. The repayment is `α(k)` in `charge_acq_pp`, so it enters `charge_due_pp`,
+the *Deckungskapital* and the difference recursion of the § 169 Abs. 3 floor exactly as the zillmered
+charge does. The surrender value takes no further deduction for it: the floor carries it through the
+difference, as it carries the zillmered charge, so neither `R̄(k)` nor `R̲(k)` is reduced by it beyond the
+premium-funded account. Where `acq_open_pp_init` is 0, which is every shipped point but 20, nothing
+changes. Above 0 with `acq_m_left_init` = 0 the model raises an error that names both columns. The
+column is read through `acq_open_pp_init()` and `acq_m_left_init()`, never from the model point inside
+a formula. On a net tariff the column is taken as stated: nothing was zillmered there, so an open balance
+on a net tariff is a data question the rule does not check.
 
 **The net tariff (`net_tariff = 1`, [std], task Nettotarif).** A *Nettotarif* carries no acquisition
 charge of any kind, whatever the `sales_channel`. The *Zillmersatz* is 0 whatever the cost group, so
@@ -702,7 +721,7 @@ instalment stream is therefore in the frame.
 | `A(k)` | `av_sur_pp` | *Ansammlungsguthaben* per policy at the start of policy year `k` |
 | `Ṽ(k)`, `Δ(k)` | `av_spread_pp`, `spread_diff_pp` | the five-year-spread parallel account, and `Ṽ(k) − V(k)` |
 | `P(k)` | `prem_pp` | gross premium per policy for policy year `k`, after the frequency loading, payable in advance |
-| `α(k)`, `α̃(k)` | `charge_acq_pp`, `charge_acq_spread_pp` | zillmered and evenly-spread acquisition charge |
+| `α(k)`, `α̃(k)` | `charge_acq_pp`, `charge_acq_spread_pp` | zillmered and evenly-spread acquisition charge; `α(k)` is the open-cost repayment where `acq_open_pp_init` is above 0 |
 | `β(k)`, `γ(k)`, `ρ(k)` | `charge_prem_pp`, `charge_admin_pp`, `charge_risk_pp` | premium, reserve-based and risk charges |
 | `σ(k)` | `charge_surcharge_pp` | the makler's non-zillmered acquisition charge, instalment of the year; 0 off the makler channel and on a net tariff |
 | `ξ(k)` | `charge_run_acq_pp` | the direkt contract's laufende Abschlusskosten, `acq_run_prem_direkt` × `P(k)`; 0 off the direkt channel, on a net tariff and on a single premium |
@@ -739,7 +758,9 @@ frequency loading is inside `P`, so it is inside the *Beitragssumme* too.
 
 ### The premium decomposition
 
-    α(k)  = min( P(k), max(0, zillmer_amount − alpha_cum_pp(k)) )        zillmered
+    α(k)  = min( P(k), A₀ / acq_m_left_init × #{months of year k in t_start … t_start + acq_m_left_init − 1} )
+                                                                        open cost, if acq_open_pp_init = A₀ > 0
+          = min( P(k), max(0, zillmer_amount − alpha_cum_pp(k)) )        zillmered, otherwise
     α̃(k)  = zillmer_amount / surr_spread_years   for k < 5, else 0      § 169 Abs. 3 [REG-R28]
     β(k)  = charge_admin_prem_inst × P(k)
     γ(k)  = (paid_up(k) ? charge_admin_pup_av_ann : charge_admin_av_ann) × V(k)

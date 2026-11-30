@@ -175,7 +175,7 @@ phi                         prem_freq_load_mth(t)           Ratenzahlungszuschla
 (none)                      prem_gross_level_pp_mth(t)      Annual premium in month t
 (sum of P_sched)            beitragssumme()                 Zillmer base
 alpha_total                 zillmer_amount(purpose)         Total acquisition charge
-alpha(k)                    charge_acq_pp(k)                Zillmered acquisition charge
+alpha(k)                    charge_acq_pp(k)                Zillmered acquisition charge (open cost repaid, if any)
 alpha~(k)                   charge_acq_spread_pp(k)         Evenly spread acquisition charge
 beta(k)                     charge_prem_pp(k)               Premium charge
 gamma(k)                    charge_admin_pp(k)              Reserve-based charge
@@ -735,6 +735,62 @@ def prem_inst_pp(t):
 # The premium decomposition
 
 
+def acq_open_pp_init():
+    """The open acquisition cost per policy at the valuation date, in euros: the column
+    ``acq_open_pp_init`` of the model point.
+
+    Zero on every shipped point but the in-force point 20 (400 EUR, 36 months), which descends
+    from point 6. Above 0 it replaces the zillmered charge still open at ``t_start()``, see
+    :func:`charge_acq_pp`.
+    """
+    return float(model_point()["acq_open_pp_init"])
+
+
+def acq_m_left_init():
+    """The months over which :func:`acq_open_pp_init` is still repaid, counted from ``t_start()``,
+    whole months from the column ``acq_m_left_init``.
+
+    Zero where there is no open balance. A positive :func:`acq_open_pp_init` needs a positive
+    number of months; :func:`acq_open_amort_pp` raises a ``ValueError`` naming both columns
+    otherwise.
+    """
+    return int(model_point()["acq_m_left_init"])
+
+
+def acq_open_amort_pp(k):
+    """The open acquisition cost repaid in policy year k, per policy, before the premium cap.
+
+    The balance is repaid in equal monthly parts ``acq_open_pp_init() / acq_m_left_init()``, the
+    first in month ``t_start()`` and the last in month ``t_start() + acq_m_left_init() - 1``. The
+    rate of policy year ``k`` is the sum of the parts whose months fall into the year's twelve
+    months ``12 k … 12 k + 11``, so a year carries the count of its months times the part. Nothing
+    not repaid in a year is carried forward. Zero where there is no open balance.
+
+    Raises ``ValueError`` where the balance is above 0 and ``acq_m_left_init`` is 0.
+    """
+    open_pp = acq_open_pp_init()                                     # noqa: F821
+    if open_pp <= 0.0:
+        return 0.0
+    n = acq_m_left_init()                                            # noqa: F821
+    if n <= 0:
+        raise ValueError("acq_open_pp_init above 0 needs acq_m_left_init above 0")
+    first = max(12 * k, t_start())                                   # noqa: F821
+    last = min(12 * k + 11, t_start() + n - 1)                       # noqa: F821
+    return open_pp / n * max(0, last - first + 1)
+
+
+def charge_open_acq_pp(k):
+    """The open acquisition cost taken from the premium of period k: ``min(P(k), acq_open_amort_pp(k))``.
+
+    Met from the premium of the year, capped at the premium and so at nothing in a year without
+    one, as the zillmered charge is; the part of a year's repayment the premium does not reach is
+    lost, not carried forward. It is not a surrender deduction: the surrender value and its
+    § 169 Abs. 3 floor take it only through the premium-funded account, as they take the zillmered
+    charge (see :func:`charge_acq_pp`).
+    """
+    return min(prem_pp(k), acq_open_amort_pp(k))
+
+
 def charge_acq_pp(k):
     """alpha(k): the **zillmered** acquisition charge taken in period k.
 
@@ -742,7 +798,15 @@ def charge_acq_pp(k):
     acquisition charge as the year's premium can meet, and no more.  On the anchor cell the
     whole 1 275,00 € comes out of the first year's premium (``k = 0``) and nothing
     thereafter, which is what *Zillmerung* means and why that year's *Sparbeitrag* is thin.
+
+    Where the model point carries an open acquisition cost (:func:`acq_open_pp_init` above 0) the
+    open cost replaces the zillmered balance still standing at the valuation date, and the charge
+    is :func:`charge_open_acq_pp` in every period. The charge is the one the difference recursion
+    :func:`spread_diff_pp_at` reads, so the § 169 Abs. 3 floor carries the repayment exactly as it
+    carries the zillmered charge: it does not deduct it a second time.
     """
+    if acq_open_pp_init() > 0.0:                                     # noqa: F821
+        return charge_open_acq_pp(k)
     return min(prem_pp(k), max(0.0, zillmer_amount("res") - alpha_cum_pp(k)))
 
 

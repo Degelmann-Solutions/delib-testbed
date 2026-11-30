@@ -75,7 +75,11 @@ technical notes' worked example to close to the cent:
   and 2007 read ``pflege_aktive_1992_proxy`` instead, the same law with ``b`` at 1.32 times
   (men) and 1.13 times (women), through ``param_table_keys.csv``; ``pflege_pg<g>_proxy`` is
   the same law with ``b`` times the multiple of the grade on the force, 1.5, 2.5, 3.5, 6.0
-  and 9.0. **A replacement must preserve those four anchor rates.**
+  and 9.0. For the generations 1994, 2004 and 2007 the grade tables are
+  ``pflege_pg<g>_1992_proxy`` instead, the same law and slopes with ``b`` at 1.20 times that
+  of ``pflege_pg<g>_proxy`` for both sexes, the older basis of 1992 with its shorter duration
+  in care, chosen through ``param_table_keys.csv``; they carry no anchor of their own.
+  **A replacement must preserve those four anchor rates.**
 * ``incidence_table.csv`` — the rate at which an active life enters *any* *Pflegegrad*,
   ``min(I0 exp(g (age - 65)), 0.50)`` with ``I0_F = 0.0110``, ``g_F = 0.1400``,
   ``I0_M = 0.0085``, ``g_M = 0.1380``. The slope is anchored on the one shape the research

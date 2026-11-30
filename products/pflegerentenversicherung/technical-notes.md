@@ -389,7 +389,7 @@ cells in the `Data` Space (the `annuallife/TradLife_A` layout). Every file **exc
 |---|---|---|---|
 | `model_point_table.csv` | `point_id` | the 229 further columns of the table above: the tariff's nineteen attributes, the common columns of the schema and the 24 columns of the class the schema build added | The model points, the fourteen of the tariff and the ten schema points behind them. **Exempt** from `provenance` |
 | `benefit_scale_table.csv` | `benefit_scale_id`, `pflegegrad` | `benefit_pct`, `provenance` | The *Leistungsstaffel*: 0/30/50/75/100 % for `delib_std`, 0/40/70/100/100 % for `delib_std` in generations 1994, 2004, 2007, 2009, 2012, 2013 and 2015 (decision of the owner, 2026-11-30; the rows carry the generation in `tariff_generation`, `-` elsewhere), 10/20/30/40/100 % for `bahr` [R8] |
-| (table factory) | `sex`, `age` | `pflege_aktive_proxy`, `pflege_aktive_1992_proxy`, `pflege_pg1_proxy` … `pflege_pg5_proxy` | No file: the annual death rates of the active state and of each *Pflegegrad*, ages 18–109, both sexes, from the core's table factory, chosen by `mort_table` and `mort_pg1_table` … `mort_pg5_table` of `param_tariff_type.csv`, and for the generations 1994, 2004 and 2007 the active table `pflege_aktive_1992_proxy` by the rows `mort_table` of `param_table_keys.csv` |
+| (table factory) | `sex`, `age` | `pflege_aktive_proxy`, `pflege_aktive_1992_proxy`, `pflege_pg1_proxy` … `pflege_pg5_proxy`, `pflege_pg1_1992_proxy` … `pflege_pg5_1992_proxy` | No file: the annual death rates of the active state and of each *Pflegegrad*, ages 18–109, both sexes, from the core's table factory, chosen by `mort_table` and `mort_pg1_table` … `mort_pg5_table` of `param_tariff_type.csv`, and for the generations 1994, 2004 and 2007 the active table `pflege_aktive_1992_proxy` by the rows `mort_table` of `param_table_keys.csv` and the grade tables `pflege_pg<g>_1992_proxy` by the rows `mort_pg<g>_table` of the same file |
 | `incidence_table.csv` | `sex`, `age` | `inc_rate`, `provenance` | Annual rate of entering **any** *Pflegegrad* from the active state, ages 18–109, both sexes; read times the generation's `inc_table_factor` of `param_keyed.csv` (0.80 in generations 1994, 2004, 2007; 0.90 in 2009, 2012, 2013, 2015; 1 elsewhere) |
 | `care_table.csv` | `pflegegrad` | `entry_share`, `det_rate`, `rec_rate`, `provenance` | The in-care transitions in five rows: the distribution of the grade first entered, the annual deterioration rate to the next grade and the annual recovery rate to the previous grade or to active; the mortality of a grade is its table |
 | `lapse_table.csv` | `policy_year` | `lapse_rate`, `provenance` | Annual lapse from the **active** state, policy years 1–40; year 40's rate applies to every later year |
@@ -571,6 +571,16 @@ ages 18 to 109, and its level is raised by the factor of the sex: `b_M = 1.95206
 1.32 times `b_M` of `pflege_aktive_proxy`, and `b_F = 5.382077e-06`, that is 1.13 times `b_F`, the active
 lives of that time being held to the older pension table. The other generations, `2025` included, read
 `pflege_aktive_proxy` as before. The table has no anchor of its own: its levels are the factors above.
+
+**In-care mortality of the generations on the 1992 bases [std]** — the same generations read, in each
+of the five grades `g`, the table `pflege_pg<g>_1992_proxy` instead of `pflege_pg<g>_proxy`, through the
+rows `mort_pg<g>_table` of `param_table_keys.csv` (`-` for sex and smoker status, age shift 0, factor
+1.0; decision of the owner, 2026-11-30), in the best estimate and in the first order alike. Each is the
+law and the slopes of its grade's table, `q = 1 - exp(-b_sex * c_sex ** x)` with `c_M = 1.11068`,
+`c_F = 1.119962`, ages 18 to 109, and `b` at 1.20 times that of `pflege_pg<g>_proxy` for both sexes:
+the older basis of 1992 reckoned a shorter duration in care. The values are the grade's `b_M` and `b_F`
+times 1.20, as in `core/Core/Data/param_tables.csv`; the table has no anchor of its own. The other
+generations, `2025` included, read `pflege_pg<g>_proxy` as before.
 
 **Incidence into care [std]** — the rate at which an active life enters **any** *Pflegegrad*:
 
@@ -1170,7 +1180,7 @@ anchored on prevalence doubling every five years of age above 75 — an anchor t
 0.20 / 0.38 / 0.24 / 0.13 / 0.05 across grades 1 to 5 **[std]**. Deterioration
 0.28 / 0.24 / 0.20 / 0.16 / 0.00 and recovery 0.10 / 0.06 / 0.04 / 0.02 / 0.01 a year **[std]**, the
 recovery rates damped by `exp(−0.10 × max(0, x − 75))` **[std]**. In-care mortality the tables
-`pflege_pg1_proxy` … `pflege_pg5_proxy`, 1.5 / 2.5 / 3.5 / 6.0 / 9.0 times the active force **[std]**. Lapse from the active state
+`pflege_pg1_proxy` … `pflege_pg5_proxy`, 1.5 / 2.5 / 3.5 / 6.0 / 9.0 times the active force **[std]**; for the generations 1994, 2004 and 2007 the grade tables `pflege_pg<g>_1992_proxy`, the same force with `b` at 1.20 times **[std]**, decision of the owner, 2026-11-30. Lapse from the active state
 6.0 / 5.0 / 4.0 / 3.5 / 3.0 % in policy years 1 to 5, 2.5 % in years 6–10, 2.0 % in 11–20 and 1.5 %
 from year 21 **[std]**, converted by `1 − (1 − q)^(1/12)`. *Rückkaufswert*
 0.00 / 0.00 / 0.05 / 0.12 / 0.20 of premiums paid in policy years 1 to 5, rising to 0.42 by year 10

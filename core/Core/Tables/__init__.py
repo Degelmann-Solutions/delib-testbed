@@ -84,6 +84,16 @@ def definitions():
             "sel_1", "sel_2", "sel_3", "sel_4", "sel_5", "sel_6", "first_age", "end_age")),
         "pflege_aktive_1992_proxy": (gompertz_force, None, (
             "m_b", "m_c", "f_b", "f_c", "first_age", "end_age")),
+        "pflege_pg1_1992_proxy": (gompertz_force, None, (
+            "m_b", "m_c", "f_b", "f_c", "first_age", "end_age")),
+        "pflege_pg2_1992_proxy": (gompertz_force, None, (
+            "m_b", "m_c", "f_b", "f_c", "first_age", "end_age")),
+        "pflege_pg3_1992_proxy": (gompertz_force, None, (
+            "m_b", "m_c", "f_b", "f_c", "first_age", "end_age")),
+        "pflege_pg4_1992_proxy": (gompertz_force, None, (
+            "m_b", "m_c", "f_b", "f_c", "first_age", "end_age")),
+        "pflege_pg5_1992_proxy": (gompertz_force, None, (
+            "m_b", "m_c", "f_b", "f_c", "first_age", "end_age")),
     }
 
 

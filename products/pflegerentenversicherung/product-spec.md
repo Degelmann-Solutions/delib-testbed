@@ -539,7 +539,9 @@ experience, not observations. delib's transition rates, and its death rates of t
 and of each grade — the six tables `pflege_aktive_proxy` and `pflege_pg1_proxy` to
 `pflege_pg5_proxy` of the core's table factory, each grade's force a multiple of the active force,
 and for the generations 1994, 2004 and 2007 the active table `pflege_aktive_1992_proxy`, the same law
-with the level of the active lives on the 1992 bases (`b` at 1.32 times for men, 1.13 times for women) —
+with the level of the active lives on the 1992 bases (`b` at 1.32 times for men, 1.13 times for women),
+and for the same generations each grade's table `pflege_pg<g>_1992_proxy`, the grade's law and slopes
+with `b` at 1.20 times for both sexes, the older basis of 1992 with its shorter duration in care —
 remain an explicitly labelled `[std]` proxy shaped on *Pflegegrad* prevalence, and are **not** a
 reproduction of DAV 2008 P.
 

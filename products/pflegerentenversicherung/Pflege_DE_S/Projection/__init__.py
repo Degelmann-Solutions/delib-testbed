@@ -526,7 +526,9 @@ def mort_table_grade(g):
     table the row ``mort_table`` of *param_tariff_type.csv* names, ``pflege_aktive_proxy``,
     through the core's ``mort_table_name()``, and grade ``g`` the table of the row
     ``mort_pg<g>_table``, ``pflege_pg<g>_proxy``, whose force is a multiple of the active
-    table's at every age.  Any other grade raises ``ValueError``.
+    table's at every age; the generations 1994, 2004 and 2007 read ``pflege_pg<g>_1992_proxy``
+    through the keyed access of :func:`mort_table_access_grade`, not this default.  Any other
+    grade raises ``ValueError``.
     """
     if g == 0:
         return mort_table_name()

@@ -634,8 +634,8 @@ rather than buried.
 
 | Input | Value | Basis |
 |---|---|---|
-| Acquisition cost, total | `load_acq_bsum_once × prem_term × G` = **25 ‰ of the *Beitragssumme***, at issue, `load_acq_bsum_once` a row of `param_tariff_type.csv` | ceiling [R10] [REG-R16]; level **[std]** (4) |
-| — of which initial commission `comm_acq_bsum_once` | **20 ‰ of the *Beitragssumme***, a row of `param_tariff_type.csv` | **[std]** (4) |
+| Acquisition cost, total | `load_acq_bsum_once × prem_term × G` = **25 ‰ of the *Beitragssumme***, at issue, `load_acq_bsum_once` a row of `param_tariff_type.csv`; **40 ‰** for the generations 1987 to 2013 (issue years up to 2014), a row of `param_keyed.csv` | ceiling [R10] [REG-R16]; level **[std]** (4) |
+| — of which initial commission `comm_acq_bsum_once` | **20 ‰ of the *Beitragssumme***, a row of `param_tariff_type.csv`; **32 ‰** for the same generations, a row of `param_keyed.csv` | **[std]** (4) |
 | — of which other acquisition cost | **5 ‰ of the *Beitragssumme*** | **[std]** (4) |
 | Tariff premium loading `load_admin_prem_inst` | **5,0 %** of each *Bruttobeitrag*, a row of `param_tariff_type.csv`, inside the equivalence | **[std]** (4) |
 | Modelled collection cost `expense_collect_prem_inst` | **3,0 %** of each *Zahlbeitrag*, a row of `param_tariff_type.csv` | **[std]** (4) |

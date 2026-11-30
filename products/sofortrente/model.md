@@ -218,7 +218,10 @@ are the period rates of the table's base year 2005 and the exponent is the calen
 which the life attains age `x`, less 2005. It would be **negative** for a cohort attaining an
 age before 2005, reading heavier mortality, and it is not floored; no shipped point reads one,
 every frame opening at the valuation date 1 January 2027, so the anchor born 1962 reads exponent
-22 at 65 and point 10, born 1947, exponent 22 at 80. Rebuilding the anchor's annuity factor on
+22 at 65 and point 10, born 1947, exponent 22 at 80. The exception is the generations 1994, 2000
+and 2004: their contracts read the period table `dav1994r_proxy` (DAV 1994 R as base table, no trend)
+at the attained age plus an age shift by year of birth (`param_table_keys.csv`, `param_age_shift.csv`,
+`technical-notes.md`, section "The base table of the generations 1994, 2000 and 2004"). Rebuilding the anchor's annuity factor on
 the period table of the valuation year 2027 gives **280,1027** against 299,8501, so a period
 proxy would overstate the annuity a given *Einmalbeitrag* buys by **7,05 %** — 341,26 € rather
 than 318,79 € — on that account alone.

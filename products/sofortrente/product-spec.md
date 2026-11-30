@@ -310,7 +310,9 @@ Deutsche Aktuarvereinigung, distributed to members rather than published, and **
 redistributable**; `delib` ships **no version of either** and quotes no `q_x`, no improvement rate
 and no annuity factor from them [REG-R47] [REG-R49]. `Sofort_DE_S` reads `dav2004r_proxy` of the
 core's table factory, a **[std] proxy** with the structure of the real table and none of its
-values, and **a replacement must preserve three things**: the **generational** structure — a `q(x, cohort)` surface, because a
+values, for every generation but 1994, 2000 and 2004, whose contracts read the period proxy
+`dav1994r_proxy` of DAV 1994 R at an age shift by year of birth (`technical-notes.md`, section "The
+base table of the generations 1994, 2000 and 2004"), and **a replacement must preserve three things**: the **generational** structure — a `q(x, cohort)` surface, because a
 period-table proxy applied to a forty-year annuity understates the liability by a margin that dwarfs
 every other assumption in the model [REG-R49]; the **first-order margin in both dimensions**, level
 and trend [REG-R47]; and the *Altersverschiebung* convention [R10]. Destatis's

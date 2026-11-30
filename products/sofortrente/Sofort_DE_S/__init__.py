@@ -38,7 +38,8 @@ two annuitants of the same age and different cohorts are priced on different mor
 and the tariff annuity factor is struck on a blended unisex basis while the projection
 decrements on the model point's own sex, because German new business has been unisex
 since 21 December 2012. Both read the core's table factory, the first-order annuitant
-table ``dav2004r_proxy`` at each life's birth year; the best estimate lies above it in
+table ``dav2004r_proxy`` at each life's birth year (for the generations 1994, 2000 and 2004 the
+period table ``dav1994r_proxy`` at an age shift by year of birth); the best estimate lies above it in
 level and improves at 0.8 of its trend, so the first-order margin reaches the improvement
 **trend** as well as the level, which is what prudence means for an annuity.
 

@@ -3279,14 +3279,130 @@ def res_claim(t):
     1 of the *BU-Rente* it carries (the *BU-Rente* with its *Leistungsdynamik*, its longest
     term, the *Leistungsendalter*, the reactivation into the run-off and the
     *Wiedereingliederungshilfe*), the states of the product (a seeded *Karenzzeit*, a limited
-    acknowledgement) in the masks of :func:`res_month_terms`.
+    acknowledgement) in the masks of :func:`res_month_terms`.  Where a claim is pending or a
+    life can be in the AU state, the reserve of the pending ledger, :func:`res_pending_value`,
+    and of the AU state, :func:`res_au_value`, is added: the value of the state each goes
+    into, in the month of the transition.
 
     Override reason: BU keeps its lives in claim in cohorts by the months since the onset and
     in the run-off, each valued by the product's recursion of its reserve, docs/core.md
     """
     if t < res_from_mth() or t >= proj_len():                        # noqa: F821
         return 0.0
-    return res_claim_value(t, False)
+    value = res_claim_value(t, False)
+    if pending_len():
+        value = value + res_pending_value(t)
+    if au_len():
+        value = value + res_au_value(t)
+    return value
+
+
+def res_transition_values(s):
+    """The reserve per life at the start of month s of the first-order clock of the states a
+    life of the pending ledger or of the AU state goes into: ``(active, claim per life, claim
+    per 1 of BU-Rente)``, of :func:`res_life_values`; 0.0 and arrays of 0.0 from
+    ``first_len()`` on, where the cover has ended."""
+    if s >= first_len():
+        n = res_len()
+        return 0.0, np.zeros(n), np.zeros(n)
+    act, claim, claim_val, _run, _run_val = res_life_values(s)
+    return act, claim, claim_val
+
+
+def res_pending_value(t):
+    """The reserve of the pending ledger at the start of month t, before its payments.
+
+    Per slot of :func:`pending_cohorts`, the value of the state its claims go into, taken in
+    the month of the transition: rolled forward on the first-order disabled lives' death rate
+    of their duration (:func:`res_term_matrices`) and discounted at the interest of the reserve
+    to the end of the month of the decision, the accepted share :func:`claim_accept_share` at
+    the reserve of a life in claim at its next duration per life and per 1 of its *BU-Rente*
+    (:func:`res_transition_values`) with the back pay and the refund owed, the rest at the
+    reserve of an active life; less the reserve premium :func:`res_prem_net_pp` the pending
+    lives pay in the months of the assessment.  The back pay and the refund grow by the months
+    still to run as in the ledger.  0.0 where no claim is pending.
+    """
+    pols, val, back, refund = pending_cohorts(t)
+    (_qa, _inc, prem, _rinc, _run_paid, _lump_inc, _lump_end, _lump_reac, qd, _recov,
+     _karenz, _paid, _carries, _ends) = res_term_matrices()
+    s0 = duration_m_init() + t                                       # noqa: F821
+    fl = first_len()
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    prem_net = res_prem_net_pp()
+    step = cohort_anniv_step(len(pols))
+    share = claim_accept_share()
+    total = 0.0
+    for i in range(len(pols)):
+        if pols[i] == 0.0:
+            continue
+        lives, rente, owed = pols[i], val[i], back[i] + refund[i]
+        value, disc = 0.0, 1.0
+        months = max(claim_decision_m() - 1 - i, 0) + 1
+        for j in range(months):
+            s = s0 + j
+            if s >= fl:
+                break
+            if not res_is_paid_up(s):
+                value = value - disc * lives * prem_net * prem[s]
+            paid = pending_paid(t + j)[i + j]
+            owed = owed + paid * (rente + lives * prem_inst_pp(t + j))
+            surv = 1.0 - qd[s, i + j]
+            lives, rente, owed = lives * surv, rente * surv * step[i + j], owed * surv
+            disc = disc * v
+        act, claim, claim_val = res_transition_values(s0 + months)
+        z = i + months
+        value = value + disc * (share * (lives * claim[z] + rente * claim_val[z] + owed)
+                                + (1.0 - share) * lives * act)
+        total = total + value
+    return total
+
+
+def res_au_value(t):
+    """The reserve of the AU state at the start of month t, before its payments.
+
+    Per slot of :func:`au_cohorts`, the AU benefit of its months left at the start of each,
+    and at the end of each month the value of the state its lives go into, taken in the month
+    of the transition: the lives that become disabled at the reserve of a life in claim at
+    their next duration per life and per 1 of their *BU-Rente*, those that recover and, at
+    the end of the last month, those that stay at the reserve of an active life
+    (:func:`res_transition_values`); on the first-order active lives' death rate and the
+    rates of the AU state, discounted at the interest of the reserve.  No premium.  0.0 where
+    no life can be in the AU state.
+    """
+    pols, val = au_cohorts(t)
+    n = len(pols)
+    (qa, _inc, _prem, _rinc, _run_paid, _lump_inc, _lump_end, _lump_reac, _qd, _recov,
+     _karenz, _paid, _carries, _ends) = res_term_matrices()
+    s0 = duration_m_init() + t                                       # noqa: F821
+    fl = first_len()
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    bu = 1.0 - (1.0 - au_bu_rate()) ** (1.0 / 12.0)
+    rec = 1.0 - (1.0 - au_recov_rate()) ** (1.0 / 12.0)
+    step = cohort_anniv_step(n)
+    total = 0.0
+    for i in range(n):
+        if pols[i] == 0.0:
+            continue
+        lives, rente = pols[i], val[i]
+        value, disc = 0.0, 1.0
+        for j in range(n - i):
+            s = s0 + j
+            if s >= fl:
+                break
+            if not benefit_ended(t + j):
+                value = value + disc * rente
+            surv = 1.0 - qa[s]
+            act, claim, claim_val = res_transition_values(s + 1)
+            z = i + j + 1
+            stays = lives * surv * (1.0 - bu)
+            back = stays if j == n - i - 1 else stays * rec
+            value = value + disc * v * (lives * surv * bu * claim[z]
+                                        + rente * surv * bu * step[i + j] * claim_val[z]
+                                        + back * act)
+            lives, rente = stays * (1.0 - rec), rente * surv * (1.0 - bu) * (1.0 - rec)
+            disc = disc * v
+        total = total + value
+    return total
 
 
 def zzr_state_values(t):

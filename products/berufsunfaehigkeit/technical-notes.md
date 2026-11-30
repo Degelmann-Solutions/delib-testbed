@@ -572,6 +572,17 @@ years 1 to 11 (row 11 the ultimate). `recov_rates()` reads them for the best est
 alike, and every other generation keeps the rates above. The Verbandstafel 1990 itself is not shipped; its
 rows are the proxy the file holds.
 
+**Generations `2022` and `2025`: DAV 2021 I instead of DAV 1997 RI.** The rows of `claim_duration_table.csv`
+with `tariff_generation` `2022` and `2025`, decision of the owner, 2026-11-30, replace the rows of every
+generation (`-`) for the points of those generations, claim year by claim year, and both generations carry
+the same values. The rates are the shipped rates times the ratio of DAV 2021 I to DAV 1997 RI at the reference
+age 45: 1,98 in claim year 1, 2,74 in year 2, 1,15 in year 3, 0,98 in year 4, 0,90 in year 5, 1,39 in year 6,
+1,08 in year 7, 0,87 in year 8, 0,72 in year 9 and 0,41 from year 10 on. The generations' rates are therefore
+0,4950, 0,3562, 0,0805, 0,0392, 0,0225, 0,02502, 0,01512, 0,00957, 0,00648, 0,00328 and 0,00246 for claim years 1
+to 11 (row 11 the ultimate). `recov_rates()` reads them for the best estimate and for the first order alike; the
+generations `1994` and every other generation are unchanged. The DAV 2021 I itself is not shipped; its rows are
+the proxy the file holds, with the provenance `decision of the owner, 2026-11-30`.
+
 **Mortality.** The product ships no mortality file. Its two tables are tables of the core's table
 factory (`docs/core.md`, "The table factory"), which the tariff chooses in `param_tariff_type.csv`
 and the model reads through the one lookup `tables.q`; both are **[std]** proxies on the law of
@@ -680,7 +691,7 @@ Space (the `annuallife/TradLife_A` layout). Every one but `model_point_table.csv
 |---|---|---|
 | `model_point_table.csv` | `point_id` | the 234 further columns of the table above: the tariff's 22 model-point attributes, the common columns of the schema and the 27 columns of the class the schema build added (no `provenance` — a model point is a configuration, not an assumption) |
 | `inception_table.csv` | `age` (18 – 66) | `tariff_generation`, `inc_rate`, `provenance`: the rows of every generation (`-`), the rows of generation `1994` (Verbandstafel 1990, "Generation `1994`") and the rows of generations `2022` and `2025` (DAV 2021 I, "Generations `2022` and `2025`") |
-| `claim_duration_table.csv` | `dur_year` (1 – 11, the last being ultimate) | `tariff_generation`, `recov_rate`, `provenance`: the rows of every generation (`-`) and the rows of generation `1994` (Verbandstafel 1990, "Generation `1994`, reactivation") |
+| `claim_duration_table.csv` | `dur_year` (1 – 11, the last being ultimate) | `tariff_generation`, `recov_rate`, `provenance`: the rows of every generation (`-`), the rows of generation `1994` (Verbandstafel 1990, "Generation `1994`, reactivation") and the rows of generations `2022` and `2025` (DAV 2021 I, "Generations `2022` and `2025`, reactivation") |
 | `occupation_table.csv` | `occupation_class` (BG1 – BG5) | `occ_factor`, `label`, `provenance` |
 | `lapse_table.csv` | `policy_year` (1 – 6, the last being ultimate) | `lapse_rate`, `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments`, `prem_freq_load`, `provenance` |

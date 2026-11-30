@@ -62,7 +62,8 @@ value moved with this frame change. `lapse_table.csv` is keyed by `policy_year` 
 left alone. `claim_duration_table.csv` is keyed by `dur_year` 1–10 with row 11 the ultimate,
 the **claim** year since onset, on the 1-based claim-duration clock `z` and independent of
 `t`; by `tariff_generation` too: the generation `1994` reads its own rows, the Verbandstafel 1990
-reactivation rates (decision of the owner, 2026-11-30), and every other generation the rows of every
+reactivation rates (decision of the owner, 2026-11-30), the generations `2022` and `2025` their own rows, the
+DAV 2021 I reactivation rates (decision of the owner, 2026-11-30), and every other generation the rows of every
 generation (`-`). `inception_table.csv` is keyed by attained `age`, reached through `age(t)`, and
 by `tariff_generation`: the generation `1994` reads its own rows, the Verbandstafel 1990 rates
 (decision of the owner, 2026-11-30), the generations `2022` and `2025` their own rows, the DAV 2021 I

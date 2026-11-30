@@ -11,3 +11,6 @@ tariff_id,tariff_generation,item,value,basis,provenance
 -,2006,comm_acq_bsum_once,0.040,Setzung,"decision of the owner, 2026-11-30: initial commission 40 per mille of the Beitragssumme for the generations 2002 to 2012 (issues up to 2014), above the 25 per mille Hoechstzillmersatz"
 -,2007,comm_acq_bsum_once,0.040,Setzung,"decision of the owner, 2026-11-30: initial commission 40 per mille of the Beitragssumme for the generations 2002 to 2012 (issues up to 2014), above the 25 per mille Hoechstzillmersatz"
 -,2012,comm_acq_bsum_once,0.040,Setzung,"decision of the owner, 2026-11-30: initial commission 40 per mille of the Beitragssumme for the generations 2002 to 2012 (issues up to 2014), above the 25 per mille Hoechstzillmersatz"
+-,2002,mort_tariff_unisex,0,Setzung,"first-order rate on the insured's own sex for tariff generation 2002, before the unisex switch; decision of the owner, 2026-11-30"
+-,2004,mort_tariff_unisex,0,Setzung,"first-order rate on the insured's own sex for tariff generation 2004, before the unisex switch; decision of the owner, 2026-11-30"
+-,2005,mort_tariff_unisex,0,Setzung,"first-order rate on the insured's own sex for tariff generation 2005, before the unisex switch; decision of the owner, 2026-11-30"

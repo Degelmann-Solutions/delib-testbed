@@ -729,6 +729,24 @@ def annuity_mort_rate(sex_code, x):
     return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
 
 
+def mort_tariff_unisex():
+    """Whether the first-order rate reads the unisex blend of the two sexes (1) or the table
+    of the insured's own sex (0), from *param_tariff_type.csv*, by generation from
+    *param_keyed.csv*.
+
+    1 for the generations from 2006 on: the blend of 45 % men and 55 % women,
+    ``unisex_mix_male``, as before.  0 for the generations 2002, 2004 and 2005, concluded
+    before the unisex switch, whose first-order rate, the tariff rate of the annuity factor,
+    the current *Rentenfaktor* and the reserve, is the table of the insured's own sex.  The
+    best estimate reads the own sex in both cases.
+
+    Override reason: the tariff generations 2002, 2004 and 2005 were concluded before the
+    unisex switch and read the rate of their own sex, a choice of the product per generation,
+    decision of the owner, 2026-11-30 (docs/core.md, "The keyed table access", rule 4)
+    """
+    return int(param("mort_tariff_unisex"))                          # noqa: F821
+
+
 def mort_be_factor():
     """The step from the accumulation death table to the best estimate, 0.75.
 

@@ -97,6 +97,13 @@ birth from *param_age_shift.csv* (reference cohort 1955; 6 years for the birth y
 1900, falling by one year per decade to -6 for the birth years from 2011). Every other
 generation keeps ``dav2004r_proxy`` unshifted.
 
+The first-order rate of the tariff, which the annuity factor, the current *Rentenfaktor* and
+the reserve read, is the unisex blend of the two sexes from the generation 2006 on, the row
+``mort_tariff_unisex`` of ``param_tariff_type.csv`` at 1. The generations 2002, 2004 and 2005,
+concluded before the unisex switch, read the table of the insured's own sex: the rows of
+``param_keyed.csv`` set ``mort_tariff_unisex`` to 0 for them, decision of the owner, 2026-11-30.
+The best estimate reads the own sex in every generation.
+
 The six files besides ``model_point_table.csv`` are assumption or configuration tables
 rather than proxies for a named instrument; each row says so in its own ``provenance``
 cell.

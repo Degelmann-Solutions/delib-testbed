@@ -92,10 +92,15 @@ German terms of art keep their German form in prose.
   conversion factor now the core's present value on the month grid, which needs no Woolhouse correction (docs/core.md, "The Riester-Rente on the payout of the core").
 - **Age basis.** Age last birthday, `age_y(k) = issue_age + duration_init + k`, stepping on the
   anniversary so the twelve months of a projection year share one rate. Riester tariffs
-  are **unisex** from a 2006 vintage [R23] [REG-R34], so `sex` enters no tariff quantity: the
-  first-order annuity factor and with it the *Rentenfaktor* stand on the unisex blend of the
-  annuitant table, 45 % men (`unisex_mix_male`). It enters the **best-estimate** decrements only,
-  which are read on the insured's own sex (values package of the table factory, open point 10).
+  are **unisex** from a 2006 vintage [R23] [REG-R34], so `sex` enters no tariff quantity of the
+  generations from 2006 on: the first-order rate of the tariff, which the annuity factor, the
+  *Rentenfaktor* and the reserve read, stands on the unisex blend of the rates of both sexes, 45 %
+  men (`unisex_mix_male`). The generations `2002`, `2004` and `2005`, concluded before that switch,
+  read the first-order rate on the insured's own sex: the item `mort_tariff_unisex` is 1 in
+  `param_tariff_type.csv` and 0 for those three generations in `param_keyed.csv` (decision of the
+  owner, 2026-11-30; "The tariff generations", "The annuitant table of the generations 2002 and
+  2004"). The **best-estimate** decrements are read on the insured's own sex in every generation
+  (values package of the table factory, open point 10).
 - **Currency, sign and rounding.** EUR throughout. `net_cf(t)` is **income-positive** — contributions
   and Zulagen positive, benefits and expenses negative — with the outgo-positive orientation
   published as `liability_cf(t) = −net_cf(t)`. Intermediate values at full precision; displayed cash
@@ -127,7 +132,7 @@ reaches it through a `data` Reference and holds no `*_file` Reference and no `in
 | `income_schedule.csv` | `income_id`, `t` | `income`, `provenance` |
 | `surplus_scenario.csv` | `scenario_id`, `t` | `decl_rate`, `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments` (a year, not read), `prem_freq_load`, `provenance` |
-| `param_tariff_type.csv` | `item` | `value` (the table choices `mort_table` and `annuity_mort_table`, `mort_be_factor`, `unisex_mix_male` and the tariff's scalars), `basis`, `provenance`; `expense_infl` is an item of the core file `param_core.csv` |
+| `param_tariff_type.csv` | `item` | `value` (the table choices `mort_table` and `annuity_mort_table`, `mort_be_factor`, `unisex_mix_male`, `mort_tariff_unisex` and the tariff's scalars), `basis`, `provenance`; `expense_infl` is an item of the core file `param_core.csv` |
 | `generation_table.csv` | `tariff_generation` | `first_issue_year`, `last_issue_year`, `rechnungszins`, `provenance`: the tariff generations with the window of issue years and the *Rechnungszins* of each (decision of the owner, 2026-11-27; "The tariff generations"); read by no cell |
 | `param_table_keys.csv` | `item`, `tariff_generation`, `sex`, `smoker` | `value` (the table of the access, `dav1994r_proxy`), `age_shift`, `factor`, `basis`, `provenance`: the keyed access of the annuitant table `annuity_mort_table` for the generations 2002 and 2004 (decision of the owner, 2026-11-30; "The annuitant table of the generations 2002 and 2004") |
 | `param_age_shift.csv` | `item`, `tariff_generation`, `sex`, `birth_year_from`, `birth_year_to` | `age_shift`, `basis`, `provenance`: the age shift by year of birth of `annuity_mort_table` for the generations 2002 and 2004, thirteen bands of birth years each (decision of the owner, 2026-11-30; "The annuitant table of the generations 2002 and 2004") |
@@ -155,6 +160,9 @@ generations stand on the shifted base table, and the accumulation table `dav2008
 change. A life of any other generation, including `2022` and every shipped point without a row,
 reads `dav2004r_proxy` at age shift 0 and factor 1, as before. At the table's end, where the
 attained or the shifted age reaches 120, the rate is 1. `omega_age()` stays 121 on both tables.
+The first-order rate of the generations 2002 and 2004, which the same annuity factor and the
+*Rentenfaktor* read, is that of the insured's own sex (`mort_tariff_unisex` 0 in `param_keyed.csv`,
+see the generations above), so the shifted table is read on the own sex for these two generations.
 
 ### Cells vocabulary
 
@@ -536,8 +544,12 @@ The acquisition cost differs by generation (decision of the owner, 2026-11-30), 
 `comm_acq_bsum_once`. The generations `2002`, `2004`, `2005`, `2006`, `2007` and `2012` (issues up to
 2014) carry **40 ‰** of the *Beitragssumme* for both the acquisition charge, spread over five years as
 before, and the initial commission; the generations `2015`, `2017` and `2022` keep **25 ‰**, the value of
-`param_tariff_type.csv`, which is the neutral value of the generation `2022`. No other item differs by
-generation.
+`param_tariff_type.csv`, which is the neutral value of the generation `2022`. The item `mort_tariff_unisex`
+differs by generation as well (decision of the owner, 2026-11-30): the generations `2002`, `2004` and `2005`
+carry **0**, the first-order rate on the insured's own sex, and every other generation keeps **1**, the unisex
+blend of 45 % men, the value of `param_tariff_type.csv`; `2006` and the later generations are unisex. The
+annuitant table of the generations `2002` and `2004` is a keyed access of its own (section "The annuitant table
+of the generations 2002 and 2004"). No other item differs by generation.
 
 The sales channel `makler` (a row of `param_tariff_type.csv`, `charge_acq_makler_bsum_once`) overrides
 the generation's acquisition charge: on a point with `sales_channel` = `makler` that is not a
@@ -763,7 +775,7 @@ not from data.
 | `G(k)`, `κ(k)` | `guar_pp`, `guar_carve_out_pp` | The *Beitragsgarantie* accumulator; the biometric carve-out |
 | `Λ` | `garantieluecke_conv_pp()` | The *Garantielücke* funded at *Rentenbeginn* |
 | `V` | `capital_conv_pp()` | The conversion capital |
-| `ä` | `ann_factor()` | `ä⁽¹²⁾(x(T))` on the **first-order** annuity basis, the unisex blend at the birth year, at `annuity_rechnungszins` |
+| `ä` | `ann_factor()` | `ä⁽¹²⁾(x(T))` on the **first-order** annuity basis, the unisex blend at the birth year (the own sex for the generations 2002, 2004 and 2005, `mort_tariff_unisex` 0), at `annuity_rechnungszins` |
 | `R`, `R_g`, `R_c` | `rentenfaktor_applied`, `rf_guar_pp`, `rentenfaktor_curr` | Applied, guaranteed and current *Rentenfaktor* |
 | `a(k)` | `annuity_pp(k)` | The **annual** annuity, a reporting figure: twelve monthly instalments |
 | `a(k)/12` | `annuity_month_pp()` | The monthly instalment, which is what is paid |
@@ -920,7 +932,9 @@ that a reader should see — but it is a diagnostic: **the guarantee is tested o
 
 `k p(x)` is survivorship on the **first-order** annuity basis — the same basis the market's
 *Rentenfaktor* is struck on: the unisex blend `0.45 · q_M + 0.55 · q_F` of `dav2004r_proxy` at the
-point's birth year, at factor 1, to the table's closing age 120 — while the projection's own
+point's birth year, at factor 1, to the table's closing age 120 (for the generations 2002, 2004 and 2005 the
+rate of the insured's own sex, `mort_tariff_unisex` 0, read through the generation's access of the annuitant
+table), while the projection's own
 survivorship uses the **second-order** basis of the own sex,
 `annuity_mort_rate(sex, x) · annuity_mort_be_factor`. The wedge between them is the
 *Risikoüberschuss* in payment [REG-R47], which this model does not distribute (assumption class (b),

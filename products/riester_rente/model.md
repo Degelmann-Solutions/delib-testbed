@@ -247,7 +247,7 @@ a year — so it lands in the same month.
 ## Conversion: the *Rentenfaktor*, the lump sum and the *Kleinbetragsrente*
 
 ```
-ä    = Σ_{k ≥ 0} v^k · k p(x(T)) − 11/24        first-order basis: unisex blend, factor 1.00
+ä    = Σ_{k ≥ 0} v^k · k p(x(T)) − 11/24        first-order basis: unisex blend (own sex for 2002, 2004, 2005), factor 1.00
 R_c  = (1 − rentenfaktor_margin) · 10 000 / (12 · ä)
 R    = max(R_g, R_c)
 ```
@@ -576,7 +576,9 @@ Two model point columns are worth a word. `sex` enters no tariff quantity, becau
 Abs. 1 Satz 1 Nr. 2 requires an "unabhängig vom Geschlecht berechnete" benefit and every retrieved
 wording says so [R23] [S2] [S4] [S6], the 2006 vintage date itself being `[unverified]`: the
 annuity factor and the *Rentenfaktor* stand on the unisex blend of the annuitant table, so a man
-and a woman of equal age and birth year convert at the same factor. It enters the **best-estimate**
+and a woman of equal age and birth year convert at the same factor, for the generations from 2006
+on. The generations 2002, 2004 and 2005, concluded before the unisex switch, convert on the rate of
+their own sex (`mort_tariff_unisex` 0 in `param_keyed.csv`, decision of the owner, 2026-11-30). It enters the **best-estimate**
 decrements, which the table factory reads on the insured's own sex in both phases. And
 `issue_age` enters through `age(0) = issue_age + duration_init` and through the birth year
 `issue_year − issue_age` the generational annuitant table is read at.

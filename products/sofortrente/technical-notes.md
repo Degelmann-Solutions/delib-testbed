@@ -958,6 +958,27 @@ guarantee has expired, so nothing remains to be paid.
 
 ---
 
+### The states at the valuation date and the interest stair
+
+Beside `annuity` and `guarantee_runoff` a point may state `claim_status` `survivor_annuity`, the
+annuitant dead and the *Hinterbliebenenrente* in payment, and `payout_suspended`, the annuitant alive
+and the payment suspended; `life2_alive_init` 0 states a second life that has died (`docs/core.md`,
+"The states of the payout at the valuation date"). The survival paths open at the core's lives:
+`l_a(t₀) = life1_alive_init()`, 0 on `survivor_annuity`, `l_s(t₀) = life2_alive_init()` where a share
+is stated. On `survivor_annuity` every policy has died in payment, `D(t) = 1`, the certain floor is
+closed, `gamma(t) = 0`, and the survivor is paid `delta l_s(t)` of the stated annuity from the first
+month; no reserve is held. On `payout_suspended` nothing is paid, `D(t) = 0`, and the obligation
+weight and the reserve run on with `l_a(t)`, the reserve the value of the guaranteed instalments due.
+A dead second life is neither paid nor priced.
+
+A row of `int_step_table.csv` (`int_step_id`, `step_m`, `step_rate`, `provenance`) gives the tariff
+an interest stair: `step_rate` for the first `step_m` months from *Rentenbeginn*, the
+*Rechnungszins* after them; the point names it in `int_step_id`. The pricing discounts the annuity,
+the survivor's leg and the refund on it, `v(n) = (1 + i₁)^(−m/12) (1 + i)^(−(n − m)/12)` after
+*Rentenbeginn* D, `m` the months of the first phase passed, `(1 + i)^(−n/12)` before D, so the
+equivalence of the single premium holds on the stair. The table ships without a row: `none` has no
+stair, and the constant rate stays the neutral branch. The reserve does not read the stair.
+
 ## Known modeling pitfalls
 
 These are the specific ways an implementation of *this* product looks right and is wrong. Each one

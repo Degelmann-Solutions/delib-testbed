@@ -553,6 +553,16 @@ rather than hidden: it carries **no age-at-disablement dimension**, which DAV 19
 and it does **not** separate recovery from *konkrete Verweisung*, because no public data separates
 them and both end the benefit through the same *Nachprüfung* with the same run-off [R3] [R29].
 
+**Generation `1994`: Verbandstafel 1990 instead of DAV 1997 RI.** The rows of `claim_duration_table.csv`
+with `tariff_generation` `1994`, decision of the owner, 2026-11-30, replace the rows of every generation
+(`-`) for the points of that generation, claim year by claim year. The generation's rates are the shipped
+rates times the ratio of Verbandstafel 1990 to DAV 1997 RI at the reference age 45: 1,25 in claim year 1,
+1,15 in year 2, 1,0 in years 3 and 4, 0,9 in year 5 and 1,1 from year 6 on. The generation's rates are
+therefore 0,3125, 0,1495, 0,070, 0,040, 0,0225, 0,0198, 0,0154, 0,0121, 0,0099, 0,0088 and 0,0066 for claim
+years 1 to 11 (row 11 the ultimate). `recov_rates()` reads them for the best estimate and for the first order
+alike, and every other generation keeps the rates above. The Verbandstafel 1990 itself is not shipped; its
+rows are the proxy the file holds.
+
 **Mortality.** The product ships no mortality file. Its two tables are tables of the core's table
 factory (`docs/core.md`, "The table factory"), which the tariff chooses in `param_tariff_type.csv`
 and the model reads through the one lookup `tables.q`; both are **[std]** proxies on the law of
@@ -639,7 +649,7 @@ Space (the `annuallife/TradLife_A` layout). Every one but `model_point_table.csv
 |---|---|---|
 | `model_point_table.csv` | `point_id` | the 234 further columns of the table above: the tariff's 22 model-point attributes, the common columns of the schema and the 27 columns of the class the schema build added (no `provenance` — a model point is a configuration, not an assumption) |
 | `inception_table.csv` | `age` (18 – 66) | `tariff_generation`, `inc_rate`, `provenance`: the rows of every generation (`-`) and the rows of generation `1994` (Verbandstafel 1990, "Generation `1994`") |
-| `claim_duration_table.csv` | `dur_year` (1 – 11, the last being ultimate) | `recov_rate`, `provenance` |
+| `claim_duration_table.csv` | `dur_year` (1 – 11, the last being ultimate) | `tariff_generation`, `recov_rate`, `provenance`: the rows of every generation (`-`) and the rows of generation `1994` (Verbandstafel 1990, "Generation `1994`, reactivation") |
 | `occupation_table.csv` | `occupation_class` (BG1 – BG5) | `occ_factor`, `label`, `provenance` |
 | `lapse_table.csv` | `policy_year` (1 – 6, the last being ultimate) | `lapse_rate`, `provenance` |
 | `prem_freq_table.csv` | `prem_freq` | `instalments`, `prem_freq_load`, `provenance` |

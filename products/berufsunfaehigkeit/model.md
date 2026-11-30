@@ -61,7 +61,9 @@ value moved with this frame change. `lapse_table.csv` is keyed by `policy_year` 
 6 the ultimate — a contractual 1-based label read through `policy_year(t)`, so the file is
 left alone. `claim_duration_table.csv` is keyed by `dur_year` 1–10 with row 11 the ultimate,
 the **claim** year since onset, on the 1-based claim-duration clock `z` and independent of
-`t`; unchanged. `inception_table.csv` is keyed by attained `age`, reached through `age(t)`, and
+`t`; by `tariff_generation` too: the generation `1994` reads its own rows, the Verbandstafel 1990
+reactivation rates (decision of the owner, 2026-11-30), and every other generation the rows of every
+generation (`-`). `inception_table.csv` is keyed by attained `age`, reached through `age(t)`, and
 by `tariff_generation`: the generation `1994` reads its own rows, the Verbandstafel 1990 rates
 (decision of the owner, 2026-11-30), and every other generation the rows of every generation (`-`). The mortality tables are the table factory's, read at `age(t)` too. In `model_point_table.csv`, `duration_m_init` and
 `claim_duration_m_init` are **elapsed counts**, already 0-based by nature, and neither is a

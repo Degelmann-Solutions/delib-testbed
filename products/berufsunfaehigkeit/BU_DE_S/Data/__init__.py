@@ -143,7 +143,8 @@ def claim_duration_table():
     in claim.
 
     The rows of every generation (``table_rows``; docs/core.md, "Values per
-    tariff and generation").
+    tariff and generation"); generation ``1994`` has rows of its own, the Verbandstafel 1990
+    reactivation rates as a multiple of these, read through ``claim_duration_table_dict_of``.
     """
     return table_rows(claim_duration_file, "dur_year", "-")          # noqa: F821
 

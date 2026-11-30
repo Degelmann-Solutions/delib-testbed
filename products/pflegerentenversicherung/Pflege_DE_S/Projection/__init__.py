@@ -661,11 +661,27 @@ def inc_rate(t):
 
     The *Wartezeit* is **not** applied here.  It gates the force, in :func:`inc_force`, so
     that this cells stays the tariff-comparable table rate at every age.
+
+    The table rate times :func:`inc_table_factor`, the generation's factor on the table:
+    1 in every generation without a row of its own, 0.80 in 1994, 2004 and 2007 (the bases
+    of 1992), 0.90 in 2009, 2012, 2013 and 2015 (DAV 2008 P by *Pflegestufe*).  The factor
+    applies to the table rate of every age and sex, and it is the best estimate's own.
     """
     table = data.incidence_table_dict_of(                            # noqa: F821
         table_generation(data.incidence_table_generations()))        # noqa: F821
-    return float(table["inc_rate"][
+    return inc_table_factor() * float(table["inc_rate"][
         (sex(), age(t))])
+
+
+def inc_table_factor():
+    """The factor on the incidence table rate of the point's tariff and generation, from
+    *param_tariff_type.csv*, keyed in *param_keyed.csv* by generation.
+
+    1.0 in the tariff type and in every generation without a row of its own.  Read by
+    :func:`inc_rate` for the best estimate and by :func:`tar_inc_rate` for the first order,
+    before the margin and the cap.
+    """
+    return param("inc_table_factor")                                 # noqa: F821
 
 
 def inc_force(t):
@@ -2154,7 +2170,9 @@ def tar_mort_rate_care(x, g):
 def tar_inc_rate(x):
     """The first-order incidence rate: blended across the sexes, margined, capped.
 
-    ``min(inc_load_first x [ mix i_M(x) + (1 - mix) i_F(x) ], inc_cap)``.
+    ``min(inc_load_first x inc_table_factor x [ mix i_M(x) + (1 - mix) i_F(x) ], inc_cap)``,
+    the generation's factor on the table before the margin and the cap, 1 in every generation
+    without a row of its own.
     ``inc_load_first = 1.25`` is prudence in the obvious direction — more claims — and it is the margin the whole
     product's basis risk sits behind: DAV 2008 P was built on the superseded *Pflegestufen*
     and the 2017 reform widened the insured population, and no margin is a substitute for
@@ -2166,11 +2184,12 @@ def tar_inc_rate(x):
     """
     margin = inc_load_first()
     cap = inc_cap()
+    factor = inc_table_factor()
     table = data.incidence_table_dict_of(                            # noqa: F821
         table_generation(data.incidence_table_generations()))        # noqa: F821
     i_m = float(table["inc_rate"][("M", x)])
     i_f = float(table["inc_rate"][("F", x)])
-    return min(margin * unisex_blend(i_m, i_f), cap)
+    return min(margin * factor * unisex_blend(i_m, i_f), cap)
 
 
 def tar_det_rate(g):

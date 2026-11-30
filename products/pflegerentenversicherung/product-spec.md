@@ -541,6 +541,14 @@ and of each grade — the six tables `pflege_aktive_proxy` and `pflege_pg1_proxy
 remain an explicitly labelled `[std]` proxy shaped on *Pflegegrad* prevalence, and are **not** a
 reproduction of DAV 2008 P.
 
+**The incidence of the older generations.** The incidence into care is the table rate of every age and
+sex times a factor of the generation (`inc_table_factor`, decision of the owner, 2026-11-30). The contracts
+of generations 1994, 2004 and 2007, on the *Rechnungsgrundlagen* of 1992, carry `0.80` of today's rate;
+those of generations 2009, 2012, 2013 and 2015, on DAV 2008 P by *Pflegestufe*, carry `0.90`. Generations
+2017, 2022 and 2025 carry `1.0`, the table rate itself. The factor acts in the best estimate and in the
+first order alike, before the first-order margin and the cap, so the older generations are priced and
+projected on a lower incidence than the table of the product gives.
+
 ### The *Leistungsstaffel*
 
 **The rule.** The contract fixes one number, the *vereinbarte Pflegerente* — the monthly annuity at

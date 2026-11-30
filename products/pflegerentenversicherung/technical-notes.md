@@ -390,7 +390,7 @@ cells in the `Data` Space (the `annuallife/TradLife_A` layout). Every file **exc
 | `model_point_table.csv` | `point_id` | the 229 further columns of the table above: the tariff's nineteen attributes, the common columns of the schema and the 24 columns of the class the schema build added | The model points, the fourteen of the tariff and the ten schema points behind them. **Exempt** from `provenance` |
 | `benefit_scale_table.csv` | `benefit_scale_id`, `pflegegrad` | `benefit_pct`, `provenance` | The *Leistungsstaffel*: 0/30/50/75/100 % for `delib_std`, 0/40/70/100/100 % for `delib_std` in generations 1994, 2004, 2007, 2009, 2012, 2013 and 2015 (decision of the owner, 2026-11-30; the rows carry the generation in `tariff_generation`, `-` elsewhere), 10/20/30/40/100 % for `bahr` [R8] |
 | (table factory) | `sex`, `age` | `pflege_aktive_proxy`, `pflege_pg1_proxy` … `pflege_pg5_proxy` | No file: the annual death rates of the active state and of each *Pflegegrad*, ages 18–109, both sexes, from the core's table factory, chosen by `mort_table` and `mort_pg1_table` … `mort_pg5_table` of `param_tariff_type.csv` |
-| `incidence_table.csv` | `sex`, `age` | `inc_rate`, `provenance` | Annual rate of entering **any** *Pflegegrad* from the active state, ages 18–109, both sexes |
+| `incidence_table.csv` | `sex`, `age` | `inc_rate`, `provenance` | Annual rate of entering **any** *Pflegegrad* from the active state, ages 18–109, both sexes; read times the generation's `inc_table_factor` of `param_keyed.csv` (0.80 in generations 1994, 2004, 2007; 0.90 in 2009, 2012, 2013, 2015; 1 elsewhere) |
 | `care_table.csv` | `pflegegrad` | `entry_share`, `det_rate`, `rec_rate`, `provenance` | The in-care transitions in five rows: the distribution of the grade first entered, the annual deterioration rate to the next grade and the annual recovery rate to the previous grade or to active; the mortality of a grade is its table |
 | `lapse_table.csv` | `policy_year` | `lapse_rate`, `provenance` | Annual lapse from the **active** state, policy years 1–40; year 40's rate applies to every later year |
 | `surrender_table.csv` | `policy_year` | `rkw_prem_ratio`, `provenance` | The guaranteed *Rückkaufswert* as a fraction of premiums paid to date, policy years 1–40, clamped as for lapse at its last policy year `Y` (40), which `surrender_table_last_year()` reads from the table |
@@ -578,6 +578,16 @@ measurable and it is softer than 0.1386.** The observed *Pflegequoten* for 2023 
 divergence is reported: changing it moves the worked example and the golden tests. The female parameters are the higher pair, which is
 the sex differential the whole unisex tension turns on. The cap is a shape device: without it the
 exponential exceeds one before age 100.
+
+**The generation factor on the incidence table [std].** `inc_table_factor` multiplies the table rate of
+every age and sex: in the best estimate, `inc_rate(t) = inc_table_factor × table rate`, and in the first
+order inside `tar_inc_rate(x)`, before the margin `inc_load_first` and the cap `inc_cap`. It is `1.0` in
+the tariff type and in every generation without a row of its own, so generations 2017, 2022 and 2025
+carry no change. Generations 1994, 2004 and 2007, on the *Rechnungsgrundlagen* of 1992, carry `0.80`;
+generations 2009, 2012, 2013 and 2015, on DAV 2008 P by *Pflegestufe*, carry `0.90`. The rows are in
+`param_keyed.csv` (`inc_table_factor`, decision of the owner, 2026-11-30). The factor is on the table and
+not on the margin, so in those generations the first-order rate is `inc_load_first × inc_table_factor`
+times the unisex blend, below the cap.
 
 **The in-care basis [std]**, five rows of `care_table.csv`, and the most consequential table here:
 
@@ -1070,7 +1080,8 @@ The specific ways an implementation of *this* product looks right and is wrong. 
 14. **Striking the equivalence premium on the projection basis.** Assert `check_prem_equiv()` is
     `True`, that `premium_mth_pp()` is invariant to every value in `lapse_table.csv`, and that
     `tar_inc_rate(x)` exceeds the **unisex-blended** best-estimate incidence
-    `0.5 i_M(x) + 0.5 i_F(x)` by exactly `inc_load_first` at every age below the `inc_cap`. Against the
+    `0.5 i_M(x) + 0.5 i_F(x)` by exactly `inc_load_first × inc_table_factor` at every age below the `inc_cap`
+    (the factor is 1 in a generation without a row of its own). Against the
     anchor cell's own *female* incidence the ratio is 1.128 at age 45 and 1.089 at 85, not 1.25:
     the blend and the margin are two separate operations and only the second is prudence.
 15. **Pricing on the model point's own sex.** Assert points 1 and 2 — female and male, identical
@@ -1143,7 +1154,7 @@ full-precision totals.
 engine [REG-R14] [REG-R15]. Active-life mortality, `pflege_aktive_proxy`,
 `q(F, x) = 1 − exp(−4.7629e−06 × 1.119962^x)` **[std]**, anchored at
 `q(65) = 0.75 %` and `q(85) = 7.0 %`, with `q(F, 109) = 1.0` at the table's closing age
-**[std]**. Incidence `inc_rate(F, x) = min(0.0110 × exp(0.1400 × (x − 65)), 0.50)` **[std]**,
+**[std]**. Incidence `inc_rate(F, x) = min(0.0110 × exp(0.1400 × (x − 65)), 0.50)` **[std]**, times the generation's `inc_table_factor` (1, 0.80 or 0.90),
 anchored on prevalence doubling every five years of age above 75 — an anchor the retrieved
 *Pflegequoten* put nearer a factor of 1,8 over 70–90 [R18], reported and not changed. Entry mix
 0.20 / 0.38 / 0.24 / 0.13 / 0.05 across grades 1 to 5 **[std]**. Deterioration
@@ -1157,7 +1168,7 @@ and 0.70 by year 40 **[std]**, with `stornoabzug_rate = 0`. Expenses **[std]**: 
 `25 ‰ × Beitragssumme` at `t = 0`, the *Beitragssumme* being `P × 12 × (85 − 45) = 480 P`;
 administration 3.0 % of each *Beitrag* collected plus 2.00 € per policy in force per month;
 claim expense 1.50 € per annuity payment; expense inflation 2.0 % a year. First-order margins
-**[std]**: incidence × 1.25, deterioration × 1.15, recovery × 0.80, in-care mortality × 0.85 on the
+**[std]**: incidence × 1.25 (and × the generation's `inc_table_factor`, 1 where it has no row), deterioration × 1.15, recovery × 0.80, in-care mortality × 0.85 on the
 blend of the grade's table, active mortality × 0.90, and **no lapse** in the tariff basis. Pricing blended 50 / 50 male / female
 **[std]** [REG-R34]; the projection runs on the female basis. No *Wartezeit*, no *Karenzzeit*, no
 *Leistungsdynamik*, no *Beitragsrückgewähr*, no *Überschussbeteiligung* and no behaviour modules.

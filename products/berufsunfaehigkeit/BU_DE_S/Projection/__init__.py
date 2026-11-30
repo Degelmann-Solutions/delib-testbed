@@ -184,13 +184,13 @@ an **output of a stated first-order basis**. With ``d(s) = disc_factor_mth(s, "p
 equivalence is
 
     P x PV_prem = PV_rente + PV_wgh + PV_cost + PV_admin
-                + load_acq_bsum_once x P x BS_unit + load_admin_prem_inst x P x PV_prem
+                + acq_bsum_rate() x P x BS_unit + load_admin_prem_inst x P x PV_prem
 
 which is **linear in P**, because both the acquisition and the proportional
 administration loadings are proportional to it, so
 
     P = (PV_rente + PV_wgh + PV_cost + PV_admin)
-        / ( PV_prem x (1 - load_admin_prem_inst) - load_acq_bsum_once x BS_unit )
+        / ( PV_prem x (1 - load_admin_prem_inst) - acq_bsum_rate() x BS_unit )
 
 and :func:`prem_gross_level_pp` is ``rating_factor() x P``, or ``rating_factor() x
 prem_current_pp`` where the model point states it. **The recursion is acyclic**: no
@@ -1643,6 +1643,23 @@ def beitragssumme_unit():
                for y in range(1, cover_end_age() - issue_age() + 1))
 
 
+def acq_bsum_rate():
+    """The acquisition loading per 1 EUR of *Beitragssumme*, read by the equivalence of
+    :func:`prem_gross_level_pp` and by the acquisition expense of :func:`expenses`.
+
+    On the *Maklerweg*, ``sales_channel()`` ``makler``, the item ``load_acq_makler_bsum_once``
+    of the product's ``param_tariff_type.csv``, 40 per mille in every generation, inclusive
+    of the commission; elsewhere the standard item ``load_acq_bsum_once``, the rate of the
+    point's generation. A *Nettotarif*, ``is_net_tariff()``, is no *Maklerweg* tariff: the
+    standard rate holds for it, the net tariff going before the channel. Both items are
+    values of the premium's set, ``param_basis("prem", ...)``. The reserve reads no cost and
+    does not read this cell.
+    """
+    if sales_channel() == "makler" and not is_net_tariff():          # noqa: F821
+        return param_basis("prem", "load_acq_makler_bsum_once")      # noqa: F821
+    return param_basis("prem", "load_acq_bsum_once")                 # noqa: F821
+
+
 def prem_gross_level_pp():
     """P: the **level annual** *Bruttobeitrag* per policy, in euros.
 
@@ -1655,7 +1672,7 @@ def prem_gross_level_pp():
         P = (pv_rente_first() + pv_wiedereingl_first() + pv_claim_cost_first()
              + pv_admin_first())
             / (pv_prem_unit_first() x (1 - load_admin_prem_inst)
-               - load_acq_bsum_once x beitragssumme_unit())
+               - acq_bsum_rate() x beitragssumme_unit())
 
     struck on the first-order shadow ledgers, **without lapse** and **before** the
     *Risikozuschlag*.  It is linear in P because both loadings are proportional to it, and
@@ -1685,7 +1702,7 @@ def prem_gross_level_pp():
              + pv_claim_cost_first() + pv_admin_first())
     denom = (pv_prem_unit_first()
              * (1.0 - param_basis("prem", "load_admin_prem_inst"))       # noqa: F821
-             - param_basis("prem", "load_acq_bsum_once") * beitragssumme_unit())  # noqa: F821
+             - acq_bsum_rate() * beitragssumme_unit())                # noqa: F821
     return rating_factor() * numer / denom
 
 
@@ -2588,7 +2605,8 @@ def expenses(t):
     a BU charge structure and a pure risk contract carries no *Effektivkosten*
     disclosure:
 
-    * **acquisition**, ``load_acq_bsum_once x prem_gross_level_pp() x beitragssumme_unit()``,
+    * **acquisition**, ``acq_bsum_rate() x prem_gross_level_pp() x beitragssumme_unit()``,
+      the standard rate, or 40 per mille on the *Maklerweg* (``sales_channel()``),
       levied **once, in the first projected month, and only on a new-business point**, the
       core's ``is_new_business()``, no policy month elapsed — an in-force point, also one a
       few months in force, has
@@ -2602,7 +2620,8 @@ def expenses(t):
       **uninflated**, because a German *Verwaltungskostenzuschlag* is fixed in the tariff
       at conclusion.
 
-    Commission is not a separate line: it sits inside ``load_acq_bsum_once``, which is the German
+    Commission is not a separate line: it sits inside ``acq_bsum_rate()``, the standard rate
+    or the *Maklerweg*'s, which is the German
     taxonomy.  Claim handling is not here either — it is :func:`claim_expenses`, because
     it scales with claims rather than with policies.
 
@@ -2615,7 +2634,7 @@ def expenses(t):
     """
     acq = 0.0
     if t == t_start() and is_new_business():                         # noqa: F821
-        acq = (param_basis("prem", "load_acq_bsum_once")             # noqa: F821
+        acq = (acq_bsum_rate()                                       # noqa: F821
                * prem_gross_level_pp() * beitragssumme_unit())
     admin_prop = (param_basis("prem", "load_admin_prem_inst")        # noqa: F821
                   * prem_charged_inst_pp(t) * pols_prem(t))

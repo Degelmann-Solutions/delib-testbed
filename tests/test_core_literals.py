@@ -46,6 +46,8 @@ def param_layer_of(item):
 # A 31st, ``woolhouse`` 11/24, went when the *Rentenfaktor* moved to the core's present value
 # on the month grid, which takes no Woolhouse correction (docs/core.md, "The Riester-Rente on
 # the payout of the core").
+# ``zulage_lag`` 1, the lag of the Zulage in years, is ``zulage_lag_m`` 12, the same lag in
+# months, since phase B (docs/core.md, "The Zulage of the Riester-Rente").
 RIESTER_MOVED_REFERENCES = {
     "valuation_year": 2027,
     "grundzulage": 175.0,
@@ -55,7 +57,7 @@ RIESTER_MOVED_REFERENCES = {
     "mindesteigenbeitrag_rate": 0.04,
     "foerder_ceiling": 2100.0,
     "sockelbeitrag": 60.0,
-    "zulage_lag": 1,
+    "zulage_lag_m": 12,
     "charge_acq_bsum_once": 0.025,
     "acq_spread_years": 5,
     "charge_admin_prem_inst": 0.04,

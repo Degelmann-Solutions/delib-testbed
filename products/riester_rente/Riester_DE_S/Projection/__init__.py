@@ -995,23 +995,66 @@ def zulage_granted_pp(k):
     return zulage_entitlement_pp(k) * min(1.0, eigenbeitrag_pp(k) / m)
 
 
+def zulage_lag_mth():
+    """The months from the start of a contribution year to the month its Zulage reaches the
+    contract: the core item ``zulage_lag_m``, 12, the ZfA paying the provider in the following
+    year.
+
+    The Zulage of contribution year j falls in month ``12 j + zulage_lag_mth()`` of the frame,
+    so in projection year ``j + zulage_lag_y()`` and in its month ``zulage_lag_mth_in_year()``.
+    A negative lag raises ``ValueError``: the ZfA pays after the year it subsidises.
+    """
+    m = param("zulage_lag_m")                                        # noqa: F821
+    if m < 0:
+        raise ValueError("zulage_lag_m " + str(m) + " is negative")
+    return m
+
+
+def zulage_lag_y():
+    """The projection years by which the Zulage of a contribution year is credited later:
+    ``zulage_lag_mth() // 12``, 1 on the core item."""
+    return zulage_lag_mth() // 12
+
+
+def zulage_lag_mth_in_year():
+    """The month of a projection year in which its Zulage flows, ``zulage_lag_mth() % 12``: 0,
+    the first month, on the core item."""
+    return zulage_lag_mth() % 12
+
+
+def zulage_earned_pp(j):
+    """The Zulage earned in contribution year j, per policy, whenever it is credited.
+
+    :func:`zulage_granted_pp` for ``j >= 0``; for ``j = -1``, the contribution year before
+    the frame, the Zulage the point states as still owed, :func:`zulage_init_pp`; 0.0 for an
+    earlier year, which the point does not state.
+    """
+    if j >= 0:
+        return zulage_granted_pp(j)
+    if j == -1:
+        return zulage_init_pp()
+    return 0.0
+
+
 def zulage_pp(k):
     """Z(k): the Zulage actually **credited** to the contract in period k.
 
-    ``zulage_init_pp()`` at ``k = 0`` and ``zulage_granted_pp(k - 1)`` thereafter, because the
-    ZfA determines the entitlement of a contribution year and pays the provider in the
-    following one.  This is the **second** of the model's two lags and it is a *projection*
-    lag, not the calendar lag of :func:`income_ref`.
+    The Zulage earned in the contribution year ``k - zulage_lag_y()``,
+    :func:`zulage_earned_pp`: on the core item ``zulage_init_pp()`` at ``k = 0`` and
+    ``zulage_granted_pp(k - 1)`` thereafter, because the ZfA determines the entitlement of a
+    contribution year and pays the provider in the following one.  This is the **second** of
+    the model's two lags and it is a *projection* lag, not the calendar lag of
+    :func:`income_ref`.  The lag is :func:`zulage_lag_mth` months; the annual account takes
+    the Zulage in the projection year its month falls in, at the year's start.
 
     ``zulage_pp(k_conv())`` is **non-zero**: contributions stop at ``k_conv() - 1`` and the
     Zulage they earned lands in the conversion year, where it must be credited, guaranteed
-    and converted before the *Beitragsgarantie* is tested.  It is zero only after that.
+    and converted before the *Beitragsgarantie* is tested.  It is zero only after that, also
+    where a lag of two years or more would let it land later.
     """
     if k < 0 or k > k_conv():
         return 0.0
-    if k == 0:
-        return zulage_init_pp()
-    return zulage_granted_pp(k - param("zulage_lag"))       # noqa: F821
+    return zulage_earned_pp(k - zulage_lag_y())
 
 
 def zulage_cum_pp(k):
@@ -1934,12 +1977,12 @@ def zulagen(t):
     and is invisible in a statement that nets it against the premium.
 
     The ZfA pays the provider **once a year**, so this is not fractionated on any payment
-    mode and falls in the same month as the *Eigenbeitrag*.  ``zulage_pp(k_conv())`` is
-    non-zero, so the conversion month carries the last contribution year's subsidy: the
-    Zulage's month is the first of a projection year, not :func:`prem_due`, which ends
-    with the contributions.
+    mode and falls in the month :func:`zulage_lag_mth_in_year` of a projection year, the
+    first on the core item, the month of the *Eigenbeitrag*.  ``zulage_pp(k_conv())`` is
+    non-zero, so the conversion year carries the last contribution year's subsidy: the
+    Zulage's month is not :func:`prem_due`, which ends with the contributions.
     """
-    if t % 12 != 0:
+    if t % 12 != zulage_lag_mth_in_year():
         return 0.0
     return zulage_pp(proj_year(t)) * pols_if(t)
 
@@ -2372,26 +2415,35 @@ def check_conversion():
 def check_zulage_lag_resid(k):
     """The Zulage-lag residual in projection year k; zero everywhere.
 
-    ``zulage_pp(k)`` less what the ZfA lag says it must be: ``zulage_init_pp()`` at
-    ``k = 0``, ``zulage_granted_pp(k - 1)`` for ``1 <= k <= k_conv()``, and zero after the
-    conversion year.  It is the mechanical form of the first listed pitfall — collapsing
-    the calendar lag on income and the payment lag on cash into one offset — and of the
-    second, dropping the final contribution year's Zulage, which the ``k = k_conv()`` case
-    pins down.
+    ``zulage_pp(k)`` less what the ZfA lag of :func:`zulage_lag_mth` months says it must be:
+    the Zulage earned in the contribution year j whose month ``12 j + zulage_lag_mth()``
+    lies in year k, ``j = (12 k + 11 - zulage_lag_mth()) // 12`` (:func:`zulage_earned_pp`:
+    ``zulage_init_pp()`` at ``k = 0`` and ``zulage_granted_pp(k - 1)`` for ``1 <= k <=
+    k_conv()`` on the core item), and zero after the conversion year; beside it, the cash
+    of that Zulage, :func:`zulagen` in the month ``12 j + zulage_lag_mth()``, less the
+    Zulage earned times the count there, none where that month lies before the frame.  It is
+    the mechanical form of the first listed pitfall — collapsing the calendar lag on income
+    and the payment lag on cash into one offset — and of the second, dropping the final
+    contribution year's Zulage, which the ``k = k_conv()`` case pins down.
 
     Annual, because the ZfA determines an entitlement per contribution **year** and pays the
-    provider once in the following one; the finer grid gives the payment a month, not a
-    different lag.
+    provider once; the lag in months gives the payment its month.
     """
     if k > k_conv():
         return zulage_pp(k)
-    if k == 0:
-        return zulage_pp(0) - zulage_init_pp()
-    return zulage_pp(k) - zulage_granted_pp(k - 1)
+    lag = zulage_lag_mth()
+    j = (12 * k + 12 - 1 - lag) // 12
+    earned = zulage_earned_pp(j)
+    t = 12 * j + lag
+    resid = abs(zulage_pp(k) - earned)
+    if t < 0:
+        return resid
+    return resid + abs(zulagen(t) - earned * pols_if(t))
 
 
 def check_zulage_lag():
-    """True when the Zulage is credited one projection year after it is earned, everywhere."""
+    """True when the Zulage is credited and paid :func:`zulage_lag_mth` months after the start
+    of the year it is earned in, everywhere."""
     return all(abs(check_zulage_lag_resid(k)) <= roll_fwd_tol()      # noqa: F821
                * max(1.0, guar_pp(k_conv() + 1))
                for k in range(proj_len_y()))

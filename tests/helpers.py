@@ -90,7 +90,7 @@ CORE_ITEMS = {
     "mindesteigenbeitrag_rate": 0.04,
     "foerder_ceiling": 2100.0,
     "sockelbeitrag": 60.0,
-    "zulage_lag": 1,
+    "zulage_lag_m": 12,
     "guar_carve_out_cap": 0.2,
     "teilkapital_cap": 0.3,
     "kleinbetrag_threshold_mth": 59.33,

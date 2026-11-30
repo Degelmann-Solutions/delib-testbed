@@ -32,7 +32,7 @@ case [S2] being a check on them and not an input.
 |---|---|---|
 | *Nettoprämie* / *Nettobeitrag* (**actuarial**) | The risk premium from the mortality and interest bases, **before** expense loadings | `prem_net_level_pp`, symbol `Gn` |
 | *Nettobeitrag* / *Zahlbeitrag* (**consumer**) | The premium billed = *Bruttobeitrag* less the *Beitragsverrechnung*. **The market's dominant usage** | `prem_paid_pp`, symbol `P` |
-| *Nettotarif* / *Honorartarif* (**distribution**) | A commission-free tariff sold through fee-based advice | not modelled |
+| *Nettotarif* / *Honorartarif* (**distribution**) | A commission-free tariff sold through fee-based advice | modelled as the `net_tariff` flag only: no acquisition loading, no *Zillmerung*, no commission (`is_net_tariff()`) |
 
 **The bare word *Nettobeitrag* is never a parameter name in this library**, and `prem_net_pp` is on
 the library's retired-names register.
@@ -183,7 +183,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
 | `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
-| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point | none |
+| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point. Read by `is_net_tariff()`; a net tariff has no acquisition loading, no *Zillmerung* and no commission of either kind, whatever its sales channel (section "Expenses and commission") | none |
 | `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point | none |
 | `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
 | `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
@@ -637,8 +637,9 @@ rather than buried.
 | Acquisition cost, total | `load_acq_bsum_once × prem_term × G` = **25 ‰ of the *Beitragssumme***, at issue, `load_acq_bsum_once` a row of `param_tariff_type.csv`; **40 ‰** for the generations 1987 to 2013 (issue years up to 2014), a row of `param_keyed.csv` | ceiling [R10] [REG-R16]; level **[std]** (4) |
 | — of which initial commission `comm_acq_bsum_once` | **20 ‰ of the *Beitragssumme***, a row of `param_tariff_type.csv`; **32 ‰** for the same generations, a row of `param_keyed.csv` | **[std]** (4) |
 | — of which other acquisition cost | **5 ‰ of the *Beitragssumme***, struck on the standard commission whatever the sales channel | **[std]** (4) |
-| Initial commission of a makler contract `comm_acq_bsum_makler` | **40 ‰ of the *Beitragssumme*** in every generation, for `sales_channel` `makler` outside a net tariff, a row of `param_tariff_type.csv`, in place of `comm_acq_bsum_once`; paid on top of the 5 ‰ other acquisition cost, which does not change. On a net tariff (`net_tariff` 1) the rule does not apply and the standard commission stays | **[std]** |
-| Direkt route (`sales_channel` `direkt` outside a net tariff) | **No one-off loading**: `z` is 0 in the equivalence and in the *Zillmerung*, so the reserve is not zillmered. **No commission at all**: `comm_std` and `comm_pp` are 0, and so is the renewal commission `c_r`. The one-off cost is `acq_cost_bsum_direkt` = **5 ‰** of the *Beitragssumme* at issue, without commission, an actual cost and not priced. The premium loading rises by `acq_run_prem_direkt` = **2,5 points**, to **7,5 %** of each *Bruttobeitrag*, and the running collection cost is `expense_collect_prem_direkt` = **2,5 %** of each *Zahlbeitrag* in place of 3,0 % (rows of `param_tariff_type.csv`); the rule reads `sales_channel()` and `is_net_tariff()`, and a net tariff keeps the standard route | **[std]**, the direkt rule; no German figure is public |
+| Initial commission of a makler contract `comm_acq_bsum_makler` | **40 ‰ of the *Beitragssumme*** in every generation, for `sales_channel` `makler` outside a net tariff, a row of `param_tariff_type.csv`, in place of `comm_acq_bsum_once`; paid on top of the 5 ‰ other acquisition cost, which does not change. On a net tariff (`net_tariff` 1) the rule does not apply, and there is no commission at all (see the net-tariff row) | **[std]** |
+| Direkt route (`sales_channel` `direkt` outside a net tariff) | **No one-off loading**: `z` is 0 in the equivalence and in the *Zillmerung*, so the reserve is not zillmered. **No commission at all**: `comm_std` and `comm_pp` are 0, and so is the renewal commission `c_r`. The one-off cost is `acq_cost_bsum_direkt` = **5 ‰** of the *Beitragssumme* at issue, without commission, an actual cost and not priced. The premium loading rises by `acq_run_prem_direkt` = **2,5 points**, to **7,5 %** of each *Bruttobeitrag*, and the running collection cost is `expense_collect_prem_direkt` = **2,5 %** of each *Zahlbeitrag* in place of 3,0 % (rows of `param_tariff_type.csv`); the rule reads `sales_channel()` and `is_net_tariff()`, and a net tariff takes the net-tariff row below instead | **[std]**, the direkt rule; no German figure is public |
+| Net tariff (`net_tariff` 1), every `sales_channel` | **No one-off loading**: `z` is 0 in the equivalence and in the *Zillmerung*, so the reserve is not zillmered. **No commission at all**: `comm_std`, `comm_pp` and the renewal commission `c_r` are 0. The one-off cost is `acq_cost_bsum_direkt` = **5 ‰** of the *Beitragssumme* at issue, the non-commission part, the same row the direkt route uses and not a new one. The premium loading (5,0 %) and the collection cost (3,0 %) stay as on the standard route, and so do the administration and the claim expense. The rule reads `is_net_tariff()` through the core and no `model_point()` | **[std]**, the net-tariff rule; no German figure is public |
 | Tariff premium loading `load_admin_prem_inst` | **5,0 %** of each *Bruttobeitrag*, a row of `param_tariff_type.csv`, inside the equivalence; **7,5 %** on the direkt route (`load_admin_prem_eff`) | **[std]** (4) |
 | Modelled collection cost `expense_collect_prem_inst` | **3,0 %** of each *Zahlbeitrag*, a row of `param_tariff_type.csv`; **2,5 %** on the direkt route (`expense_collect_prem_direkt`) | **[std]** (4) |
 | Renewal commission `comm_renew_prem_inst` | **1,0 %** of each *Zahlbeitrag* from policy year 2, a row of `param_tariff_type.csv` | **[std]** (4) |
@@ -707,10 +708,10 @@ rather than buried.
 | `G`, `Gn` | `prem_pp` before frequency loading; `prem_net_level_pp`, the actuarial *Nettoprämie* |
 | `φ` | `prem_freq_load`, the *Ratenzahlungszuschlag* multiplier |
 | `v_d` | `beitragsverrechnung_rate()`, the declared *Beitragsverrechnungssatz*, struck once at issue |
-| `z`, `β`, `γ` | `load_acq_bsum_once` = 0.025 (0 on the direkt route); `load_admin_prem_inst` = 0.05, plus `acq_run_prem_direkt` = 0.025 on the direkt route; `load_admin_sum_ann` = 0.00030 |
-| `c₀`, `c_r` | `comm_acq_bsum_once` = 0.020 of the *Beitragssumme* (0 on the direkt route); `comm_renew_prem_inst` = 0.010 of the *Zahlbeitrag* (0 on the direkt route); for a makler contract outside a net tariff the initial commission is `comm_acq_bsum_makler` = 0.040 of the *Beitragssumme* (`c₀ᵐ`) |
+| `z`, `β`, `γ` | `load_acq_bsum_once` = 0.025 (0 on the direkt route and on a net tariff); `load_admin_prem_inst` = 0.05, plus `acq_run_prem_direkt` = 0.025 on the direkt route; `load_admin_sum_ann` = 0.00030 |
+| `c₀`, `c_r` | `comm_acq_bsum_once` = 0.020 of the *Beitragssumme* (0 on the direkt route and on a net tariff); `comm_renew_prem_inst` = 0.010 of the *Zahlbeitrag* (0 on the direkt route and on a net tariff); for a makler contract outside a net tariff the initial commission is `comm_acq_bsum_makler` = 0.040 of the *Beitragssumme* (`c₀ᵐ`) |
 | `a`, `π`, `ec` | `expense_collect_prem_inst` = 0.03 (`expense_collect_prem_direkt` = 0.025 on the direkt route); `expense_infl` = 0.02; `expense_claim_pp_once` = 250 |
-| `acq_direkt` | `acq_cost_bsum_direkt` = 0.005 of the *Beitragssumme*, the one-off cost on the direkt route, without commission |
+| `acq_direkt` | `acq_cost_bsum_direkt` = 0.005 of the *Beitragssumme*, the one-off cost on the direkt route and on a net tariff, without commission |
 | `r` | `instalments()` ∈ {1, 2, 4, 12}, the number of premium instalments a policy year |
 | `P_inst(t)` | `prem_inst_pp(t)`, the *Zahlbeitrag* instalment collected in month `t`, or zero |
 
@@ -849,8 +850,10 @@ its total does not.
 
     acq_pp   = z·k·G                                                  incurred once, at issue
              = 0.005·k·G  if sales_channel = direkt and net_tariff = 0  [std] direkt rule
+             = 0.005·k·G  if net_tariff = 1                             [std] net-tariff rule
     comm_std = c₀·k·G                                                 standard commission
              = 0  if sales_channel = direkt and net_tariff = 0
+             = 0  if net_tariff = 1                                    [std] net-tariff rule
     comm_pp  = c₀ᵐ·k·G  if sales_channel = makler and net_tariff = 0  [std] makler rule
              = comm_std  otherwise
     maint(t) = γ · B(t) · (1 + π)^duration(t) / 12  +  a · P_inst(t),

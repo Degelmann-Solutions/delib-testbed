@@ -178,7 +178,8 @@ confusing them is the classic implementation error. :func:`prem_net_level_pp` is
 before expense loadings, a pricing quantity that never becomes a cash flow and is used
 only by the reserve. :func:`prem_paid_pp` is the **consumer** *Zahlbeitrag*, what is
 actually billed. The *Nettotarif* — a commission-free tariff sold through fee-based
-advice — is a third, unrelated sense and is not modelled. The bare word *Nettobeitrag* is
+advice — is a third, unrelated sense, modelled only as the ``net_tariff`` flag, which drops
+the acquisition loading, the *Zillmerung* and every commission (:func:`acq_load_rate`). The bare word *Nettobeitrag* is
 never a name here, and ``prem_net_pp`` is on the library's retired-names register.
 
 The order between the first two is not fixed, and a test must not assert one: on the
@@ -1410,14 +1411,15 @@ def load_admin_prem_eff(purpose):
 
 def acq_load_rate(purpose):
     """z: the *Abschlusskostenzuschlag* of ``purpose``, ``load_acq_bsum_once``; zero on the
-    direkt route.
+    direkt route and on a net tariff.
 
-    The direkt route carries no one-off acquisition loading, so the equivalence of
+    The direkt route carries no one-off acquisition loading, and neither does a *Nettotarif*
+    (``is_net_tariff()``, whatever the sales channel), so the equivalence of
     :func:`prem_gross_level_pp` and the *Zillmerung* of :func:`res_zill_pp_at` both read zero
     there, and the reserve is not zillmered.  The actual one-off cost is
     :func:`acq_cost_pp`, which is not a loading.
     """
-    if direkt_route():                                               # noqa: F821
+    if direkt_route() or is_net_tariff():                            # noqa: F821
         return 0.0
     return param_basis(purpose, "load_acq_bsum_once")                # noqa: F821
 
@@ -2068,11 +2070,13 @@ def acq_cost_pp():
     forfeit.  On an **in-force** model point it is sunk and is not incurred at all.  The
     loading of the premium paid out, so it reads the costs of the premium, ``prem``.
 
-    On the direkt route the one-off cost is ``acq_cost_bsum_direkt`` of the *Beitragssumme*,
-    5 per mille, without commission; it is an actual cost and not a loading, so the
-    equivalence does not read it (:func:`acq_load_rate` is zero there).
+    On the direkt route and on a net tariff the one-off cost is ``acq_cost_bsum_direkt`` of
+    the *Beitragssumme*, 5 per mille, without commission; it is an actual cost and not a
+    loading, so the equivalence does not read it (:func:`acq_load_rate` is zero there). A net
+    tariff keeps the 5 per mille of the non-commission part whatever its sales channel and
+    generation, so the row serves both routes and no new row is added.
     """
-    if direkt_route():                                               # noqa: F821
+    if direkt_route() or is_net_tariff():                            # noqa: F821
         return (param("acq_cost_bsum_direkt")                        # noqa: F821
                 * prem_term() * prem_gross_level_pp())
     return (param_basis("prem", "load_acq_bsum_once")                # noqa: F821
@@ -2095,9 +2099,10 @@ def comm_std_pp():
     without commission are struck with, :func:`expenses_acq`, whatever the sales channel: a
     makler contract's higher commission does not change the other acquisition cost.
 
-    Zero on the direkt route, which pays no commission at all (:func:`direkt_route`).
+    Zero on the direkt route, which pays no commission at all (:func:`direkt_route`), and on
+    a net tariff, which pays no commission of either kind (``is_net_tariff()``).
     """
-    if direkt_route():                                               # noqa: F821
+    if direkt_route() or is_net_tariff():                            # noqa: F821
         return 0.0
     return param("comm_acq_bsum_once") * prem_term() * prem_gross_level_pp()       # noqa: F821
 
@@ -2114,8 +2119,8 @@ def comm_init_pp():
 
     A makler contract (:func:`is_makler`) outside a net tariff pays 40 ‰ of the *Beitragssumme*
     in every generation, ``comm_acq_bsum_makler`` of *param_tariff_type.csv*, in place of the
-    generation's ``comm_acq_bsum_once``.  A net tariff keeps the standard route, the makler rule
-    not applying to it.  Override reason: the makler's commission is its own rate,
+    generation's ``comm_acq_bsum_once``.  A net tariff pays no commission at all
+    (:func:`comm_std_pp` is zero there), and the makler rule does not apply to it.  Override reason: the makler's commission is its own rate,
     products/risikolebensversicherung/technical-notes.md, "Expenses and commission"
     """
     if is_makler() and not is_net_tariff():                          # noqa: F821
@@ -2217,12 +2222,13 @@ def comm_renew(t):
     point that reproduces the annual model's commission exactly, both the rate and the
     collection sitting on the anniversary.
 
-    Zero on the direkt route, which pays no renewal commission either (:func:`direkt_route`).
+    Zero on the direkt route, which pays no renewal commission either (:func:`direkt_route`),
+    and on a net tariff, which pays no commission of either kind (``is_net_tariff()``).
 
     Override reason: the renewal commission is a rate on each *Zahlbeitrag* instalment from
     policy year 2, products/risikolebensversicherung/technical-notes.md:611
     """
-    if direkt_route():                                               # noqa: F821
+    if direkt_route() or is_net_tariff():                            # noqa: F821
         return 0.0
     return (param("comm_renew_prem_inst") * prem_inst_pp(t) * pols_if(t)       # noqa: F821
             if duration(t) >= 1 else 0.0)

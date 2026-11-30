@@ -12,3 +12,8 @@ tariff_id,tariff_generation,item,value,basis,provenance
 -,2012,inc_table_factor,0.90,Setzung,"incidence factor 0.90 on the table rate of every age and sex for the generation, on DAV 2008 P by Pflegestufe: decision of the owner, 2026-11-30"
 -,2013,inc_table_factor,0.90,Setzung,"incidence factor 0.90 on the table rate of every age and sex for the generation, on DAV 2008 P by Pflegestufe: decision of the owner, 2026-11-30"
 -,2015,inc_table_factor,0.90,Setzung,"incidence factor 0.90 on the table rate of every age and sex for the generation, on DAV 2008 P by Pflegestufe: decision of the owner, 2026-11-30"
+-,1994,mort_tariff_unisex,0,Setzung,"first-order mortality and incidence of the generation read the insured's own sex, not the unisex blend, as the contract was concluded before the unisex date: decision of the owner, 2026-11-30"
+-,2004,mort_tariff_unisex,0,Setzung,"first-order mortality and incidence of the generation read the insured's own sex, not the unisex blend, as the contract was concluded before the unisex date: decision of the owner, 2026-11-30"
+-,2007,mort_tariff_unisex,0,Setzung,"first-order mortality and incidence of the generation read the insured's own sex, not the unisex blend, as the contract was concluded before the unisex date: decision of the owner, 2026-11-30"
+-,2009,mort_tariff_unisex,0,Setzung,"first-order mortality and incidence of the generation read the insured's own sex, not the unisex blend, as the contract was concluded before the unisex date: decision of the owner, 2026-11-30"
+-,2012,mort_tariff_unisex,0,Setzung,"first-order mortality and incidence of the generation read the insured's own sex, not the unisex blend, as the contract was concluded before the unisex date: decision of the owner, 2026-11-30"

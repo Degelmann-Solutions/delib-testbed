@@ -553,6 +553,13 @@ those of generations 2009, 2012, 2013 and 2015, on DAV 2008 P by *Pflegestufe*, 
 first order alike, before the first-order margin and the cap, so the older generations are priced and
 projected on a lower incidence than the table of the product gives.
 
+**The sex of the first-order basis of the older generations.** The generations 1994, 2004, 2007, 2009 and
+2012 were concluded before the unisex date of 21 December 2012, and their first-order mortality (active
+lives and in care) and first-order incidence are priced on the insured's own sex rather than on the
+unisex blend (`mort_tariff_unisex` 0, decision of the owner, 2026-11-30). The generations 2013, 2015,
+2017, 2022 and 2025 keep the blend at the 50 / 50 mix. The generations 1994, 2004 and 2007 read the
+active and in-care mortality of the 1992 bases on their own sex. The best estimate is unchanged.
+
 ### The *Leistungsstaffel*
 
 **The rule.** The contract fixes one number, the *vereinbarte Pflegerente* — the monthly annuity at

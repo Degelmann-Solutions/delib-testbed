@@ -208,7 +208,8 @@ the model point that is the premium and the engine is never consulted, which is 
 10, 11 and 12 carry the premium they were actually sold at. Where it is `0.0` — a sentinel, not a
 free contract — `P` is struck by equivalence on the **first-order** (*erster Ordnung*) bases: every
 rate times its prudence margin, the sexes blended at `unisex_mix_male = 0.50` because sex may not
-enter a German premium [REG-R34], and **no lapse at all**, which is both German first-order
+enter a German premium [REG-R34] (the generations from 2013; the generations 1994, 2004, 2007, 2009 and
+2012, concluded before that date, read the insured's own sex, `mort_tariff_unisex` 0), and **no lapse at all**, which is both German first-order
 practice and what keeps the model acyclic. Everything that scales with `P` is linear in it, so
 
 ```
@@ -247,7 +248,8 @@ keyed form: `inc_table_factor` multiplies the table rate of every age and sex, 0
 1994, 2004 and 2007 (the bases of 1992) and 0,90 in 2009, 2012, 2013 and 2015 (DAV 2008 P by
 *Pflegestufe*), 1,0 in every other generation, in the best estimate `inc_rate(t)` and in the first
 order `tar_inc_rate(x)`, before the margin and the cap (decision of the owner, 2026-11-30; the rows
-in `param_keyed.csv`). For the *Einmalbeitrag*
+in `param_keyed.csv`). In the first order the generations 1994, 2004, 2007, 2009 and 2012 take the
+table rate of the insured's own sex instead of the unisex blend (`mort_tariff_unisex` 0). For the *Einmalbeitrag*
 (`prem_form` = `single`) the rate is `acq_single_prem_rate` = 3,0 % of the *Einmalbeitrag* itself,
 in every generation, charged at conclusion in the premium equivalence and in the acquisition expense
 (`alpha_rate()` reads it); the regular premium keeps the rate above. A
@@ -457,7 +459,7 @@ moving one moves the worked example and the golden tests with it.
 | `beitragssumme_cap_age` | 85 | A lifelong-premium contract has no finite *Beitragssumme* without a convention. The **ceiling** the per-mille sits at is cited [REG-R16]; the base it is struck on is not |
 | Expense levels | 25 ‰ once (40 ‰ for the generations 1994 to 2013, `param_keyed.csv`), 3,0 % of premium, 2,00 € a month inflating at 2,0 %, 1,50 € per annuity payment | **No charge level of any kind was established for any German *Pflegerenten* tariff.** The acquisition rate sits *exactly at* the § 4 DeckRV ceiling so the ceiling binds visibly; the rest are placeholders, and the instalment loading is folded into `load_admin_prem_inst` rather than shipped as a *Ratenzahlungszuschlag* no source supports |
 | First-order margins | incidence × 1.25, deterioration × 1.15, recovery × 0.80, in-care mortality × 0.85, active mortality × 0.90, **no lapse** | The **direction** is cited [REG-R8] [REG-R47], and prudence forks by risk: more claims, faster progression, fewer recoveries, longer annuities, and *more* active lives surviving to claim. **Published levels do exist and this table used to say they did not**: the DAV's *Gesamtzuschlag* on incidence runs 24,5 / 21,4 / 20,5 / 24,0 / 31,2 % by minimum *Pflegegrad*, its *Gesamtabschlag* on *Invalidensterblichkeit* 28,5 / 24,2 / 24,2 / 24,3 / 25,7 %, and on *Aktivensterblichkeit* 13,6 % [R15] [REG-R8]. `inc_load_first` 1.25 sits inside that range and `mort_actv_load_first` 0.90 is close to 0.864; **`mort_care_load_first` 0.85 is materially less prudent than the published 0.715–0.758**. `det_load_first` and `recov_load_first` have no published counterpart, the *Stufenmodell* having no per-grade transitions. Reported, not changed |
-| `unisex_mix_male` | 0.50 | Sex may not enter a premium concluded from 21 December 2012 [REG-R34]. Pricing a 50 / 50 mix while writing 60 / 40 is a named model risk — the mismatch **is** the cross-subsidy, and the mix is endogenous to the price |
+| `unisex_mix_male` | 0.50 | Sex may not enter a premium concluded from 21 December 2012 [REG-R34]. Pricing a 50 / 50 mix while writing 60 / 40 is a named model risk — the mismatch **is** the cross-subsidy, and the mix is endogenous to the price. Read where `mort_tariff_unisex` is 1 (the generations from 2013); the generations 1994 to 2012 price on their own sex (`mort_tariff_unisex` 0) |
 | `rechnungszins` | **1,00 % a year** | § 2 Abs. 1 DeckRV, *"wird der Höchstzinssatz … auf 1 Prozent festgesetzt"*, read from the consolidated regulation whose `Stand` is the amending V of 19.7.2024 that set it for new business from 1 January 2025; Abs. 2 attaches the rate used at conclusion to the contract for its whole term [R13] [REG-R14] [REG-R15]. Used only in the equivalence — **the one genuinely cited pricing assumption in the model** |
 | No *Ratenzahlungszuschlag* | — | The consequence runs the wrong way and is stated rather than hidden: annual mode prices very slightly **below** monthly here, through the discounting alone, which is the opposite sign to a real German tariff |
 | Age basis | age last birthday advancing at the **policy anniversary** | The model carries no dates; a date-based implementation carries a fractional offset of at most one year |

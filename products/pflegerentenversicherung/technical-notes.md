@@ -609,6 +609,17 @@ generations 2009, 2012, 2013 and 2015, on DAV 2008 P by *Pflegestufe*, carry `0.
 not on the margin, so in those generations the first-order rate is `inc_load_first × inc_table_factor`
 times the unisex blend, below the cap.
 
+**The sex of the first-order basis by generation [std].** `mort_tariff_unisex` is the tariff's choice
+of its first-order rates, an item of `param_tariff_type.csv` read through `mort_tariff_unisex()`, `1`
+in the tariff type. The generations 2013, 2015, 2017, 2022 and 2025 keep `1`: their first-order active
+and in-care mortality and their first-order incidence read the unisex blend at `unisex_mix_male = 0.5`.
+The generations 1994, 2004, 2007, 2009 and 2012, concluded before the unisex date of 21 December 2012,
+carry `0` in `param_keyed.csv` (decision of the owner, 2026-11-30): there the first-order rates read
+the table of the insured's own sex, `tar_mort_rate_blend(x, g)` at `sex()` and `tar_inc_rate(x)` at
+`sex()`, the margin `mort_actv_load_first`, `mort_care_load_first` and `inc_load_first` and the
+`inc_table_factor` with its cap standing as before. The best estimate reads the own sex in every
+generation and is unchanged.
+
 **The in-care basis [std]**, five rows of `care_table.csv`, and the most consequential table here:
 
 | *Pflegegrad* | `entry_share` | `det_rate` (to `g+1`, annual) | `rec_rate` (to `g-1`/aktiv, annual) | force multiple of its table |
@@ -723,7 +734,8 @@ per-grade transitions. **Nothing here was changed**: these are pricing bases, an
 the worked example and the golden tests. The **first-order basis carries no lapse at all**, which is both
 German practice and what keeps the model acyclic. Pricing blends the sexes at
 `unisex_mix_male = 0.50` **[std]** while the projection uses the point's own sex; "pricing unisex on
-a 50 / 50 mix while writing 60 / 40" is model risk 7 [REG-R34].
+a 50 / 50 mix while writing 60 / 40" is model risk 7 [REG-R34]. The generations 1994, 2004, 2007, 2009
+and 2012, concluded before the unisex date, price on the insured's own sex (`mort_tariff_unisex` 0).
 
 ## Cash flow components and recursions
 
@@ -901,7 +913,8 @@ column because it is a per-event cost rather than a per-policy one.
 
 Where `premium_mth > 0` on the model point, that is the premium and the engine is not consulted.
 Where it is `0.0`, `P` is struck by equivalence on the **first-order** bases: every rate multiplied
-by its margin, blended 50 / 50 across the sexes, **no lapse**, discounted at `v = (1+i)^(-1/12)`.
+by its margin, blended 50 / 50 across the sexes where `mort_tariff_unisex` is 1 (the generations from 2013),
+and read on the insured's own sex where it is 0 (the generations 1994 to 2012), **no lapse**, discounted at `v = (1+i)^(-1/12)`.
 The `tar_*` ledgers obey exactly the recursions above with `w ≡ 0` and the margined forces. Define,
 over `t = 0 … n − 1` on the tariff ledgers:
 
@@ -1101,7 +1114,9 @@ The specific ways an implementation of *this* product looks right and is wrong. 
     `True`, that `premium_mth_pp()` is invariant to every value in `lapse_table.csv`, and that
     `tar_inc_rate(x)` exceeds the **unisex-blended** best-estimate incidence
     `0.5 i_M(x) + 0.5 i_F(x)` by exactly `inc_load_first × inc_table_factor` at every age below the `inc_cap`
-    (the factor is 1 in a generation without a row of its own). Against the
+    in a generation whose `mort_tariff_unisex` is 1 (the factor is 1 in a generation without a row of its own);
+    in a generation whose `mort_tariff_unisex` is 0 it exceeds the best-estimate incidence of the insured's own sex
+    by the same factor. Against the
     anchor cell's own *female* incidence the ratio is 1.128 at age 45 and 1.089 at 85, not 1.25:
     the blend and the margin are two separate operations and only the second is prudence.
 15. **Pricing on the model point's own sex.** Assert points 1 and 2 — female and male, identical
@@ -1190,7 +1205,7 @@ administration 3.0 % of each *Beitrag* collected plus 2.00 € per policy in for
 claim expense 1.50 € per annuity payment; expense inflation 2.0 % a year. First-order margins
 **[std]**: incidence × 1.25 (and × the generation's `inc_table_factor`, 1 where it has no row), deterioration × 1.15, recovery × 0.80, in-care mortality × 0.85 on the
 blend of the grade's table, active mortality × 0.90, and **no lapse** in the tariff basis. Pricing blended 50 / 50 male / female
-**[std]** [REG-R34]; the projection runs on the female basis. No *Wartezeit*, no *Karenzzeit*, no
+**[std]** [REG-R34] in the generations from 2013 (the generations 1994 to 2012 price on their own sex); the projection runs on the female basis. No *Wartezeit*, no *Karenzzeit*, no
 *Leistungsdynamik*, no *Beitragsrückgewähr*, no *Überschussbeteiligung* and no behaviour modules.
 
 The band the research file argues for this configuration is **about 50,00 € to 100,00 € a month**

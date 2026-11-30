@@ -2101,14 +2101,29 @@ def recov_load_first():
     return param("recov_load_first")                                 # noqa: F821
 
 
+def mort_tariff_unisex():
+    """Whether the first-order rates read the unisex blend of the two sexes (1) or the table
+    of the insured's own sex (0).
+
+    The item ``mort_tariff_unisex`` of the product's param_tariff_type.csv, 1, the neutral
+    value; the generations 1994, 2004, 2007, 2009 and 2012 carry 0 in param_keyed.csv, so
+    their first-order mortality and incidence read the sex of the life.
+
+    Override reason: Pflege reads the tariff's choice of its first-order rates, an item of its
+    param_tariff_type.csv and param_keyed.csv, docs/core.md ("The keyed table access", rule 4)
+    """
+    return int(param("mort_tariff_unisex"))                          # noqa: F821
+
+
 def tar_mort_rate_blend(x, g):
     """The unisex blend of the table rates of state ``g`` at age ``x``; 0 the active state.
 
     ``unisex_blend(q_M, q_F)`` of :func:`mort_rate_grade`, the rates of the state's table at
     the keyed access of each sex, at ``unisex_mix_male``, where the tariff's
-    ``mort_tariff_unisex()`` is 1, as in every shipped tariff, and the rate of the insured's
-    own sex, ``sex()``, where it is 0; the base of the two first-order death rates, before
-    the margin.  Keyed by age and state, so it is evaluated once per age and state.
+    ``mort_tariff_unisex()`` is 1, as in the generations from 2013 and the tariff type, and the
+    rate of the insured's own sex, ``sex()``, where it is 0, as in the generations 1994, 2004,
+    2007, 2009 and 2012; the base of the two first-order death rates, before the margin.
+    Keyed by age and state, so it is evaluated once per age and state.
     """
     if not mort_tariff_unisex():                                     # noqa: F821
         return mort_rate_grade(g, sex(), x)                          # noqa: F821
@@ -2129,7 +2144,8 @@ def mort_rate_tariff(t, purpose):
 
     The **blend** is the unisex constraint: sex may not enter the premium of a contract
     concluded from 21 December 2012, so the price is struck on a mixed basis while the
-    projection runs on the model point's own sex.  ``unisex_mix_male = 0.50`` is a
+    projection runs on the model point's own sex. The generations 1994, 2004, 2007, 2009 and
+    2012, concluded before that date, price on their own sex instead (:func:`mort_tariff_unisex`).  ``unisex_mix_male = 0.50`` is a
     **[std]** assumption, and pricing a 50 / 50 mix while writing 60 / 40 is a named model
     risk — the mismatch is the whole cross-subsidy, and the mix is endogenous to the price.
 
@@ -2175,7 +2191,9 @@ def tar_inc_rate(x):
 
     ``min(inc_load_first x inc_table_factor x [ mix i_M(x) + (1 - mix) i_F(x) ], inc_cap)``,
     the generation's factor on the table before the margin and the cap, 1 in every generation
-    without a row of its own.
+    without a row of its own. Where :func:`mort_tariff_unisex` is 0 the blend is replaced by
+    the table rate of the insured's own sex, ``i_<sex>(x)``, and the margin, the factor and the
+    cap stand as they are.
     ``inc_load_first = 1.25`` is prudence in the obvious direction — more claims — and it is the margin the whole
     product's basis risk sits behind: DAV 2008 P was built on the superseded *Pflegestufen*
     and the 2017 reform widened the insured population, and no margin is a substitute for
@@ -2190,6 +2208,9 @@ def tar_inc_rate(x):
     factor = inc_table_factor()
     table = data.incidence_table_dict_of(                            # noqa: F821
         table_generation(data.incidence_table_generations()))        # noqa: F821
+    if not mort_tariff_unisex():                                     # noqa: F821
+        i_own = float(table["inc_rate"][(sex(), x)])                 # noqa: F821
+        return min(margin * factor * i_own, cap)
     i_m = float(table["inc_rate"][("M", x)])
     i_f = float(table["inc_rate"][("F", x)])
     return min(margin * factor * unisex_blend(i_m, i_f), cap)

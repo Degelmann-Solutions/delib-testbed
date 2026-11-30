@@ -494,7 +494,7 @@ own, which need not follow from the year of issue. No cell reads the table or th
 | Death benefit | `max( av_pp_at(k,"AFT_GUAR"), death_min_rate × beitragssumme() )` — the account **excluding the running *Indexjahr***, floored at 50 % of the *Beitragssumme* | shape [S7] § 1 Ziffer 5 (*Policenwert*, min. 90 % of premiums), **not** [S9], whose default is no death benefit at all; floor **[std]** [R14] [REG-R45] |
 | Surrender value | `max( av_pp_at(k,"AFT_GUAR"), av_min_pp(k) ) × (1 − stornoabzug_rate × surr_charge_on)` | [R2] [REG-R28]; level **[std]** |
 | § 169 Abs. 3 floor | the *Deckungskapital* with acquisition costs spread evenly over the **first five contract years** | [R2] [REG-R28] |
-| *Höchstzillmersatz* | acquisition charge capped at **25 ‰** — "Der Zillmersatz darf 25 Promille der Summe aller Prämien nicht überschreiten", DeckRV § 4 Abs. 1 | [R7] [REG-R16] |
+| *Höchstzillmersatz* | acquisition charge capped at **25 ‰** — "Der Zillmersatz darf 25 Promille der Summe aller Prämien nicht überschreiten", DeckRV § 4 Abs. 1 — for the generations 2007, 2012 and 2013 (issue 2007 to 2014) at **40 ‰**, the level before the cut of 1 January 2015, through the tariff's own cap `charge_acq_cap_bsum_once` (`param_keyed.csv`) | [R7] [REG-R16] [REG-R20] |
 | No credit in the year of exit | death, surrender and (for the year's decrements) the terminal year forfeit the running *Indexjahr* | **confirmed by clause** — [S2] Ziffer 3.3 and 9.2, [S7] § 3 Ziffer 5; spec footnote 18 |
 | *Ratenzahlungszuschlag* | annual 1,000; half-yearly 1,020; quarterly 1,030; monthly 1,050 | **[std]** |
 | *Rentenfaktor* | `max(rentenfaktor_guar, rentenfaktor_curr)`, **25,00 €** per 10 000 € per month | chassis fact; level **[std]** |
@@ -637,8 +637,9 @@ an expense is the insurer's cash outgo in `net_cf`. All levels **[std]**.
 
 | Input | Value | Note |
 |---|---|---|
-| Acquisition charge `charge_acq_bsum_once` | 2,5 % of the *Beitragssumme*, spread over `acq_spread_years = 5` premium-paying years, both rows of `param_tariff_type.csv` | at the *Höchstzillmersatz* [REG-R16] |
-| Acquisition expense `expense_acq_bsum_once` | 2,5 % of the *Beitragssumme*, a row of `param_tariff_type.csv`, incurred **in full at inception** | the *Zillmer* strain: paid out at once, recovered over five years |
+| Acquisition charge `charge_acq_bsum_once` | 2,5 % of the *Beitragssumme*, spread over `acq_spread_years = 5` premium-paying years, a row of `param_tariff_type.csv`; 4,0 % for the generations 2007, 2012 and 2013 (`param_keyed.csv`) | at the *Höchstzillmersatz* [REG-R16] |
+| Cap of the acquisition charge `charge_acq_cap_bsum_once` | `0.0` in `param_tariff_type.csv`, no own cap, so the core's `zillmer_cap_bsum` (25 ‰) holds; 4,0 % for the generations 2007, 2012 and 2013 (`param_keyed.csv`) | read by `acq_charge_cap_bsum()`, which both acquisition charge profiles use |
+| Acquisition expense `expense_acq_bsum_once` | 2,5 % of the *Beitragssumme*, a row of `param_tariff_type.csv`, incurred **in full at inception**; 4,0 % for the generations 2007, 2012 and 2013 (`param_keyed.csv`) | the *Zillmer* strain: paid out at once, recovered over five years |
 | Premium charge `β` (`charge_admin_prem_inst`) | 3 % of each gross premium collected, a row of `param_tariff_type.csv` | *Verwaltungskosten* |
 | Reserve charge `γ` (`charge_admin_av_ann`) | 0,25 % a year of the post-premium balance, a row of `param_tariff_type.csv` | *Verwaltungskosten* |
 | Maintenance expense | 36,00 € per policy a year (`expense_admin_pp_ann`, a row of `param_tariff_type.csv`), inflating at `expense_infl` = 2,0 %, an item of the core file `param_core.csv` | *Stückkosten* |
@@ -699,7 +700,7 @@ amount times the count it is struck on.
     due(k) = k < prem_term_y      (level form: policy years 1 … prem_term_y);  k = k₀ only  (single form)
     P(k)   = P_b(k) · φ           where due(k)
            = 0                    otherwise
-    α(k)   = min(charge_acq_bsum_once, zillmer_cap_bsum) · BS / min(acq_spread_years, prem_term_y)   for
+    α(k)   = min(charge_acq_bsum_once, acq_charge_cap_bsum()) · BS / min(acq_spread_years, prem_term_y)   for
              k < min(acq_spread_years, prem_term_y), i.e. the first that many premium-paying
              years, 0 afterwards
     α₅(k)  = the same with acq_spread_years replaced by 5, unconditionally
@@ -1189,7 +1190,7 @@ and DAV 2004 R are cited by name and never shipped [REG-R48] [REG-R49]. Surrende
 year `k = 26` because its end is *Rentenbeginn*. Acquisition charge
 `charge_acq_bsum_once = 2,5 %` of the *Beitragssumme* **[std]** — `0,025 × 64 800,00 = 1 620,00 €` — spread
 over `acq_spread_years = 5` premium-paying years at `324,00 €` a year, inside the DeckRV § 4
-*Höchstzillmersatz* of 25 ‰ [REG-R16]. Premium charge `β = 3 %` of each gross premium **[std]**, i.e.
+*Höchstzillmersatz* of 25 ‰ [REG-R16] (40 ‰ and 4,0 % for the generations 2007, 2012 and 2013, whose cap is `charge_acq_cap_bsum_once`). Premium charge `β = 3 %` of each gross premium **[std]**, i.e.
 `72,00 €` a year. Reserve charge `γ = 0,25 %` a year of the post-premium balance **[std]**. Acquisition
 expense `expense_acq_bsum_once = 2,5 %` of the *Beitragssumme* **[std]**, `1 620,00 €` incurred in full at
 inception. Maintenance expense `36,00 €` a year inflating at `expense_infl = 2,0 %`, the house-wide rate (acceptance of 2026-11-09). *Stornoabzug*

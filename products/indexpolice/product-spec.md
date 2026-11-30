@@ -434,7 +434,7 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
 
 | Parameter | Representative value | Basis |
 |---|---|---|
-| *Abschluss- und Vertriebskosten* | **2,5 % of the *Beitragssumme***, financed by *Zillmerung*, against a DeckRV § 4 *Höchstzillmersatz* of **25 ‰** ("Der Zillmersatz darf 25 Promille der Summe aller Prämien nicht überschreiten"), cut from 40 ‰ on 1 January 2015 | **matches both retrieved carrier disclosures** [S4] [S11]; ceiling [R7] [REG-R16] [REG-R20] |
+| *Abschluss- und Vertriebskosten* | **2,5 % of the *Beitragssumme***, financed by *Zillmerung*, against a DeckRV § 4 *Höchstzillmersatz* of **25 ‰** ("Der Zillmersatz darf 25 Promille der Summe aller Prämien nicht überschreiten"), cut from 40 ‰ on 1 January 2015 | **matches both retrieved carrier disclosures** [S4] [S11]; ceiling [R7] [REG-R16] [REG-R20]. For the generations 2007, 2012 and 2013 (issue 2007 to 2014) the charge and the expense are **4,0 %** of the *Beitragssumme* and the ceiling **40 ‰**, the level then in force; the ceiling is the tariff's own value, not the core's 25 ‰ |
 | Acquisition-cost spread | Over the **first five years** | **[std]** (25); [REG-R28] |
 | *Verwaltungskosten*, premium-based `β` | **3 % of each gross premium** | **[std]** (26) |
 | *Verwaltungskosten*, reserve-based `γ` | **0,25 % of the *Deckungskapital* per year** | **[std]** (26) |

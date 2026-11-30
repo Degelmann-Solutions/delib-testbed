@@ -1,0 +1,10 @@
+tariff_id,tariff_generation,item,value,basis,provenance
+-,2007,charge_acq_bsum_once,0.040,Setzung,"[std] acquisition charge of the generation 2007 (issue 2007 to 2011) at 40 per mille of the Beitragssumme in place of 25 per mille; the own Hoechstzillmersatz of the generation is the row charge_acq_cap_bsum_once"
+-,2007,charge_acq_cap_bsum_once,0.040,source,"[REG-R16] [REG-R20] DeckRV Hoechstzillmersatz of 40 per mille of the Beitragssumme, the level before the cut to 25 per mille on 1 January 2015; the generation keeps it for its own issue years"
+-,2007,expense_acq_bsum_once,0.040,Setzung,"[std] acquisition expense of the generation 2007 at 40 per mille of the Beitragssumme, equal to its charge so that the Zillmer strain is recovered over the spread"
+-,2012,charge_acq_bsum_once,0.040,Setzung,"[std] acquisition charge of the generation 2012 (issue 2012) at 40 per mille of the Beitragssumme in place of 25 per mille; the own Hoechstzillmersatz of the generation is the row charge_acq_cap_bsum_once"
+-,2012,charge_acq_cap_bsum_once,0.040,source,"[REG-R16] [REG-R20] DeckRV Hoechstzillmersatz of 40 per mille of the Beitragssumme, the level before the cut to 25 per mille on 1 January 2015; the generation keeps it for its own issue years"
+-,2012,expense_acq_bsum_once,0.040,Setzung,"[std] acquisition expense of the generation 2012 at 40 per mille of the Beitragssumme, equal to its charge so that the Zillmer strain is recovered over the spread"
+-,2013,charge_acq_bsum_once,0.040,Setzung,"[std] acquisition charge of the generation 2013 (issue 2013 to 2014) at 40 per mille of the Beitragssumme in place of 25 per mille; the own Hoechstzillmersatz of the generation is the row charge_acq_cap_bsum_once"
+-,2013,charge_acq_cap_bsum_once,0.040,source,"[REG-R16] [REG-R20] DeckRV Hoechstzillmersatz of 40 per mille of the Beitragssumme, the level before the cut to 25 per mille on 1 January 2015; the generation keeps it for its own issue years"
+-,2013,expense_acq_bsum_once,0.040,Setzung,"[std] acquisition expense of the generation 2013 at 40 per mille of the Beitragssumme, equal to its charge so that the Zillmer strain is recovered over the spread"

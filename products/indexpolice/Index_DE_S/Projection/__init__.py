@@ -626,15 +626,31 @@ def prem_pp(k):
     return prem_gross_pp(k) * prem_freq_load()
 
 
+def acq_charge_cap_bsum():
+    """The cap of the acquisition charge per unit of the *Beitragssumme*, per tariff and generation.
+
+    The tariff's own *Höchstzillmersatz* ``charge_acq_cap_bsum_once`` where it is positive:
+    40 per mille for the generations 2007, 2012 and 2013 (issue 2007 to 2014), through
+    ``param_keyed.csv``.  Where it is zero, which is every other point, the cap is the core's
+    ``zillmer_cap_bsum``, the DeckRV § 4 cap of 25 per mille, as before.  Both acquisition
+    charge profiles, the account's and the five-year shadow account's, cap at this value.
+    """
+    cap = param("charge_acq_cap_bsum_once")                           # noqa: F821
+    if cap > 0:
+        return cap
+    return param("zillmer_cap_bsum")                                  # noqa: F821
+
+
 def prem_charge_acq_pp(k):
     """``alpha(k)``: the acquisition charge deducted from the premium in period k.
 
-    ``min(charge_acq_bsum_once, zillmer_cap_bsum) x BS`` spread evenly over the first
+    ``min(charge_acq_bsum_once, acq_charge_cap_bsum()) x BS`` spread evenly over the first
     ``min(acq_spread_years, prem_term_y())`` premium-paying years, i.e. over ``k < spread`` —
     2.5 % of the *Beitragssumme* at the DeckRV *Höchstzillmersatz* of 25 per mille, over
     five years, so 324.00 EUR a year on the anchor's 64,800.00 EUR.  On a single premium
     it is taken in full in the one period :func:`prem_due` makes the premium payable,
-    there being only one premium to take it from.
+    there being only one premium to take it from.  A generation of issue 2007 to 2014 pays
+    40 per mille in its place (``charge_acq_bsum_once`` and the cap both keyed).
 
     This is a **charge**, a deduction from the policyholder's account.  The insurer's own
     acquisition **expense** is :func:`exp_acq_pp`, falls in one lump at inception, and is
@@ -643,7 +659,7 @@ def prem_charge_acq_pp(k):
     if not prem_due(12 * k):
         return 0.0
     charge = min(param("charge_acq_bsum_once"),                       # noqa: F821
-                 param("zillmer_cap_bsum")) * beitragssumme()         # noqa: F821
+                 acq_charge_cap_bsum()) * beitragssumme()             # noqa: F821
     if prem_form() == "single":
         return charge
     spread = min(param("acq_spread_years"), prem_term_y())           # noqa: F821
@@ -666,7 +682,7 @@ def prem_charge_acq_min_pp(k):
     if not prem_due(12 * k):
         return 0.0
     charge = min(param("charge_acq_bsum_once"),                       # noqa: F821
-                 param("zillmer_cap_bsum")) * beitragssumme()         # noqa: F821
+                 acq_charge_cap_bsum()) * beitragssumme()             # noqa: F821
     if prem_form() == "single":
         return charge
     spread = min(param("surr_spread_years"), prem_term_y())          # noqa: F821

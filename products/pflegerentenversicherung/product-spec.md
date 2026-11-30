@@ -537,7 +537,9 @@ Invalidisierungswahrscheinlichkeiten oder gar Invalidensterblichkeiten, für die
 fehlt naturgemäß jegliche statistische Information"*: the bases are transitions from *Pflegestufen*
 experience, not observations. delib's transition rates, and its death rates of the active state
 and of each grade — the six tables `pflege_aktive_proxy` and `pflege_pg1_proxy` to
-`pflege_pg5_proxy` of the core's table factory, each grade's force a multiple of the active force —
+`pflege_pg5_proxy` of the core's table factory, each grade's force a multiple of the active force,
+and for the generations 1994, 2004 and 2007 the active table `pflege_aktive_1992_proxy`, the same law
+with the level of the active lives on the 1992 bases (`b` at 1.32 times for men, 1.13 times for women) —
 remain an explicitly labelled `[std]` proxy shaped on *Pflegegrad* prevalence, and are **not** a
 reproduction of DAV 2008 P.
 

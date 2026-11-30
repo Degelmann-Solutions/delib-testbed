@@ -389,7 +389,7 @@ cells in the `Data` Space (the `annuallife/TradLife_A` layout). Every file **exc
 |---|---|---|---|
 | `model_point_table.csv` | `point_id` | the 229 further columns of the table above: the tariff's nineteen attributes, the common columns of the schema and the 24 columns of the class the schema build added | The model points, the fourteen of the tariff and the ten schema points behind them. **Exempt** from `provenance` |
 | `benefit_scale_table.csv` | `benefit_scale_id`, `pflegegrad` | `benefit_pct`, `provenance` | The *Leistungsstaffel*: 0/30/50/75/100 % for `delib_std`, 0/40/70/100/100 % for `delib_std` in generations 1994, 2004, 2007, 2009, 2012, 2013 and 2015 (decision of the owner, 2026-11-30; the rows carry the generation in `tariff_generation`, `-` elsewhere), 10/20/30/40/100 % for `bahr` [R8] |
-| (table factory) | `sex`, `age` | `pflege_aktive_proxy`, `pflege_pg1_proxy` … `pflege_pg5_proxy` | No file: the annual death rates of the active state and of each *Pflegegrad*, ages 18–109, both sexes, from the core's table factory, chosen by `mort_table` and `mort_pg1_table` … `mort_pg5_table` of `param_tariff_type.csv` |
+| (table factory) | `sex`, `age` | `pflege_aktive_proxy`, `pflege_aktive_1992_proxy`, `pflege_pg1_proxy` … `pflege_pg5_proxy` | No file: the annual death rates of the active state and of each *Pflegegrad*, ages 18–109, both sexes, from the core's table factory, chosen by `mort_table` and `mort_pg1_table` … `mort_pg5_table` of `param_tariff_type.csv`, and for the generations 1994, 2004 and 2007 the active table `pflege_aktive_1992_proxy` by the rows `mort_table` of `param_table_keys.csv` |
 | `incidence_table.csv` | `sex`, `age` | `inc_rate`, `provenance` | Annual rate of entering **any** *Pflegegrad* from the active state, ages 18–109, both sexes; read times the generation's `inc_table_factor` of `param_keyed.csv` (0.80 in generations 1994, 2004, 2007; 0.90 in 2009, 2012, 2013, 2015; 1 elsewhere) |
 | `care_table.csv` | `pflegegrad` | `entry_share`, `det_rate`, `rec_rate`, `provenance` | The in-care transitions in five rows: the distribution of the grade first entered, the annual deterioration rate to the next grade and the annual recovery rate to the previous grade or to active; the mortality of a grade is its table |
 | `lapse_table.csv` | `policy_year` | `lapse_rate`, `provenance` | Annual lapse from the **active** state, policy years 1–40; year 40's rate applies to every later year |
@@ -561,6 +561,16 @@ force (law `gompertz_force`), sex-specific, **not** DAV 2008 T or DAV 2008 P [R1
 per sex — `q(65) = 1.35 %` and `q(85) = 10.5 %` male, `0.75 %` and `7.0 %` female **[std]**; the best
 estimate is the table rate, without a factor. The anchors are what a substitute table must reproduce
 for the worked example to close, and the `Data` docstring states them.
+
+**Active-life mortality of the generations on the 1992 bases [std]** — the generations `1994`, `2004`
+and `2007` (`tariff_generation`) read `pflege_aktive_1992_proxy` instead of `pflege_aktive_proxy`, in the
+best estimate and in the first order alike, through the row `mort_table` of `param_table_keys.csv` for
+each generation (`-` for sex and smoker status, age shift 0, factor 1.0; decision of the owner,
+2026-11-30). It is the same Gompertz law on the force with the same slopes `c_M` and `c_F` and the same
+ages 18 to 109, and its level is raised by the factor of the sex: `b_M = 1.9520688e-05`, that is
+1.32 times `b_M` of `pflege_aktive_proxy`, and `b_F = 5.382077e-06`, that is 1.13 times `b_F`, the active
+lives of that time being held to the older pension table. The other generations, `2025` included, read
+`pflege_aktive_proxy` as before. The table has no anchor of its own: its levels are the factors above.
 
 **Incidence into care [std]** — the rate at which an active life enters **any** *Pflegegrad*:
 

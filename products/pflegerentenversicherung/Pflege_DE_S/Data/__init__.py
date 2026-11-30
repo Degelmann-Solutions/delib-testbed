@@ -71,7 +71,9 @@ technical notes' worked example to close to the cent:
   active-life **Gompertz proxy** ``1 - exp(-b c**age)`` by sex over ages 18 to 108, with
   ``q = 1`` at age 109, anchored at ``q(65) = 1.35 %`` and ``q(85) = 10.5 %`` male,
   ``q(65) = 0.75 %`` and ``q(85) = 7.0 %`` female (``b_M = 1.47884e-05``,
-  ``c_M = 1.11068``, ``b_F = 4.7629e-06``, ``c_F = 1.119962``); ``pflege_pg<g>_proxy`` is
+  ``c_M = 1.11068``, ``b_F = 4.7629e-06``, ``c_F = 1.119962``). The generations 1994, 2004
+  and 2007 read ``pflege_aktive_1992_proxy`` instead, the same law with ``b`` at 1.32 times
+  (men) and 1.13 times (women), through ``param_table_keys.csv``; ``pflege_pg<g>_proxy`` is
   the same law with ``b`` times the multiple of the grade on the force, 1.5, 2.5, 3.5, 6.0
   and 9.0. **A replacement must preserve those four anchor rates.**
 * ``incidence_table.csv`` — the rate at which an active life enters *any* *Pflegegrad*,

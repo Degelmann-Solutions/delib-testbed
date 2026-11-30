@@ -82,6 +82,8 @@ def definitions():
         "dav2021ti_proxy": (makeham, None, (
             "m_a", "m_b", "m_c", "f_a", "f_b", "f_c",
             "sel_1", "sel_2", "sel_3", "sel_4", "sel_5", "sel_6", "first_age", "end_age")),
+        "pflege_aktive_1992_proxy": (gompertz_force, None, (
+            "m_b", "m_c", "f_b", "f_c", "first_age", "end_age")),
     }
 
 

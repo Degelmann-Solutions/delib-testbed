@@ -2120,8 +2120,9 @@ def mort_rate_tariff(t, purpose):
     purpose's set (``param_basis``) do not reach :func:`mort_table_grade`, which the best
     estimate reads too (``docs/core.md``, "The calculation bases per purpose").
 
-    ``mort_actv_load_first x [ mix q_M(x) + (1 - mix) q_F(x) ]`` on ``pflege_aktive_proxy``,
-    capped at 1, and 1 where the blend is 1, at the table's closing age 109: a certainty
+    ``mort_actv_load_first x [ mix q_M(x) + (1 - mix) q_F(x) ]`` on the active table of the
+    life's access (``pflege_aktive_proxy``, or ``pflege_aktive_1992_proxy`` for the generations
+    1994, 2004 and 2007), capped at 1, and 1 where the blend is 1, at the table's closing age 109: a certainty
     passes through the margin.  Two separate things are happening and both are deliberate.
 
     The **blend** is the unisex constraint: sex may not enter the premium of a contract

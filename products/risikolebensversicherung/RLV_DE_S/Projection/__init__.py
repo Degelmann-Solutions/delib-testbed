@@ -192,8 +192,10 @@ rate's margin over the best estimate is handed straight back as *Beitragsverrech
 against which the billed premium carries the expense loadings ``Gn`` does not.
 
 **``q1`` prices and ``q2`` projects.** :func:`mort_rate_tariff` is the first-order tariff
-rate — the unisex 50/50 blend of the first-order table of the life's smoker status, loaded
-by the *Risikozuschlag* and by nothing else — and it enters the premium and the reserve and **nothing else**.
+rate — the unisex 50/50 blend of the first-order table of the life's smoker status for the
+generations from 2013 on, the table of the life's own sex for the generations 1987 to 2012
+(``mort_tariff_unisex``), loaded by the *Risikozuschlag* and by nothing else — and it enters
+the premium and the reserve and **nothing else**.
 :func:`mort_rate` is the second-order rate, ``mort_be_factor`` = 0.75 of the table on the
 policy's own sex, and it drives every decrement and every claim. The ratio between them is
 *not* ``1 / 0.75``: it is ``(unisex blend / own-sex rate) / 0.75``, which on the anchor's
@@ -706,6 +708,25 @@ def mort_rate_smoker_basis2(sex_code, x, purpose):
     return mort_rate_table_of2(table, sex_code, x, age_shift, factor)  # noqa: F821
 
 
+def mort_tariff_unisex():
+    """Whether the first-order rate reads the unisex blend of the two sexes (1) or the table
+    of the insured's own sex (0), from *param_tariff_type.csv*, by generation from
+    *param_keyed.csv*.
+
+    1 for the generations from 2013 on, ``2013``, ``2015``, ``2017``, ``2022`` and ``2025``:
+    the blend at ``unisex_mix_male``, 50 % men and 50 % women, as before.  0 for the
+    generations 1987, 1994, 2000, 2004, 2007, 2009 and 2012, concluded before the unisex
+    switch, whose first-order rate, the tariff rate of the premium, the reserve and the
+    risk surplus, is the table of the life's own sex; for a second life its own sex
+    ``sex2()``.  The best estimate reads the own sex in both cases.
+
+    Override reason: the tariff generations 1987 to 2012 were concluded before the unisex
+    switch and read the rate of their own sex, a choice of the product per generation,
+    decision of the owner, 2026-11-30 (docs/core.md, "The keyed table access", rule 4)
+    """
+    return int(param("mort_tariff_unisex"))                          # noqa: F821
+
+
 def mort_rate_tariff_smoker2(x, purpose):
     """The first-order rate of the second life at attained age ``x`` for ``purpose``: the
     unisex blend of :func:`mort_rate_smoker_basis2` for both sexes where the tariff's
@@ -722,8 +743,9 @@ def mort_rate_tariff_smoker(smoker_code, x, purpose, shifted=True):
     ``purpose``: the unisex blend or the rate of the own sex.
 
     ``unisex_blend`` of :func:`mort_rate_smoker_basis` for both sexes where the tariff's
-    ``mort_tariff_unisex()`` is 1, as in every shipped tariff, and the rate of the insured's
-    own sex, ``sex()``, where it is 0 (``docs/core.md``, "The keyed table access", rule 4).
+    ``mort_tariff_unisex()`` is 1, the generations from 2013 on, and the rate of the insured's
+    own sex, ``sex()``, where it is 0, the generations 1987 to 2012 (``docs/core.md``, "The
+    keyed table access", rule 4).
     """
     if not mort_tariff_unisex():                                     # noqa: F821
         return mort_rate_smoker_basis(sex(), smoker_code, x, purpose, shifted)  # noqa: F821
@@ -923,7 +945,8 @@ def mort_load_tariff(t, purpose):
     The same for every purpose: the *Risikozuschlag* is a term of the contract, not a basis
     of a purpose.
 
-    q1(t), :func:`mort_rate_tariff`, is this times the unisex blend, its base.  It prices
+    q1(t), :func:`mort_rate_tariff`, is this times the tariff's base, the unisex blend or the
+    own sex's rate (:func:`mort_rate_tariff_base`, :func:`mort_tariff_unisex`).  It prices
     the *Bruttobeitrag* and the first-order *Deckungskapital* and enters nothing else.  The
     tables are first order as they stand, so no *Sicherheitszuschlag* is put on them: the
     margin of the tariff is the step from the table to the best estimate,

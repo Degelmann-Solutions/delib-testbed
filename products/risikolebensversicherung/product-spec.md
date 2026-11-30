@@ -230,7 +230,7 @@ Footnotes to **[std]** rows:
 | Pricing bases (*Rechnungsgrundlagen erster Ordnung*) | DAV 2008 T-shaped mortality with its *Sicherheitszuschläge*, *Rechnungszins*, and α / β / γ expense loadings | [R12] [R10] [REG-R47] [REG-R48]; levels **[std]** (7) |
 | *Rechnungszins* | **1,00 %** — the *Höchstrechnungszins* for new business from 1 January 2025, raised from 0,25 % and the first increase since 1994 | [R10] [REG-R14] [REG-R15] |
 | First-order margin | The model reads **first-order** proxy tables, `dav2008t_nr_proxy` and `dav2008t_r_proxy`, and takes the best estimate at `q2 = 0.75 × q1` on the table of the own sex (`mort_be_factor`), a margin share of **0.25**; it applies no *Sicherheitszuschlag* `m` of its own. For the tariff generations `1987` to `2007` the proxies are the pooled tables of the generation instead: `st1986_proxy` for `1987`, `dav1994t_proxy` for `1994` to `2007`, the same table for both smoker statuses, each life on its own sex (`param_table_keys.csv`). The research file writes the margin as `q1 = (1 + m) × q2` and argues `m` between 1.0 and 1.5 | **[std]** (7) |
-| Unisex mixing ratio | **50 % male / 50 % female** blend of the sex-distinct base tables, applied to the **tariff** and never to the projection | **[std]** (8); [R13] [REG-R34] |
+| Unisex mixing ratio | **50 % male / 50 % female** blend of the sex-distinct base tables, applied to the **tariff** of the generations `2013` to `2025` and never to the projection; for the generations `1987`, `1994`, `2000`, `2004`, `2007`, `2009` and `2012`, concluded before the switch, the first-order tariff rate is the table of the life's own sex (`mort_tariff_unisex`, `param_keyed.csv`, decision of the owner, 2026-11-30) | **[std]** (8); [R13] [REG-R34] |
 | Rating factors | Entry age; *Versicherungsdauer*; sum insured; smoker status; occupation; declared hazardous pursuits; health evidence. **Sex may not be a rating factor** for contracts concluded from 21 December 2012 — AGG § 33 Abs. 5 confines the derogation to "Versicherungsverhältnisse, die vor dem 21. Dezember 2012 begründet werden", and § 20 Abs. 2 leaves no actuarial justification open for sex at all. [S3] § 18 confirms the smoker split and prices it, and [S3] § 13 Abs. 5 confirms that occupation, attained *rechnungsmäßiges Alter* and any agreed *Risikozuschlag* price an increase | mechanic 9; unisex [R13] [REG-R34]; [S3] |
 | *Risikozuschlag* (model-point parameter) | `rating_factor`, a multiplier on the **mortality basis**; 1.00 at standard rates | mechanics 9; value **[std]** (9) |
 | *Zahlweise* (model-point parameter) | `annual`, `half_yearly`, `quarterly`, `monthly`; annually in advance is the actuarial base case, monthly by *SEPA-Lastschrift* the market's normal choice | mechanic 7 [unverified] |
@@ -531,8 +531,9 @@ Prämien und Leistungen nur nach gleichen Grundsätzen bemessen werden* [R11] [R
 declares **one rate per tariff generation and rating cell** rather than negotiating individual
 discounts, and the *Zahlbeitrag* is a deterministic function of the *Bruttobeitrag* and a declared
 rate. It also settles a question the model would otherwise guess: **the declared rate is struck on
-the tariff's own unisex basis, not on the individual policy's sex**, so a man and a woman in one
-rating cell receive the same declaration though their best-estimate mortality differs. **The unisex
+the tariff's own unisex basis, not on the individual policy's sex**, for the generations from `2013`
+on (for the generations `1987` to `2012` the first-order basis is the own sex, `mort_tariff_unisex`), so a
+man and a woman in one rating cell receive the same declaration though their best-estimate mortality differs. **The unisex
 cross-subsidy therefore appears in the projected cash flows rather than in the price**, which is
 exactly where German law puts it.
 
@@ -670,6 +671,8 @@ improvement**, improvement being favourable to the insurer — the exact opposit
 [REG-R49], and the reason a single "German mortality table" does not exist. **Unisex** makes it
 worse: DAV 2008 T is sex-distinct, so every German unisex term tariff is a **blend at a mixing ratio
 the carrier chooses from its own expected new-business mix**, proprietary and unpublished [R13]
+(the generations from `2013` on; the generations `1987` to `2012`, concluded before the switch, price
+the first order on the own sex, see the unisex mixing ratio row of the representative specification)
 [REG-R34]. And **no German insurer publishes its own basis** — the AVB say the calculation follows
 *die anerkannten Regeln der Versicherungsmathematik* and stop there [unverified]. `frlib` reached the
 same position for France with one difference: a French carrier published a complete attained-age

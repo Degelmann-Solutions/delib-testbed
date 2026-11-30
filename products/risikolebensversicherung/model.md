@@ -146,8 +146,13 @@ Sex may not enter a German premium for contracts concluded from 21 December 2012
 carrier chooses from its own expected new-business mix — proprietary, unpublished, and one
 of the largest single sources of unexplained rate spread between German carriers.
 
-`mort_rate_tariff` prices on a 50/50 blend **[std]** and `mort_rate` projects on the policy's
-own sex, so the cross-subsidy appears in the cash flows instead of in the price. Model
+`mort_rate_tariff` prices on a 50/50 blend **[std]** for the generations `2013`, `2015`, `2017`,
+`2022` and `2025`, and on the life's own sex for the generations `1987`, `1994`, `2000`, `2004`,
+`2007`, `2009` and `2012`, concluded before the unisex switch. The choice is the item
+`mort_tariff_unisex` (1 in `param_tariff_type.csv`, 0 for those generations in
+`param_keyed.csv`, decision of the owner, 2026-11-30); the best estimate `mort_rate` reads the own
+sex in every generation, as before. No shipped point carries one of the seven generations
+`1987` to `2012`, so the anchor's figures do not move. `mort_rate` projects on the policy's own sex, so the cross-subsidy appears in the cash flows instead of in the price. Model
 points 1 and 2 differ **only** in `sex`: they pay the same premium to the last bit,
 `beitragsverrechnung_rate()` is identical, and their `claims_death` totals stand at
 8 742,22 € against 6 587,59 €. The ratio `mort_rate_tariff / mort_rate` is **no constant**:
@@ -482,6 +487,7 @@ checks, not inputs.
 | Smoker ratio | 2.20 at every age below the cap | A Setzung: the mid-point of the two-to-three range reported for insured-lives smoker mortality at working ages [unverified]; reproduces a *premium* ratio of **2.006** between points 3 and 1 |
 | Tariff mortality load `mort_load_tariff` | `rating_factor` alone, 1.00 at standard rates | The tables are first order themselves, so the model carries no *Sicherheitszuschlag* on top of them. The DAV *Richtlinie* regulates the **procedure** for setting the *Sicherheitszuschläge*, not the level [R12] (gap 6); DeckRV § 5 Abs. 1 requires that a margin exist — "Die Ableitung von Rechnungsgrundlagen auf der Basis eines besten Schätzwertes genügt nicht" [R10]. The derived `Zahl/Brutto` is 0.82 on the anchor. **Observed check**: a published model case gives `Zahl/Brutto = 0.450` [S2] — i.e. a wider spread than this composite produces |
 | `unisex_mix_male` (a row of `param_tariff_type.csv`) | 0.50 | The mechanism is required by law [R13]; **no carrier discloses its own mix** |
+| `mort_tariff_unisex` (a row of `param_tariff_type.csv`, 1; rows of `param_keyed.csv`, 0) | 1 for the generations `2013`, `2015`, `2017`, `2022`, `2025`; 0 for `1987`, `1994`, `2000`, `2004`, `2007`, `2009`, `2012` | The first-order tariff rate on the unisex blend from the switch on, on the own sex for the contracts concluded before it; a choice of the product per generation, decision of the owner, 2026-11-30 |
 | `mort_be_factor` (a row of `param_tariff_type.csv`) | 0.75 | The step from the first-order tables to the best estimate, a Setzung: the 34 % first-order margin stated for DAV 2008 T, `1/1.34 = 0.75`, carried over to its NR and R tables (the row's provenance names the source). Its complement, the margin share **0.25**, is what `beitragsverrechnung_rate()` strikes the declaration on |
 | `surplus_share` (a row of `param_tariff_type.csv`) | 0.90 | The MindZV **minimum** allocation from the *Risikoergebnis* is 90 % [R9] [REG-R18]; modelling the minimum is the conservative choice for the *Zahlbeitrag*, and it is the only level any instrument fixes |
 | `decl_scale` (a row of `param_tariff_type.csv`) | 1.00 | The insurer declares exactly the minimum. No German declaration for this product was located (gap 1); this is the stress lever |

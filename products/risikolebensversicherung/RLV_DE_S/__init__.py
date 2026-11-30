@@ -31,11 +31,13 @@ rather than assumed, because that is what it is in the real contract.
 
 **The tariff is unisex and the projection is not.** Sex may not enter a German premium
 for contracts concluded from 21 December 2012, while the DAV 2008 T tables the tariff is
-built on remain sex-distinct, so every German term tariff is a blend at a mixing ratio
-the carrier chooses. ``mort_rate_tariff`` prices on a 50/50 blend and ``mort_rate``
-projects on the policy's own sex, so the cross-subsidy appears in the cash flows instead
-of in the price: model points 1 and 2 differ only in ``sex``, pay the same premium to the
-last cent, and have claim totals differing by about a third.
+built on remain sex-distinct, so every German term tariff from the generation 2013 on is a
+blend at a mixing ratio the carrier chooses. ``mort_rate_tariff`` prices on a 50/50 blend
+for those generations, and on the life's own sex for the generations 1987 to 2012, concluded
+before the switch (``mort_tariff_unisex``, a row of ``param_keyed.csv`` per generation).
+``mort_rate`` projects on the policy's own sex, so the cross-subsidy appears in the cash
+flows instead of in the price: model points 1 and 2 differ only in ``sex``, pay the same
+premium to the last cent, and have claim totals differing by about a third.
 
 **There is no cash value anywhere.** § 169 Abs. 1 VVG confines the surrender-value duty
 to a life insurance whose insured event is certain to occur, which a term assurance's is

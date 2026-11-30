@@ -115,6 +115,8 @@ q1(t)                      mort_rate_tariff(t, purpose)    First-order tariff ra
 rf                         mort_load_tariff(t, purpose)    Loading of the tariff rate
 (unisex blend)             mort_rate_tariff_base(t, p)     Base of the tariff rate
 rf                         rating_factor()                 Risikozuschlag multiplier
+(none)                     rating_age_shift()              Risikozuschlag age shift, years
+(none)                     rating_age_first(table, x)      Age the first life's table is read at
 (none)                     mort_table_smoker(r)            Death table of a smoker status
 (none)                     mort_table_access_smoker(s, r)  Keyed access of that table
 kappa                      mort_be_factor()                Best estimate / first order
@@ -544,6 +546,28 @@ def mort_table_access_smoker(sex_code, smoker_code):
     return access
 
 
+def rating_age_first(table, x):
+    """The attained age at which the table of the first life is read: ``x`` plus the age
+    shift of the substandard risk, :func:`rating_age_shift`, held within the ages of
+    ``table``.
+
+    The *Risikozuschlag* as an age shift (docs/core.md, "The tariff features", rule 1): a
+    substandard first life reads her table at the older age ``x + rating_age_shift()``.
+    Above the table's last age, ``tables.end_age(table) - 1``, the rate of that last age is
+    read, which is 1; below its first age, ``tables.first_age(table)``, the rate of the first
+    age.  The contract's own age, ``age(t)``, is not moved: entry, term and end age stay, and
+    only the table is read at the shifted age.  On the neutral point (``rating_age_shift`` =
+    0) the age is returned unchanged, so nothing is clamped and no error is raised.  The
+    second life is not shifted.  The age shift of a keyed access, where a row of
+    ``param_table_keys.csv`` gives one, is added after this by the core as before.
+    """
+    shift = rating_age_shift()                                       # noqa: F821
+    if shift == 0:
+        return x
+    return min(max(x + shift, tables.first_age(table)),              # noqa: F821
+               tables.end_age(table) - 1)                            # noqa: F821
+
+
 def mort_rate_at_age(sex_code, smoker_code, x):
     """q(x) tilde: the first-order table rate for one life at one attained age.
 
@@ -552,11 +576,13 @@ def mort_rate_at_age(sex_code, smoker_code, x):
     factory's rate of the role's table at ``x`` plus the access's age shift, times its
     factor, capped at 1, a rate of 1 passing through; at age shift 0 and factor 1, on every
     shipped point, the table's rate itself.  No rating and no combination across lives.
+    The age is first moved by the *Risikozuschlag*'s age shift, :func:`rating_age_first`;
+    on the neutral point it is ``x`` itself.
     The best estimate of both lives is built from this one cell, and the first order from
     it where the set of the purpose chooses no table of the role
     (:func:`mort_rate_smoker_basis`).  The tables are **[std]** proxies of DAV 2008 T NR and
     DAV 2008 T R, period tables without selection over the ages 0 to 120; the age is not
-    clamped, and an age outside them raises in the factory.
+    clamped by the factory, and an age outside them raises in the factory.
 
     Override reason: the table depends on the life, the smoker status of each of up to two
     lives selecting one of two tables, so the rate takes the sex and the status of a life
@@ -564,7 +590,8 @@ def mort_rate_at_age(sex_code, smoker_code, x):
     table factory"
     """
     table, age_shift, factor = mort_table_access_smoker(sex_code, smoker_code)
-    return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
+    return mort_rate_table_of(table, sex_code, rating_age_first(table, x),  # noqa: F821
+                              age_shift, factor)                     # noqa: F821
 
 
 def mort_table_access_smoker_basis(sex_code, smoker_code, purpose):
@@ -591,10 +618,13 @@ def mort_rate_smoker_basis(sex_code, smoker_code, x, purpose):
 
     The core's ``mort_rate_table_of`` at :func:`mort_table_access_smoker_basis`: the table
     the set of the purpose chooses for the life's role at age shift 0 and factor 1, else the
-    rate of the life's keyed access, :func:`mort_rate_at_age` on every shipped point.
+    rate of the life's keyed access, :func:`mort_rate_at_age` on every shipped point.  The
+    age is first moved by the *Risikozuschlag*'s age shift, :func:`rating_age_first`, so the
+    first-order tariff rate and the reserve read the shifted table as the projection does.
     """
     table, age_shift, factor = mort_table_access_smoker_basis(sex_code, smoker_code, purpose)
-    return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
+    return mort_rate_table_of(table, sex_code, rating_age_first(table, x),  # noqa: F821
+                              age_shift, factor)                     # noqa: F821
 
 
 def mort_table_access2(sex_code):
@@ -759,8 +789,11 @@ def mort_rate(t):
 
     The additive extra mortality of the first life, ``rating_add_permille`` / 1000, comes
     after the factor :func:`rating_factor` and is capped at 1 with the rest: see
-    :func:`rating_add_first_inc`.  The second life's rate :func:`mort_rate2` is not touched.
-    On the neutral point (``rating_add_permille = 0``) the result is the rate it was before.
+    :func:`rating_add_first_inc`.  The age shift of the *Risikozuschlag*, ``rating_age_shift``,
+    moves the age at which the first life's table is read, :func:`rating_age_first`, inside
+    :func:`mort_rate_base`.  The second life's rate :func:`mort_rate2` is not touched.
+    On the neutral point (``rating_add_permille = 0``, ``rating_age_shift = 0``) the result
+    is the rate it was before.
 
     Override reason: the second-order rate carries the *Risikozuschlag* and the
     selective-lapse loading beside the best-estimate factor, and the additive extra

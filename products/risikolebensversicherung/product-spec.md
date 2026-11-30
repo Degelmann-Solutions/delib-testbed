@@ -291,7 +291,13 @@ Footnotes to **[std]** rows:
    `rating_add_permille`, adds `rating_add_permille / 1000` to the annual death probability of the
    first life after the factor, capped at 1, in both orders; the second life is not loaded. The
    neutral value 0 changes nothing. No German or French scale of additive loadings is public
-   **[std]**.
+   **[std]**. The age shift of a substandard risk, `rating_age_shift`, is the other form: the
+   first life's mortality tables, in the first order (premium and reserve) and in the second
+   order (projection), are read at her attained age plus the shift in whole years, held within
+   the ages of the table, so that above the table's last age the closing rate applies and below
+   its first age the rate of that first age. Her contract age, term and end age do not move, and
+   the second life is not shifted. The neutral value 0 changes nothing. **[std]**: no German
+   scale of age shifts is public.
 10. **2 % / 3 % / 5 % is a market convention with no carrier attribution**, inherited from the
     sibling delib research (gap 21). Whether German carriers strike it on the *Bruttobeitrag* or the
     *Zahlbeitrag* was **not established**; the implementation loads the **billed** amount, so the

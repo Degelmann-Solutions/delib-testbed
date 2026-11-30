@@ -329,7 +329,7 @@ the thirteenth pitfall.
 ``rf_guar_pp`` was struck at inception on first-order DAV 2004 R with a prudential
 margin and a conservative interest basis; the projection runs on the best estimate,
 ``mort_rate(t) = mort_be_factor x mort_rate_base(t)``, 1.15 times the rate of the table
-factory's ``dav2004r_proxy`` on the insured's own sex; no cell forms a tariff rate from it.
+factory's ``dav2004r_proxy`` on the insured's own sex; no cell forms a tariff rate from the best estimate. The first-order tariff rate of the reserve reads the table itself, on the unisex blend from the generation 2013 and on the own sex for the generations 2005, 2007 and 2012, through ``mort_tariff_unisex``.
 The wedge between the two is the payout phase's *Risikoüberschuss*, and ``ann_bonus_rate``
 — a *teildynamische Rente* — is the mechanism that gives it back to the annuitant.
 :func:`ann_pp` at ``t_conv()`` is therefore invariant to ``mort_be_factor`` while
@@ -1706,17 +1706,20 @@ def rentenfaktor_applied():
 
 def mort_tariff_unisex():
     """Whether the first-order rate reads the unisex blend of the two sexes (1) or the table
-    of the insured's own sex (0): 1 where the tariff leads the item ``unisex_mix_male``, the
-    male share of the blend, 0 where it leads none.
+    of the insured's own sex (0): the item ``mort_tariff_unisex``, read for the point, 1 in
+    the tariff type and 0 for the generations 2005, 2007 and 2012 in ``param_keyed.csv``.
 
-    Basis leads none: the first-order rate of the annuity role, which the diagnostic
-    :func:`annuity_pv_first` reads, is then the rate of the insured's own sex, and no other
-    formula of Basis reads a first-order rate.
+    The blend is the male share ``unisex_mix_male``, 0.45, which the core's
+    :func:`unisex_blend` applies. The first-order rates that read it are the reserve's
+    tariff rate, ``mort_rate_tariff_at_age``, and the annuity role's rate in the diagnostic
+    :func:`annuity_pv_first`, through ``annuity_mort_rate_of``; the best estimate
+    :func:`mort_rate` stays on the own sex.
 
-    Override reason: the tariff leads no male share of a unisex blend, so the first-order
-    rate reads the own sex unless the item is led, docs/core.md
+    Override reason: the generations from 2013 price the first order on the unisex blend
+    with a male share of 0.45, the generations 2005, 2007 and 2012 keep the own sex, as the
+    owner decided on 2026-11-30, products/basisrente/technical-notes.md
     """
-    return 1 if data.param_has("unisex_mix_male") else 0             # noqa: F821
+    return int(param("mort_tariff_unisex"))                          # noqa: F821
 
 
 def annuity_pv_first():

@@ -167,7 +167,7 @@ basis and provenance.
 |---|---|---|---|
 | `point_id` | int | Index into `model_point_table.csv`; `Projection`'s only parameter | all |
 | `policy_id` | str | The carrier's own reference, carried for reporting | all |
-| `sex` | enum {M, F} | The best-estimate decrements only: the table is read on the own sex (values package of the table factory, open point 10). **Must not enter pricing**: unisex is mandatory for contracts concluded from 21 December 2012 [REG-R34], and no cell forms a tariff rate from the table, the guaranteed *Rentenfaktor* being a model-point fact | 1–14 |
+| `sex` | enum {M, F} | The best-estimate decrements are read on the own sex (values package of the table factory, open point 10). It enters the first-order tariff rate of the reserve only on the generations 2005, 2007 and 2012, which keep the own sex (item `mort_tariff_unisex` in `param_keyed.csv`, decision of the owner, 2026-11-30); from the generation 2013 on the first-order rate is the unisex blend and `sex` enters no tariff rate, as unisex is mandatory for contracts concluded from 21 December 2012 [REG-R34]. The guaranteed *Rentenfaktor* stays a model-point fact | 1–14 |
 | `issue_age` | int | Age last birthday at conclusion (*Eintrittsalter*) | all |
 | `issue_year` | int | Calendar year the contract was concluded. Fixes the age-floor cohort (60 before 2012, 62 after) [R1] [R8], the guarantee vintage [REG-R15] and, with `issue_age`, the generational mortality cohort [R17] that the column `birth_year` states; no formula reads `issue_year` since `birth_year()` reads that column | 6, 14, 7, 8 (pre-2012 / pre-2015 / pre-2010) |
 | `duration_m_init` | int | Completed policy **months** at the valuation date 1 January 2027; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, so `issue_year + duration_init = 2027`; a value that is no multiple of 12 is accepted and computed as its completed years | 6, 7, 8, 14 |
@@ -192,7 +192,7 @@ basis and provenance.
 | `scenario_id` | str | Key into `surplus_table.csv` | all |
 | `rf_scenario_id` | str | Key into `rentenfaktor_table.csv` | 13 (`low`) |
 | `tariff_id` | enum {basis_klassisch, basis_hinterbliebene, basis_sofort, basis_fonds, basis_hybrid, basis_fonds_mindestrente, basis_index, basis_em, basis_ohne_rf} | The tariff within the product class. Neutral value `basis_klassisch` on every point | none |
-| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; read only by the cell `generation_rechnungszins()`, which no formula reads. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2007` on points 6, 14 and 20 (issue 2009), `2013` on points 7 and 21 (issue 2014), `2005` on points 8 and 22 (issue 2006); a schema point carries it from the point it descends from | none |
+| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; read by the cell `generation_rechnungszins()`, which no formula reads, and through the keyed item `mort_tariff_unisex` by the first-order rate of the reserve (section "The first-order rate by generation"). Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2007` on points 6, 14 and 20 (issue 2009), `2013` on points 7 and 21 (issue 2014), `2005` on points 8 and 22 (issue 2006); a schema point carries it from the point it descends from | all, through the reserve's first-order rate |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
@@ -536,6 +536,28 @@ the rate of the point's generation from the table (`Data.generation_table_dict()
 point of the generation is given and the ceiling of its own rate, kept for the later rules of the
 generations; no formula reads it yet, so the results do not depend on the table.
 
+### The first-order rate by generation
+
+The first-order rate of the tariff, the rate the reserve (`res_mort_tariff_mth`) and the diagnostic
+present value of the annuity (`annuity_pv_first`) read, is the table `dav2004r_proxy` on one of two
+bases, chosen by the item `mort_tariff_unisex` for the point's generation (decision of the owner,
+2026-11-30):
+
+- **Unisex blend** (`mort_tariff_unisex` = 1, the tariff type and so the generations 2013, 2015,
+  2017, 2022 and 2025, the neutral value included): `unisex_mix_male` 0.45 times the male rate plus
+  0.55 times the female rate at the same attained age and birth year. The male share is 50 % men in
+  the portfolio and five percentage points of safety margin in favour of women **[std]**.
+- **Own sex** (`mort_tariff_unisex` = 0, the rows of `param_keyed.csv` for the generations 2005, 2007
+  and 2012): the rate of the insured's own sex, as before the rule.
+
+The best estimate `mort_rate(t)` stays on the own sex in every generation. The conversion at
+*Rentenbeginn* reads neither the blend nor the own-sex tariff rate: it runs on `rf_guar_pp` and the
+insurer's table. Hence the rule changes the reserve of the points of the generations from 2013 on, and
+the neutral 2025 among them, and leaves the cash flows, the account and the annuity as they are. Two
+notes for the owner: the generation 2012 window is the issue year 2012 as a whole, so it holds contracts
+concluded after 21 December 2012, for which [REG-R34] forbids sex in pricing; and the core's rule for a new
+`param_keyed.csv` asks for a row `added:` in the product's `UPSTREAM.md`, which this change does not write.
+
 ### (a) Contractual / guaranteed elements (cited)
 
 | Input | Value | Basis |
@@ -554,7 +576,7 @@ generations; no formula reads it yet, so the results do not depend on the table.
 | *Höchstzillmersatz* (`charge_acq_bsum_once`) | **25 ‰ of the *Beitragssumme***, from 1 January 2015 (40 ‰ before) | [R16] [REG-R16] [REG-R20] |
 | *Überschussbeteiligung* entitlement | Statutory, on the same terms as any German life contract; MindZV floor 90 % / 90 % / 50 % | [R15] [REG-R24] [REG-R18] |
 | Mortality basis | **DAV 2004 R**, generational; first order for pricing and the guaranteed *Rentenfaktor*, second order for the best estimate. **Not public, not redistributed** | [R17] [REG-R47] [REG-R49] |
-| Unisex | Mandatory from 21 December 2012; `sex` enters no pricing, only the best-estimate decrements | [REG-R34] |
+| Unisex | Mandatory from 21 December 2012; from the generation 2013 the first-order tariff rate is the unisex blend with male share 0,45 **[std]**, `sex` enters no tariff rate; the generations 2005, 2007 and 2012 keep the own sex (decision of the owner, 2026-11-30) | [REG-R34]; owner's decision |
 
 ### (b) Insurer-discretionary current elements (snapshot; revisable annually)
 
@@ -1724,7 +1746,9 @@ their wording; this is what stands now:
   `tables.q` on the own sex at `birth_year()`, the point's column `birth_year`; Basis holds no mortality
   file, column, item or formula of its own and only `mort_be_factor` 1.15. The best estimate is a
   man's or a woman's, where it was unisex; the *Rentenfaktor* and with it the conversion are
-  unchanged, since no cell of the model forms a tariff rate from the table.
+  unchanged, since no cell of the model forms a tariff rate from the table at that switch. From the
+  rule of the first-order rate by generation (Assumption inputs) on, the reserve's first-order rate
+  reads the table; the conversion still does not.
 - **The closing age is the table's (item 1).** The guard forcing `mort_rate` to 1 from
   `omega_age() − 1` went: the table's rate is exactly 1 at 120 for every cohort, and the core
   passes a table rate of 1 through the factor. `omega_age()` reads the table's end age, 121, one

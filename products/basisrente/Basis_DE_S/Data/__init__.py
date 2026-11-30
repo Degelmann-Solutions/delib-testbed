@@ -86,10 +86,13 @@ properties, or the model stops being a model of this product:
 * it must close with ``q = 1`` at its last age, because ``proj_len()`` runs to the table's
   end age and the projection has no tail state.
 
-The table and the guaranteed *Rentenfaktor* are **not calibrated to each other**: no cell
-of this model forms a tariff rate from the table, and the *Rentenfaktor* is a model-point
-and table fact, so a substitution changes the best estimate and leaves the conversion as it
-is.
+The table and the guaranteed *Rentenfaktor* are **not calibrated to each other**: the
+conversion forms no rate from the table, and the *Rentenfaktor* is a model-point and table
+fact. The table does enter the first-order tariff rate of the reserve, on the unisex blend
+with male share ``unisex_mix_male`` for the generations from 2013 and on the insured's own
+sex for the generations 2005, 2007 and 2012 (``mort_tariff_unisex``, decision of the owner,
+2026-11-30), so a substitution changes the best estimate and the reserve and leaves the
+conversion as it is.
 
 .. rubric:: What the other six files are
 

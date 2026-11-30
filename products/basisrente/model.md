@@ -313,9 +313,11 @@ current 27,72 €, the guarantee there being worth 824,22 € a year against the
 **The conversion basis is not the projection basis, and that is deliberate.**
 `rf_guar_pp` was struck at inception on **first-order** DAV 2004 R [R17] [S1]; the
 projection runs on the best estimate, `mort_rate(t) = mort_be_factor × mort_rate_base(t)`, 1,15
-times the rate of the table factory's `dav2004r_proxy` on the insured's own sex. No cell of this
-model forms a tariff rate from that table: the guaranteed factor is a model-point fact and the
-current one a row of `rentenfaktor_table.csv`. The
+times the rate of the table factory's `dav2004r_proxy` on the insured's own sex. The first-order tariff
+rate, which the reserve reads, is the same table on the unisex blend from the generation 2013 and on the
+own sex for the generations 2005, 2007 and 2012 (decision of the owner, 2026-11-30); no cell forms the
+conversion from either rate: the guaranteed factor is a model-point fact and the current one a row of
+`rentenfaktor_table.csv`. The
 wedge between them is the payout phase's *Risikoüberschuss*, and `ann_bonus_rate` — a
 *teildynamische Rente* — is what gives it back, so `ann_pp(k_conv())` is **exactly invariant** to
 `mort_be_factor` while `claims_annuity` is not: dropping the factor from 1.15 to 1.00 leaves the
@@ -579,10 +581,12 @@ layer and the useful contrast: a statutory *Beitragserhaltungsgarantie* and a pe
 *Teilkapitalauszahlung*, neither of which this product has, and a *Kleinbetragsrenten*
 commutation, which it **does** have in law [REG-R42] and does not have in this model.
 The model point's `policy_id` drives no formula and is exposed rather than dropped, because a
-silently missing column is worse than an inert one. `sex` enters the best-estimate mortality
-alone, the table read on the insured's own sex (values package of the table factory, open point
-10), and never the pricing: the *Rentenfaktoren* are unisex for contracts concluded from 21
-December 2012 [REG-R34], and a man and a woman with the same fund convert to the same annuity.
+silently missing column is worse than an inert one. `sex` enters the best-estimate mortality, the table
+read on the insured's own sex (values package of the table factory, open point 10), and the first-order
+tariff rate of the generations 2005, 2007 and 2012 only, which keep the own sex; from the generation 2013
+the first-order rate is the unisex blend and `sex` enters no tariff rate, as unisex is mandatory for
+contracts concluded from 21 December 2012 [REG-R34]. The *Rentenfaktoren* are unisex in every
+generation, and a man and a woman with the same fund convert to the same annuity.
 
 ## Standardizations used
 
@@ -594,6 +598,7 @@ proprietary or unreachable. Nothing here is a market observation.
 | Mortality table | `dav2004r_proxy` of the core's table factory: `0.008 × 1.11^(x − 65)` for a man in the base year 2005, a woman at 0.6 of it, ages 0–120 | DAV 2004 R is the DAV's property and is cited, never shipped [R17]. The proxy is shared with RV and redrawn with round parameters at the acceptance of the table factory's values package (Moritz, 2026-11-18); read at the own sex and the birth year |
 | Improvement trend, and the terminal age | The table's: 2,5 % p.a. to age 75, linear to 1,25 % at 90 and to 0 at 120, from its base year 2005; `q = 1` at 120 (`omega_age() = 121`, the table's end age) | The trend keeps the basis generational, which is what a replacement must preserve; it is a piecewise-linear simplification of DAV 2004 R's own trend functions and a stated model risk. The table's closure at 120 is what makes the decrements sum to one |
 | Best-estimate factor | `mort_be_factor = 1.15` | The step from the first-order annuitant table, whose margin is mortality below expectation, up to a best estimate, on the insured's own sex; the same step as RV's on the same table; the single largest unanchored number in the payout phase |
+| First-order male share `unisex_mix_male` | 0,45, on the unisex blend of the first-order tariff rate of the generations 2013, 2015, 2017, 2022 and 2025 (the neutral value included); the generations 2005, 2007 and 2012 keep the own sex | **[std]**: 50 % men in the portfolio plus five percentage points of safety margin in favour of women; decision of the owner, 2026-11-30 |
 | Declared *laufende Verzinsung* | 2,60 % (t 1–10), 2,40 % (11–20), 2,20 % after | A scenario set above the 1,00 % *Höchstrechnungszins* by a plausible surplus margin and graded down, so the guarantee does not bind on the anchor. **No Basisrente declared rate exists anywhere in the corpus** |
 | *Schlussüberschussanteil* and *Überschussrente* | 4,0 % of the fund at *Rentenbeginn*; `ann_bonus_rate = 1,0 %` p.a. compounding | The single-date allocation is a contract fact [R15] and the 4,0 % has nothing behind it. The uplift makes a *teildynamische Rente*: *volldynamisch* would consume the whole first-order margin and *konstant* none, and 1,0 % is deliberately in between |
 | *Aktueller Rentenfaktor* | 31,50 € at 67, graded 3,5 % per year; `low` = 0.88 × base | Set **above** the guaranteed 28,00 € so `max(gtd, curr)` is visibly operative, and the `low` scenario below model point 13's 34,00 € so the other branch ships |

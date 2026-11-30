@@ -3230,7 +3230,16 @@ def mort_rate_table_of(table, sex_code, x, age_shift, factor):
     the product is capped at 1; a table rate of 1 is a certainty and passes through as 1,
     whatever the factor.  At age shift 0 and factor 1 the rate is the table's.  A product
     with several roles or a select table reads ``tables.q`` in a cell of its own.
+
+    Where the age shift is not 0 and the attained age or the shifted age reaches the last age
+    of the table (``tables.end_age(table) - 1``), the rate is 1 without a read of the table,
+    so that a shift never takes the age out of the table's ages and every cohort dies at the
+    last age at the latest; at age shift 0 nothing changes.
     """
+    if age_shift != 0:
+        last_age = tables.end_age(table) - 1                         # noqa: F821
+        if x >= last_age or x + age_shift >= last_age:
+            return 1.0
     _law, trend_law, _names = tables.definition(table)               # noqa: F821
     q = tables.q(table, sex_code, x + age_shift,                     # noqa: F821
                  birth_year() if trend_law is not None else None)
@@ -3913,8 +3922,13 @@ def mort_rate_table_of2(table, sex_code, x, age_shift, factor):
     :func:`mort_rate_table_of` on the second life's cohort: ``tables.q`` at the table and
     the shifted age, with ``birth_year2()`` where the table is generational and without a
     birth year where it is a period table; the factor acts on a rate below 1 and the
-    product is capped at 1, a table rate of 1 passing through as 1.
+    product is capped at 1, a table rate of 1 passing through as 1.  The rate is 1 at a
+    shift other than 0 from the table's last age on, as in :func:`mort_rate_table_of`.
     """
+    if age_shift != 0:
+        last_age = tables.end_age(table) - 1                         # noqa: F821
+        if x >= last_age or x + age_shift >= last_age:
+            return 1.0
     _law, trend_law, _names = tables.definition(table)               # noqa: F821
     q = tables.q(table, sex_code, x + age_shift,                     # noqa: F821
                  birth_year2() if trend_law is not None else None)

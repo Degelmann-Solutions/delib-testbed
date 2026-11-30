@@ -61,9 +61,14 @@ def write_keys(folder, *rows: str, header: str = KEYS_HEADER) -> None:
 @pytest.mark.parametrize("product", sorted(MODELS))
 def test_without_the_file_no_life_has_a_keyed_access(product, product_models):
     model = product_models(product)
-    assert not model.Data.param_table_keys_path().exists()
-    assert model.Data.param_table_keys_rows() == []
-    assert model.Data.param_table_keys() == {}
+    # the classic annuity ships the file for the generations 1994, 2000 and 2004, which no
+    # shipped point carries
+    if product == "klassische_rentenversicherung":
+        assert model.Data.param_table_keys_path().exists()
+    else:
+        assert not model.Data.param_table_keys_path().exists()
+        assert model.Data.param_table_keys_rows() == []
+        assert model.Data.param_table_keys() == {}
     choices = [item for item in model.Data.param_dict() if item.endswith("_table")]
     assert choices
     table = model.Data.model_point_table()

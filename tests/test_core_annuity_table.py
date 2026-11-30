@@ -26,7 +26,7 @@ from __future__ import annotations
 import modelx as mx
 import pytest
 
-from helpers import MODELS, param_usage, product_copy
+from helpers import MODELS, edit_point, param_usage, product_copy
 
 FRV = "fondsgebundene_rentenversicherung"
 RIESTER = "riester_rente"
@@ -49,9 +49,14 @@ def write_shifts(folder, *rows: str, header: str = SHIFT_HEADER) -> None:
 @pytest.mark.parametrize("product", sorted(MODELS))
 def test_without_the_file_no_life_has_an_age_shift(product, product_models):
     model = product_models(product)
-    assert not model.Data.param_age_shift_path().exists()
-    assert model.Data.param_age_shift_rows() == []
-    assert model.Data.param_age_shift() == {}
+    # the classic annuity ships the file for the generations 1994, 2000 and 2004, which no
+    # shipped point carries
+    if product == "klassische_rentenversicherung":
+        assert model.Data.param_age_shift_path().exists()
+    else:
+        assert not model.Data.param_age_shift_path().exists()
+        assert model.Data.param_age_shift_rows() == []
+        assert model.Data.param_age_shift() == {}
     choices = [item for item in model.Data.param_dict() if item.endswith("_table")]
     for point_id in model.Data.model_point_table().index.tolist():
         item = model.Projection[point_id]
@@ -233,5 +238,56 @@ def test_the_scan_counts_a_literal_read_and_reports_an_unread_item(tmp_path):
         usage = param_usage.scan(copy)
         assert ("item 'mort_table' of param_age_shift.csv is read by no reachable cell"
                 " through age_shift_at or age_shift_of") in usage.problems
+    finally:
+        copy.close()
+
+
+RV = "klassische_rentenversicherung"
+
+
+def test_the_annuity_base_table_is_read_with_the_shift_of_the_year_of_birth_and_ends_at_120(
+        tmp_path):
+    """The classic annuity's generations 1994, 2000 and 2004 read ``dav1994r_proxy`` at the
+    attained age plus the shift of the year of birth; beyond the table's last age a shifted
+    read is a certainty."""
+    # point 1: a man born 1977; the copy moves him to the generation 2000 and, for a positive
+    # shift, to 1945 (shift 1); point 2: a woman born 1972, moved to 2004 (shift -2).
+    folder = product_copy(tmp_path, RV)
+    edit_point(folder, 1, tariff_generation="2000", birth_year="1945")
+    edit_point(folder, 2, tariff_generation="2004")
+    copy = mx.read_model(folder / MODELS[RV], name="RvBaseTable")
+    try:
+        base = copy.Projection[1]
+        assert base.tariff_generation() == "2000"
+        assert base.mort_table_access("M") == ("dav1994r_proxy", 1, 1.0)
+        for x in range(30, 119):
+            assert base.mort_rate_table("M", x) == base.mort_rate_table_of(
+                "dav1994r_proxy", "M", x + 1, 0, 1.0)
+        assert base.mort_rate_table("M", 65) != base.mort_rate_table_of(
+            "dav1994r_proxy", "M", 65, 0, 1.0)
+        assert base.mort_rate_table_of("dav1994r_proxy", "M", 65, 0, 1.0) == pytest.approx(
+            0.00914, abs=5e-6)
+        assert base.mort_rate_table_of("dav1994r_proxy", "F", 65, 0, 1.0) == pytest.approx(
+            0.00501, abs=5e-6)
+        # at 120 and beyond, with a shift
+        assert base.mort_rate_table("M", 119) == 1.0   # shifted age 120
+        assert base.mort_rate_table("M", 120) == 1.0
+        assert base.mort_rate_table_of("dav1994r_proxy", "M", 120, 0, 1.0) == 1.0
+        assert base.mort_rate_table_of2("dav1994r_proxy", "M", 119, 1, 1.0) == 1.0
+        woman = copy.Projection[2]
+        assert woman.tariff_generation() == "2004"
+        assert woman.birth_year() == 1972
+        assert woman.mort_table_access("F") == ("dav1994r_proxy", -2, 1.0)
+        for x in range(30, 119):
+            assert woman.mort_rate_table("F", x) == woman.mort_rate_table_of(
+                "dav1994r_proxy", "F", x - 2, 0, 1.0)
+        assert woman.mort_rate_table("F", 120) == 1.0      # the attained age is the last
+        assert woman.mort_rate_table("F", 121) == 1.0
+        assert woman.mort_rate_table("F", 122) == 1.0      # the shifted age 120
+        assert woman.mort_rate_table_of("dav1994r_proxy", "F", 120, 0, 1.0) == 1.0
+        # a generation of the other tariffs keeps its table and its trend
+        other = copy.Projection[3]
+        assert other.tariff_generation() == "2025"
+        assert other.mort_table_access("M") == ("dav2004r_proxy", 0, 1.0)
     finally:
         copy.close()

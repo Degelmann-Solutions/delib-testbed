@@ -932,6 +932,29 @@ Note that `D(k)` uses **end-of-year** balances while `Ď(k)` in the risk charge 
 ones; they are different quantities with deliberately similar names, and the model publishes both.
 Both are **annual**: a death in any month of policy year `k` is paid `D(k)`.
 
+### The base table of the generations 1994, 2000 and 2004 (task Rententafel DAV 1994 R, [std])
+
+A contract of the generation `1994`, `2000` or `2004` (column `tariff_generation`, issue 1995 to
+2004) takes its mortality, first order and best estimate, from the base table `dav1994r_proxy` of
+the core's table factory instead of the generational `dav2004r_proxy`: a period table per sex, a
+Makeham law without a trend, a **[std] proxy** of DAV 1994 R with none of its values (a Setzung of
+the owner, 2026-11-30). It is read at the attained age plus an age shift by year of birth,
+`q(sex, x) = q_base(sex, x + s(g))`, `g = birth_year()`, the shift `s` in whole years from
+`param_age_shift.csv`: 6 for the born up to 1900, then one year less per ten years of birth, 0 for
+1951 to 1960 (the reference cohort is 1955), -1 for 1961 to 1970, down to -6 from 2011; the same for
+both sexes and for the three generations. `param_table_keys.csv` gives the three generations the
+table, `param_age_shift.csv` the 39 bands. Every other generation, `2025` among them, keeps
+`dav2004r_proxy` with its trend and no shift.
+
+No cell of the product changes: the core's `mort_table_access(sex_code)` adds the row of the
+generation and the shift of the year of birth, so the risk charge, the annuity present value, the
+reserve and the best estimate (with `mort_be_factor`) all read the same shifted table, as intended.
+The end of the table: where the shift is not 0 and the attained or the shifted age reaches 120, the
+last age of the table, the core's table rate is 1 without a read of the table, so every cohort dies
+at 120 at the latest and `check_decrement_closure` holds; at shift 0 nothing changes. `omega_age()`
+and the end of the frame stay at the table of the tariff type, `dav2004r_proxy`. No shipped point
+carries one of the three generations; the test gives one to a point in a scratch copy.
+
 ### The *Rentenbeginn*
 
 All of it happens at the end of the last accumulation **month** `t = 12n − 1` — which is the end of

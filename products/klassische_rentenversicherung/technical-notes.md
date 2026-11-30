@@ -624,6 +624,7 @@ groups differ in; the items equal in both are rows of `param_tariff_type.csv`, e
 | `charge_admin_prem_inst` (`param_tariff_type.csv`) | 0,040 of each gross premium | 0,040 | **[std]** |
 | `charge_admin_av_ann` (`param_tariff_type.csv`) | 0,0020 p.a. of the *Deckungskapital* | 0,0020 | **[std]** |
 | `charge_admin_pup_av_ann` (`param_tariff_type.csv`) | 0,0030 p.a. while premium-free | 0,0030 | **[std]** |
+| `charge_admin_sur_av_ann` (`param_tariff_type.csv`) | 0,0005 p.a. of the *Ansammlungsguthaben* at the end of each policy year of the *Aufschubzeit*, after the surplus credit; only where `av_sur_pp_init` is above 0 | 0,0005 | **[std]**; "The administration charge on the *Ansammlungsguthaben*" |
 | `stornoabzug_rate` | 0,020 of the pre-deduction value | 0,000 | conditions [R1] [REG-R28]; level and flat, duration-free shape **[std]** — observed forms are none [S8] [S9], a flat 250 EUR [S4], or percentages tapering to nil over the last ten years [S11] |
 | `min_annuity_mth` (`param_tariff_type.csv`) | 30,00 € a month | 30,00 € | § 165 threshold [R2]; level **[std]**, against 25,00 € a month at two carriers [S4] [S9] |
 | (not in the table: no payout administration charge) | — | — | **not applied** — see pitfall 12 |
@@ -805,6 +806,27 @@ year end and at exit [R24]. Its interest-surplus credit is `b(k) = max(0, d(k) �
 same base the guarantee is applied to, so the two together deliver the declared *laufende Verzinsung*
 `d(k)` and never more — the arithmetic the reference library names as the commonest error in
 describing a German contract [REG-R53].
+
+### The administration charge on the *Ansammlungsguthaben* ([std], task Verwaltungskosten Ansammlung)
+
+A contract whose model point carries an *Ansammlungsguthaben* at the valuation date
+(`av_sur_pp_init` above 0) bears an administration charge on that side account, not on the
+*Deckungskapital*. In every policy year `k` of the *Aufschubzeit*, at the **end** of the year and after
+the surplus credit, the charge is taken on the balance before it:
+
+    admin_av_sur_pp(k) = − charge_admin_sur_av_ann × ( A(k) + bonus_credited_pp(k) )
+    charge_admin_sur_av_ann = 0,0005 p.a. (0,5 ‰), param_tariff_type.csv
+
+It is an entry of `account_move_columns()`, `admin_av_sur`, on the account `av_sur` at the timing `end`,
+column `""` (no payment: a booking inside the contract), `moves_guarantee` False. So
+`av_sur_pp_at(k,"AFT_INT") = A(k) + bonus_credited_pp(k) + admin_av_sur_pp(k)` and `A(k+1)` falls by the
+charge; `check_av_sur_roll_fwd` counts it through `av_moved`, and no check is changed. The balance read
+is the opening balance plus the year's credit, not `av_sur_pp_at(k,"AFT_INT")`, which already holds the
+charge. The *Deckungskapital* `V(k)` and the *Rentenbezug* are not touched, and the charge is no
+premium-side charge: it does not enter `charge_due_pp` or `check_prem_split`.
+
+On `av_sur_pp_init` = 0 the charge is 0.0 in every year, so the cells give what they gave before. From
+`k = n` the entry is closed with the account (`accounts_open`), and no charge falls there.
 
 ### The § 169 Abs. 3 floor, as a difference recursion
 

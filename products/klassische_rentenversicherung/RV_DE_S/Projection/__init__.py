@@ -1304,6 +1304,39 @@ def account_move_pols(k, timing):
     return pols_if(12 * k)
 
 
+def admin_av_sur_pp(k):
+    """The administration charge taken from the *Ansammlungsguthaben* in policy year k, per
+    policy, negative: ``- charge_admin_sur_av_ann x (A(k) + bonus_credited_pp(k))``, the balance
+    before the charge, the opening balance of the year plus its surplus credit.
+
+    Zero where the model point has no *Ansammlungsguthaben* at the valuation date
+    (``av_sur_pp_init`` 0, the neutral value), and zero outside the *Aufschubzeit*, where
+    :func:`accounts_open` closes. The charge is an entry of :func:`account_move_columns` at the
+    timing ``end``, after the year's surplus credit: a booking inside the contract, column
+    ``""``, no payment, and no movement of the guarantee. The *Deckungskapital* is not touched.
+
+    Override reason: the *Ansammlungsguthaben* bears an administration charge of its own in the
+    accumulation phase, products/klassische_rentenversicherung/technical-notes.md:810
+    """
+    if float(model_point()["av_sur_pp_init"]) <= 0.0 or not accounts_open(k):  # noqa: F821
+        return 0.0
+    balance = av_sur_pp(k) + bonus_credited_pp(k)                     # noqa: F821
+    return -float(param("charge_admin_sur_av_ann")) * balance         # noqa: F821
+
+
+def account_move_columns():
+    """The entries of the core's account movements the product books, in order: the core's
+    pot and subsidy entries (none on the neutral values), then the administration charge on the
+    *Ansammlungsguthaben*, ``admin_av_sur``, of :func:`admin_av_sur_pp`, on the account
+    ``av_sur`` at the timing ``end``, column ``""`` and no movement of the guarantee.
+
+    Override reason: the administration charge on the *Ansammlungsguthaben* is a movement of
+    that account, products/klassische_rentenversicherung/technical-notes.md:810
+    """
+    return pot_move_columns() + subsidy_move_columns() + (            # noqa: F821
+        ("admin_av_sur", admin_av_sur_pp, "av_sur", "end", "", False),)  # noqa: F821
+
+
 def av_moved(k, account):
     """The movements of an account in policy year k for the model point as a whole, a **state
     movement** not a cash flow: the core's ``account_move_pp`` at ``start`` and at ``end``,

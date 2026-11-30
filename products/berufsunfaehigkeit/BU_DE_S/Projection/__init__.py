@@ -1656,13 +1656,14 @@ def acq_bsum_rate():
     ``load_acq_direkt_bsum_once`` of the same file, 5 per mille in every generation, the
     policy issue and the risk check carrying no sales commission; elsewhere the standard item
     ``load_acq_bsum_once``, the rate of the point's generation. A *Nettotarif*,
-    ``is_net_tariff()``, is no *Maklerweg* and no direkt tariff: the standard rate holds for
-    it, the net tariff going before the channel. The channel items are read by ``param()``,
-    the standard item is a value of the premium's set, ``param_basis("prem", ...)``. The
-    reserve reads no cost and does not read this cell.
+    ``is_net_tariff()``, carries no commission and is read first: on every sales channel and
+    in every generation it takes the item ``load_acq_net_bsum_once`` of the same file, 5 per
+    mille. The channel items are read by ``param()``, the standard item is a value of the
+    premium's set, ``param_basis("prem", ...)``. The reserve reads no cost and does not read
+    this cell.
     """
     if is_net_tariff():                                              # noqa: F821
-        return param_basis("prem", "load_acq_bsum_once")             # noqa: F821
+        return float(param("load_acq_net_bsum_once"))               # noqa: F821
     if sales_channel() == "makler":                                  # noqa: F821
         return param_basis("prem", "load_acq_makler_bsum_once")      # noqa: F821
     if sales_channel() == "direkt":                                  # noqa: F821
@@ -2645,7 +2646,8 @@ def expenses(t):
 
     * **acquisition**, ``acq_bsum_rate() x prem_gross_level_pp() x beitragssumme_unit()``,
       the standard rate, 40 per mille on the *Maklerweg* or 5 per mille on the direkt
-      channel (``sales_channel()``),
+      channel (``sales_channel()``), and 5 per mille on a *Nettotarif* (``is_net_tariff()``)
+      on every channel,
       levied **once, in the first projected month, and only on a new-business point**, the
       core's ``is_new_business()``, no policy month elapsed — an in-force point, also one a
       few months in force, has

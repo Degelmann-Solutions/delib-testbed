@@ -165,7 +165,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
 | `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
-| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point | none |
+| `net_tariff` | int, 0 to 1 | 1 for a *Nettotarif*, a tariff without acquisition commission: no acquisition charge of any kind, no *Zillmerung*, no makler surcharge and no running acquisition charge, whatever the `sales_channel`; the administration charges and the insurer's own acquisition expense are unchanged (see "The net tariff"). Read by the Projection's `is_net_tariff()`. Neutral value `0` on every point | none |
 | `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point | none |
 | `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
 | `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
@@ -353,7 +353,7 @@ the paid-up conversion that fails the *Mindestversicherungsleistung* and is cash
 commutation at *Rentenbeginn* (9), the guaranteed *Rentenfaktor* binding over a lower current one
 together with a binding `guar_capital_pp` (13), and a *Rentengarantiezeit* of zero (9).
 
-**The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from; the computation behind the columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right. The table names, per point, the point it descends from, the group and the columns set.
+**The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from, except where a rule already reads one of its new values (point 15, `net_tariff`, "The net tariff"); the computation behind the other columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right. The table names, per point, the point it descends from, the group and the columns set.
 
 | # | Descends from | Group of the schema | Columns set, each with a value that is not neutral |
 |---|---|---|---|
@@ -655,6 +655,17 @@ policy year without a premium carries none. A single premium carries none either
 where the running cost is likewise not charged on an *Einmalbeitrag*. On `net_tariff = 1` the rule does
 not apply, whatever the channel; on `standard` and `makler` it is zero.
 
+**The net tariff (`net_tariff = 1`, [std], task Nettotarif).** A *Nettotarif* carries no acquisition
+charge of any kind, whatever the `sales_channel`. The *Zillmersatz* is 0 whatever the cost group, so
+`zillmer_amount` is 0 and `α(k)`, `α̃(k)` are 0; the makler surcharge `σ(k)` and the direkt running
+charge `ξ(k)` are 0; the § 169 Abs. 3 floor is struck on a zero *Zillmersatz*, and so is the
+*Untergrenze* of the surrender value. The administration charges `β(k)`, `γ(k)`, `ρ(k)` and the
+insurer's own acquisition expense, `expense_acq_pp_once`, are unchanged. The rule reads
+`is_net_tariff()`, never the column. The *Stornoabzug* is not an acquisition charge of this rule and
+stays at the rate of the cost group, `stornoabzug_rate`; whether a net tariff should carry it at all is
+not settled by the decision. Point 15 carries `net_tariff` = 1, so its computation is the one of the
+schema build that this rule changes.
+
 `prem_freq_table.csv` carries the *Ratenzahlungszuschlag* **[std]** (gap 14): annual 1,000 (1
 instalment), half-yearly 1,020 (2), quarterly 1,030 (4), monthly 1,050 (12). No retrieved wording
 publishes one; every carrier refers the amounts to the *Kostenausweis nach § 2 VVG-InfoV* or the
@@ -719,7 +730,7 @@ flow in `result_cf()` is EUR for the model point as a whole.
     premiums(t) = P(duration(t)) × l(t)    where prem_due(t), else 0
 
     beitragssumme    = Σ_{u=0..min(prem_term_y, n)−1} P_sched(u)
-    zillmer_amount   = charge_acq_bsum_once × beitragssumme      0 on sales_channel = direkt (not net_tariff)
+    zillmer_amount   = charge_acq_bsum_once × beitragssumme      0 on net_tariff = 1 and on sales_channel = direkt
 
 `P_sched` is the premium schedule **as written at inception**, ignoring any later
 *Beitragsfreistellung*: § 4 DeckRV takes the *Zillmersatz* on the sum of all premiums payable under

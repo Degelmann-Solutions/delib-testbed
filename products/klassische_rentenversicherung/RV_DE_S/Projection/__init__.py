@@ -629,18 +629,19 @@ def is_direkt():
 
 def zillmer_amount(purpose):
     """The zillmered acquisition charge, ``zillmer_on() x alpha_rate(purpose) x beitragssumme()``,
-    with the *Zillmersatz* of a direkt contract at 0 whatever its cost group.
+    with the *Zillmersatz* at 0 whatever its cost group on a net tariff and on a direkt contract.
 
-    A direkt contract (:func:`is_direkt`) carries no zillmered acquisition charge: the rate
-    is 0, so :func:`charge_acq_pp` takes nothing and the § 169 Abs. 3 floor, read through
-    :func:`charge_acq_spread_pp`, is struck on a zero *Zillmersatz* as well. What the insurer
-    actually spends on the contract, ``expense_acq_pp_once``, and :func:`alpha_rate` are unchanged.
-    On a net tariff (:func:`is_net_tariff`) the rule does not apply and the core's cell stands.
+    A net tariff (:func:`is_net_tariff`) carries no acquisition charge of any kind, so its rate is 0
+    whatever the sales channel. A direkt contract (:func:`is_direkt`) carries no zillmered acquisition
+    charge either: the rate is 0, so :func:`charge_acq_pp` takes nothing and the § 169 Abs. 3 floor,
+    read through :func:`charge_acq_spread_pp`, is struck on a zero *Zillmersatz* as well. The
+    Untergrenze of the surrender value is therefore struck at 0 on both. What the insurer actually
+    spends on the contract, ``expense_acq_pp_once``, and :func:`alpha_rate` are unchanged.
 
     Override reason: a direkt contract's acquisition cost is a running charge on the premium and
-    is not zillmered, products/klassische_rentenversicherung/technical-notes.md, "Charges"
+    is not zillmered, and a net tariff has no acquisition charge to zillmer, products/klassische_rentenversicherung/technical-notes.md, "Charges"
     """
-    if is_direkt() and not is_net_tariff():                          # noqa: F821
+    if is_net_tariff() or is_direkt():                               # noqa: F821
         return 0.0
     return zillmer_on() * alpha_rate(purpose) * beitragssumme()     # noqa: F821
 

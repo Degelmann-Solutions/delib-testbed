@@ -315,7 +315,10 @@ the row `mort_dis_table` for the lives in claim, and `Projection` reads both thr
 lookup `tables.q`, the first through the core's cells, the second in its cell
 `mort_rate_dis_at_age` at each claim year as the table's select duration. Generation `1994` reads
 `vt1990ti_proxy` for the lives in claim instead, a row of `param_table_keys.csv` (decision of the owner,
-2026-11-30). The tables' parameters are rows of `core/Core/Data/param_tables.csv`.
+2026-11-30). The active lives of generation `1994` read `st1986_proxy`, and those of generations `2000`,
+`2004` and `2007` read `dav1994t_proxy`, four rows of `param_table_keys.csv` (decision of the owner,
+2026-11-30); generation `2008` and later keep `dav2008t_proxy`. The tables' parameters are rows of
+`core/Core/Data/param_tables.csv`.
 
 | Reference | Cells | File | Contents and provenance |
 |---|---|---|---|

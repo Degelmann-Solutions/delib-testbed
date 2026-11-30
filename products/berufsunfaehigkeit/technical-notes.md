@@ -587,6 +587,17 @@ owner's values and not an exact fit to the read ratios. The row is `mort_dis_tab
 `vt1990ti_proxy`, age shift 0, factor 1,0 in `param_table_keys.csv`. Every other generation keeps
 `dav1997ti_proxy`, and the Verbandstafel 1990 itself is not shipped.
 
+**Generations `1994`, `2000`, `2004` and `2007`: the older death tables for the active lives.** The
+active lives of these generations read their table through the keyed access of `mort_table`, decision
+of the owner, 2026-11-30, in four rows of `param_table_keys.csv` (`mort_table`, the generation, `-`, `-`,
+the table, age shift 0, factor 1,0). Generation `1994` (issue 1995 to 1999) reads `st1986_proxy`, the
+Sterbetafel 1986 with which the Verbandstafeln 1990 were calculated; generations `2000`, `2004` and `2007`
+(issue 2000 to 2007) read `dav1994t_proxy`, DAV 1994 T, the basis of DAV 1997 I. Generation `2008` and
+every later one keep `dav2008t_proxy`, so no point of generation 2008 or later changes. Both tables are
+**[std]** proxies of the table factory, built like `dav2008t_proxy` on the law of Makeham, and the first
+order (`mort_actv_load_first`) and the best estimate (`mort_be_factor`) read the same table. The
+table of the lives in claim is not affected by these rows.
+
 The table of the active lives is a first-order death table, ages 0 to 120. The best estimate is
 `mort_be_factor` **0,75** times its rate on the model point's own sex — the first-order margin of
 DAV 2008 T is 34 %, `1 / 1,34 = 0,75` (bib
@@ -615,7 +626,7 @@ basis does not anticipate them. The loads are **[std]**:
 | `inc_load_first` | **1,30** | `i(x)` — higher incidence |
 | `recov_load_first` | **0,70** | `r(z)` — lower reactivation |
 | `mort_dis_load_first` | **0,70** | disabled-lives mortality, on the unisex blend of `dav1997ti_proxy` at the claim year — longer claims; −30 %, the first-order loading of DAV 1997 TI (bib `DAV-Fortbildung/Tagungen/2021_04_Jahrestagung/e-JTG21_LEBEN_Präsentation_Boekenheide+Kurz.pdf` p. 31; acceptance of 2026-11-09, was 0,80) |
-| `mort_actv_load_first` | **0,60** | active-lives mortality, on the unisex blend of `dav2008t_proxy` — fewer premium-paying lives lost; `0,80 × 0,75`, so that the first order stays 20 % below the best estimate of the blend: the load stands on a first-order death table, and 0,80 on it would lie above the best estimate (acceptance of the table factory's values, 2026-11-18; was 0,80 on a best-estimate column) |
+| `mort_actv_load_first` | **0,60** | active-lives mortality, on the unisex blend of the generation's table (`dav2008t_proxy` from generation 2008; `st1986_proxy` for 1994, `dav1994t_proxy` for 2000, 2004 and 2007) — fewer premium-paying lives lost; `0,80 × 0,75`, so that the first order stays 20 % below the best estimate of the blend: the load stands on a first-order death table, and 0,80 on it would lie above the best estimate (acceptance of the table factory's values, 2026-11-18; was 0,80 on a best-estimate column) |
 | `unisex_mix_male` | **0,50** | the male share of the unisex blend of both mortality tables, 50/50 absent a portfolio |
 | lapse | **0** | no lapse in the first-order basis |
 | `rechnungszins` | **1,00 % p.a.** | the *Höchstrechnungszins*: DeckRV § 2 Abs. 1 fixes it "auf 1 Prozent" and § 2 Abs. 2 makes the rate used at conclusion apply for the whole term [R13]. **The figure is sourced; the 1 January 2025 commencement is not** — the consolidated text carries no commencement date for it, so that date stays `[unverified]` [REG-R14] [REG-R15] |

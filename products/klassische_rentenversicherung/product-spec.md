@@ -150,7 +150,7 @@ wording [S1] [R24], conversion at `max(garantierter, aktueller Rentenfaktor)` [S
 | *Aufschubdauer* | 5 to 40 years | **[std]** (2) |
 | *Rentenbeginn* age | 62 to 72; representative **67** | **[std]** (2) |
 | Age basis | Age last birthday at inception, stepping at the policy anniversary | **[std]** (3) |
-| Sex | Recorded, and **may not enter the tariff**: sex-based premium and benefit differences are prohibited for contracts concluded from 21 December 2012 | [REG-R34] |
+| Sex | Recorded. For the generations from 2013 on it **may not enter the tariff**: sex-based premium and benefit differences are prohibited for contracts concluded from 21 December 2012. For the generations 1987 to 2012 named in `param_keyed.csv` the first-order rate reads the own sex (decision of the owner, 2026-11-30) | [REG-R34] |
 | Premium envelope | 600 € to 24 000 € a year recurring; 5 000 € to 250 000 € single | **[std]** (2) |
 | Anchor model cell | Male, issue age 50, issue year 2027 (new business at the valuation date 1 January 2027), *Aufschubdauer* 17 years (*Rentenbeginn* at 67), 3 000,00 € recurring annual premium, *Rechnungszins* 1,00 %, *Beitragsrückgewähr* death benefit, *Rentengarantiezeit* 10 years, *Kapitalwahlrecht* take-up 30 % | **[std]** (4) |
 
@@ -796,8 +796,11 @@ rather than commercial facts: the **two-phase structure with a fixed *Rentenbegi
 [S1] [S4] [S8] [S9] [R24]; the ***Rückkaufswert*** and ***Beitragsfreistellung*** rights are
 statutory and *halbzwingend*, §§ 165 to 170 VVG not being variable to the policyholder's detriment
 under § 171 VVG [REG-R22] [REG-R28]; and the **unisex tariff** has been compulsory since 21 December
-2012 [REG-R34], which is why sex appears nowhere in the pricing of this composite even though the
-annuity tables behind it are sex-specific raw material [REG-R47] [REG-R49]. Against that, **the
+2012 [REG-R34] for the generations from 2013 on, which is why sex appears nowhere in the pricing of
+those generations even though the annuity tables behind it are sex-specific raw material [REG-R47]
+[REG-R49]. For the generations 1987, 1994, 2000, 2004, 2005, 2007 and 2012, the first-order rate
+is the table of the insured's own sex (decision of the owner, 2026-11-30; `mort_tariff_unisex` 0
+in `param_keyed.csv`). Against that, **the
 composite's core is now multiply attested**: the *Rentenfaktor* comparison rule is in the AVB of
 NÜRNBERGER [S9], Mecklenburgische [S14] and Stuttgarter [S18]; the conversion input including surplus
 and *Bewertungsreserven*, floored at the guaranteed contract value, is [S9] § 1 Abs. 1; the
@@ -861,8 +864,9 @@ companion in-force table, **DAV 2004 R-Bestand**, exists for annuities already i
 **The table is the property of the Deutsche Aktuarvereinigung, is not public and is not redistributed
 by delib.** The library cites it by name and reads a [std] proxy, the generational table
 `dav2004r_proxy` of the core's table factory, on which its own worked example is recomputed: the
-tariff rate of the *Risikobeitrag* is its unisex blend, the best estimate 1,15 times its rate on
-the insured's own sex. A replacement must preserve three things: the **generational structure** — a
+tariff rate of the *Risikobeitrag* is its unisex blend for the generations from 2013 on and its rate
+on the insured's own sex for the generations 1987 to 2012 named in `param_keyed.csv`, the best
+estimate 1,15 times its rate on the insured's own sex. A replacement must preserve three things: the **generational structure** — a
 `q(x, τ)` surface, not a period table, because a period-table proxy priced at a 40-year-old's
 annuitisation in 2055 understates the liability by a margin that dwarfs every other assumption in the
 model [REG-R49]; the **first-order margin over second order**, which for an annuity runs in **two
@@ -872,7 +876,7 @@ free, redistributable public analogue is Destatis's *Generationensterbetafeln f�
 C-236/09, 1 March 2011, invalidating the Article 5(2) derogation **with effect from 21 December
 2012**, with § 20 Abs. 2 Satz 1 AGG repealed [REG-R34]; **neither half of that sentence was
 established by any search in this product's own research** (gap 21). A model point may carry `sex`
-for **decrement** purposes and **must not** let it enter the premium or the *Rentenfaktor*.
+for **decrement** purposes and, for the generations from 2013 on, **must not** let it enter the premium or the *Rentenfaktor*; for the generations 1987 to 2012 named in `param_keyed.csv` the first-order rate reads the own sex (decision of the owner, 2026-11-30).
 
 **Taxation, conduct and accounting.** The annuity is taxed on the ***Ertragsanteil*** under § 22
 EStG at **18 % for age 65** [R5] [R24] [REG-R41]; the *Kapitalabfindung* falls under § 20 Abs. 1

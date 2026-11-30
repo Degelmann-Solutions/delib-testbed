@@ -115,10 +115,16 @@ citations do establish is the shape of each recursion, and that is what this fil
   benefits and expenses −), with the outgo-positive orientation published as
   `liability_cf(t) = −net_cf(t)`. Intermediate values at full precision; displayed cash flows to euro
   cents, `pols_if` to six decimals **[std]**.
-- **Unisex pricing is a hard constraint, not a convention.** A model point carries `sex` for the
-  **decrement** — the underlying DAV tables are sex-specific raw material [REG-R47] [REG-R49] — and
-  `sex` must not enter the premium, the charge scale or the *Rentenfaktor*, sex-based differences
-  being prohibited for contracts concluded from 21 December 2012 [REG-R34]: the risk charge is struck on the unisex blend of the table.
+- **Unisex pricing, by tariff generation.** A model point carries `sex` for the **decrement** — the
+  underlying DAV tables are sex-specific raw material [REG-R47] [REG-R49]. For the generations from
+  2013 on, `sex` must not enter the premium, the charge scale or the *Rentenfaktor*, sex-based
+  differences being prohibited for contracts concluded from 21 December 2012 [REG-R34]: the risk
+  charge is struck on the unisex blend of the table. For the generations 1987, 1994, 2000, 2004,
+  2005, 2007 and 2012, the first-order rate (the tariff rate of the risk charge, of the premium
+  equivalence, of the reserve and of the present value of the annuity) is the table of the
+  insured's own sex, set by the row `mort_tariff_unisex` = 0 in `param_keyed.csv` (decision of the
+  owner, 2026-11-30); the best estimate reads the own sex for every generation as before. The
+  choice belongs to the generation, not to the model point.
 
 ---
 
@@ -132,7 +138,7 @@ The right-hand column names the points that exercise each attribute away from it
 |---|---|---|---|
 | `point_id` | int | Key; `Projection` is parameterized by it | all |
 | `policy_id` | str | Label, `DE-RV-nnnn` | all |
-| `sex` | enum {M, F} | Decrement only; **never** priced [REG-R34] | 2, 4, 7, 9, 11, 13 are F |
+| `sex` | enum {M, F} | Decrement; priced only in the first-order rate of the generations 1987 to 2012 named in `param_keyed.csv` (`mort_tariff_unisex` 0); **never** priced for the generations from 2013 on [REG-R34] | 2, 4, 7, 9, 11, 13 are F |
 | `issue_age` | int | Age last birthday at inception | all |
 | `issue_year` | int | Calendar year of inception; it is the year the declared rates and the guarantee vintage are read at [REG-R14] [REG-R49], and with `issue_age` it gives the birth year the column `birth_year` states on every shipped point, at which the generational mortality table is read. `issue_year` plus the completed policy years `duration_init` is 2027 on every point, so every point opens at the valuation date 1 January 2027 (decision of 2026-11-11) | 2027 on the twelve new-business points; 6 (2005), 14 (2017) |
 | `duration_m_init` | int | Complete policy **months** already elapsed; 0 = new business. The model counts the elapsed duration in whole years, `duration_init = duration_m_init // 12`, already 0-based, so the frame opens at `t_start() = 12 × duration_init`; a value that is no multiple of 12 is accepted and computed as its completed years | 6 (264), 14 (120) |
@@ -160,7 +166,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `prem_cum_pp_init` | EUR | Premiums paid before the valuation date — the *Beitragsrückgewähr* base | 6, 14 |
 | `alpha_amort_pp_init` | EUR | Acquisition charge already amortised before the valuation date. Read only where `acq_open_pp_init` is 0; above 0 the open cost replaces the zillmered balance it would derive (see "The open acquisition cost") | 6 (2 592), 14 (900) |
 | `tariff_id` | enum {rente_aufgeschoben, rente_einmalbeitrag, rente_hinterbliebene, rente_ohne_kapitalwahl, rente_beziffert, rente_beitragsgarantie, rueckdeckung} | The tariff within the product class. Neutral value `rente_aufgeschoben` on every point | none |
-| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on the points of issue 2027, `2005` on points 6 and 20 (issue 2005), `2017` on point 14 (issue 2017); a schema point carries it from the point it descends from | none |
+| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; it is read only by the choice of the first-order rate by generation, `mort_tariff_unisex` in `param_keyed.csv` (decision of the owner, 2026-11-30), and by no other formula. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on the points of issue 2027, `2005` on points 6 and 20 (issue 2005), `2017` on point 14 (issue 2017); a schema point carries it from the point it descends from | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
@@ -481,7 +487,7 @@ own, which need not follow from the year of issue. No cell reads the table or th
 | *Rentengarantiezeit* | Payment continues until the agreed years expire, *"unabhängig davon, ob die versicherte Person diesen Termin erlebt"*; commutable to a present value at the payout-phase *Rechnungszins* | [S1] § 1 Abs. 4; [S4] § 1 Abs. 4 and § 10 Abs. 14; [S9] § 1 Abs. 5; [R17] [R24] |
 | Surrender in payment | None | [REG-R28]; reading **[std]** |
 | Mortality basis | **DAV 2004 R (Aggregattafel)**, a *Generationentafel*, first order carrying safety margins over second order; carriers derive their own tables from it (*NÜRNBERGER Tafel 2013R*, *Debeka 01/21 R*) | [S4] § 1 Abs. 6, [S5] [S6] [S7] [S16]; [S9] [S11] for the derived tables; [R12] [R13] [REG-R47] [REG-R49] |
-| Unisex tariff | Sex may not enter premium or benefit for contracts from 21 December 2012 | [REG-R34] |
+| Unisex tariff | Sex may not enter premium or benefit for contracts from 21 December 2012; the generations 1987 to 2012 named in `param_keyed.csv` keep the own sex in the first-order rate (decision of the owner, 2026-11-30) | [REG-R34] |
 
 ### (b) Insurer-discretionary current elements (snapshot; revisable annually)
 
@@ -566,7 +572,7 @@ Gompertz, **`q_base(M, x) = 0,008 × 1,11^(x − 65)`**, women at 0,6 of men, cl
 simplification of the *Starttrend* / *Zieltrend* structure the German construction actually uses,
 and documented as one rather than presented as a replication [REG-R49].
 
-The tariff rate is the unisex blend of the table, the second-order (best-estimate) basis the own sex loaded:
+The tariff rate is the unisex blend of the table for the generations from 2013 on, and the table of the own sex for the generations 1987 to 2012 named in `param_keyed.csv` (`mort_tariff_unisex` = 0, decision of the owner, 2026-11-30); the second-order (best-estimate) basis is the own sex loaded:
 
     mort_rate_tariff(t) = 0,45 q(M, x(t), g) + 0,55 q(F, x(t), g),    mort_rate(t) = q(sex, x(t), g) × 1.15  [std]
 
@@ -1276,9 +1282,11 @@ becomes a test in `tests/test_klassische_rentenversicherung_de.py`.
     a single global rate leaves the *total* looking almost right and puts the money in the wrong
     account, where it carries no guarantee.
 16. **Letting `sex` reach the tariff.** Unisex has been compulsory since 21 December 2012
-    [REG-R34]. Assert that two model points identical but for `sex` produce identical `prem_pp`,
-    identical `charge_*`, `charge_risk_pp` included — `mort_rate_tariff` is the unisex blend of
-    the table since the switch to the table factory, where it was read on the own sex — and
+    [REG-R34] for the generations from 2013 on. Assert that two model points of such a generation
+    identical but for `sex` produce identical `prem_pp`, identical `charge_*`, `charge_risk_pp`
+    included — `mort_rate_tariff` is the unisex blend of the table there; for the generations of
+    `param_keyed.csv` (`mort_tariff_unisex` = 0) the own-sex rate is the tariff rate by design, and
+    the two points differ — and
     identical `annuity_rate_appl()`; only `mort_rate`, the decrement, differs.
 17. **Amortising the acquisition charge against a shrunken *Beitragssumme*.** The § 4 DeckRV base is
     the sum of all premiums payable under the contract as written [REG-R16], not the premiums a later

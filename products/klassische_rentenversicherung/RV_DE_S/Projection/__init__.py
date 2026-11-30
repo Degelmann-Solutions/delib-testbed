@@ -192,7 +192,7 @@ Delta(k)                    spread_diff_pp(k)               Vtilde(k) - V(k)
 i                           int_rate(purpose)               Rechnungszins
 d(k)                        decl_rate(k)                    Declared laufende Verzinsung
 b(k)                        bonus_rate(k)                   max(0, d(k) - i)
-q*(t)                       mort_rate_tariff(t, purpose)    First-order mortality, unisex
+q*(t)                       mort_rate_tariff(t, purpose)    First-order mortality, unisex (own sex before 2013)
 (base)                      mort_rate_base(t)               Table rate, own sex, the base of q
 q(t)                        mort_rate(t)                    Best-estimate mortality, annual
 q^m(t)                      mort_rate_mth(t)                The monthly rate applied
@@ -502,6 +502,23 @@ def mort_be_factor():
     products/klassische_rentenversicherung/model.md:516
     """
     return param("mort_be_factor")                                   # noqa: F821
+
+
+def mort_tariff_unisex():
+    """Whether the first-order rate reads the unisex blend of the two sexes (1) or the table
+    of the insured's own sex (0), from *param_tariff_type.csv*, by generation from
+    *param_keyed.csv*.
+
+    1 for the generations from 2013 on: the blend of 45 % men and 55 % women,
+    ``unisex_mix_male``.  0 for the generations 1987, 1994, 2000, 2004, 2005, 2007 and 2012,
+    whose first-order rate is the table of the insured's own sex, the best estimate
+    ``mort_be_factor`` times that rate as before.
+
+    Override reason: the tariff generations before the unisex switch read the rate of their
+    own sex, a choice of the product per generation (docs/core.md, "The keyed table access",
+    rule 4)
+    """
+    return int(param("mort_tariff_unisex"))                          # noqa: F821
 
 
 # ----------------------------------------
@@ -940,7 +957,9 @@ def charge_risk_pp(k):
 
     The rate is the core's ``mort_rate_tariff``, the **unisex blend** of the table's rates
     for a man and a woman of the attained age and the birth year, 45 % men (the row
-    ``unisex_mix_male``): sex does not enter the charge scale.  It is read at
+    ``unisex_mix_male``), for the generations from 2013 on: sex does not enter their charge
+    scale.  For the generations before the unisex switch (``mort_tariff_unisex()`` 0) it is
+    the table's rate of the insured's own sex.  It is read at
     ``mort_rate_tariff(12 * k)`` — the first month of policy year ``k``, which is where the
     monthly clock and the annual one meet.  ``mort_rate_tariff`` returns the **year's** rate
     at every month of that year, so the argument selects the year and not a month, and the

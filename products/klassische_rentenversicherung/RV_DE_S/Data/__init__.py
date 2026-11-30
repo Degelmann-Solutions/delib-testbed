@@ -79,7 +79,9 @@ improve)^(g + x - 2005)``, the rate of the calendar year ``g + x``. The table's 
 are rows of ``core/Core/Data/param_tables.csv``, each with its provenance; the projection
 takes 1.15 of the rate on the insured's own sex, the row ``mort_be_factor``, as the best
 estimate, and the blend of 45 % men and 55 % women, the row ``unisex_mix_male``, as the
-tariff rate. Dropping a licensed or company generational table in place of this one is a
+tariff rate of the generations from 2013 on; the generations 1987 to 2012 named in
+``param_keyed.csv`` (``mort_tariff_unisex`` 0) take the rate of their own sex as the tariff
+rate, decision of the owner, 2026-11-30. Dropping a licensed or company generational table in place of this one is a
 change of the table's rows and changes the basis with no formula change — but note that the
 table and the *Rentenfaktor* below are **not calibrated to each other**, and the
 *Rentenfaktor* is authoritative, so a substitution must either re-strike the factors or

@@ -533,6 +533,15 @@ are the shipped rates times the ratio of Verbandstafel 1990 to DAV 1997 I (unise
 the first order alike, and every other generation keeps the rates above. The Verbandstafel 1990 itself
 is not shipped; its rows are the proxy the file holds, with the provenance `decision of the owner, 2026-11-30`.
 
+**Generations `2022` and `2025`: DAV 2021 I instead of DAV 1997 I.** The rows of `inception_table.csv`
+with `tariff_generation` `2022` and `2025`, decision of the owner, 2026-11-30, replace the rows of every
+generation (`-`) for the points of those generations, age by age from 18 to 66, and both generations carry
+the same values. The rates are the shipped rates times the ratio of DAV 2021 I to DAV 1997 I (unisex): 1,58 at
+age 20, 1,30 at 30, 1,12 at 40, 0,84 at 50, 0,56 at 60 and 0,58 at 64, linear in age between, 1,58 below 20 and
+0,58 above 64. `i(30)` of these generations is therefore 0,001430. `inc_rate_at_age(x)` reads them for the best
+estimate and for the first order alike; the generations `1994` and every other generation are unchanged. The
+DAV 2021 I itself is not shipped; its rows are the proxy the file holds, with the provenance `decision of the owner, 2026-11-30`.
+
 **Occupational loading.** Multiplicative on `i(x)`, from `occupation_table.csv`: **BG1 1,00**,
 BG2 1,40, BG3 2,10, **BG4 3,00**, BG5 4,50 **[std]**. One base table with occupational loadings is
 how German BU pricing works [S6]; the anchors 1,00 (office) and 3,00 (reference manual) sit inside
@@ -670,7 +679,7 @@ Space (the `annuallife/TradLife_A` layout). Every one but `model_point_table.csv
 | File | Index | Value columns |
 |---|---|---|
 | `model_point_table.csv` | `point_id` | the 234 further columns of the table above: the tariff's 22 model-point attributes, the common columns of the schema and the 27 columns of the class the schema build added (no `provenance` — a model point is a configuration, not an assumption) |
-| `inception_table.csv` | `age` (18 – 66) | `tariff_generation`, `inc_rate`, `provenance`: the rows of every generation (`-`) and the rows of generation `1994` (Verbandstafel 1990, "Generation `1994`") |
+| `inception_table.csv` | `age` (18 – 66) | `tariff_generation`, `inc_rate`, `provenance`: the rows of every generation (`-`), the rows of generation `1994` (Verbandstafel 1990, "Generation `1994`") and the rows of generations `2022` and `2025` (DAV 2021 I, "Generations `2022` and `2025`") |
 | `claim_duration_table.csv` | `dur_year` (1 – 11, the last being ultimate) | `tariff_generation`, `recov_rate`, `provenance`: the rows of every generation (`-`) and the rows of generation `1994` (Verbandstafel 1990, "Generation `1994`, reactivation") |
 | `occupation_table.csv` | `occupation_class` (BG1 – BG5) | `occ_factor`, `label`, `provenance` |
 | `lapse_table.csv` | `policy_year` (1 – 6, the last being ultimate) | `lapse_rate`, `provenance` |

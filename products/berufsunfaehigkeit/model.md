@@ -65,7 +65,8 @@ the **claim** year since onset, on the 1-based claim-duration clock `z` and inde
 reactivation rates (decision of the owner, 2026-11-30), and every other generation the rows of every
 generation (`-`). `inception_table.csv` is keyed by attained `age`, reached through `age(t)`, and
 by `tariff_generation`: the generation `1994` reads its own rows, the Verbandstafel 1990 rates
-(decision of the owner, 2026-11-30), and every other generation the rows of every generation (`-`). The mortality tables are the table factory's, read at `age(t)` too. In `model_point_table.csv`, `duration_m_init` and
+(decision of the owner, 2026-11-30), the generations `2022` and `2025` their own rows, the DAV 2021 I
+rates (decision of the owner, 2026-11-30), and every other generation the rows of every generation (`-`). The mortality tables are the table factory's, read at `age(t)` too. In `model_point_table.csv`, `duration_m_init` and
 `claim_duration_m_init` are **elapsed counts**, already 0-based by nature, and neither is a
 point on the frame's axis — the frame always opens at `t = 0` and carries the elapsed
 duration as an offset inside `duration_mth(t)` — so both are unchanged.

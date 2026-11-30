@@ -1222,7 +1222,8 @@ def inc_rate_at_age(x):
 
     A lookup into *inception_table.csv*, clamped to the table's range 18-66, at the rows of
     the point's generation (``table_generation``): generation 1994 reads the Verbandstafel 1990
-    rates, a multiple of the rows of every generation by age (decision of the owner,
+    rates, a multiple of the rows of every generation by age, and generations 2022 and 2025
+    read the DAV 2021 I rates, the same kind of multiple (decision of the owner,
     2026-11-30).  **[std]**
     and **gross of declinature**: ``accept_factor`` sits on top of it, and a
     replacement table already net of declinature must be used with that factor at 1.00 or

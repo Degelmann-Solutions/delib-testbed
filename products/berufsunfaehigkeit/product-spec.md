@@ -773,7 +773,7 @@ the record: the **naming is itself uncertain**, since reading "TI" as the reacti
 leave disabled-life mortality unspecified, which no multi-state BU model can do [REG-R50];
 **whether a successor to DAV 1997 I exists in general market use could not be established** [R16]
 [R18]; generation `1994` is priced on a Verbandstafel 1990 proxy for the inception rates instead of the
-DAV 1997 I proxy, scaled to it by age (0.73 at 20, 0.75 at 30, 0.90 at 40, 1.05 at 50, 1.24 at 60, 1.12 at 64),
+DAV 1997 I proxy, scaled to it by age (0.73 at 20, 0.75 at 30, 0.90 at 40, 1.05 at 50, 1.24 at 60, 1.12 at 64); generations `2022` and `2025` are priced on a DAV 2021 I proxy for the inception rates instead of the DAV 1997 I proxy, scaled to it by age (1.58 at 20, 1.30 at 30, 1.12 at 40, 0.84 at 50, 0.56 at 60, 0.58 at 64), decision of the owner, 2026-11-30;
 and its reactivation rates on the Verbandstafel 1990 proxy instead of the DAV 1997 RI proxy, scaled to it by claim
 year at age 45 (1.25, 1.15, 1.0, 1.0, 0.9, then 1.1 from year 6), and its disabled-lives mortality on a
 Verbandstafel 1990 proxy, `vt1990ti_proxy`, built like the DAV 1997 TI proxy, instead of that proxy, decision of the owner, 2026-11-30; generation `1994` takes the active lives on the Sterbetafel 1986 proxy `st1986_proxy`, with which the Verbandstafeln 1990 were calculated, generations `2000`, `2004` and `2007` on the DAV 1994 T proxy `dav1994t_proxy`, the basis of DAV 1997 I, instead of the DAV 2008 T proxy, decision of the owner, 2026-11-30; and **the age of the basis is a finding in itself** — tables built in 1997 on older

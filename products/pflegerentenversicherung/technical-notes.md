@@ -649,6 +649,7 @@ throughout.
 | Item | Value | Unit | Rationale |
 |---|---|---|---|
 | `load_acq_bsum_once` | 0.025 | fraction of *Beitragssumme* (25 ‰), at `t = 0` | Set **exactly at** the § 4 DeckRV *Höchstzillmersatz* [REG-R16], so the ceiling binds visibly. The generations 1994, 2004, 2007, 2009, 2012 and 2013 (conclusions up to 2014) carry 0.040 (40 ‰, the ceiling before 1 January 2015) in `param_keyed.csv`, read through `param_basis` in the equivalence and the expenses; the reserve stays without costs |
+| `acq_single_prem_rate` | 0.030 | fraction of the *Einmalbeitrag*, `t = 0`, `prem_form = single` only | The one-off *Abschlusskosten* of a single premium, 3,0 % of the *Einmalbeitrag*, in every generation; read by `alpha_rate()` in place of `load_acq_bsum_once` where `prem_form` is `single`, in the premium equivalence and the acquisition expense; the reserve stays without costs. **[std]**, a Setzung; no charge level for a single premium was established |
 | `load_admin_prem_inst` | 0.030 | fraction of each premium collected | Placeholder; absorbs the *Ratenzahlungszuschlag* the model does not charge separately |
 | `load_admin_pp_mth` | 2.00 | EUR per policy in force per month, `t = 0` prices | Placeholder, a plausible fraction of a mass-market monthly premium |
 | `load_claim_pp_inst` | 1.50 | EUR per annuity payment made | Set **low** — the trigger is determined by a third party [R6], so claims cost is well below a *Berufsunfähigkeitsrente*'s [REG-R29] |
@@ -659,6 +660,11 @@ The *Beitragssumme* the acquisition charge is struck on is
 `beitragssumme_cap_age = 85` **[std]**, and for the single-premium form the *Einmalbeitrag* itself. A
 lifelong-premium contract has no finite *Beitragssumme* without a convention; the cap is that
 convention, and it is a parameter, not a citation.
+
+For the single-premium form the rate is not `load_acq_bsum_once` but `acq_single_prem_rate`
+(3,0 %), so the acquisition charge is `0.030 × P_single` at `t = 0`, in the expenses and in the
+premium equivalence alike (`alpha_rate("prem")` is read by `premium_mth_pp()` and by
+`check_prem_equiv_resid(t)`). The reserve stays without costs in both forms.
 
 **The first-order margins [std].** German practice runs two parallel bases over one contract:
 *erster Ordnung* — prudent, statutorily required [REG-R8], fixing the *Bruttobeitrag* — and *zweiter

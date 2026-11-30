@@ -102,7 +102,9 @@ the *Beitragssumme* convention ``beitragssumme_cap_age`` and the five first-orde
 ``mort_actv_load_first``, none of them cited; the *Rechnungszins* is a model-point column. The expense assumptions are rows too, each unit at the end of its provenance:
 ``load_acq_bsum_once`` (fraction of *Beitragssumme*, charged once at ``t = 0``), ``load_admin_prem_inst``
 (fraction of each *Beitrag* collected), ``load_admin_pp_mth`` (EUR per policy in force per month
-at ``t = 0`` prices) and ``load_claim_pp_inst`` (EUR per annuity payment made), with the
+at ``t = 0`` prices) and ``load_claim_pp_inst`` (EUR per annuity payment made), and
+``acq_single_prem_rate`` (fraction of the *Einmalbeitrag*, the acquisition rate of the single
+premium form in place of ``load_acq_bsum_once``), with the
 house-wide ``expense_infl`` (annual) beside them in the core file; they are placeholder
 levels whose only cited element is the
 25 ‰ ceiling the acquisition charge is set exactly at. The two groups were the files

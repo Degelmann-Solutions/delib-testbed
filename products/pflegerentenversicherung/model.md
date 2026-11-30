@@ -236,7 +236,10 @@ the § 4 DeckRV *Höchstzillmersatz* of 25 ‰ so the ceiling binds visibly [REG
 the generations 1994, 2004, 2007, 2009, 2012 and 2013 (conclusions up to 2014) the rate is 40 ‰, the
 ceiling before the LVRG cut of 1 January 2015; the row of each generation in `param_keyed.csv` replaces
 the tariff type's 25 ‰ for the points of that generation, in the premium equivalence and in the
-expenses alike, and the reserve stays without costs. A
+expenses alike, and the reserve stays without costs. For the *Einmalbeitrag*
+(`prem_form` = `single`) the rate is `acq_single_prem_rate` = 3,0 % of the *Einmalbeitrag* itself,
+in every generation, charged at conclusion in the premium equivalence and in the acquisition expense
+(`alpha_rate()` reads it); the regular premium keeps the rate above. A
 lifelong-premium contract has no finite *Beitragssumme* without a convention, and
 `beitragssumme_cap_age = 85` **[std]** is that convention —
 `P × 12 × (min(prem_end_age, 85) − issue_age)`, and the *Einmalbeitrag* itself where there is

@@ -1915,7 +1915,17 @@ def alpha_rate(purpose):
     opens at ``duration_m_init() > 0`` and the cost was incurred before the valuation
     date.  That is correct, and it is worth knowing before comparing an in-force point's
     first row with a new-business point's.
+
+    Where ``prem_form() == "single"``, the rate is ``acq_single_prem_rate`` of
+    *param_tariff_type.csv*, 3,0 % of the *Einmalbeitrag* in every generation, and the base
+    is the *Einmalbeitrag* itself (:func:`beitragssumme`, counted once).  Every other form and
+    every other point reads ``load_acq_bsum_once`` as before.
+
+    Override reason: the one-off *Abschlusskosten* of a single premium are 3 % of the premium,
+    products/pflegerentenversicherung/technical-notes.md, "Expenses [std]"
     """
+    if prem_form() == "single":                                      # noqa: F821
+        return float(param("acq_single_prem_rate"))                  # noqa: F821
     return param_basis(purpose, "load_acq_bsum_once")                # noqa: F821
 
 
@@ -2517,7 +2527,7 @@ def premium_mth_pp():
     """
     if premium_mth() > 0.0:
         return premium_mth()
-    acq_load = param_basis("prem", "load_acq_bsum_once")             # noqa: F821
+    acq_load = alpha_rate("prem")
     admin_pct = param_basis("prem", "load_admin_prem_inst")          # noqa: F821
     if prem_form() == "single":
         a1 = acq_load
@@ -2769,7 +2779,9 @@ def check_prem_equiv_resid(t):
     ``P m tar_pols_prem(t)`` on due months, the benefit leg the *Pflegerente* valued on
     ``tar_esc_pg`` plus the *Beitragsrückgewähr* where the option is on, and the expense leg
     the *Zillmerung* allowance at ``t = 0``, the per-policy administration, the
-    premium-related administration and the claims cost.
+    premium-related administration and the claims cost.  The allowance reads
+    :func:`alpha_rate`, the same rate the expenses read, so for an *Einmalbeitrag* it is
+    the 3 % of the premium of ``acq_single_prem_rate``.
 
     It is **not** a tautology.  The premium level comes from the closed form in
     :func:`premium_mth_pp`, but both legs here are re-assembled month by month from the
@@ -2791,9 +2803,9 @@ def check_prem_equiv_resid(t):
     admin_pct = param_basis("prem", "load_admin_prem_inst")          # noqa: F821
     admin_pp = param_basis("prem", "load_admin_pp_mth")              # noqa: F821
     per_payment = param_basis("prem", "load_claim_pp_inst")          # noqa: F821
-    acq_load = param_basis("prem", "load_acq_bsum_once")             # noqa: F821
+    acq_load = alpha_rate("prem")
 
-    prem_leg = p0 * mult * tar_pols_prem(t) if prem_due_tariff(t) else 0.0
+    prem_leg =p0 * mult * tar_pols_prem(t) if prem_due_tariff(t) else 0.0
 
     state = tar_ledger(t)
     ben_leg = 0.0

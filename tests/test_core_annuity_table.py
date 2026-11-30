@@ -291,3 +291,30 @@ def test_the_annuity_base_table_is_read_with_the_shift_of_the_year_of_birth_and_
         assert other.mort_table_access("M") == ("dav2004r_proxy", 0, 1.0)
     finally:
         copy.close()
+
+
+def test_the_1987_base_table_is_read_with_the_shift_of_the_year_of_birth(tmp_path):
+    """The generation 1987 of the classic annuity reads ``st1987r_proxy`` at the attained age
+    plus the shift of the year of birth; the other generations keep their table."""
+    # point 1: a man born 1977 (shift -2), moved to the generation 1987
+    folder = product_copy(tmp_path, RV)
+    edit_point(folder, 1, tariff_generation="1987")
+    copy = mx.read_model(folder / MODELS[RV], name="RvBase1987")
+    try:
+        base = copy.Projection[1]
+        assert base.tariff_generation() == "1987"
+        assert base.mort_table_access("M") == ("st1987r_proxy", -2, 1.0)
+        for x in range(30, 119):
+            assert base.mort_rate_table("M", x) == base.mort_rate_table_of(
+                "st1987r_proxy", "M", x - 2, 0, 1.0)
+        assert base.mort_rate_table_of("st1987r_proxy", "M", 65, 0, 1.0) == pytest.approx(
+            0.01097, abs=5e-6)
+        assert base.mort_rate_table_of("st1987r_proxy", "F", 65, 0, 1.0) == pytest.approx(
+            0.00601, abs=5e-6)
+        assert base.mort_rate_table_of("st1987r_proxy", "M", 65, 0, 1.0) == pytest.approx(
+            1.2 * base.mort_rate_table_of("dav1994r_proxy", "M", 65, 0, 1.0), rel=1e-6)
+        assert base.mort_rate_table("M", 122) == 1.0
+        other = copy.Projection[3]
+        assert other.mort_table_access("M") == ("dav2004r_proxy", 0, 1.0)
+    finally:
+        copy.close()

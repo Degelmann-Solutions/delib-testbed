@@ -955,6 +955,26 @@ at 120 at the latest and `check_decrement_closure` holds; at shift 0 nothing cha
 and the end of the frame stay at the table of the tariff type, `dav2004r_proxy`. No shipped point
 carries one of the three generations; the test gives one to a point in a scratch copy.
 
+### The base table of the generation 1987 (task Sterbetafel 1987 R, [std])
+
+A contract of the generation `1987` (column `tariff_generation`, issue 1987 to 1994) takes its
+mortality, first order and best estimate, from the base table `st1987r_proxy` of the core's table
+factory instead of the generational `dav2004r_proxy`: a period table per sex, a Makeham law
+without a trend, a **[std] proxy** of the Sterbetafel 1987 R with none of its values (a Setzung of
+the owner, 2026-11-30). Its rate is 1.2 times that of `dav1994r_proxy` (the factor `b` of both
+sexes is 1.2 times that of the proxy of DAV 1994 R; `a` and `c` are the same); at age 65 it is
+0.01097 for men and 0.00601 for women. It is read as the base table of 1994 is, at the attained age
+plus the age shift by year of birth, `q(sex, x) = q_base(sex, x + s(g))`, `g = birth_year()`, with
+the thirteen bands of `param_age_shift.csv` (6 for the born up to 1900, 0 for 1951 to 1960, -6 from
+2011), the same for both sexes and for every generation that has them. `param_table_keys.csv`
+gives the generation the table, `param_age_shift.csv` its 13 bands. Every other generation keeps
+the table it had, and no error is thrown.
+
+No cell changes; the end of the table is handled as in the section above (rate 1 at a shift other
+than 0 from age 120 on, already in the core). The simplest choice where the order leaves it open:
+the table is one table for first order and best estimate, as the base table of 1994. No shipped
+point carries the generation `1987`; the test gives one to a point in a scratch copy.
+
 ### The *Rentenbeginn*
 
 All of it happens at the end of the last accumulation **month** `t = 12n − 1` — which is the end of

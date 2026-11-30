@@ -208,8 +208,18 @@ commission `comm_acq_bsum_makler` of 0.040 of the *Beitragssumme* in every gener
 through `param()` from `param_tariff_type.csv`, in place of `comm_acq_bsum_once` and of the
 generation rows of `param_keyed.csv`; its renewal commission is `comm_renew_makler` of 0.010 of
 each gross premium instead of 0.015. The acquisition charge, the instalments and the expenses are
-unchanged. A net tariff is not touched by the rule, and no shipped point is a makler point that is
-not a net tariff.
+unchanged. A net tariff pays no commission at all (see the next paragraph), so the rule does not
+reach it; point 14 is a makler point that is a net tariff, and so pays none.
+
+**The net tariff.** A model point with `net_tariff` = 1 (`is_net_tariff()`) charges no acquisition
+cost and pays no commission, on every sales channel, in every cost group and in every generation.
+`alpha_rate()` and `charge_acq_sp_once()` are 0, so the zillmer amount, its instalments and the
+*Zuzahlungskosten* of a *Zuzahlung* are all 0; `comm_acq_pp()` and `comm_renew()` are 0, so there is
+neither an *Abschlussprovision* nor a *Folgeprovision*. The rest of the cost group
+(`charge_admin_prem_inst`, `charge_admin_av_ann`, `charge_admin_pp_mth`, the stornoabzug) and the
+insurer's own expenses (`expense_acq_pp_once`, the maintenance, the per-event expenses) are
+unchanged. The instalment count and `check_acq_charge()` stay as they are: the ledger closes on 0.
+With `net_tariff` = 0 the rule changes nothing.
 
 **The direct channel.** A model point with `sales_channel` `direkt` that is not a *Nettotarif*
 (`is_direkt_channel()`, reading `sales_channel()` and `is_net_tariff()`) has no acquisition charge

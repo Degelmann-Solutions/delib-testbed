@@ -520,7 +520,17 @@ financing problem the *Höchstzillmersatz* and the five-year spread exist to reg
 commission of **40 ‰ of the *Beitragssumme*** at inception in every generation, and a renewal
 commission of **1.0 %** of each gross premium instead of 1.5 % **[std]**. Both rates are rows of
 `param_tariff_type.csv`. The acquisition charge, the expenses and the unit-linked charges are not
-changed by the channel, and a *Nettotarif* keeps the commission its own cells give it.
+changed by the channel. A *Nettotarif* pays no commission at all, so the channel does not reach it
+(see the next paragraph).
+
+**The Nettotarif charges no acquisition cost and pays no commission.** A contract with
+`net_tariff` = 1 has **no** acquisition charge on the *Beitragssumme* (0 %, no *Zillmerung*, no
+instalment), **no** acquisition charge on a *Zuzahlung* (0 %), and **no** commission, neither the
+initial (*Abschlussprovision*) nor the renewal (*Folgeprovision*) commission, in every cost group, on
+every *Vertriebsweg* and in every generation. The *Nettotarif* takes precedence over the channel.
+The tariff's other charges (the premium-based and the fund-based administration charges, the
+*Stückkosten*, the *Risikobeitrag*) and the insurer's own expenses are unchanged; with `net_tariff`
+= 0 nothing changes **[std]**, task of 2026-11-30.
 
 **The direct channel pays no commission and no one-off acquisition charge.** A contract sold
 *Vertriebsweg* direkt (`sales_channel` `direkt`) that is not a *Nettotarif* has **no acquisition
@@ -528,7 +538,8 @@ charge on the *Beitragssumme***, no *Zillmerung* and no instalment (`acq_bsum_di
 **no commission**, neither initial nor renewal. In exchange the premium-based charge of its cost
 group rises by **2.5 percentage points** (`acq_run_prem_direkt`) while premiums flow, so 4.00 %
 becomes **6.5 %** on the composite. The charge on a *Zuzahlung* stays, and the insurer's own
-expenses are unchanged. A *Nettotarif* keeps its own cells, the standard channel is not touched
+expenses are unchanged. A *Nettotarif* pays no commission and no acquisition charge on any channel
+(see above), so the direkt rules do not reach it; the standard channel is not touched
 **[std]**, task of 2026-11-30; all rates are rows of `param_tariff_type.csv`.
 
 ### Termination and values

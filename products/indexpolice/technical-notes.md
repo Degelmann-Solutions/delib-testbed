@@ -189,8 +189,8 @@ from its base value, so that no column is carried without being tested.
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
 | `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
-| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point | none |
-| `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point | none |
+| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point. Read by `is_net_tariff()`; a *Nettotarif* carries no *Amortisationszuschlag* and no makler expense surcharge (paragraph "The sales channel `makler`", under the expenses and charges) | none |
+| `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point. Read by `sales_channel()`; `makler` carries the *Amortisationszuschlag* of 15 ‰ (paragraph "The sales channel `makler`", under the expenses and charges) | none |
 | `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
 | `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
 | `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. Neutral value `none` on every point | none |
@@ -640,6 +640,8 @@ an expense is the insurer's cash outgo in `net_cf`. All levels **[std]**.
 | Acquisition charge `charge_acq_bsum_once` | 2,5 % of the *Beitragssumme*, spread over `acq_spread_years = 5` premium-paying years, a row of `param_tariff_type.csv`; 4,0 % for the generations 2007, 2012 and 2013 (`param_keyed.csv`) | at the *Höchstzillmersatz* [REG-R16] |
 | Cap of the acquisition charge `charge_acq_cap_bsum_once` | `0.0` in `param_tariff_type.csv`, no own cap, so the core's `zillmer_cap_bsum` (25 ‰) holds; 4,0 % for the generations 2007, 2012 and 2013 (`param_keyed.csv`) | read by `acq_charge_cap_bsum()`, which both acquisition charge profiles use |
 | Acquisition expense `expense_acq_bsum_once` | 2,5 % of the *Beitragssumme*, a row of `param_tariff_type.csv`, incurred **in full at inception**; 4,0 % for the generations 2007, 2012 and 2013 (`param_keyed.csv`) | the *Zillmer* strain: paid out at once, recovered over five years |
+| *Amortisationszuschlag* `charge_acq_makler_bsum_once` | 1,5 % of the *Beitragssumme* on `sales_channel` = `makler` that is not a *Nettotarif*, else 0; a row of `param_tariff_type.csv`, read by `charge_acq_makler_bsum()` | added to the acquisition charge **outside** `acq_charge_cap_bsum()`, on the same years (at once on a single premium), in the account and in the § 169 shadow account alike [std] (task Vertriebsweg makler) |
+| Aufschlag auf die Abschlusskosten `expense_acq_makler_bsum_once` | 1,5 % of the *Beitragssumme* on the same points, else 0; a row of `param_tariff_type.csv`, read by `expense_acq_makler_bsum()` | added to `expense_acq_bsum_once` at inception, so the insurer's acquisition outgo rises by the amount the charges recover [std] (task Vertriebsweg makler) |
 | Premium charge `β` (`charge_admin_prem_inst`) | 3 % of each gross premium collected, a row of `param_tariff_type.csv` | *Verwaltungskosten* |
 | Reserve charge `γ` (`charge_admin_av_ann`) | 0,25 % a year of the post-premium balance, a row of `param_tariff_type.csv` | *Verwaltungskosten* |
 | Maintenance expense | 36,00 € per policy a year (`expense_admin_pp_ann`, a row of `param_tariff_type.csv`), inflating at `expense_infl` = 2,0 %, an item of the core file `param_core.csv` | *Stückkosten* |
@@ -651,6 +653,18 @@ MindZV loop**: it does not compute a cost result, take 50 % of it and add it to 
 [REG-R18]. The declared rate is exogenous, and a user who changes the expense assumptions changes
 `net_cf` without changing the surplus the policyholder receives. That is a stated limitation, not an
 oversight.
+
+**The sales channel `makler` (task Vertriebsweg makler).** On a point with `sales_channel` = `makler`
+that is not a *Nettotarif* (`net_tariff` = 1 switches the rule off, and the net tariff goes first), the
+tariff levies an *Amortisationszuschlag* of 15 ‰ of the *Beitragssumme* on top of its acquisition charge,
+in the same premium-paying years as that charge and at once on a single premium. The insurer's own
+acquisition expense rises by the same 15 ‰ at inception. Both rates are rows of `param_tariff_type.csv`
+and are read through `param()` by the two cells `charge_acq_makler_bsum()` and `expense_acq_makler_bsum()`,
+which read `sales_channel()` and `is_net_tariff()`, never the model point column. The surcharge is outside
+the *Höchstzillmersatz* cap, so the makler charge can exceed 25 ‰ on the tariff's own charge line; the
+statutory reading of that is not settled here. It enters the account and the § 169 shadow account by
+the same amount, so the account roll-forward and the surrender floor move together. On `standard` and
+`direkt` points, and on every shipped point, nothing changes and no error is raised.
 
 ---
 
@@ -700,9 +714,10 @@ amount times the count it is struck on.
     due(k) = k < prem_term_y      (level form: policy years 1 … prem_term_y);  k = k₀ only  (single form)
     P(k)   = P_b(k) · φ           where due(k)
            = 0                    otherwise
-    α(k)   = min(charge_acq_bsum_once, acq_charge_cap_bsum()) · BS / min(acq_spread_years, prem_term_y)   for
+    α(k)   = ( min(charge_acq_bsum_once, acq_charge_cap_bsum()) + charge_acq_makler_bsum() ) · BS / min(acq_spread_years, prem_term_y)   for
              k < min(acq_spread_years, prem_term_y), i.e. the first that many premium-paying
-             years, 0 afterwards
+             years, 0 afterwards; charge_acq_makler_bsum() is 0 unless sales_channel = makler
+             and net_tariff = 0, and sits outside the cap
     α₅(k)  = the same with acq_spread_years replaced by 5, unconditionally
     P⁺(k)  = P(k) − α(k) − charge_admin_prem_inst · P(k)
     Π(k+1) = Π(k) + P_b(k) where due(k),      Π(k₀) = prem_cum_pp_init
@@ -852,7 +867,7 @@ Two reported quantities that are not cash flows:
 
 ### Expenses and the cash flow statement
 
-    exp_acq_pp(t)   = expense_acq_bsum_once · BS      at t = t₀ and only if duration_init == 0
+    exp_acq_pp(t)   = ( expense_acq_bsum_once + expense_acq_makler_bsum() ) · BS      at t = t₀ and only if duration_init == 0
     exp_maint_pp(k) = expense_admin_pp_ann · (1 + expense_infl)^k      the YEAR's amount
     expenses(t)     = ( exp_acq_pp(t) + exp_maint_pp(duration(t)) / 12 ) · l(t)
 

@@ -284,6 +284,13 @@ policyholder and raise the declared rate [R8] — so changing an expense assumpt
 `net_cf` without changing what the policyholder receives. That is a stated limitation and the
 one place where the model's economics are knowingly incomplete.
 
+On the sales channel `makler` (`sales_channel()`, outside a *Nettotarif*, `is_net_tariff()`), the
+tariff adds an *Amortisationszuschlag* of 15 ‰ of the *Beitragssumme* to its acquisition charge, outside
+the *Höchstzillmersatz* cap and in the same years, and the insurer's acquisition expense rises by the
+same 15 ‰ at inception. Both rates are rows of `param_tariff_type.csv`. Neither figure comes from a
+carrier document; the rule is the task's and is **[std]**. The standard and direct channels, and every
+shipped point, are unchanged.
+
 `av_min_pp(k)` is a **shadow** account carrying the same recursion with the acquisition
 charge on the statutory five-year spread of § 169 Abs. 3 VVG, and it exists only to produce
 `min_surr_pp(k)`. It is not the reserve, it is not published in the cash flow statement, and

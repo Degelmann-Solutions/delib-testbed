@@ -436,6 +436,7 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
 |---|---|---|
 | *Abschluss- und Vertriebskosten* | **2,5 % of the *Beitragssumme***, financed by *Zillmerung*, against a DeckRV § 4 *Höchstzillmersatz* of **25 ‰** ("Der Zillmersatz darf 25 Promille der Summe aller Prämien nicht überschreiten"), cut from 40 ‰ on 1 January 2015 | **matches both retrieved carrier disclosures** [S4] [S11]; ceiling [R7] [REG-R16] [REG-R20]. For the generations 2007, 2012 and 2013 (issue 2007 to 2014) the charge and the expense are **4,0 %** of the *Beitragssumme* and the ceiling **40 ‰**, the level then in force; the ceiling is the tariff's own value, not the core's 25 ‰ |
 | Acquisition-cost spread | Over the **first five years** | **[std]** (25); [REG-R28] |
+| *Amortisationszuschlag* on the sales channel *Makler* (not a *Nettotarif*) | **15 ‰ of the *Beitragssumme***, in the same instalments and years as the acquisition charge (at once for an *Einmalbeitrag*), outside the *Höchstzillmersatz* cap; the same amount in the account and in the shadow account of the *Mindestrückkaufswert*; the insurer's *Abschlusskosten* rise by the same 15 ‰ at inception. A *Nettotarif* is exempt; the channels *standard* and *direkt* are unchanged | **[std]**, task Vertriebsweg makler; (30) |
 | *Verwaltungskosten*, premium-based `β` | **3 % of each gross premium** | **[std]** (26) |
 | *Verwaltungskosten*, reserve-based `γ` | **0,25 % of the *Deckungskapital* per year** | **[std]** (26) |
 | *Stückkosten* | **36,00 € per policy per year**, inflating at 2,0 % | **[std]** (26) |
@@ -497,6 +498,12 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
     and tracking it needs a conversion-cohort ledger. The technical notes say so, state what the paid-up
     path would do, and expose a shortened *Beitragszahlungsdauer* as a model-point column, so the
     deterministic form of the same effect is exercised and tested.
+
+30. **The makler surcharge is a task of the sales channel, not a market finding.** On the sales channel
+    *Makler*, outside a *Nettotarif*, the tariff levies 15 ‰ of the *Beitragssumme* beyond its acquisition
+    charge and the insurer pays the same 15 ‰ beyond its acquisition expense. Neither figure was taken from
+    a carrier document; both are **[std]** levels set by the task and held in `param_tariff_type.csv`. The
+    statutory reading of a charge above the *Höchstzillmersatz* is open.
 
 ---
 

@@ -641,6 +641,33 @@ def acq_charge_cap_bsum():
     return param("zillmer_cap_bsum")                                  # noqa: F821
 
 
+def charge_acq_makler_bsum():
+    """The *Amortisationszuschlag* of the sales channel *Makler* per unit of the *Beitragssumme*.
+
+    ``charge_acq_makler_bsum_once``, 15 per mille, where ``sales_channel()`` is ``makler`` and
+    the point is not a *Nettotarif*; 0.0 on every other point, the neutral value. It is not
+    limited by :func:`acq_charge_cap_bsum`, and it is taken in the rates and years of the
+    acquisition charge of the tariff, so :func:`prem_charge_acq_pp` and
+    :func:`prem_charge_acq_min_pp` add it outside their ``min`` and on the same spread.
+    The cells are read, never the column ``model_point()``, and the net tariff goes first.
+    """
+    if is_net_tariff() or sales_channel() != "makler":                # noqa: F821
+        return 0.0
+    return param("charge_acq_makler_bsum_once")                       # noqa: F821
+
+
+def expense_acq_makler_bsum():
+    """The insurer's *Aufschlag* on its acquisition expense per unit of the *Beitragssumme*.
+
+    ``expense_acq_makler_bsum_once``, 15 per mille, on the same condition as
+    :func:`charge_acq_makler_bsum` (``sales_channel()`` ``makler``, not a *Nettotarif*); 0.0
+    otherwise. It is incurred at inception together with :func:`exp_acq_pp`.
+    """
+    if is_net_tariff() or sales_channel() != "makler":                # noqa: F821
+        return 0.0
+    return param("expense_acq_makler_bsum_once")                      # noqa: F821
+
+
 def prem_charge_acq_pp(k):
     """``alpha(k)``: the acquisition charge deducted from the premium in period k.
 
@@ -652,14 +679,20 @@ def prem_charge_acq_pp(k):
     there being only one premium to take it from.  A generation of issue 2007 to 2014 pays
     40 per mille in its place (``charge_acq_bsum_once`` and the cap both keyed).
 
+    On a *Makler* point that is not a *Nettotarif* the *Amortisationszuschlag*
+    :func:`charge_acq_makler_bsum` (15 per mille of the *Beitragssumme*) is added to the
+    charge outside the ``min``, so the cap does not bind it, and it is spread on the same
+    years, or taken at once on a single premium.
+
     This is a **charge**, a deduction from the policyholder's account.  The insurer's own
     acquisition **expense** is :func:`exp_acq_pp`, falls in one lump at inception, and is
     the *Zillmer* strain the five-year recovery works off.
     """
     if not prem_due(12 * k):
         return 0.0
-    charge = min(param("charge_acq_bsum_once"),                       # noqa: F821
-                 acq_charge_cap_bsum()) * beitragssumme()             # noqa: F821
+    charge = (min(param("charge_acq_bsum_once"),                      # noqa: F821
+                  acq_charge_cap_bsum())
+              + charge_acq_makler_bsum()) * beitragssumme()           # noqa: F821
     if prem_form() == "single":
         return charge
     spread = min(param("acq_spread_years"), prem_term_y())           # noqa: F821
@@ -678,11 +711,15 @@ def prem_charge_acq_min_pp(k):
 
     A single premium is taken once, so there is no second premium over which to spread
     anything and the two profiles coincide there by construction rather than by parameter.
+
+    The *Makler* *Amortisationszuschlag* :func:`charge_acq_makler_bsum` is in this shadow
+    account too, so the account and its § 169 floor move by the same amount.
     """
     if not prem_due(12 * k):
         return 0.0
-    charge = min(param("charge_acq_bsum_once"),                       # noqa: F821
-                 acq_charge_cap_bsum()) * beitragssumme()             # noqa: F821
+    charge = (min(param("charge_acq_bsum_once"),                      # noqa: F821
+                  acq_charge_cap_bsum())
+              + charge_acq_makler_bsum()) * beitragssumme()           # noqa: F821
     if prem_form() == "single":
         return charge
     spread = min(param("surr_spread_years"), prem_term_y())          # noqa: F821
@@ -2396,10 +2433,15 @@ def exp_acq_pp(t):
     strain: the insurer pays it at once and recovers it through
     :func:`prem_charge_acq_pp` over five years, and setting the expense equal to the charge
     is what makes the strain visible in ``net_cf`` rather than assumed away.
+
+    On a *Makler* point that is not a *Nettotarif* the expense rises by
+    :func:`expense_acq_makler_bsum` (15 per mille of ``BS``), the same amount the charge
+    adds, so the strain is still set equal to what the charges recover.
     """
     if t != t_start() or not is_new_business():
         return 0.0
-    return param("expense_acq_bsum_once") * beitragssumme()          # noqa: F821
+    return (param("expense_acq_bsum_once")                            # noqa: F821
+            + expense_acq_makler_bsum()) * beitragssumme()            # noqa: F821
 
 
 def exp_maint_pp(k):

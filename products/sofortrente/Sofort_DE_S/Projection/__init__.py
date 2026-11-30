@@ -832,18 +832,44 @@ def tariff_lives(k, life=1):
     return p * (1.0 - tariff_rate_mth(k - 1, life))
 
 
+def is_makler():
+    """Whether the point is a *Makler* contract that is not a *Nettotarif*.
+
+    ``sales_channel()`` is ``makler`` and ``is_net_tariff()`` is False.  The *Nettotarif*
+    goes first: on a net tariff the makler rates do not apply, whatever the channel.  On
+    the neutral channel ``standard`` and on ``direkt`` the question is False and no rate
+    changes.  Read by :func:`acq_loading_sp` and :func:`expense_acq_sp_rate`.
+    """
+    return sales_channel() == "makler" and not is_net_tariff()       # noqa: F821
+
+
+def acq_loading_sp():
+    """alpha: the acquisition loading of the *Einmalbeitrag* in the tariff.
+
+    ``load_acq_makler_sp_once`` (4.0 %) on a makler contract that is not a *Nettotarif*
+    (:func:`is_makler`), else the tariff's ``load_acq_sp_once`` (2.5 %) on the bases of the
+    premium's set.  The rate sits in the *Nettoeinmalbeitrag*, in the annuity the
+    equivalence gives and in the equivalence's check, all of which read it through
+    :func:`net_single_prem`.
+    """
+    if is_makler():
+        return param("load_acq_makler_sp_once")                      # noqa: F821
+    return param_basis("prem", "load_acq_sp_once")                   # noqa: F821
+
+
 def net_single_prem():
-    """SP_net: the *Nettoeinmalbeitrag*, ``prem_gross_level_pp() (1 - load_acq_sp_once)``.
+    """SP_net: the *Nettoeinmalbeitrag*, ``prem_gross_level_pp() (1 - alpha)``.
 
     The insurer deducts the acquisition and distribution loading from the *Einmalbeitrag*
     and annuitises the remainder.  An accumulation product's *Deckungskapital* recursion
     degenerates, for a single premium, to exactly this one netting step.  ``alpha`` is
-    **[std]**: no charge parameter was established at any carrier.
+    :func:`acq_loading_sp`, the tariff's **[std]** 2.5 % or, on a makler contract that is
+    not a *Nettotarif*, its 4.0 %: no charge parameter was established at any carrier.
 
     On the bases of the premium's set: its interest ``int_rate("prem")`` and its costs
     ``param_basis("prem", ...)``.
     """
-    return prem_gross_level_pp() * (1.0 - param_basis("prem", "load_acq_sp_once"))  # noqa: F821
+    return prem_gross_level_pp() * (1.0 - acq_loading_sp())
 
 
 def pay_period_mths():
@@ -1549,13 +1575,27 @@ def claims_other(t, kind):
     raise ValueError("invalid kind")
 
 
+def expense_acq_sp_rate():
+    """The acquisition expense incurred at ``t = 0`` as a rate of the single premium.
+
+    ``expense_acq_makler_sp_once`` (3.5 %) on a makler contract that is not a *Nettotarif*
+    (:func:`is_makler`), else ``expense_acq_sp_once`` (2.0 %).  The fixed amount
+    ``expense_acq_pp_once`` per contract is the same on every channel.
+    """
+    if is_makler():
+        return param("expense_acq_makler_sp_once")                   # noqa: F821
+    return param("expense_acq_sp_once")                              # noqa: F821
+
+
 def expenses_acq(t):
     """The acquisition expense at ``t = 0`` only, ``pols_if_init (expense_acq_sp_once SP + c)``.
 
     The acquisition term appears at ``t = 0`` only, and therefore not at all on an in-force
     point.  All three expense terms are **[std]** — no expense parameter was established at
-    any carrier.  These are the expenses *incurred*.  The two tariff *loadings* —
-    ``load_acq_sp_once`` and ``load_admin_annval_once`` — are pricing parameters and appear
+    any carrier.  These are the expenses *incurred*; on a makler contract that is not a
+    *Nettotarif* the rate is ``expense_acq_makler_sp_once``, 3.5 % (:func:`expense_acq_sp_rate`).
+    The two tariff *loadings*, ``load_acq_sp_once`` (or ``load_acq_makler_sp_once`` on a
+    makler contract) and ``load_admin_annval_once``, are pricing parameters and appear
     only in the equivalence.  Keeping them apart is the point of the split: the gap between
     them is the modelled *Kostenüberschuss*, and a user replacing one set must replace the
     other with it or the modelled profit moves silently.
@@ -1564,7 +1604,7 @@ def expenses_acq(t):
     amount at ``t = 0``, products/sofortrente/technical-notes.md:838
     """
     if t == 0:
-        return pols_if_init() * (param("expense_acq_sp_once")        # noqa: F821
+        return pols_if_init() * (expense_acq_sp_rate()                # noqa: F821
                                  * prem_gross_level_pp()
                                  + param("expense_acq_pp_once"))       # noqa: F821
     return 0.0

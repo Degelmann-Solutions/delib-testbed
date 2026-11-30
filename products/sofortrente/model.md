@@ -448,9 +448,9 @@ table stands.
 | Base year, `omega_age()` | 2005; 121, both the table's | The base year makes the base rates the period rates of 2005, so the anchor's cohort exponent at 65 is `1962 + 65 − 2005 = 22` (before the switch the item `mort_base_year`, 2025, and exponent 2); the limiting age is the table's end age, an upper bound the survival path reaches zero before
 | Monthly rates | `1 − (1 − q)^(1/12)` | A uniform force of mortality across the policy year, under which twelve monthly survivals compound back to the annual one exactly |
 | `unisex_mix_male` ρ_M | 0.45 | A **direction with no magnitude**: a unisex tariff on sex-distinct tables favours women, so a voluntary annuitant portfolio's female share exceeds the population share [REG-R34]. No carrier publishes a mix (research gap 13) |
-| `load_acq_sp_once` α | 2,5 % of `SP` | A single-premium annuity's acquisition cost is one commission plus an issue expense, with no premium stream to amortise against. **No charge parameter was established at any carrier** (research gap 8) |
+| `load_acq_sp_once` α | 2,5 % of `SP` | A single-premium annuity's acquisition cost is one commission plus an issue expense, with no premium stream to amortise against. **No charge parameter was established at any carrier** (research gap 8). On a makler contract that is not a *Nettotarif*, `load_acq_makler_sp_once` 4,0 % of `SP` (see "The sales channel makler" below) |
 | `load_admin_annval_once` β | 2,0 % of the annuity value | Covers a payment run whose per-policy cost is roughly constant in euros — right on 100 000 €, too small on 25 000 €, which is itself why minimum *Einmalbeiträge* exist |
-| Acquisition expense | 2,0 % of `SP` + 200 € | Sized so the tariff over-recovers modestly, which is the right direction and the source of the modelled *Kostenüberschuss* — 2 500 € taken against 2 200 € incurred on the anchor cell |
+| Acquisition expense | 2,0 % of `SP` + 200 € | Sized so the tariff over-recovers modestly, which is the right direction and the source of the modelled *Kostenüberschuss* — 2 500 € taken against 2 200 € incurred on the anchor cell. On a makler contract that is not a *Nettotarif*, `expense_acq_makler_sp_once` 3,5 % of `SP` in place of 2,0 %; the 200 € stays |
 | Maintenance / payment expense | 60 € a year on `pols_if`; 1,50 € per instalment | The two running costs a payout annuity actually has: the annual *Standmitteilung* and proof-of-life routine, and the payment run itself. Both fall on the insurer by the AVB — "Vor jeder Rentenzahlung können wir **auf unsere Kosten** einen amtlichen Lebensnachweis … verlangen" [S4] [S2] — so the direction is sourced; **the levels are not** [S15] |
 | `expense_infl` | 2,0 % p.a. (the core file `param_core.csv`), the house-wide rate, stepping at the **policy anniversary** | Every step in this product falls on an anniversary; nothing happens on 31 December |
 | Surplus scale | `konstant` 20 %/0 %; `teildynamisch` 10 %/1,0 %; `volldynamisch` 0 %/2,0 % | The corpus gives the *shape* [R19] [R21] and the 20 % opening share sits mid-way in the 15–25 % gap between guaranteed and total annuity, which **no retrieved document quantifies** and which stays [unverified]. The growth rates are round numbers consistent with a *Zinsüberschuss* of one to two points over a 1,00 % *Rechnungszins* — a shape [S10]'s declared 2,35 % for 2026 supports without validating these numbers, which were **not derived from it**. **Not calibrated to equal present value, and not calibrated to any carrier's declaration** |
@@ -464,6 +464,18 @@ table stands.
 | Annuitant selection, proof of life | No adjustment factor on the first-order table; suspension not modelled | DAV 2004 R is an annuitant-experience table understood to carry *Selektionsfaktoren* already [REG-R49], so selection belongs inside the basis; a failed life certificate is a timing effect on an unchanged obligation |
 | Tolerances | `roll_fwd_tol()` = 1e-8, the item `check_tol` of the core file `param_core.csv`; the refund solve's bisection tolerance 1e-10 and iteration cap 200, literals in `annuity_pp_derived()` | The refund solve is the only numerical solve in the model, so its tolerance is a change of answer rather than of runtime |
 | Commercial envelope and model points | Entry ages 60–85; *Einmalbeitrag* 25 000–500 000 € around 100 000 €; fourteen cells of the tariff | One carrier's limits are now read and the envelope is **not** moved to them: Allianz takes a *Mindesteinmalbeitrag* of **3 000 €** and a *Höchsteintrittsalter* of **85** [S7], so the age ceiling matches and the ticket floor is an order of magnitude conservative. No upper ticket limit and no lower entry age was established anywhere (research gap 7). The anchor is the notes' worked example; the rest exercise one mechanic each |
+
+**The sales channel makler (task Vertriebsweg makler).** On a point with `sales_channel` = `makler`
+that is not a *Nettotarif* (`is_makler()`, reading `sales_channel()` and `is_net_tariff()`; the
+*Nettotarif* goes first), the acquisition loading is `load_acq_makler_sp_once` = 0,04 instead of
+`load_acq_sp_once` = 0,025, and the acquisition expense at `t = 0` is `expense_acq_makler_sp_once`
+= 0,035 of `SP` instead of 0,02, the fixed 200 € unchanged. The loading enters the *Nettoeinmalbeitrag*
+(`net_single_prem()`), hence the annuity the equivalence gives and `check_equivalence()`. A
+guaranteed annuity the point states, `annuity_pp_init` above 0, is taken as given: the loading
+enters no formula there, and only the cost side, the expense at `t = 0`, moves, which an in-force
+point does not carry. On `standard` and `direkt` points, and on a *Nettotarif*, nothing changes. No shipped model
+point is affected: the one makler point, 15, is a *Nettotarif*. Both rates are **[std]**, rows of
+`param_tariff_type.csv`.
 
 The only quantities in this model that are **not** standardizations are structural, and each
 is now carried by clause text: the conversion at inception on a first-order annuitant table at

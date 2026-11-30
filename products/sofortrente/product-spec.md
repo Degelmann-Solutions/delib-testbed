@@ -215,7 +215,7 @@ the footnote says so in those words: a **[std]** with no range is weaker than on
 |---|---|---|
 | Premium structure | One *Einmalbeitrag* at inception; **one inflow, at `t = 0`** | [S2] [S6]; structural |
 | *Nettoeinmalbeitrag* | `Einmalbeitrag × (1 − α)`. NÜRNBERGER's charge clause states the shape exactly: "Bei Verträgen gegen Einmalbeitrag werden von uns die Abschluss- und Vertriebskosten vollständig zu Vertragsbeginn mit diesem verrechnet. Die übrigen Kosten werden von uns über die gesamte Vertragslaufzeit verteilt" [S4] — α once at inception, β running | [S4]; α **[std]** (6) |
-| Acquisition loading α | **2,5 %** of the *Einmalbeitrag*, taken once | **[std]** (6) |
+| Acquisition loading α | **2,5 %** of the *Einmalbeitrag*, taken once; **4,0 %** on the sales channel *Makler* outside a *Nettotarif* (task Vertriebsweg makler) | **[std]** (6) |
 | Annuity administration loading β | **2,0 %** of each annuity payment | **[std]** (6) |
 | *Zillmerung* | **Does not apply.** § 4 DeckRV caps the *Zillmersatz* at 25 ‰ of the *Beitragssumme*; there is no premium stream to amortise against | [REG-R16]; structural |
 | Further premiums | **None.** No *Zuzahlung* in the representative design | **[std]** (7) |
@@ -331,7 +331,7 @@ sex-distinct **[std] proxy** at a stated mix assumption, described as one (gap 1
 
 | Parameter | Representative value | Basis |
 |---|---|---|
-| *Abschluss- und Vertriebskosten* α | **2,5 %** of the *Einmalbeitrag*, once | **[std]** (6) |
+| *Abschluss- und Vertriebskosten* α | **2,5 %** of the *Einmalbeitrag*, once; **4,0 %** on the sales channel *Makler* outside a *Nettotarif* (task Vertriebsweg makler) | **[std]** (6) |
 | Annuity administration loading β | **2,0 %** of each annuity payment | **[std]** (6) |
 | *Stornoabzug* | **None, ever.** § 169 Abs. 5 VVG permits a deduction only where agreed, quantified and appropriate — and there is no surrender to deduct from | [REG-R28]; structural |
 | *Effektivkosten* (VVG-InfoV) | **Not established** for this product at any carrier | [REG-R31]; gap 8 |

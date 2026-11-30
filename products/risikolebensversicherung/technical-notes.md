@@ -383,7 +383,7 @@ The rows after the tariff's own columns are the common columns of the schema of 
 Four of these are worth a sentence each. **`sex` is carried and must not be priced on**: art. 5(2)
 of the Gender Directive was struck down with effect from 21 December 2012 [R13] [REG-R34], while the
 underlying DAV 2008 T tables remain sex-distinct [R12] [REG-R48]. The model resolves the tension the
-only way § 138 VAG allows — **the tariff blends the two tables 50/50 and the projection uses the
+only way § 138 VAG allows — **the tariff blends the two tables 65/35 (60 % men plus five points of safety margin) and the projection uses the
 policy's own sex** [R11] [REG-R8] — so the unisex cross-subsidy appears in the cash flows rather
 than in the price. For the generations `1987` to `2012`, concluded before the switch, the
 first-order tariff rate is the table of the life's own sex as well (`mort_tariff_unisex` = 0, a
@@ -445,7 +445,7 @@ anchor cell.**
 | `benefit_paid_pp(t)` | The benefit actually payable on a death in month `t`, after the § 161 switch | anniversary |
 | `mort_rate(t)` | **Second-order (best-estimate) annual** death rate of the policy year: `mort_be_factor` × the own-sex rate of the life's smoker table, rated, first-death where `lives = 2` | lookup |
 | `mort_rate_mth(t)` | The monthly rate applied, `1 − (1 − mort_rate(t))^(1/12)` **[std]** | monthly |
-| `mort_rate_tariff(t)` | **First-order annual** tariff rate: the unisex 50/50 blend of the first-order table of the life's smoker status for the generations from 2013 on, the life's own sex's table for the generations 1987 to 2012 (`mort_tariff_unisex` = 0, `param_keyed.csv`), `× rating_factor` and no further loading; for `lives = 2` the two lives' blends combined by the first-death rule `q_a + q_b − q_a·q_b` before the rating factor | lookup |
+| `mort_rate_tariff(t)` | **First-order annual** tariff rate: the unisex 65/35 blend (`unisex_mix_male` = 0.65) of the first-order table of the life's smoker status for the generations from 2013 on, the life's own sex's table for the generations 1987 to 2012 (`mort_tariff_unisex` = 0, `param_keyed.csv`), `× rating_factor` and no further loading; for `lives = 2` the two lives' blends combined by the first-death rule `q_a + q_b − q_a·q_b` before the rating factor | lookup |
 | `lapse_rate(t)` | **Annual** lapse rate of the policy year; **0** through the whole final policy year | lookup |
 | `lapse_rate_mth(t)` | The monthly rate applied after the death decrement, `1 − (1 − lapse_rate(t))^(1/12)` **[std]** | monthly |
 | `suicide_factor(t)` | § 161 benefit switch, `< 1` inside three years of issue and of each increment | anniversary |
@@ -593,7 +593,7 @@ on a Destatis table without a selection adjustment overstates claims by a wide m
     mort_rate_tariff(t) = min( 1, rating_factor × [ ω·q_tab(M, x(t)) + (1 − ω)·q_tab(F, x(t)) ] + a·(1 − q_B1(t)) )
     mort_rate(t)        = min( 1, mort_be_factor × rating_factor × q_tab(own sex, x(t)) + a·(1 − q_B2(t)) )
 
-with `q_tab` the table of the life's smoker status, the unisex mix `ω = unisex_mix_male = 0.50` **[std]** and `mort_be_factor = 0.75` **[std]**, both rows of `param_tariff_type.csv`. The mix enters the first-order tariff rate only for the generations from 2013 on (`mort_tariff_unisex` = 1); for the generations `1987`, `1994`, `2000`, `2004`, `2007`, `2009` and `2012` the first-order tariff rate is the table of the life's own sex, and the best estimate is unchanged. So `q₂ = 0.75 × q₁` **for the tariff's own unisex life**, and for a real policy the ratio `q₁/q₂` is `unisex blend / (0.75 × own-sex rate)`, which moves with age: on the non-smoker table **1.164 at age 35 and 1.167 at 59 for a male, 1.560 and 1.555 for a female**.
+with `q_tab` the table of the life's smoker status, the unisex mix `ω = unisex_mix_male = 0.65` **[std]** and `mort_be_factor = 0.75` **[std]**, both rows of `param_tariff_type.csv`. The mix enters the first-order tariff rate only for the generations from 2013 on (`mort_tariff_unisex` = 1); for the generations `1987`, `1994`, `2000`, `2004`, `2007`, `2009` and `2012` the first-order tariff rate is the table of the life's own sex, and the best estimate is unchanged. So `q₂ = 0.75 × q₁` **for the tariff's own unisex life**, and for a real policy the ratio `q₁/q₂` is `unisex blend / (0.75 × own-sex rate)`, which moves with age: on the non-smoker table **1.164 at age 35 and 1.167 at 59 for a male, 1.560 and 1.555 for a female** (stated at the former mix of 0.50; not re-measured since the change to 0.65 of 2026-11-30).
 
 **The additive extra mortality** (`rating_add_permille`, a model-point column). With `a = rating_add_permille / 1000` a year, the first life's rate rises by `a` after its factor, and the cap at 1 applies to the result. For a single life the term is `a`. For `lives = 2` the first-death rate of two independent lives, `q_A + q_B − q_A·q_B`, rises by exactly `a·(1 − q_B)` when `q_A` rises by `a`; `q_B1` and `q_B2` are the second life's loaded first-order rate and its second-order rate `mort_rate2(t)`. The second life is not loaded additively, and the neutral value `a = 0` returns the two formulas above unchanged. **[std]**, and no German or French scale of additive loadings is public.
 
@@ -712,7 +712,7 @@ rather than buried.
 | `u(y)` | `sum_uplift_y(y)` from `nvg_schedule.csv`, read at `policy_year = y + 1`; `u ≡ 1` for `nvg_schedule_id = keine`; defined on `y ≥ 0` only. `sum_uplift(t) = u(duration(t))` |
 | `B(t)` | `benefit_pp(t) = S0 · f(t) · u(t)` |
 | `q̃(x)` | `mort_rate_at_age(sex, smoker, x)` = `tables.q(mort_table_smoker(smoker), sex, x)`, the **first-order** rate of the life's smoker table |
-| `ω` | `unisex_mix_male` = 0.50, the tariff's unisex mix **[std]** |
+| `ω` | `unisex_mix_male` = 0.65, the tariff's unisex mix **[std]**: 60 % men plus five points of safety margin, decision of the owner, 2026-11-30 |
 | `κ` | `mort_be_factor` = 0.75 **[std]**, the step from the first-order tables to the best estimate; `1 − κ` = 0.25 is the tables' margin share |
 | `rf` | `rating_factor` |
 | `q₂(t)` | `mort_rate(t)`, the projected second-order **annual** rate of month `t`'s policy year |
@@ -1221,9 +1221,9 @@ frame summed into policy years by `result_cf_annual()` — is the **entire** pro
 **Assumptions, each tagged.** *Mortality*: the [std] first-order proxy `dav2008t_nr_proxy` of the
 table factory, the row `mort_nr_table` **[std]**, at attained ages 35 to 59, and
 `mort_be_factor = 0.75` **[std]** of its male rate as the best estimate, so
-`mort_rate(0) = 0.75 × 0,000823934 = 0,000617950` and `mort_rate(288) = 0.75 × 0,006557976 = 0,004918482`. *Tariff mortality*: the unisex 50/50 blend
+`mort_rate(0) = 0.75 × 0,000823934 = 0,000617950` and `mort_rate(288) = 0.75 × 0,006557976 = 0,004918482`. *Tariff mortality*: the unisex blend
 of the same table's male and female rates with no further loading, `mort_rate_tariff(0) = 0,000719368`
-**[std]**, and `unisex_mix_male = 0.50` **[std]** [R13] [REG-R34]. *Interest*:
+**[std]** (stated at the former mix of 0.50, not re-measured since the change to 0.65 of 2026-11-30), and `unisex_mix_male = 0.65` **[std]** [R13] [REG-R34]. *Interest*:
 `rechnungszins = 1,00 %`, a model-point column fixed at conclusion for the whole term (DeckRV § 2 Abs. 2), 1,00 % on every shipped point — the DeckRV ***Höchstzinssatz***, a **ceiling the model adopts as the
 rate**; a retrieved carrier prices its term tariff at 0,25 % instead **[R10] [REG-R14] [REG-R15]
 [S3]** — used only in the premium equivalence and the first-order reserve and **never** to discount
@@ -1439,7 +1439,7 @@ companion opens at `−516,797285 € = −z·k·G`: negative from the first day
 and to **+1 938,76 €** on model point 2, the same cell with `sex = F`. Neither is a profit measure —
 the stream is undiscounted, the tariff was struck at 1,00 % on no-lapse survivorship, and no reserve
 is held against the later years — but the *difference* is the unisex cross-subsidy the law requires:
-the tariff prices a 50/50 blend, the declaration returns 90 % of the margin measured against that
+the tariff prices a 65/35 blend (the totals of this section were stated at 0.50 and are not re-measured since the change of 2026-11-30), the declaration returns 90 % of the margin measured against that
 blend, and a male life then claims about 14 % more than the tariff's own best estimate while
 paying, to the cent, the same premium as a female one. The book average is positive; the anchor
 alone is not, and the model is meant to show that rather than hide it.

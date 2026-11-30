@@ -108,7 +108,7 @@ B(t)                       benefit_pp(t)                   Versicherungssumme in
 sigma(t)                   suicide_factor(t)               Para 161 benefit switch
 q(x) tilde                 mort_rate_at_age(s, r, x)       First-order table rate
 Q(t) tilde                 mort_rate_base(t)               Own-sex rate, first death
-(unisex blend)             mort_rate_blend(t, purpose)     50/50 blend, first death
+(unisex blend)             mort_rate_blend(t, purpose)     65/35 blend, first death
 q2(t)                      mort_rate(t)                    Second-order annual rate
 q2m(t)                     mort_rate_mth(t)                The same, applied in month t
 q1(t)                      mort_rate_tariff(t, purpose)    First-order tariff rate
@@ -192,7 +192,7 @@ rate's margin over the best estimate is handed straight back as *Beitragsverrech
 against which the billed premium carries the expense loadings ``Gn`` does not.
 
 **``q1`` prices and ``q2`` projects.** :func:`mort_rate_tariff` is the first-order tariff
-rate — the unisex 50/50 blend of the first-order table of the life's smoker status for the
+rate — the unisex 65/35 blend of the first-order table of the life's smoker status for the
 generations from 2013 on, the table of the life's own sex for the generations 1987 to 2012
 (``mort_tariff_unisex``), loaded by the *Risikozuschlag* and by nothing else — and it enters
 the premium and the reserve and **nothing else**.
@@ -341,7 +341,7 @@ annual grid could not: +675,70 € of premium against 544,58 € of acquisition 
 commission in month 0, a net +116,13 €, then eleven months of about -22 € each as claims
 and maintenance accrue against no further premium. The **total** is -245,72 € on model
 point 1 and strongly positive on model point 2, and the difference is the unisex
-cross-subsidy: the tariff prices a 50/50 blend, the declaration returns 90 % of the margin
+cross-subsidy: the tariff prices a 65/35 blend, the declaration returns 90 % of the margin
 measured against that blend, and a male life then claims about 14 % more than the tariff's
 own best estimate while paying the same premium as a female one. That is the product
 working as the law requires it to, not a defect.
@@ -714,7 +714,8 @@ def mort_tariff_unisex():
     *param_keyed.csv*.
 
     1 for the generations from 2013 on, ``2013``, ``2015``, ``2017``, ``2022`` and ``2025``:
-    the blend at ``unisex_mix_male``, 50 % men and 50 % women, as before.  0 for the
+    the blend at ``unisex_mix_male``, 65 % men and 35 % women (60 % men plus five points of
+    safety margin).  0 for the
     generations 1987, 1994, 2000, 2004, 2007, 2009 and 2012, concluded before the unisex
     switch, whose first-order rate, the tariff rate of the premium, the reserve and the
     risk surplus, is the table of the life's own sex; for a second life its own sex
@@ -812,8 +813,8 @@ def mort_rate_blend(t, purpose):
     role; and for ``lives = 2`` the two lives are combined by the same first-death rule as
     :func:`mort_rate_base`, again **before** any loading.  This is what a German tariff is
     priced on, because sex may not enter the premium while the underlying tables remain
-    sex-distinct.  The mixing ratio is proprietary at every carrier and the 50/50 here is
-    **[std]**.
+    sex-distinct.  The mixing ratio is proprietary at every carrier and the 65/35 here, 60 % men
+    plus five points of safety margin, is **[std]**.
     """
     q_a = mort_rate_tariff_smoker(smoker(), age(t), purpose,         # noqa: F821
                                   rating_on(t, purpose))

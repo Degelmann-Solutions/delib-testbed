@@ -184,13 +184,16 @@ an **output of a stated first-order basis**. With ``d(s) = disc_factor_mth(s, "p
 equivalence is
 
     P x PV_prem = PV_rente + PV_wgh + PV_cost + PV_admin
-                + acq_bsum_rate() x P x BS_unit + load_admin_prem_inst x P x PV_prem
+                + acq_bsum_rate() x P x BS_unit + load_admin_prem_eff x P x PV_prem
 
 which is **linear in P**, because both the acquisition and the proportional
 administration loadings are proportional to it, so
 
     P = (PV_rente + PV_wgh + PV_cost + PV_admin)
-        / ( PV_prem x (1 - load_admin_prem_inst) - acq_bsum_rate() x BS_unit )
+        / ( PV_prem x (1 - load_admin_prem_eff) - acq_bsum_rate() x BS_unit )
+
+where ``load_admin_prem_eff`` is ``load_admin_prem_inst`` (9 %), plus 2,5 percentage
+points on the direkt channel (``acq_run_prem_rate()``).
 
 and :func:`prem_gross_level_pp` is ``rating_factor() x P``, or ``rating_factor() x
 prem_current_pp`` where the model point states it. **The recursion is acyclic**: no
@@ -1649,15 +1652,50 @@ def acq_bsum_rate():
 
     On the *Maklerweg*, ``sales_channel()`` ``makler``, the item ``load_acq_makler_bsum_once``
     of the product's ``param_tariff_type.csv``, 40 per mille in every generation, inclusive
-    of the commission; elsewhere the standard item ``load_acq_bsum_once``, the rate of the
-    point's generation. A *Nettotarif*, ``is_net_tariff()``, is no *Maklerweg* tariff: the
-    standard rate holds for it, the net tariff going before the channel. Both items are
-    values of the premium's set, ``param_basis("prem", ...)``. The reserve reads no cost and
-    does not read this cell.
+    of the commission; on the *Vertriebsweg* direkt, ``sales_channel()`` ``direkt``, the item
+    ``load_acq_direkt_bsum_once`` of the same file, 5 per mille in every generation, the
+    policy issue and the risk check carrying no sales commission; elsewhere the standard item
+    ``load_acq_bsum_once``, the rate of the point's generation. A *Nettotarif*,
+    ``is_net_tariff()``, is no *Maklerweg* and no direkt tariff: the standard rate holds for
+    it, the net tariff going before the channel. The channel items are read by ``param()``,
+    the standard item is a value of the premium's set, ``param_basis("prem", ...)``. The
+    reserve reads no cost and does not read this cell.
     """
-    if sales_channel() == "makler" and not is_net_tariff():          # noqa: F821
+    if is_net_tariff():                                              # noqa: F821
+        return param_basis("prem", "load_acq_bsum_once")             # noqa: F821
+    if sales_channel() == "makler":                                  # noqa: F821
         return param_basis("prem", "load_acq_makler_bsum_once")      # noqa: F821
+    if sales_channel() == "direkt":                                  # noqa: F821
+        return float(param("load_acq_direkt_bsum_once"))             # noqa: F821
     return param_basis("prem", "load_acq_bsum_once")                 # noqa: F821
+
+
+def acq_run_prem_rate():
+    """The running share of each premium a direkt contract adds to the proportional
+    administration over the premium term: ``acq_run_prem_direkt`` of the product's
+    ``param_tariff_type.csv``, 2,5 percentage points, so that the premium-related cost of
+    the direkt channel rises from 9 % to 11,5 % of the *Bruttobeitrag* in every month a
+    premium is due.
+
+    It is 0 on every other sales channel, and 0 on a *Nettotarif*, which the net tariff
+    goes before (``is_net_tariff()``). It loads the premium equivalence of
+    :func:`prem_gross_level_pp` and the proportional administration cost of :func:`expenses`
+    alike, so the premium carries exactly the cost the insurer pays. The reserve reads no cost.
+    """
+    if is_net_tariff() or sales_channel() != "direkt":               # noqa: F821
+        return 0.0
+    return float(param("acq_run_prem_direkt"))                       # noqa: F821
+
+
+def load_admin_prem_eff(purpose):
+    """The proportional loading of the premium-related costs of ``purpose``, a fraction of
+    the *Bruttobeitrag*: the standard ``load_admin_prem_inst`` of the premium's set plus the
+    direkt channel's :func:`acq_run_prem_rate`, which is 0 everywhere else.
+
+    Read by the equivalence of :func:`prem_gross_level_pp` and by the proportional
+    administration of :func:`expenses`, so that both carry the same loading.
+    """
+    return param_basis(purpose, "load_admin_prem_inst") + acq_run_prem_rate()  # noqa: F821
 
 
 def prem_gross_level_pp():
@@ -1701,7 +1739,7 @@ def prem_gross_level_pp():
     numer = (pv_rente_first() + pv_wiedereingl_first()
              + pv_claim_cost_first() + pv_admin_first())
     denom = (pv_prem_unit_first()
-             * (1.0 - param_basis("prem", "load_admin_prem_inst"))       # noqa: F821
+             * (1.0 - load_admin_prem_eff("prem"))                      # noqa: F821
              - acq_bsum_rate() * beitragssumme_unit())                # noqa: F821
     return rating_factor() * numer / denom
 
@@ -2606,16 +2644,18 @@ def expenses(t):
     disclosure:
 
     * **acquisition**, ``acq_bsum_rate() x prem_gross_level_pp() x beitragssumme_unit()``,
-      the standard rate, or 40 per mille on the *Maklerweg* (``sales_channel()``),
+      the standard rate, 40 per mille on the *Maklerweg* or 5 per mille on the direkt
+      channel (``sales_channel()``),
       levied **once, in the first projected month, and only on a new-business point**, the
       core's ``is_new_business()``, no policy month elapsed — an in-force point, also one a
       few months in force, has
       already incurred it, and charging it again at the valuation date is a numbered
       pitfall.  At 2.5 % of a 37-year *Beitragssumme* it is the largest single expense
       item in the model and it dominates the first month's :func:`net_cf`;
-    * **proportional administration**, ``load_admin_prem_inst x prem_charged_inst_pp(t) x
+    * **proportional administration**, ``load_admin_prem_eff("prem") x prem_charged_inst_pp(t) x
       pols_prem(t)``, in every month a premium is due: a share of the *Bruttobeitrag*
-      instalment, before the *Beitragsverrechnung*, not of :func:`premiums`;
+      instalment, before the *Beitragsverrechnung*, not of :func:`premiums`; on the direkt
+      channel the share is 11,5 % instead of 9 % (:func:`acq_run_prem_rate`);
     * **flat administration**, ``load_admin_pp_ann / 12`` per in-force policy per month,
       **uninflated**, because a German *Verwaltungskostenzuschlag* is fixed in the tariff
       at conclusion.
@@ -2636,7 +2676,7 @@ def expenses(t):
     if t == t_start() and is_new_business():                         # noqa: F821
         acq = (acq_bsum_rate()                                       # noqa: F821
                * prem_gross_level_pp() * beitragssumme_unit())
-    admin_prop = (param_basis("prem", "load_admin_prem_inst")        # noqa: F821
+    admin_prop = (load_admin_prem_eff("prem")                        # noqa: F821
                   * prem_charged_inst_pp(t) * pols_prem(t))
     admin_flat = param_basis("prem", "load_admin_pp_ann") / 12.0 * pols_if(t)  # noqa: F821
     return acq + admin_prop + admin_flat

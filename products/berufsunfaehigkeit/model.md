@@ -151,11 +151,11 @@ lasts longer; it also means fewer premium-paying lives lost, because here an act
 a lapse both *release* a liability and a prudent basis does not anticipate a favourable event.
 
 The equivalence is linear in `P`, because both the acquisition and the proportional
-administration loadings are proportional to it:
+administration loadings are proportional to it, where `load_admin_prem_eff` is `load_admin_prem_inst` (9 %), plus 2,5 percentage points on the direkt channel (`acq_run_prem_rate()`, `acq_run_prem_direkt`):
 
 ```
 P = (PV_rente + PV_wgh + PV_cost + PV_admin)
-    / ( PV_prem x (1 - load_admin_prem_inst) - acq_bsum_rate() x BS_unit )
+    / ( PV_prem x (1 - load_admin_prem_eff) - acq_bsum_rate() x BS_unit )
 
   = (23,276.6704838629 + 501.5816580277 + 317.1647699960 + 543.6526329150)
     / (29.0814446085 x 0.91 - 0.025 x 37)
@@ -388,7 +388,7 @@ model does not compute being built and run down.
 
 `expenses` is administration only — acquisition, the proportional loading and the flat charge.
 The *Leistungsbearbeitungskosten* are `claim_expenses`, separate because they scale with
-**claims** rather than policies; commission is not a line at all, sitting inside `acq_bsum_rate()`, which reads `load_acq_bsum_once` (2,5 % of the *Beitragssumme* at the cap, 4,0 % for the earlier generations) or, on the *Maklerweg* (`sales_channel` `makler`, not a `net_tariff`), `load_acq_makler_bsum_once` (4,0 % in every generation, commission inclusive). The same rate prices the premium in the equivalence; the reserve reads no cost.
+**claims** rather than policies; commission is not a line at all, sitting inside `acq_bsum_rate()`, which reads `load_acq_bsum_once` (2,5 % of the *Beitragssumme* at the cap, 4,0 % for the earlier generations) or, on the *Maklerweg* (`sales_channel` `makler`, not a `net_tariff`), `load_acq_makler_bsum_once` (4,0 % in every generation, commission inclusive), or, on the direkt channel (`sales_channel` `direkt`, not a `net_tariff`), `load_acq_direkt_bsum_once` (0,5 % in every generation, no commission in it), and the premium-related proportional cost rises by `acq_run_prem_direkt` (2,5 percentage points, 9 % to 11,5 %) over the whole premium term. The same rates price the premium in the equivalence; the reserve reads no cost.
 
 **Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries fourteen more, `res_tariff`, `zzr`, `claims_annuity_bonus`, `prem_deferred_cf`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `claims_au`, `claims_ci`, `claims_care`, `claims_assist`, `surplus_payout`, `prem_refund` and `pols_pending`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). They stand outside `net_cf`, `liability_cf` and every check but the one-off payments `claims_lump_sum`, `claims_assist` and `prem_refund`, claim kinds of `claims`; `res_tariff`, `res_claim` and `zzr` hold the *Deckungskapital* of the first order and its *Zinszusatzreserve* (technical notes, "The reserve"); the others are zero in every month. The technical notes list them with the quantity each is to hold.
 

@@ -180,6 +180,7 @@ alpha~(k)                   charge_acq_spread_pp(k)         Evenly spread acquis
 beta(k)                     charge_prem_pp(k)               Premium charge
 gamma(k)                    charge_admin_pp(k)              Reserve-based charge
 rho(k)                      charge_risk_pp(k)               Risikobeitrag
+xi(k)                       charge_run_acq_pp(k)            Laufende Abschlusskosten (direkt)
 (none)                      nar_pp(k)                       Net amount at risk
 S(k)                        prem_to_av_pp(k)                Sparbeitrag
 C(k)                        charge_from_av_pp(k)            Charge met from the account
@@ -616,6 +617,34 @@ def alpha_rate(purpose):
         model_point()["cost_group"]])
 
 
+def is_direkt():
+    """Whether the model point is sold through the *Vertriebsweg* direkt, ``sales_channel`` ``direkt``.
+
+    The switch of the zillmer rate of :func:`zillmer_amount` (0) and of the running acquisition
+    charge :func:`charge_run_acq_pp`. The question cell of a tariff feature (``docs/core.md``,
+    "The tariff features"), the core's read being :func:`sales_channel`.
+    """
+    return sales_channel() == "direkt"                               # noqa: F821
+
+
+def zillmer_amount(purpose):
+    """The zillmered acquisition charge, ``zillmer_on() x alpha_rate(purpose) x beitragssumme()``,
+    with the *Zillmersatz* of a direkt contract at 0 whatever its cost group.
+
+    A direkt contract (:func:`is_direkt`) carries no zillmered acquisition charge: the rate
+    is 0, so :func:`charge_acq_pp` takes nothing and the § 169 Abs. 3 floor, read through
+    :func:`charge_acq_spread_pp`, is struck on a zero *Zillmersatz* as well. What the insurer
+    actually spends on the contract, ``expense_acq_pp_once``, and :func:`alpha_rate` are unchanged.
+    On a net tariff (:func:`is_net_tariff`) the rule does not apply and the core's cell stands.
+
+    Override reason: a direkt contract's acquisition cost is a running charge on the premium and
+    is not zillmered, products/klassische_rentenversicherung/technical-notes.md, "Charges"
+    """
+    if is_direkt() and not is_net_tariff():                          # noqa: F821
+        return 0.0
+    return zillmer_on() * alpha_rate(purpose) * beitragssumme()     # noqa: F821
+
+
 def alpha_cum_pp(k):
     """The acquisition charge already amortised at the **start** of period k.
 
@@ -781,6 +810,25 @@ def charge_surcharge_pp(k):
     return surcharge_total_bsum_frac() * beitragssumme() / years
 
 
+def charge_run_acq_pp(k):
+    """xi(k): the *laufende Abschlusskosten* of period k, ``acq_run_prem_direkt x P(k)``.
+
+    2,5 % of each premium of a direkt contract (:func:`is_direkt`), in place of the zillmered
+    acquisition charge, which the direkt contract does not carry. It is taken over the whole
+    premium-paying term, because :func:`prem_pp` is zero outside it, and in paid-up years too
+    where the premium is zero; it is a charge, not a cost, and it is part of :func:`charge_due_pp`,
+    so it is met from the premium of the year like the other charges. Zero on every other
+    channel, on a net tariff (:func:`is_net_tariff`) and on a single premium, which carries no
+    running cost (as the KLV's :func:`acq_run_prem_rate` does).
+
+    Override reason: the direkt contract's acquisition cost is a running share of each premium,
+    products/klassische_rentenversicherung/product-spec.md, "Charges"
+    """
+    if is_net_tariff() or not is_direkt() or prem_form() == "single":  # noqa: F821
+        return 0.0
+    return float(param("acq_run_prem_direkt")) * prem_pp(k)          # noqa: F821
+
+
 def charge_prem_pp(k):
     """beta(k): the premium charge, ``charge_admin_prem_inst x P(k)`` **[std]**.
 
@@ -839,16 +887,17 @@ def charge_risk_pp(k):
 
 
 def charge_due_pp(k):
-    """The total charge falling due in period k: ``alpha + beta + gamma + rho + surcharge``.
+    """The total charge falling due in period k: ``alpha + beta + gamma + rho + surcharge + xi``.
 
     What the tariff deducts, before asking where it comes from.  :func:`charge_from_prem_pp`
     and :func:`charge_from_av_pp` split it between the premium and the *Deckungskapital*. The
     surcharge, :func:`charge_surcharge_pp`, is the makler's non-zillmered acquisition cost; it is
-    0 on every other channel and on a net tariff.
+    0 on every other channel and on a net tariff. The running acquisition charge of a direkt
+    contract, :func:`charge_run_acq_pp`, is the last term; it is 0 on every other channel.
     """
     return (charge_acq_pp(k) + charge_prem_pp(k)
             + charge_admin_pp(k) + charge_risk_pp(k)
-            + charge_surcharge_pp(k))
+            + charge_surcharge_pp(k) + charge_run_acq_pp(k))
 
 
 def charge_from_prem_pp(k):

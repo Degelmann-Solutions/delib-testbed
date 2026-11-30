@@ -629,6 +629,7 @@ groups differ in; the items equal in both are rows of `param_tariff_type.csv`, e
 | (not in the table: no payout administration charge) | — | — | **not applied** — see pitfall 12 |
 | `acq_total_bsum_makler` (`param_tariff_type.csv`) | 0,040 of the *Beitragssumme*, the total *Abschlusskosten* of a makler contract, of which 0,025 zillmered | 0,040, of which nothing zillmered | **[std]**; "The makler surcharge" below |
 | `acq_surcharge_years` (`param_tariff_type.csv`) | 5 policy years (1 on a single premium) | 5 | **[std]**; "The makler surcharge" below |
+| `acq_run_prem_direkt` (`param_tariff_type.csv`) | 0,0250 of each premium over the premium term, the direkt channel's running acquisition charge, zillmer rate 0 | 0,0250, zillmer rate 0 | **[std]** (task Vertriebsweg direkt); "The direkt running charge" below |
 
 **The makler surcharge (sales channel `makler`, [std]).** On `sales_channel = makler`
 the total *Abschlusskosten* are `acq_total_bsum_makler` = 40 ‰ of the *Beitragssumme*. Only the cost
@@ -642,6 +643,17 @@ policy year. The surcharge does not enter `zillmer_amount`, `α̃(k)` or the § 
 stay on the zillmered part alone. On `net_tariff = 1` the rule does not apply, whatever the channel;
 on `standard` and `direkt` it is zero. The instalment is a charge, so it is in `charge_due_pp`, and
 `check_prem_split` reads it through that cell.
+
+**The direkt running charge (sales channel `direkt`, [std]).** On `sales_channel = direkt` there is
+no zillmered acquisition charge: the *Zillmersatz* is 0 whatever the cost group, so `zillmer_amount`
+is 0, `α(k)` and `α̃(k)` are 0, and the § 169 Abs. 3 floor is struck on a zero *Zillmersatz*.
+The insurer's actual acquisition expense per policy, `expense_acq_pp_once`, and `alpha_rate` stay as
+they are. Instead the tariff takes `acq_run_prem_direkt` = 2,5 % of each premium `P(k)` over the whole
+premium-paying term, `ξ(k)`. It is taken from the premium of the year and, where the premium does not
+cover it, from the *Deckungskapital*, as the other charges are, and it is part of `charge_due_pp`. A
+policy year without a premium carries none. A single premium carries none either, as on `KLV_DE_S`,
+where the running cost is likewise not charged on an *Einmalbeitrag*. On `net_tariff = 1` the rule does
+not apply, whatever the channel; on `standard` and `makler` it is zero.
 
 `prem_freq_table.csv` carries the *Ratenzahlungszuschlag* **[std]** (gap 14): annual 1,000 (1
 instalment), half-yearly 1,020 (2), quarterly 1,030 (4), monthly 1,050 (12). No retrieved wording
@@ -682,6 +694,7 @@ instalment stream is therefore in the frame.
 | `α(k)`, `α̃(k)` | `charge_acq_pp`, `charge_acq_spread_pp` | zillmered and evenly-spread acquisition charge |
 | `β(k)`, `γ(k)`, `ρ(k)` | `charge_prem_pp`, `charge_admin_pp`, `charge_risk_pp` | premium, reserve-based and risk charges |
 | `σ(k)` | `charge_surcharge_pp` | the makler's non-zillmered acquisition charge, instalment of the year; 0 off the makler channel and on a net tariff |
+| `ξ(k)` | `charge_run_acq_pp` | the direkt contract's laufende Abschlusskosten, `acq_run_prem_direkt` × `P(k)`; 0 off the direkt channel, on a net tariff and on a single premium |
 | `S(k)` | `prem_to_av_pp` | *Sparbeitrag* — the premium net of what the charges take from it |
 | `C(k)` | `charge_from_av_pp` | the part of the charges the premium could not meet, taken from `V` |
 | `i`, `d(k)`, `b(k)` | `rechnungszins`, `decl_rate`, `bonus_rate` | *Rechnungszins*; declared rate; `max(0, d(k) − i)` |
@@ -706,7 +719,7 @@ flow in `result_cf()` is EUR for the model point as a whole.
     premiums(t) = P(duration(t)) × l(t)    where prem_due(t), else 0
 
     beitragssumme    = Σ_{u=0..min(prem_term_y, n)−1} P_sched(u)
-    zillmer_amount   = charge_acq_bsum_once × beitragssumme
+    zillmer_amount   = charge_acq_bsum_once × beitragssumme      0 on sales_channel = direkt (not net_tariff)
 
 `P_sched` is the premium schedule **as written at inception**, ignoring any later
 *Beitragsfreistellung*: § 4 DeckRV takes the *Zillmersatz* on the sum of all premiums payable under
@@ -726,7 +739,9 @@ frequency loading is inside `P`, so it is inside the *Beitragssumme* too.
     σ(k)  = [ sales_channel = makler and not net_tariff ] × max(0, acq_total_bsum_makler − zillmer_rate)
             × beitragssumme / surcharge_years              if 0 ≤ k < surcharge_years and P(k) > 0
           = 0                                              otherwise           makler surcharge, see below
-    charge_due_pp(k)      = α(k) + β(k) + γ(k) + ρ(k) + σ(k)
+    ξ(k)  = [ sales_channel = direkt and not net_tariff and not single ] × acq_run_prem_direkt × P(k)
+                                                                        direkt running acquisition charge, see below
+    charge_due_pp(k)      = α(k) + β(k) + γ(k) + ρ(k) + σ(k) + ξ(k)
     charge_from_prem_pp(k)= min( P(k), charge_due_pp(k) )
     C(k)                  = charge_due_pp(k) − charge_from_prem_pp(k)
     S(k)                  = P(k) − charge_from_prem_pp(k)

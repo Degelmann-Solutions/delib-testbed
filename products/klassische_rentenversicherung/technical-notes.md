@@ -849,6 +849,7 @@ not only in the first five years.
 ### Surrender, and the *Beitragsfreistellung* election
 
     surr_charge_pp(k) = stornoabzug_rate × ( av_pp_at(k,"AFT_INT") + av_sur_pp_at(k,"AFT_INT") )
+                        if claim_status_mth(12k) ≠ call_phase,  else 0
     R̄(k) = av_pp_at(k,"AFT_INT") + av_sur_pp_at(k,"AFT_INT") − surr_charge_pp(k)
     R̲(k) = av_spread_pp_at(k,"AFT_INT")
     R(k) = max( R̄(k), R̲(k) )
@@ -856,6 +857,16 @@ not only in the first five years.
 A surrender in **any** month of policy year `k` is paid `R(k)`: § 169 Abs. 3 VVG strikes the value
 *zum Schluss der laufenden Versicherungsperiode* and not at the cancellation date [R1], and the
 *Beitrag* was payable in advance for that same period.
+
+**The call phase takes no *Stornoabzug* [std].** A policy year that opens in the *Abrufphase*, its
+first month `12k` at `claim_status_mth(12k) = call_phase` (the agreed `call_from_m`, or the state
+stated at the valuation date), is paid the undeducted value `R̄(k) = av_pp_at + av_sur_pp_at`. The
+surrender value is one figure per year, so the year's first month decides; a year that opens outside
+the call phase keeps the *Stornoabzug* of its cost group as before. The same holds for the guaranteed
+*Rückkaufswert* of the reserve, `cv_guar_pp(k)`. The floor is untouched: the undeducted value is never
+below the deducted one, so `R(k) = max(R̄(k), R̲(k))` still holds and `check_cv_floor()` is unchanged.
+On the neutral values (`claim_status` `none`, `call_from_m` 0) no year is in the call phase and nothing
+changes.
 
 The floor is the § 169 Abs. 3 *Deckungskapital* alone, because Abs. 3 speaks of the
 *Deckungskapital*; profit shares sit **on top of** the statutory minimum rather than inside it, which
@@ -1159,7 +1170,8 @@ becomes a test in `tests/test_klassische_rentenversicherung_de.py`.
 8. **Letting the *Stornoabzug* recover acquisition costs.** § 169 Abs. 5 permits a deduction only if
    agreed, quantified and appropriate, and voids one for unamortised acquisition costs [R1]
    [REG-R28]. Assert that `surr_charge_pp(k)` is a flat percentage of the pre-deduction value and
-   carries **no** duration term, and that `cv_pp(k)` never falls below `cv_floor_pp(k)` however large
+   carries **no** duration term outside the call phase, where it is 0 for a year that opens in
+   `call_phase`, and that `cv_pp(k)` never falls below `cv_floor_pp(k)` however large
    `stornoabzug_rate` is set.
 9. **Using one mortality basis where the product uses two.** The first-order basis fixes the risk
    charge and the guaranteed benefits; the second-order basis drives the projection [REG-R47].

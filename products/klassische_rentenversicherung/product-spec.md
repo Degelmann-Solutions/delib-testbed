@@ -693,7 +693,9 @@ value in year two is not simply zero. **The *Stornoabzug*** may then be deducted
 **agreed, quantified (*beziffert*) and appropriate (*angemessen*)** — three cumulative conditions,
 the burden of proof on the insurer — while **a deduction in respect of not-yet-amortised *Abschluss-
 und Vertriebskosten* is void** [R1] [REG-R28]: the statutory answer to *Zillmerung*, which may not
-be recovered from the surrendering policyholder as a named deduction. **Four carrier practices are
+be recovered from the surrendering policyholder as a named deduction. The model takes no *Stornoabzug*
+in a policy year that opens in the *Abrufphase* (the call phase agreed by `call_from_m` or stated at
+the valuation date) [std]; the other years keep the deduction of their cost group. **Four carrier practices are
 now on the record** and they do not agree: none at CosmosDirekt [S8] § 7 Abs. 10 and NÜRNBERGER
 [S9] § 14 Abs. 4, both saying so expressly; a flat **250 EUR** at Zurich, waived at attained age 62
 or after twenty years, plus a further 10 % of any excess of the surrender value over the death

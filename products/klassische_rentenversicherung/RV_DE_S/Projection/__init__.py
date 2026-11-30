@@ -1530,6 +1530,18 @@ def db_pp(k):
     return base
 
 
+def call_phase_year(k):
+    """Whether policy year k opens in the *Abrufphase*: ``claim_status_mth(12 k)`` is ``call_phase``.
+
+    The first month of the year is the one that counts, because the surrender value is one
+    figure per policy year. A year that opens in the call phase is paid its value before the
+    *Stornoabzug*; a year that opens outside it keeps the deduction of its cost group. On the
+    neutral values (``claim_status`` ``none``, ``call_from_m`` 0) the phase is never
+    ``call_phase``, so the question is False and nothing changes.
+    """
+    return claim_status_mth(12 * k) == "call_phase"                  # noqa: F821
+
+
 def surr_charge_pp(k):
     """The *Stornoabzug*: ``stornoabzug_rate x (av_pp_at + av_sur_pp_at)`` at ``"AFT_INT"``.
 
@@ -1539,7 +1551,12 @@ def surr_charge_pp(k):
     und Vertriebskosten* is void.  A duration-graded deduction that unwound over the first
     years would be exactly the void kind.  2,0 % on ``zillmer_25`` and nil on ``zillmer_40``
     **[std]**; whatever it is set to, :func:`cv_pp` cannot fall below :func:`cv_floor_pp`.
+
+    The one exception is a policy year that opens in the *Abrufphase* (:func:`call_phase_year`):
+    there no *Stornoabzug* is taken, and the charge is 0.0.
     """
+    if call_phase_year(k):
+        return 0.0
     table = data.charge_table_dict_of(                               # noqa: F821
         table_generation(data.charge_table_generations()))           # noqa: F821
     return (float(table["stornoabzug_rate"][
@@ -2485,9 +2502,11 @@ def stornoabzug_rate():
 def cv_guar_pp(k):
     """The guaranteed *Rückkaufswert* of policy year k: the account at the end of the year
     less its *Stornoabzug*, not below the floor :func:`cv_floor_pp`; no
-    *Ansammlungsguthaben*."""
+    *Ansammlungsguthaben*.  A year that opens in the *Abrufphase* (:func:`call_phase_year`)
+    takes no *Stornoabzug*, the same as :func:`surr_charge_pp`."""
     av = av_pp_at(k, "AFT_INT")
-    return max(av - stornoabzug_rate() * av, cv_floor_pp(k))
+    rate = 0.0 if call_phase_year(k) else stornoabzug_rate()
+    return max(av - rate * av, cv_floor_pp(k))
 
 
 def res_surr_pp(t):

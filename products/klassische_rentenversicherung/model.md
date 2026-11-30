@@ -249,6 +249,12 @@ appropriate, and one for not-yet-amortised *Abschluss- und Vertriebskosten* is v
 duration-graded deduction unwinding over the first years would be exactly the void kind.
 Whatever it is set to, `cv_pp` cannot fall below `cv_floor_pp`.
 
+The one exception is the call phase. A policy year whose first month is in the *Abrufphase*
+(`claim_status_mth(12k)` is `call_phase`, from the agreed `call_from_m` or the state stated at the
+valuation date) takes no *Stornoabzug* [std]: its surrender value and its guaranteed *Rückkaufswert*
+in the reserve are the undeducted values, which are never below the floor. Every other year keeps the
+deduction of its cost group. On the neutral values nothing changes.
+
 ## *Beitragsfreistellung* is an election, not a decrement
 
 *Beitragsfreistellung* is a **deterministic election** in the contractual policy year `pup_year`

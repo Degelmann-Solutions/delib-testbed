@@ -124,7 +124,7 @@ German ones, and each now carries a document that was read.
 | `rechnungszins` | float p.a. | *Rechnungszins*, the *Höchstrechnungszins* of 1,00 %: DeckRV § 2 Abs. 1 fixes it at 1 Prozent and § 2 Abs. 2 makes the rate used at conclusion apply for the whole term; the 1 January 2025 commencement is [unverified] [R13] [REG-R14] [REG-R15]; used only in the equivalence | all at 0,01 |
 | `policy_id` | str | The carrier's reference of the policy, for reporting. Here the text `BU-` and the `point_id` in six digits | all, derived |
 | `tariff_id` | enum {sbu, buz_rente, buz_beitragsbefreiung, staffel, eu, grundfaehigkeit, du, starter, risikobeitrag, schueler, kapital, einmalbeitrag} | The tariff within the product class. Neutral value `sbu` on every point | none |
-| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2012` on points 6 and 19 (issue 2012), `2008` on points 7 and 20 (issue 2011); a schema point carries it from the point it descends from | none |
+| `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2012` on points 6 and 19 (issue 2012), `2008` on points 7 and 20 (issue 2011); a schema point carries it from the point it descends from | 6 (2012), 7 (2008), 19 (2012), 20 (2008), through the rows of `param_keyed.csv` for `load_acq_bsum_once` (generations `1994`, `2000`, `2004`, `2007`, `2008`, `2012`, `2013` at 0,040) |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
@@ -607,7 +607,7 @@ source supplies.
 
 | Input | Value | Basis |
 |---|---|---|
-| `load_acq_bsum_once` — *Abschluss- und Vertriebskosten* | **2,5 % of the *Beitragssumme***, charged once at issue | at the § 4 DeckRV *Höchstzillmersatz* of 25 ‰ [R13] [REG-R16]; level **[std]** |
+| `load_acq_bsum_once` — *Abschluss- und Vertriebskosten* | **2,5 % of the *Beitragssumme***, charged once at issue; **4,0 %** for the tariff generations `1994`, `2000`, `2004`, `2007`, `2008`, `2012` and `2013` (issue up to 2014), a row each in `param_keyed.csv` (tariff `-`) | at the § 4 DeckRV *Höchstzillmersatz* of 25 ‰ [R13] [REG-R16] for the generations from 2015 on; 40 ‰, the cap before the LVRG cut [REG-R16] [REG-R20], for the earlier ones; level **[std]** |
 | `load_admin_prem_inst` — proportional *Verwaltungskosten* | **9 % of the *Bruttobeitrag***, every month a premium is due | **[std]** |
 | `load_admin_pp_ann` — flat *Verwaltungskosten* | **18,00 € per policy per year**, charged 1/12 monthly, **level in euro** | **[std]** |
 | `load_claim_assess_pp_once` — *Leistungsbearbeitung*, assessment | **800,00 € per claim inception** | **[std]** |
@@ -1042,7 +1042,7 @@ claim year 6 **[std]**. Lapse 4,0 % / 4,0 % / 3,5 % / 3,0 % / 2,5 % / 2,0 % from
 reactivation × **0,70**, disabled-lives mortality × **0,70** and active-lives mortality × **0,60**,
 each on the 50/50 unisex blend of its table (the latter a first-order death table, so 0,80 of the
 best estimate of the blend), **no lapse**, `rechnungszins` **1,00 % p.a.** **[std]** [R13] [REG-R14] [REG-R15]. Charges
-**[std]**: `load_acq_bsum_once` **2,5 % of the *Beitragssumme*** at issue, at the § 4 DeckRV cap [REG-R16];
+**[std]**: `load_acq_bsum_once` **2,5 % of the *Beitragssumme*** at issue, at the § 4 DeckRV cap [REG-R16], **4,0 %** for the generations of issue up to 2014 named in `param_keyed.csv` (the anchor, generation 2025, stays at 2,5 %);
 `load_admin_prem_inst` **9 % of the *Bruttobeitrag***; `load_admin_pp_ann` **18,00 €** per policy per year
 charged 1/12 monthly with **no inflation**; `load_claim_assess_pp_once` **800,00 €** per inception;
 `load_claim_admin_pp_mth` **12,00 €** per month in payment. *Beitragsverrechnung* **0,70**, held

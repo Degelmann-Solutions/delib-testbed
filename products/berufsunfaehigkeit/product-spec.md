@@ -284,7 +284,7 @@ is therefore **[std]** or a statutory ceiling.
 
 | Parameter | Representative value | Basis |
 |---|---|---|
-| ***Abschluss- und Vertriebskosten*** | **2,5 % of the *Beitragssumme***, charged at inception. § 4 DeckRV caps the *Zillmersatz* at **25 ‰ (2,5 %) of the *Beitragssumme***, cut from 40 ‰ with effect from 1 January 2015 by the LVRG; the rate in use at conclusion applies for the whole term | ceiling [R13] [REG-R16] [REG-R20]; level at the cap **[std]** (14) |
+| ***Abschluss- und Vertriebskosten*** | **2,5 % of the *Beitragssumme***, charged at inception; **4,0 %** for the tariff generations `1994`, `2000`, `2004`, `2007`, `2008`, `2012` and `2013` (issue up to 2014). § 4 DeckRV caps the *Zillmersatz* at **25 ‰ (2,5 %) of the *Beitragssumme***, cut from 40 ‰ with effect from 1 January 2015 by the LVRG; the rate in use at conclusion applies for the whole term, so a contract of those generations keeps the 40 ‰ cap of its time | ceiling [R13] [REG-R16] [REG-R20]; level at the cap **[std]** (14); the 40 ‰ of the earlier generations is a row of `param_keyed.csv` |
 | ***Verwaltungskosten***, proportional | **9 % of the *Bruttobeitrag***, for the whole term | **[std]** (15) |
 | ***Verwaltungskosten***, flat | **18 € per policy per year**, level in euro, not inflated | **[std]** (15) |
 | ***Leistungsbearbeitungskosten***, assessment | **800 € per claim inception** | **[std]** (16) |

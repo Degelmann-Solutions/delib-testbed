@@ -648,7 +648,7 @@ throughout.
 
 | Item | Value | Unit | Rationale |
 |---|---|---|---|
-| `load_acq_bsum_once` | 0.025 | fraction of *Beitragssumme* (25 ‰), at `t = 0` | Set **exactly at** the § 4 DeckRV *Höchstzillmersatz* [REG-R16], so the ceiling binds visibly |
+| `load_acq_bsum_once` | 0.025 | fraction of *Beitragssumme* (25 ‰), at `t = 0` | Set **exactly at** the § 4 DeckRV *Höchstzillmersatz* [REG-R16], so the ceiling binds visibly. The generations 1994, 2004, 2007, 2009, 2012 and 2013 (conclusions up to 2014) carry 0.040 (40 ‰, the ceiling before 1 January 2015) in `param_keyed.csv`, read through `param_basis` in the equivalence and the expenses; the reserve stays without costs |
 | `load_admin_prem_inst` | 0.030 | fraction of each premium collected | Placeholder; absorbs the *Ratenzahlungszuschlag* the model does not charge separately |
 | `load_admin_pp_mth` | 2.00 | EUR per policy in force per month, `t = 0` prices | Placeholder, a plausible fraction of a mass-market monthly premium |
 | `load_claim_pp_inst` | 1.50 | EUR per annuity payment made | Set **low** — the trigger is determined by a third party [R6], so claims cost is well below a *Berufsunfähigkeitsrente*'s [REG-R29] |

@@ -1549,7 +1549,9 @@ def annuity_cycle():
 
 def is_payout_init():
     """Whether the point is in payment at the valuation date: :func:`claim_status` is
-    ``annuity`` or ``guarantee_runoff`` (the annuitant has died, the guarantee period runs).
+    ``annuity``, ``guarantee_runoff`` (the annuitant has died, the guarantee period runs),
+    ``survivor_annuity`` (the annuitant has died, the survivor's annuity is paid) or
+    ``payout_suspended`` (the annuitant lives, the payment is suspended).
 
     Such a point opens in payment from the columns of the state, :func:`annuity_pp_init`,
     :func:`annuity_sur_pp_init`, :func:`annuity_duration_m_init`,
@@ -1557,7 +1559,8 @@ def is_payout_init():
     :func:`capital_conv_pp_init`; its *Rentenbeginn* is :func:`annuity_start_mth_init`.
     """
     s = claim_status()                                               # noqa: F821
-    return s == "annuity" or s == "guarantee_runoff"
+    return (s == "annuity" or s == "guarantee_runoff" or s == "survivor_annuity"
+            or s == "payout_suspended")
 
 
 def annuity_start_mth_init():
@@ -1700,6 +1703,40 @@ def is_annuity_pay_month(t):
         return d % c == 0
     return d % c == c - 1
 
+
+def is_payout_suspended(t):
+    """Whether the payout is suspended in month t: the phase :func:`claim_status_mth` is
+    ``payout_suspended``.
+
+    The annuitant lives and nothing is paid: no instalment, no guarantee, no survivor's
+    annuity and no refund, and what was withheld is not paid later.  The count and the
+    reserve run on: the reserve values the instalments of the months the contract would pay,
+    :func:`is_annuity_due_month`.  The state holds over the frame as stated.
+    """
+    return claim_status_mth(t) == "payout_suspended"                 # noqa: F821
+
+
+def is_annuity_due_month(t):
+    """Whether an instalment of the annuity falls due in month t by the contract, paid or
+    not: :func:`is_annuity_pay_month`, and in a month of a suspended payout
+    (:func:`is_payout_suspended`) the month in which the rhythm of the annuity would pay it,
+    from *Rentenbeginn* on and before the end of a *Zeitrente*.
+
+    The pay month of the reserve's instalment, :func:`res_guar_inst_pp`, so that the reserve
+    of a suspended payout runs on while the streams pay nothing.
+    """
+    if not is_payout_suspended(t):
+        return is_annuity_pay_month(t)
+    d = annuity_months(t)                                            # noqa: F821
+    if d < 0:
+        return False
+    end = annuity_end_mth()                                          # noqa: F821
+    if end >= 0 and duration_mth(t) >= end:                          # noqa: F821
+        return False
+    c = annuity_cycle()                                              # noqa: F821
+    if annuity_timing() == "advance":                                # noqa: F821
+        return d % c == 0
+    return d % c == c - 1
 
 
 def annuitised_share():
@@ -1887,11 +1924,17 @@ def guarantee_runs_on(t):
     The guarantee runs in month t (:func:`is_guarantee_running`), and the point is in the
     run-off at the valuation date (``claim_status`` ``guarantee_runoff``) or its form lets
     the annuity run on after a death (:func:`guarantee_runs_on_death`).  The form is read
-    only in a month of the guarantee.
+    only in a month of the guarantee.  False on a point whose survivor's annuity is in
+    payment at the valuation date (``survivor_annuity``), the guarantee no longer running on,
+    and on a point whose payout is suspended (``payout_suspended``), which pays nothing: the
+    floor of the guarantee is open in neither state.
     """
     if not is_guarantee_running(t):                                  # noqa: F821
         return False
-    return claim_status() == "guarantee_runoff" or guarantee_runs_on_death()  # noqa: F821
+    s = claim_status()                                               # noqa: F821
+    if s == "survivor_annuity" or s == "payout_suspended":
+        return False
+    return s == "guarantee_runoff" or guarantee_runs_on_death()      # noqa: F821
 
 
 def pols_payout_death(t):
@@ -1942,13 +1985,15 @@ def pols_payout_died(t):
 
     On a point in the run-off at the valuation date (``claim_status`` ``guarantee_runoff``)
     every policy of the point, :func:`pols_if_init`, in every month: its payments are certain
-    and no death reduces them.  Else 0.0 at ``t_start()``, then the deaths in payment of
-    each month before, :func:`pols_payout_death`, added.  0.0 outside ``t_start() ..
-    proj_len()``.
+    and no death reduces them; so on a point whose survivor's annuity is in payment at the
+    valuation date (``survivor_annuity``), whose annuitant has died before it.  Else 0.0 at
+    ``t_start()``, then the deaths in payment of each month before,
+    :func:`pols_payout_death`, added.  0.0 outside ``t_start() .. proj_len()``.
     """
     if t < t_start() or t > proj_len():                              # noqa: F821
         return 0.0
-    if claim_status() == "guarantee_runoff":                         # noqa: F821
+    s = claim_status()                                               # noqa: F821
+    if s == "guarantee_runoff" or s == "survivor_annuity":
         return pols_if_init()                                        # noqa: F821
     if t == t_start():                                               # noqa: F821
         return 0.0
@@ -2257,15 +2302,16 @@ def res_guar_pp_mth(t):
 def res_guar_inst_pp(t):
     """The guaranteed instalment of the reserve per policy in month t, in euros.
 
-    :func:`payout_guar_inst_pp` on the amount :func:`res_guar_pp_mth`: in a pay month
-    (:func:`is_annuity_pay_month`) the amount times the share annuitised, the escalation and
-    the months of the instalment; 0.0 in every other month and at once where the amount is
-    0.0.
+    :func:`payout_guar_inst_pp` on the amount :func:`res_guar_pp_mth`: in a month the
+    instalment falls due (:func:`is_annuity_due_month`, the pay month, and in a suspended
+    payout the month the rhythm would pay) the amount times the share annuitised, the
+    escalation and the months of the instalment; 0.0 in every other month and at once where
+    the amount is 0.0.
     """
     base = res_guar_pp_mth(t)
     if base == 0.0:
         return 0.0
-    if not is_annuity_pay_month(t):                                  # noqa: F821
+    if not is_annuity_due_month(t):                                  # noqa: F821
         return 0.0
     return (base * annuitised_share() * annuity_esc_factor(t)        # noqa: F821
             * annuity_cycle())                                       # noqa: F821
@@ -3685,10 +3731,24 @@ def smoker_key2():
 def life2_alive_init():
     """1 where the second life is alive at the valuation date, 0 where it has died.
 
-    From the model point's ``life2_alive_init`` column.  The first life, the insured whose
-    point it is, is alive at the valuation date.
+    From the model point's ``life2_alive_init`` column.  The first life's is
+    :func:`life1_alive_init`.
     """
     return int(model_point()["life2_alive_init"])                    # noqa: F821
+
+
+def life1_alive_init():
+    """1 where the first life, the insured whose point it is, is alive at the valuation date,
+    0 where it has died.
+
+    0 on a point whose survivor's annuity is in payment at the valuation date
+    (:func:`claim_status` ``survivor_annuity``), whose annuitant has died; 1 in every other
+    state.  No column states it: the state of the payout does.  :func:`prob_alive1` opens
+    at it.
+    """
+    if claim_status() == "survivor_annuity":                         # noqa: F821
+        return 0
+    return 1
 
 
 def age2(t):
@@ -3793,15 +3853,15 @@ def mort_rate_mth2(t):
 def prob_alive1(t):
     """The probability that the first life is alive at the **start** of month t.
 
-    1 at ``t_start()``, the first life being alive at the valuation date, then
-    ``prob_alive1(t - 1) x (1 - mort_rate_mth(t - 1))`` on the first life's monthly death
-    rate; 0 outside ``t_start() .. proj_len()``, and 0 without reading the rate once it is 0.
-    Mortality alone: a lapse ends the contract, not the life.
+    :func:`life1_alive_init` at ``t_start()``, then ``prob_alive1(t - 1) x (1 -
+    mort_rate_mth(t - 1))`` on the first life's monthly death rate; 0 outside ``t_start() ..
+    proj_len()``, and 0 without reading the rate once it is 0.  Mortality alone: a lapse
+    ends the contract, not the life.
     """
     if t < t_start() or t > proj_len():                              # noqa: F821
         return 0.0
     if t == t_start():                                               # noqa: F821
-        return 1.0
+        return float(life1_alive_init())
     p = prob_alive1(t - 1)
     if p == 0.0:
         return 0.0

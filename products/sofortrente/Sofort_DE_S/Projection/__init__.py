@@ -761,8 +761,11 @@ def mort_rate_tariff(t, purpose, life=1):
 def lives_if(t, life=1):
     """l(t): the second-order probability a life is alive at the **start** of month ``t``.
 
-    1 at ``t_start()`` — for an in-force point the projection is conditional on the
-    annuitant being alive at the valuation date — and rolled forward monthly by
+    At ``t_start()`` the life's state at the valuation date, the core's
+    ``life1_alive_init()`` and ``life2_alive_init()``: 1 for a life alive, the projection of
+    an in-force point being conditional on it, and 0 for the annuitant of a point whose
+    *Hinterbliebenenrente* is in payment (``claim_status`` ``survivor_annuity``) and for a
+    second life that has died (``life2_alive_init`` 0); then rolled forward monthly by
     ``l(t) = l(t - 1) (1 - mort_rate_mth(t - 1))``.  0 throughout for the second life where
     no *Hinterbliebenenrente* is in force, which is also what makes the *Anwartschaft*
     lapsing on the second life's prior death need no separate rule: ``l_s(t)`` is already
@@ -771,7 +774,9 @@ def lives_if(t, life=1):
     if life == 2 and survivor_share() == 0.0:
         return 0.0
     if t <= t_start():
-        return 1.0
+        if life == 2:
+            return float(life2_alive_init())                         # noqa: F821
+        return float(life1_alive_init())                             # noqa: F821
     return lives_if(t - 1, life) * (1.0 - mort_rate_mth(t - 1, life))
 
 
@@ -1195,11 +1200,13 @@ def payout_lives_start():
     """The probability that the annuitant lives at *Rentenbeginn*, or at the valuation date
     where that is later: the weight of the policies that enter payment.
 
-    1.0 on a point in the run-off of the guarantee at the valuation date, every one of whose
-    policies has been in payment.  Every death in payment, the base of the guarantee paid on
-    and of the survivor's annuity, is a part of it.
+    1.0 on a point in the run-off of the guarantee at the valuation date and on one whose
+    *Hinterbliebenenrente* is in payment (``survivor_annuity``), every one of whose policies
+    has been in payment and whose annuitant has died.  Every death in payment, the base of
+    the guarantee paid on and of the survivor's annuity, is a part of it.
     """
-    if claim_status() == "guarantee_runoff":                         # noqa: F821
+    s = claim_status()                                               # noqa: F821
+    if s == "guarantee_runoff" or s == "survivor_annuity":
         return 1.0
     return lives_if(max(t_start(), annuity_start_mth()), 1)          # noqa: F821
 
@@ -1209,10 +1216,11 @@ def payout_died_share(t):
 
     :func:`payout_lives_start` less the survival to month t, or to the end of a *Zeitrente*
     where that lies before, since a death after it is none in payment; 0.0 before
-    *Rentenbeginn*.  The independent rebuild of the core's count ``pols_payout_died(t)``
-    over ``pols_if_init()``.
+    *Rentenbeginn* and while the payout is suspended (the core's ``is_payout_suspended``),
+    a death in the suspension being none in payment.  The independent rebuild of the core's
+    count ``pols_payout_died(t)`` over ``pols_if_init()``.
     """
-    if annuity_months(t) < 0:                                        # noqa: F821
+    if annuity_months(t) < 0 or is_payout_suspended(t):              # noqa: F821
         return 0.0
     end = annuity_end_mth()                                          # noqa: F821
     u = t if end < 0 or t < end else end
@@ -1236,13 +1244,15 @@ def pols_payout(t):
 
 
 def has_survivor():
-    """Whether the contract pays a *Hinterbliebenenrente*: ``survivor_share()`` above 0.
+    """Whether the contract pays a *Hinterbliebenenrente*: ``survivor_share()`` above 0 and
+    the second life alive at the valuation date, the core's ``life2_alive_init()`` 1.
 
-    Override reason: the survivor's annuity of the product hangs on its share alone, the
-    second life of a point with a share being alive at the valuation date,
-    products/sofortrente/technical-notes.md:106
+    Override reason: the survivor's annuity of the product hangs on its share and the second
+    life's state, not on the column ``lives``, products/sofortrente/technical-notes.md:106
     """
-    return survivor_share() > 0.0                                    # noqa: F821
+    if survivor_share() <= 0.0:                                      # noqa: F821
+        return False
+    return life2_alive_init() == 1                                   # noqa: F821
 
 
 def prob_alive2_annuity(t):

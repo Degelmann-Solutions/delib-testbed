@@ -303,7 +303,8 @@ def test_soforts_lives_alive_are_its_own_survivals(product_models):
     model = product_models(SOFORT)
     rows = table_text(SOFORT)
     two = [point_id for point_id, row in rows.items()
-           if row["lives"] == "2" and row["life2_alive_init"] == "1"]
+           if row["lives"] == "2" and row["life2_alive_init"] == "1"
+           and float(row["survivor_share"]) > 0.0]
     assert two
     for point_id in rows:
         item = model.Projection[point_id]

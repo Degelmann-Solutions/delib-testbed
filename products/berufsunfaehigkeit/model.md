@@ -154,7 +154,7 @@ The equivalence is linear in `P`, because both the acquisition and the proportio
 administration loadings are proportional to it, where `load_admin_prem_eff` is `load_admin_prem_inst` (9 %), plus 2,5 percentage points on the direkt channel (`acq_run_prem_rate()`, `acq_run_prem_direkt`):
 
 ```
-P = (PV_rente + PV_wgh + PV_cost + PV_admin)
+P = (PV_rente + PV_wgh + PV_cost + PV_admin + PV_rating)
     / ( PV_prem x (1 - load_admin_prem_eff) - acq_bsum_rate() x BS_unit )
 
   = (23,276.6704838629 + 501.5816580277 + 317.1647699960 + 543.6526329150)
@@ -363,6 +363,7 @@ arriving in another, or arrives in two. The first fixes the definition, the seco
 | *Leistungsdynamik* | `annuity_esc_rate` | `0.02`, and `0.00` on model point 12 | In-claim escalation on each onset anniversary |
 | *Risikozuschlag* | `rating_factor` | `1.00` | A multiplier on the *Bruttobeitrag* alone |
 | Additiver Zuschlag auf die Invalidisierung | `rating_add_permille` | `0.0` | Raises the annual inception rate by `rating_add_permille / 1000` after all factors, capped at 1, in both orders; the monthly rate follows. Shipped at 0 on every point |
+| Kosten der Risikoprüfung | `rating_kind` | `none` | On any other value, 150 € (`load_acq_pp_once`, `rating_acq_pp_once()`) once at conclusion: in the equivalence of the premium (`PV_rating`) and, on a new-business point, as the acquisition expense of the first month. The reserve reads no cost. Shipped at `none` on every point but model point 17, a new-business point with `rating_kind` `medical`, which carries the 150 € |
 | Premium override | `prem_current_pp` | `0.0` = derive by equivalence | Model point 13 supplies 2 400,00 € p.a. instead; a premium stated in `prem_gross_level_pp`, 0 on every shipped point, would stand as the *Bruttobeitrag* after the *Risikozuschlag* |
 
 Model point 12 is the anchor with both escalations off: its equivalence gives 824,13 € against
@@ -394,8 +395,7 @@ The shape to expect is a large first-month strain — the whole acquisition char
 age 52, and reach −77,52 € in the last month. That crossing is the *Deckungsrückstellung* this
 model does not compute being built and run down.
 
-`expenses` is administration only — acquisition, the proportional loading and the flat charge.
-The *Leistungsbearbeitungskosten* are `claim_expenses`, separate because they scale with
+`expenses` carries the acquisition, the proportional loading and the flat charge; the one-off risk-check cost `rating_acq_pp_once()` sits in its acquisition part, on the same first-month rule as the acquisition rate (zero except on model point 17, whose `rating_kind` is `medical`). The *Leistungsbearbeitungskosten* are `claim_expenses`, separate because they scale with
 **claims** rather than policies; commission is not a line at all, sitting inside `acq_bsum_rate()`, which reads `load_acq_bsum_once` (2,5 % of the *Beitragssumme* at the cap, 4,0 % for the earlier generations) or, on the *Maklerweg* (`sales_channel` `makler`, not a `net_tariff`), `load_acq_makler_bsum_once` (4,0 % in every generation, commission inclusive), or, on the direkt channel (`sales_channel` `direkt`, not a `net_tariff`), `load_acq_direkt_bsum_once` (0,5 % in every generation, no commission in it), and the premium-related proportional cost rises by `acq_run_prem_direkt` (2,5 percentage points, 9 % to 11,5 %) over the whole premium term. The same rates price the premium in the equivalence; the reserve reads no cost.
 
 **Result columns of the schema build.** Behind the columns of its statement `result_cf()` carries fourteen more, `res_tariff`, `zzr`, `claims_annuity_bonus`, `prem_deferred_cf`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `claims_au`, `claims_ci`, `claims_care`, `claims_assist`, `surplus_payout`, `prem_refund` and `pols_pending`, the result columns the schema of the result tables gives this product class (`docs/vorbau.md`). They stand outside `net_cf`, `liability_cf` and every check but the one-off payments `claims_lump_sum`, `claims_assist` and `prem_refund`, claim kinds of `claims`; `res_tariff`, `res_claim` and `zzr` hold the *Deckungskapital* of the first order and its *Zinszusatzreserve* (technical notes, "The reserve"); the others are zero in every month. The technical notes list them with the quantity each is to hold.

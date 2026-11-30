@@ -103,6 +103,7 @@ i(x)                       inc_rate_base(t)                Table inception rate 
 i(x) kappa alpha upsilon   inc_rate(t)                     Composed annual inception rate
 i_m(t)                     inc_rate_mth(t)                 The same, monthly
 (none)                     rating_add_rate()               Additive rise of the annual inception rate, per mille / 1000
+(none)                     rating_acq_pp_once()            One-off risk-check cost per policy, 0 on rating_kind none
 r(z)                       recov_rate(z)                   Annual reactivation rate
 r_m(z)                     recov_rate_mth(z)               The same, monthly
 q^a(x)                     mort_rate(t)                    Annual active-lives mortality
@@ -1682,6 +1683,37 @@ def beitragssumme_unit():
                for y in range(1, cover_end_age() - issue_age() + 1))
 
 
+def rating_kind():
+    """The reason for the rating, the model point's ``rating_kind`` column, as text: one of
+    ``none``, ``medical``, ``occupation``, ``both`` or ``unknown``; any other value raises.
+
+    ``none`` is the neutral value: the contract was checked without a finding and no rule
+    applies.  The question cell of the risk-check cost, :func:`rating_acq_pp_once`.
+    """
+    v = str(model_point()["rating_kind"])
+    if v not in ("none", "medical", "occupation", "both", "unknown"):
+        raise ValueError("invalid rating_kind")
+    return v
+
+
+def rating_acq_pp_once():
+    """The one-off cost of the risk check, per policy in euro: ``load_acq_pp_once`` of the
+    product's ``param_tariff_type.csv``, 150 EUR, where ``rating_kind`` is not ``none``.
+
+    The contract was checked with a finding (*Befund*) and the check is paid once at
+    conclusion, in every generation and on every sales channel.  It is an acquisition cost
+    of the insurer, so it enters the first-order premium through the equivalence of
+    :func:`prem_gross_level_pp` as a cost in the acquisition month, and the cash flow of
+    :func:`expenses` as the insurer's acquisition expense in the first projected month of a
+    new-business point.  On an in-force point it enters the premium only.  The reserve reads
+    no cost and does not read this cell.  On the neutral value ``none`` it is 0.0 and no
+    rule is applied.
+    """
+    if rating_kind() == "none":
+        return 0.0
+    return float(param("load_acq_pp_once"))                         # noqa: F821
+
+
 def acq_bsum_rate():
     """The acquisition loading per 1 EUR of *Beitragssumme*, read by the equivalence of
     :func:`prem_gross_level_pp` and by the acquisition expense of :func:`expenses`.
@@ -1745,13 +1777,16 @@ def prem_gross_level_pp():
     produces::
 
         P = (pv_rente_first() + pv_wiedereingl_first() + pv_claim_cost_first()
-             + pv_admin_first())
+             + pv_admin_first() + pv_rating_acq_first())
             / (pv_prem_unit_first() x (1 - load_admin_prem_inst)
                - acq_bsum_rate() x beitragssumme_unit())
 
     struck on the first-order shadow ledgers, **without lapse** and **before** the
     *Risikozuschlag*.  It is linear in P because both loadings are proportional to it, and
-    it is acyclic because no decrement in this model depends on the premium.
+    it is acyclic because no decrement in this model depends on the premium.  The one-off
+    risk-check cost of :func:`pv_rating_acq_first` is a cost of the numerator, 0 on the
+    neutral ``rating_kind`` ``none``, and it is struck on an in-force point too, as the
+    premium's cost of conclusion.
 
     This is the *Bruttobeitrag*: the contractually guaranteed **maximum**.  What is
     actually charged is :func:`prem_inst_pp`, ``beitragsverrechnung()`` times it.
@@ -1774,7 +1809,8 @@ def prem_gross_level_pp():
     if prem_std > 0.0:
         return rating_factor() * prem_std
     numer = (pv_rente_first() + pv_wiedereingl_first()
-             + pv_claim_cost_first() + pv_admin_first())
+             + pv_claim_cost_first() + pv_admin_first()
+             + pv_rating_acq_first())
     denom = (pv_prem_unit_first()
              * (1.0 - load_admin_prem_eff("prem"))                      # noqa: F821
              - acq_bsum_rate() * beitragssumme_unit())                # noqa: F821
@@ -2180,6 +2216,16 @@ def pv_admin_first():
                * param_basis("prem", "load_admin_pp_ann") / 12.0       # noqa: F821
                * pols_if_first(s)
                for s in range(0, first_len()))
+
+
+def pv_rating_acq_first():
+    """PV_rating: the present value of the one-off risk-check cost, first-order basis.
+
+    :func:`rating_acq_pp_once` at the acquisition month ``s = 0`` of the pricing run, 0.0 on
+    the neutral ``rating_kind`` ``none``.  It is a cost of conclusion, not a premium
+    weighted by a count, so it is not multiplied by the in-force population.
+    """
+    return disc_factor_mth(0, "prem") * rating_acq_pp_once()
 
 
 # --- the best-estimate ledgers ---
@@ -2680,7 +2726,9 @@ def expenses(t):
     a BU charge structure and a pure risk contract carries no *Effektivkosten*
     disclosure:
 
-    * **acquisition**, ``acq_bsum_rate() x prem_gross_level_pp() x beitragssumme_unit()``,
+    * **acquisition**, ``acq_bsum_rate() x prem_gross_level_pp() x beitragssumme_unit()``
+      plus :func:`rating_acq_pp_once`, the one-off risk-check cost of a contract with a
+      ``rating_kind`` other than ``none`` (150 EUR; 0 on the neutral value),
       the standard rate, 40 per mille on the *Maklerweg* or 5 per mille on the direkt
       channel (``sales_channel()``), and 5 per mille on a *Nettotarif* (``is_net_tariff()``)
       on every channel,
@@ -2713,7 +2761,8 @@ def expenses(t):
     acq = 0.0
     if t == t_start() and is_new_business():                         # noqa: F821
         acq = (acq_bsum_rate()                                       # noqa: F821
-               * prem_gross_level_pp() * beitragssumme_unit())
+               * prem_gross_level_pp() * beitragssumme_unit()
+               + rating_acq_pp_once())                               # noqa: F821
     admin_prop = (load_admin_prem_eff("prem")                        # noqa: F821
                   * prem_charged_inst_pp(t) * pols_prem(t))
     admin_flat = param_basis("prem", "load_admin_pp_ann") / 12.0 * pols_if(t)  # noqa: F821

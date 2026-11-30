@@ -173,7 +173,7 @@ German ones, and each now carries a document that was read.
 | `rating_add_permille` | number ≥ 0 | Additive rise of the annual *Invalidisierungswahrscheinlichkeit* in per mille: `inc_rate(t)` and `inc_rate_first(s)` rise by this / 1000 after all their factors, capped at 1 (`rating_add_rate()`, `inc_rate_rated()`); the monthly rate follows. Neutral value `0.0` on every point | none |
 | `rating_age_shift` | int | Age shift in years for a substandard risk. Neutral value `0` on every point | none |
 | `rating_end_m` | int ≥ 0 | Last policy month with the rating; 0 for never ending. Neutral value `0` on every point | none |
-| `rating_kind` | enum {none, medical, occupation, both, unknown} | The reason for the rating. Neutral value `none` on every point | none |
+| `rating_kind` | enum {none, medical, occupation, both, unknown} | The reason for the rating. Neutral value `none` on every point; read by `rating_kind()`, and on any other value the one-off risk-check cost `rating_acq_pp_once()` applies (150 €, "Charges") | 17 (`medical`, 150 € at conclusion) |
 | `accident_rider_sum` | number ≥ 0 | The sum insured of an accidental death rider. Neutral value `0.0` on every point | none |
 | `di_waiver` | int, 0 to 1 | 1 where a waiver of premium on disability is insured, 0 otherwise. Neutral value `0` on every point | none |
 | `di_rider_annuity` | number ≥ 0 | The annual annuity of a disability rider. Neutral value `0.0` on every point | none |
@@ -610,6 +610,7 @@ source supplies.
 | `load_acq_bsum_once` — *Abschluss- und Vertriebskosten* | **2,5 % of the *Beitragssumme***, charged once at issue; **4,0 %** for the tariff generations `1994`, `2000`, `2004`, `2007`, `2008`, `2012` and `2013` (issue up to 2014), a row each in `param_keyed.csv` (tariff `-`) | at the § 4 DeckRV *Höchstzillmersatz* of 25 ‰ [R13] [REG-R16] for the generations from 2015 on; 40 ‰, the cap before the LVRG cut [REG-R16] [REG-R20], for the earlier ones; level **[std]** |
 | `load_acq_makler_bsum_once` — *Abschluss- und Vertriebskosten* of the *Maklerweg* | **4,0 % of the *Beitragssumme***, charged once at issue, **in every generation**, the commission inside it; read by `acq_bsum_rate()` where `sales_channel` is `makler` and `net_tariff` is 0 (the net tariff goes first), in the equivalence of `prem_gross_level_pp()` and in `expenses(t)`; the reserve reads no cost | an instruction of the owner, 2026-11-30, above the 25 ‰ cap [R13] [REG-R16] that the standard rows of the generations from 2015 on sit at; **to be confirmed by the owner** — a higher cap for the channel would need a statutory reading the notes do not carry |
 | `load_acq_direkt_bsum_once` — *Abschluss- und Vertriebskosten* of the *Vertriebsweg* direkt | **0,5 % of the *Beitragssumme* (5 ‰)**, charged once at issue, **in every generation**, with no *Vertriebsvergütung* in it (policy issue and risk check only); read by `acq_bsum_rate()` where `sales_channel` is `direkt` and `net_tariff` is 0, in the equivalence and in `expenses(t)`; the reserve reads no cost | an instruction of the owner, 2026-11-30, below the 25 ‰ cap [R13] [REG-R16]; **[std]**; to be confirmed by the owner |
+| `load_acq_pp_once` — one-off *Risikoprüfung* cost, *Abschluss* | **150,00 € per policy**, charged once at conclusion where `rating_kind` is not `none` (the contract was checked with a finding), in every generation and on every sales channel; read by `rating_acq_pp_once()` through `param()`, in the equivalence (`pv_rating_acq_first()`, a cost in the acquisition month) and in `expenses(t)` at `t = 0` of a new-business point; an in-force point carries it in the premium only; the reserve reads no cost | an instruction of 2026-11-30, a level **[std]**; to be confirmed by the owner |
 | `load_acq_net_bsum_once` — *Abschluss- und Vertriebskosten* of a *Nettotarif* | **0,5 % of the *Beitragssumme* (5 ‰)**, charged once at issue, **in every generation and on every sales channel**; read by `acq_bsum_rate()` where `net_tariff` is 1, before the channel is asked, in the equivalence and in `expenses(t)`; the reserve reads no cost | an instruction of the owner, 2026-11-30, below the 25 ‰ cap [R13] [REG-R16]; **[std]**; to be confirmed by the owner |
 | `acq_run_prem_direkt` — running *Abschlusskosten* of the direkt channel | **+ 2,5 percentage points** on the *Bruttobeitrag*, over the whole premium term, so the proportional *Verwaltungskosten* of the direkt channel are **11,5 %** instead of 9 %; read by `acq_run_prem_rate()` through `load_admin_prem_eff()` where `sales_channel` is `direkt` and `net_tariff` is 0, in the equivalence and in the proportional part of `expenses(t)`; the reserve reads no cost | an instruction of the owner, 2026-11-30; **[std]**; to be confirmed by the owner |
 | `load_admin_prem_inst` — proportional *Verwaltungskosten* | **9 % of the *Bruttobeitrag***, every month a premium is due, plus the channel uplift above on the direkt channel | **[std]** |
@@ -704,15 +705,19 @@ resulting ledgers `l_a^1`, `l_d^1`, `l_r^1`, `L_p^1`, `L^1`, and form, with `d(t
     PV_wgh   = Σ_t d(t) x wiedereingliederung_m x V_r^1(t,3) x (1 - q^a_m(t))
     PV_cost  = Σ_t d(t) x [ c_a x n_inc^1(t) + c_m x (paying count) ]
     PV_admin = Σ_t d(t) x γ x L^1(t) / 12
+    PV_rating = d(0) x K_r                                          the one-off risk-check cost, K_r = 150 € or 0
     BS_unit  = Σ_{y=1..Y} (1 + g_B)^(y-1)                            Beitragssumme per 1 EUR p.a.
 
 and solve the equivalence, which is linear in `P` because both the acquisition and the proportional
 administration loadings are proportional to it:
 
-    P x PV_prem = PV_rente + PV_wgh + PV_cost + PV_admin
+    P x PV_prem = PV_rente + PV_wgh + PV_cost + PV_admin + PV_rating
                 + A x P x BS_unit + β x P x PV_prem
 
-    =>  P = (PV_rente + PV_wgh + PV_cost + PV_admin) / ( PV_prem x (1 - β) - A x BS_unit )
+    =>  P = (PV_rente + PV_wgh + PV_cost + PV_admin + PV_rating) / ( PV_prem x (1 - β) - A x BS_unit )
+
+`PV_rating` is a cost of conclusion that does not depend on `P`, so it is struck on an in-force point
+too (the premium of its contract), and it is 0 on the neutral `rating_kind` `none`.
 
 Then `prem_gross_level_pp() = ρ × P`, or `ρ × prem_current_pp` where the model point overrides it, or the column `prem_gross_level_pp` itself where a point states one (none shipped).
 **The equivalence is struck before `ρ` and without lapse**, which is deliberate on both counts: a
@@ -806,7 +811,7 @@ it is named so that a user who takes it knows what to change. On eleven of the t
     claims(t,"BU_RENTE")      = [ Σ_{z>K} R_p(t,z) l_d(t,z) + Σ_k V_r(t,k) ]  x 1{x(t) < benefit_end_age}
     claims(t,"REINTEGRATION") = wiedereingliederung_m x V_r(t,3) x (1 - q^a_m(t))
     claims(t,"LAPSE")         = 0                                              [R9] [R5]
-    expenses(t)         = A x prem_gross_level_pp() x BS_unit x 1{t = 0 and duration_m_init = 0}
+    expenses(t)         = (A x prem_gross_level_pp() x BS_unit + K_r) x 1{t = 0 and duration_m_init = 0}
                         + β x P_b(t) x L_p(t)
                         + γ / 12 x L(t)
     claim_expenses(t)   = c_a x pols_inception(t)
@@ -820,7 +825,9 @@ it is named so that a user who takes it knows what to change. On eleven of the t
 instalment less the *Beitragsverrechnung*, which is the cell `prem_rebate_inst_pp` and no column;
 `check_prem_split` closes the two against the instalment due. **The acquisition charge is levied
 once, at `t = 0`, and only on a new-business point**: an in-force point has already incurred it, and
-charging it again at the valuation date is pitfall 14.
+charging it again at the valuation date is pitfall 14. The one-off risk-check cost `K_r`
+(`rating_acq_pp_once()`, 150 € where `rating_kind` is not `none`, 0 otherwise) is part of that same
+acquisition expense, so it follows the same rule.
 
 `result_cf()` publishes, indexed by `t` with `df.index.name == "t"`, in this order:
 

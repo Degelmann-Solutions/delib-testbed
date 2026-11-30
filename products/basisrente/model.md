@@ -218,6 +218,14 @@ same number as `zillmer_amount()`, because the initial commission rate and the
 inception is sized to what it may write into the reserve — and it is why moving
 `comm_acq_bsum_once` without moving `charge_acq_bsum_once` opens a first-year hole that nothing closes.
 
+**Vertriebsweg makler.** On a point with `sales_channel` = `makler` that is not a *Nettotarif*, the
+Abschlusskostensatz is the tariff's `charge_acq_makler_bsum_once`, 40 ‰ of the *Beitragssumme* in every
+cost group, in place of the cost group's `charge_acq_bsum_once`. It is zillmered and spread over the same
+five years and ends with the *Beitragsfreistellung* as before. The commission and the *Zuzahlung* charge
+are unchanged. The 40 ‰ lies above the 25 ‰ *Höchstzillmersatz* of § 4 DeckRV, which the Projection does
+not apply to this rate; the statutory reading stays open (technical-notes, "Charges and the premium
+credited to the account").
+
 ## The premium is a stream, not a level amount
 
 A Basisrente model that offers only a level regular premium models the wrong product

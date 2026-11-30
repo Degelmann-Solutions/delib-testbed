@@ -279,6 +279,7 @@ two Basisrente-specific points on top of it.
 | Parameter | Representative value | Basis |
 |---|---|---|
 | *Abschluss- und Vertriebskosten* | Financed by ***Zillmerung***, capped at **25 ‰ (2,5 %) of the *Beitragssumme*** by § 4 DeckRV, reduced from 40 ‰ with effect from 1 January 2015 by the LVRG. The rate used at conclusion applies for the whole term | [R16] [REG-R16] [REG-R20]; level **[std]** (13) |
+| *Abschluss- und Vertriebskosten* on the sales channel *Makler* (not a *Nettotarif*) | **40 ‰ of the *Beitragssumme*** in every cost group, in place of the cost group's rate; the *Vertriebsweg* task sets it. It lies above the 25 ‰ *Höchstzillmersatz* of § 4 DeckRV, which the model does not apply to it; the statutory reading is open | **[std]**, task Vertriebsweg makler; (13) |
 | Acquisition-cost amortisation | Charged to the *Deckungskapital* in **five equal annual instalments** over the first five premium-paying years, or over the premium-paying term if shorter; a *Zuzahlung* carries its own percentage charge in the year it is paid | [R10] [R14] [S1] [S12] — VVG § 165 Abs. 2 with § 169 Abs. 3, restated in the GDV model conditions § 10 Abs. 1 and in one carrier's wording at § 8 Abs. 1 (14); **gap 8 closed** |
 | *Verwaltungskosten*, % of premium (β) | Representative **7,5 %**; argued band 5 % – 10 % | **[std]** (13) |
 | *Verwaltungskosten*, % of the *Deckungskapital* (γ) | Representative **0,35 % p.a.**; argued band 0,2 % – 0,6 % | **[std]** (13) |

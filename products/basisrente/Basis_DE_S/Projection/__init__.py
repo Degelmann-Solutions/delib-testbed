@@ -741,7 +741,15 @@ def alpha_rate(purpose):
     The charge is a term of the account, the same for every purpose: ``purpose`` names the
     set the core's :func:`zillmer_amount` reads, and no set of a purpose replaces a charge
     (``docs/core.md``, "The calculation bases per purpose").
+
+    Tariff feature (``docs/core.md``, "The tariff features"): on a ``makler`` point that is
+    not a *Nettotarif*, the rate is the tariff's own ``charge_acq_makler_bsum_once``, 40 ‰ of
+    the *Beitragssumme* in every cost group, read through ``param``; the *Nettotarif* keeps
+    the cost group's rate, as the ``standard`` and ``direkt`` points do. The *Zuzahlung*
+    charge :func:`alpha_zuz_pp` is no part of it.
     """
+    if sales_channel() == "makler" and not is_net_tariff():          # noqa: F821
+        return param("charge_acq_makler_bsum_once")                  # noqa: F821
     table = data.charge_table_dict_of(                               # noqa: F821
         table_generation(data.charge_table_generations()))           # noqa: F821
     return float(table["charge_acq_bsum_once"][

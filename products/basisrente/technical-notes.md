@@ -197,8 +197,8 @@ basis and provenance.
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
 | `layer` | enum {private, basis, riester, direct, reinsured} | The layer of old-age provision the contract belongs to. Neutral value `private` on every point | none |
 | `pension_commitment` | enum {none, bolz, bzml} | The form of the occupational pension commitment behind a direct insurance. Neutral value `none` on every point | none |
-| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point | none |
-| `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point | none |
+| `net_tariff` | int, 0 to 1 | 1 for a tariff without acquisition commission, 0 otherwise. Neutral value `0` on every point. Read by `is_net_tariff()`; a *Nettotarif* keeps the cost group's Abschlusskostensatz on every channel | none |
+| `sales_channel` | enum {standard, makler, direkt} | The sales channel. Neutral value `standard` on every point. Read by `sales_channel()`; a `makler` point that is not a *Nettotarif* carries the Abschlusskostensatz `charge_acq_makler_bsum_once` of 40 ‰ of the *Beitragssumme* in every cost group (section "Charges and the premium credited to the account"); `direkt` keeps the cost group's rate | none |
 | `collective_id` | enum {none, rahmen_a, rahmen_b} | Key of the group agreement the contract stands under. Neutral value `none` on every point | none |
 | `surplus_group` | enum {standard, gruppe_a, gruppe_b} | Key of the surplus group of the contract. Neutral value `standard` on every point | none |
 | `special_terms_id` | enum {none, sonder_a, sonder_b} | Key of special terms agreed for the contract. Neutral value `none` on every point | none |
@@ -731,6 +731,26 @@ N(k)           = ( P(k) + Z(k) ) × (1 − β) − α(k) − α_z(k) − u(k)
 
 All four charges are annual and fall once a *Versicherungsjahr*, with the contribution they are
 struck on.
+
+**The sales channel `makler` (task Vertriebsweg makler).** On a point with `sales_channel` = `makler`
+that is not a *Nettotarif* (`net_tariff` = 1, which keeps the rate of its cost group), the rate
+`charge_acq_bsum_once` is replaced by the tariff's own `charge_acq_makler_bsum_once` = 40 ‰ in every
+cost group, read through `param()` by `alpha_rate()`:
+
+```
+zillmer_amount = charge_acq_makler_bsum_once × S     if sales_channel = makler and net_tariff = 0
+               = charge_acq_bsum_once × S            otherwise
+```
+
+Everything else follows the same rate: the instalments α(k) spread the whole amount over
+`acq_spread_years` as before, and the instalments end with the *Beitragsfreistellung* as before. The
+*Zuzahlung* charge `charge_acq_sp_once` (α_z) and the commission `comm_acq_bsum_once` are not changed. The
+`direkt` channel and the `standard` channel keep the cost group's rate.
+
+Open point: 40 ‰ lies above the *Höchstzillmersatz* of 25 ‰ of § 4 Abs. 1 DeckRV from 1 January 2015
+(`zillmer_cap_bsum`). The Projection does not cap the makler rate at it, because the task sets the rate
+at 40 ‰; the statutory reading of the makler rate stays open until it is settled.
+
 `N(k)` may be negative in the first years of a heavily zillmerised contract; that is correct and is
 the reason a German *Deckungskapital* starts near zero. It is **not** floored, because there is no
 *Rückkaufswert* for a floor to protect [R1] [R14].

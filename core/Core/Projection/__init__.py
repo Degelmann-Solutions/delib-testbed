@@ -3419,6 +3419,110 @@ def annuity_pv(start_m, purpose):
                          annuity_mort_access_basis("F", purpose))    # noqa: F821
 
 
+# --- the interest stair of the tariff -------------------------------------------------------
+
+def int_step_id():
+    """The key of the tariff's interest stair, from the model point's ``int_step_id`` column,
+    as text: ``none``, the neutral key, for the *Rechnungszins* throughout, or a key of a row
+    of the product's ``int_step_table.csv``.  The read cell of the column; a rule reads
+    :func:`int_step`, never the column."""
+    return str(model_point()["int_step_id"])                         # noqa: F821
+
+
+def int_step():
+    """The point's interest stair, ``(step_m, step_rate)``: an interest of its own,
+    ``step_rate`` a year, for the first ``step_m`` months from *Rentenbeginn*, the
+    *Rechnungszins* of the purpose after them.
+
+    The row of :func:`int_step_id` in the product's ``int_step_table.csv``
+    (``data.int_step_table()``); ``(0, 0.0)``, no stair, for the neutral key ``none``.
+    Raises ``ValueError`` for another key the table has no row for.
+    """
+    key = int_step_id()
+    if key == "none":
+        return (0, 0.0)
+    steps = data.int_step_table()                                    # noqa: F821
+    if key not in steps:
+        raise ValueError("int_step_table.csv has no row for the int_step_id " + key)
+    return steps[key]
+
+
+def int_step_m():
+    """The months of the first phase of the interest stair from *Rentenbeginn*,
+    :func:`int_step`; 0 without a stair."""
+    return int_step()[0]
+
+
+def int_step_rate():
+    """The interest a year in the first phase of the interest stair, :func:`int_step`; 0.0
+    without a stair, where no formula reads it."""
+    return int_step()[1]
+
+
+def int_step_disc(n, rate):
+    """The discount of a payment ``n`` months after *Rentenbeginn* to *Rentenbeginn* on the
+    interest stair: the first :func:`int_step_m` months at :func:`int_step_rate`, the months
+    after them at ``rate``, the *Rechnungszins* of the purpose.
+
+    ``(1 + int_step_rate()) ** (-m / 12) x (1 + rate) ** (-(n - m) / 12)``, ``m`` the months
+    of ``n`` inside the first phase; without a stair ``(1 + rate) ** (-n / 12)``, the
+    discount of :func:`annuity_pv_of`.
+    """
+    first = min(n, int_step_m())
+    if first <= 0:
+        return (1.0 + rate) ** (-n / 12.0)
+    return ((1.0 + int_step_rate()) ** (-first / 12.0)
+            * (1.0 + rate) ** (-(n - first) / 12.0))
+
+
+def int_step_disc_at(n, start_m, rate):
+    """The discount of a payment after ``n`` completed policy months to the conclusion, on
+    the interest stair of an annuity that starts after ``start_m`` months: ``rate`` up to the
+    start, :func:`int_step_disc` from it.  Read where a point has a stair; a formula without
+    one keeps its own discount at ``rate``."""
+    before = min(n, start_m)
+    return (1.0 + rate) ** (-before / 12.0) * int_step_disc(n - before, rate)
+
+
+def annuity_pv_step_of(start_m, cycle, timing, guarantee_m, term_m, esc_rate, rate, access_m,
+                       access_f):
+    """The *Rentenbarwert* of :func:`annuity_pv_of` on the point's interest stair.
+
+    Without a stair (:func:`int_step_m` 0) :func:`annuity_pv_of` itself, the constant rate the
+    neutral branch: a product of monthly factors is not the power bit for bit.  With one, the
+    same sum, each instalment discounted to the start by :func:`int_step_disc` at its month,
+    the first ``int_step_m()`` months at the stair's interest and the months after them at
+    ``rate``.
+    """
+    if int_step_m() <= 0:
+        return annuity_pv_of(start_m, cycle, timing, guarantee_m, term_m,  # noqa: F821
+                             esc_rate, rate, access_m, access_f)
+    if cycle < 1 or 12 % cycle != 0:
+        raise ValueError("invalid annuity cycle " + str(cycle))
+    if timing != "advance" and timing != "arrears":
+        raise ValueError("invalid annuity_timing " + str(timing))
+    total, alive, months, k = 0.0, 1.0, 0, 0
+    while True:
+        pay_m = k * cycle if timing == "advance" else k * cycle + cycle - 1
+        if term_m > 0 and pay_m >= term_m:
+            break
+        at = k * cycle if timing == "advance" else (k + 1) * cycle
+        while months < at and alive > 0.0:
+            alive *= 1.0 - annuity_mort_rate_mth_of(                 # noqa: F821
+                start_m + months, access_m, access_f)
+            months += 1
+        if pay_m < guarantee_m:
+            weight = 1.0
+        elif alive > 0.0:
+            weight = alive
+        else:
+            break
+        total += (cycle / 12.0 * (1.0 + esc_rate) ** (k * cycle // 12)
+                  * int_step_disc(at, rate) * weight)
+        k += 1
+    return total
+
+
 # --- the Rentenfaktor ---------------------------------------------------------------------
 
 def rf_int():

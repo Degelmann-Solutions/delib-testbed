@@ -2325,6 +2325,10 @@ def int_step_id():
     """The *Zinstreppe* of the model point: ``none``, ``treppe_a`` or ``treppe_b``.
 
     From the model point's ``int_step_id`` column; raises ``ValueError`` for any other value.
+
+    Override reason: KLV's *Zinstreppe* is its own two stairs by policy year on a short single
+    premium, ``int_step_drop``, not the core's stair from *Rentenbeginn* of a row of
+    ``int_step_table.csv``, products/kapitallebensversicherung/technical-notes.md:1799
     """
     v = model_point()["int_step_id"]                                 # noqa: F821
     if v not in ("none", "treppe_a", "treppe_b"):

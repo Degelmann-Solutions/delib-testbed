@@ -884,7 +884,11 @@ def annuity_factor():
     escalation ``annuity_esc_rate``, at ``int_rate("prem")`` on the accesses of the annuity
     role for the purpose ``prem``; it values an annuity of 1 a year, so ``ann_freq()``
     times it values 1 a instalment, and the deferment discounts it by the first-order
-    survival to D and ``v^(D/12)``.  The survivor's leg is :func:`survivor_factor`.
+    survival to D and ``v^(D/12)``.  The survivor's leg is :func:`survivor_factor`.  On a
+    point with an interest stair (the core's ``int_step_id``, a row of *int_step_table.csv*)
+    the leg is the core's ``annuity_pv_step_of``: the stair's own interest for its first
+    months from D, the *Rechnungszins* after them; the deferment stays at the
+    *Rechnungszins*.
 
     It is dimensionless and it is **not** the market's ``a12``:
     ``a12 = annuity_factor() / ann_freq()``.  It is a pricing quantity and stays
@@ -897,11 +901,11 @@ def annuity_factor():
     """
     start = annuity_start_mth()                                      # noqa: F821
     rate = int_rate("prem")                                          # noqa: F821
-    pv = annuity_pv_of(start, annuity_cycle(), annuity_timing(),     # noqa: F821
-                       guarantee_period_m(), annuity_term_m(),       # noqa: F821
-                       annuity_esc_rate(), rate,                     # noqa: F821
-                       annuity_mort_access_basis("M", "prem"),       # noqa: F821
-                       annuity_mort_access_basis("F", "prem"))       # noqa: F821
+    pv = annuity_pv_step_of(start, annuity_cycle(), annuity_timing(),  # noqa: F821
+                            guarantee_period_m(), annuity_term_m(),  # noqa: F821
+                            annuity_esc_rate(), rate,                # noqa: F821
+                            annuity_mort_access_basis("M", "prem"),  # noqa: F821
+                            annuity_mort_access_basis("F", "prem"))  # noqa: F821
     deferred = tariff_lives(start, 1) * (1.0 + rate) ** (-start / 12.0)
     return deferred * ann_freq() * pv + survivor_factor()
 
@@ -919,7 +923,9 @@ def survivor_factor():
     An instalment whose pay month lies inside the *Rentengarantiezeit* falls out where the
     guarantee runs on after the death (``guarantee_runs_on_death``): the survivor's annuity
     starts at its end.  The lives die independently **[std]**.  0.0 where no
-    *Hinterbliebenenrente* is in force (``has_survivor``).
+    *Hinterbliebenenrente* is in force (``has_survivor``).  On a point with an interest stair
+    the discount is the core's ``int_step_disc_at``, the stair's interest in its first months
+    from D.
     """
     if not has_survivor():                                           # noqa: F821
         return 0.0
@@ -929,7 +935,9 @@ def survivor_factor():
     guarantee = guarantee_period_m() if guarantee_runs_on_death() else 0  # noqa: F821
     term = annuity_term_m()                                          # noqa: F821
     esc = annuity_esc_rate()                                         # noqa: F821
-    v = 1.0 / (1.0 + int_rate("prem"))                               # noqa: F821
+    rate = int_rate("prem")                                          # noqa: F821
+    v = 1.0 / (1.0 + rate)
+    stair = int_step_m() > 0                                         # noqa: F821
     share = survivor_share()
     alive_start = tariff_lives(start, 1)
     total = 0.0
@@ -943,7 +951,8 @@ def survivor_factor():
         if pay_m >= guarantee:
             died_at = n if term <= 0 else min(n, start + term)
             dead = alive_start - tariff_lives(died_at, 1)
-            total += (share * (1.0 + esc) ** (k * cycle // 12) * v ** (n / 12.0)
+            disc = int_step_disc_at(n, start, rate) if stair else v ** (n / 12.0)  # noqa: F821
+            total += (share * (1.0 + esc) ** (k * cycle // 12) * disc
                       * dead * tariff_lives(n, 2))
         k += 1
     return total
@@ -994,7 +1003,8 @@ def annuity_pp_derived():
     :func:`tariff_lives` path rather than through a cells parameterized by the trial ``R``,
     which is what keeps the solve out of the dependency graph.  No refund falls after the
     end of a *Zeitrente*.  The bisection is the product's; ä stands on the core's
-    *Rentenbarwert* (:func:`annuity_factor`).
+    *Rentenbarwert* (:func:`annuity_factor`).  On a point with an interest stair the refund
+    of month t is discounted by the core's ``int_step_disc_at``.
 
     **Computing R_max and then subtracting a refund cost computed at that annuity is a
     different — and wrong — answer**, and the difference is not a rounding.
@@ -1004,7 +1014,10 @@ def annuity_pp_derived():
     r_max = net_single_prem() / (a * load)
     if annuity_death_form() == "none":
         return r_max
-    v = 1.0 / (1.0 + int_rate("prem"))                               # noqa: F821
+    rate = int_rate("prem")                                          # noqa: F821
+    v = 1.0 / (1.0 + rate)
+    stair = int_step_m() > 0                                         # noqa: F821
+    start = annuity_start_mth()                                      # noqa: F821
     end = annuity_end_mth()                                          # noqa: F821
     sp = prem_gross_level_pp()                                       # noqa: F821
     target = net_single_prem()
@@ -1017,7 +1030,8 @@ def annuity_pp_derived():
         d = tariff_lives(t, 1) - tariff_lives(t + 1, 1)
         if d <= 0.0:
             continue
-        disc.append(v ** (t / 12.0))
+        disc.append(int_step_disc_at(t, start, rate) if stair        # noqa: F821
+                    else v ** (t / 12.0))
         dens.append(d)
         paid.append(refund_units(t))
     lo = 0.0
@@ -1044,11 +1058,15 @@ def refund_pv():
     the end of a *Zeitrente*.  Zero where no refund is elected.  Published so that the
     pricing identity can be *seen* rather than only asserted: :func:`check_equivalence`
     closes ``net_single_prem()`` against ``R ä (1 + beta) + refund_pv()``, and on model
-    point 3 the refund leg is a fifth of the *Nettoeinmalbeitrag*.
+    point 3 the refund leg is a fifth of the *Nettoeinmalbeitrag*.  On a point with an
+    interest stair discounted as :func:`annuity_pp_derived` discounts it.
     """
     if annuity_death_form() == "none":
         return 0.0
-    v = 1.0 / (1.0 + int_rate("prem"))                               # noqa: F821
+    rate = int_rate("prem")                                          # noqa: F821
+    v = 1.0 / (1.0 + rate)
+    stair = int_step_m() > 0                                         # noqa: F821
+    start = annuity_start_mth()                                      # noqa: F821
     end = annuity_end_mth()                                          # noqa: F821
     sp = prem_gross_level_pp()                                       # noqa: F821
     r = annuity_pp_derived()
@@ -1059,7 +1077,8 @@ def refund_pv():
         d = tariff_lives(t, 1) - tariff_lives(t + 1, 1)
         if d <= 0.0:
             continue
-        total += v ** (t / 12.0) * d * max(sp - refund_units(t) * r, 0.0)
+        disc = int_step_disc_at(t, start, rate) if stair else v ** (t / 12.0)  # noqa: F821
+        total += disc * d * max(sp - refund_units(t) * r, 0.0)
     return total
 
 

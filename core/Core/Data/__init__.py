@@ -926,6 +926,39 @@ def generation_windows():
                  for _index, row in table.iterrows())
 
 
+def int_step_table():
+    """The interest stairs of the tariff: ``{int_step_id: (step_m, step_rate)}``.
+
+    The rows of the product's ``int_step_table.csv``, the columns ``int_step_id`` (a key of
+    the list ``int_step_id`` but the neutral ``none``), ``step_m`` (the months of the first
+    phase from *Rentenbeginn* on, above 0) and ``step_rate`` (the interest a year in that
+    phase), and a final ``provenance``; ``{}`` where the product has no such file.  The
+    neutral key ``none`` has no stair and no row: behind the first phase, and on ``none``
+    throughout, the interest is the *Rechnungszins* of the purpose.  ``Projection.int_step``
+    reads the point's row here.  Raises ``ValueError`` naming the file for a key off the list,
+    for a row of ``none``, for a key twice and for a phase of no month.
+    """
+    path = input_dir() / "int_step_table.csv"
+    if not path.is_file():
+        return {}
+    table = pd.read_csv(path, dtype={"int_step_id": str})            # noqa: F821
+    allowed = schema_columns()["int_step_id"]["allowed"]
+    steps = {}
+    for _index, row in table.iterrows():
+        key = str(row["int_step_id"])
+        if key not in allowed or key == "none":
+            raise ValueError(
+                f"table {path} has the int_step_id {key!r}, allowed is"
+                f" {schema_allowed('int_step_id')} but none")
+        if key in steps:
+            raise ValueError(f"table {path} has the int_step_id {key!r} twice")
+        months = int(row["step_m"])
+        if months <= 0:
+            raise ValueError(f"table {path} has step_m {months} for {key!r}, allowed is above 0")
+        steps[key] = (months, float(row["step_rate"]))
+    return steps
+
+
 def param_indirect():
     """The cells that read parameters other than by a literal ``param("<item>")``.
 

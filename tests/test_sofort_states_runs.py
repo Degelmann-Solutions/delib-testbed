@@ -1,8 +1,8 @@
-"""The Sofortrente's further states at the valuation date run by the runner, in both engines
-(``docs/core.md``, "The Sofortrente on the payout of the core").
+"""The Sofortrente's further states at the valuation date and its interest stair run by the
+runner, in both engines (``docs/core.md``, "The Sofortrente on the payout of the core").
 
 Each case is a working copy of the core and the product with one fixture of
-``tests/test_sofort_states.py``, run by the runner under the export engine and under
+``tests/test_sofort_states.py`` or the stair of ``tests/test_sofort_int_step.py``, run by the runner under the export engine and under
 ``--engine modelx`` beside the product as shipped: every check of every point is true, the
 written file is another one than the file of the product as shipped, and both engines give
 one hash. Outside the slim set, since each case runs the product twice.
@@ -17,6 +17,7 @@ import pytest
 
 from helpers import ROOT, TOOLS_DIR, edit_point, load_tool, once_per_session, parse_output
 from helpers import product_copy
+from test_sofort_int_step import KEY, ROW
 from test_sofort_states import FIXTURES, SOFORT
 
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
@@ -27,8 +28,16 @@ def point_fixture(name):
     return lambda folder: edit_point(folder, point_id, **changes)
 
 
+def stair_fixture(folder):
+    """The stair of ``tests/test_sofort_int_step.py`` on points 1 and 6."""
+    with (folder / "int_step_table.csv").open("a", encoding="ascii") as handle:
+        handle.write(ROW)
+    for point_id in (1, 6):
+        edit_point(folder, point_id, int_step_id=KEY)
+
+
 # case -> the fixture written into the working copy
-CASES = {name: point_fixture(name) for name in FIXTURES}
+CASES = {**{name: point_fixture(name) for name in FIXTURES}, "stair": stair_fixture}
 ENGINES = {"export": [], "modelx": ["--engine", "modelx"]}
 
 

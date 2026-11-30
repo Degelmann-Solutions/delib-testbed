@@ -526,9 +526,10 @@ the generation's acquisition charge: on a point with `sales_channel` = `makler` 
 *Nettotarif* (`is_net_tariff()` false), the charge rate is **40 ‰** of the *Beitragssumme* in every
 generation, spread as before over five years, read through `param` by `alpha_rate()`. The rule reads
 the channel through `sales_channel()` and the net tariff through `is_net_tariff()`, never through
-`model_point()`. A *Nettotarif* is not touched by it: the rule does not apply there and the generation's
-rate stands. A `standard` point keeps the generation's rate, so the neutral value changes
-nothing. On a `direkt` point that is not a *Nettotarif* (`sales_channel()` and `is_net_tariff()`, as above)
+`model_point()`. On a *Nettotarif* (`is_net_tariff()` true) the charge rate is **0** on every sales channel
+and in every generation, read through `alpha_rate()`: no *Abschlusskosten* on the *Beitragssumme*, no
+*Zillmerung* and no instalment, the generation's rate not applying to it. A `standard` point keeps the
+generation's rate, so the neutral value changes nothing. On a `direkt` point that is not a *Nettotarif* (`sales_channel()` and `is_net_tariff()`, as above)
 the acquisition charge is **0**: no *Abschlusskosten* on the *Beitragssumme* and no *Zillmerung*, read
 through `alpha_rate()`.
 
@@ -539,8 +540,9 @@ The same channel sets the commissions (task Vertriebsweg makler, Provision; [std
 the renewal commission (*Folgeprovision*) is `comm_renew_makler` = **1,0 %** of the contributions credited,
 Zulagen included, instead of `comm_renew_prem_inst` = 1,5 % (`comm_renew()`). Both rows are rows of
 `param_tariff_type.csv`, and the rule reads the channel through `sales_channel()` and the net tariff through
-`is_net_tariff()`, never through `model_point()`. A *Nettotarif* keeps the generation's commission and the
-standard 1,5 %; the `standard` channel is unchanged. On a `direkt` point that is not a *Nettotarif* there is
+`is_net_tariff()`, never through `model_point()`. On a *Nettotarif* no commission is paid on any sales channel
+and in any generation: no initial commission and no renewal commission, both rates 0 (`comm_init_rate()`,
+`comm_renew()`), so no provision of either kind flows. The `standard` channel is otherwise unchanged. On a `direkt` point that is not a *Nettotarif* there is
 no initial commission and no renewal commission: both rates are 0 (`comm_init_rate()`, `comm_renew()`). The
 acquisition charge of the account above is not touched by this commission rule.
 
@@ -788,7 +790,7 @@ All of it is **annual** and takes `k`: one contribution, two charges, one *Sparb
     K_a(k) = charge_acq_bsum_once · beitragssumme / 5      if d(k) < 5 and k ≤ T, else 0
            (charge_acq_bsum_once of the point's generation: 0,040 for 2002–2012, else 0,025;
             charge_acq_makler_bsum_once = 0,040 on a makler point that is not a Nettotarif;
-            0 on a direkt point that is not a Nettotarif)
+            0 on a direkt point that is not a Nettotarif; 0 on every Nettotarif)
     K_v(k) = (charge_admin_prem_inst + acq_run_prem_direkt · 1{direkt, not Nettotarif}) · B(k)
            + charge_admin_pp_ann + E(k)·(φ − 1)
     S(k)   = C(k) − K_a(k) − K_v(k)
@@ -965,7 +967,7 @@ account is struck; the cash flows that pay them are **monthly**, with `k = proj_
                     + comm_renew_prem_inst · ( E(k) + Z(k) ) · l(t)   in the month the contribution falls
                     with comm_acq_bsum_once = comm_acq_bsum_makler (40 ‰), comm_renew_prem_inst = comm_renew_makler
                     (1,0 %) on a makler point that is not a Nettotarif; the generation's rates otherwise;
-                    both 0 on a direkt point that is not a Nettotarif
+                    both 0 on a direkt point that is not a Nettotarif; both 0 on every Nettotarif
 
     net_cf(t)     = premiums(t) + zulagen(t)
                     − claims_death(t) − claims_lapse(t) − claims_transfer(t)

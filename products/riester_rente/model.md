@@ -194,15 +194,17 @@ On a point with `sales_channel` = `makler` that is not a *Nettotarif*, the rate 
 through `param` by `alpha_rate()`, the generation's rows of `param_keyed.csv` not applying to it.
 On a point with `sales_channel` = `direkt` that is not a *Nettotarif*, the rate is **0**: no
 acquisition charge at all, read through `alpha_rate()` (see the administration charge below).
-A *Nettotarif* keeps the generation's rate. On the anchor, which is generation 2022, 168,00 € at
+On a *Nettotarif* (`is_net_tariff()`) the rate is **0** on every sales channel and in every
+generation: no acquisition charge, no *Zillmerung*, no instalment. On the anchor, which is generation 2022, 168,00 € at
 `k = 0` and `k = 1` and nothing from `k = 2`.
 The same channel sets the commissions, a task of the Vertriebsweg makler [std]: on a `makler` point that is
 not a *Nettotarif* the initial commission is `comm_acq_bsum_makler` = 0,040 of the *Beitragssumme* in every
 generation, read by `comm_init_rate()`, and the renewal commission is `comm_renew_makler` = 0,010 of the
 contributions credited, Zulagen included, in place of `comm_renew_prem_inst` = 0,015, read by `comm_renew()`.
-Both are rows of `param_tariff_type.csv`. A *Nettotarif* keeps the generation's commission and the 0,015. On a
-`direkt` point that is not a *Nettotarif*, neither the initial nor the renewal commission is paid (both 0,
-`comm_init_rate()` and `comm_renew()`); the `standard` channel is unchanged. The account's acquisition charge above is not touched by it.
+Both are rows of `param_tariff_type.csv`. On a *Nettotarif* neither the initial nor the renewal commission is
+paid on any channel or generation (both 0, `comm_init_rate()` and `comm_renew()`). On a `direkt` point that
+is not a *Nettotarif*, neither the initial nor the renewal commission is paid either (both 0); the `standard`
+channel is unchanged. The account's acquisition charge above is not touched by it.
 It never appears in `result_cf()`, being a deduction *before* the account, but 168,00 € of the
 488,90 € rise in the *Sparbeitrag* between `k = 1` and `k = 2` is the charge ending rather
 than the contribution rising.

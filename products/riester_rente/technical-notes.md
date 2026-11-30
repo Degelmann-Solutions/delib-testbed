@@ -522,7 +522,7 @@ own, which need not follow from the year of issue. No cell reads the table or th
 | *Berufseinsteiger-Bonus* | **200.00** (`berufseinsteiger_bonus`, an item of the core file `param_core.csv`), "einmalig", 25th year not completed at the start of the contribution year, first year a Zulage is claimed — § 84 Sätze 2 and 3 | [R9] [REG-R42] |
 | *Mindesteigenbeitrag* rate, ceiling, floor | **4 %** of the previous year's contribution-liable earnings, capped at the § 10a Abs. 1 Satz 1 *Höchstbetrag* of **2 100.00**, less the entitlement, floored at the **60.00** *Sockelbeitrag* (`mindesteigenbeitrag_rate`, `foerder_ceiling`, `sockelbeitrag`, items of the core file `param_core.csv`) — § 86 Abs. 1 Sätze 2, 4 and 5 | [R10] [REG-R42] |
 | Proportional Kürzung | The Zulage is reduced in the ratio of the contribution paid to the *Mindesteigenbeitrag* — never lost outright | [R10] [REG-R42] |
-| Zulage cash lag | Contribution year `t` is credited by the ZfA in `t + 1`; AltvPIBV § 9 Abs. 3 prescribes **15 May of `t + 1`** for every disclosure calculation; `zulage_lag = 1`, an item of the core file `param_core.csv` | [R5] [R11] [REG-R42]; the annual-grid compression **[std]** (1) |
+| Zulage cash lag | Contribution year `t` is credited by the ZfA in `t + 1`; AltvPIBV § 9 Abs. 3 prescribes **15 May of `t + 1`** for every disclosure calculation; `zulage_lag_m = 12`, the same lag in months, an item of the core file `param_core.csv` | [R5] [R11] [REG-R42]; the annual-grid compression **[std]** (1) |
 | *Beitragsgarantie* | At *Rentenbeginn*, at least "die bis dahin gezahlten Beiträge und die uns zugeflossenen staatlichen Zulagen" must be available for the agreed benefits — statutory as to the test, **contractual as to the Zulagen** | [R1] [REG-R43] for the test; [S2] § 1 Abs. 10, [S4] § 1 Abs. 2, [S6] for the Zulagen limb |
 | Guarantee carve-out | Biometric-rider contributions excluded, "bis zu **20 Prozent** der Gesamtbeiträge" (`guar_carve_out_cap`, an item of the core file `param_core.csv`) — AltZertG § 1 Abs. 1 Satz 1 Nr. 3, drafted at [S2] § 1 Abs. 10 | [R1] [REG-R43] [S2] |
 | Earliest *Rentenbeginn* | Completed **62nd** year — § 1 Abs. 1 Satz 1 Nr. 2. The **60th** for contracts concluded before 1 Jan 2012 is the transitional rule of **§ 14 Abs. 2**, not § 1 | [R1] [REG-R43] |
@@ -736,6 +736,10 @@ says the base is the previous year's earnings [R10]; `Z(k)` looks back one proje
 the ZfA pays in arrear [R11]. Collapsing them into one is pitfall 1. Note also that `Z(T)` is
 **non-zero** — the final contribution year's Zulage lands in the conversion year and must be
 credited, guaranteed and converted before the guarantee is tested (pitfall 2).
+
+### The Zulage on the month grid
+
+Since phase B the projection lag of the Zulage is a number of months, the core item `zulage_lag_m`, 12: the Zulage of contribution year `j` reaches the contract in month `12 j + zulage_lag_mth()` of the frame. `Z(k)` above is `zulage_earned_pp(k - zulage_lag_y())`, the Zulage of the year whose month falls in year `k` (`zulage_init_pp` for the year before the frame), credited at the start of year `k`; `zulagen(t)` pays it in month `zulage_lag_mth_in_year()` of the year, the first on the item. `Ẑ(k)` is 0 in a year whose *Förderberechtigung*, the column `eligibility` of *zulage_schedule.csv* read by `zulage_eligibility(k)`, is `none` (`unmittelbar` and `mittelbar` draw it alike; every shipped row is `unmittelbar`). A reclaim of Zulagen by the allowance office is an entry of the core's account movements, `subsidy_move_columns()`: where the hook `zulage_reclaim_on()` is True, `zulage_reclaim_pp(k)` leaves the *Deckungskapital* at the end of year `k`, lowers the *Beitragsgarantie* and the subsidised pool by the same amount and is paid in `zulagen_reclaimed` (`docs/core.md`, "The Zulage of the Riester-Rente").
 
 ### Contributions, charges and the *Sparbeitrag*
 
@@ -980,7 +984,7 @@ the product is about.
 | `check_av_roll_fwd()` | year | `av_total_at(k+1, "BEF_PREM") = av_total_at(k, "BEF_PREM") + prem_to_av_pp(k)·l(12k) + int_credited(k) − Σ_months (claims_death + claims_lapse + claims_transfer + exit_charge)` for `k < k_conv()`, and `av_total_pp(k) = 0` for `k > k_conv()`. It closes **whatever the split** of the year's exits between the three decrements, all three releasing the same annual end-of-year account value |
 | `check_guar_roll_fwd()` | year | `guar_pp(k+1) = guar_pp(k) + eigenbeitrag_pp(k) + zulage_pp(k) + contrib_extra_pp − guar_carve_out_pp(k)` while `k ≤ k_conv()`, frozen thereafter, and `guar_carve_out_pp(k) ≤ 0.20 ×` total contributions |
 | `check_conversion()` | year | `capital_conv_pp() = max(account_conv_pp(), guar_pp(k_conv()+1))`; `capital_conv_pp() = teilkapital_pp() + annuity_capital_pp() + commutation_pp()`; `rentenfaktor_curr() · 12 · ann_factor() = (1 − rentenfaktor_margin) · 10 000`, the identity that ties the current factor to the annuity basis whether or not it is the factor applied; and `12 · annuity_month_pp() = annuity_pp(k)`, so an annual amount cannot reach a monthly frame by accident |
-| `check_zulage_lag()` | year | `zulage_pp(0) = zulage_init_pp`, `zulage_pp(k) = zulage_granted_pp(k−1)` for `1 ≤ k ≤ k_conv()`, and `zulage_pp(k) = 0` thereafter |
+| `check_zulage_lag()` | year | `zulage_pp(k)` the Zulage earned in the contribution year whose month `12 j + zulage_lag_mth()` lies in year `k` (on the item `zulage_pp(0) = zulage_init_pp`, `zulage_pp(k) = zulage_granted_pp(k−1)` for `1 ≤ k ≤ k_conv()`), `zulagen` in that month that Zulage times the count, and `zulage_pp(k) = 0` after `k_conv()` |
 
 Each returns a **`bool`** over the whole projection and has a `check_*_resid` companion, and the
 conventions suite calls all six on **every** model point.

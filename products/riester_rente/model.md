@@ -463,10 +463,10 @@ example reproduces while the machinery stays visible and testable.
 | The low declared-rate stress — the only lever deciding whether the guarantee costs anything | `scenario_id` | `base`, 2,30 % | point 11, `low` at 0,50 % |
 | *Teilkapitalauszahlung* election, and the *Rentengarantiezeit* that pays on `pols_conv()` rather than `pols_if(t)` — both **on** by default | `teilkapital_share`, `guarantee_period_m` | `0.30`, `120` (ten years, `rentengarantie_years()`) | point 12, at 0.00 and 0 |
 
-Two parameters are worth naming because a user will want to move them: the core item `zulage_lag = 1` of `param_core.csv`,
+Two parameters are worth naming because a user will want to move them: the core item `zulage_lag_m = 12` (months) of `param_core.csv`,
 which is the statutory timing rather than a convention — §§ 88 to 90 EStG put the credit in the
 following year and AltvPIBV § 9 Abs. 3 dates it to **15 May** of that year [R5] [R11], closing
-gap 6, so what `zulage_lag` standardizes is only the annual-grid compression; and
+gap 6, so what `zulage_lag_m` standardizes is only the annual-grid compression; and
 `mort_be_factor = 0.75` (in `param_tariff_type.csv`) beside `annuity_mort_be_factor = 1.15` (a row there too), which run in **opposite**
 directions because the direction of prudence forks by product — a first-order death table
 assumes mortality higher than expected, a first-order annuity table lower [REG-R47].

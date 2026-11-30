@@ -97,7 +97,10 @@ param_file                 data.param()                           param_tariff_t
 No mortality file is read: the death rates come from the core's table factory through the
 ``tables`` Reference, ``tables.q`` of the two tables the tariff chooses in
 *param_tariff_type.csv*, ``mort_table`` = ``dav2008t_proxy`` in the accumulation and
-``annuity_mort_table`` = ``dav2004r_proxy`` in the payout, on the insured's own sex.
+``annuity_mort_table`` = ``dav2004r_proxy`` in the payout, on the insured's own sex; for the
+generations 2002 and 2004 the keyed access of *param_table_keys.csv* reads the base table
+``dav1994r_proxy`` instead, at the attained age plus the age shift by year of birth of
+*param_age_shift.csv*.
 
 .. rubric:: Naming
 
@@ -696,19 +699,34 @@ def omega_age():
     """
     return tables.end_age(param("annuity_mort_table"))              # noqa: F821
 def annuity_mort_rate(sex_code, x):
-    """q(x): the **generational** annuitant death rate of ``sex_code`` at attained age x.
+    """q(x): the annuitant death rate of ``sex_code`` at attained age x, the rate of the role
+    ``annuity_mort_table``.
 
-    ``tables.q`` of the role ``annuity_mort_table``, ``dav2004r_proxy``, at the birth year
-    ``birth_year()``, the rate of the calendar year ``birth_year() + x``.  The cohort is the
-    property a replacement may not drop: a twenty-year-deferred annuitisation happens on
-    the mortality of its own conversion year, and a period-table proxy understates it by a
-    margin that dwarfs every other assumption here.  The table is 1 at its closing age 120.
+    The access of the role, ``table_access("annuity_mort_table", sex_code)``: the row of
+    *param_table_keys.csv* for the point's generation, where one holds, which reads the
+    **DAV 1994 R** base proxy ``dav1994r_proxy`` for the generations 2002 and 2004, else the
+    table of the item, ``dav2004r_proxy``, at age shift 0 and factor 1.  The age shift by
+    year of birth, ``age_shift_at("annuity_mort_table", sex_code, 1)``, the row of
+    *param_age_shift.csv* for the insured's year of birth, is added to the access's shift.
+    The rate is ``mort_rate_table_of`` there: the table read at the attained age plus the
+    shift, at the insured's birth year where the table is generational, the factor on it,
+    capped at 1.  On the generational table the cohort is the property a replacement may not
+    drop: a twenty-year-deferred annuitisation happens on the mortality of its own conversion
+    year, and a period-table proxy understates it by a margin that dwarfs every other
+    assumption here.  For the generations 2002 and 2004 the period base table is read with the
+    age shift by year of birth, which carries the cohort in place of the generational table
+    (decision of the owner, 2026-11-30).  The table is 1 at its closing age 120, and a shifted
+    age at or beyond its last age gives the rate 1.
 
     A hook of the product for its second role, beside the core's hooks of the main role;
     it names its choice item by a literal so that the usage scan sees the read.
     """
-    return tables.q(param("annuity_mort_table"), sex_code, x,       # noqa: F821
-                    birth_year())
+    access = table_access("annuity_mort_table", sex_code)            # noqa: F821
+    if not access:
+        access = (param("annuity_mort_table"), 0, 1.0)               # noqa: F821
+    table, age_shift, factor = access
+    age_shift += age_shift_at("annuity_mort_table", sex_code, 1)     # noqa: F821
+    return mort_rate_table_of(table, sex_code, x, age_shift, factor)  # noqa: F821
 
 
 def mort_be_factor():
@@ -733,8 +751,9 @@ def mort_rate(t):
     rate is ``mort_rate_base(t) x mort_be_factor``, the core's ``mort_rate_at_age(x(t))`` on
     ``dav2008t_proxy`` and the own sex, with the factor at 0.75: a first-order *death* table
     assumes mortality higher than expected, so the best estimate sits below it.  In payout
-    it is ``annuity_mort_rate(sex, x(t)) x annuity_mort_be_factor`` on ``dav2004r_proxy`` at
-    the birth year, with the factor at 1.15: a first-order *annuity* table assumes mortality
+    it is ``annuity_mort_rate(sex, x(t)) x annuity_mort_be_factor`` on the annuitant table of
+    the life's access (``dav2004r_proxy``, or ``dav1994r_proxy`` with an age shift by year of
+    birth for the generations 2002 and 2004), with the factor at 1.15: a first-order *annuity* table assumes mortality
     lower than expected, so the best estimate sits above it.  Using one table for both
     phases, or one factor in both directions, is a listed pitfall.  Either rate is capped at
     1, and a table rate of 1 passes through as 1 whatever the factor: nobody survives the

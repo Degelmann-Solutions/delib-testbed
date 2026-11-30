@@ -90,6 +90,13 @@ and at 1.00 on the unisex blend, 45 % men (``unisex_mix_male``), inside
 anchor's guaranteed 29,00, so that the **guaranteed** *Rentenfaktor* binds on the worked
 example. Both tables end at 121, the limiting age ``omega_age()`` the projection runs to.
 
+For the tariff generations 2002 and 2004 the annuitant table is the base proxy
+``dav1994r_proxy`` (DAV 1994 R, a period table without trend, ending at 121), chosen by the
+rows of *param_table_keys.csv*, and read at the attained age plus an age shift by year of
+birth from *param_age_shift.csv* (reference cohort 1955; 6 years for the birth years up to
+1900, falling by one year per decade to -6 for the birth years from 2011). Every other
+generation keeps ``dav2004r_proxy`` unshifted.
+
 The six files besides ``model_point_table.csv`` are assumption or configuration tables
 rather than proxies for a named instrument; each row says so in its own ``provenance``
 cell.

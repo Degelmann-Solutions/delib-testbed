@@ -426,7 +426,23 @@ product's hook `annuity_mort_rate(sex, x)` at the birth year, the point's `birth
 with `q = 1` at 120, so `omega_age()` is 121, the end age of the annuitant table. The tables'
 parameters are rows of `core/Core/Data/param_tables.csv`, and `uv run python tools/params.py
 riester_rente` lists them beside the tariff's items. What a replacement must preserve is that the
-annuitant table stays generational. The opening state of the in-force points (`pols_if_init`,
+annuitant table stays generational.
+
+**The keyed annuitant table of the generations 2002 and 2004** (decision of the owner, 2026-11-30).
+The rows of `param_table_keys.csv` give the access of `annuity_mort_table` for the generations
+`2002` and `2004`: the base proxy `dav1994r_proxy` (DAV 1994 R, a period table without trend,
+closed at 121) at age shift 0 and factor 1.00. The rows of `param_age_shift.csv` add an age shift by
+year of birth to that access for the two generations: 6 years for birth years 1800 to 1900, 5 for
+1901 to 1910, 4 for 1911 to 1920, 3 for 1921 to 1930, 2 for 1931 to 1940, 1 for 1941 to 1950, 0 for
+1951 to 1960 (reference cohort 1955), -1 for 1961 to 1970, -2 for 1971 to 1980, -3 for 1981 to 1990,
+-4 for 1991 to 2000, -5 for 2001 to 2010 and -6 for 2011 to 2100. The hook `annuity_mort_rate`
+reads the access and the shift through the core's `table_access` and `age_shift_at` and returns
+`mort_rate_table_of` there. Every other generation, and every point without a row, reads
+`dav2004r_proxy` as above. The first-order annuity factor `ann_factor()` reads the same access
+through the core's annuity role, so the *Rentenfaktor* of these generations is struck on the shifted
+base table too; the accumulation table `dav2008t_proxy` is not touched. Nothing in the model point
+table changes, and the shifts are settings rather than statements about DAV 1994 R's own
+cohort structure, which this library does not hold. The opening state of the in-force points (`pols_if_init`,
 `av_pp_init`, `av_sur_pp_init`, `guar_pp_init`) was rolled forward on the mortality files the model
 read before its switch to the table factory and is kept as contract data.
 

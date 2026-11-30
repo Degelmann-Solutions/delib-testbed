@@ -1,0 +1,3 @@
+item,tariff_generation,sex,smoker,value,age_shift,factor,basis,provenance
+annuity_mort_table,2002,-,-,dav1994r_proxy,0,1.0,Setzung,"Annuitant table of generation 2002 is the base proxy of DAV 1994 R, read at attained age plus the age shift by year of birth; decision of the owner, 2026-11-30"
+annuity_mort_table,2004,-,-,dav1994r_proxy,0,1.0,Setzung,"Annuitant table of generation 2004 is the base proxy of DAV 1994 R, read at attained age plus the age shift by year of birth; decision of the owner, 2026-11-30"

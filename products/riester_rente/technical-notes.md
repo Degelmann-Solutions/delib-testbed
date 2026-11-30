@@ -129,6 +129,8 @@ reaches it through a `data` Reference and holds no `*_file` Reference and no `in
 | `prem_freq_table.csv` | `prem_freq` | `instalments` (a year, not read), `prem_freq_load`, `provenance` |
 | `param_tariff_type.csv` | `item` | `value` (the table choices `mort_table` and `annuity_mort_table`, `mort_be_factor`, `unisex_mix_male` and the tariff's scalars), `basis`, `provenance`; `expense_infl` is an item of the core file `param_core.csv` |
 | `generation_table.csv` | `tariff_generation` | `first_issue_year`, `last_issue_year`, `rechnungszins`, `provenance`: the tariff generations with the window of issue years and the *Rechnungszins* of each (decision of the owner, 2026-11-27; "The tariff generations"); read by no cell |
+| `param_table_keys.csv` | `item`, `tariff_generation`, `sex`, `smoker` | `value` (the table of the access, `dav1994r_proxy`), `age_shift`, `factor`, `basis`, `provenance`: the keyed access of the annuitant table `annuity_mort_table` for the generations 2002 and 2004 (decision of the owner, 2026-11-30; "The annuitant table of the generations 2002 and 2004") |
+| `param_age_shift.csv` | `item`, `tariff_generation`, `sex`, `birth_year_from`, `birth_year_to` | `age_shift`, `basis`, `provenance`: the age shift by year of birth of `annuity_mort_table` for the generations 2002 and 2004, thirteen bands of birth years each (decision of the owner, 2026-11-30; "The annuitant table of the generations 2002 and 2004") |
 
 **Every file except `model_point_table.csv` carries a per-row `provenance` column**, delib's second
 ruling: a model point is a configuration, every other row is an assumption and says where its number
@@ -137,6 +139,22 @@ tables `dav2008t_proxy` and `dav2004r_proxy` the tariff chooses in `param_tariff
 **[std] proxy** for a proprietary DAV table that this library does not ship [REG-R47] [REG-R48]
 [REG-R49], their parameters rows of `core/Core/Data/param_tables.csv`; what a replacement must
 preserve is stated in assumption class (c) and in `sources.md`.
+
+**The annuitant table of the generations 2002 and 2004 (decision of the owner, 2026-11-30).** For
+the points whose `tariff_generation` is `2002` or `2004` (issue windows 2002 to 2003 and 2004 of
+`generation_table.csv`), the annuitant table `annuity_mort_table` is not the generational
+`dav2004r_proxy` but the period base proxy `dav1994r_proxy` (DAV 1994 R, base table, without trend,
+closed at 121), read at the attained age plus an **age shift by year of birth** of
+`param_age_shift.csv`: 6 years for birth years 1800 to 1900, 5 for 1901 to 1910, falling by one
+year per decade to 0 for 1951 to 1960 (the reference cohort 1955), to -1 for 1961 to 1970, down to
+-6 for 2011 to 2100. One year of shift means that the table is read at the attained age plus the
+shift. The row of `param_table_keys.csv` is the access; the shift is added to its shift. Both the
+first-order annuity factor `ann_factor()` and the best-estimate payout rate `annuity_mort_rate` read
+this access, so the **Rentenbarwert, the current Rentenfaktor and the reserve in payment** of these
+generations stand on the shifted base table, and the accumulation table `dav2008t_proxy` does not
+change. A life of any other generation, including `2022` and every shipped point without a row,
+reads `dav2004r_proxy` at age shift 0 and factor 1, as before. At the table's end, where the
+attained or the shifted age reaches 120, the rate is 1. `omega_age()` stays 121 on both tables.
 
 ### Cells vocabulary
 

@@ -1634,7 +1634,9 @@ def pause_effect():
     ``benefit``, the neutral value.
 
     The read cell of the column.  :func:`pause_benefit_end_mth` reads it: ``benefit`` and
-    ``reserve`` lower the *BU-Rente* after the pause, every other value changes nothing here.
+    ``reserve`` lower the *BU-Rente* after the pause; :func:`deferral_from_pause` reads it:
+    ``premium`` settles the pause as an interest-free deferral of the premium. Every other
+    value changes nothing here.
     """
     return str(model_point()["pause_effect"])                        # noqa: F821
 
@@ -2089,16 +2091,44 @@ def deferral_due_inst_pp(t):
     The *Zahlbeitrag* instalment, ``beitragsverrechnung() x prem_gross_pp(t) x prem_freq_load()
     x prem_cycle_mth(t) / 12``, which :func:`prem_inst_pp` would collect in that month were the
     premium flowing: where the month lies in the premium term, an instalment falls due in it,
-    and the state of the month is ``deferred``.  The instalment is added to the stock of the
-    deferral and repaid later (:func:`prem_deferred_cf`).
+    and the state of the month is ``deferred``, or ``paused`` where :func:`deferral_from_pause`
+    holds.  The instalment is added to the stock of the deferral and repaid later
+    (:func:`prem_deferred_cf`).
 
     Override reason: BU's deferral stops the instalment that falls due in the state
-    ``deferred`` and pays it back later, docs/core.md
+    ``deferred`` and pays it back later, and the instalment that falls due in a premium pause
+    with ``pause_effect`` ``premium`` likewise, docs/core.md
     """
-    if in_prem_term(t) and is_instalment_due(t) and is_prem_deferred(t):  # noqa: F821
+    if in_prem_term(t) and is_instalment_due(t):                     # noqa: F821
+        if not (is_prem_deferred(t) or (is_prem_paused(t) and deferral_from_pause())):  # noqa: F821
+            return 0.0
         return (beitragsverrechnung() * prem_gross_pp(t)                 # noqa: F821
                 * prem_freq_load() * prem_cycle_mth(t) / 12.0)           # noqa: F821
     return 0.0
+
+
+def deferral_from_pause():
+    """Whether the premium pause is settled like an interest-free deferral: true where
+    ``pause_effect`` is ``premium``, so the premium of the pause months is repaid after the
+    pause and the *BU-Rente* stays whole; false on every other value.
+
+    Override reason: BU settles a premium pause that raises the premium (``pause_effect``
+    ``premium``) as a deferral without interest, decision of the owner of 2026-11-30,
+    docs/core.md
+    """
+    return pause_effect() == "premium"                               # noqa: F821
+
+
+def deferral_pause_repay_months():
+    """The months over which a pause settled as a deferral is repaid: the months from the end
+    of the pause to the end of the premium payment term, ``first_len() - duration_m_init() -
+    pause_m_left()``, at least 1.
+
+    Override reason: BU repays the premiums of a premium pause in equal monthly amounts over
+    the rest of the premium term, docs/core.md
+    """
+    months = first_len() - duration_m_init() - pause_m_left()        # noqa: F821
+    return max(int(months), 1)
 
 
 # --- the first-order shadow ledgers ---

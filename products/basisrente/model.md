@@ -260,7 +260,8 @@ A Basisrente model that offers only a level regular premium models the wrong pro
 
 ```
 prem_gross_pp(k) = prem_gross_level_pp x (1 + dyn_rate)^duration_y(k)  # contractual
-prem_pp(k)       = prem_gross_pp(k) x prem_freq_load()  if prem_due(12 k) else 0   # contractual
+prem_pp(k)       = prem_gross_pp(k) x prem_freq_load() x prem_flow_share_y(k)  if prem_due(12 k) else 0
+                   + prem_back_paid_pp(k)                                      # contractual
 zuz_pp(k)        = zuzahlung_pp x zuz_take_up(duration_y(k) + 1)     # behavioural
 premiums(t)      = (prem_pp(k) + zuz_pp(k)) x pols_paying(t)  if t % 12 == 0 else 0,  k = proj_year(t)
 ```
@@ -280,6 +281,8 @@ set it to 1.0. `prem_total_pp(k) = (prem_pp(k) + zuz_pp(k)) / (1 − buz_prem_sh
 what the policyholder actually pays and is a **reporting cells that enters no cash flow**: the
 BUZ premium buys a cover this model does not project, and `buz_prem_share < 0.50` is the
 statutory invariant [R1], with model point 11 at 0.49, the boundary.
+
+**The state of the months in the year grid.** The *laufender Beitrag* is charged once a year, but the core keeps the premium state month by month (`prem_status_mth`). `prem_pp(k)` reads it through the core's `prem_flow_share_y(k)`: the agreed premium of the year, `prem_gross_pp(k)` with its *Ratenzahlungszuschlag*, times the share of the year's instalments, by the frequency, that fall due in a month in which the premium flows, plus the back payment of the year `prem_back_paid_pp(k)`, 0.0 until a rule pays deferred instalments back. A deferral or a pause of three months leaves nine twelfths of a monthly payer's year and takes the year of an annual payer where it holds in its first month; a paid-up state gives 0 as before. The year begun at the valuation date keeps the state of its first month, its premium standing in the opening account. The account (`prem_to_av_pp`), the running acquisition charge `acq_run_pp`, `prem_inst_pp` and with it `premiums` and the renewal commission read `prem_pp`; the *Beitragssumme* and `prem_gross_pp` are the agreed premium. The *Zuzahlung* is one payment in the first month of the year, no instalment, and asks the state of that month alone: it falls out whole where the premium does not flow there. The cohorts `pols_paying` and `pols_paidup` and the *Zillmerung* `alpha_amort_pp` do not follow the share (`docs/core.md`, "The status and the phases").
 
 ## The conversion at *Rentenbeginn*
 

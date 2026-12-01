@@ -604,27 +604,52 @@ def prem_gross_pp(k):
 
 
 def prem_pp(k):
-    """P(k): the *laufender Beitrag* charged per premium-paying policy in year k.
+    """P(k): the *laufender Beitrag* paid per premium-paying policy in year k.
 
-    ``prem_gross_pp(k) x prem_freq_load_mth(12 k)``, the core's *Ratenzahlungszuschlag* of
-    the frequency in force in the first month of the year, ``prem_freq_mth(12 k)``, taken
-    at the **start** of the year (annual in
+    The agreed premium of the year, ``prem_gross_pp(k) x prem_freq_load_mth(12 k)``, the
+    core's *Ratenzahlungszuschlag* of the frequency in force in the first month of the year,
+    ``prem_freq_mth(12 k)``, times the core's ``prem_flow_share_y(k)``, the share of the
+    year's instalments due in a month in which the premium flows, plus the back payment of
+    the year, :func:`prem_back_paid_pp`; taken at the **start** of the year (annual in
     advance; a fractionated mode changes the amount through the *Ratenzahlungszuschlag*,
-    not the grid).  Zero in a year whose first month :func:`prem_due` does not make a
-    premium payable — premiums stop at *Rentenbeginn*, a single premium is paid once — and
-    zero on a model point that opens *beitragsfrei*, whose whole cohort is in
-    :func:`pols_paidup` anyway.  Letting premiums run past *Rentenbeginn* is the seventh
-    pitfall.
+    not the grid).  The agreed premium is zero in a year whose first month :func:`prem_due`
+    does not make a premium payable — premiums stop at *Rentenbeginn*, a single premium is
+    paid once.  The share is 0 on a model point that opens *beitragsfrei*, whose whole
+    cohort is in :func:`pols_paidup` anyway, and in another state that holds over the year,
+    1 where the premium flows all year; a deferral or a pause takes the instalments of its
+    months out of the year's premium (nine twelfths of a monthly payer's year for three
+    months, the whole year of an annual payer where it holds in the first month).  The year
+    begun at the valuation date keeps the state of its first month: its premium stands in
+    the opening account.  Every cell that hangs on the paid premium (the account
+    :func:`prem_to_av_pp`, the running acquisition charge :func:`acq_run_pp`,
+    :func:`prem_inst_pp` and with it ``premiums`` and the renewal commission) reads this
+    cell; the *Beitragssumme* and :func:`prem_gross_pp` are the agreed premium.  Letting
+    premiums run past *Rentenbeginn* is the seventh pitfall.
 
     A dying policy has already paid the year's premium, because deaths fall at the end of
     the year: :func:`premiums` is weighted by the **opening** :func:`pols_paying` and is
     not further multiplied by ``(1 - mort_rate)``.
     """
-    if not prem_due(12 * k):
-        return 0.0
-    if not prem_flows(12 * k):                                       # noqa: F821
-        return 0.0
-    return prem_gross_pp(k) * prem_freq_load_mth(12 * k)             # noqa: F821
+    paid = 0.0
+    if prem_due(12 * k):
+        sched = prem_gross_pp(k) * prem_freq_load_mth(12 * k)        # noqa: F821
+        paid = sched * prem_flow_share_y(k) if sched != 0.0 else 0.0  # noqa: F821
+    return paid + prem_back_paid_pp(k)
+
+
+def prem_back_paid_pp(k):
+    """The amount per policy paid in year k as *Beitrag* beside the premium of the year: the
+    deferred instalments paid back; 0.0.
+
+    The place of a back payment of a *Stundung*: :func:`prem_pp` adds it to the paid premium
+    of the year, so the account :func:`prem_to_av_pp`, the charges on the premium
+    (``charge_admin_prem_inst``, :func:`acq_run_pp`), :func:`prem_inst_pp` and with it
+    ``premiums`` and the renewal commission take it, at the first month of the projection
+    year.  The form pays nothing back; what is paid back in which year, with which interest
+    (``deferred_prem_pp_init``, ``deferral_interest``, ``deferral_instalments_left``) is a
+    rule's, which overrides this cell.
+    """
+    return 0.0
 
 
 def zuz_take_up(k):
@@ -699,6 +724,14 @@ def zuz_pp(k):
     collected with the *laufender Beitrag*, so :func:`prem_inst_pp` and with it the
     ``premiums`` column hold both; setting ``zuz_take_up`` to zero — which removes about
     two fifths of the anchor's contribution stream — is the variant that shows its size.
+
+    The state of the months: the *Zuzahlung* is no instalment of the *laufender Beitrag*.
+    It is one payment of the year, carries no *Ratenzahlungszuschlag* and is not split by
+    the frequency, and it falls in the first month of the projection year, the month
+    :func:`prem_inst_pp` collects it in.  So it asks the state of that month alone, the
+    core's ``prem_flows(12 k)``, not ``prem_flow_share_y(k)``: it is paid whole where the
+    premium flows in the first month of the year and not at all where a deferral, a pause
+    or a paid-up state stops it there, whatever the other eleven months hold.
     """
     if k < 0 or k >= proj_len_y() or not in_deferment(12 * k):      # noqa: F821
         return 0.0
@@ -831,7 +864,9 @@ def alpha_amort_pp(k):
     the end of the balance or to *Rentenbeginn*, whichever is earlier. It ends with the
     *Beitragsfreistellung*, since a paid-up point strikes none. A point with an open balance
     and :func:`acq_m_left_init` = 0 is rejected here with a ``ValueError`` naming both columns,
-    whatever the year.
+    whatever the year.  It asks the paid-up state of the valuation month, not whether the
+    premium of a month flows: the instalment is struck on the *Beitragssumme* of the contract
+    as written, not on the paid premium, so a deferral or a pause leaves it as it is.
 
     Whether the AltZertG's five-year spreading of acquisition and distribution costs
     reaches *Basisrentenverträge* at all was not established; the five years here are the
@@ -2471,8 +2506,9 @@ def res_prem_pp(t):
     every other month and in payment.
 
     The block the point opens in: the *Beitragsfreistellung* by :func:`bf_rate` is a
-    behaviour of the best estimate and no flow the account guarantees; an agreed one enters
-    through the core's ``prem_flows``.
+    behaviour of the best estimate and no flow the account guarantees; an agreed one, a
+    deferral or a pause enters through :func:`prem_pp`, the agreed premium times the core's
+    ``prem_flow_share_y``.
 
     Override reason: the guaranteed flows the account finances start from the year's net
     inflow to the account (docs/core.md, "The reserve and the Zinszusatzreserve", rule 2)

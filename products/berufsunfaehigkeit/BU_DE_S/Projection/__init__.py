@@ -1925,6 +1925,17 @@ def pup_start_mth():
     return -1
 
 
+def arrears_paid_up_m():
+    """The months from the valuation date after which a contract in arrears turns ``paid_up``:
+    the item ``arrears_m_to_paid_up`` of the tariff type, 2.
+
+    Override reason: BU's insurer terminates a contract in arrears after the reminder and the
+    contract becomes free of premium (sections 166 and 165 VVG), the period a Setzung of the
+    tariff type, docs/core.md
+    """
+    return int(param("arrears_m_to_paid_up"))                        # noqa: F821
+
+
 def prem_charged_inst_pp(t):
     """P_b(t): the *Bruttobeitrag* **instalment** due at the start of month t, per policy.
 

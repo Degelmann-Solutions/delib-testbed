@@ -1664,6 +1664,37 @@ def arrears_paid_up_m():
     return int(param("arrears_m_to_paid_up"))                        # noqa: F821
 
 
+def arrears_stock_init_pp():
+    """The premium arrears per policy at the valuation date, the instalments due and not paid,
+    from the model point's ``arrears_pp_init`` column; 0.0 on the neutral value.
+
+    Read by :func:`arrears_setoff_pp`: the arrears of the valuation date are set off at the
+    conversion into the paid-up contract (§ 165 Abs. 3 VVG, as in life insurance).
+
+    Override reason: Pflege carries the premium arrears of the contract in the column
+    ``arrears_pp_init``, products/pflegerentenversicherung/technical-notes.md, "The paid-up contract"
+    """
+    return float(model_point()["arrears_pp_init"])                   # noqa: F821
+
+
+def arrears_due_inst_pp(t):
+    """The instalment per policy that falls due in month t and is not paid in the state
+    ``arrears``; 0.0 elsewhere.
+
+    The instalment of the contract's schedule, ``premium_mth_pp_mth(t) x prem_cycle()``, where
+    :func:`prem_due_tariff` has an instalment due in month t and the state of the month is
+    ``arrears``. Read by :func:`arrears_setoff_pp`, which sets the instalments of the months of
+    arrears off at the conversion into the paid-up contract.
+
+    Override reason: Pflege's instalments that fall due in arrears are not paid and reduce the
+    paid-up Pflegerente at the conversion, products/pflegerentenversicherung/technical-notes.md,
+    "The paid-up contract"
+    """
+    if prem_due_tariff(t) and is_prem_arrears(t):                    # noqa: F821
+        return premium_mth_pp_mth(t) * prem_cycle()                  # noqa: F821
+    return 0.0
+
+
 def pup_start_t():
     """The month of the frame of the *Beitragsfreistellung*: the month t whose completed policy
     months are the core's ``prem_free_start_mth()``, not before :func:`t_start` (a contract
@@ -1695,8 +1726,11 @@ def pup_rente_mth():
     *Beitragsfreistellung*, :func:`pup_start_t`, at the *Pflegerente* the active lives carry
     there (:func:`rente_roll`), divided by the first-order value there of the *Pflegerente*
     per 1 EUR, :func:`pup_unit_value`: the *Pflegerente* that reserve buys without further
-    premium, so that the reserve of the active lives is continuous in that month.  0.0 where
-    no benefit is left to buy or the reserve is not above 0.
+    premium, so that the reserve of the active lives is continuous in that month.  The premium
+    arrears set off at the conversion, :func:`arrears_setoff_pp` (§ 165 Abs. 3 VVG), come off the
+    reserve first, so the paid-up Pflegerente is the one the reserve net of them buys.  0.0 where
+    no benefit is left to buy or the reserve net of the arrears is not above 0; without arrears,
+    as on every shipped point, the arrears set off are 0.0 and nothing changes.
     """
     t0 = pup_start_t()
     unit = pup_unit_value()
@@ -1708,6 +1742,7 @@ def pup_rente_mth():
         weight = rente_roll(t0)[0] / count
         if weight != 1.0:
             reserve = reserve + (weight - 1.0) * res_rente_values(t0, False)[0]
+    reserve = reserve - arrears_setoff_pp()                          # noqa: F821
     if reserve <= 0.0:
         return 0.0
     return reserve / unit

@@ -217,6 +217,8 @@ source in this product's corpus establishes.
 distinction turns on whether the *Versicherungsperiode* is genuinely monthly, two model points differ
 in nothing else, and the instalment stream is therefore in the frame.
 
+**The state of the months in the year grid.** The premium is charged once a year, but the core keeps the premium state month by month (`prem_status_mth`). `prem_pp(k)` reads it through the core's `prem_flow_share_y(k)`: the schedule `prem_pp_sched(k)` times the share of the year's instalments, by the frequency, that fall due in a month in which the premium flows, plus the back payment of the year `prem_back_paid_pp(k)`, 0.0 until a rule pays deferred instalments back. A deferral or a pause of three months leaves nine twelfths of a monthly payer's year and takes the year of an annual payer where it holds in its due month; a paid-up state gives 0 as before. The year begun at the valuation date keeps the state of its first month, its premium standing in the opening account. The account, the charges on the premium, `prem_cum_pp` and `premiums` read `prem_pp`; the *Beitragssumme* and `paid_up(k)` do not (`docs/core.md`, "The status and the phases").
+
 ## The § 169 Abs. 3 floor, carried as a difference
 
 The surrender value is floored at the *Deckungskapital* that results from spreading the charged

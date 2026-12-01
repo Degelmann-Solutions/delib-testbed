@@ -554,14 +554,39 @@ def prem_pp_sched(k):
 
 
 def prem_pp(k):
-    """P(k): the gross premium actually charged per policy in year k, at the **start** of it.
+    """P(k): the gross premium actually paid per policy in year k, at the **start** of it.
 
-    The schedule, switched off where the premium does not flow, the core's
-    ``prem_flows(12 k)``: from the paid-up row where the contract has been made premium
-    free, and in another state that stops the premium.  Not further multiplied by a survival factor: deaths and surrenders fall at the end
-    of the year, so a claimant has already paid the year's premium.
+    The schedule times the core's ``prem_flow_share_y(k)``, the share of the year's
+    instalments due in a month in which the premium flows, plus the back payment of the year,
+    :func:`prem_back_paid_pp`.  The share is 0 from the paid-up row where the contract has
+    been made premium free and in another state that holds over the year, 1 where the
+    premium flows all year; a deferral or a pause takes the instalments of its months out of
+    the year's premium (nine twelfths of a monthly payer's year for three months, the whole
+    year of an annual payer where it holds in the due month).  The year begun at the
+    valuation date keeps the state of its first month: its premium stands in the opening
+    account.  Every cell that hangs on the paid premium (the account, the charges on the
+    premium, :func:`prem_cum_pp`, the result column ``premiums``) reads this cell; the
+    *Beitragssumme* reads the schedule.  Not further multiplied by a survival factor: deaths
+    and surrenders fall at the end of the year, so a claimant has already paid the year's
+    premium.
     """
-    return prem_pp_sched(k) if prem_flows(12 * k) else 0.0           # noqa: F821
+    sched = prem_pp_sched(k)
+    paid = sched * prem_flow_share_y(k) if sched != 0.0 else 0.0      # noqa: F821
+    return paid + prem_back_paid_pp(k)
+
+
+def prem_back_paid_pp(k):
+    """The amount per policy paid in year k as premium beside the premium of the year: the
+    deferred instalments paid back; 0.0.
+
+    The place of a back payment of a *Stundung*: :func:`prem_pp` adds it to the paid premium
+    of the year, so the account, the charges on the premium, the premiums paid to date and
+    ``premiums`` take it, and it flows at the year's due month :func:`prem_due_mth`
+    (:func:`prem_inst_pp`).  The form pays nothing back; what is paid back in which year,
+    with which interest (``deferred_prem_pp_init``, ``deferral_interest``,
+    ``deferral_instalments_left``) is a rule's, which overrides this cell.
+    """
+    return 0.0
 
 
 def aufschub_y():
@@ -737,7 +762,9 @@ def prem_due_mth(k):
 def prem_inst_pp(t):
     """P(k): the year's premium per policy in month t, ``prem_pp(duration(t))``, or zero.
 
-    Non-zero only where :func:`prem_due` makes the year's premium payable.  The core's
+    Non-zero only where :func:`prem_due` makes the year's premium payable, or in the due month
+    of the year, :func:`prem_due_mth`, where a back payment :func:`prem_back_paid_pp` is
+    paid in a year without a premium of its own.  The core's
     :func:`premiums` weights it by the in-force at the **start of the policy year**, which
     is ``pols_if(12k)`` — so the premium income of this model is **bit-identical** to the
     annual-step model it replaced.
@@ -745,7 +772,12 @@ def prem_inst_pp(t):
     Override reason: the year's premium falls due whole in the month ``prem_due`` makes it
     payable, products/klassische_rentenversicherung/technical-notes.md:658
     """
-    return prem_pp(duration(t)) if prem_due(t) else 0.0
+    k = duration(t)
+    if prem_due(t):
+        return prem_pp(k)
+    if k >= 0 and duration_mth(t) == prem_due_mth(k) and prem_back_paid_pp(k) != 0.0:  # noqa: F821
+        return prem_pp(k)
+    return 0.0
 
 
 # ----------------------------------------
@@ -1646,7 +1678,12 @@ def paid_up(k):
     ``pup_year`` is the **contractual policy year** of the *Beitragsfreistellung*, 1-based,
     with 0 meaning "never", so the paid-up row is ``k = pup_year - 1`` and the contract is
     premium-free from there on: the core's question of the state, ``is_prem_paid_up(12 k)``,
-    paid-up in the first month of policy year k, from :func:`pup_start_mth` on.
+    paid-up in the first month of policy year k, from :func:`pup_start_mth` on.  It asks the
+    paid-up state, not whether the premium flows, and stays on the first month of the year:
+    the agreed *Beitragsfreistellung* starts at a policy anniversary and a paid-up state of
+    the valuation date holds over the frame, so the state of the first month is that of the
+    year; a deferral or a pause is not paid-up and reaches the premium through
+    :func:`prem_pp` alone.
 
     A **deterministic election** on the model point, not a decrement rate: a scalar
     per-policy account cannot carry two sub-populations with different *Deckungskapital*, and

@@ -230,7 +230,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
 | `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
-| `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which `paid_up` and `prem_pp` ask (`docs/core.md`, "The status and the phases"). Here `paying`, and `complete` on the point with `prem_form = single` | all, derived |
+| `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which `paid_up` asks at the first month of a year and `prem_pp` through the core's `prem_flow_share_y(k)`, the share of the year's instalments due in a month in which the premium flows (`docs/core.md`, "The status and the phases"). Here `paying`, and `complete` on the point with `prem_form = single` | all, derived |
 | `claim_status` | enum {none, call_phase, extension_phase, annuity, guarantee_runoff, survivor_annuity} | The benefit side of the contract's status, the phases included. Neutral value `none` on every point | none |
 | `res_tariff_pp_init` | number | The reserve on the tariff basis per policy at the valuation date; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
 | `res_claim_pp_init` | number ≥ 0 | The reserve of a benefit in payment per policy; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
@@ -727,7 +727,7 @@ instalment stream is therefore in the frame.
 | `V(k)` | `av_pp` | *Deckungskapital* per policy at the start of policy year `k` |
 | `A(k)` | `av_sur_pp` | *Ansammlungsguthaben* per policy at the start of policy year `k` |
 | `Ṽ(k)`, `Δ(k)` | `av_spread_pp`, `spread_diff_pp` | the five-year-spread parallel account, and `Ṽ(k) − V(k)` |
-| `P(k)` | `prem_pp` | gross premium per policy for policy year `k`, after the frequency loading, payable in advance |
+| `P(k)` | `prem_pp` | gross premium per policy for policy year `k`, after the frequency loading, payable in advance: the schedule `prem_pp_sched(k)` times the share of the year's instalments that flow, `prem_flow_share_y(k)`, plus the back payment `prem_back_paid_pp(k)`, 0.0 |
 | `α(k)`, `α̃(k)` | `charge_acq_pp`, `charge_acq_spread_pp` | zillmered and evenly-spread acquisition charge; `α(k)` is the open-cost repayment where `acq_open_pp_init` is above 0 |
 | `β(k)`, `γ(k)`, `ρ(k)` | `charge_prem_pp`, `charge_admin_pp`, `charge_risk_pp` | premium, reserve-based and risk charges |
 | `σ(k)` | `charge_surcharge_pp` | the makler's non-zillmered acquisition charge, instalment of the year; 0 off the makler channel and on a net tariff |

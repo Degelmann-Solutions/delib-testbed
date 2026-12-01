@@ -449,8 +449,8 @@ anchor cell.**
 | `lapse_rate(t)` | **Annual** lapse rate of the policy year; **0** through the whole final policy year | lookup |
 | `lapse_rate_mth(t)` | The monthly rate applied after the death decrement, `1 − (1 − lapse_rate(t))^(1/12)` **[std]** | monthly |
 | `suicide_factor(t)` | § 161 benefit switch, `< 1` inside three years of issue and of each increment | anniversary |
-| `prem_pp(t)` | **Annual** *Bruttobeitrag* per in-force policy, loaded for frequency; **0** in a policy year in which `prem_due` makes none payable | anniversary |
-| `prem_rebate_pp(t)` | **Annual** *Beitragsverrechnung* per in-force policy | anniversary |
+| `prem_pp(t)` | **Annual** *Bruttobeitrag* per in-force policy, loaded for frequency; **0** in a policy year whose main due month lies outside the paying term, is no instalment month, or is in a state that stops the premium without being a deferral or a pause (the test reads the state of that due month, not the amount of the year, so a year whose due month falls in a *Stundung* or a *Beitragspause* keeps its amount and its instalments of the months that run on are paid in full) | anniversary |
+| `prem_rebate_pp(t)` | **Annual** *Beitragsverrechnung* per in-force policy, under the same test as `prem_pp(t)` | anniversary |
 | `prem_paid_pp(t)` | **Annual** *Zahlbeitrag* per in-force policy = `prem_pp − prem_rebate_pp` | anniversary |
 | `instalments()`, `prem_cycle()`, `prem_due(t)` | Instalments a year (1/2/4/12), months between them, whether one falls due this month, which also ends the *Beitragszahlungsdauer*: false for `duration(t) ≥ prem_term` | *Zahlweise* |
 | `prem_charged_inst_pp(t)`, `prem_rebate_inst_pp(t)`, `prem_inst_pp(t)` | The three annual amounts divided into instalments, zero in a month none is due | monthly |

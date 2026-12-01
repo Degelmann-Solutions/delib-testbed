@@ -1779,8 +1779,10 @@ def prem_pp(t):
 
     **The guaranteed stream**: the maximum the policyholder can ever be required to pay in
     a policy year.  Zero in a policy year in whose main due month,
-    :func:`prem_year_due_mth`, :func:`prem_due` makes no premium payable, the years after
-    the *Beitragszahlungsdauer*.  It does **not** enter
+    :func:`prem_year_due_mth`, makes no premium payable, the years after the
+    *Beitragszahlungsdauer*.  The test asks the state of that due month, not the amount
+    of the year: a year whose due month falls in a deferral or a pause keeps its amount,
+    because the instalments of the months that run on are paid in full.  It does **not** enter
     :func:`net_cf`; it is the amount the *Beitragsverrechnung* is netted against, because
     a model carrying one premium cannot represent this product.
 
@@ -1792,7 +1794,10 @@ def prem_pp(t):
     from the year in whose first month it is in effect.  What is collected in month ``t`` is
     :func:`prem_charged_inst_pp`, the instalment the elected *Zahlweise* makes due.
     """
-    if not prem_due(prem_year_due_mth(t)):
+    m = prem_year_due_mth(t)
+    if m < 0 or not in_prem_term(m) or not is_instalment_due(m):    # noqa: F821
+        return 0.0
+    if not (prem_flows(m) or is_prem_deferred(m) or is_prem_paused(m)):  # noqa: F821
         return 0.0
     start = prem_year_start_mth(t)
     return prem_gross_level_pp_mth(start) * prem_freq_load_mth(start)  # noqa: F821
@@ -1810,7 +1815,10 @@ def prem_rebate_pp(t):
     ``duration(t)``, the risk and the cost surplus, is set against the premium beside the
     rate struck at issue, where it is not 0 and the use is ``beitragsverrechnung``.
     """
-    if not prem_due(prem_year_due_mth(t)):
+    m = prem_year_due_mth(t)
+    if m < 0 or not in_prem_term(m) or not is_instalment_due(m):    # noqa: F821
+        return 0.0
+    if not (prem_flows(m) or is_prem_deferred(m) or is_prem_paused(m)):  # noqa: F821
         return 0.0
     start = prem_year_start_mth(t)
     rebate = (beitragsverrechnung_rate() * prem_gross_level_pp_mth(start)  # noqa: F821

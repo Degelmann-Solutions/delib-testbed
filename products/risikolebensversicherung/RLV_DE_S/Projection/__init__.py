@@ -2063,6 +2063,17 @@ def pup_start_mth():
     return -1
 
 
+def arrears_paid_up_m():
+    """The months from the valuation date after which a contract in arrears turns ``paid_up``:
+    the item ``arrears_m_to_paid_up`` of the tariff type, 2.
+
+    Override reason: the core's hook is -1, the state holds over the frame; RLV's insurer
+    terminates after the *Mahnung* and the contract becomes free of premium
+    (sections 166 and 165 VVG), the period a *Setzung* of the tariff type, docs/core.md
+    """
+    return int(param("arrears_m_to_paid_up"))                        # noqa: F821
+
+
 def pup_start_t():
     """The month of the frame of the *Beitragsfreistellung*; -1, none.
 

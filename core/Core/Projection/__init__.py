@@ -829,6 +829,56 @@ def pup_start_mth():
     return -1
 
 
+def arrears_paid_up_m():
+    """The months from the valuation date after which a contract in arrears turns ``paid_up``
+    (*Verzug*, then *Kuendigung* by the insurer and *Beitragsfreistellung*, sections 166 and
+    165 VVG); -1, never.
+
+    The hook of the way out of the state ``arrears``, read by :func:`prem_status_mth` and
+    :func:`prem_free_start_mth`: a contract ``arrears`` at the valuation date is ``arrears``
+    in the months ``duration_m_init()`` up to ``duration_m_init() + arrears_paid_up_m() - 1``
+    and ``paid_up`` from ``duration_m_init() + arrears_paid_up_m()`` on, where the hook is 0 or
+    more.  -1, the neutral value: the state holds over the frame.  A product that takes the
+    period from a parameter overrides the hook.
+    """
+    return -1
+
+
+def arrears_stock_init_pp():
+    """The arrears per contract at the valuation date, the instalments due and not paid; 0.0,
+    the neutral value.
+
+    A hook: a product that carries the column ``arrears_pp_init`` overrides it with that
+    value.  Read by :func:`arrears_setoff_pp` alone.
+    """
+    return 0.0
+
+
+def arrears_due_inst_pp(t):
+    """The instalment per contract that falls due in month t and is not paid in the state
+    ``arrears``; 0.0, the neutral value.
+
+    A hook: a product overrides it with the instalment its premium has in the month.  Read by
+    :func:`arrears_setoff_pp` alone.
+    """
+    return 0.0
+
+
+def arrears_setoff_pp():
+    """The arrears per contract that are set off at the conversion into the paid-up contract:
+    :func:`arrears_stock_init_pp`, and where :func:`prem_status` is ``arrears`` and
+    :func:`arrears_paid_up_m` is above 0 the sum of :func:`arrears_due_inst_pp` over the months
+    ``t_start()`` to ``t_start() + arrears_paid_up_m() - 1``, the instalments that fall due
+    before the contract is paid-up.
+    """
+    total = arrears_stock_init_pp()                                  # noqa: F821
+    months = arrears_paid_up_m()                                     # noqa: F821
+    if prem_status() == "arrears" and months > 0:                    # noqa: F821
+        total += sum(arrears_due_inst_pp(t)                          # noqa: F821
+                     for t in range(t_start(), t_start() + months))  # noqa: F821
+    return total
+
+
 def prem_status_mth(t):
     """The premium side of the contract's state in month t, one of the values of
     :func:`prem_status`.
@@ -837,8 +887,10 @@ def prem_status_mth(t):
     ``paused`` run out after :func:`deferral_m_left` and :func:`pause_m_left` months, so
     from the completed policy months ``duration_m_init()`` plus those months on the state
     is ``paying``; ``paying`` turns ``paid_up`` from :func:`pup_start_mth` on, where that is
-    0 or more; every other state, ``complete``, ``paid_up``, ``arrears``, ``waiver`` and
-    ``dormant``, holds over the frame.  Before the valuation month, where the completed
+    0 or more; ``arrears`` turns ``paid_up`` from ``duration_m_init()`` plus
+    :func:`arrears_paid_up_m` on, where that is 0 or more, and holds over the frame where it
+    is -1; every other state, ``complete``, ``paid_up``, ``waiver`` and ``dormant``, holds
+    over the frame.  Before the valuation month, where the completed
     policy months are below ``duration_m_init()``, the contract is as concluded, ``paying``,
     and only the agreed election of :func:`pup_start_mth` turns it ``paid_up`` there: a
     formula that looks back to issue, a tariff struck at conclusion, sees the premiums it
@@ -856,8 +908,12 @@ def prem_status_mth(t):
     elif s == "paused":
         if m >= duration_m_init() + pause_m_left():                  # noqa: F821
             s = "paying"
+    elif s == "arrears":
+        k = arrears_paid_up_m()                                      # noqa: F821
+        if k >= 0 and m >= duration_m_init() + k:                    # noqa: F821
+            return "paid_up"
     if s == "paying":
-        start = pup_start_mth()                                      # noqa: F821
+        start = pup_start_mth()                                     # noqa: F821
         if start >= 0 and m >= start:
             return "paid_up"
     return s
@@ -929,7 +985,8 @@ def prem_free_start_mth():
     election :func:`pup_start_mth` where that lies before it; for a contract ``paying`` at the
     valuation date the agreed election :func:`pup_start_mth`, -1 where none is agreed; for a
     contract ``deferred`` or ``paused`` the agreed election, but not before the deferral or
-    the pause has run out; -1 in every other state.  The month a product values the paid-up
+    the pause has run out; for a contract in ``arrears`` the valuation month plus
+    :func:`arrears_paid_up_m`, where that is 0 or more; -1 in every other state.  The month a product values the paid-up
     benefit at: the reserve of the paying contract at its start, before its payments, buys
     the benefit of the paid-up one.
     """
@@ -939,6 +996,10 @@ def prem_free_start_mth():
         if 0 <= start < duration_m_init():                           # noqa: F821
             return start
         return duration_m_init()                                     # noqa: F821
+    if s == "arrears":
+        k = arrears_paid_up_m()                                      # noqa: F821
+        if k >= 0:
+            return duration_m_init() + k                             # noqa: F821
     if start < 0:
         return -1
     if s == "paying":

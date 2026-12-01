@@ -7,7 +7,8 @@
   product the questions of a month answer by the state of the month, one of them at most,
   and a premium flows where the state is ``paying`` or the premium is single. In a scratch
   copy of RLV a deferral and a pause run out after the months the point states and the
-  contract pays again, arrears, a waiver and a paid-up state hold over the frame, and an
+  contract pays again, arrears runs out after the two months of RLV's item
+  ``arrears_m_to_paid_up`` into the paid-up state, a waiver and a paid-up state hold over the frame, and an
   agreed paid-up month, set in the hook ``pup_start_mth()``, turns a paying contract
   paid-up from that month on, after a deferral too; the neutral hook is -1, none. Before
   the valuation month a point in force is ``paying``, as concluded, but where the agreed
@@ -134,7 +135,7 @@ def test_the_neutral_hook_holds_no_election(product_models):
 STATES = {
     1: ({"prem_status": "deferred", "deferral_m_left": "5"}, "deferred", 5, "paying"),
     2: ({"prem_status": "paused", "pause_m_left": "3"}, "paused", 3, "paying"),
-    3: ({"prem_status": "arrears", "arrears_pp_init": "100.0"}, "arrears", None, None),
+    3: ({"prem_status": "arrears", "arrears_pp_init": "100.0"}, "arrears", 2, "paid_up"),
     4: ({"prem_status": "waiver"}, "waiver", None, None),
     5: ({"prem_status": "paid_up"}, "paid_up", None, None),
 }
@@ -200,7 +201,8 @@ def test_an_agreed_paid_up_month_turns_the_contract_paid_up(states_copy):
         assert paying.is_prem_paid_up(24) and not paying.prem_flows(24)
         assert paying.prem_flows(23)
         arrears = projection[3]
-        assert arrears.prem_status_mth(24) == "arrears"
+        assert arrears.prem_status_mth(1) == "arrears"
+        assert arrears.prem_status_mth(24) == "paid_up"
     finally:
         projection.cells["pup_start_mth"].formula = lambda: -1
 

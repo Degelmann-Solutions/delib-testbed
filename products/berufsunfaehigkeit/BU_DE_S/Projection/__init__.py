@@ -3430,9 +3430,23 @@ def pup_rente_mth():
     product's ``param_tariff_type.csv``, 0.0, the neutral value, under which a reserve of 0 or
     more buys its *BU-Rente*, and where no benefit is left to buy.
 
+    Where the contract is already free of premium at the valuation date
+    (:func:`is_prem_free` of :func:`t_start`, ``paid_up`` or ``dormant``) and states a paid-up
+    annuity, :func:`paid_up_annuity_pp_init` above 0, the stated benefit is the Bestandswert:
+    the annuity of the Bestandsfuehrung, a year's amount per policy, divided by twelve, is the
+    monthly *BU-Rente*, and the reserve is not derived from the paying contract's.  The
+    minimum of the tariff applies to it as to the derived one.  On every other point the
+    derivation below stands.
+
     Override reason: BU sets the arrears of a contract in arrears off at its conversion into
-    the paid-up contract, docs/core.md
+    the paid-up contract, docs/core.md; BU takes a paid-up annuity stated at the valuation
+    date as the paid-up benefit, docs/core.md
     """
+    if is_prem_free(t_start()) and paid_up_annuity_pp_init() > 0.0:  # noqa: F821
+        rente = paid_up_annuity_pp_init() / 12.0                     # noqa: F821
+        if rente < param("pup_min_rente_mth"):                       # noqa: F821
+            return 0.0
+        return rente
     s = prem_free_start_mth()                                        # noqa: F821
     unit = pup_unit_value(s)
     if unit <= 0.0:

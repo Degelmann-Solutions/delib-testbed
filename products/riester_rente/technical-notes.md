@@ -302,7 +302,7 @@ value; the points are described under *Worked example*.
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
 | `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
-| `prem_status` | enum {paying, complete, paid_up, arrears, waiver, deferred, paused} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which the contribution cells ask through `prem_flows` (`docs/core.md`, "The status and the phases"). Here `paying` on every point | all, derived |
+| `prem_status` | enum {paying, complete, paid_up, arrears, waiver, deferred, paused} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which the contribution cells read through the core's `prem_flow_share_y(k)`, the share of the year's instalments due in a month in which the contribution flows, `prem_flows` (`docs/core.md`, "The status and the phases"). Here `paying` on every point | all, derived |
 | `claim_status` | enum {none, call_phase, annuity, guarantee_runoff} | The benefit side of the contract's status, the phases included. Neutral value `none` on every point | none |
 | `res_tariff_pp_init` | number | The reserve on the tariff basis per policy at the valuation date; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
 | `res_claim_pp_init` | number ≥ 0 | The reserve of a benefit in payment per policy; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
@@ -490,7 +490,7 @@ contract carries, an at-issue point beside the in-force ones, and four boundary 
 | `pols_conv()`, `pols_annuity_pay(t)` | Policies reaching *Rentenbeginn*; policies on which an annuity instalment is actually paid, which during the *Rentengarantiezeit* is `pols_conv()` rather than `pols_if(t)` | annual |
 | `income_ref(k)` | The **previous** calendar year's contribution-liable earnings driving year `t`'s entitlement | annual (lag 1) |
 | `zulage_entitlement_pp(k)`, `zulage_granted_pp(k)`, `zulage_pp(k)` | Full § 84/85 entitlement; entitlement after the § 86 proportional Kürzung; the amount actually **credited** in year `t`, which is the previous year's grant | annual (lag 1) |
-| `mindesteigenbeitrag_pp(k)`, `eigenbeitrag_pp(k)`, `eigenbeitrag_paid_pp(k)` | The § 86 minimum; the contribution before the frequency loading; the amount actually collected | annual |
+| `mindesteigenbeitrag_pp(k)`, `eigenbeitrag_sched_pp(k)`, `eigenbeitrag_pp(k)`, `eigenbeitrag_paid_pp(k)` | The § 86 minimum; the contribution agreed, without the state of the months; the contribution paid before the frequency loading, the agreed one times `prem_flow_share_y(k)` plus the back payment `prem_back_paid_pp(k)`, 0.0; the amount actually collected | annual |
 | `prem_to_av_pp(k)` | The *Sparbeitrag* — the part of the contribution credited to the account, after charges. **May be negative** in a *beitragsfrei* year | annual |
 | `dk_pp(k)`, `surplus_acct_pp(k)`, `av_total_pp(k)` | *Deckungskapital*, *Überschussguthaben*, and their sum at the start of year `t` | annual recursion |
 | `av_total_pp_at(k, timing)`, `av_total_at(k, timing)` | `"BEF_PREM"`, `"AFT_PREM"`, `"AFT_INT"`; the second form is the first times `pols_if(12k)` | within year |
@@ -763,11 +763,11 @@ not from data.
 | `l(t)` | `pols_if(t)` | Policies in force at the **start** of month `t`; `l(0) = pols_if_init()` |
 | `q(t)`, `w(t)`, `θ(t)` | `mort_rate`, `lapse_rate`, `transfer_rate` | **Annual** decrement rates of the year month `t` falls in |
 | `q_mth`, `w_mth`, `θ_mth` | `mort_rate_mth`, `lapse_rate_mth`, `transfer_rate_mth` | Their geometric twelfths — **the rates the recursion applies** |
-| `Y(k)`, `E(k)` | `income_ref(k)`, `eigenbeitrag_pp(k)` | Reference income; the *Eigenbeitrag* before the frequency loading |
+| `Y(k)`, `E(k)` | `income_ref(k)`, `eigenbeitrag_pp(k)` | Reference income; the *Eigenbeitrag* paid before the frequency loading, `E°(k)·s(k) + R(k)`: the agreed *Eigenbeitrag* `E°(k)`, `eigenbeitrag_sched_pp(k)`, times the core's share `s(k)`, `prem_flow_share_y(k)`, of the year's instalments that fall due in a month in which the contribution flows, plus the back payment of deferred instalments `R(k)`, `prem_back_paid_pp(k)`, 0.0; beside it the unsubsidised contribution paid `X(k)`, `contrib_extra_paid_pp(k)`, `contrib_extra_pp · s(k)` while in accumulation |
 | `M(k)` | `mindesteigenbeitrag_pp(k)` | The § 86 minimum own contribution |
 | `Z*(t)`, `Ẑ(t)`, `Z(t)` | `zulage_entitlement_pp`, `zulage_granted_pp`, `zulage_pp` | Full entitlement; entitlement after the Kürzung; the amount **credited** in year `t` |
 | `φ` | `prem_freq_load` | Frequency loading, a **charge** and not a credit |
-| `C(k)` | `contrib_total_pp(k)` | `E(k) + Z(k) + contrib_extra_pp` while in accumulation |
+| `C(k)` | `contrib_total_pp(k)` | `E(k)·φ + Z(k) + X(k)` while in accumulation |
 | `K_a(k)`, `K_v(k)` | `acq_charge_pp`, `admin_charge_pp` | Acquisition and administration charges |
 | `S(k)` | `prem_to_av_pp(k)` | The *Sparbeitrag*, `C(k) − K_a(k) − K_v(k)`; **may be negative** |
 | `D(k)`, `U(k)`, `A(k)` | `dk_pp`, `surplus_acct_pp`, `av_total_pp` | *Deckungskapital*, *Überschussguthaben*, and `A = D + U` |
@@ -813,10 +813,10 @@ Since phase B the projection lag of the Zulage is a number of months, the core i
 
 ### Contributions, charges and the *Sparbeitrag*
 
-All of it is **annual** and takes `k`: one contribution, two charges, one *Sparbeitrag* a year.
+All of it is **annual** and takes `k`: one contribution, two charges, one *Sparbeitrag* a year. The contributions are those paid: `E(k) = ( E°(k) · s(k) + R(k) ) · 1{is_accum_y(k)}` and `X(k) = contrib_extra_pp · s(k) · 1{is_accum_y(k)}`, with the agreed *Eigenbeitrag* `E°(k)`, the core's share `s(k)` of the year's instalments that flow and the back payment `R(k)`, 0.0 (variable table above).
 
-    B(k)   = E(k) + Z(k) + contrib_extra_pp · 1{is_accum_y(k)}      charge base, unloaded
-    C(k)   = E(k)·φ + Z(k) + contrib_extra_pp · 1{is_accum_y(k)}    cash actually received
+    B(k)   = E(k) + Z(k) + X(k)                                     charge base, unloaded
+    C(k)   = E(k)·φ + Z(k) + X(k)                                   cash actually received
     K_a(k) = Σ_{t ∈ [12k, 12k+11], t < min(m, 12T)} acq_open_pp_init / m
                                                            if acq_open_pp_init > 0 (open cost, below)
     K_a(k) = charge_acq_bsum_once · beitragssumme / 5      otherwise, if d(k) < 5 and k ≤ T, else 0
@@ -892,9 +892,9 @@ year**, which is where the contribution is credited.
 
 Annual, like the contributions it counts, and never accruing: the guarantee is nominal.
 
-    κ(k) = min( rider_prem_pp , 0.20 · ( E(k) + Z(k) + contrib_extra_pp + rider_prem_pp ) )
+    κ(k) = min( rider_prem_pp , 0.20 · ( E(k) + Z(k) + X(k) + rider_prem_pp ) )
     G(0) = guar_pp_init
-    G(k + 1) = G(k) + E(k) + Z(k) + contrib_extra_pp·1{is_accum_y(k)} − κ(k)   for k ≤ T
+    G(k + 1) = G(k) + E(k) + Z(k) + X(k) − κ(k)                                for k ≤ T
              = G(T + 1)                                                        for k > T
 
     garantieluecke_pp(k) = max( 0 , G(k) − A(k) )      diagnostic only
@@ -1006,7 +1006,7 @@ account is struck; the cash flows that pay them are **monthly**, with `k = proj_
     claims(t, "COMMUTATION") = commutation_pp() · pols_conv()        at t = 12T only
     claims(t, "ANNUITY")     = annuity_month_pp() · pols_annuity_pay(t)
 
-    premiums(t)   = ( E(k)·φ + contrib_extra_pp ) · l(t)                    if prem_due(t), else 0
+    premiums(t)   = ( E(k)·φ + X(k) ) · l(t)                                if prem_due(t), else 0
     zulagen(t)    = Z(k) · l(t)                                             if t mod 12 = 0, else 0
     expenses(t)   = expense_acq_pp_once · 1{t = 0 and duration_init = 0}
                     + expense_admin_pp_ann / 12 · (1 + expense_infl)^d(t) · l(t) · 1{is_accum(t)}
@@ -1078,7 +1078,7 @@ the product is about.
 | **`check_net_cf()`** (delib ruling 1) | month | On `result_cf()` row `t`: `net_cf` equals `premiums + zulagen` less the six `claims_*` less `expenses` less `commissions`, every term read from the **published frame** rather than from the cells behind it, for every `t`; residual at `check_net_cf_resid(t)`. `int_credited` is outside the identity and is not even a column of the frame; to `roll_fwd_tol()` times the larger of 1 and the guaranteed annuity `guar_pp(k_conv() + 1)` |
 | `check_pols_roll_fwd()` | month | The decrement recursion closes each **month**, at the monthly rates, and `Σ(pols_death + pols_lapse + pols_transfer) + pols_conv()·1{is_kleinbetrag()} + pols_if(proj_len()) = pols_if_init()`, the last term being the one index beyond the frame. The commuted cohort is a fourth exit: a *Kleinbetragsrenten-Abfindung* discharges the contract, so `pols_if(t_conv()+1) = 0` without any decrement having removed the population |
 | `check_av_roll_fwd()` | year | `av_total_at(k+1, "BEF_PREM") = av_total_at(k, "BEF_PREM") + prem_to_av_pp(k)·l(12k) + int_credited(k) − Σ_months (claims_death + claims_lapse + claims_transfer + exit_charge)` for `k < k_conv()`, and `av_total_pp(k) = 0` for `k > k_conv()`. It closes **whatever the split** of the year's exits between the three decrements, all three releasing the same annual end-of-year account value |
-| `check_guar_roll_fwd()` | year | `guar_pp(k+1) = guar_pp(k) + eigenbeitrag_pp(k) + zulage_pp(k) + contrib_extra_pp − guar_carve_out_pp(k)` while `k ≤ k_conv()`, frozen thereafter, and `guar_carve_out_pp(k) ≤ 0.20 ×` total contributions |
+| `check_guar_roll_fwd()` | year | `guar_pp(k+1) = guar_pp(k) + eigenbeitrag_pp(k) + zulage_pp(k) + contrib_extra_paid_pp(k) − guar_carve_out_pp(k)` while `k ≤ k_conv()`, frozen thereafter, and `guar_carve_out_pp(k) ≤ 0.20 ×` total contributions |
 | `check_conversion()` | year | `capital_conv_pp() = max(account_conv_pp(), guar_pp(k_conv()+1))`; `capital_conv_pp() = teilkapital_pp() + annuity_capital_pp() + commutation_pp()`; `rentenfaktor_curr() · 12 · ann_factor() = (1 − rentenfaktor_margin) · 10 000`, the identity that ties the current factor to the annuity basis whether or not it is the factor applied; and `12 · annuity_month_pp() = annuity_pp(k)`, so an annual amount cannot reach a monthly frame by accident |
 | `check_zulage_lag()` | year | `zulage_pp(k)` the Zulage earned in the contribution year whose month `12 j + zulage_lag_mth()` lies in year `k` (on the item `zulage_pp(0) = zulage_init_pp`, `zulage_pp(k) = zulage_granted_pp(k−1)` for `1 ≤ k ≤ k_conv()`), `zulagen` in that month that Zulage times the count, and `zulage_pp(k) = 0` after `k_conv()` |
 

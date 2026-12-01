@@ -165,7 +165,10 @@ Zhat(k)                    zulage_granted_pp(k)            After the Sec. 86 Kue
 Z(k)                       zulage_pp(k)                    Zulage CREDITED in year k
 (none)                     zulage_cum_pp(k)                Cumulative Zulagen credited
 M(k)                       mindesteigenbeitrag_pp(k)       The Sec. 86 minimum
+(none)                     eigenbeitrag_sched_pp(k)        Agreed, without the state
+(none)                     prem_back_paid_pp(k)            Back payment of year k, 0.0
 E(k)                       eigenbeitrag_pp(k)              Own contribution, before phi
+(none)                     contrib_extra_paid_pp(k)        Unsubsidised contribution paid
 E(k) phi                   eigenbeitrag_paid_pp(k)         Own contribution, as paid
 phi                        prem_freq_load()                Ratenzuschlag multiplier
 C(k)                       contrib_total_pp(k)             Total contribution received
@@ -484,7 +487,8 @@ def pup_start_mth():
     The contributions stop from the start of projection year ``bfs_year()``, the completed
     contract months ``clock_offset_mth() + 12 x bfs_year()``; -1 where ``bfs_year()`` is -1,
     never.  The core's state of a month, ``prem_status_mth``, reads it, and the
-    contribution cells ask it through the core's ``prem_flows``.
+    contribution cells ask it through the core's ``prem_flow_share_y(k)``, which reads
+    ``prem_flows`` of the months of the year.
 
     Override reason: the contributions stop from the start of the projection year of the
     election, products/riester_rente/technical-notes.md:199
@@ -579,9 +583,12 @@ def prem_due(t):
 
     ``t % 12 == 0``, the first month of a projection year, while the contract accumulates,
     ``t < t_conv()``: the last contribution year is ``k_conv() - 1``.  This cell is the only
-    source of a zero for the end of the contribution term: :func:`eigenbeitrag_pp`,
-    :func:`mindesteigenbeitrag_pp` and the unsubsidised contribution read it at ``12 k``,
-    the first month of their year, and none tests *Rentenbeginn* itself.  A
+    source of a zero for the end of the contribution term: :func:`eigenbeitrag_sched_pp`,
+    :func:`eigenbeitrag_pp`, :func:`mindesteigenbeitrag_pp` and the unsubsidised contribution
+    :func:`contrib_extra_paid_pp` read it at ``12 k``, the first month of their year, and
+    none tests *Rentenbeginn* itself.  It asks no state of the contribution: the state of
+    the months of a year reaches the contribution through the core's
+    ``prem_flow_share_y(k)``, which those cells multiply in.  A
     *Beitragsfreistellung* (``bfs_year``) is no end of the term and stays in those cells.
 
     The *Eigenbeitrag*, the unsubsidised contribution and the ZfA's Zulage payment are all
@@ -991,22 +998,76 @@ def mindesteigenbeitrag_pp(k):
                - zulage_entitlement_pp(k))
 
 
-def eigenbeitrag_pp(k):
-    """E(k): the saver's own contribution in period k, **before** the *Ratenzuschlag*.
+def eigenbeitrag_sched_pp(k):
+    """The own contribution agreed for contribution year k, **before** the *Ratenzuschlag* and
+    without the state of its months.
 
     ``contrib_ratio() x M(k)`` on the ``mindest`` form and ``contrib_fixed_pp()`` on the
-    ``fixed`` one.  Zero from ``bfs_year()`` where that is set, and zero from ``k_conv()``:
-    the last contribution year is ``k_conv() - 1``.  This is the amount that reaches the
-    *Sparbeitrag* base and the *Beitragsgarantie*; :func:`eigenbeitrag_paid_pp` is what the
-    saver actually hands over.
+    ``fixed`` one; zero from ``k_conv()``, where :func:`prem_due` ends the contribution term:
+    the last contribution year is ``k_conv() - 1``.  The paid contribution
+    :func:`eigenbeitrag_pp` is this amount times the share of the year's instalments that
+    flow; no other cell reads it.
     """
     if not prem_due(12 * k):
-        return 0.0
-    if not prem_flows(12 * k):                                       # noqa: F821
         return 0.0
     if contrib_form() == "fixed":
         return contrib_fixed_pp()
     return contrib_ratio() * mindesteigenbeitrag_pp(k)
+
+
+def prem_back_paid_pp(k):
+    """The own contribution per policy paid in year k beside the contribution of the year,
+    **before** the *Ratenzuschlag*: the deferred instalments paid back; 0.0.
+
+    The place of a back payment of a *Stundung*: :func:`eigenbeitrag_pp` adds it to the paid
+    own contribution of the year, so the *Sparbeitrag*, the charges on the contribution, the
+    *Beitragsgarantie*, the § 86 Kürzung of the Zulage, the subsidised pool and ``premiums``
+    take it, at the first month of the year, :func:`prem_due`.  It is an amount of the
+    *Eigenbeitrag* as :func:`eigenbeitrag_pp` is, so :func:`eigenbeitrag_paid_pp` loads it
+    with the *Ratenzuschlag* and :func:`admin_charge_pp` deducts the loading.  The form pays
+    nothing back; what is paid back in which year, with which interest
+    (``deferred_prem_pp_init``, ``deferral_interest``, ``deferral_instalments_left``), is a
+    rule's, which overrides this cell.  Paid only while the contract accumulates.
+    """
+    return 0.0
+
+
+def eigenbeitrag_pp(k):
+    """E(k): the saver's own contribution paid in period k, **before** the *Ratenzuschlag*.
+
+    The agreed contribution :func:`eigenbeitrag_sched_pp` times the core's
+    ``prem_flow_share_y(k)``, the share of the year's instalments, by the frequency, that fall
+    due in a month in which the contribution flows, plus the back payment of the year,
+    :func:`prem_back_paid_pp`.  The share is 0 from ``bfs_year()`` where that is set and in
+    another state that holds over the year, 1 where the contribution flows all year; a
+    *Stundung* or a *Beitragspause* takes the instalments of its months out of the year's
+    contribution (nine twelfths of a monthly payer's year for three months, the whole year of
+    an annual payer where it holds in the first month).  Zero from ``k_conv()``: the last
+    contribution year is ``k_conv() - 1``.  This is the amount that reaches the
+    *Sparbeitrag* base, the charges on the contribution and the *Beitragsgarantie*, and that
+    :func:`zulage_granted_pp` sets against the *Mindesteigenbeitrag*;
+    :func:`eigenbeitrag_paid_pp` is what the saver actually hands over.
+    """
+    if not prem_due(12 * k):
+        return 0.0
+    sched = eigenbeitrag_sched_pp(k)
+    paid = sched * prem_flow_share_y(k) if sched != 0.0 else 0.0     # noqa: F821
+    return paid + prem_back_paid_pp(k)
+
+
+def contrib_extra_paid_pp(k):
+    """The unsubsidised contribution paid in period k, per policy.
+
+    :func:`contrib_extra_pp` times the core's ``prem_flow_share_y(k)``, the share of the
+    year's instalments that flow, as :func:`eigenbeitrag_pp`; zero where :func:`prem_due`
+    makes no contribution of year k payable.  Every cell that adds the unsubsidised
+    contribution of a year (the contribution received, the charge base, the carve-out, the
+    *Beitragsgarantie*, the unsubsidised pool, ``premiums``) reads this cell.
+    """
+    if not prem_due(12 * k):
+        return 0.0
+    extra = contrib_extra_pp()
+    return extra * prem_flow_share_y(k) if extra != 0.0 else 0.0     # noqa: F821
 
 
 def eigenbeitrag_paid_pp(k):
@@ -1045,8 +1106,10 @@ def zulage_granted_pp(k):
 
     ``Z*(k) x min(1, E(k) / M(k))``.  The sanction for underpaying is **proportional, not a
     cliff edge**: a saver paying half the *Mindesteigenbeitrag* draws half the Zulagen
-    rather than none.  Model point 7 sits at exactly that.  Zero where the minimum is zero,
-    which is the case once contributions have ceased, and zero in a year without
+    rather than none.  Model point 7 sits at exactly that.  ``E(k)`` is the contribution
+    paid, so a *Stundung* or a *Beitragspause* that takes instalments out of the year cuts
+    the Zulage in the same proportion where the paid contribution falls below the minimum.
+    Zero where the minimum is zero, which is the case once contributions have ceased, and zero in a year without
     *Förderberechtigung*, :func:`zulage_eligible` false; the *Mindesteigenbeitrag* of such a
     year is struck as for an eligible one.
     """
@@ -1143,15 +1206,13 @@ def zulage_cum_pp(k):
 def contrib_total_pp(k):
     """C(k): the total contribution **received** in period k, per policy.
 
-    ``eigenbeitrag_paid_pp(k) + zulage_pp(k) + contrib_extra_pp()`` while contributions
-    run.  It carries the *Ratenzuschlag*, which :func:`admin_charge_pp` deducts straight
-    back out, so the loading is taken exactly once and :func:`prem_to_av_pp` is invariant
+    ``eigenbeitrag_paid_pp(k) + zulage_pp(k) + contrib_extra_paid_pp(k)`` while contributions
+    run, the paid contributions of the year.  It carries the *Ratenzuschlag*, which
+    :func:`admin_charge_pp` deducts straight back out, so the loading is taken exactly once and :func:`prem_to_av_pp` is invariant
     to the payment frequency.  The unsubsidised limb stops with the subsidised one, at
     ``bfs_year()`` or at ``k_conv()``.
     """
-    return (eigenbeitrag_paid_pp(k) + zulage_pp(k)
-            + (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k))
-               else 0.0))
+    return eigenbeitrag_paid_pp(k) + zulage_pp(k) + contrib_extra_paid_pp(k)
 
 
 def alpha_rate(purpose):
@@ -1266,9 +1327,7 @@ def admin_charge_pp(k):
     """
     if k > k_conv():
         return 0.0
-    base = (eigenbeitrag_pp(k) + zulage_pp(k)
-            + (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k))
-               else 0.0))
+    base = eigenbeitrag_pp(k) + zulage_pp(k) + contrib_extra_paid_pp(k)
     rate = param("charge_admin_prem_inst")                           # noqa: F821
     if not is_net_tariff() and sales_channel() == "direkt":          # noqa: F821
         rate = rate + param("acq_run_prem_direkt")                   # noqa: F821
@@ -1500,18 +1559,17 @@ def guar_carve_out_pp(k):
     """
     if not is_accum_y(k):
         return 0.0
-    extra = (contrib_extra_pp()
-             if prem_flows(12 * k) else 0.0)
-    total = eigenbeitrag_pp(k) + zulage_pp(k) + extra + rider_prem_pp()
+    total = (eigenbeitrag_pp(k) + zulage_pp(k) + contrib_extra_paid_pp(k)
+             + rider_prem_pp())
     return min(rider_prem_pp(), param("guar_carve_out_cap") * total)       # noqa: F821
 
 
 def guar_pp(k):
     """G(k): the *Beitragsgarantie* accumulator per policy at the start of period k.
 
-    ``G(k+1) = G(k) + E(k) + Z(k) + contrib_extra_pp - kappa(k)`` while ``k <= k_conv()``,
-    frozen thereafter.  Three things this encodes.  It counts **Zulagen credited**, in the
-    year they are credited, not entitlements in the year they are earned.  It counts
+    ``G(k+1) = G(k) + E(k) + Z(k) + contrib_extra_paid_pp(k) - kappa(k)`` while ``k <=
+    k_conv()``, frozen thereafter, the contributions paid in the year.  Three things this
+    encodes.  It counts **Zulagen credited**, in the year they are credited, not entitlements in the year they are earned.  It counts
     **unsubsidised** contributions too, because the undertaking is on the
     *Altersvorsorgebeiträge* paid in and does not distinguish the pools.  And it never
     counts interest: the guarantee is nominal.  The movements of period ``k - 1`` that move
@@ -1524,10 +1582,8 @@ def guar_pp(k):
         return guar_pp_init()
     if k - 1 > k_conv():
         return guar_pp(k - 1)
-    extra = (contrib_extra_pp() if (prem_due(12 * (k - 1)) and prem_flows(12 * (k - 1)))
-             else 0.0)
     out = (guar_pp(k - 1) + eigenbeitrag_pp(k - 1) + zulage_pp(k - 1)
-           + extra - guar_carve_out_pp(k - 1))
+           + contrib_extra_paid_pp(k - 1) - guar_carve_out_pp(k - 1))
     if account_move_columns():                                       # noqa: F821
         return out + account_move_guar_pp(k - 1)                     # noqa: F821
     return out
@@ -1577,7 +1633,7 @@ def pool_ungefoerdert_pp(k):
     """
     if k < 0:
         return 0.0
-    add = (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k)) else 0.0)
+    add = contrib_extra_paid_pp(k)
     if account_move_columns():                                       # noqa: F821
         add = add + account_moved_pp(k, "pool_ungefoerdert")
     return add if k == 0 else pool_ungefoerdert_pp(k - 1) + add
@@ -2012,9 +2068,9 @@ def claims_other(t, kind):
 def prem_inst_pp(t):
     """The saver's own contribution per policy in month t, or zero.
 
-    ``eigenbeitrag_paid_pp(k) + contrib_extra_pp`` in the month the year's contribution
-    falls due and zero in the other eleven: the *Eigenbeitrag* **after** the
-    *Ratenzuschlag*, plus any unsubsidised contribution.  It excludes the Zulagen, which
+    ``eigenbeitrag_paid_pp(k) + contrib_extra_paid_pp(k)`` in the month the year's
+    contribution falls due and zero in the other eleven, the contributions paid in the
+    year: the *Eigenbeitrag* **after** the *Ratenzuschlag*, plus any unsubsidised contribution.  It excludes the Zulagen, which
     are :func:`zulagen`, and it excludes ``rider_prem_pp``, which is the biometric rider's
     premium and belongs to the rider's own liability rather than to this one.
 
@@ -2031,8 +2087,7 @@ def prem_inst_pp(t):
     if not prem_due(t):
         return 0.0
     k = proj_year(t)
-    extra = (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k)) else 0.0)
-    return eigenbeitrag_paid_pp(k) + extra
+    return eigenbeitrag_paid_pp(k) + contrib_extra_paid_pp(k)
 
 
 def premiums(t):
@@ -2462,9 +2517,8 @@ def check_guar_roll_fwd_resid(k):
     """
     if k > k_conv():
         return guar_pp(k + 1) - guar_pp(k)
-    extra = (contrib_extra_pp() if (prem_due(12 * k) and prem_flows(12 * k)) else 0.0)
     resid = (guar_pp(k + 1) - guar_pp(k) - eigenbeitrag_pp(k)
-             - zulage_pp(k) - extra + guar_carve_out_pp(k))
+             - zulage_pp(k) - contrib_extra_paid_pp(k) + guar_carve_out_pp(k))
     if account_move_columns():                                       # noqa: F821
         return resid - account_move_guar_pp(k)                       # noqa: F821
     return resid
@@ -2483,7 +2537,7 @@ def check_guar_roll_fwd():
              * max(1.0, guar_pp(k_conv() + 1))
              for k in range(proj_len_y()))
     cap = all(guar_carve_out_pp(k) <= param("guar_carve_out_cap")       # noqa: F821
-              * (eigenbeitrag_pp(k) + zulage_pp(k) + contrib_extra_pp()
+              * (eigenbeitrag_pp(k) + zulage_pp(k) + contrib_extra_paid_pp(k)
                  + rider_prem_pp()) + roll_fwd_tol()                 # noqa: F821
               for k in range(k_conv()))
     return bool(ok and cap)

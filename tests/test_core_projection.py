@@ -666,7 +666,7 @@ def test_rlv_net_cf_resid_rebuilds_net_cf_from_the_frame(product_models):
             row = frame.loc[t]
             rebuilt = (row["premiums"] - row["claims_death"] - row["claims_lapse"]
                        - row["claims_maturity"] - row["expenses"] - row["commissions"]
-                       - row["claims_advance"])
+                       - row["claims_advance"] + row["prem_deferred_cf"])
             resid = item.check_net_cf_resid(t)
             assert resid == float(row["net_cf"] - rebuilt), (point_id, t)
             assert resid == 0.0, (point_id, t)

@@ -5601,6 +5601,9 @@ def net_cf(t):
     for kind in claim_kinds():                                       # noqa: F821
         out = out - claims(t, kind)                                  # noqa: F821
     out = out - annuity_outgo(t) - expenses(t) - commissions(t)      # noqa: F821
+    back = prem_deferred_cf(t)                                       # noqa: F821
+    if back != 0.0:
+        out = out + back
     advance = adv_benefit_paid(t)                                    # noqa: F821
     if advance != 0.0:
         out = out - advance
@@ -6189,13 +6192,158 @@ def bwr_alloc(t):
     return 0.0
 
 
-def prem_deferred_cf(t):
-    """The deferred premiums (*Stundung*) of month t and their back payment; 0.
+def deferral_stock_init_pp():
+    """The deferred premiums (*gestundete Beiträge*) per policy at the valuation date; 0.0.
 
-    A result column of the schema of the result tables, which no formula computes yet:
-    a product that carries the column publishes this cell, zero in every month.
+    A hook of the deferral stock: a product that computes the deferral overrides it with the
+    value of the column ``deferred_prem_pp_init``.
     """
     return 0.0
+
+
+def deferral_due_inst_pp(t):
+    """The instalment per policy that would fall due in month t and does not flow because of
+    the deferral; 0.0.
+
+    A hook of the deferral stock: a product that computes the deferral overrides it with the
+    premium of the instalment, in a month in which one falls due in the state ``deferred``.
+    """
+    return 0.0
+
+
+def deferral_from_pause():
+    """Whether a premium pause (*Beitragspause*) is settled like an interest-free deferral;
+    ``False``.
+
+    A hook: where it holds, the state ``paused`` feeds the deferral stock and is repaid over
+    :func:`deferral_pause_repay_months` months after the pause.
+    """
+    return False
+
+
+def deferral_pause_repay_months():
+    """The months over which a pause settled as a deferral is repaid; 1.
+
+    A hook, read where :func:`deferral_from_pause` holds and the state is ``paused``.
+    """
+    return 1
+
+
+def deferral_bears_interest():
+    """Whether the deferral stock bears interest: the model point's ``deferral_interest``, 0 or 1.
+
+    Any other value raises a ``ValueError``.
+    """
+    v = int(model_point()["deferral_interest"])                      # noqa: F821
+    if v not in (0, 1):
+        raise ValueError("invalid deferral_interest")
+    return v
+
+
+def deferral_repay_months():
+    """The months in which the deferral stock is repaid: the model point's
+    ``deferral_instalments_left``, not negative; 0 means one amount in the first month.
+
+    A negative value raises a ``ValueError``.
+    """
+    v = int(model_point()["deferral_instalments_left"])              # noqa: F821
+    if v < 0:
+        raise ValueError("invalid deferral_instalments_left")
+    return v
+
+
+def deferral_growth_mth():
+    """The monthly accrual factor of the deferral stock: ``(1 + int_rate("res")) ** (1 / 12)``
+    where :func:`deferral_bears_interest` is 1, else 1.0; 1.0 for a pause settled as a deferral.
+    """
+    if deferral_from_pause() and prem_status() == "paused":         # noqa: F821
+        return 1.0
+    if deferral_bears_interest() == 1:                               # noqa: F821
+        return (1.0 + int_rate("res")) ** (1.0 / 12.0)               # noqa: F821
+    return 1.0
+
+
+def deferral_repay_from_mth():
+    """The first month of the repayment, on the scale of :func:`duration_mth`:
+    ``duration_m_init()`` plus the months the deferral still runs where the state is
+    ``deferred`` (the pause's months for a pause settled as a deferral), else plus 0.
+    """
+    if deferral_from_pause() and prem_status() == "paused":         # noqa: F821
+        return duration_m_init() + pause_m_left()                    # noqa: F821
+    left = deferral_m_left() if prem_status() == "deferred" else 0   # noqa: F821
+    return duration_m_init() + left                                  # noqa: F821
+
+
+def deferral_repay_to_mth():
+    """The first month after the repayment: :func:`deferral_repay_from_mth` plus the months of
+    repayment, at least one."""
+    if deferral_from_pause() and prem_status() == "paused":         # noqa: F821
+        months = deferral_pause_repay_months()                       # noqa: F821
+    else:
+        months = deferral_repay_months()                             # noqa: F821
+    return deferral_repay_from_mth() + max(months, 1)                # noqa: F821
+
+
+def deferral_stock_any():
+    """Whether a deferral stock can stand in the frame: an opening stock, a running deferral,
+    or a pause settled as a deferral that still runs."""
+    if deferral_stock_init_pp() > 0.0:                               # noqa: F821
+        return True
+    if prem_status() == "deferred" and deferral_m_left() > 0:        # noqa: F821
+        return True
+    return (deferral_from_pause() and prem_status() == "paused"        # noqa: F821
+            and pause_m_left() > 0)
+
+
+def deferral_repaid_of_pp(t, pre):
+    """The repayment of month t out of the stock ``pre`` before it, per policy.
+
+    0.0 outside the months ``deferral_repay_from_mth() <= duration_mth(t) <
+    deferral_repay_to_mth()``, else ``pre`` over the months left in the window, so that the
+    last instalment clears the stock.  No look at another month.
+    """
+    m = duration_mth(t)                                              # noqa: F821
+    if m < deferral_repay_from_mth() or m >= deferral_repay_to_mth():  # noqa: F821
+        return 0.0
+    return pre / (deferral_repay_to_mth() - m)                       # noqa: F821
+
+
+def deferral_stock_pp(t):
+    """The deferral stock per policy at the end of month t.
+
+    Before :func:`t_start` the opening stock; 0.0 where no stock can stand, and from the end of
+    the repayment on.  Else the stock of the month before accrued at :func:`deferral_growth_mth`
+    plus :func:`deferral_due_inst_pp`, less the repayment of the month.
+    """
+    if t < t_start():                                                # noqa: F821
+        return deferral_stock_init_pp()                              # noqa: F821
+    if not deferral_stock_any():                                     # noqa: F821
+        return 0.0
+    if duration_mth(t) >= deferral_repay_to_mth():                   # noqa: F821
+        return 0.0
+    pre = deferral_stock_pp(t - 1) * deferral_growth_mth() + deferral_due_inst_pp(t)  # noqa: F821
+    return pre - deferral_repaid_of_pp(t, pre)                       # noqa: F821
+
+
+def deferral_repaid_pp(t):
+    """The repayment of the deferral stock collected per policy in month t; 0.0 before
+    :func:`t_start` and where no stock can stand."""
+    if t < t_start() or not deferral_stock_any():                    # noqa: F821
+        return 0.0
+    pre = deferral_stock_pp(t - 1) * deferral_growth_mth() + deferral_due_inst_pp(t)  # noqa: F821
+    return deferral_repaid_of_pp(t, pre)                             # noqa: F821
+
+
+def prem_deferred_cf(t):
+    """The back payment of the deferred premiums (*Stundung*) in month t:
+    ``deferral_repaid_pp(t) * pols_prem(t)``; 0.0 while no product overrides the two hooks of
+    the stock.
+
+    A result column of the schema of the result tables; it enters :func:`net_cf` as income and
+    :func:`check_net_cf_resid` on the rebuilt side.  Who is relieved of the premium
+    (:func:`pols_prem`) does not repay either.
+    """
+    return deferral_repaid_pp(t) * pols_prem(t)                      # noqa: F821
 
 
 def claims_lump_sum(t):
@@ -6403,6 +6551,9 @@ def check_net_cf_resid(t):
     outgo = net_cf_outgo_columns()                                   # noqa: F821
     for label in outgo:
         rebuilt = rebuilt - columns[label][t]
+    if ("prem_deferred_cf" in columns and "prem_deferred_cf" not in income
+            and "prem_deferred_cf" not in payment_columns()):        # noqa: F821
+        rebuilt = rebuilt + columns["prem_deferred_cf"][t]
     for label in payment_columns():                                  # noqa: F821
         if label in income or label in outgo:
             continue

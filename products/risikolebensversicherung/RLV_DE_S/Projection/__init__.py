@@ -1900,6 +1900,27 @@ def prem_rebate_inst_pp(t):
     return prem_rebate_pp(t) / instalments_mth(t) if prem_due(t) else 0.0  # noqa: F821
 
 
+def deferral_stock_init_pp():
+    """The deferred premiums per policy at the valuation date: the column ``deferred_prem_pp_init``.
+
+    Override reason: the core's hook is 0.0, no stock; this product computes the *Stundung*, so
+    the stock of the valuation date is the model point's own value.
+    """
+    return float(model_point()["deferred_prem_pp_init"])             # noqa: F821
+
+
+def deferral_due_inst_pp(t):
+    """The *Zahlbeitrag* instalment that falls due in month t and does not flow in the deferral.
+
+    Override reason: the core's hook is 0.0; this product knows the premium of the instalment,
+    ``(prem_pp(t) - prem_rebate_pp(t)) / instalments_mth(t)``, in a month of the premium term in
+    which an instalment is due and the state is ``deferred``; 0.0 in every other month.
+    """
+    if in_prem_term(t) and is_instalment_due(t) and is_prem_deferred(t):  # noqa: F821
+        return (prem_pp(t) - prem_rebate_pp(t)) / instalments_mth(t)  # noqa: F821
+    return 0.0
+
+
 def prem_inst_pp(t):
     """P_inst(t): the *Zahlbeitrag* instalment actually collected per policy in month t.
 

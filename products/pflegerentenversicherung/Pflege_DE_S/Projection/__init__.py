@@ -1646,6 +1646,21 @@ def pup_start_mth():
     return -1
 
 
+def arrears_paid_up_m():
+    """The months from the valuation date after which a contract in arrears turns ``paid_up``:
+    the item ``arrears_m_to_paid_up`` of the tariff type, 2; the core's neutral value is -1,
+    never.
+
+    The insurer terminates a contract in arrears after the reminder and the contract becomes
+    free of premium (sections 166 and 165 VVG); :func:`prem_status_mth` and
+    :func:`prem_free_start_mth` read it in the state ``arrears`` alone.
+
+    Override reason: Pflege's contract in arrears is converted to paid-up after the period the
+    tariff fixes, as life insurance does, products/pflegerentenversicherung/technical-notes.md:1557
+    """
+    return int(param("arrears_m_to_paid_up"))                        # noqa: F821
+
+
 def pup_start_t():
     """The month of the frame of the *Beitragsfreistellung*: the month t whose completed policy
     months are the core's ``prem_free_start_mth()``, not before :func:`t_start` (a contract

@@ -144,7 +144,13 @@ w^m_l(t)                   lapse_rate_mth(t)               The monthly rate appl
 (gate)                     lapse_factor(t)                 0 in the final policy year
 phi                        prem_freq_load()                Ratenzahlungszuschlag
 P_b(k)                     prem_gross_pp(k)                Annual-mode premium of year k
-P(k)                       prem_pp(k)                      Premium actually collected
+P(k)                       prem_pp(k)                      Premium actually paid,
+                                                           P_b(k) x phi x s(k) + N(k)
+s(k)                       prem_flow_share_y(k)            Share of the year's instalments
+                                                           that flow (core)
+N(k)                       prem_back_paid_pp(k)            Back payment of the year, 0.0
+(none)                     prem_gross_paid_pp(k)           P_b(k) x s(k) + N(k), counted
+                                                           by the guarantee
 (none)                     prem_inst_pp(t)                 P(k) in a due month, else 0
 (none)                     prem_due(t)                     Whether P falls due in month t
 BS                         beitragssumme()                 Beitragssumme
@@ -614,16 +620,67 @@ def prem_gross_pp(k):
 
 
 def prem_pp(k):
-    """``P(k)``: the premium actually collected in period k, ``P_b(k) x phi``.
+    """``P(k)``: the premium actually paid in period k, ``P_b(k) x phi x s(k) + N(k)``.
 
-    Annual in advance, at the start of the policy year, and zero in a period in which
-    :func:`prem_due` makes none payable.  This is the amount that reaches
-    :func:`premiums` and out of which the contractual charges are taken; the amount that
-    drives the *Beitragssumme* is :func:`prem_gross_pp`.
+    The agreed premium of the year, ``P_b(k) x phi``, times the core's
+    ``prem_flow_share_y(k)``, the share ``s(k)`` of the year's instalments, by the frequency,
+    that fall due in a month in which the premium flows, plus the back payment of the year
+    :func:`prem_back_paid_pp`, ``N(k)``.  Annual in advance, at the start of the policy year,
+    and the agreed part zero in a period in which :func:`prem_due` makes none payable, which
+    is also a year whose share is 0.  The share is 1 where the premium flows all year and 0
+    in a state that holds over the year (``paid_up``, ``arrears``, ``dormant``, the agreed
+    *Beitragsfreistellung* from the start of the year); a deferral or a pause takes the
+    instalments of its months out of the year's premium (nine twelfths of a monthly payer's
+    year for three months, the whole year of an annual payer where it holds in the first
+    month), and the premium is still paid whole at the start of the *Indexjahr*, its amount
+    alone following the share.  The year begun at the valuation date is not projected: its
+    premium stands in the opening account, which holds what was paid.
+
+    This is the amount that reaches :func:`premiums` and out of which the contractual
+    charges are taken: the account :func:`prem_to_av_pp`, the administration charge
+    :func:`prem_charge_adm_pp`, the shadow account :func:`av_min_pp_at` and
+    :func:`prem_inst_pp` read it, and the *Beitragsgarantie* counts the same paid premium on
+    the annual-mode basis, :func:`prem_gross_paid_pp`.  The amount that drives the
+    *Beitragssumme* is :func:`prem_gross_pp`, the agreed premium without the state.
     """
-    if not prem_due(12 * k):
-        return 0.0
-    return prem_gross_pp(k) * prem_freq_load()
+    paid = 0.0
+    if prem_due(12 * k):
+        paid = prem_gross_pp(k) * prem_freq_load() * prem_flow_share_y(k)   # noqa: F821
+    return paid + prem_back_paid_pp(k)
+
+
+def prem_back_paid_pp(k):
+    """``N(k)``: the amount per policy paid in period k as *Beitrag* beside the premium of the
+    year, the deferred instalments paid back; 0.0.
+
+    The place of a back payment of a *Stundung*: :func:`prem_pp` adds it to the paid premium
+    of the year and :func:`prem_gross_paid_pp` to the premiums the *Beitragsgarantie* counts,
+    so the account :func:`prem_to_av_pp`, the administration charge
+    :func:`prem_charge_adm_pp`, the shadow account :func:`av_min_pp_at`, the guarantee
+    :func:`prem_gross_cum_pp` and with it ``check_lock_in``, :func:`prem_inst_pp` and the
+    result column ``premiums`` take it, at the first month of the policy year, also in a year
+    without a premium of its own.  It carries no *Ratenzahlungszuschlag*: it is counted as it
+    is paid.  The form pays nothing back; what is paid back in which year of the accumulation
+    (one that starts at or after the valuation month ``t_start()``, the year begun standing
+    in the opening account), with which interest (``deferred_prem_pp_init``, ``deferral_interest``,
+    ``deferral_instalments_left``) is a rule's, which overrides this cell.
+    """
+    return 0.0
+
+
+def prem_gross_paid_pp(k):
+    """``P_b(k) x s(k) + N(k)``: the premium paid in period k on the annual-mode basis, the
+    increment of the *Beitragsgarantie*'s premiums :func:`prem_gross_cum_pp`.
+
+    The annual-mode premium :func:`prem_gross_pp` times the core's ``prem_flow_share_y(k)``
+    where :func:`prem_due` makes the year's premium payable, else 0, plus the back payment of
+    the year :func:`prem_back_paid_pp`: the guarantee counts the premium paid, not the one
+    agreed, without the *Ratenzahlungszuschlag*, as before.
+    """
+    paid = 0.0
+    if prem_due(12 * k):
+        paid = prem_gross_pp(k) * prem_flow_share_y(k)                  # noqa: F821
+    return paid + prem_back_paid_pp(k)
 
 
 def acq_charge_cap_bsum():
@@ -740,6 +797,12 @@ def prem_charge_acq_pp(k):
     This is a **charge**, a deduction from the policyholder's account.  The insurer's own
     acquisition **expense** is :func:`exp_acq_pp`, falls in one lump at inception, and is
     the *Zillmer* strain the five-year recovery works off.
+
+    The state of the months: the charge is struck on the *Beitragssumme* of the contract as
+    written, not on the premium paid, so it reads :func:`prem_due` for the year alone, not
+    the share of its instalments that flow: a year whose share is above 0 takes the year's
+    instalment of the charge whole, a year whose share is 0 (a deferral or a pause over all
+    its instalments, a paid-up year) none, as a year without a premium took none before.
     """
     if not prem_due(12 * k):
         return 0.0
@@ -766,6 +829,9 @@ def prem_charge_acq_min_pp(k):
 
     The *Makler* *Amortisationszuschlag* :func:`charge_acq_makler_bsum` is in this shadow
     account too, so the account and its § 169 floor move by the same amount.
+
+    Like :func:`prem_charge_acq_pp` it is struck on the *Beitragssumme* and reads
+    :func:`prem_due` for the year alone, not the share of its instalments that flow.
     """
     if not prem_due(12 * k):
         return 0.0
@@ -780,8 +846,9 @@ def prem_charge_acq_min_pp(k):
 def prem_charge_adm_pp(k):
     """``beta P(k)``: the premium-based administration charge, 3 % of the premium collected.
 
-    *Verwaltungskosten* taken as the premium is credited.  **[std]**: no German insurer
-    publishes a charge level for this product.
+    *Verwaltungskosten* taken as the premium is credited, on the paid premium :func:`prem_pp`,
+    so it follows the share of the year's instalments that flow and the back payment.
+    **[std]**: no German insurer publishes a charge level for this product.
     """
     return charge_admin_prem_rate() * prem_pp(k)
 
@@ -812,16 +879,16 @@ def prem_gross_cum_pp(k):
 
     Starts at the core's ``prem_cum_pp_init()``, the premiums already paid at
     ``t_start()``, here on the annual-mode basis, the base of the guarantee so far, and
-    adds ``P_b(k)`` in each year
-    :func:`prem_due` makes it payable, so ``Pi(n)`` — the value at *Rentenbeginn* — is the
-    whole *Beitragssumme* for a policy that pays throughout.  Non-decreasing by
-    construction, which is half of why :func:`guar_cap_pp` is monotone.
+    adds the premium paid in each year, :func:`prem_gross_paid_pp`: ``P_b(k)`` times the
+    share of the year's instalments that flow where :func:`prem_due` makes it payable, plus
+    the back payment of the year, so ``Pi(n)`` — the value at *Rentenbeginn* — is the
+    whole *Beitragssumme* for a policy that pays throughout, and a deferral or a pause leaves
+    the instalments it took out of the guarantee.  Non-decreasing by construction, the paid
+    premium being non-negative, which is half of why :func:`guar_cap_pp` is monotone.
     """
     if k <= k_start():
         return prem_cum_pp_init()
-    if not prem_due(12 * (k - 1)):
-        return prem_gross_cum_pp(k - 1)
-    return prem_gross_cum_pp(k - 1) + prem_gross_pp(k - 1)
+    return prem_gross_cum_pp(k - 1) + prem_gross_paid_pp(k - 1)
 
 
 def prem_due(t):
@@ -832,8 +899,12 @@ def prem_due(t):
     form, which may be shorter than the projection (model point 13 stops paying after
     policy year 12, ``k = 11``, and runs to policy year 22), and the first projected
     period ``k_start()`` alone on the single form, which pays the whole premium there; and
-    on the level form where the premium flows, the core's ``prem_flows(t)``, not in a state
-    that stops it.  This cell is the only source of a zero for the end of the premium term:
+    on the level form in a year in which some of the premium flows, the core's
+    ``prem_flow_share_y(k)`` above 0: the state of the months of the year, not that of its
+    first month alone, so a deferral or a pause that holds at the anniversary and ends inside
+    the year leaves the year payable, at the share :func:`prem_pp` applies, and one that
+    covers every instalment of the year, or a state that holds over it, makes none payable.
+    This cell is the only source of a zero for the end of the premium term:
     the premium cells of the year grid read it at ``12 k``, the first month of their year,
     and none tests the term itself.  No month before ``t_start()`` makes one payable: on a
     point in a policy year begun the year's premium was paid at its anniversary, before the
@@ -853,7 +924,7 @@ def prem_due(t):
         return False
     if prem_form() == "single":
         return k == k_start()
-    return k < prem_term_y() and prem_flows(t)                       # noqa: F821
+    return k < prem_term_y() and prem_flow_share_y(t // 12) > 0.0      # noqa: F821
 
 
 def pup_start_mth():
@@ -863,9 +934,12 @@ def pup_start_mth():
     The model point carries the election as its first paid-up policy month, the core's
     ``pup_m()``, counted from 1 with 0 for never; the core's ``event_t`` translates it into
     the month of the frame, and the core's state of a month, ``prem_status_mth``, reads the
-    hook, so that :func:`prem_due` asks through ``prem_flows`` whether the year's premium
-    flows: from the month of the election on no premium falls, the premium of a year whose
-    first month lies before it having been paid in advance.  -1 where ``pup_m()`` is 0,
+    hook, so that :func:`prem_due` and :func:`prem_pp` ask through the core's
+    ``prem_flow_share_y`` which of the year's instalments flow: from the month of the
+    election on none flows, so a year that starts at or after it pays no premium, and the
+    year in which it falls pays the share of its instalments due before it (the whole year
+    for an annual payer, whose one instalment falls in its first month), at the start of the
+    year as before.  -1 where ``pup_m()`` is 0,
     never.  What the paid-up contract insures beside it (the *Beitragsgarantie* on the
     premiums paid, the charges that stop with the premium) follows from the premium cells.
 
@@ -879,8 +953,10 @@ def pup_start_mth():
 def prem_inst_pp(t):
     """P(k): the year's premium per policy in **month** t, or zero.
 
-    ``prem_pp(duration(t))`` where :func:`prem_due` makes the year's premium payable,
-    zero in the other eleven months.  The core's :func:`premiums` weights it by the
+    ``prem_pp(duration(t))`` where :func:`prem_due` makes the year's premium payable, or in
+    the first month of a policy year of the accumulation from ``t_start()`` on where a back
+    payment :func:`prem_back_paid_pp` is paid in a year without a premium of its own; zero
+    in the other eleven months.  The core's :func:`premiums` weights it by the
     in-force at the **start of the policy year**, so premium income is **bit-identical** to
     the annual-step model this replaced.  Not further multiplied by ``(1 - q_d)``: decrements
     fall at the **end** of a month, so a life that dies in the first month of a policy year
@@ -889,7 +965,13 @@ def prem_inst_pp(t):
     Override reason: the year's premium falls due whole in the month ``prem_due`` makes it
     payable, products/indexpolice/technical-notes.md:685
     """
-    return prem_pp(duration(t)) if prem_due(t) else 0.0
+    k = duration(t)
+    if prem_due(t):
+        return prem_pp(k)
+    if (duration_mth(t) % 12 == 0 and t >= t_start() and k < acc_len_y()  # noqa: F821
+            and prem_back_paid_pp(k) != 0.0):
+        return prem_pp(k)
+    return 0.0
 
 
 # --- the surplus, the election and the option budget -------------------------
@@ -1481,7 +1563,9 @@ def charge_admin_av_rate(k):
     *Verwaltungskosten* out of the account.  The same rate in the account
     :func:`av_charge_pp` and in the shadow account of the § 169 Abs. 3 floor
     :func:`av_min_pp_at`.  On the neutral state (``paying``, no election) it is the rate of
-    the paying contract, as before.
+    the paying contract, as before.  It asks the paid-up state, not whether the premium of a
+    month flows: a deferral or a pause is not premium-free and keeps the rate of the paying
+    contract, its premium reaching the account through :func:`prem_pp` alone.
     """
     if is_prem_paid_up(12 * k):                                      # noqa: F821
         return param("charge_admin_pup_av_ann")                      # noqa: F821

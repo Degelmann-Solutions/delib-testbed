@@ -252,7 +252,7 @@ from its base value, so that no column is carried without being tested.
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
 | `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
-| `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which `prem_due` asks through `prem_flows` (`docs/core.md`, "The status and the phases"). Here `paying`, and `complete` on the point with `prem_form = single` | all, derived |
+| `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which `prem_due` and `prem_pp` ask through the core's `prem_flow_share_y(k)`, the share of the year's instalments due in a month in which the premium flows, and the reserve charge through `is_prem_paid_up` (`docs/core.md`, "The status and the phases"). Here `paying`, and `complete` on the point with `prem_form = single` | all, derived |
 | `claim_status` | enum {none, call_phase, annuity} | The benefit side of the contract's status, the phases included. Neutral value `none` on every point | none |
 | `res_tariff_pp_init` | number | The reserve on the tariff basis per policy at the valuation date; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
 | `res_claim_pp_init` | number ≥ 0 | The reserve of a benefit in payment per policy; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
@@ -286,7 +286,7 @@ from its base value, so that no column is carried without being tested.
 | `transfer_in_guar_pp_init` | number ≥ 0 | The guaranteed part of the capital transferred in per policy. Neutral value `0.0` on every point | none |
 | `other_annuity_pp` | number ≥ 0 | The annual annuity from other contracts that counts towards a threshold. Neutral value `0.0` on every point | none |
 | `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy. Neutral value `0.0` on every point | none |
-| `pup_m` | int ≥ 0 | The first paid-up policy month, counted from 1; 0 for never. The model counts on the frame through the core's `event_t`, `t = pup_m − 1`, in `pup_start_mth`: the core's state of a month is `paid_up` from that month on, and `prem_due` asks through `prem_flows`, so no premium falls from the month of the election on; the premium of a policy year begun before it was paid in advance. `0` on every point | all, derived |
+| `pup_m` | int ≥ 0 | The first paid-up policy month, counted from 1; 0 for never. The model counts on the frame through the core's `event_t`, `t = pup_m − 1`, in `pup_start_mth`: the core's state of a month is `paid_up` from that month on, and `prem_due` and `prem_pp` ask through the core's `prem_flow_share_y`, so no instalment flows from the month of the election on: a policy year that starts at or after it pays no premium, and the policy year it falls in pays, at its start, the share of its instalments due before it (the whole year for an annual payer). `0` on every point | all, derived |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |
 | `dyn_rate` | number ≥ 0 | The annual rate of the agreed indexation of the premium. Neutral value `0.0` on every point | none |
@@ -434,7 +434,7 @@ points, four *Rechnungszins* cohorts and four *Garantieniveaus*.
 | `av_pp(k)` | *Deckungskapital* per policy at time `k`, the **start** of policy year `k`; `av_pp(k_start()) = av_pp_init` | annual recursion |
 | `av_pp_at(k, timing)` | `"BEF_PREM"`, `"AFT_PREM"`, `"AFT_CHARGE"`, `"AFT_GUAR"`, `"AFT_CREDIT"` | within policy year `k` |
 | `av_at(k, timing)`, `av(k)` | the same balances at fund level, `× pols_if(12k)` | within policy year `k` |
-| `prem_gross_cum_pp(k)` | cumulative annual-mode premiums paid to time `k`, including `prem_cum_pp_init` | annual, non-decreasing |
+| `prem_gross_cum_pp(k)` | cumulative annual-mode premiums paid to time `k`, including `prem_cum_pp_init`; each year adds `prem_gross_paid_pp(k)`, the annual-mode premium times the share of its instalments that flow plus the back payment | annual, non-decreasing |
 | `credit_cum_pp(k)` | the ***Höchststandsicherung*** ledger: every index and safe-arm credit made, cumulated | annual, non-decreasing |
 | `guar_floor_pp(k)` | the *Beitragsgarantie*, `guar_level × prem_gross_cum_pp(k)` | annual, non-decreasing |
 | `guar_cap_pp(k)` | the guaranteed capital, `guar_floor_pp(k) + credit_cum_pp(k)` | annual, non-decreasing |
@@ -710,7 +710,7 @@ points, and on every shipped point, nothing changes and no error is raised.
 | `x(t)` | `age(t)` | attained age in month `t` = `issue_age + duration(t)`, stepping on the anniversary |
 | `l(t)` | `pols_if(t)` | policies in force at time `t`, the start of **month** `t`; `l(t₀) = pols_if_init()` |
 | `φ` | `prem_freq_load()` | the *Ratenzahlungszuschlag* multiplier |
-| `P_b(k)`, `P(k)` | `prem_gross_pp(k)`, `prem_pp(k)` | the annual-mode premium due in policy year `k`; the amount actually collected, `P_b(k)·φ`, in the first month of that year |
+| `P_b(k)`, `P(k)` | `prem_gross_pp(k)`, `prem_pp(k)` | the annual-mode premium due in policy year `k`; the amount actually paid, `P_b(k)·φ·s(k) + N(k)`, in the first month of that year, `s(k)` the core's `prem_flow_share_y(k)`, the share of the year's instalments due in a month in which the premium flows, and `N(k)` the back payment `prem_back_paid_pp(k)`, 0.0 |
 | `BS` | `beitragssumme()` | *Beitragssumme* = `Σ_k P_b(k)` over the whole contract, **on the annual-mode premium**: the core's `beitragssumme_prem()` × `beitragssumme_years()`, on the core's cell `prem_gross_level_pp()`, the read of the column, 1 year for an *Einmalbeitrag* |
 | `α(k)`, `α₅(k)` | `prem_charge_acq_pp(k)`, `prem_charge_acq_min_pp(k)` | the acquisition charge on the tariff spread and on the five-year spread |
 | `β·P(k)` | `prem_charge_adm_pp(k)` | the premium-based administration charge |
@@ -742,8 +742,8 @@ amount times the count it is struck on.
 
     P_b(k) = prem_gross_level_pp  in every policy year, the contractual amount
     due(k) = k < prem_term_y      (level form: policy years 1 … prem_term_y);  k = k₀ only  (single form)
-    P(k)   = P_b(k) · φ           where due(k)
-           = 0                    otherwise
+    P(k)   = P_b(k) · φ · s(k) + N(k)   where due(k), N(k) otherwise; s(k) = prem_flow_share_y(k), N(k) = prem_back_paid_pp(k) = 0.0
+           due(k) holds only where s(k) > 0: a year whose instalments all fall in months without premium makes none payable
     α(k)   = ( charge_acq_base_bsum() + charge_acq_makler_bsum() ) · BS / min(acq_spread_years, prem_term_y)   for
              k < min(acq_spread_years, prem_term_y), i.e. the first that many premium-paying
              years, 0 afterwards; charge_acq_base_bsum() is 0 where net_tariff = 1 in any
@@ -751,7 +751,7 @@ amount times the count it is struck on.
              and net_tariff = 0, and sits outside the cap
     α₅(k)  = the same with acq_spread_years replaced by 5, unconditionally
     P⁺(k)  = P(k) − α(k) − charge_admin_prem_rate() · P(k)      charge_admin_prem_rate() = charge_admin_prem_inst (+ acq_run_prem_direkt on direkt)
-    Π(k+1) = Π(k) + P_b(k) where due(k),      Π(k₀) = prem_cum_pp_init
+    Π(k+1) = Π(k) + P_b(k) · s(k) + N(k), P_b(k) · s(k) only where due(k),      Π(k₀) = prem_cum_pp_init
 
     prem_due(t) = ( t mod 12 == 0 ) and due(duration(t))     the first month of a paying policy year, and no other
     premiums(t) = P(duration(t)) · l(t) where prem_due(t), else 0

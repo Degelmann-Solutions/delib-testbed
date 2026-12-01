@@ -114,7 +114,7 @@ table it was.
 |---|---|---|---|
 | `claims_death` / `claims_lapse` | 3 496,07 € / 12 527,43 € | **3 463,12 € / 12 555,47 €** | Deaths and surrenders compete month by month rather than once a year. The total exits at every anniversary are unchanged; the split is not |
 | `expenses` | 2 425,59 € | **2 413,96 €** | A policy leaving mid-year bears administration for the months it was there |
-| `premiums`, `claims_maturity` | 42 587,06 € / 31 584,64 € | **unchanged** | The *Beitrag* is payable in advance for the *Versicherungsperiode*, which § 12 Abs. 1 VVG makes the year; `prem_due(t)` is true in the first month of each policy year of the premium term and nowhere else |
+| `premiums`, `claims_maturity` | 42 587,06 € / 31 584,64 € | **unchanged** | The *Beitrag* is payable in advance for the *Versicherungsperiode*, which § 12 Abs. 1 VVG makes the year; `prem_due(t)` is true in the first month of each policy year of the premium term in which some of the premium flows, and nowhere else |
 
 **Time-like inputs.** No CSV value changed. `lapse_table.csv` is keyed on the 0-based policy
 year and is read through `duration(t)`; `index_return_table.csv` keeps one row per policy
@@ -451,6 +451,8 @@ size of the credit — 9 168,50 € over the anchor's projection.
 
 Tolerance is `roll_fwd_tol()` = 1e-8, `check_tol` of the core file `param_core.csv`, relative to the balance being checked.
 
+**The state of the months in the year grid.** The *Beitrag* is paid once a year, in advance for the *Indexjahr*, but the core keeps the premium state month by month (`prem_status_mth`). The Indexpolice reads it through the core's `prem_flow_share_y(k)`, the share of the year's instalments, by the frequency, that fall due in a month in which the premium flows: `prem_due(t)` is true in the first month of a policy year of the premium term whose share is above 0, and `prem_pp(k)` is the agreed premium of the year, `prem_gross_pp(k)` with its *Ratenzahlungszuschlag*, times the share, plus the back payment of the year `prem_back_paid_pp(k)`, 0.0 until a rule pays deferred instalments back. A deferral or a pause of three months leaves nine twelfths of a monthly payer's year and takes the year of an annual payer where it holds in its first month; a state that holds over the year gives 0 as before. The premium is still paid whole at the start of the year; only its amount follows the share. The year begun at the valuation date is not projected, its premium standing in the opening account. The account (`prem_to_av_pp`), the administration charge `prem_charge_adm_pp`, the shadow account `av_min_pp_at`, `prem_inst_pp` and with it `premiums` read `prem_pp`; the *Beitragsgarantie* `prem_gross_cum_pp` adds the paid premium on the annual-mode basis, `prem_gross_paid_pp(k)`, and with it `guar_cap_pp` and `check_lock_in` follow. The acquisition charges are struck on the *Beitragssumme* and read `prem_due` alone, whole in a year with a share above 0; the *Beitragssumme* and `prem_gross_pp` are the agreed premium (`docs/core.md`, "The status and the phases").
+
 ## Modules that are off in the base run
 
 Four constructions are implemented and switched off, so the base run reproduces the worked
@@ -503,7 +505,7 @@ symbols; the full mapping lives in the `Projection` Space docstring. Six cases n
 
 | Notes | Cells | Why |
 |---|---|---|
-| `P_b(t)`, `P(t)`, `BS` | `prem_gross_pp` / `prem_pp` / `beitragssumme` | Three different amounts. The *Ratenzahlungszuschlag* multiplies what is **collected** and does not enter the *Beitragssumme*, so it may not inflate the acquisition charge or the *Mindesttodesfallschutz* floor: on model point 4 the premium collected is 2 520,00 € a year while `beitragssumme()` is 76 800,00 € |
+| `P_b(t)`, `P(t)`, `BS` | `prem_gross_pp` / `prem_pp` / `beitragssumme` | Three different amounts; `prem_pp` is the premium paid, the agreed `P_b(t)·φ` times the share of the year's instalments that flow, `prem_flow_share_y`, plus the back payment `prem_back_paid_pp`. The *Ratenzahlungszuschlag* multiplies what is **collected** and does not enter the *Beitragssumme*, so it may not inflate the acquisition charge or the *Mindesttodesfallschutz* floor: on model point 4 the premium collected is 2 520,00 € a year while `beitragssumme()` is 76 800,00 € |
 | `G(t)` | `index_base_pp` | The participating capital is the **opening** balance, before the year's premium — a separate cells rather than an inline `av_pp(k)`, because it is the quantity the whole payoff is struck on and the [std] reading that a different source would rescale |
 | `B(t)`, `U(t)`, `X(t)` | `opt_budget_pp` / `surplus_credit_pp` / `index_credit_pp` | One budget, two destinations, one payoff. Named separately so `check_surplus_alloc()` can be written on the parts |
 | `S(t)`, `Y(t)`, `rho(t)` | `index_sum` / `index_return_year` / `index_credit_rate` | The capped **sum**, the compounded **raw** year return and the rate actually credited are three different numbers, and confusing any two of them is a numbered pitfall |

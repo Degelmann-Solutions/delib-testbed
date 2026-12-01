@@ -309,7 +309,9 @@ Six `check_*()` cells, each a no-argument `bool` over all `t` with a per-`t` res
 `check_*_resid(t)`, all scaled by `check_tol` 1e−8 from the core file `param_core.csv`.
 
 **`check_net_cf` — delib ruling 1, in one line:**
-`net_cf(t) = premiums(t) − claims(t,"ANNUITY") − claims(t,"LAPSE") − claims(t,"DEATH") − expenses(t) − claim_expenses(t)`.
+`net_cf(t) = premiums(t) + prem_deferred_cf(t) − claims(t,"ANNUITY") − claims(t,"LAPSE") − claims(t,"DEATH") − expenses(t) − claim_expenses(t)`,
+the back payment of a deferral `prem_deferred_cf(t)` being zero wherever no deferral stands
+(technical-notes.md, "The deferred premium").
 
 Every term of that is a **column of `result_cf()`**, and the residual re-derives the headline number
 from the three `claims` **kinds** separately rather than from their subtotal, so a benefit that

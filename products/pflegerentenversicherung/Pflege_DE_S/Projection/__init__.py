@@ -265,6 +265,9 @@ assumption.  The *Beitragsfreistellung*, upstream not implemented, so that every
 was a surrender, is computed in phase B: a contract ``paid_up`` or ``dormant``, or paid-up by the
 agreed ``pup_m``, pays no premium, and its active lives carry the paid-up *Pflegerente* their
 reserve buys (:func:`pup_rente_mth`) into the care they fall into; a lapse is still a surrender.
+The *Stundung* of the premium is repaid from the core's deferral stock: the instalments a
+deferral holds back are repaid in :func:`prem_deferred_cf`, as income of :func:`net_cf`, the
+benefit, the reserve and the premium base unchanged (technical-notes.md, "The deferred premium").
 
 .. rubric:: Sign convention
 
@@ -1813,6 +1816,34 @@ def prem_inst_pp(t):
     return prem_charged_inst_pp(t)
 
 
+def deferral_stock_init_pp():
+    """The deferred premiums per policy still owed at the valuation date: the column
+    ``deferred_prem_pp_init``, the opening stock of the deferral.
+
+    Override reason: Pflege's deferred premiums are the instalments the contract still owes
+    from a deferral begun before the valuation date, repaid from the repayment window of the
+    core, products/pflegerentenversicherung/technical-notes.md, "The deferred premium"
+    """
+    return float(model_point()["deferred_prem_pp_init"])
+
+
+def deferral_due_inst_pp(t):
+    """The instalment per policy that falls due in month ``t`` and is held back by a deferral:
+    ``premium_mth_pp_mth(t) x prem_cycle()`` where the schedule of the contract,
+    :func:`prem_due_tariff`, has an instalment due and the state is ``deferred``, else 0.0.
+
+    The rate is the one without the state, so the stock takes the instalment the contract
+    would have paid, and the state itself stops its flow in :func:`prem_flows`.
+
+    Override reason: the instalments that a deferral holds back are added to the stock of the
+    deferred premiums of Pflege, products/pflegerentenversicherung/technical-notes.md,
+    "The deferred premium"
+    """
+    if prem_due_tariff(t) and is_prem_deferred(t):                   # noqa: F821
+        return premium_mth_pp_mth(t) * prem_cycle()                  # noqa: F821
+    return 0.0
+
+
 def premiums(t):
     """Premium income at the **start** of month ``t``: the core's ``prem_inst_pp(t) x
     pols_prem(t)``, and the premiums of the riders, the core's ``rider_premiums(t)``, where
@@ -2037,8 +2068,9 @@ def claim_expenses(t):
 def net_cf(t):
     """The net liability cash flow of month ``t``, **income positive**.
 
-    *Beitrag* less the *Pflegerente*, the *Rückkaufswert*, any *Beitragsrückgewähr*, the
-    acquisition and administration expense and the claims-handling cost.  The notes' own
+    *Beitrag* and the back payment of a deferral, :func:`prem_deferred_cf`, less the
+    *Pflegerente*, the *Rückkaufswert*, any *Beitragsrückgewähr*, the acquisition and
+    administration expense and the claims-handling cost.  The notes' own
     sign, and the library-wide one.
 
     The shape to expect on the anchor cell is a large strain at ``t = 0``, where the 25 ‰
@@ -2055,7 +2087,7 @@ def net_cf(t):
     after the expenses, products/pflegerentenversicherung/technical-notes.md:821; a rider's
     benefit is an outgo beside them, docs/core.md ("The riders")
     """
-    out = premiums(t) - claims(t) - expenses(t) - claim_expenses(t)
+    out = premiums(t) + prem_deferred_cf(t) - claims(t) - expenses(t) - claim_expenses(t)
     benefit = claims_rider(t)                                        # noqa: F821
     if benefit != 0.0:
         out = out - benefit
@@ -2638,13 +2670,14 @@ def check_net_cf_resid(t):
     cells and its no-argument companion, so that no model's headline number is the one
     quantity nothing checks.
 
-    The riders' premiums are in ``premiums``, and their benefits, the column ``claims_rider``,
+    The riders' premiums are in ``premiums``, the back payment of a deferral, the column
+    ``prem_deferred_cf``, is added beside them, and their benefits, the column ``claims_rider``,
     are subtracted where they are not 0.
 
     Override reason: rebuilt from the cells of the three claim kinds and the claims-handling
     cost, products/pflegerentenversicherung/model.md:292
     """
-    rebuilt = (premiums(t)
+    rebuilt = (premiums(t) + prem_deferred_cf(t)
                - claims(t, "ANNUITY")
                - claims(t, "LAPSE")
                - claims(t, "DEATH")
@@ -3370,8 +3403,9 @@ def result_cf_columns():
     ``claims_death`` is structurally zero unless ``beitragsrueckgewaehr`` is on, and
     ``claims_lapse`` is zero once the premium term has ended, both published rather than
     dropped so the product facts are stated instead of inferred.  ``net_cf`` is
-    ``premiums`` less the three ``claims`` columns, ``expenses`` and ``claim_expenses``;
-    ``liability_cf`` is its negative.
+    ``premiums`` plus the back payment of a deferral, ``prem_deferred_cf``, less the three
+    ``claims`` columns, ``expenses`` and ``claim_expenses``; ``liability_cf`` is its negative.
+    ``prem_deferred_cf`` is the last column, zero wherever no deferral stands.
 
     Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
     ``claims_partial``, ``claims_rider``, ``claims_annuity_bonus``, ``claims_lump_sum``,
@@ -3409,6 +3443,7 @@ def result_cf_columns():
         ("pols_paid_up", pols_paid_up),                              # noqa: F821
         ("prem_waived", prem_waived),                                # noqa: F821
         ("res_active", res_active),                                  # noqa: F821
+        ("prem_deferred_cf", prem_deferred_cf),                      # noqa: F821
     )
 
 

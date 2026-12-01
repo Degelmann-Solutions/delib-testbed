@@ -197,10 +197,10 @@ German terms of art keep their German form in prose.
 | `paid_up_m_init` | int ≥ 0 | Months since the contract was made paid-up. Neutral value `0` on every point | none |
 | `reinstate_count_init` | int ≥ 0 | Number of reinstatements up to the valuation date. Neutral value `0` on every point | none |
 | `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date. Neutral value `0.0` on every point | none |
-| `deferred_prem_pp_init` | number ≥ 0 | The deferred premiums per policy still owed at the valuation date. Neutral value `0.0` on every point | none |
-| `deferral_m_left` | int ≥ 0 | Months the premium deferral still runs. Neutral value `0` on every point | none |
-| `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest, 0 otherwise. Neutral value `0` on every point | none |
-| `deferral_instalments_left` | int ≥ 0 | Months of repayment of deferred premiums still to come. Neutral value `0` on every point | none |
+| `deferred_prem_pp_init` | number ≥ 0 | The deferred premiums per policy still owed at the valuation date. Neutral value `0.0` on every point | opening stock of the deferral, "The deferred premium" |
+| `deferral_m_left` | int ≥ 0 | Months the premium deferral still runs. Neutral value `0` on every point | the repayment window, "The deferred premium" |
+| `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest, 0 otherwise. Neutral value `0` on every point | the accrual of the stock, "The deferred premium" |
+| `deferral_instalments_left` | int ≥ 0 | Months of repayment of deferred premiums still to come. Neutral value `0` on every point | the repayment window, "The deferred premium" |
 | `pause_m_left` | int ≥ 0 | Months the premium pause still runs. Neutral value `0` on every point | none |
 | `pause_m_used_init` | int ≥ 0 | Months of premium pause already used. Neutral value `0` on every point | none |
 | `pause_effect` | enum {benefit, term, reserve, fund, premium, guarantee_new_basis, guarantee_unchanged} | What a premium pause reduces or changes. Neutral value `benefit` on every point | none |
@@ -897,8 +897,10 @@ relative to the market-standard form — is stated rather than hidden, and pitfa
                            + γ * inflation_factor(t) * pols_if(t)
                            + β * premiums(t)
     claim_expenses(t)      = c * inflation_factor(t) * Σ_{g : π_g > 0} ℓ_g(t)
-    net_cf(t)              = premiums(t) - claims(t) - expenses(t) - claim_expenses(t)
+    net_cf(t)              = premiums(t) + prem_deferred_cf(t) - claims(t) - expenses(t) - claim_expenses(t)
     liability_cf(t)        = -net_cf(t)
+
+`prem_deferred_cf(t)`, the back payment of a deferral, is zero on every shipped point; "The deferred premium" gives it.
 
 The acquisition charge falls at `t = 0` only, so **an in-force model point never incurs it** — its
 frame opens at `t = duration_m_init > 0`. That is correct (the cost was incurred before the
@@ -960,10 +962,10 @@ and then `liability_cf`:
 | 8 | `claims_death` | *Beitragsrückgewähr* paid on death, at month end; structurally 0 in the base run |
 | 9 | `expenses` | Acquisition, per-policy administration and premium-related administration |
 | 10 | `claim_expenses` | Per-annuity-payment claims cost |
-| 11 | `net_cf` | `premiums - claims_annuity - claims_lapse - claims_death - expenses - claim_expenses` |
+| 11 | `net_cf` | `premiums + prem_deferred_cf - claims_annuity - claims_lapse - claims_death - expenses - claim_expenses` |
 | 12 | `liability_cf` | The same stream outgo-positive, `-net_cf(t)` exactly. Published as a column because the conventions suite verifies the sign convention in the frame rather than in prose |
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries ten further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `prem_waived` and `res_active`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`); `res_tariff`, `zzr`, `res_claim` and `res_active` hold the reserve ("The reserve" below), and **every other one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim` and `pols_paid_up` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `prem_waived` and `res_active` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff`, `zzr`, `res_claim`, `pols_paid_up` and `res_active` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eleven further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim`, `pols_paid_up`, `prem_waived`, `res_active` and `prem_deferred_cf`, the last of them the back payment of a deferral ("The deferred premium"). They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`); `res_tariff`, `zzr`, `res_claim` and `res_active` hold the reserve ("The reserve" below), and **every other one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_lump_sum`, `res_claim` and `pols_paid_up` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `prem_waived` and `res_active` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff`, `zzr`, `res_claim`, `pols_paid_up` and `res_active` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|
@@ -977,6 +979,7 @@ and then `liability_cf`:
 | `pols_paid_up` | The count of paid-up contracts at month t |
 | `prem_waived` | The premiums waived in month t, a memo item |
 | `res_active` | The reserve of the active lives at month t, with `res_claim` the split of `res_tariff` |
+| `prem_deferred_cf` | The back payment of the deferred premiums collected in month t, `deferral_repaid_pp(t) × pols_prem(t)`; zero where no deferral stands ("The deferred premium"), income in `net_cf` |
 
 A second frame, `result_states()`, publishes the ledgers and rates a reader needs to follow the
 projection: `pols_pg1` … `pols_pg5`, `pols_karenz`, `pols_entry`, `pols_grad`, `pols_reactiv`,
@@ -991,7 +994,7 @@ on every model point.
 
 | Check | Identity |
 |---|---|
-| **`check_net_cf`** (delib ruling 1) | `net_cf(t) = premiums(t) - claims(t, "ANNUITY") - claims(t, "LAPSE") - claims(t, "DEATH") - expenses(t) - claim_expenses(t)` — `net_cf` rebuilt from the statement's own published parts, so the headline number is reconciled in code and not only in prose; to `roll_fwd_tol()` times `max(pols_if_init() × max(rente_mth(), 1), 1)` |
+| **`check_net_cf`** (delib ruling 1) | `net_cf(t) = premiums(t) + prem_deferred_cf(t) - claims(t, "ANNUITY") - claims(t, "LAPSE") - claims(t, "DEATH") - expenses(t) - claim_expenses(t)` — `net_cf` rebuilt from the statement's own published parts, so the headline number is reconciled in code and not only in prose; to `roll_fwd_tol()` times `max(pols_if_init() × max(rente_mth(), 1), 1)` |
 | `check_pols_roll_fwd` | `pols_if(t+1) = pols_if(t) - pols_death(t) - pols_lapse(t)`: lives leave the in-force population only by death or surrender, and every *Pflegegrad* transition is internal |
 | `check_states` | `pols_act(t) + Σ_{g,z} pols_karenz(t,g,z) + Σ_g pols_pg(t,g) + pols_dead_cum(t) + pols_lapse_cum(t) = pols_if_init()`: the ledgers plus the absorbed partition the initial cohort at every `t` |
 | `check_waiver` | `pols_prem(t) + pols_waived(t) = pols_in_term(t)`: the *Beitragsbefreiung* splits the in-term population and neither loses nor creates a policy |
@@ -1035,7 +1038,7 @@ this list executed in a different sequence.
 11. **Roll the escalation ledger**: escalate the surviving weights by `(1 + d)^(1/12)`, then add the
     graduating entrants at weight 1.
 12. **Post the ledgers to `t + 1`** and form
-    `net_cf(t) = premiums - claims_annuity - claims_lapse - claims_death - expenses - claim_expenses`.
+    `net_cf(t) = premiums + prem_deferred_cf - claims_annuity - claims_lapse - claims_death - expenses - claim_expenses`.
 
 The projection ends at `t = proj_len() - 1`. There is **no maturity, no survival benefit and no tail
 state**: the contract runs for life, and the closure identity is carried by the decrements.
@@ -1555,6 +1558,17 @@ The premium of a month, `premium_mth_pp_mth(t)`, is the premium changed from an 
 A contract free of premium, the core's `is_prem_free(t)` (`paid_up` at the valuation date, `dormant`, computed as paid-up, or paid-up from the agreed policy month `pup_m`, `pup_start_mth() = pup_m() - 1`), pays no premium: the core's `prem_flows` stops it (`docs/core.md`, "The status and the phases"). In the month of the *Beitragsfreistellung*, `pup_start_t()`, the month of the core's `prem_free_start_mth()` and not before the valuation month, the active lives carry the paid-up *Pflegerente* `pup_rente_mth()`: the reserve of an active life of the paying contract there over `pup_unit_value()`, the first-order value of the *Pflegerente* per 1 EUR without premium; 0.0 where that reserve is not above 0. The lives in care keep their *Pflegerente*; the active lives that fall into care later carry the paid-up one; a lapse is still a surrender. The reserve of a month free of premium values every state on its weights alone, `res_rente_values`, so the reserve of the active lives is continuous in the month of the *Beitragsfreistellung*; before an agreed one the reserve is that of the paying contract. **How a rule uses it:** a minimum paid-up *Pflegerente* is an item of `param_tariff_type.csv` at the neutral value 0.0 that `pup_rente_mth()` reads; a *Rückkaufswert* of the paid-up contract changes `rkw_pp`; the way back from `dormant` changes the core's `prem_status_mth`.
 
 **Arrears.** A contract in the premium state `arrears` (*Verzug*) turns paid-up after `arrears_m_to_paid_up` months from the valuation date, the insurer terminating after the reminder under §§ 166 and 165 VVG, as in life insurance. The period is the item `arrears_m_to_paid_up` of `param_tariff_type.csv` (2, *Setzung*), read by the override of the core's hook `arrears_paid_up_m()`; the core's `prem_status_mth` and `prem_free_start_mth()` then give the month of the conversion, and `pup_rente_mth()` is the paid-up *Pflegerente* of the active lives from that month on, as above. Until then no premium flows and the state holds; the instalments that fall due in the arrears months are neither paid nor carried as a stock. As for every state of the valuation date, the contract is `paying` before the valuation month. Every state other than `arrears` is unchanged by the override, so the neutral value of `prem_status` gives the same cells as before.
+
+## The deferred premium
+
+A deferral (*Stundung*) is the premium state `deferred` of the core, `prem_status` = `deferred` with `deferral_m_left` months to run. While it holds, no *Beitrag* flows: `prem_flows` stops it, as in every state but `paying`, and the instalments that fall due in it are held back. The core keeps the held-back premium in a stock per policy, `deferral_stock_pp(t)`, and repays it as `prem_deferred_cf(t)`, `deferral_repaid_pp(t) × pols_prem(t)`, the back payment of the lives that pay (`docs/core.md`, "The status and the phases", "The deferral stock and its back payment"). Pflege overrides the two hooks the stock needs and nothing else:
+
+- `deferral_stock_init_pp()` opens the stock at the column `deferred_prem_pp_init`, the premiums per policy still owed at the valuation date.
+- `deferral_due_inst_pp(t)` is the instalment held back in a month of the deferral: `premium_mth_pp_mth(t) × prem_cycle()` where the contract's schedule, `prem_due_tariff(t)`, has an instalment due and `is_prem_deferred(t)` holds, else 0. It is the rate without the state, so the stock takes the instalment the contract would have paid.
+
+The stock accrues at `deferral_growth_mth()`, the rate `int_rate("res")` where the column `deferral_interest` is 1 and no interest where it is 0. It is repaid from `deferral_repay_from_mth()`, the valuation month plus `deferral_m_left` while the state is `deferred`, over `deferral_instalments_left` months, or in one amount in the first month where that column is 0. The last instalment clears the stock. The back payment enters `net_cf` as income, the result column `prem_deferred_cf` (in `result_cf()`), and `check_net_cf_resid` on the rebuilt side.
+
+What the deferral does not change: the benefit, the reserve, the premium base of the surrender value and of the *Beitragsrückgewähr* (`prem_cum_max_pp(t)`), and the first-order equivalence, since `prem_due_tariff` reads the schedule of the contract without the state, so the *Beitrag* stays the one struck at conclusion. A deferral on a contract with `deferred_prem_pp_init` 0 and no state gives `prem_deferred_cf` 0 in every month, so the neutral values change nothing. The shipped point 20, a single premium in the state `complete` with `deferred_prem_pp_init` 200, repays its stock in its valuation month, as intended: the state is not deferred, so the window opens at once and the stock is cleared there.
 
 ## The surplus on the reserve
 

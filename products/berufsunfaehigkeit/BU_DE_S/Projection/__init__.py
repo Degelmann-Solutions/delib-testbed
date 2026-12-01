@@ -1936,6 +1936,37 @@ def arrears_paid_up_m():
     return int(param("arrears_m_to_paid_up"))                        # noqa: F821
 
 
+def arrears_stock_init_pp():
+    """The premium arrears per policy at the valuation date, the instalments due and not paid,
+    from the model point's ``arrears_pp_init`` column; 0.0 on the neutral value.
+
+    Read by :func:`arrears_setoff_pp`: the arrears of the valuation date are set off at the
+    conversion into the paid-up contract (§ 165 Abs. 3 VVG, as in the life-insurance products).
+
+    Override reason: BU carries the premium arrears of the contract in the column
+    ``arrears_pp_init``, docs/core.md
+    """
+    return float(model_point()["arrears_pp_init"])                   # noqa: F821
+
+
+def arrears_due_inst_pp(t):
+    """The instalment per policy that falls due in month t and is not paid in the state
+    ``arrears``, before the *Beitragsverrechnung*; 0.0 elsewhere.
+
+    The *Bruttobeitrag* instalment of the month, ``prem_gross_pp(t) x prem_freq_load() x
+    prem_cycle_mth(t) / 12``, where the month lies in the premium term, an instalment falls due
+    in it and the state of the month is ``arrears``. Read by :func:`arrears_setoff_pp`, which
+    sets the instalments of the months of arrears off at the conversion.
+
+    Override reason: BU's instalments that fall due in arrears are not paid and reduce the
+    paid-up BU-Rente at the conversion, docs/core.md
+    """
+    if in_prem_term(t) and is_instalment_due(t) and is_prem_arrears(t):  # noqa: F821
+        return (prem_gross_pp(t) * prem_freq_load()                      # noqa: F821
+                * prem_cycle_mth(t) / 12.0)                              # noqa: F821
+    return 0.0
+
+
 def prem_charged_inst_pp(t):
     """P_b(t): the *Bruttobeitrag* **instalment** due at the start of month t, per policy.
 
@@ -3392,16 +3423,21 @@ def pup_rente_mth():
     *Beitragsfreistellung*, the core's ``prem_free_start_mth()``, divided by the first-order
     value of the benefits per 1 EUR of monthly *BU-Rente* there, :func:`pup_unit_value`: the
     *BU-Rente* that reserve buys without further premium, so that the reserve of the paid-up
-    contract in that month is the reserve of the paying one.  0.0 where it lies below the
-    minimum of the tariff, the item ``pup_min_rente_mth`` of the product's
-    ``param_tariff_type.csv``, 0.0, the neutral value, under which a reserve of 0 or more
-    buys its *BU-Rente*, and where no benefit is left to buy.
+    contract in that month is the reserve of the paying one, less the premium arrears set off
+    at the conversion, :func:`arrears_setoff_pp` (§ 165 Abs. 3 VVG), which the reserve buys
+    first; at 0.0 without arrears, so the reserve is that of the paying one as before.  0.0
+    where it lies below the minimum of the tariff, the item ``pup_min_rente_mth`` of the
+    product's ``param_tariff_type.csv``, 0.0, the neutral value, under which a reserve of 0 or
+    more buys its *BU-Rente*, and where no benefit is left to buy.
+
+    Override reason: BU sets the arrears of a contract in arrears off at its conversion into
+    the paid-up contract, docs/core.md
     """
     s = prem_free_start_mth()                                        # noqa: F821
     unit = pup_unit_value(s)
     if unit <= 0.0:
         return 0.0
-    rente = res_state_values(s)[0] / unit
+    rente = max(0.0, res_state_values(s)[0] - arrears_setoff_pp()) / unit  # noqa: F821
     if rente < param("pup_min_rente_mth"):                           # noqa: F821
         return 0.0
     return rente

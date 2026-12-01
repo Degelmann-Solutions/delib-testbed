@@ -1965,6 +1965,39 @@ def prem_rebate_inst_pp(t):
     return (1.0 - beitragsverrechnung()) * prem_charged_inst_pp(t)
 
 
+# --- the deferral (Stundung) ---
+
+def deferral_stock_init_pp():
+    """The deferred premiums (*gestundete Beitraege*) per policy at the valuation date.
+
+    From the model point's ``deferred_prem_pp_init`` column, 0.0 on the neutral value: the
+    premiums a running deferral still owes, with which :func:`deferral_stock_pp` opens.
+
+    Override reason: BU carries the deferred premiums of the contract in the column
+    ``deferred_prem_pp_init``, docs/core.md
+    """
+    return float(model_point()["deferred_prem_pp_init"])             # noqa: F821
+
+
+def deferral_due_inst_pp(t):
+    """The instalment per policy that falls due in month t in the state ``deferred`` and does
+    not flow; 0.0 elsewhere.
+
+    The *Zahlbeitrag* instalment, ``beitragsverrechnung() x prem_gross_pp(t) x prem_freq_load()
+    x prem_cycle_mth(t) / 12``, which :func:`prem_inst_pp` would collect in that month were the
+    premium flowing: where the month lies in the premium term, an instalment falls due in it,
+    and the state of the month is ``deferred``.  The instalment is added to the stock of the
+    deferral and repaid later (:func:`prem_deferred_cf`).
+
+    Override reason: BU's deferral stops the instalment that falls due in the state
+    ``deferred`` and pays it back later, docs/core.md
+    """
+    if in_prem_term(t) and is_instalment_due(t) and is_prem_deferred(t):  # noqa: F821
+        return (beitragsverrechnung() * prem_gross_pp(t)                 # noqa: F821
+                * prem_freq_load() * prem_cycle_mth(t) / 12.0)           # noqa: F821
+    return 0.0
+
+
 # --- the first-order shadow ledgers ---
 
 def pols_actv_first(s):
@@ -2836,7 +2869,8 @@ def claim_expenses(t):
 def net_cf(t):
     """The net liability cash flow of month t, **income positive**.
 
-    The *Zahlbeitrag* collected, less the *BU-Rente*, the *Wiedereingliederungshilfe* and
+    The *Zahlbeitrag* collected, plus the back payment of the deferred premiums
+    (:func:`prem_deferred_cf`), less the *BU-Rente*, the *Wiedereingliederungshilfe* and
     the (structurally zero) lapse benefit, less administration expense and
     *Leistungsbearbeitungskosten*.  The library-wide sign; :func:`liability_cf` publishes
     the same stream outgo-positive.
@@ -2851,7 +2885,8 @@ def net_cf(t):
     *Leistungsbearbeitungskosten* after the expenses,
     products/berufsunfaehigkeit/technical-notes.md:823
     """
-    return premiums(t) - claims(t) - expenses(t) - claim_expenses(t)
+    return (premiums(t) + prem_deferred_cf(t)                        # noqa: F821
+            - claims(t) - expenses(t) - claim_expenses(t))
 
 
 # --- the published identities ---
@@ -2863,7 +2898,7 @@ def check_net_cf_resid(t):
     parts, so the headline number of a cash flow model is not the one quantity nothing
     checks.  The identity is
 
-        net_cf(t) = prem_inst_pp(t) x pols_prem(t)
+        net_cf(t) = prem_inst_pp(t) x pols_prem(t) + prem_deferred_cf(t)
                     - claims(t, "BU_RENTE") - claims(t, "REINTEGRATION")
                     - claims(t, "LAPSE") - claims(t, "LUMP_SUM")
                     - claims(t, "ASSIST") - claims(t, "PREM_REFUND")
@@ -2879,7 +2914,7 @@ def check_net_cf_resid(t):
     Override reason: the premium leg is rebuilt from the *Zahlbeitrag* billed times the
     paying count, not from the frame, products/berufsunfaehigkeit/model.md:188
     """
-    return net_cf(t) - (prem_inst_pp(t) * pols_prem(t)
+    return net_cf(t) - (prem_inst_pp(t) * pols_prem(t) + prem_deferred_cf(t)  # noqa: F821
                         - claims(t, "BU_RENTE")
                         - claims(t, "REINTEGRATION")
                         - claims(t, "LAPSE")
@@ -3882,8 +3917,10 @@ def result_cf_columns():
     Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
     ``claims_annuity_bonus``, ``prem_deferred_cf``, ``claims_lump_sum``, ``res_claim``,
     ``pols_paid_up``, ``claims_au``, ``claims_ci``, ``claims_care``, ``claims_assist``,
-    ``surplus_payout``, ``prem_refund`` and ``pols_pending``: each is zero in every month, since
-    no formula computes it yet, and none enters ``net_cf`` or a check, but
+    ``surplus_payout``, ``prem_refund`` and ``pols_pending``: each but ``prem_deferred_cf`` is
+    zero in every month, since no formula computes it yet, and none of them enters ``net_cf``
+    or a check. ``prem_deferred_cf``, the back payment of the deferred premiums, is computed by
+    the deferral and enters ``net_cf`` and ``check_net_cf_resid``. Of the others
     ``claims_lump_sum``, ``claims_assist`` and ``prem_refund``, the one-off payments of the
     core's hooks at the events of a claim, which are claim kinds of :func:`claims` and 0.0
     where the hooks pay nothing, and the reserve: ``res_tariff``, the *Deckungskapital* of the

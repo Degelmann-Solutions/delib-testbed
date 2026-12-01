@@ -193,7 +193,7 @@ Footnotes to **[std]** rows:
 | Premium cessation | On death, on lapse, at the end of the *Versicherungsdauer*, and — for as long as the *BU-Rente* is in payment — under the *Beitragsbefreiung* | [S1] |
 | *Risikozuschlag* (model-point parameter) | `rating_factor`, a multiplier on the *Bruttobeitrag*; 1,00 at *Normaltarif*. Observed loadings commonly **25 % to 100 %**, occasionally more | [S1] [S3]–[S12] `[unverified]`; base value **[std]** |
 | Additiver Zuschlag auf die Invalidisierung (model-point parameter) | `rating_add_permille`: the annual inception rate rises by this / 1000 after all factors, capped at 1, and reaches the premium equivalence, the reserve and the projected claims; 0 at *Normaltarif* | **[std]**; not in the representative specification, 0 on every point |
-| *Stundung*, *Anwartschaft*, premium tax | Deferral or a dormant *Anwartschaft* for parental leave, unemployment or study preserves insurability without full cover; not modelled. **No premium tax** | [S1] [R31] `[unverified]` |
+| *Stundung*, *Anwartschaft*, premium tax | A premium deferral (*Stundung*) stops the premium for a while and is repaid later, with or without interest and in instalments or at once; modelled as a state of the premium with its repayment (technical-notes.md, "The deferral (*Stundung*)"). A dormant *Anwartschaft* for parental leave, unemployment or study preserves insurability without full cover; not modelled. **No premium tax** | [S1] [R31] `[unverified]` |
 
 7. **This is the most consequential single gap in the whole corpus.** The
    *Produktinformationsblatt* [S13] is the one public German document that routinely prints both
@@ -663,7 +663,7 @@ reason not to offer an accident-only variant.
   specified and named as unmodelled, which is the honest treatment.
 - The ***Infektionsklausel***; ***Umorganisationshilfe***, ***Reha-Hilfe***, ***Soforthilfe*** and
   *Pflege* add-ons; ***Bonusrente***, ***verzinsliche Ansammlung*** and the ***Überschussrente im
-  Leistungsfall***; ***Stundung*** and ***Anwartschaft***; and a ***Staffelregelung*** or "Teil-BU"
+  Leistungsfall***; ***Anwartschaft***; and a ***Staffelregelung*** or "Teil-BU"
   paying a partial *BU-Rente* between 25 % and 50 % `[unverified]`, against which the composite
   models the all-or-nothing form.
 

@@ -347,7 +347,7 @@ delib's second ruling, and it is machine-checked.
 Seven `check_*()` cells, each a no-argument `bool` over all `t` with a per-`t` residual.
 
 **`check_net_cf` — delib ruling 1, in one line:**
-`net_cf(t) = prem_inst_pp(t) × pols_prem(t) − claims(t,"BU_RENTE") − claims(t,"REINTEGRATION") − claims(t,"LAPSE") − expenses(t) − claim_expenses(t)`.
+`net_cf(t) = prem_inst_pp(t) × pols_prem(t) + prem_deferred_cf(t) − claims(t,"BU_RENTE") − claims(t,"REINTEGRATION") − claims(t,"LAPSE") − expenses(t) − claim_expenses(t)`.
 
 The premium leg is deliberately rebuilt from the *Zahlbeitrag* **actually billed** times the
 premium-paying count rather than read from the frame's `premiums`, and the claims kind by kind
@@ -397,8 +397,8 @@ anti-selection loading on the incremental cover.
 
 ## Sign convention
 
-`net_cf` is **income positive** — the *Bruttobeitrag* in, the *Beitragsverrechnung*, claims and
-expenses out — which is the notes' own orientation and the library-wide sign. `liability_cf`
+`net_cf` is **income positive** — the *Bruttobeitrag* in, the *Beitragsverrechnung* and the
+back payment of deferred premiums (`prem_deferred_cf`) in, claims and expenses out — which is the notes' own orientation and the library-wide sign. `liability_cf`
 publishes the same stream outgo-positive, `liability_cf(t) = −net_cf(t)` exactly, and both are
 columns of `result_cf()` so the identity is verifiable in the frame rather than only in prose. A
 Solvency II best estimate is `Σ v(t) × liability_cf(t)` over the relevant risk-free term

@@ -1913,15 +1913,44 @@ def deferral_stock_init_pp():
 
 
 def deferral_due_inst_pp(t):
-    """The *Zahlbeitrag* instalment that falls due in month t and does not flow in the deferral.
+    """The *Zahlbeitrag* instalment that falls due in month t and does not flow in the deferral
+    or in a pause that is repaid (:func:`deferral_from_pause`).
 
     Override reason: the core's hook is 0.0; this product knows the premium of the instalment,
     ``(prem_pp(t) - prem_rebate_pp(t)) / instalments_mth(t)``, in a month of the premium term in
-    which an instalment is due and the state is ``deferred``; 0.0 in every other month.
+    which an instalment is due and the state is ``deferred``, or ``paused`` where the pause is
+    settled as a deferral; 0.0 in every other month.
     """
-    if in_prem_term(t) and is_instalment_due(t) and is_prem_deferred(t):  # noqa: F821
+    if not in_prem_term(t) or not is_instalment_due(t):              # noqa: F821
+        return 0.0
+    if is_prem_deferred(t) or (is_prem_paused(t) and deferral_from_pause()):  # noqa: F821
         return (prem_pp(t) - prem_rebate_pp(t)) / instalments_mth(t)  # noqa: F821
     return 0.0
+
+
+def deferral_from_pause():
+    """Whether a premium pause is settled like an interest-free deferral: where
+    :func:`pause_effect` is ``premium``, else ``False``.
+
+    Override reason: the core's hook is ``False``; a pause whose ``pause_effect`` is ``premium``
+    leaves the sum in force and the premium payable after it, so the instalments of the pause
+    are paid back after it, without interest, over :func:`deferral_pause_repay_months`. The
+    state ``paused`` then feeds the deferral stock. Every other value of the column, and every
+    point that is not ``paused``, changes nothing.
+    """
+    return pause_effect() == "premium"                               # noqa: F821
+
+
+def deferral_pause_repay_months():
+    """The months over which a pause settled as a deferral is repaid: the months from the end of
+    the pause to the end of the premium term, ``prem_term_m() - duration_m_init() -
+    pause_m_left()``, at least 1.
+
+    Override reason: the core's hook is 1; the premium term of this product ends the repayment,
+    so the stock is repaid in equal monthly amounts over the rest of the *Beitragszahlungsdauer*.
+    Read only where :func:`deferral_from_pause` holds and the state is ``paused``.
+    """
+    return max(prem_term_m() - duration_m_init() - pause_m_left(), 1)  # noqa: F821
 
 
 def prem_inst_pp(t):

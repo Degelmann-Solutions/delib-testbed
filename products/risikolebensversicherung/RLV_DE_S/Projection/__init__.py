@@ -1377,6 +1377,9 @@ def benefit_sum_pp(t):
     :func:`benefit_paying_pp`."""
     if is_pup_mth(t):
         return pup_sum_pp() * benefit_factor(t)
+    end = pause_benefit_end_mth()
+    if end >= 0 and duration_mth(t) >= end:                          # noqa: F821
+        return max(0.0, benefit_paying_pp(t) - pause_sum_cut_pp() * benefit_factor(t))
     return benefit_paying_pp(t)
 
 
@@ -2060,7 +2063,11 @@ def res_death_pp(t):
     """
     if is_pup_mth(t):
         return pup_sum_pp() * benefit_factor(12 * duration(t))
-    return benefit_paying_pp(12 * duration(t))
+    end = pause_benefit_end_mth()
+    if end >= 0 and duration_mth(t) >= end:                          # noqa: F821
+        return max(0.0, benefit_paying_pp(12 * duration(t))          # noqa: F821
+                   - pause_sum_cut_pp() * benefit_factor(12 * duration(t)))  # noqa: F821
+    return benefit_paying_pp(12 * duration(t))                       # noqa: F821
 
 
 # ==========================================================================
@@ -2198,6 +2205,82 @@ def pup_unit_value():
         q = res_mort_mth(t)
         value = v * (q * benefit_factor(12 * duration(t)) + (1.0 - q) * value)  # noqa: F821
     return value
+
+
+def pause_effect():
+    """What a premium pause reduces, from the model point's ``pause_effect`` column, as text;
+    ``benefit``, the neutral value.
+
+    The read cell of the column.  :func:`pause_benefit_end_mth` reads it: ``benefit`` and
+    ``reserve`` lower the sum after the pause, every other value changes nothing here.
+    """
+    return str(model_point()["pause_effect"])                        # noqa: F821
+
+
+def pause_benefit_end_mth():
+    """The completed policy months at the end of a premium pause that lowers the benefit,
+    ``duration_m_init() + pause_m_left()``; -1, the neutral value, where there is none.
+
+    There is one where the contract is ``paused`` at the valuation date, the pause still runs
+    (``pause_m_left() > 0``) and :func:`pause_effect` is ``benefit`` or ``reserve``; in this
+    product the two are the same calculation.  The state is read at the valuation date,
+    :func:`prem_status`, because :func:`is_prem_paused` of the first month holds exactly then.
+    """
+    if (is_prem_paused(t_start())                                    # noqa: F821
+            and pause_m_left() > 0                                   # noqa: F821
+            and pause_effect() in ("benefit", "reserve")):
+        return duration_m_init() + pause_m_left()                    # noqa: F821
+    return -1
+
+
+def pause_missed_pp():
+    """The instalments of the pause months from the valuation date, without interest, per
+    policy; 0.0 where :func:`pause_benefit_end_mth` is -1.
+
+    The sum over the months ``t_start()`` to ``t_start() + pause_m_left() - 1``, in which
+    :func:`in_prem_term` and :func:`is_instalment_due` hold, of the instalment of the month,
+    ``(prem_pp(t) - prem_rebate_pp(t)) / instalments_mth(t)``.
+    """
+    if pause_benefit_end_mth() < 0:
+        return 0.0
+    total = 0.0
+    for t in range(t_start(), t_start() + pause_m_left()):           # noqa: F821
+        if in_prem_term(t) and is_instalment_due(t):                 # noqa: F821
+            total += (prem_pp(t) - prem_rebate_pp(t)) / instalments_mth(t)  # noqa: F821
+    return total
+
+
+def pause_unit_value():
+    """The first-order value of the death benefit per 1 EUR of sum on the course of the plan
+    at the start of the month after the pause, ``t_start() + pause_m_left()``.
+
+    Computed as :func:`pup_unit_value`, from that month instead of :func:`pup_start_t`;
+    0.0 where :func:`pause_benefit_end_mth` is -1 or the month is not before ``proj_len()``.
+    """
+    if pause_benefit_end_mth() < 0:
+        return 0.0
+    start = t_start() + pause_m_left()                               # noqa: F821
+    if start >= proj_len():                                          # noqa: F821
+        return 0.0
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    value = 0.0
+    for t in range(proj_len() - 1, start - 1, -1):                   # noqa: F821
+        q = res_mort_mth(t)
+        value = v * (q * benefit_factor(12 * duration(t)) + (1.0 - q) * value)  # noqa: F821
+    return value
+
+
+def pause_sum_cut_pp():
+    """The cut of the sum after the pause, in euros of sum on the course of the plan:
+    :func:`pause_missed_pp` over :func:`pause_unit_value`; 0.0 where the value is not above 0.
+
+    Premium and benefit are equivalent again from the end of the pause: the missed instalments
+    are not paid later, the premium stays, the sum falls by what they would have bought.
+    """
+    unit = pause_unit_value()
+    if not unit > 0.0:
+        return 0.0
+    return pause_missed_pp() / unit
 
 
 def pup_deduction_pp():

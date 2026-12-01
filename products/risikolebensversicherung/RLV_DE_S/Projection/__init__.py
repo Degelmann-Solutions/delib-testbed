@@ -2095,6 +2095,38 @@ def arrears_paid_up_m():
     return int(param("arrears_m_to_paid_up"))                        # noqa: F821
 
 
+def arrears_stock_init_pp():
+    """The arrears per contract at the valuation date, the instalments due and not paid: the
+    column ``arrears_pp_init``.
+
+    Override reason: the core's hook is 0.0, no arrears; this product carries the column, and
+    the arrears of the valuation date are set off at the *Beitragsfreistellung* in full, before
+    the *Beitragsverrechnung*, products/risikolebensversicherung/technical-notes.md, section
+    "The paid-up contract"
+    """
+    return float(model_point()["arrears_pp_init"])                   # noqa: F821
+
+
+def arrears_due_inst_pp(t):
+    """The instalment per contract that falls due in month t and is not paid in the state
+    ``arrears``: the gross instalment ``prem_gross_level_pp_mth(start) prem_freq_load_mth(start)``
+    of the policy year of month t, over ``instalments_mth(t)``, in a month of the premium term
+    in which an instalment is due and the state is ``arrears``; 0.0 in every other month.
+
+    The annual premium is read at the start of the policy year, not from :func:`prem_pp`, which
+    is 0 in the arrears; the set-off is of the instalments as they are owed.
+
+    Override reason: the core's hook is 0.0; this product knows the premium of the instalment
+    the arrears would have paid, products/risikolebensversicherung/technical-notes.md, section
+    "The paid-up contract"
+    """
+    if in_prem_term(t) and is_instalment_due(t) and is_prem_arrears(t):  # noqa: F821
+        start = prem_year_start_mth(t)
+        return (prem_gross_level_pp_mth(start) * prem_freq_load_mth(start)  # noqa: F821
+                / instalments_mth(t))                                # noqa: F821
+    return 0.0
+
+
 def pup_start_t():
     """The month of the frame of the *Beitragsfreistellung*; -1, none.
 
@@ -2172,15 +2204,22 @@ def pup_deduction_pp():
     """The deduction from the reserve at the *Beitragsfreistellung*, per policy: the euro
     amount ``pup_deduction_pp`` of the tariff type plus the share ``charge_surr_av_once`` of
     the tariff type times :func:`pup_reserve_pp`, the reserve at the start of the
-    *Beitragsfreistellung*; 0.0, the neutral value, on a point without one, where the reserve
-    is 0.0 and the amount is 0.0.
+    *Beitragsfreistellung*, plus :func:`arrears_setoff_pp`, the arrears set off at the
+    conversion; 0.0, the neutral value, on a point without one, where the reserve is 0.0, the
+    amount is 0.0 and no arrears are set off.
 
     The share is 40 % of the reserve; the paid-up sum buys the rest, see :func:`pup_sum_pp`.
     The deduction is no payment: it leaves the payment flows and lowers the reserve that a
     later surrender value reads.
+
+    The arrears of a contract that becomes paid-up are set off against the sum the reserve
+    buys, in full before the *Beitragsverrechnung*, as the Kapitallebensversicherung does
+    (§ 165 Abs. 3 VVG), see products/risikolebensversicherung/technical-notes.md, section
+    "The paid-up contract".
     """
     return (param("pup_deduction_pp")                                # noqa: F821
-            + param("charge_surr_av_once") * pup_reserve_pp())       # noqa: F821
+            + param("charge_surr_av_once") * pup_reserve_pp()        # noqa: F821
+            + arrears_setoff_pp())                                   # noqa: F821
 
 
 def pup_min_sum():

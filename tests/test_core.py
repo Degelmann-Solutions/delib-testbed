@@ -462,6 +462,7 @@ CORE_CELLS = {
                        "fondsgebundene_rentenversicherung": "override",
                        "pflegerentenversicherung": "override",
                        "riester_rente": "override"},
+        "prem_flow_share_y": dict.fromkeys(MODELS, "derived"),
         "payout_start_mth": {**dict.fromkeys(MODELS, "derived"),
                              "kapitallebensversicherung": "override",
                              "klassische_rentenversicherung": "override",

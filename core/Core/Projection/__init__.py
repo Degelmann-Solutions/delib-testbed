@@ -963,6 +963,41 @@ def prem_flows(t):
     return prem_form() == "single" or is_prem_paying(t)              # noqa: F821
 
 
+def prem_flow_share_y(k):
+    """The share of the year's premium of year k that flows, for a product that charges the
+    premium of a year at the start of it (the year grid): 0.0 to 1.0.
+
+    Year k is the months ``12 k`` to ``12 k + 11`` of the frame, ``duration_y(k)`` its policy
+    year.  For a year that starts at or after the valuation month :func:`t_start`, the share
+    is the number of the year's instalments that fall due in a month in which the premium
+    flows, :func:`is_instalment_due` and :func:`prem_flows` of the month, over the number of
+    the year's instalments, the months of the year in which an instalment of the frequency in
+    force falls due (:func:`prem_cycle_mth`).  So a deferral (``deferred``,
+    :func:`deferral_m_left`) or a pause (``paused``, :func:`pause_m_left`) takes the
+    instalments of its months out of the year's premium: three months of a monthly payer
+    leave nine twelfths, an annual payer loses the year where the state holds in its due
+    month and nothing where it does not.  A state that holds over the whole year
+    (``paid_up``, ``arrears``, ``dormant``, ``waiver``, the agreed *Beitragsfreistellung* from
+    the start of the year) gives 0.0, ``paying`` all year 1.0, a single premium 1.0.
+
+    A year that starts before the valuation month, the year begun at the valuation date, is
+    as it was: 1.0 where the premium flows in its first month, ``prem_flows(12 k)``, else 0.0;
+    its premium stands in the opening state of the contract, which holds what was paid.
+
+    The share reads the state, the due dates and the frequency of the month alone, no
+    parameter; whether and how much a premium of the year falls due (the premium term, the
+    *Rentenbeginn*, the amount) is the product's, which multiplies its premium of the year by
+    the share.  On the neutral values, ``paying`` and no election, it is 1.0 in every year.
+    """
+    first = 12 * k
+    if first < t_start():                                            # noqa: F821
+        return 1.0 if prem_flows(first) else 0.0
+    due = [t for t in range(first, first + 12) if is_instalment_due(t)]   # noqa: F821
+    if not due:
+        return 1.0 if prem_flows(first) else 0.0
+    return sum(1 for t in due if prem_flows(t)) / len(due)
+
+
 def payout_start_mth():
     """The completed policy months at *Rentenbeginn*, where the payout phase starts; -1, none.
 

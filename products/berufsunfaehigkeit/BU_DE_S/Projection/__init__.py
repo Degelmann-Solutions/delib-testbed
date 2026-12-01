@@ -1615,10 +1615,82 @@ def bu_rente_pp(t):
     (``paid_up``, or ``dormant``, which BU computes as paid-up), it is the paid-up *BU-Rente*
     :func:`pup_rente_mth`, the amount the reserve of the month of the *Beitragsfreistellung*
     buys, without the *Beitragsdynamik* and the agreed changes after it.
+
+    In the paying contract, from the end of a premium pause that lowers the benefit
+    (:func:`pause_benefit_end_mth`, ``duration_mth(t) >= pause_benefit_end_mth()``) the amount
+    is lower by the fixed euro amount :func:`pause_rente_cut_mth`, floored at 0.0; a claim in
+    payment keeps its amount, a claim incepting from then on comes into payment on the lower
+    one.
     """
     if is_prem_free(t):                                              # noqa: F821
         return pup_rente_mth()
+    if pause_benefit_end_mth() >= 0 and duration_mth(t) >= pause_benefit_end_mth():  # noqa: F821
+        return max(0.0, bu_rente_mth_at(t) * dyn_factor(t) - pause_rente_cut_mth())
     return bu_rente_mth_at(t) * dyn_factor(t)
+
+
+def pause_effect():
+    """What a premium pause reduces, from the model point's ``pause_effect`` column, as text;
+    ``benefit``, the neutral value.
+
+    The read cell of the column.  :func:`pause_benefit_end_mth` reads it: ``benefit`` and
+    ``reserve`` lower the *BU-Rente* after the pause, every other value changes nothing here.
+    """
+    return str(model_point()["pause_effect"])                        # noqa: F821
+
+
+def pause_benefit_end_mth():
+    """The completed policy months at the end of a premium pause that lowers the benefit,
+    ``duration_m_init() + pause_m_left()``; -1, the neutral value, where there is none.
+
+    There is one where the contract is ``paused`` at the valuation date (the core's
+    ``is_prem_paused(t_start())``), the pause still runs (``pause_m_left() > 0``) and
+    :func:`pause_effect` is ``benefit`` or ``reserve``; in this product the two are the same
+    calculation: the missed instalments are missing in the reserve and the benefit follows it.
+    """
+    if (is_prem_paused(t_start())                                    # noqa: F821
+            and pause_m_left() > 0                                   # noqa: F821
+            and pause_effect() in ("benefit", "reserve")):
+        return duration_m_init() + pause_m_left()                    # noqa: F821
+    return -1
+
+
+def pause_missed_pp():
+    """The instalments missed in the pause months from the valuation date, without interest,
+    per policy; 0.0 where :func:`pause_benefit_end_mth` is -1.
+
+    The sum over the months ``0`` to ``pause_m_left() - 1`` in which :func:`in_prem_term` and
+    :func:`is_instalment_due` hold of the instalment of the month, the *Zahlbeitrag*
+    ``beitragsverrechnung() x prem_gross_pp(t) x prem_freq_load() x prem_cycle_mth(t) / 12``.
+    """
+    if pause_benefit_end_mth() < 0:
+        return 0.0
+    total = 0.0
+    for t in range(pause_m_left()):                                  # noqa: F821
+        if in_prem_term(t) and is_instalment_due(t):                 # noqa: F821
+            total += (beitragsverrechnung() * prem_gross_pp(t) * prem_freq_load()  # noqa: F821
+                      * prem_cycle_mth(t) / 12.0)                    # noqa: F821
+    return total
+
+
+def pause_rente_cut_mth():
+    """The cut of the monthly *BU-Rente* after the pause, in euros: :func:`pause_missed_pp`
+    over :func:`pup_unit_value` at :func:`pause_benefit_end_mth`, the first-order value of the
+    benefits per 1 EUR of monthly *BU-Rente* at the end of the pause, without premium.
+
+    Premium and benefit are equivalent again from the end of the pause: the missed instalments
+    are not paid later, the premium stays, the *BU-Rente* falls by what they would have
+    bought.  A fixed amount, it does not grow with the dynamics.  0.0 where
+    :func:`pause_benefit_end_mth` is -1, where that month is not before :func:`first_len` and
+    where the value is not above 0.
+    """
+    end = pause_benefit_end_mth()
+    if end < 0 or end >= first_len():
+        return 0.0
+    unit = pup_unit_value(end)
+    if not unit > 0.0:
+        return 0.0
+    return pause_missed_pp() / unit
 
 
 def bu_rente_changes():
@@ -3473,10 +3545,15 @@ def res_life_values(s):
     """The reserve per life at the start of month s of the first-order clock as the contract
     stands in it: :func:`res_pup_state_values` where it is free of premium
     (:func:`res_is_paid_up`), from the month of the *Beitragsfreistellung* on, else
-    :func:`res_state_values`, the paying contract's."""
+    :func:`res_state_values`, the paying contract's, whose active lives are lowered from the end
+    of a premium pause by ``pause_rente_cut_mth() x pup_unit_value(s)``."""
     if res_is_paid_up(s):
         return res_pup_state_values(s)
-    return res_state_values(s)
+    values = res_state_values(s)
+    if pause_benefit_end_mth() >= 0 and s >= pause_benefit_end_mth():
+        # the reserve of the active lives rests on the BU-Rente before the cut of the pause
+        values = (values[0] - pause_rente_cut_mth() * pup_unit_value(s),) + tuple(values[1:])
+    return values
 
 
 def res_tariff_pp(t):

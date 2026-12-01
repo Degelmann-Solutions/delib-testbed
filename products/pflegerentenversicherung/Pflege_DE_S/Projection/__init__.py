@@ -1731,7 +1731,17 @@ def pup_rente_mth():
     reserve first, so the paid-up Pflegerente is the one the reserve net of them buys.  0.0 where
     no benefit is left to buy or the reserve net of the arrears is not above 0; without arrears,
     as on every shipped point, the arrears set off are 0.0 and nothing changes.
+
+    A contract that is already free of premium at the valuation date, ``is_prem_free(t_start())``
+    (``paid_up`` or ``dormant``), and whose model point states a paid-up annuity,
+    ``paid_up_annuity_pp_init()`` above 0.0, carries that stock value instead: the annual
+    annuity of the Bestand, divided by 12, the monthly *Pflegerente* at *Pflegegrad* 5 as
+    :func:`rente_mth` is. The benefit fixed in the contract is not derived again from the
+    reserve of the active lives in that case. On every other point the reserve rule above
+    holds, and the stock value is not read.
     """
+    if is_prem_free(t_start()) and paid_up_annuity_pp_init() > 0.0:  # noqa: F821
+        return paid_up_annuity_pp_init() / 12.0                      # noqa: F821
     t0 = pup_start_t()
     unit = pup_unit_value()
     if unit <= 0.0:

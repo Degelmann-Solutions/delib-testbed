@@ -2228,19 +2228,42 @@ def pup_min_sum():
     return param("pup_min_sum")                                      # noqa: F821
 
 
+def paid_up_si_init():
+    """The paid-up sum insured per policy at the valuation date, in euros, from the column
+    ``paid_up_si_init`` of the model point.
+
+    Zero on every shipped point. Where the contract is ``paid_up`` at the valuation date and
+    this sum is above zero, it is the paid-up sum the contract holds (:func:`pup_sum_pp`), a
+    figure of the Bestandsführung that is not derivable from the conclusion data, so it is not
+    re-derived from the reserve.
+    """
+    return float(model_point()["paid_up_si_init"])                   # noqa: F821
+
+
 def pup_sum_pp():
     """The paid-up sum, the level of the sum of the paid-up contract on the course of the
     plan: the reserve less the deduction over the value per 1 EUR of sum,
     ``(pup_reserve_pp() - pup_deduction_pp()) / pup_unit_value()``.
 
+    A contract that is ``paid_up`` at the valuation date, with a *Beitragsfreistellung* that
+    starts at the valuation month, and with :func:`paid_up_si_init` above 0.0 carries that sum
+    as its paid-up sum, the Bestandswert, which precedes the derivation from the reserve; the
+    sum of its months is this times the factor of the plan as in the derived case.
+
     The sum of month t of the paid-up contract is this times the factor of the plan,
     ``benefit_factor(t)``.  0.0 where there is no *Beitragsfreistellung* in the frame, where
     the reserve less the deduction is not above 0 and where the value per 1 EUR is not above
     0.
+
+    Override reason: the paid-up sum of a contract paid-up at the valuation date is the
+    Bestandswert of the model point, not a figure derived from the reserve,
+    products/risikolebensversicherung/technical-notes.md, section "The paid-up contract"
     """
     start = pup_start_t()
     if start < t_start() or start >= proj_len():                     # noqa: F821
         return 0.0
+    if is_prem_paid_up(t_start()) and start == t_start() and paid_up_si_init() > 0.0:  # noqa: F821
+        return paid_up_si_init()
     value = pup_reserve_pp() - pup_deduction_pp()
     unit = pup_unit_value()
     if value <= 0.0 or unit <= 0.0:

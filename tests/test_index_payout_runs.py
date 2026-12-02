@@ -1,16 +1,20 @@
 """The Indexpolice on the payout of the core, run against run (``docs/core.md``, "The
 Indexpolice on the payout of the core").
 
-- *Only the payout moves* (oracle 1): the run of the Indexpolice as shipped beside its run at
-  the commit before it ran over the payout (the parent of the commit that gave it its
-  ``payout_t``, unpacked with ``git archive`` as ``tools/compare_parent.py`` unpacks a
-  commit; ``HEAD`` while that commit is not yet made): every point raises nowhere, every
-  check is true, every row of the old run stands in the new one, the new rows lie from the
-  point's *Rentenbeginn* on, and a value differs only from the month of *Rentenbeginn* on,
-  the last month of the accumulation, whose end is *Rentenbeginn*, and there only in
-  ``claims_maturity``, now the capital not annuitised, and in ``net_cf`` and
-  ``liability_cf`` with it. Every other product of the tree is compared by
-  ``tools/compare_parent.py`` before each commit.
+- *Only the payout moves* (oracle 1): the run of the Indexpolice at the end of its block on
+  the payout of the core (the commit of its report in ``docs/vorbau.md``, ``BLOCK``; the
+  Indexpolice as shipped while that report is not yet made) beside its run at the commit
+  before it ran over the payout (the parent of the commit that gave it its ``payout_t``,
+  unpacked with ``git archive`` as ``tools/compare_parent.py`` unpacks a commit; ``HEAD``
+  while that commit is not yet made): every point raises nowhere, every check is true, every
+  row of the old run stands in the new one, the new rows lie from the point's *Rentenbeginn*
+  on, and a value differs only from the month of *Rentenbeginn* on, the last month of the
+  accumulation, whose end is *Rentenbeginn*, and there only in ``claims_maturity``, now the
+  capital not annuitised, and in ``net_cf`` and ``liability_cf`` with it. Every other
+  product of the tree is compared by ``tools/compare_parent.py`` before each commit. The
+  Indexpolice as shipped runs with every check true; the rules of phase B after the block
+  change further columns on purpose, so the Indexpolice as shipped is not held to the commit
+  before the block.
 - *The tables by policy year end with the accumulation:* a scratch copy whose surrender,
   surplus, election, index-return and index-parameter tables hold no row from the longest
   accumulation of the shipped points on gives the run as shipped, every check true.
@@ -30,8 +34,9 @@ import subprocess
 
 import pytest
 
-from helpers import (INDEX_PAYOUT_POINTS, MODELS, PRODUCTS_DIR, ROOT, TOOLS_DIR, edit_point, load_tool,
-                     once_per_session, parse_output, product_copy)
+from helpers import (INDEX_PAYOUT_POINTS, MODELS, PRODUCTS_DIR, ROOT, TOOLS_DIR,
+                     block_report_commit, edit_point, load_tool, once_per_session, parse_output,
+                     product_copy)
 from test_rv_payout_runs import table
 from test_schema_second_run import differing, frames
 
@@ -40,6 +45,8 @@ compare_parent = load_tool("compare_parent", TOOLS_DIR / "compare_parent.py")
 
 INDEX = "indexpolice"
 PROJECTION = f"products/{INDEX}/{MODELS[INDEX]}/Projection/__init__.py"
+# the heading of the report that closes the block of the Indexpolice on the payout of the core
+BLOCK = "### Block 33: the Indexpolice on the payout of the core"
 # the columns of the reserve, which the hooks of the reserve move (tests/test_reserve_runs.py)
 RESERVE_COLUMNS = {"res_tariff", "zzr", "res_guar"}
 CASES = {"cash": (1, {"ann_option": "cash"}), "options": (8, INDEX_PAYOUT_POINTS[21])}
@@ -80,8 +87,9 @@ def drop_late_rows(folder, first: int) -> None:
 @pytest.fixture(scope="module")
 def index_runs(tmp_path_factory):
     """``{case: (exit status, output, stderr, written file)}``: the Indexpolice at the
-    reference commit, the copy without the late rows and the copy of the capital choice, this
-    one in the export engine and under ``--engine modelx``."""
+    reference commit and at the report of its block (``None`` before that report), the copy
+    without the late rows and the copy of the capital choice, this one in the export engine
+    and under ``--engine modelx``."""
     def run(base):
         tree = base / "reference"
         compare_parent.unpack(reference_commit(), tree)
@@ -89,6 +97,14 @@ def index_runs(tmp_path_factory):
         done = run_cache.run(tree, INDEX, base / "reference-out", timeout=1800)
         results["reference"] = (done.returncode, parse_output(done.stdout), done.stderr,
                                 base / "reference-out" / "result_cf.csv")
+        results["block"] = None
+        block = block_report_commit(BLOCK)
+        if block:
+            tree = base / "block"
+            compare_parent.unpack(block, tree)
+            done = run_cache.run(tree, INDEX, base / "block-out", timeout=1800)
+            results["block"] = (done.returncode, parse_output(done.stdout), done.stderr,
+                                base / "block-out" / "result_cf.csv")
         folder = product_copy(base, INDEX, "tables")
         drop_late_rows(folder, longest_accumulation())
         done = run_cache.run(ROOT, str(folder), base / "tables-out", timeout=1800)
@@ -114,6 +130,9 @@ def test_only_the_payout_moves_and_only_from_rentenbeginn(runs, index_runs, prod
     assert code == 0 and "FAILED" not in stderr, stderr
     shipped_code, shipped_output, shipped_stderr, shipped_path = runs[INDEX]
     assert shipped_code == 0 and shipped_output["checks"] == "all true", shipped_stderr
+    if index_runs["block"] is not None:
+        block_code, block_output, block_stderr, shipped_path = index_runs["block"]
+        assert block_code == 0 and block_output["checks"] == "all true", block_stderr
     old_header, old = table(path.read_bytes())
     header, new = table(shipped_path.read_bytes())
     assert old_header == header and sorted(old) == sorted(new)

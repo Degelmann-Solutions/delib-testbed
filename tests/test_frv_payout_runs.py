@@ -1,15 +1,18 @@
 """The fondsgebundene RV on the payout of the core, run against run (``docs/core.md``, "The
 FRV on the payout of the core").
 
-- *Only the payout moves* (oracle 1): the run of FRV as shipped beside the run of FRV at the
-  commit before FRV ran over the payout (the parent of the commit that gave FRV its
-  ``payout_t``, unpacked with ``git archive`` as ``tools/compare_parent.py`` unpacks a
-  commit; ``HEAD`` while that commit is not yet made): every point raises nowhere, every check
-  is true, every row of the old run stands in the new one, the new rows lie from the point's
-  *Rentenbeginn* on, and a value differs only from *Rentenbeginn* on, but ``claims_maturity``
-  in the last month of the deferment, whose end is *Rentenbeginn*, which is now the capital
-  not annuitised. Every other product of the tree is compared by
-  ``tools/compare_parent.py`` before each commit.
+- *Only the payout moves* (oracle 1): the run of FRV at the end of its block on the payout
+  of the core (the commit of its report in ``docs/vorbau.md``, ``BLOCK``; FRV as shipped
+  while that report is not yet made) beside the run of FRV at the commit before FRV ran over
+  the payout (the parent of the commit that gave FRV its ``payout_t``, unpacked with
+  ``git archive`` as ``tools/compare_parent.py`` unpacks a commit; ``HEAD`` while that
+  commit is not yet made): every point raises nowhere, every check is true, every row of the
+  old run stands in the new one, the new rows lie from the point's *Rentenbeginn* on, and a
+  value differs only from *Rentenbeginn* on, but ``claims_maturity`` in the last month of
+  the deferment, whose end is *Rentenbeginn*, which is now the capital not annuitised. Every
+  other product of the tree is compared by ``tools/compare_parent.py`` before each commit.
+  FRV as shipped runs with every check true; the rules of phase B after the block change
+  further columns on purpose, so FRV as shipped is not held to the commit before the block.
 - *A share annuitised, a refund on death:* a scratch copy of FRV gives point 7 the share 0.5
   and the form ``capital_less_annuity``; it runs in both engines of the runner, every check
   true, and the frame of that point alone differs from the run as shipped.
@@ -22,8 +25,8 @@ import subprocess
 
 import pytest
 
-from helpers import (MODELS, ROOT, TOOLS_DIR, edit_point, load_tool, once_per_session,
-                     parse_output, product_copy)
+from helpers import (MODELS, ROOT, TOOLS_DIR, block_report_commit, edit_point, load_tool,
+                     once_per_session, parse_output, product_copy)
 from test_rv_payout_runs import table
 from test_schema_second_run import differing, frames
 
@@ -32,6 +35,8 @@ compare_parent = load_tool("compare_parent", TOOLS_DIR / "compare_parent.py")
 
 FRV = "fondsgebundene_rentenversicherung"
 PROJECTION = f"products/{FRV}/{MODELS[FRV]}/Projection/__init__.py"
+# the heading of the report that closes the block of FRV on the payout of the core
+BLOCK = "### Block 32: the fondsgebundene RV on the payout of the core"
 CASES = {"share": (7, {"annuitize_share": "0.5",
                        "annuity_death_form": "capital_less_annuity"})}
 
@@ -47,8 +52,9 @@ def reference_commit() -> str:
 
 @pytest.fixture(scope="module")
 def frv_runs(tmp_path_factory):
-    """``{case: (exit status, output, stderr, written file)}``: FRV at the reference commit and
-    the copy, in the export engine and under ``--engine modelx``."""
+    """``{case: (exit status, output, stderr, written file)}``: FRV at the reference commit
+    and at the report of its block (``None`` before that report) and the copy, in the export
+    engine and under ``--engine modelx``."""
     def run(base):
         tree = base / "reference"
         compare_parent.unpack(reference_commit(), tree)
@@ -56,6 +62,14 @@ def frv_runs(tmp_path_factory):
         done = run_cache.run(tree, FRV, base / "reference-out", timeout=1800)
         results["reference"] = (done.returncode, parse_output(done.stdout), done.stderr,
                                 base / "reference-out" / "result_cf.csv")
+        results["block"] = None
+        block = block_report_commit(BLOCK)
+        if block:
+            tree = base / "block"
+            compare_parent.unpack(block, tree)
+            done = run_cache.run(tree, FRV, base / "block-out", timeout=1800)
+            results["block"] = (done.returncode, parse_output(done.stdout), done.stderr,
+                                base / "block-out" / "result_cf.csv")
         for case, (point_id, changes) in CASES.items():
             folder = product_copy(base, FRV, case)
             edit_point(folder, point_id, **changes)
@@ -76,6 +90,9 @@ def test_only_the_payout_moves_and_only_from_rentenbeginn(runs, frv_runs, produc
     assert code == 0 and "FAILED" not in stderr, stderr
     shipped_code, shipped_output, shipped_stderr, shipped_path = runs[FRV]
     assert shipped_code == 0 and shipped_output["checks"] == "all true", shipped_stderr
+    if frv_runs["block"] is not None:
+        block_code, block_output, block_stderr, shipped_path = frv_runs["block"]
+        assert block_code == 0 and block_output["checks"] == "all true", block_stderr
     old_header, old = table(path.read_bytes())
     header, new = table(shipped_path.read_bytes())
     assert old_header == header and sorted(old) == sorted(new)

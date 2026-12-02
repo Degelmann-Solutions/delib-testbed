@@ -1,8 +1,9 @@
 """What two or more test files share: paths, the products, loaders of the tools and of the
 usage scan, pinned data, scratch copies, the parameter layer files as text, helpers on
 modelx errors and formula sources, the schema points of the model point tables, what the
-files of the runner's tests ``tests/test_runner_*.py`` share, and a fixture's computation once
-per test session under ``pytest-xdist``.
+files of the runner's tests ``tests/test_runner_*.py`` share, a fixture's computation once
+per test session under ``pytest-xdist``, and the commit of a block's report in
+``docs/vorbau.md``.
 
 No test file imports from another test file what stands here; a helper used by one test
 file alone stays in that file.
@@ -18,6 +19,7 @@ import io
 import os
 import pickle
 import shutil
+import subprocess
 from pathlib import Path
 
 import modelx as mx
@@ -189,6 +191,19 @@ def once_per_session(tmp_path_factory, name: str, compute):
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
     return pickle.loads(done.read_bytes())
+
+
+# --------------------------------------------------------------------------- commits
+
+def block_report_commit(heading: str) -> str | None:
+    """The commit that brought ``heading``, the heading of a block in ``docs/vorbau.md``, into
+    that file: the report that closes the block, whose tree holds the products as the block
+    left them; ``None`` while that report is not yet made."""
+    done = subprocess.run(["git", "-C", str(ROOT), "log", "--format=%H", "--reverse", "-S",
+                           heading, "--", "docs/vorbau.md"],
+                          capture_output=True, text=True, check=True)
+    found = done.stdout.split()
+    return found[0] if found else None
 
 
 # --------------------------------------------------------------------------- layer files

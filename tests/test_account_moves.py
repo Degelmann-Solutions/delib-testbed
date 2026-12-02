@@ -14,8 +14,12 @@ symlinks), run against run, never against a stored number:
   at a rate with a payment into ``claims_partial``, each alone and all three together; each
   copy runs, every check true, and its file is not the file of the run as shipped, also
   under the runner's ``--engine modelx`` with all three;
-- *the lists named empty:* a copy whose ``Projection`` overrides both lists with ``()`` runs,
-  every check true, and writes the file of the run as shipped;
+- *the lists named as shipped:* a copy whose ``Projection`` overrides both lists with RV's
+  own entry alone, the administration charge on the *Ansammlungsguthaben*
+  (``tests/test_core_account_moves.py``, ``OWN_MOVES``), runs, every check true, and writes the
+  file of the run as shipped; a copy whose lists are named empty runs, every check true, and
+  its file differs from the file of the run as shipped in the frames of the points whose
+  ``av_sur_pp_init`` is above 0 alone, the points the charge falls on;
 - *read as a model* with all three entries, on every shipped point: the *Deckungskapital*
   after the premium rises by the *Zuzahlung* and after the interest by it with the
   *Rechnungszins* of the year less the fee, the premiums paid back on death by the
@@ -80,6 +84,8 @@ import pytest
 
 from helpers import (MODELS, ROOT, TOOLS_DIR, load_tool, once_per_session, parse_output,
                      product_copy, read_points)
+from test_core_account_moves import OWN_MOVES
+from test_schema_second_run import differing, frames
 from test_event_form import add_cells, projection_file
 
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
@@ -127,6 +133,10 @@ BASIS_EXIT = '("exit", fixture_exit_rate, fixture_exit_payment, "transfer_out")'
 RIESTER_TOPUP = '("topup", fixture_topup_pp, "dk", "start", "premiums", True)'
 RIESTER_POOL = '("topup_pool", fixture_topup_pp, "pool_ungefoerdert", "start", "", False)'
 RIESTER_FEE = '("fee", fixture_fee_pp, "dk", "end", "", False)'
+# RV's own entry, the administration charge on the Ansammlungsguthaben, as the product books it
+RV_OWN = tuple('("%s", %s, "%s", "%s", "%s", %s)' % (name, cell, account, timing, column, moves)
+               for name, (cell, account, timing, column, moves)
+               in OWN_MOVES[RV].items())
 
 
 def lists(moves=(), exits=()):
@@ -164,7 +174,8 @@ RIESTER_ALL = AMOUNTS + lists(moves=(RIESTER_TOPUP, RIESTER_POOL, RIESTER_FEE),
 
 # case -> (the product, the cells put into its Projection, the runner's further arguments,
 # what the run gives: "changed", every check true and another file; "same", every check
-# true and the file of the run as shipped).
+# true and the file of the run as shipped; "charged", every check true and another frame on
+# the points RV's own charge falls on alone).
 RUN_CASES = {
     "topup": (RV, AMOUNTS + lists(moves=(TOPUP_ENTRY,)), [], "changed"),
     "fee": (RV, AMOUNTS + lists(moves=(FEE_ENTRY,)), [], "changed"),
@@ -173,7 +184,8 @@ RUN_CASES = {
             "changed"),
     "all-modelx": (RV, AMOUNTS + lists(moves=(TOPUP_ENTRY, FEE_ENTRY), exits=(EXIT_ENTRY,)),
                    ["--engine", "modelx"], "changed"),
-    "empty": (RV, lists(), [], "same"),
+    "empty": (RV, lists(), [], "charged"),
+    "own": (RV, lists(moves=RV_OWN), [], "same"),
     "basis-all": (BASIS, BASIS_ALL, [], "changed"),
     "basis-all-modelx": (BASIS, BASIS_ALL, ["--engine", "modelx"], "changed"),
     "basis-empty": (BASIS, lists(), [], "same"),
@@ -222,6 +234,12 @@ def test_a_copy_with_entries_runs_as_its_case_says(runs, case_runs, case):
     assert output["checks"] == "all true"
     if what == "changed":
         assert path.read_bytes() != shipped_path.read_bytes()
+    elif what == "charged":
+        columns, rows = read_points(ROOT / "products" / product)
+        charged = [point_id for point_id, row in rows.items()
+                   if float(row[columns.index("av_sur_pp_init")]) > 0.0]
+        assert charged
+        assert differing(frames(shipped_path.read_bytes()), frames(path.read_bytes())) == charged
     else:
         assert path.read_bytes() == shipped_path.read_bytes()
 

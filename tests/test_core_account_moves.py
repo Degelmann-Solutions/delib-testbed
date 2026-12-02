@@ -4,7 +4,13 @@ movements and the further exits").
 - Empty lists: on every product as shipped ``account_move_columns()`` and
   ``exit_other_columns()`` are ``()``, no column is paid into (``payment_columns()`` is
   ``()``), and the result columns of the schema the lists may pay into give 0.0 in every
-  month of every shipped point where the product derives the core's cell.
+  month of every shipped point where the product derives the core's cell. The klassische RV
+  books one entry of its own (``OWN_MOVES``), the administration charge on the
+  *Ansammlungsguthaben* at the end of the policy year, a booking inside the contract without
+  a payment and without a movement of the guarantee: on a point whose ``av_sur_pp_init`` is 0
+  it is 0 in every year, on any other it is ``charge_admin_sur_av_ann`` of
+  ``param_tariff_type.csv`` times the balance before it, the opening balance of the year and
+  its surplus credit, negative, while the accounts are open, and 0 after.
 - The sums: on a model of RLV read for the test alone, which derives the core's count
   recursion, premium and statement, on a new-business point and one in force, and whose
   fixture gives it an account, a movement at the
@@ -33,12 +39,18 @@ from __future__ import annotations
 import modelx as mx
 import pytest
 
-from helpers import MODELS, PRODUCTS_DIR, raised_value_error, read_points
+from helpers import MODELS, PRODUCTS_DIR, raised_value_error, read_layer, read_points
 
 PRODUCTS = sorted(MODELS)
 RLV = "risikolebensversicherung"
 # The result columns of the schema the lists may pay into, whose core cells read them.
 PAID_COLUMNS = ("claims_partial", "transfer_in", "transfer_out", "fees_event")
+# The entries of the account movements a product books by a rule of its own, by name: the
+# account, the timing, the column paid into and whether it moves the guarantee, and its cell.
+# RV takes its administration charge on the Ansammlungsguthaben
+# (products/klassische_rentenversicherung/technical-notes.md).
+OWN_MOVES = {"klassische_rentenversicherung": {
+    "admin_av_sur": ("admin_av_sur_pp", "av_sur", "end", "", False)}}
 
 START, END, RATE, PAYMENT = 2.5, -0.75, 0.001, 3.0
 # The shipped points of RLV the sums are read on: a new-business point and one in force.
@@ -65,12 +77,32 @@ def test_the_lists_are_empty_and_pay_nothing(product, product_models):
     space = product_models(product).Projection
     for point_id in read_points(PRODUCTS_DIR / product)[1]:
         item = space[point_id]
-        assert item.account_move_columns() == ()
+        own = OWN_MOVES.get(product, {})
+        entries = item.account_move_columns()
+        assert [entry[0] for entry in entries] == list(own), (product, point_id)
+        for name, cell, account, timing, column, guarantee in entries:
+            assert (cell.__self__.name, account, timing, column, guarantee) == own[name]
+        if own:
+            own_charge_of_rv(item)
         assert item.exit_other_columns() == ()
         assert item.payment_columns() == ()
         for column in (c for c in PAID_COLUMNS if space.cells[c]._is_derived()):
             for t in range(item.t_start(), item.proj_len()):
                 assert item.cells[column](t) == 0.0, (product, point_id, column, t)
+
+
+def own_charge_of_rv(item):
+    """RV's administration charge on the *Ansammlungsguthaben* in every year of the point."""
+    rows = read_layer(PRODUCTS_DIR / "klassische_rentenversicherung" / "param_tariff_type.csv")
+    rate = float(rows.loc[rows["item"] == "charge_admin_sur_av_ann", "value"].item())
+    opening = float(item.model_point()["av_sur_pp_init"])
+    for k in range(item.k_start(), item.proj_len_y()):
+        charge = item.admin_av_sur_pp(k)
+        if opening <= 0.0 or not item.accounts_open(k):
+            assert charge == 0.0, k
+        else:
+            assert charge == -rate * (item.av_sur_pp(k) + item.bonus_credited_pp(k)), k
+        assert item.account_move_guar_pp(k) == 0.0, k
 
 
 @pytest.fixture(scope="module")

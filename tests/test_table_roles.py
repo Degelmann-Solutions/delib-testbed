@@ -18,12 +18,15 @@ run, never against a stored number:
   every one of them gives what it gives as shipped.
 
 A case of a role writes one row into ``param_table_keys.csv`` for the generation of a
-shipped point, an age shift or a factor on the table the role chooses, or for a sex; the
-case of RLV's second life gives the couple of two men, point 10, a woman as its second life. The changes
+shipped point, an age shift or a factor on the table the role chooses, or for a sex, beside
+the rows the product ships, in the place of a shipped row of the same item, generation, sex
+and smoker status; the case of RLV's second life gives the couple of two men, point 10, a woman as its second life. The changes
 are settings of this test. The copies project shipped points only.
 """
 from __future__ import annotations
 
+import csv
+import io
 from concurrent.futures import ThreadPoolExecutor
 
 import modelx as mx
@@ -43,10 +46,23 @@ KEYS_HEADER = "item,tariff_generation,sex,smoker,value,age_shift,factor,basis,pr
 
 
 def keys(*rows: str):
-    """The edit of a scratch copy that writes ``rows`` into its ``param_table_keys.csv``."""
+    """The edit of a scratch copy that writes ``rows`` into its ``param_table_keys.csv``,
+    beside the rows the product ships: a row of the same item, generation, sex and smoker
+    status as a shipped one takes its place."""
     def edit(folder):
-        (folder / "param_table_keys.csv").write_text(
-            KEYS_HEADER + "".join(f"{row},Setzung,[std] test fixture\n" for row in rows),
+        path = folder / "param_table_keys.csv"
+        taken = {tuple(row.split(",")[:4]) for row in rows}
+        kept = []
+        if path.is_file():
+            with path.open(encoding="utf-8", newline="") as handle:
+                reader = csv.reader(handle)
+                assert next(reader) == KEYS_HEADER.strip().split(",")
+                kept = [fields for fields in reader if tuple(fields[:4]) not in taken]
+        buffer = io.StringIO()
+        csv.writer(buffer, lineterminator="\n").writerows(kept)
+        path.write_text(
+            KEYS_HEADER + buffer.getvalue()
+            + "".join(f"{row},Setzung,[std] test fixture\n" for row in rows),
             encoding="utf-8")
     return edit
 
@@ -132,18 +148,20 @@ CASES = {
                       {"inc_rate": [(0,), (12,)], "recov_rate": [(1,), (24,)],
                        "mort_rate_first_at_age": [(50,)]}),
     # Pflege's active state, read by the core's keyed access of the main role, which its
-    # tariff blend reads now too: the rates of the active state move, those of the grades stay
-    "pflege-active": (PFLEGE, keys("mort_table,2007,-,-,pflege_aktive_proxy,0,1.1"), "2007",
-                      11, 1,
+    # tariff blend reads now too: the rates of the active state move, those of the grades stay;
+    # the generation 2007 reads the table of the 1992 bases, and the row puts a factor on it
+    "pflege-active": (PFLEGE, keys("mort_table,2007,-,-,pflege_aktive_1992_proxy,0,1.1"),
+                      "2007", 11, 1,
                       {"mort_rate_grade": [(0, "M", 60), (0, "F", 70)],
                        "tar_mort_rate_blend": [(60, 0)], "mort_rate_at_age": [(60,)]},
                       {"mort_rate_grade": [(g, "M", 60) for g in range(1, 6)],
                        "tar_mort_rate_blend": [(60, g) for g in range(1, 6)]}),
-    # each of Pflege's care grades, a factor for the generation 2007: the rates of that grade
-    # move, best estimate and tariff, and those of the active state and the other grades stay
+    # each of Pflege's care grades, a factor for the generation 2007 on the grade's table of
+    # the 1992 bases: the rates of that grade move, best estimate and tariff, and those of the
+    # active state and the other grades stay
     **{f"pflege-grade-{grade}": (
-        PFLEGE, keys(f"mort_pg{grade}_table,2007,-,-,pflege_pg{grade}_proxy,0,1.1"), "2007",
-        11, 1,
+        PFLEGE, keys(f"mort_pg{grade}_table,2007,-,-,pflege_pg{grade}_1992_proxy,0,1.1"),
+        "2007", 11, 1,
         {"mort_rate_grade": [(grade, "M", 60), (grade, "F", 70)],
          "tar_mort_rate_blend": [(60, grade)], "tar_mort_rate_care": [(60, grade)]},
         {"mort_rate_grade": [(g, "M", 60) for g in range(6) if g != grade],

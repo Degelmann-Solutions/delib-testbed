@@ -309,6 +309,47 @@ PFLEGE = "pflegerentenversicherung"
 TABLES_FILE = "param_tables.csv"
 
 
+def keyed_value(product: str, item: str, generation: str) -> str:
+    """The value of a tariff-type ``item`` for a generation, read as text off the product's
+    files: the row of ``param_keyed.csv`` for every tariff and the generation, else the row of
+    ``param_tariff_type.csv``."""
+    folder = PRODUCTS_DIR / product
+    if (folder / "param_keyed.csv").is_file():
+        with (folder / "param_keyed.csv").open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                if (row["item"], row["tariff_id"], row["tariff_generation"]) == (
+                        item, "-", generation):
+                    return row["value"]
+    with (folder / "param_tariff_type.csv").open(encoding="utf-8", newline="") as handle:
+        values = [row["value"] for row in csv.DictReader(handle) if row["item"] == item]
+    assert len(values) == 1, (product, item)
+    return values[0]
+
+
+def tariff_unisex(product: str, generation: str) -> bool:
+    """Whether the product's files price the first order of a generation on the unisex blend
+    (``mort_tariff_unisex`` 1) or on the insured's own sex (0)."""
+    value = int(keyed_value(product, "mort_tariff_unisex", generation))
+    assert value in (0, 1), (product, generation, value)
+    return bool(value)
+
+
+def keyed_access(product: str, item: str, generation: str):
+    """The keyed table access a product's ``param_table_keys.csv`` gives a role ``item`` for a
+    generation, on every sex and smoker status: ``(table, age shift, factor)``, or None where
+    the file holds no row of it and the role reads its item's table at shift 0 and factor 1."""
+    path = PRODUCTS_DIR / product / "param_table_keys.csv"
+    if not path.is_file():
+        return None
+    with path.open(encoding="utf-8", newline="") as handle:
+        rows = [row for row in csv.DictReader(handle)
+                if (row["item"], row["tariff_generation"]) == (item, generation)]
+    if not rows:
+        return None
+    assert len(rows) == 1 and (rows[0]["sex"], rows[0]["smoker"]) == ("-", "-"), rows
+    return rows[0]["value"], int(rows[0]["age_shift"]), float(rows[0]["factor"])
+
+
 def shipped_definitions() -> dict:
     """The tables the factory's source defines, ``{table: (law cell, trend cell or None,
     parameters)}`` by name, read off the dict ``definitions()`` returns in
@@ -1896,7 +1937,8 @@ BU_CORE_MORT_CELLS = TABLE_HOOKS + (
 BU_OWN_MORT_CELLS = [
     "mort_be_factor", "mort_rate_dis", "mort_rate_dis_at_age", "mort_rate_dis_first_at_age",
     "mort_rate_dis_first_mth", "mort_rate_dis_first_mth_year", "mort_rate_dis_mth",
-    "mort_rate_dis_mth_year", "mort_rate_first_at_age", "mort_rate_first_mth"]
+    "mort_rate_dis_mth_year", "mort_rate_first_at_age", "mort_rate_first_mth",
+    "mort_tariff_unisex"]
 
 
 def blend(male: float, female: float, share: float = 0.5) -> float:
@@ -1987,6 +2029,10 @@ def test_bu_active_tariff_rate_is_the_load_on_the_unisex_blend(product_models):
 
 
 def test_bu_disabled_rates_are_the_select_table_at_the_claim_year(product_models):
+    """The lives in claim read the table of their generation's keyed access, the tariff's
+    ``mort_dis_table`` where ``param_table_keys.csv`` holds no row for it, at each claim year;
+    the first order is the load on the blend of both sexes of that table where the generation
+    prices unisex, on the own sex's rate where it does not."""
     model = product_models(BU)
     tables = model.CoreTables
     assert model.Data.param("mort_dis_table") == DAV1997TI
@@ -1994,38 +2040,49 @@ def test_bu_disabled_rates_are_the_select_table_at_the_claim_year(product_models
     assert model.Data.claim_duration_last_year() == 11
     years = range(1, 12)
     durations = (1, 2, 12, 13, 25, 37, 49, 60, 61, 72, 73, 121, 132, 133, 400)
-    seen, sexes = set(), set()
+    seen, sexes, read, priced = set(), set(), set(), set()
     for point_id in model.Data.model_point_table().index:
         item = model.Projection[point_id]
         sex = item.sex()
         sexes.add(sex)
+        generation = item.tariff_generation()
+        table, shift, factor = keyed_access(BU, "mort_dis_table", generation) or (
+            DAV1997TI, 0, 1.0)
+        assert (shift, factor) == (0, 1.0)
+        unisex = tariff_unisex(BU, generation)
+        read.add(table)
+        priced.add((table, unisex))
         for t in sorted({0, 1, 12, 13, item.proj_len() // 2, item.proj_len() - 1}):
             x = item.age(t)
             # the best estimate: the table on the own sex, without a factor
             for z in durations:
                 year = item.claim_year(z)
                 assert year == min(11, (z - 1) // 12 + 1)
-                rate = tables.q(DAV1997TI, sex, x, duration=year)
-                assert rate == ti_rate(sex, x, year) < 1.0
+                rate = tables.q(table, sex, x, duration=year)
+                assert rate < 1.0
+                if table == DAV1997TI:
+                    assert rate == ti_rate(sex, x, year)
                 assert item.mort_rate_dis_at_age(sex, x)[year - 1] == rate
                 assert item.mort_rate_dis(t, z) == rate, (point_id, t, z)
                 assert item.mort_rate_dis_mth(t, z) == twelfth(rate)
                 assert item.mort_rate_dis_mth_year(x)[year - 1] == item.mort_rate_dis_mth(t, z)
             # the hook reads ``q`` at every claim year of the claim-duration table
             assert item.mort_rate_dis_at_age(sex, x) == tuple(
-                tables.q(DAV1997TI, sex, x, duration=year) for year in years)
+                tables.q(table, sex, x, duration=year) for year in years)
             assert item.mort_rate_dis_mth_year(x) == tuple(
-                twelfth(tables.q(DAV1997TI, sex, x, duration=year)) for year in years)
+                twelfth(tables.q(table, sex, x, duration=year)) for year in years)
             assert item.dis_q_year(x).tolist() == list(item.mort_rate_dis_mth_year(x))
         for s in sorted({0, 12, item.first_len() // 2, item.first_len() - 1}):
             x = item.age_first(s)
-            # the tariff rate: the load on the blend of both sexes at the same claim year
+            # the tariff rate: the load on the blend of both sexes at the same claim year, or
+            # on the own sex's rate
             for z in durations:
                 year = item.claim_year(z)
-                mixed = blend(tables.q(DAV1997TI, "M", x, duration=year),
-                              tables.q(DAV1997TI, "F", x, duration=year))
-                assert item.mort_rate_dis_first_at_age(x)[year - 1] == mixed * 0.7 < 1.0
-                assert item.mort_rate_dis_first_mth(s, z) == twelfth(mixed * 0.7)
+                mixed = blend(tables.q(table, "M", x, duration=year),
+                              tables.q(table, "F", x, duration=year))
+                rate = mixed if unisex else tables.q(table, sex, x, duration=year)
+                assert item.mort_rate_dis_first_at_age(x)[year - 1] == rate * 0.7 < 1.0
+                assert item.mort_rate_dis_first_mth(s, z) == twelfth(rate * 0.7)
                 assert (item.mort_rate_dis_first_mth_year(x)[year - 1]
                         == item.mort_rate_dis_first_mth(s, z))
             assert item.mort_rate_dis_first_mth_year(x) == tuple(
@@ -2033,24 +2090,31 @@ def test_bu_disabled_rates_are_the_select_table_at_the_claim_year(product_models
             assert len(item.mort_rate_dis_first_at_age(x)) == 11
             assert item.dis_q_year_first(x).tolist() == list(
                 item.mort_rate_dis_first_mth_year(x))
-        for (x, year), figure in BU_DIS_TARIFF_PACKAGE_RATES.items():
-            tariff = item.mort_rate_dis_first_at_age(x)[year - 1]
-            assert float(f"{tariff:.6g}") == figure, (x, year)
+        for x, year in BU_DIS_TARIFF_PACKAGE_RATES:
             best = item.mort_rate_dis_at_age(sex, x)[year - 1]
-            if (sex, x, min(year, 6)) in TI_PACKAGE_RATES:
+            if table == DAV1997TI and (sex, x, min(year, 6)) in TI_PACKAGE_RATES:
                 assert float(f"{best:.6g}") == TI_PACKAGE_RATES[(sex, x, min(year, 6))]
                 seen.add((sex, x, min(year, 6)))
         # the tuples hold the last select factor from claim year 6 to the table's last row
         assert len(set(item.mort_rate_dis_mth_year(40)[5:])) == 1
         assert len(set(item.mort_rate_dis_mth_year(40)[:6])) == 6
     assert sexes == {"M", "F"} and seen == set(TI_PACKAGE_RATES)
-    # the tariff rate is the unisex level, the best estimate 1.2 and 0.8 of it
-    item = model.Projection[1]
-    level = item.mort_rate_dis_first_at_age(40)[0] / 0.7
+    # the shipped points read the tariff's table and the one of the keyed rows, both orders
+    assert DAV1997TI in read and len(read) == 2
+    assert {unisex for _table, unisex in priced} == {True, False}
+    # the tariff rates of the values package: 0.7 of the 50/50 blend of ``dav1997ti_proxy``
+    for (x, year), figure in BU_DIS_TARIFF_PACKAGE_RATES.items():
+        mixed = blend(tables.q(DAV1997TI, "M", x, duration=year),
+                      tables.q(DAV1997TI, "F", x, duration=year))
+        assert float(f"{mixed * 0.7:.6g}") == figure, (x, year)
+    # the unisex level of ``dav1997ti_proxy``: its men 1.2 and its women 0.8 of it
+    level = blend(tables.q(DAV1997TI, "M", 40, duration=1), tables.q(DAV1997TI, "F", 40, duration=1))
     assert tables.q(DAV1997TI, "M", 40, duration=1) == pytest.approx(1.2 * level, rel=1e-8)
     assert tables.q(DAV1997TI, "F", 40, duration=1) == pytest.approx(0.8 * level, rel=1e-8)
     # never one rate for both states
-    assert item.mort_rate_dis(0, 1) > item.mort_rate_dis(0, 61) > item.mort_rate(0)
+    for point_id in model.Data.model_point_table().index:
+        item = model.Projection[point_id]
+        assert item.mort_rate_dis(0, 1) > item.mort_rate_dis(0, 61) > item.mort_rate(0), point_id
 
 
 def test_bu_holds_no_mortality_file_column_reference_or_formula(product_models):
@@ -2061,7 +2125,9 @@ def test_bu_holds_no_mortality_file_column_reference_or_formula(product_models):
             header = next(csv.reader(handle))
         assert not [column for column in header if "mort" in column or column == "qx"], path
     with (folder / "claim_duration_table.csv").open(encoding="utf-8", newline="") as handle:
-        assert next(csv.reader(handle)) == ["dur_year", "recov_rate", "provenance"]
+        # the reactivation rates carry rows per generation, keyed in their first column
+        assert next(csv.reader(handle)) == [
+            "tariff_generation", "dur_year", "recov_rate", "provenance"]
     model = product_models(BU)
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
@@ -2085,12 +2151,18 @@ def test_bu_holds_no_mortality_file_column_reference_or_formula(product_models):
              and node.value.id == "tables"}
     assert reads == {"mort_rate_dis_at_age": "tables.q"}
     # every death rate of a run comes through the factory's one lookup, off its two tables
+    # and the tables the keyed rows of the shipped points' generations choose for the lives
+    # in claim
     item = model.Projection[7]
     item.result_cf()
     item.prem_gross_level_pp()
-    assert {key[0] for key in model.CoreTables.q} == {DAV2008T, DAV1997TI}
+    keyed = {access[0] for generation in set(model.Data.model_point_table()["tariff_generation"])
+             if (access := keyed_access(BU, "mort_dis_table", str(generation)))}
+    assert keyed and not keyed & {DAV2008T, DAV1997TI}
+    assert {key[0] for key in model.CoreTables.q} <= {DAV2008T, DAV1997TI} | keyed
+    assert {DAV2008T, DAV1997TI} <= {key[0] for key in model.CoreTables.q}
     assert all(key[4] is None for key in model.CoreTables.q if key[0] == DAV2008T)
-    assert all(key[4] in range(1, 12) for key in model.CoreTables.q if key[0] == DAV1997TI)
+    assert all(key[4] in range(1, 12) for key in model.CoreTables.q if key[0] != DAV2008T)
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & set(model.Data.cells)
 
 
@@ -2104,32 +2176,42 @@ def test_bu_reads_its_ages_unclamped(product_models):
     assert item.mort_rate_dis_at_age(sex, 75)[0] > item.mort_rate_dis_at_age(sex, 70)[0]
     assert item.mort_rate_dis_first_at_age(75)[0] > item.mort_rate_dis_first_at_age(70)[0]
     assert item.mort_rate_first_at_age(75) > item.mort_rate_first_at_age(70)
+    # the lives in claim of point 1 read the table of its generation's keyed access
+    table = (keyed_access(BU, "mort_dis_table", item.tariff_generation()) or (DAV1997TI,))[0]
     line = raised_line(lambda: item.mort_rate_dis_at_age(sex, 17))
-    assert line == "ValueError: table 'dav1997ti_proxy': x 17 is outside its ages 18 to 120"
+    assert line == f"ValueError: table '{table}': x 17 is outside its ages 18 to 120"
     line = raised_line(lambda: item.mort_rate_dis_first_at_age(121))
-    assert line == "ValueError: table 'dav1997ti_proxy': x 121 is outside its ages 18 to 120"
+    assert line == f"ValueError: table '{table}': x 121 is outside its ages 18 to 120"
     line = raised_line(lambda: item.mort_rate_at_age(121))
     assert line == "ValueError: table 'dav2008t_proxy': x 121 is outside its ages 0 to 120"
 
 
 def test_bu_passes_a_table_rate_of_1_through_its_factor_and_its_loads(tmp_path):
-    """On a scratch copy whose two tables close at 66, the last age a point attains: the
-    best estimate and the tariff rates are 1 there, not the factor or a load."""
+    """On a scratch copy whose tables close at 66, the last age a point attains: the
+    best estimate and the tariff rates are 1 there, not the factor or a load. The points of
+    the generation 2025 read the lives in claim off their keyed table and price unisex, those
+    of 2008 and 2012 read the tariff's table and price on the own sex."""
     folder = product_copy(tmp_path, BU)
     path = tables_file(folder, BU)
     text = path.read_text(encoding="utf-8")
-    for table in (DAV2008T, DAV1997TI):
+    keyed = keyed_access(BU, "mort_dis_table", "2025")
+    assert keyed is not None and keyed[1:] == (0, 1.0)
+    for table in (DAV2008T, DAV1997TI, keyed[0]):
         assert text.count(f"{table}_end_age,121,") == 1
         text = text.replace(f"{table}_end_age,121,", f"{table}_end_age,67,")
     path.write_text(text, encoding="utf-8")
     model = mx.read_model(folder / MODELS[BU], name="BuThruProbe")
     try:
         tables = model.CoreTables
-        sexes = set()
-        for point_id in (1, 2, 5):
+        sexes, read = set(), set()
+        for point_id in (1, 2, 5, 6, 7):
             item = model.Projection[point_id]
             sex = item.sex()
             sexes.add(sex)
+            generation = item.tariff_generation()
+            table = (keyed_access(BU, "mort_dis_table", generation) or (DAV1997TI,))[0]
+            unisex = tariff_unisex(BU, generation)
+            read.add((table, unisex))
             assert item.cover_end_age() == 67
             last, last_first = item.proj_len() - 1, item.first_len() - 1
             assert item.age(last) == 66 == item.age_first(last_first)
@@ -2150,13 +2232,18 @@ def test_bu_passes_a_table_rate_of_1_through_its_factor_and_its_loads(tmp_path):
             before, before_first = last - 12, last_first - 12
             assert item.age(before) == 65 == item.age_first(before_first)
             assert item.mort_rate(before) == makeham_rate(sex, 65) * 0.75 < 1.0
-            mixed = blend(makeham_rate("M", 65), makeham_rate("F", 65))
-            assert item.mort_rate_first_at_age(65) == mixed * 0.6
-            assert item.mort_rate_first_mth(before_first) == twelfth(mixed * 0.6)
-            assert item.mort_rate_dis(before, 1) == ti_rate(sex, 65, 1) < 1.0
-            assert item.mort_rate_dis_first_at_age(65)[0] == blend(
-                ti_rate("M", 65, 1), ti_rate("F", 65, 1)) * 0.7
+            active = (blend(makeham_rate("M", 65), makeham_rate("F", 65)) if unisex
+                      else makeham_rate(sex, 65))
+            assert item.mort_rate_first_at_age(65) == active * 0.6
+            assert item.mort_rate_first_mth(before_first) == twelfth(active * 0.6)
+            rates = {key: tables.q(table, key, 65, duration=1) for key in ("M", "F")}
+            if table == DAV1997TI:
+                assert rates == {key: ti_rate(key, 65, 1) for key in ("M", "F")}
+            assert item.mort_rate_dis(before, 1) == rates[sex] < 1.0
+            disabled = blend(rates["M"], rates["F"]) if unisex else rates[sex]
+            assert item.mort_rate_dis_first_at_age(65)[0] == disabled * 0.7
         assert sexes == {"M", "F"}
+        assert read == {(keyed[0], True), (DAV1997TI, False)}
     finally:
         model.close()
 
@@ -3637,11 +3724,12 @@ def test_riester_holds_no_mortality_file_item_reference_or_formula(product_model
     assert "mort_base_year" not in layer
     assert {item: layer[item] for item in layer if "mort" in item or "unisex" in item} == {
         "mort_table": DAV2008T, "mort_be_factor": 0.75, "annuity_mort_table": DAV2004R,
-        "annuity_mort_be_factor": 1.15, "unisex_mix_male": 0.45}
+        "annuity_mort_be_factor": 1.15, "unisex_mix_male": 0.45, "mort_tariff_unisex": 1}
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if "mort" in name and cell._is_defined())
-    assert own == ["annuity_mort_rate", "mort_be_factor", "mort_rate", "res_mort_mth"]
+    assert own == ["annuity_mort_rate", "mort_be_factor", "mort_rate", "mort_tariff_unisex",
+                   "res_mort_mth"]
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & set(model.Data.cells)
@@ -3657,16 +3745,20 @@ def test_riester_holds_no_mortality_file_item_reference_or_formula(product_model
                      "annuity_mort_table_dict", "mort_base_year", "mort_table_index",
                      "\"improvement\"", "qx_base"):
             assert name not in source, (space, name)
-    # its reads of the factory: the annuitant table at the birth year in its payout hook and
-    # the end age of the annuitant table in ``omega_age``; the period table of the main role
-    # is read by the core's ``mort_rate_table``, without a birth year
+    # its read of the factory: the end age of the annuitant table in ``omega_age``; the
+    # period table of the main role is read by the core's ``mort_rate_table``, without a birth
+    # year, and the annuitant table by its payout hook at the keyed access of its role, through
+    # the core's ``mort_rate_table_of``
     cells = dict(formula_cells(folder / MODELS[RIESTER] / "Projection" / "__init__.py"))
     reads = {name: sorted(ast.unparse(node) for node in ast.walk(cell)
                           if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
                           and node.value.id == "tables")
              for name, cell in cells.items()}
     assert {name: found for name, found in reads.items() if found} == {
-        "annuity_mort_rate": ["tables.q"], "omega_age": ["tables.end_age"]}
+        "omega_age": ["tables.end_age"]}
+    called = {node.func.id for node in ast.walk(cells["annuity_mort_rate"])
+              if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    assert {"table_access", "mort_rate_table_of"} <= called
     item = model.Projection[1]
     item.result_cf()
     assert len(model.CoreTables.q) > 0
@@ -3960,6 +4052,12 @@ def test_sofort_holds_no_mortality_file_item_reference_or_formula(product_models
 PFLEGE_ACTIVE = "pflege_aktive_proxy"
 PFLEGE_GRADES = {grade: f"pflege_pg{grade}_proxy" for grade in range(1, 6)}
 PFLEGE_TABLES = (PFLEGE_ACTIVE, *PFLEGE_GRADES.values())
+# the tables of the 1992 bases, which ``param_table_keys.csv`` gives the generations 1994, 2004
+# and 2007: the active law with ``b`` at 1.32 times for men and 1.13 times for women, and each
+# grade's law with ``b`` at 1.20 times, the slopes the same
+PFLEGE_ACTIVE_1992 = "pflege_aktive_1992_proxy"
+PFLEGE_ACTIVE_1992_MULTIPLES = {"m": 1.32, "f": 1.13}
+PFLEGE_GRADE_1992_MULTIPLE = 1.20
 # the multiple of a care grade on the force of the active table: the column ``mort_mult`` of
 # ``care_table.csv`` that the switch removed
 PFLEGE_MULTIPLES = {1: 1.5, 2: 2.5, 3: 3.5, 4: 6.0, 5: 9.0}
@@ -4137,15 +4235,32 @@ def test_pflege_best_estimate_of_an_active_life_is_the_tables_rate(product_model
         assert model.Projection.cells[name]._is_derived(), name
     assert model.Data.param("mort_table") == PFLEGE_ACTIVE
     former, _multiples = pflege_former_rates()
+    read = set()
     for point in pflege_points(model):
         item = model.Projection[point]
         sex = item.sex()
+        # the generations of the 1992 bases read their keyed table: the active law with ``b``
+        # at its multiple of the sex, the slope the same
+        table, shift, factor = keyed_access(
+            PFLEGE, "mort_table", item.tariff_generation()) or (PFLEGE_ACTIVE, 0, 1.0)
+        assert (shift, factor) == (0, 1.0)
+        read.add(table)
+        if table != PFLEGE_ACTIVE:
+            assert table == PFLEGE_ACTIVE_1992
+            for key in "mf":
+                assert SHIPPED_LAYER[f"{table}_{key}_b"] == float(
+                    f"{PFLEGE_ACTIVE_1992_MULTIPLES[key] * SHIPPED_LAYER[f'{PFLEGE_ACTIVE}_{key}_b']:.12g}")
+                assert SHIPPED_LAYER[f"{table}_{key}_c"] == SHIPPED_LAYER[f"{PFLEGE_ACTIVE}_{key}_c"]
         for t in range(item.t_start(), item.proj_len(), 12):
             rate = item.mort_rate(t)
-            assert rate == tables.q(PFLEGE_ACTIVE, sex, item.age(t)), (point, t)
-            # the law of the former file, written to ten decimals
-            assert rate == pytest.approx(former[(sex, item.age(t))], abs=1e-10), (point, t)
+            assert rate == tables.q(table, sex, item.age(t)), (point, t)
+            if table == PFLEGE_ACTIVE:
+                # the law of the former file, written to ten decimals
+                assert rate == pytest.approx(former[(sex, item.age(t))], abs=1e-10), (point, t)
+            elif item.age(t) < 109:
+                assert rate == gompertz_rate(table, sex, item.age(t)), (point, t)
         assert item.mort_rate(item.proj_len() - 1) == 1.0
+    assert read == {PFLEGE_ACTIVE, PFLEGE_ACTIVE_1992}
 
 
 def test_pflege_best_estimate_in_care_is_the_grades_table_rate(product_models):
@@ -4154,12 +4269,28 @@ def test_pflege_best_estimate_in_care_is_the_grades_table_rate(product_models):
     former, multiples = pflege_former_rates()
     assert multiples == PFLEGE_MULTIPLES
     eps = model.Data.param("rate_cap_eps")
+    read = set()
     for point in (1, 2, 12, 14):
         item = model.Projection[point]
         sex = item.sex()
+        # the generations of the 1992 bases read the keyed table of each grade: the grade's
+        # law with ``b`` at its multiple, the slope the same
+        tables_of = {}
+        for grade, shipped in PFLEGE_GRADES.items():
+            table, shift, factor = keyed_access(
+                PFLEGE, f"mort_pg{grade}_table", item.tariff_generation()) or (shipped, 0, 1.0)
+            assert (shift, factor) == (0, 1.0)
+            tables_of[grade] = table
+            if table != shipped:
+                assert table == f"pflege_pg{grade}_1992_proxy"
+                for key in "mf":
+                    assert SHIPPED_LAYER[f"{table}_{key}_b"] == float(
+                        f"{PFLEGE_GRADE_1992_MULTIPLE * SHIPPED_LAYER[f'{shipped}_{key}_b']:.12g}")
+                    assert SHIPPED_LAYER[f"{table}_{key}_c"] == SHIPPED_LAYER[f"{shipped}_{key}_c"]
+        read.add(tuple(sorted(tables_of.items())))
         for t in range(item.t_start(), item.proj_len(), 12):
             x = item.age(t)
-            for grade, table in PFLEGE_GRADES.items():
+            for grade, table in tables_of.items():
                 rate = item.mort_rate_care(t, grade)
                 assert rate == tables.q(table, sex, x), (point, t, grade)
                 assert item.mort_force_care(t, grade) == -math.log(1.0 - min(rate, 1.0 - eps))
@@ -4167,13 +4298,17 @@ def test_pflege_best_estimate_in_care_is_the_grades_table_rate(product_models):
                     assert rate == 1.0
                     continue
                 # today's rate 1 - exp(-mort_mult(g) mu_A) on the former file, to the
-                # rounding of the items ``b``
-                then = 1.0 - math.exp(multiples[grade] * math.log(1.0 - former[(sex, x)]))
+                # rounding of the items ``b``, and on the 1992 bases at the multiple of them
+                multiple = multiples[grade] * (
+                    1.0 if table == PFLEGE_GRADES[grade] else PFLEGE_GRADE_1992_MULTIPLE)
+                then = 1.0 - math.exp(multiple * math.log(1.0 - former[(sex, x)]))
                 assert rate == pytest.approx(then, rel=1e-5), (point, t, grade)
         # the force of a grade at the closing age is the capped force of the active state
         last = item.proj_len() - 1
         assert item.mort_force_care(last, 5) == item.mort_force(last) == -math.log(
             1.0 - (1.0 - eps))
+    # the points read the grades' tables of the tariff and those of the 1992 bases
+    assert len(read) == 2
 
 
 def test_pflege_tariff_rates_are_the_loads_on_the_unisex_blend(product_models):

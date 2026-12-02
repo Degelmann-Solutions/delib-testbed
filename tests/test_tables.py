@@ -293,6 +293,7 @@ import importlib
 import importlib.util
 import io
 import math
+import re
 import subprocess
 from pathlib import Path
 
@@ -1902,7 +1903,10 @@ def test_index_holds_no_mortality_file_reference_or_formula(product_models):
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if "mort" in name and cell._is_defined())
-    assert own == ["mort_be_factor", "mort_rate_mth", "payout_mort_be_factor", "res_mort_mth"]
+    # the factor, the monthly rate, the factor in payment, the first-order rate of the reserve
+    # and the choice of the own sex or the unisex blend in the first order per generation
+    assert own == ["mort_be_factor", "mort_rate_mth", "mort_tariff_unisex",
+                   "payout_mort_be_factor", "res_mort_mth"]
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]
     reachable = param_usage.scan(model).reachable
@@ -2007,22 +2011,30 @@ def test_bu_active_tariff_rate_is_the_load_on_the_unisex_blend(product_models):
     tables = model.CoreTables
     assert model.Data.param("mort_actv_load_first") == 0.6
     assert model.Data.param("unisex_mix_male") == 0.5
-    seen, annual = set(), {}
+    seen, annual, own_sex = set(), {}, set()
     for point_id in model.Data.model_point_table().index:
         item = model.Projection[point_id]
         assert item.unisex_mix_male() == 0.5
+        # the generations before the unisex date price on the insured's own sex
+        unisex = tariff_unisex(BU, item.tariff_generation())
+        assert item.mort_tariff_unisex() == int(unisex)
         for s in range(0, item.first_len()):
             x = item.age_first(s)
             mixed = blend(tables.q(DAV2008T, "M", x), tables.q(DAV2008T, "F", x))
-            assert item.mort_rate_tariff_at_age(x, "prem") == mixed
-            assert item.mort_rate_first_at_age(x) == mixed * 0.6 < 1.0, (point_id, s)
-            assert item.mort_rate_first_mth(s) == twelfth(mixed * 0.6)
+            rate = mixed if unisex else tables.q(DAV2008T, item.sex(), x)
+            assert item.mort_rate_tariff_at_age(x, "prem") == rate
+            assert item.mort_rate_first_at_age(x) == rate * 0.6 < 1.0, (point_id, s)
+            assert item.mort_rate_first_mth(s) == twelfth(rate * 0.6)
+            if not unisex:
+                own_sex.add(item.sex())
+                continue
             # the same rate whatever the sex of the model point: sex does not price
             assert annual.setdefault(x, item.mort_rate_first_at_age(x)) == mixed * 0.6
             if x in BU_ACTV_TARIFF_PACKAGE_RATES:
                 assert float(f"{mixed * 0.6:.6g}") == BU_ACTV_TARIFF_PACKAGE_RATES[x]
                 seen.add(x)
     assert seen == set(BU_ACTV_TARIFF_PACKAGE_RATES)
+    assert own_sex == {"M", "F"}
     # the first order stays 20 % below the best estimate of the blend: 0.6 = 0.8 * 0.75
     assert annual[40] == pytest.approx(0.8 * 0.75 * blend(makeham_rate("M", 40),
                                                          makeham_rate("F", 40)), rel=1e-15)
@@ -2328,14 +2340,25 @@ def test_rv_tariff_rate_is_the_unisex_blend_at_the_cohort(product_models):
     model = product_models(RV)
     projection, tables = model.Projection, model.CoreTables
     assert model.Data.param("unisex_mix_male") == 0.45
-    by_key = {}
+    by_key, own_sex = {}, set()
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
         cohort = item.birth_year()
         assert item.unisex_mix_male() == 0.45
+        # the generations before the unisex switch price on the insured's own sex
+        unisex = tariff_unisex(RV, item.tariff_generation())
+        assert item.mort_tariff_unisex() == int(unisex)
         for t in range(item.t_start(), item.proj_len()):
             x = item.age(t)
             male, female = tables.q(DAV2004R, "M", x, cohort), tables.q(DAV2004R, "F", x, cohort)
+            if not unisex:
+                own = {"M": male, "F": female}[item.sex()]
+                assert own == r_rate(item.sex(), x, cohort)
+                assert item.mort_rate_tariff_at_age(x, "prem") == own == (
+                    item.mort_rate_tariff_base(t, "prem"))
+                assert item.mort_rate_tariff(t, "prem") == own, (point_id, t)
+                own_sex.add(point_id)
+                continue
             mixed = 0.45 * male + (1.0 - 0.45) * female
             assert mixed == blend(r_rate("M", x, cohort), r_rate("F", x, cohort), 0.45)
             assert item.mort_rate_tariff_at_age(x, "prem") == mixed == item.mort_rate_tariff_base(t, "prem")
@@ -2358,6 +2381,7 @@ def test_rv_tariff_rate_is_the_unisex_blend_at_the_cohort(product_models):
             else:
                 assert item.charge_risk_pp(k) == 0.0
         assert item.mort_rate_tariff(item.proj_len() - 1, "prem") == 1.0
+    assert own_sex
     # a man and a woman of equal age and birth year have one tariff rate: points 4, 7 and 12
     shared = [rates for rates in by_key.values() if len(rates) == 2]
     assert len(shared) >= 76
@@ -2416,11 +2440,14 @@ def test_rv_holds_no_mortality_file_item_reference_or_formula(product_models):
     layer = model.Data.param_layers()["tariff_type"]
     assert "mort_base_year" not in layer and "omega_age" not in layer
     assert {item: layer[item] for item in layer if "mort" in item or "unisex" in item} == {
-        "mort_be_factor": 1.15, "mort_table": DAV2004R, "unisex_mix_male": 0.45}
+        "mort_be_factor": 1.15, "mort_table": DAV2004R, "unisex_mix_male": 0.45,
+        "mort_tariff_unisex": 1}
     assert not [name for name in model.Data.refs if "mort" in name]
+    # a cell of mortality, not one that amortises a cost, such as ``acq_open_amort_pp``
     own = sorted(name for name, cell in model.Projection.cells.items()
-                 if ("mort" in name or "improve" in name) and cell._is_defined())
-    assert own == ["mort_be_factor", "res_mort_mth"]
+                 if (re.search(r"(^|_)mort", name) or "improve" in name)
+                 and cell._is_defined())
+    assert own == ["mort_be_factor", "mort_tariff_unisex", "res_mort_mth"]
     assert "improve_rate" not in model.Projection.cells
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]
@@ -2897,16 +2924,17 @@ def test_frv_holds_no_mortality_file_reference_or_formula(product_models):
     layer = model.Data.param_layers()["tariff_type"]
     assert {item: layer[item] for item in layer if "mort" in item or "unisex" in item} == {
         "mort_be_factor": 0.75, "mort_table": DAV2008T, "unisex_mix_male": 0.5,
-        "annuity_mort_be_factor": 1.0}
+        "annuity_mort_be_factor": 1.0, "mort_tariff_unisex": 1}
     assert "mort_file" not in model.Data.refs
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if "mort" in name and cell._is_defined())
     # the factor and the linear monthly split, the tariff's and the best estimate's, and the
-    # factor of the best estimate in payment on the table of the annuity role, and the
-    # first-order rate of the reserve in payment
+    # factor of the best estimate in payment on the table of the annuity role, the
+    # first-order rate of the reserve in payment, and the choice of the own sex or the
+    # unisex blend in the first order per generation
     assert own == ["mort_be_factor", "mort_rate_mth", "mort_rate_tariff_mth",
-                   "payout_mort_be_factor", "res_mort_mth"]
+                   "mort_tariff_unisex", "payout_mort_be_factor", "res_mort_mth"]
     for name in ("mort_rate_tariff_at_age", "mort_rate_at_age", "mort_rate_base"):
         assert model.Projection.cells[name]._is_derived(), name
     assert not [name for name, cell in model.Data.cells.items()
@@ -3451,21 +3479,24 @@ def test_basis_holds_no_mortality_file_item_reference_or_formula(product_models)
                     if column.startswith("mort") or column in ("qx", "trend")], path
     model = product_models(BASIS)
     layer = model.Data.param_layers()["tariff_type"]
-    assert "mort_base_year" not in layer and "unisex_mix_male" not in layer
+    # the male share of the unisex blend and the choice of the blend, which the generations
+    # before 2013 turn off in ``param_keyed.csv``
+    assert "mort_base_year" not in layer
     assert {item: layer[item] for item in layer if "mort" in item or "unisex" in item} == {
-        "mort_table": DAV2004R, "mort_be_factor": 1.15}
+        "mort_table": DAV2004R, "mort_be_factor": 1.15, "unisex_mix_male": 0.45,
+        "mort_tariff_unisex": 1}
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if name.startswith("mort") and cell._is_defined())
-    # beside its best-estimate factor the choice of the own sex for its first-order rate,
-    # since it leads no male share of a unisex blend
+    # beside its best-estimate factor the choice of the unisex blend or the own sex for its
+    # first-order rate, per generation
     assert own == ["mort_be_factor", "mort_tariff_unisex"]
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & set(model.Data.cells)
     usage = param_usage.scan(model)
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & usage.reachable
-    assert "mort_base_year" not in usage.reads and "unisex_mix_male" not in usage.reads
+    assert "mort_base_year" not in usage.reads and "unisex_mix_male" in usage.reads
     for space in ("Data", "Projection"):
         source = (folder / MODELS[BASIS] / space / "__init__.py").read_text(encoding="utf-8")
         for name in ("mort_table.csv", "mort_file", "mort_table_dict", "mort_table()",
@@ -3897,8 +3928,15 @@ def test_sofort_tariff_rate_is_the_unisex_blend_at_the_cohort(tmp_path, product_
     model = product_models(SOFORT)
     projection = model.Projection
     assert model.Data.param("unisex_mix_male") == 0.45
+    priced = set()
     for point_id in model.Data.model_point_table().index:
         item = projection[point_id]
+        generation = item.tariff_generation()
+        # the shipped points read the tariff's table, the generations before 2013 on the
+        # insured's own sex
+        assert keyed_access(SOFORT, "mort_table", generation) is None
+        unisex = tariff_unisex(SOFORT, generation)
+        priced.add(unisex)
         for life in sofort_lives(item):
             cohort = item.birth_year(life)
             for t in range(0, item.proj_len(), 12):
@@ -3906,7 +3944,9 @@ def test_sofort_tariff_rate_is_the_unisex_blend_at_the_cohort(tmp_path, product_
                 if x >= 121:
                     continue
                 blend = 0.45 * r_rate("M", x, cohort) + (1.0 - 0.45) * r_rate("F", x, cohort)
-                assert item.mort_rate_tariff(t, "prem", life) == blend, (point_id, life, t)
+                rate = blend if unisex else r_rate(item.sex(life), x, cohort)
+                assert item.mort_rate_tariff(t, "prem", life) == rate, (point_id, life, t)
+    assert priced == {True, False}
     # a scratch copy whose anchor is a woman: the tariff rate, the annuity factor and the
     # guaranteed annuity are the man's, the best estimate and the decrements her own
     folder = product_copy(tmp_path, SOFORT)
@@ -4002,14 +4042,15 @@ def test_sofort_holds_no_mortality_file_item_reference_or_formula(product_models
     assert "mort_base_year" not in layer and "omega_age" not in layer
     assert {item: layer[item] for item in layer if "mort" in item or "unisex" in item} == {
         "mort_table": DAV2004R, "mort_be_factor": 1.2, "mort_be_trend_factor": 0.8,
-        "unisex_mix_male": 0.45}
+        "unisex_mix_male": 0.45, "mort_tariff_unisex": 1}
     assert not [name for name in model.Data.refs if "mort" in name or "improve" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
                  if ("mort" in name or "improve" in name) and cell._is_defined())
     assert own == ["mort_be_factor", "mort_be_trend", "mort_rate", "mort_rate2", "mort_rate_gen",
                    "mort_rate_gen_at", "mort_rate_gen_basis", "mort_rate_mth", "mort_rate_mth2",
                    "mort_rate_tariff", "mort_table_access_basis",
-                   "mort_table_access_life", "mort_tariff_sex", "res_mort_mth"]
+                   "mort_table_access_life", "mort_tariff_sex", "mort_tariff_unisex",
+                   "res_mort_mth"]
     assert not [name for name, cell in model.Data.cells.items()
                 if ("mort" in name or "improve" in name) and cell._is_defined()]
     assert not {"mort_table", "mort_table_dict", "mort_table_index"} & set(model.Data.cells)
@@ -4378,7 +4419,7 @@ def test_pflege_holds_no_mortality_file_column_item_reference_or_formula(product
     assert "omega_age" not in layer
     assert {item: layer[item] for item in layer if "mort" in item or "unisex" in item} == {
         **SWITCHED[PFLEGE], "mort_care_load_first": 0.85, "mort_actv_load_first": 0.9,
-        "unisex_mix_male": 0.5}
+        "unisex_mix_male": 0.5, "mort_tariff_unisex": 1}
     assert not [name for name in model.Data.refs if "mort" in name]
     assert not [name for name, cell in model.Data.cells.items()
                 if "mort" in name and cell._is_defined()]
@@ -4387,7 +4428,7 @@ def test_pflege_holds_no_mortality_file_column_item_reference_or_formula(product
     assert own == ["mort_actv_load_first", "mort_care_load_first", "mort_force",
                    "mort_force_care", "mort_rate_care", "mort_rate_grade", "mort_rate_mth",
                    "mort_rate_tariff", "mort_table_access_grade", "mort_table_grade",
-                   "tar_mort_rate_blend", "tar_mort_rate_care"]
+                   "mort_tariff_unisex", "tar_mort_rate_blend", "tar_mort_rate_care"]
     assert model.Projection.cells["mort_rate_at_age"]._is_derived()
     usage = param_usage.scan(model)
     assert usage.problems == []

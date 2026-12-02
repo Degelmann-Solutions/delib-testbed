@@ -9,7 +9,11 @@ cells, shared caches, cost tables, the products' own tables and schedules.
   ``charge_row()`` raise on a write.
 - The cost tables: Basis', RV's and FRV's ``charge_table.csv`` have the one shape, the key
   ``cost_group`` first, one column per item, ``provenance`` last, one row per group, and no
-  item column equal in every row; their model points carry the key ``cost_group`` and no
+  item column equal in every row; a table with rows of a generation (FRV's since its
+  acquisition charge of the generations 2000 to 2013) has the column ``tariff_generation``
+  before the key, one row per group of every generation (``-``) and at most one per group
+  and generation, a group of a generation being one of every generation, and the table and
+  its items are those of the rows of every generation; their model points carry the key ``cost_group`` and no
   ``charge_id`` (``tariff_id`` is the common column of the schema, the tariff of the class,
   and no key of the cost table), and an unknown group raises ``KeyError``; KLV has no cost
   table, no Reference ``charge_file``, no cell or column ``cost_id``, and its eight cost items
@@ -128,10 +132,22 @@ def test_a_cost_table_has_the_one_shape_and_no_equal_column(product, product_mod
     assert data.charge_table_index._is_derived()
     raw = pd.read_csv(data.input_dir() / data.charge_file, dtype=str, keep_default_na=False)
     columns = list(raw.columns)
+    if columns[0] == "tariff_generation":
+        # rows of a generation: the key after the column of the generation
+        assert product == "fondsgebundene_rentenversicherung"
+        assert not raw.duplicated(["tariff_generation", "cost_group"]).any()
+        own = raw[raw["tariff_generation"] != "-"]
+        raw = raw[raw["tariff_generation"] == "-"]
+        assert len(own) > 0
+        assert set(own["cost_group"]) <= set(raw["cost_group"])
+        assert data.charge_table_generations() == tuple(
+            sorted(set(own["tariff_generation"])))
+        columns = columns[1:]
     assert columns[0] == "cost_group" and columns[-1] == "provenance"
     assert len(columns) > 2
     assert raw["cost_group"].is_unique
     assert len(raw) >= 2
+    assert list(data.charge_table().index) == list(raw["cost_group"])
     for column in columns[1:-1]:
         assert data.charge_table()[column].nunique() >= 2, (product, column)
     assert set(data.charge_table_items()) == set(columns[1:-1])

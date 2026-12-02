@@ -23,8 +23,13 @@
   the list, a file without rows of every generation, a key twice in one generation and a
   key of a generation that no row of every generation has. The tables that may carry rows
   of a generation are those whose loader has the cells ``<table>_generations`` and
-  ``<table>_dict_of`` in the product's ``Data``; no shipped one carries such rows, and every
-  lookup of such a table reads it through ``<table>_dict_of``, none through ``<table>_dict()``.
+  ``<table>_dict_of`` in the product's ``Data``. The shipped ones carry rows of a generation
+  where a rule gave them (BU's inception and claim-duration tables, FRV's cost table,
+  Pflege's benefit scale): ``<table>_generations`` gives exactly the generations of the
+  file's rows, the rows of every generation read as the table without them, and each such
+  generation reads the keys of every generation, at least one at a value of its own. Every
+  other shipped one carries none, and every lookup of such a table reads it through
+  ``<table>_dict_of``, none through ``<table>_dict()``.
   A table keyed by the generation itself, KLV's ``deckrv_table.csv``, is not one of them.
 - The loader refuses a file with other columns, a key outside its list, a row with ``-`` in
   both keys, an item of the core file, an item of no layer of the tariff type, a value that
@@ -293,13 +298,44 @@ def test_the_tables_of_the_block_can_carry_rows_of_a_generation(product, product
     assert set(GENERATION_TABLES[product]) <= set(generation_tables(product_models(product).Data))
 
 
+def file_generations(data, table) -> tuple:
+    """The generations the rows of the shipped file of ``table`` name in their column
+    ``tariff_generation``, ``-`` dropped, in order; ``()`` for a file without the column."""
+    file = (table[:-len("_table")] if table.endswith("_table") else table) + "_file"
+    with (data.input_dir() / getattr(data, file)).open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    return tuple(sorted({row.get("tariff_generation", "-") for row in rows} - {"-"}))
+
+
+# The tables whose rules gave them rows of a generation: BU's inception and reactivation
+# rates of the Verbandstafel 1990 (1994) and of DAV 2021 I (2022 and 2025), FRV's acquisition
+# charge of 40 per mille (2000 to 2013), Pflege's Leistungsstaffel (1994 to 2015).
+SHIPPED_GENERATION_ROWS = {
+    ("berufsunfaehigkeit", "inception_table"),
+    ("berufsunfaehigkeit", "claim_duration_table"),
+    ("fondsgebundene_rentenversicherung", "charge_table"),
+    ("pflegerentenversicherung", "benefit_scale_table"),
+}
+
+
 @pytest.mark.parametrize("product", sorted(MODELS))
 def test_no_shipped_table_has_rows_of_a_generation(product, product_models):
     data = product_models(product).Data
     assert generation_tables(data), product
     for table in generation_tables(data):
-        assert getattr(data, f"{table}_generations")() == (), (product, table)
-        assert getattr(data, f"{table}_dict_of")("-") == getattr(data, f"{table}_dict")()
+        generations = getattr(data, f"{table}_generations")()
+        shared = getattr(data, f"{table}_dict")()
+        assert getattr(data, f"{table}_dict_of")("-") == shared
+        assert generations == file_generations(data, table), (product, table)
+        assert bool(generations) == ((product, table) in SHIPPED_GENERATION_ROWS), (
+            product, table)
+        for generation in generations:
+            own = getattr(data, f"{table}_dict_of")(generation)
+            assert own.keys() == shared.keys(), (product, table, generation)
+            for column in shared:
+                assert own[column].keys() == shared[column].keys(), (product, table, column)
+            assert any(own[column] != shared[column] for column in shared
+                       if column != "provenance"), (product, table, generation)
 
 
 def test_a_generation_has_its_own_hoechstrechnungszins(tmp_path, product_models):

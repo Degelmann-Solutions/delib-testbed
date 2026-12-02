@@ -12,16 +12,18 @@ value, ``claims_surrender``. The oracle runs working copies of the core and the 
 against run, never against a stored number:
 
 - *A point paid-up at the valuation date* (``paid_up`` on the point in force): no premium; the
-  paid-up sum is the shipped reserve at the valuation date over the value per 1 EUR of sum,
-  which the test computes a second time, from the annual first-order rates and the factors of
-  the plan's file; the reserve is continuous there and later the paid-up sum times the direct
-  value; every check true.
+  paid-up sum is the shipped reserve at the valuation date less the share
+  ``charge_surr_av_once`` of the tariff type deducted from it (the rule of 2026-11-30) over
+  the value per 1 EUR of sum, which the test computes a second time, from the annual
+  first-order rates and the factors of the plan's file; the reserve there is the shipped
+  reserve less that share and later the paid-up sum times the direct value; every check true.
 - *An agreed Beitragsfreistellung* (``pup_m`` on a new-business point on ``konstant`` and on one
   on ``linear_fallend``, in a month whose reserve is above 0): before its month the point is
   the point as shipped, from it no premium and the paid-up sum on the course of the plan.
 - *A minimum the paid-up sum misses* (items ``pup_min_sum`` and ``pup_deduction_pp`` of the
   tariff type set in a copy): the contract leaves in the month of the *Beitragsfreistellung*,
-  the surrender value the reserve less the deduction; every check true.
+  the surrender value the reserve less the deduction, the amount and the share
+  ``charge_surr_av_once`` of the reserve; every check true.
 - *Without a fixture nothing:* on every shipped point no month is free of premium, no exit is
   listed and ``claims_surrender`` is 0.
 
@@ -54,11 +56,14 @@ def plan_factors() -> dict[tuple[str, int], float]:
 
 
 def set_item(folder, item: str, value: str) -> None:
+    """The row ``item`` of the copy's tariff-type file with ``value``, whatever value it
+    ships with (``pup_min_sum`` 2500.0 since the rule of 2026-12-01)."""
     path = folder / "param_tariff_type.csv"
     lines = path.read_bytes().decode("utf-8").split("\n")
-    rows = [n for n, line in enumerate(lines) if line.startswith(item + ",0.0,")]
+    rows = [n for n, line in enumerate(lines) if line.startswith(item + ",")]
     assert len(rows) == 1, item
-    lines[rows[0]] = lines[rows[0]].replace(item + ",0.0,", f"{item},{value},", 1)
+    rest = lines[rows[0]].split(",", 2)[2]
+    lines[rows[0]] = f"{item},{value},{rest}"
     path.write_bytes("\n".join(lines).encode("utf-8"))
 
 
@@ -117,8 +122,11 @@ def test_a_point_paid_up_at_the_valuation_date_insures_the_sum_its_reserve_buys(
                for t in range(s, item.proj_len()))
     pup = item.pup_sum_pp()
     assert 0.0 < pup < before.sum_assured()
-    assert pup == pytest.approx(before.res_tariff_pp(s) / unit_value(item, s), rel=1e-9)
-    assert item.res_tariff_pp(s) == pytest.approx(before.res_tariff_pp(s), rel=1e-9)
+    # the share charge_surr_av_once of the reserve is deducted, the rest buys the paid-up sum
+    kept = 1.0 - item.param("charge_surr_av_once")
+    assert 0.0 < kept < 1.0
+    assert pup == pytest.approx(kept * before.res_tariff_pp(s) / unit_value(item, s), rel=1e-9)
+    assert item.res_tariff_pp(s) == pytest.approx(kept * before.res_tariff_pp(s), rel=1e-9)
     for t in range(s, item.proj_len()):
         assert item.benefit_pp(t) == pup * item.benefit_factor(t), t
     for t in range(s, item.proj_len(), 12):
@@ -157,7 +165,8 @@ def test_a_missed_minimum_surrenders_the_contract_at_its_reserve(minimum, shippe
     item, before = minimum[IN_FORCE], shipped[IN_FORCE]
     s = item.pup_start_t()
     assert item.pup_surrendered() and 0.0 < item.pup_sum_pp() < MINIMUM
-    value = before.res_tariff_pp(s) - DEDUCTION
+    reserve = before.res_tariff_pp(s)
+    value = reserve - DEDUCTION - item.param("charge_surr_av_once") * reserve
     assert item.pup_surrender_pp(s) == pytest.approx(value, rel=1e-9)
     assert item.exit_other_columns()[0][3] == "claims_surrender"
     left = item.pols_if_at(s, "AFT_DEATH") - item.pols_lapse(s)

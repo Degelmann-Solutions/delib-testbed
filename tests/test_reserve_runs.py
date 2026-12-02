@@ -3,12 +3,14 @@ account products and the Sofortrente gives its flows, and of BU and Pflege, whos
 are recursions of their own over their ledgers, run against run (``docs/core.md``, "The reserve and the
 Zinszusatzreserve", rules 1 to 3, "The reserve of a product with claim cohorts").
 
-- *Only the reserve moves:* the run of each product as shipped beside its run at the commit
-  before its hooks gave the reserve its flows (the parent of the commit that brought the
-  product's marker, ``RESERVE_PRODUCTS``, unpacked with ``git archive`` as
-  ``tools/compare_parent.py`` unpacks a commit; ``HEAD`` while that commit is not yet made):
-  every point raises nowhere, every check is true, and a value differs only in a column of the
-  reserve (``RESERVE_COLUMNS``), on some point.
+- *Only the reserve moves:* the run of each product at the commit that brought the product's
+  marker, ``RESERVE_PRODUCTS``, the commit whose hooks gave the reserve its flows, beside its
+  run at the parent of that commit (both unpacked with ``git archive`` as
+  ``tools/compare_parent.py`` unpacks a commit; the product as shipped beside ``HEAD`` while
+  that commit is not yet made): every point raises nowhere, every check is true, and a value
+  differs only in a column of the reserve (``RESERVE_COLUMNS``), on some point. The product
+  as shipped runs with every check true; the rules of phase B after that commit change
+  further columns on purpose, so the product as shipped is not held to the parent.
 - *Both engines:* the product as shipped runs on the traced modelx model as well, every check
   true, with the hash of the export engine.
 - *The Zinszusatzreserve where the interest lies above the Referenzzins* (oracle 3): a product
@@ -58,14 +60,21 @@ def projection_file(product: str) -> str:
     return f"products/{product}/{MODELS[product]}/Projection/__init__.py"
 
 
-def reference_commit(product: str) -> str:
-    """The commit before the product's hooks gave the reserve its flows, ``HEAD`` before
-    that commit."""
+def marker_commit(product: str) -> str | None:
+    """The commit whose hooks gave the product's reserve its flows, the first that brought its
+    marker; ``None`` before that commit."""
     done = subprocess.run(["git", "-C", str(ROOT), "log", "--format=%H", "--reverse", "-S",
                            RESERVE_PRODUCTS[product], "--", projection_file(product)],
                           capture_output=True, text=True, check=True)
     found = done.stdout.split()
-    return f"{found[0]}^" if found else "HEAD"
+    return found[0] if found else None
+
+
+def reference_commit(product: str) -> str:
+    """The commit before the product's hooks gave the reserve its flows, ``HEAD`` before
+    that commit."""
+    marker = marker_commit(product)
+    return f"{marker}^" if marker else "HEAD"
 
 
 def modelx_run(folder) -> tuple[int, dict[str, str], str]:
@@ -77,7 +86,8 @@ def modelx_run(folder) -> tuple[int, dict[str, str], str]:
 @pytest.fixture(scope="module")
 def reserve_runs(tmp_path_factory):
     """``{(product, case): (exit status, output, stderr, written file)}``: each product at its
-    reference commit, as shipped on the modelx engine, and its fixture copy in both engines."""
+    reference commit, at its marker commit (``None`` before that commit), as shipped on the
+    modelx engine, and its fixture copy in both engines."""
     def run(base):
         results = {}
         for product in RESERVE_PRODUCTS:
@@ -88,6 +98,16 @@ def reserve_runs(tmp_path_factory):
             results[product, "reference"] = (done.returncode, parse_output(done.stdout),
                                              done.stderr,
                                              base / f"{product}-reference-out" / "result_cf.csv")
+            results[product, "marker"] = None
+            marker = marker_commit(product)
+            if marker:
+                tree = base / f"{product}-marker"
+                compare_parent.unpack(marker, tree)
+                done = run_cache.run(tree, product, base / f"{product}-marker-out",
+                                     timeout=1800)
+                results[product, "marker"] = (done.returncode, parse_output(done.stdout),
+                                              done.stderr,
+                                              base / f"{product}-marker-out" / "result_cf.csv")
             code, output, stderr = modelx_run(ROOT / "products" / product)
             results[product, "modelx"] = (code, output, stderr, None)
             if product in FIXTURE_POINT:
@@ -120,6 +140,10 @@ def test_only_the_reserve_moves(product, runs, reserve_runs):
     assert code == 0 and "FAILED" not in stderr, stderr
     shipped_code, shipped_output, shipped_stderr, shipped_path = runs[product]
     assert shipped_code == 0 and shipped_output["checks"] == "all true", shipped_stderr
+    marker = reserve_runs[product, "marker"]
+    if marker is not None:
+        marker_code, marker_output, marker_stderr, shipped_path = marker
+        assert marker_code == 0 and marker_output["checks"] == "all true", marker_stderr
     old_header, old = table(path.read_bytes())
     header, new = table(shipped_path.read_bytes())
     assert old_header == header and sorted(old) == sorted(new)

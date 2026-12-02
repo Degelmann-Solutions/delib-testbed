@@ -10,8 +10,8 @@ core and the product, run against run, never against a stored number:
 - *A point in force set to arrears:* no premium from the valuation date, the state ``arrears`` in
   the first and the second month and ``paid_up`` from the third, ``prem_free_start_mth()`` the
   valuation month plus 2, the death benefit from there the paid-up sum times the factor of the
-  plan; ``arrears_setoff_pp()`` is the opening arrears alone where the hooks of the arrears are
-  the core's.
+  plan; ``arrears_setoff_pp()`` is the opening arrears, the column ``arrears_pp_init``, plus
+  the gross instalments that fall due in the two months of the arrears, the product's hooks.
 - *The hooks of the arrears* (overridden in a copy): ``arrears_setoff_pp()`` is the opening
   arrears plus the two instalments of the first two months.
 - *The core's value* (the item set to -1): the state holds over the frame, ``prem_free_start_mth()``
@@ -92,7 +92,22 @@ def test_arrears_runs_two_months_and_then_the_contract_is_paid_up(arrears, shipp
     assert 0.0 < pup < before.sum_assured()
     for t in range(s + 2, item.proj_len()):
         assert item.benefit_pp(t) == pup * item.benefit_factor(t), t
-    assert item.arrears_setoff_pp() == 0.0
+    # The product overrides the hooks of the arrears: the set-off is the column arrears_pp_init
+    # plus the gross instalment of the policy year in each month of the arrears in which one
+    # falls due, before the conversion.
+    stock = item.arrears_stock_init_pp()
+    assert stock == float(item.model_point()["arrears_pp_init"])
+    owed = []
+    for t in range(s, s + MONTHS):
+        start = item.prem_year_start_mth(t)
+        due = item.in_prem_term(t) and item.is_instalment_due(t) and item.is_prem_arrears(t)
+        assert item.arrears_due_inst_pp(t) == (
+            item.prem_gross_level_pp_mth(start) * item.prem_freq_load_mth(start)
+            / item.instalments_mth(t) if due else 0.0), t
+        owed.append(item.arrears_due_inst_pp(t))
+    assert any(owed)
+    assert item.arrears_setoff_pp() == stock + sum(owed)
+    assert item.arrears_due_inst_pp(s + MONTHS) == 0.0
 
 
 def test_the_setoff_is_the_opening_arrears_plus_the_instalments_of_the_two_months(hooked):

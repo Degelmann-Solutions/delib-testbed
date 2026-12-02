@@ -272,7 +272,7 @@ basis and provenance.
 | `paid_up_annuity_pp_init` | number ≥ 0 | The paid-up annual annuity at the valuation date. Neutral value `0.0` on every point | none |
 | `paid_up_m_init` | int ≥ 0 | Months since the contract was made paid-up. Neutral value `0` on every point | none |
 | `reinstate_count_init` | int ≥ 0 | Number of reinstatements up to the valuation date. Neutral value `0` on every point | none |
-| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date. Neutral value `0.0` on every point; point 20 carries 100 EUR. Above 0 it is set off once against the opening account, `av_open_pp() = max(0, av_pp_init − arrears_pp_init())`, in whatever premium state the contract is | `av_open_pp()` |
+| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date. Neutral value `0.0` on every point; point 20 carries 100 EUR. Above 0 it is set off once against the opening account, `av_open_pp() = max(0, av_pp_init − arrears_pp_init() + manual_adj_pp_init())`, in whatever premium state the contract is | `av_open_pp()` |
 | `deferred_prem_pp_init` | number ≥ 0 | The deferred premiums per policy still owed at the valuation date. Neutral value `0.0` on every point | none |
 | `deferral_m_left` | int ≥ 0 | Months the premium deferral still runs. Neutral value `0` on every point | none |
 | `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest, 0 otherwise. Neutral value `0` on every point | none |
@@ -294,7 +294,7 @@ basis and provenance.
 | `transfer_in_pp_init` | number ≥ 0 | The capital transferred in from another provider per policy. Neutral value `0.0` on every point | none |
 | `transfer_in_guar_pp_init` | number ≥ 0 | The guaranteed part of the capital transferred in per policy. Neutral value `0.0` on every point | none |
 | `other_annuity_pp` | number ≥ 0 | The annual annuity from other contracts that counts towards a threshold. Neutral value `0.0` on every point | none |
-| `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy. Neutral value `0.0` on every point | none |
+| `manual_adj_pp_init` | number | A manual correction of the contract value per policy (*Altlast der Bestandsführung*), hand-booked, positive or negative; added to the opening account at the valuation date in `av_open_pp()`, before the floor at 0, as the Kapitallebensversicherung credits its *Deckungskapital*. Neutral value `0.0` on every point but point 20, which carries −50,00 EUR | `av_open_pp()` |
 | `pup_m` | int ≥ 0 | The first paid-up policy month, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |

@@ -147,11 +147,15 @@ zero.
 (`arrears_pp_init`, neutral 0,0 on every point but point 20, which carries 100 EUR) is owed
 and not paid at the valuation date. The benefits are formed from one account per contract,
 so the arrears are set off against the opening *Deckungskapital* at `t_start()`, not per
-month and not per premium state: `av_open_pp() = max(0, av_pp_init − arrears_pp_init())`.
-The premium-paying cohort opens with `av_open_pp()` in `av_pp(0)`, and the premium-free
-block opens with `av_open_pp() × pols_if_init` in `av_pu_at(0, "BEF_PREM")`. The death
-benefit, the *Rentenbeginn* conversion and the annuity all follow that account, so the
-arrears reduce each of them through it; no other cell reads the column.
+month and not per premium state. The same account takes the **manual correction**
+(`manual_adj_pp_init`, neutral 0,0 on every point but point 20, which carries −50,00 EUR; a hand-booked *Altlast der Bestandsführung*
+that may be negative), credited at the valuation date as the Kapitallebensversicherung
+credits its *Deckungskapital*: `av_open_pp() = max(0, av_pp_init − arrears_pp_init() +
+manual_adj_pp_init())`. The premium-paying cohort opens with `av_open_pp()` in `av_pp(0)`, and the
+premium-free block opens with `av_open_pp() × pols_if_init` in `av_pu_at(0, "BEF_PREM")`. The
+death benefit, the *Rentenbeginn* conversion and the annuity all follow that account, so the
+arrears and the correction reduce or raise each of them through it; no other cell reads the
+columns.
 
 ## A *Beitragsfreistellung* is not a lapse
 

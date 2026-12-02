@@ -1508,16 +1508,22 @@ def arrears_pp_init():
 
 def av_open_pp():
     """The *Deckungskapital* per policy the account opens with at the valuation date:
-    ``max(0.0, av_pp_init - arrears_pp_init())``, the column ``av_pp_init`` less the arrears.
+    ``max(0.0, av_pp_init - arrears_pp_init() + manual_adj_pp_init())``, the column
+    ``av_pp_init`` less the arrears plus the manual correction.
 
     The arrears reduce the amount from which the paid-up benefit is formed, and they are
-    settled against due benefits (§ 165 Abs. 3 VVG and the policy terms). The model carries
-    one account per contract from which every benefit is formed, so the arrears are taken
-    into its opening balance once, at ``t_start()``, and the balance is not taken below 0.
+    settled against due benefits (§ 165 Abs. 3 VVG and the policy terms). The manual
+    correction (*Altlast der Bestandsführung*, a hand-booked correction of the contract
+    value, positive or negative) is credited to the account at the valuation date, as the
+    Kapitallebensversicherung credits its Deckungskapital. The model carries one account per
+    contract from which every benefit is formed, so both are taken into its opening balance
+    once, at ``t_start()``, and the balance is not taken below 0.
 
-    On a point without arrears this is the column ``av_pp_init`` itself.
+    On a point without arrears and without a correction this is the column ``av_pp_init``
+    itself.
     """
-    return max(0.0, float(model_point()["av_pp_init"]) - arrears_pp_init())
+    return max(0.0, float(model_point()["av_pp_init"]) - arrears_pp_init()
+               + manual_adj_pp_init())                                # noqa: F821
 
 
 def av_pp(k):

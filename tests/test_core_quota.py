@@ -211,11 +211,17 @@ PAYOUT_ROLE_CELLS = {"annuity_mort_table_name", "annuity_role_led", "annuity_mor
                      "age_shift_of", "birth_year", "mort_tariff_unisex", "param_at", "smoker_key",
                      "table_access_at", "unisex_blend", "unisex_mix_male"}
 
+# The cells of PAYOUT_ROLE_CELLS the Indexpolice overrides, executed as its own and so not
+# counted as core: ``mort_tariff_unisex``, read for the point since the rule of 2026-11-30 that
+# prices the generations 2007 and 2012 on the insured's own sex.
+INDEX_ROLE_OVERRIDES = {"mort_tariff_unisex"}
+
 
 def test_the_executed_cells_of_the_table_factory_count_as_core(tmp_path, quotas):
     """Index against a copy with a ``mort_rate_at_age`` of its own and no choice: in the
     copy the override is an executed product cell; in Index the core's hooks and the
-    factory's cells are executed in its place, all core."""
+    factory's cells are executed in its place, all core but the cells of the annuity role
+    Index overrides, ``INDEX_ROLE_OVERRIDES``, which count as its own."""
     shipped = quotas["indexpolice"]
     figures = core_quota.measure(unswitched_copy(tmp_path))
     # the copy's payout reads an end age and a rate of its own in place of the annuity role
@@ -225,12 +231,23 @@ def test_the_executed_cells_of_the_table_factory_count_as_core(tmp_path, quotas)
            "annuity_mort_access_basis", "annuity_mort_access_gen", "annuity_mort_rate_of",
            "mort_rate_tariff_at_age"}
     tables = FACTORY_CELLS | {"tables.makeham"} | PAYOUT_ROLE_CELLS | {"mort_rate_table_basis"}
+    # a cell of the role the Indexpolice overrides is executed in its place, but as its own
+    model = model_of("indexpolice")
+    try:
+        static = model.Projection.cells
+        assert {name for name in PAYOUT_ROLE_CELLS
+                if not static[name]._is_derived()} == INDEX_ROLE_OVERRIDES
+    finally:
+        model.close()
+    core_tables = tables - INDEX_ROLE_OVERRIDES
     assert not [name for name in figures["executed_cells"] if "." in name]
     assert set(shipped["executed_cells"]) == set(figures["executed_cells"]) | tables | FACTORY_HOOKS
-    assert set(shipped["core_cells"]) == (set(figures["core_cells"]) | tables | FACTORY_HOOKS
+    assert set(shipped["core_cells"]) == (set(figures["core_cells"]) | core_tables | FACTORY_HOOKS
                                           | own)
+    assert not INDEX_ROLE_OVERRIDES & set(shipped["core_cells"])
     assert own <= set(figures["executed_cells"])
     assert not own & set(figures["core_cells"])
     assert shipped["executed"] == figures["executed"] + len(tables) + len(FACTORY_HOOKS)
-    assert shipped["core"] == figures["core"] + len(tables) + len(FACTORY_HOOKS) + len(own)
+    assert shipped["core"] == (figures["core"] + len(core_tables) + len(FACTORY_HOOKS)
+                               + len(own))
     assert shipped["quota"] == shipped["core"] / shipped["executed"]

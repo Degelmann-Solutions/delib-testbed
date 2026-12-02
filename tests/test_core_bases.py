@@ -7,7 +7,10 @@
   ``mort_table_basis`` the table of ``mort_table_name()``; an unknown purpose raises.
 - In a scratch copy of RLV a row of ``param_basis.csv`` gives its value to the purpose it
   names alone and leaves every other purpose at the value every purpose reads, the
-  interest ``rechnungszins`` as a table choice and a cost loading.
+  interest ``rechnungszins`` as a table choice and a cost loading; the copy is without RLV's
+  rows per generation of the cost loading ``load_acq_bsum_once`` in ``param_keyed.csv``
+  (the generations sold up to 2014), which a value of a purpose may not replace, and point 1
+  is of a generation those rows do not name.
 - In a scratch copy of KLV, without its rows per generation of the item in
   ``param_keyed.csv`` (which a value of a purpose may not replace, below), a table of the
   purpose ``res`` acts on the core's first-order rate of that purpose alone and a cost
@@ -16,7 +19,8 @@
 - The loader refuses a file with other columns, an unknown purpose, a padded item, an item
   of the core file, an item of no layer of the tariff type, an item with values per tariff
   or generation, a value that is no number, an interest below 0 and an item twice for one
-  purpose, each with a ``ValueError`` naming the file.
+  purpose, each with a ``ValueError`` naming the file; the copies of RLV that test the other
+  faults on ``load_acq_bsum_once`` are without its rows per generation.
 
 The tests read shipped points only and change scratch copies only.
 """
@@ -102,6 +106,7 @@ def test_a_row_gives_its_value_to_its_purpose_alone(tmp_path, product_models):
     shipped = product_models(RLV).Projection[POINT]
     rate = shipped.rechnungszins()
     folder = product_copy(tmp_path, RLV)
+    drop_keyed_rows(folder, "load_acq_bsum_once")
     write_basis(folder, "res,rechnungszins,0.0175", "surr,load_acq_bsum_once,0.04",
                 "res,mort_nr_table,dav2008t_proxy", "bonus,rechnungszins,0")
     copy = mx.read_model(folder / MODELS[RLV], name="BasisProbe")
@@ -143,6 +148,7 @@ def test_a_row_gives_its_value_to_its_purpose_alone(tmp_path, product_models):
         "negative_interest", "twice"])
 def test_the_loader_refuses_a_broken_file(tmp_path, rows, header, words):
     folder = product_copy(tmp_path, RLV)
+    drop_keyed_rows(folder, "load_acq_bsum_once")
     write_basis(folder, *rows, header=header)
     copy = mx.read_model(folder / MODELS[RLV], name="BasisBroken")
     try:

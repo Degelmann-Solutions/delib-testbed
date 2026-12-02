@@ -105,6 +105,13 @@ RLV_MOVED_REFERENCES = {
     "check_tol": 1e-08,
 }
 
+# The items of RLV_MOVED_REFERENCES whose row a rule of phase B set to another value, with that
+# value; the item keeps the literal's type and its layer. ``unisex_mix_male`` 0.65 since the
+# rule of 2026-11-30: 60 % men in the portfolio plus five percentage points of safety margin.
+RLV_RULE_VALUES = {
+    "unisex_mix_male": 0.65,
+}
+
 # The 4 numeric References KLV's ``Projection`` held and its cells read, as their former
 # Python literals. A rule of phase B may set another value in the item's row
 # (``bfz_min_sum``, 5000.0 since the task of 2026-11-27); the item keeps the literal's type and
@@ -239,9 +246,11 @@ def test_rlv_references_stand_in_their_layer(product_models):
     assert "sicherheitszuschlag_m" not in model.Projection.refs
     assert "mort_load_first" not in data.param_dict()
     assert data.param("mort_be_factor") == 0.75
+    assert set(RLV_RULE_VALUES) <= set(RLV_MOVED_REFERENCES)
     for item, literal in RLV_MOVED_REFERENCES.items():
         value = data.param(item)
-        assert type(value) is type(literal) and value == literal, item
+        assert type(value) is type(literal), item
+        assert value == RLV_RULE_VALUES.get(item, literal), item
         assert item in layers[param_layer_of(item)], item
         assert item not in model.Projection.refs, item
 
@@ -396,9 +405,14 @@ def test_pflege_guards_read_the_core_epsilon():
 # (docs/core.md, "Formula literals"): every other literal of a formula is a parameter row.
 STRUCTURAL_LITERALS = {
     "core": {"2", "4", "11", "12", "12.0", "10000.0"},
-    "basisrente": {"12", "12.0"},
-    "berufsunfaehigkeit": {"2", "12", "12.0"},
-    "fondsgebundene_rentenversicherung": {"0.5", "0.99", "5.0", "12", "12.0", "200"},
+    # Basis and RV: the last month of a policy year (11) in the months an open acquisition
+    # cost is repaid; BU: the positions of its ledgers and its state tuples (3 to 7) and the
+    # per mille of the Risikozuschlag (1000.0); FRV and RLV: the per mille of the
+    # Risikozuschlag (1000.0).
+    "basisrente": {"11", "12", "12.0"},
+    "berufsunfaehigkeit": {"2", "3", "4", "5", "6", "7", "12", "12.0", "1000.0"},
+    "fondsgebundene_rentenversicherung": {"0.5", "0.99", "5.0", "12", "12.0", "200",
+                                          "1000.0"},
     "indexpolice": {"11", "12", "12.0", "13"},
     # KLV: the second life (2), the month arithmetic of an anniversary (10, 11, 12), the half
     # and the three quarters of the term of plan_a (2, 3, 4), the rounding to cents and half a
@@ -406,10 +420,10 @@ STRUCTURAL_LITERALS = {
     # above 0.5 (0.5).
     "kapitallebensversicherung": {"0.5", "2", "2.0", "3", "4", "10", "11", "12", "12.0",
                                   "100.0", "1000.0"},
-    "klassische_rentenversicherung": {"2", "12", "12.0"},
+    "klassische_rentenversicherung": {"2", "11", "12", "12.0"},
     "pflegerentenversicherung": {"2", "3", "4", "5", "12", "12.0", "60"},
     "riester_rente": {"12", "12.0"},
-    "risikolebensversicherung": {"2", "12", "12.0"},
+    "risikolebensversicherung": {"2", "12", "12.0", "1000.0"},
     "sofortrente": {"0.5", "1e-10", "2", "12", "12.0", "200"},
 }
 

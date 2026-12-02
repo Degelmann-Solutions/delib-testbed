@@ -1672,6 +1672,23 @@ def pup_start_mth():
     return 12 * (pup_year() - 1) if pup_year() > 0 else -1
 
 
+def arrears_paid_up_m():
+    """The months from the valuation date after which a contract in arrears turns paid-up,
+    the item ``arrears_m_to_paid_up`` of *param_tariff_type.csv*, 2; -1 would hold the state.
+
+    A contract in *Verzug* is, after the reminder and the termination by the insurer, converted
+    into a premium-free one (sections 166 and 165 VVG), two months after the valuation date as
+    in the *Kapitallebensversicherung*: the state ``prem_status_mth`` reads this hook, so the
+    premium stays stopped and ``charge_admin_pp`` takes the premium-free rate from that policy
+    year on. The rule applies to a point in ``arrears`` only; on every other state the cell
+    is not read.
+
+    Override reason: the arrears of the classic annuity turn premium-free after the two months
+    of the item, products/klassische_rentenversicherung/technical-notes.md, "Premium arrears into the paid-up state"
+    """
+    return int(param("arrears_m_to_paid_up"))                        # noqa: F821
+
+
 def paid_up(k):
     """True where the contract has been made premium-free by ``pup_year``.
 

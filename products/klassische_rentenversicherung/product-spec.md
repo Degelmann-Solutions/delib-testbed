@@ -733,6 +733,14 @@ month at Zurich and NÜRNBERGER, 600,00 € a year for a partial surrender at Co
 to § 169 Abs. 3 **to 5** — *"Bei der Beitragsfreistellung wird kein Abzug erhoben"* [S4] § 10 Abs. 9,
 and likewise [S8] § 7 Abs. 7 — which is what the model does.
 
+**Premium arrears.** A contract in *Verzug* is, after the reminder and the termination by the insurer,
+converted into a premium-free one under § 166 VVG with § 165 VVG [REG-R28] [REG-R30]. The model takes the
+period of two months from the valuation date, as in the *Kapitallebensversicherung* [std]
+(`arrears_m_to_paid_up` = 2). From then on the contract is premium-free and its balance runs on at the
+premium-free administration rate; the premium is not paid in the months in arrears, and the instalments
+not paid are not set off against the account. The *Wahljahr* of the *Beitragsfreistellung* is not
+changed by it. See the technical notes, "Premium arrears into the paid-up state".
+
 ---
 
 ## Riders and options

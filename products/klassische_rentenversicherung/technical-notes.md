@@ -907,6 +907,21 @@ in the anniversary month rather than spreading it geometrically: § 165 makes th
 the end of the *Versicherungsperiode*, not a twelfth of the way into it. **No *Stornoabzug* is applied on the paid-up route [std]**: Abs. 5 is drafted for a payout on
 *Kündigung*, and here the contract continues. The alternative is a documented variant.
 
+### Premium arrears into the paid-up state
+
+A contract in *Verzug* (`prem_status` = `arrears`) is, after the reminder and the termination by the
+insurer, converted into a premium-free one (§ 166 VVG with § 165 VVG). The period is the item
+`arrears_m_to_paid_up` of `param_tariff_type.csv`, **2 months** from the valuation date, as in the
+*Kapitallebensversicherung* [std]; the core's hook `arrears_paid_up_m()` reads it, and `prem_status_mth`
+turns the state `paid_up` from `duration_m_init()` plus that many months on. A contract `arrears` at the
+valuation date therefore pays no premium from the valuation month on, and its *Guthaben* runs on
+without premium at the premium-free administration rate `charge_admin_pup_av_ann`: `paid_up(k)` asks the
+state of the first month of the policy year, so the rate applies from the first anniversary that lies two
+months or more after the valuation date. No instalment is booked for the months in arrears; the premium
+was never credited, so nothing is set off. The Wahljahr cells (`pup_year`, `pup_value_pp`, `pup_cashout`,
+`pup_uplift`) read the election `pup_m` and are unchanged: the account is not reset to the § 169 value
+and the minimum annuity `min_annuity_mth` is not tested. On every other state nothing changes.
+
 ### Decrements and the in-force recursion
 
 **Monthly**, with deaths before surrenders **[std]** inside each month, which is the annual grid's

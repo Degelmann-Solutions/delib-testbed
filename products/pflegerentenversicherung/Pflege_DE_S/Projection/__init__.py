@@ -1157,25 +1157,90 @@ def esc_pg(t, g):
 
 def rente_ledger_neutral():
     """Whether every life carries the agreed *Pflegerente* :func:`rente_mth` in every month:
-    no change agreed in :func:`rente_mth_changes` and no *Beitragsfreistellung*, the core's
-    ``prem_free_start_mth()`` -1.
+    no change agreed in :func:`rente_mth_changes`, no *Beitragsfreistellung*, the core's
+    ``prem_free_start_mth()`` -1, and no cut at the end of a premium pause,
+    :func:`pause_benefit_end_t` -1.
 
     Then the value ledger :func:`rente_ledger` is the head count of :func:`pols_ledger` and its
     escalation ledger, state by state, and no cell rolls it forward a second time.
     """
-    return not rente_mth_changes() and prem_free_start_mth() < 0     # noqa: F821
+    return (not rente_mth_changes() and prem_free_start_mth() < 0    # noqa: F821
+            and pause_benefit_end_t() < 0)
 
 
 def rente_act_factor(t):
     """The factor on the *Pflegerente* of the active lives at the start of month t: the agreed
     *Pflegerente* of the month over that of the month before, :func:`rente_mth_at`; 1.0 where
     the two are equal or the one before is 0.0, and in a month free of premium, the core's
-    ``is_prem_free(t)``: the paid-up *Pflegerente* takes no change."""
+    ``is_prem_free(t)``: the paid-up *Pflegerente* takes no change.  In the month of the end of
+    a premium pause, :func:`pause_benefit_end_t`, the factor is multiplied by
+    :func:`pause_rente_factor`, also where it is otherwise 1.0, except in a month free of premium.
+    """
+    if is_prem_free(t):                                              # noqa: F821
+        return 1.0
     new = rente_mth_at(t)
     old = rente_mth_at(t - 1)
-    if new == old or old == 0.0 or is_prem_free(t):                  # noqa: F821
+    if new == old or old == 0.0:
+        factor = 1.0
+    else:
+        factor = new / old
+    if t == pause_benefit_end_t():
+        factor *= pause_rente_factor()
+    return factor
+
+
+def pause_effect():
+    """What a premium pause reduces, from the model point's ``pause_effect`` column, as text.
+
+    The read cell of the column.  :func:`pause_benefit_end_t` reads it: ``benefit``, the neutral
+    value, and ``reserve`` act, in this product as one calculation; every other value changes
+    nothing here.
+    """
+    return str(model_point()["pause_effect"])                        # noqa: F821
+
+
+def pause_benefit_end_t():
+    """The month of the frame at the end of the premium pause, ``duration_m_init() +
+    pause_m_left() - clock_offset_mth()``, where the contract is ``paused`` with
+    ``pause_m_left()`` above 0 and :func:`pause_effect` is ``benefit`` or ``reserve``; -1
+    otherwise.  The month from which the *Pflegerente* of the active lives is lower by the
+    instalments the pause missed (:func:`pause_rente_factor`)."""
+    if (prem_status() == "paused" and pause_m_left() > 0             # noqa: F821
+            and pause_effect() in ("benefit", "reserve")):
+        return duration_m_init() + pause_m_left() - clock_offset_mth()  # noqa: F821
+    return -1
+
+
+def pause_missed_pp():
+    """The instalments the pause missed, in euro per policy, without interest: the premium
+    paid per instalment, ``premium_mth_pp_mth(t) * prem_cycle()``, summed over the months from
+    :func:`t_start` up to the one before :func:`pause_benefit_end_t` in which an instalment
+    falls due on the schedule, :func:`prem_due_tariff`; 0.0 where :func:`pause_benefit_end_t` is -1."""
+    end = pause_benefit_end_t()
+    if end < 0:
+        return 0.0
+    total = 0.0
+    for t in range(t_start(), end):                                  # noqa: F821
+        if prem_due_tariff(t):
+            total += premium_mth_pp_mth(t) * prem_cycle()            # noqa: F821
+    return total
+
+
+def pause_rente_factor():
+    """The factor on the *Pflegerente* of the active lives at the end of the premium pause: 1.0
+    minus the missed instalments, :func:`pause_missed_pp`, over the first-order value at that
+    month of the *Pflegerente* of an active life at :func:`rente_mth`, no premium,
+    ``res_rente_values(t, False)[0]``, floored at 0.0.  The benefit falls so that premium and
+    benefit are equivalent again, the premium unchanged; the missed instalments over the value per
+    1 EUR, taken on :func:`rente_mth`, are this fraction.  1.0 where :func:`pause_benefit_end_t`
+    is -1, lies not before :func:`proj_len`, or that value is not above 0.0."""
+    end = pause_benefit_end_t()
+    if end < 0 or end >= proj_len():                                 # noqa: F821
         return 1.0
-    return new / old
+    value = res_rente_values(end, False)[0]
+    if value <= 0.0:
+        return 1.0
+    return max(0.0, 1.0 - pause_missed_pp() / value)
 
 
 def rente_roll(t):

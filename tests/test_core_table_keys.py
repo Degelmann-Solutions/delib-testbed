@@ -218,23 +218,29 @@ def test_the_usage_scan_counts_a_keyed_read_and_the_tables_its_rows_name(tmp_pat
 
 
 def test_the_usage_scan_reports_an_item_of_the_file_no_cell_reads_so(tmp_path):
-    """Riester reads its annuitant table in a hook of its own that reads no keyed access; the
-    row is read by the core's access of the insured, which its *Rentenfaktor* reaches
+    """Riester reads the keyed access of its annuitant table in its hook of its own,
+    ``annuity_mort_rate``, since the annuitant table of its generations 2002 and 2004; the
+    row is read too by the core's access of the insured, which its *Rentenfaktor* reaches
     (docs/core.md, "The Riester-Rente on the payout of the core"), and of the second life,
     which its column ``claims_survivor`` and its reserve's ``res_survivor_pp`` reach (docs/core.md,
     "The benefits after a death in payment"). In a copy whose ``claims_survivor`` and
-    ``res_survivor_pp`` are cells of their own and whose access of
-    the insured reads the item alone no cell reads the row: a problem."""
+    ``res_survivor_pp`` are cells of their own and whose access of the insured and own hook
+    read the item alone no cell reads the row: a problem."""
     folder = product_copy(tmp_path, RIESTER)
     write_keys(folder, "annuity_mort_table,-,F,-,dav2008t_nr_proxy,0,1.0")
     usage, _items = _scan(folder, "TableKeysRead")
     assert usage.problems == []
     assert usage.key_reads["annuity_mort_table"] == {"annuity_mort_access",
-                                                      "annuity_mort_access2"}
+                                                      "annuity_mort_access2",
+                                                      "annuity_mort_rate"}
     assert "dav2008t_nr_proxy" not in param_usage.unchosen_tables([usage])
     folder = product_copy(tmp_path / "unread", RIESTER)
     write_keys(folder, "annuity_mort_table,-,F,-,dav2008t_nr_proxy,0,1.0")
-    add_cells(projection_file(folder, RIESTER), SURVIVOR_ZERO + ACCESS_UNKEYED)
+    path = projection_file(folder, RIESTER)
+    text = path.read_text(encoding="utf-8")
+    assert text.count(HOOK_KEYED) == 1
+    path.write_text(text.replace(HOOK_KEYED, HOOK_UNKEYED), encoding="utf-8")
+    add_cells(path, SURVIVOR_ZERO + ACCESS_UNKEYED)
     usage, _items = _scan(folder, "TableKeysUnread")
     assert len(usage.problems) == 1, usage.problems
     assert "'annuity_mort_table'" in usage.problems[0]
@@ -260,6 +266,11 @@ def res_survivor_pp(t):
     """
     return 0.0
 '''
+
+# The read of the keyed access in Riester's own hook ``annuity_mort_rate``, and the read of
+# the item alone that replaces it in the copy that reads no row.
+HOOK_KEYED = 'access = table_access("annuity_mort_table", sex_code)'
+HOOK_UNKEYED = 'access = ()'
 
 ACCESS_UNKEYED = '''
 

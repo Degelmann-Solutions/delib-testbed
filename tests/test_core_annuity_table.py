@@ -10,8 +10,10 @@
 - In a scratch copy with one row for the year of birth of a shipped point, the rate the
   main role reads for that point is the rate of the base table at the shifted age, read in
   the product as shipped, and the rate of a point of another year is as shipped; the same
-  for the annuity role of Riester, whose own payout cell reads its table as shipped. A row
-  that names the point's generation acts on it, one of another generation does not.
+  for the annuity role of Riester, whose own payout cell ``annuity_mort_rate`` reads the
+  role's keyed access and its shift since the annuitant table of its generations 2002 and
+  2004. A row that names the point's generation acts on it, one of another generation does
+  not.
 - The loader refuses a file with other columns, an item that is no table choice or stands in
   no layer of the tariff type, a key outside its list, a year or a shift that is no whole
   number, an interval whose first year lies after its last and two rows that can hold for
@@ -153,8 +155,8 @@ def test_a_row_of_a_generation_acts_on_its_points_alone(tmp_path, product_models
         copy.close()
 
 
-def test_the_annuity_role_reads_its_shift_and_riester_s_own_cell_does_not(tmp_path,
-                                                                         product_models):
+def test_the_annuity_role_reads_its_shift_and_riester_s_own_cell_reads_it_too(tmp_path,
+                                                                             product_models):
     shipped = product_models(RIESTER).Projection[1]
     assert (shipped.birth_year(), shipped.sex()) == (1977, "F")
     folder = product_copy(tmp_path, RIESTER)
@@ -170,17 +172,24 @@ def test_the_annuity_role_reads_its_shift_and_riester_s_own_cell_does_not(tmp_pa
                 "F", x - 1)
             assert item.annuity_mort_rate_table("M", x) == shipped.annuity_mort_rate_table(
                 "M", x)
-            assert item.annuity_mort_rate("F", x) == shipped.annuity_mort_rate("F", x)
+            # Riester's own payout rate reads the access of the role and its shift: the
+            # rate of its table at the shifted age, the rate of a man as shipped
+            assert item.annuity_mort_rate("F", x) == item.annuity_mort_rate_table("F", x)
+            assert item.annuity_mort_rate("F", x) == shipped.annuity_mort_rate("F", x - 1)
+            assert item.annuity_mort_rate("M", x) == shipped.annuity_mort_rate("M", x)
         # The main role keeps its rate: the row names the item of the annuity role.
         assert item.mort_table_access("F") == shipped.mort_table_access("F")
-        # Riester's own best estimate in payout reads no shift; its Rentenfaktor reads the
-        # insured's through the core's access of the purpose annuity (docs/core.md, "The
-        # Riester-Rente on the payout of the core"), and the core's survivor that of the
-        # second life (docs/core.md, "The benefits after a death in payment").
+        # Riester's own best estimate in payout reads the shift in its own cell
+        # ``annuity_mort_rate`` (the annuitant table of the generations 2002 and 2004); its
+        # Rentenfaktor reads the insured's through the core's access of the purpose annuity
+        # (docs/core.md, "The Riester-Rente on the payout of the core"), and the core's
+        # survivor that of the second life (docs/core.md, "The benefits after a death in
+        # payment").
         assert item.ann_factor() != shipped.ann_factor()
         usage = param_usage.scan(copy)
         assert usage.shift_reads["annuity_mort_table"] == {"annuity_mort_access",
-                                                            "annuity_mort_access2"}
+                                                            "annuity_mort_access2",
+                                                            "annuity_mort_rate"}
     finally:
         copy.close()
 

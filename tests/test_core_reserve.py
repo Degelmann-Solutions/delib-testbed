@@ -44,10 +44,10 @@
   the *Referenzzins* less the sum without it, with lapse, where the *Referenzzins* lies
   below the interest, and ``zzr`` it times the policies in force on the first such point,
   and 0.0 in every month where it does not (on every point of RLV). On a model read for the test alone with
-  another *Referenzzins* and a generation that raises where it is read (in a product whose own
-  formulas read the generation, KLV's, the generation as shipped and the core's cells of the
-  ZZR, none of which reads it), every column but
-  ``zzr`` of up to three shipped points, the reserve premium, the surrender value of the reserve
+  another *Referenzzins* and a generation that raises where it is read (in a product whose
+  formulas read the generation, by its own cells or by its values and tables per generation,
+  the generation as shipped and the core's cells of the ZZR, none of which reads it), every
+  column but ``zzr`` of up to three shipped points, the reserve premium, the surrender value of the reserve
   and the product's surrender value stay as shipped, and ``zzr`` is not 0.0: the ZZR enters
   no other number and reads no generation, so that for the generations ``1942``, ``1967``
   and ``1987`` the surrender value and the reserve premium stay untouched.
@@ -523,14 +523,31 @@ def _zzr_ref_rate_nil():
     return 0.0
 
 
+def reads_the_generation(model, source):
+    """Whether the product's formulas read the point's generation: its own ``Projection``
+    names it, or reads a table by generation (``table_generation``), or a row of its
+    ``param_keyed.csv`` or ``param_table_keys.csv`` names a generation, which the core's
+    ``param`` and ``table_access_of`` then read (the rules of phase B with values per
+    generation)."""
+    if "tariff_generation()" in source or "table_generation(" in source:
+        return True
+    data = model.Data
+    return (any(generation != "-" for rows in data.param_keyed().values()
+                for _tariff, generation in rows)
+            or any(generation != "-" for rows in data.param_table_keys().values()
+                   for generation, _sex, _smoker in rows))
+
+
 @pytest.mark.parametrize("product", WIRED)
 def test_the_zzr_leaves_surrender_value_reserve_premium_and_generation_alone(
         product, product_models):
     """With another Referenzzins and a generation no cell may read, every column but ``zzr``,
     the surrender value and the reserve premium of three shipped points stay as shipped: what the ZZR computes
     enters none of them, for the generations 1942, 1967 and 1987 as for every other. A product
-    whose own formulas read the generation (KLV's rules of phase B) keeps it; there the cells
-    of the ZZR are the core's, and none of them reads the generation."""
+    whose formulas read the generation (``reads_the_generation``: KLV's and Basis' own rules of
+    phase B, and the values and tables per generation of RLV, Sofort, RV, Riester and the
+    Indexpolice) keeps it; there the cells of the ZZR are the core's, and none of them reads
+    the generation."""
     shipped = product_models(product)
     model = mx.read_model(PRODUCTS_DIR / product / MODELS[product], name="ZzrAloneProbe")
     try:
@@ -538,7 +555,7 @@ def test_the_zzr_leaves_surrender_value_reserve_premium_and_generation_alone(
         space.zzr_ref_rate.formula = _zzr_ref_rate_nil
         source = (PRODUCTS_DIR / product / MODELS[product] / "Projection"
                   / "__init__.py").read_text(encoding="utf-8")
-        if "tariff_generation()" in source:
+        if reads_the_generation(shipped, source):
             zzr_cells = [name for name in model.CoreProjection.cells if name.startswith("zzr")]
             assert zzr_cells
             for name in zzr_cells:

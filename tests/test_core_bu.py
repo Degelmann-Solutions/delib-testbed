@@ -1,14 +1,15 @@
 """BU's cohorts on the common core (``docs/core.md``): the claim-cohort arrays and the rates by
 age.
 
-- Ages outside its inception table hold the table's ends.
+- Ages outside its inception table hold the ends of the rows a point reads, its generation's
+  own rows or the rows of every generation.
 - The cohort arrays equal the list recursion and seed age and step; the cohort index and
   step sliced equal the vectors by month; the rate tuples by age equal the
   cells by claim year, and the rate arrays by age the tuples.
 - The shared caches are read-only: BU's cohort index and step arrays, their slices included,
   raise on a write.
 - BU's claim-year caps are the last ``dur_year`` of its claim-duration table, so a scratch
-  copy with a twelfth row reads it.
+  copy with a twelfth row of every generation (``-``) reads it.
 - The members of the amounts, the rates and the premium stand at their neutral values on
   every shipped point (``docs/core.md``, "The amounts, the rates and the premium of a claim"):
   the share of the benefit 1.0, the factors of the contract on the inception and the
@@ -22,20 +23,40 @@ from __future__ import annotations
 
 import modelx as mx
 import numpy as np
+import pandas as pd
 import pytest
 
-from helpers import MODELS, product_copy
+from helpers import MODELS, PRODUCTS_DIR, product_copy
 
 
 def test_bu_ages_outside_the_inception_table_hold_its_ends(product_models):
     """The mortality lookups clamp nothing: they read the table factory
-    (``tests/test_tables.py``)."""
+    (``tests/test_tables.py``).
+
+    Every shipped point holds the ends of the rows it reads: the rows of its generation where
+    the file has rows of that generation (``1994``, ``2022`` and ``2025``), else the rows of
+    every generation; each of them runs over the ages 18 to 66."""
     model = product_models("berufsunfaehigkeit")
-    inception = model.Data.inception_table()
-    item = model.Projection[model.Data.model_point_table().index[0]]
+    data = model.Data
+    inception = data.inception_table()
     assert (int(inception.index.min()), int(inception.index.max())) == (18, 66)
-    assert item.inc_rate_at_age(10) == float(inception.at[18, "inc_rate"])
-    assert item.inc_rate_at_age(80) == float(inception.at[66, "inc_rate"])
+    rows = pd.read_csv(PRODUCTS_DIR / "berufsunfaehigkeit" / "inception_table.csv",
+                       dtype={"tariff_generation": str})
+    own = data.inception_table_generations()
+    assert set(own) == set(rows["tariff_generation"]) - {"-"}
+    for generation in own:
+        ages = rows.loc[rows["tariff_generation"] == generation, "age"]
+        assert sorted(ages) == list(range(18, 67)), generation
+    generations = set()
+    for point_id in data.model_point_table().index:
+        item = model.Projection[point_id]
+        generation = item.tariff_generation()
+        read = rows[rows["tariff_generation"] == (generation if generation in own else "-")]
+        rates = read.set_index("age")["inc_rate"]
+        assert item.inc_rate_at_age(10) == float(rates[18]), point_id
+        assert item.inc_rate_at_age(80) == float(rates[66]), point_id
+        generations.add(generation in own)
+    assert generations == {True, False}
 
 
 def _bu_roll_reference(qy, ry, g, ppols, pval, n):
@@ -227,7 +248,7 @@ def test_bu_claim_years_are_read_from_the_claim_duration_table(tmp_path, product
     assert type(last) is int and last == int(table.index.max()) == len(table) == 11
     folder = product_copy(tmp_path, "berufsunfaehigkeit")
     path = folder / "claim_duration_table.csv"
-    path.write_text(path.read_text(encoding="utf-8") + '12,0.005,"[std] test fixture"\n',
+    path.write_text(path.read_text(encoding="utf-8") + '-,12,0.005,"[std] test fixture"\n',
                     encoding="utf-8")
     copy = mx.read_model(folder / MODELS["berufsunfaehigkeit"], name="ClaimYearProbe")
     try:

@@ -1490,10 +1490,34 @@ def account_move_pols(k, timing):
     return pols_year_open(k)
 
 
+def arrears_pp_init():
+    """The premium arrears per policy at the valuation date, the model point's column
+    ``arrears_pp_init``; 0.0 on every neutral point.
+
+    Read by :func:`av_open_pp` alone: the arrears reduce the opening account once, at the
+    valuation date, in any premium state (§ 165 Abs. 3 VVG and the conditions).
+    """
+    return float(model_point()["arrears_pp_init"])                   # noqa: F821
+
+
+def av_open_pp():
+    """The opening account per policy at the valuation date, ``A(k_start())``: the balance
+    :func:`av_pp_init` states less the premium arrears :func:`arrears_pp_init`, not below 0.
+
+    The account every benefit is paid from takes the arrears once, here, and follows it:
+    the reserve, the death benefit and the maturity benefit read :func:`av_pp`, which opens
+    at this value. Where :func:`arrears_pp_init` is 0.0 it is :func:`av_pp_init` itself.
+    The guaranteed capital (:func:`prem_cum_pp_init`, :func:`guar_floor_pp`,
+    :func:`guar_cap_pp`) and the minimum death benefit of :func:`beitragssumme` are not
+    reduced by it.
+    """
+    return max(0.0, av_pp_init() - arrears_pp_init())                # noqa: F821
+
+
 def av_pp(k):
     """``A(k)``: the *Deckungskapital* per policy at time k, the **start** of period k.
 
-    ``av_pp_init()`` at ``k_start()``, then ``av_pp_at(k - 1, "AFT_CREDIT")``.  Defined at
+    ``av_open_pp()`` at ``k_start()``, then ``av_pp_at(k - 1, "AFT_CREDIT")``.  Defined at
     ``k = acc_len_y()``, *Rentenbeginn*, where it is the balance the maturity benefit is
     struck on.
 
@@ -1514,7 +1538,7 @@ def av_pp(k):
     if k < k_start() or k > acc_len_y():
         return 0.0
     if k == k_start():
-        return av_pp_init()
+        return av_open_pp()
     return av_pp_at(k - 1, "AFT_CREDIT")
 
 
@@ -1711,7 +1735,7 @@ def av_min_pp(k):
     flow statement, and it never touches a death or a maturity benefit.
 
     An in-force point starts it at :func:`av_min_pp_init`, the shadow account the point
-    states, where it is above 0, else at ``av_pp_init()``, the shadow account derived as the
+    states, where it is above 0, else at ``av_open_pp()``, the shadow account derived as the
     account itself; on a point whose first five years are behind it the two coincide, and
     the derived opening understates the floor of a policy inside them.
     """
@@ -1720,14 +1744,14 @@ def av_min_pp(k):
     if k == k_start():
         if av_min_pp_init() > 0.0:
             return av_min_pp_init()
-        return av_pp_init()
+        return av_open_pp()
     return av_min_pp_at(k - 1, "AFT_CREDIT")
 
 
 def av_min_pp_init():
     """The shadow account of the § 169 Abs. 3 floor per policy at the valuation date: the
     model point's column ``av_min_pp_init``, 0.0 for the one derived from the account,
-    :func:`av_min_pp` opening at ``av_pp_init()`` then."""
+    :func:`av_min_pp` opening at ``av_open_pp()`` then."""
     return float(model_point()["av_min_pp_init"])                    # noqa: F821
 
 

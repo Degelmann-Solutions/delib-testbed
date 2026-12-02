@@ -537,6 +537,13 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
     charge of item 33, and no premium flows in the arrears either. Points that are not in arrears are
     unchanged, and no check cell is changed.
 
+35. **Premium arrears at the valuation date reduce the opening account.** Arrears the contract carries at the
+    valuation date, the model point's column `arrears_pp_init`, reduce the amount from which the paid-up benefit
+    is made: the opening account is the balance the point states less the arrears, not below 0 (`av_open_pp()`),
+    in any premium state, once at the valuation date (§ 165 Abs. 3 VVG and the conditions). The account, the reserve, the death benefit and the maturity benefit follow it. The guaranteed
+    capital and the minimum death benefit are not reduced. On a point with no arrears nothing changes; point 19,
+    with 100 EUR of arrears, changes its result by design.
+
 ---
 
 ## Contractual mechanics

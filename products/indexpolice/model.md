@@ -321,6 +321,12 @@ then the reserve charge is `charge_admin_pup_av_ann`, 0,35 %. No premium flows i
 stock and its instalments stay the core's hooks, which this rule does not override. On every other state the
 hook is not read and nothing changes.
 
+The premium arrears the point states at the valuation date, `arrears_pp_init`, reduce the opening account once,
+whatever its premium state: `av_open_pp()` = `max(0, av_pp_init − arrears_pp_init)` is the balance the account opens
+at (`av_pp(k_start())`, and `av_min_pp(k_start())` where `av_min_pp_init` is not above 0). Reserve, death benefit
+and maturity benefit follow it; the guaranteed capital and the minimum death benefit do not. Where the column is 0.0
+nothing changes; point 19, with 100 EUR of arrears, changes by design.
+
 `av_min_pp(k)` is a **shadow** account carrying the same recursion with the acquisition
 charge on the statutory five-year spread of § 169 Abs. 3 VVG, and it exists only to produce
 `min_surr_pp(k)`. It is not the reserve, it is not published in the cash flow statement, and

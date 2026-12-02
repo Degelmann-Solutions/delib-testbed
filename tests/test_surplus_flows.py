@@ -11,9 +11,11 @@ against run, never against a stored number:
   the product has no base of its own the base, overridden in the product's ``Projection``;
   the copy runs, every check true, and its file is not the file of the run as shipped; read
   as a model, the use of every shipped point receives exactly the rate times the base;
-- *a use the product does not compute:* RV computes ``ansammlung`` alone, and a copy whose
-  point states another use of the class's list ends that point with the error that names
-  the value; a model whose point states ``bonus`` raises it in the cell of the use;
+- *a use the product does not compute:* RV computes ``ansammlung`` alone (its balance after the
+  credit less the administration charge on a point with an *Ansammlungsguthaben* at the
+  valuation date), and a copy whose point states another use of the class's list ends that
+  point with the error that names the value; a model whose point states ``bonus`` raises it
+  in the cell of the use;
 - *without the fixture nothing:* on the product as shipped no stream reaches the use
   (``tests/test_core_surplus.py``).
 
@@ -146,12 +148,25 @@ def test_rv_refuses_a_use_it_does_not_compute_in_the_cell_of_the_use():
 
 
 def test_rv_computes_the_ansammlung_on_every_shipped_point(product_models):
+    """The balance after the year's credit is the opening balance plus the credit; on a point
+    with an *Ansammlungsguthaben* at the valuation date, in the *Aufschubzeit*, less the
+    administration charge ``charge_admin_sur_av_ann`` on that balance (the rule of
+    2026-11-30)."""
     projection = product_models(RV).Projection
+    charged = 0
     for point_id in read_points(ROOT / "products" / RV)[1]:
         item = projection[point_id]
         assert item.surplus_use() == "ansammlung"
         k = item.k_start()
-        assert item.av_sur_pp_at(k, "AFT_INT") == item.av_sur_pp(k) + item.bonus_credited_pp(k)
+        balance = item.av_sur_pp(k) + item.bonus_credited_pp(k)
+        if float(item.model_point()["av_sur_pp_init"]) > 0.0 and item.accounts_open(k):
+            charge = item.param("charge_admin_sur_av_ann")
+            assert charge > 0.0
+            assert item.av_sur_pp_at(k, "AFT_INT") == balance - charge * balance, point_id
+            charged += 1
+        else:
+            assert item.av_sur_pp_at(k, "AFT_INT") == balance, point_id
+    assert charged > 0
 
 
 def probe_model(product, name, *fixtures):

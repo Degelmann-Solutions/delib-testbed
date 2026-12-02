@@ -3,7 +3,8 @@ and its care-grade rates.
 
 - Pflege's tariff-type file holds upstream's two merged tables, ``basis_table.csv`` and
   ``expense_table.csv``, read from git, in their order and with their values but the renamed,
-  aligned and moved ones.
+  aligned and moved ones, and after them the items rules of phase B appended, with the values
+  the rules set.
 - Pflege's own dict cells equal their readers; its care-grade rates are keyed by attained
   age and grade, not by month, and keep their limiting-age, recovery-damping and grade-5
   values; a missing ``recov_load_first`` row raises; its entrants and graduations are the ledger's
@@ -65,6 +66,14 @@ PFLEGE_RENAMED = {
 # current item -> aligned value, against upstream's.
 PFLEGE_ALIGNED = {"expense_infl": 0.02, "check_tol": 1e-08}
 
+# The items rules of phase B appended to Pflege's tariff-type file after upstream's, in their
+# order, with the value of the tariff type each rule sets: the single-premium acquisition rate,
+# 3,0 % of the Einmalbeitrag (2026-11-30); the factor on the incidence table rate, 1.0 in the
+# tariff type (2026-11-30); the switch of the unisex first order, 1 in the tariff type
+# (2026-11-30); the months from the valuation date to paid-up in arrears, two (2026-12-02).
+PFLEGE_RULE_ITEMS = {"acq_single_prem_rate": 0.03, "inc_table_factor": 1.0,
+                     "mort_tariff_unisex": 1.0, "arrears_m_to_paid_up": 2.0}
+
 # Each unit of upstream's ``expense_table.csv`` (the acquisition rate's as a fraction) -> the
 # words that end the row's provenance in ``param_tariff_type.csv``, which has no unit column.
 PFLEGE_UNIT_WORDS = {
@@ -105,8 +114,13 @@ def test_pflege_tariff_type_file_holds_the_two_merged_tables(product_models):
     basis = basis.drop(["omega_age"])
     choices = ["mort_table"] + [f"mort_pg{grade}_table" for grade in range(1, 6)]
     assert list(merged.columns) == ["value", "basis", "provenance"]
-    assert list(merged.index) == choices + list(basis.index) + list(expense.index)
+    added = list(PFLEGE_RULE_ITEMS)
+    assert list(merged.index) == choices + list(basis.index) + list(expense.index) + added
     merged = merged.drop(choices).astype({"value": float})
+    # The items rules of phase B appended stand after upstream's, with the value the rule sets.
+    for item, value in PFLEGE_RULE_ITEMS.items():
+        assert merged.at[item, "value"] == value, item
+    merged = merged.drop(added)
     # Values and order are upstream's but the aligned ones; basis and provenance follow the
     # acceptance of 2026-11-09, which extended each provenance with its source or reason.
     # The expense rows' units stand in words at the end of their provenance.

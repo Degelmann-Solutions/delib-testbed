@@ -394,6 +394,14 @@ contract is in. The *Überschussguthaben*, the *Beitragsgarantie* accumulator an
 the reduced account may fall below the guarantee and open a *Garantielücke*. A contract without arrears is
 unchanged.
 
+### Manual correction of the opening account
+
+A hand-booked correction of the contract value (*Altlast der Bestandsführung*), positive or negative, is credited
+to the account per contract at the valuation date, in the same opening balance as the arrears: the *Deckungskapital*
+from which the benefits are formed is raised or lowered by it, not below zero. The guarantee accumulator, the
+*Überschussguthaben* and the Zulagen are not changed; every benefit follows the account. A contract without a
+correction is unchanged.
+
 ### Underwriting and rating
 
 | Parameter | Representative value | Basis |

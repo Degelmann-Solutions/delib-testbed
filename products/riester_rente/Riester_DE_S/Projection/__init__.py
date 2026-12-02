@@ -1459,19 +1459,24 @@ def arrears_pp_init():
 
 def av_open_pp():
     """The *Deckungskapital* per policy the account opens with at the valuation date:
-    ``max(0.0, av_pp_init - arrears_pp_init())``, the column ``av_pp_init`` less the
-    premium arrears.
+    ``max(0.0, av_pp_init - arrears_pp_init() + manual_adj_pp_init())``, the column
+    ``av_pp_init`` less the premium arrears plus the manual correction of the Bestandsführung.
 
     The arrears reduce the amount from which the paid-up benefit is formed, and they are
-    settled against due benefits (§ 165 Abs. 3 VVG and the policy terms). The model carries
-    one account per contract from which every benefit is formed, so the arrears are taken
-    from its opening balance once, at ``t_start()``, and the balance is not taken below 0.
+    settled against due benefits (§ 165 Abs. 3 VVG and the policy terms). The manual
+    correction is a hand-booked Berichtigung of the contract value (Altlast der
+    Bestandsführung), positive or negative, credited to the account per contract at the
+    valuation date, as the Deckungskapital is in the Kapitallebensversicherung. The model
+    carries one account per contract from which every benefit is formed, so both are taken
+    into its opening balance once, at ``t_start()``, and the balance is not taken below 0.
     The guarantee accumulator (``guar_pp_init``), the *Überschussguthaben*
-    (``av_sur_pp_init``) and the Zulagen are not reduced.
+    (``av_sur_pp_init``) and the Zulagen are not changed.
 
-    On a point with ``arrears_pp_init`` = 0.0 this is the column ``av_pp_init`` itself.
+    On a point with ``arrears_pp_init`` = 0.0 and ``manual_adj_pp_init`` = 0.0 this is the
+    column ``av_pp_init`` itself.
     """
-    return max(0.0, av_pp_init() - arrears_pp_init())                # noqa: F821
+    return max(0.0, av_pp_init() - arrears_pp_init()                 # noqa: F821
+               + manual_adj_pp_init())                               # noqa: F821
 
 
 def dk_pp(k):

@@ -185,11 +185,18 @@ year, like the two balances it moves between, so it sits in `result_acct()` with
 
 **Premium arrears** (*Beitragsrückstand*). The model point's `arrears_pp_init` is the premium owed per
 policy at the valuation date. It is set off once against the opening *Deckungskapital*:
-`av_open_pp()` = `max(0, av_pp_init − arrears_pp_init())`, and `dk_pp(0)` returns it, in any premium state
-[§ 165 Abs. 3 VVG]. The *Überschussguthaben*, the guarantee accumulator `guar_pp_init` and the Zulagen are
-not reduced, so a reduced account can end below the guarantee, which the *Garantielücke* then shows. Neutral
+`av_open_pp()` = `max(0, av_pp_init − arrears_pp_init() + manual_adj_pp_init())`, and `dk_pp(0)` returns it, in any
+premium state [§ 165 Abs. 3 VVG]. The *Überschussguthaben*, the guarantee accumulator `guar_pp_init` and the Zulagen
+are not reduced, so a reduced account can end below the guarantee, which the *Garantielücke* then shows. Neutral
 value `0.0` changes nothing; point 19 carries 100 EUR and its result changes by design. No `check_` cell
 changes.
+
+**Manual correction** (*Altlast der Bestandsführung*). The model point's `manual_adj_pp_init` is a hand-booked
+correction of the contract value per policy, positive or negative. It is credited to the account per contract
+at the valuation date, in the same `av_open_pp()` as the arrears, so it enters `dk_pp(0)` and every benefit
+follows the account, as the *Deckungskapital* of the Kapitallebensversicherung takes its correction. Neutral
+value `0.0` changes nothing and raises no error; point 19 carries a positive correction and its result changes
+by design. No `check_` cell changes.
 
 ## Charges, and a *Sparbeitrag* that can go negative
 

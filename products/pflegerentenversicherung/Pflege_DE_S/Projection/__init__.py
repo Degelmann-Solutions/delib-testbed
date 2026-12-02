@@ -1193,8 +1193,9 @@ def pause_effect():
     """What a premium pause reduces, from the model point's ``pause_effect`` column, as text.
 
     The read cell of the column.  :func:`pause_benefit_end_t` reads it: ``benefit``, the neutral
-    value, and ``reserve`` act, in this product as one calculation; every other value changes
-    nothing here.
+    value, and ``reserve`` act, in this product as one calculation; ``premium`` makes the pause
+    a deferral, :func:`deferral_from_pause`, and the missed instalments are repaid after it.
+    Every other value changes nothing here.
     """
     return str(model_point()["pause_effect"])                        # noqa: F821
 
@@ -1940,18 +1941,48 @@ def deferral_stock_init_pp():
 def deferral_due_inst_pp(t):
     """The instalment per policy that falls due in month ``t`` and is held back by a deferral:
     ``premium_mth_pp_mth(t) x prem_cycle()`` where the schedule of the contract,
-    :func:`prem_due_tariff`, has an instalment due and the state is ``deferred``, else 0.0.
+    :func:`prem_due_tariff`, has an instalment due and the state is ``deferred``, or ``paused``
+    where :func:`deferral_from_pause` holds, else 0.0.
 
     The rate is the one without the state, so the stock takes the instalment the contract
     would have paid, and the state itself stops its flow in :func:`prem_flows`.
 
-    Override reason: the instalments that a deferral holds back are added to the stock of the
-    deferred premiums of Pflege, products/pflegerentenversicherung/technical-notes.md,
-    "The deferred premium"
+    Override reason: the instalments that a deferral holds back, and those a premium pause
+    with ``pause_effect`` ``premium`` holds back, are added to the stock of the deferred
+    premiums of Pflege, products/pflegerentenversicherung/technical-notes.md,
+    "The deferred premium" and "The premium pause"
     """
-    if prem_due_tariff(t) and is_prem_deferred(t):                   # noqa: F821
+    if prem_due_tariff(t) and (is_prem_deferred(t)                   # noqa: F821
+                               or (is_prem_paused(t) and deferral_from_pause())):  # noqa: F821
         return premium_mth_pp_mth(t) * prem_cycle()                  # noqa: F821
     return 0.0
+
+
+def deferral_from_pause():
+    """Whether a premium pause (*Beitragspause*) is settled like an interest-free deferral:
+    where :func:`pause_effect` is ``premium``, else ``False``.
+
+    Override reason: the core's hook is ``False``; a pause whose ``pause_effect`` is ``premium``
+    keeps the benefit whole and the premium payable after it, so the instalments the pause
+    holds back are repaid after it, without interest, over :func:`deferral_pause_repay_months`.
+    The state ``paused`` then feeds the deferral stock. Every other value of the column, and
+    every point that is not ``paused``, changes nothing, and no error is raised.
+    products/pflegerentenversicherung/technical-notes.md, "The premium pause"
+    """
+    return pause_effect() == "premium"                               # noqa: F821
+
+
+def deferral_pause_repay_months():
+    """The months over which a pause settled as a deferral is repaid: the months from the end of
+    the pause to the age :func:`prem_end_age`, ``12 * (prem_end_age() - issue_age()) -
+    duration_m_init() - pause_m_left()``, at least 1.
+
+    Override reason: the core's hook is 1; the premium term of Pflege ends the repayment, so the
+    stock is repaid in equal monthly amounts over the rest of the *Beitragszahlungsdauer*.
+    Read only where :func:`deferral_from_pause` holds and the state is ``paused``.
+    products/pflegerentenversicherung/technical-notes.md, "The premium pause"
+    """
+    return max(12 * (prem_end_age() - issue_age()) - duration_m_init() - pause_m_left(), 1)  # noqa: F821
 
 
 def premiums(t):

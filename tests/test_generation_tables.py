@@ -24,6 +24,14 @@ against a stored number:
 shift on the value), the generation and its point, a point of another generation, the cells
 with their arguments, and whether the frame moves. The changes are settings of this test.
 The copies project shipped points only.
+
+Four of these tables ship rows of generations of their own, which rules of phase B wrote
+(``SHIPPED``: FRV's cost table, BU's inception and reactivation tables, Pflege's
+*Leistungsstaffel*); the others ship rows of every generation only. In a table that ships
+them, the copy keeps the rows of every generation and of the other generations as shipped and
+gives the generation of the case, for every key of the rows of every generation, the row it
+reads as shipped (its own where it has one) with the value changed, in place of the rows it
+had.
 """
 from __future__ import annotations
 
@@ -80,26 +88,57 @@ CASES = {
                              "2007", 11, 1, {"benefit_pct": [(2,), (3,), (4,), (5,)]}, True),
 }
 
+# The tables that ship rows of generations of their own: (product, table file) -> (the key
+# columns of the table, the generations the rules gave rows). FRV's cost table: the 40 per
+# mille acquisition charge of the generations 2000 to 2013 (3c8c190); BU's inception and
+# reactivation tables: the generation 1994 (d96e1e6, aeda01c) and the generations 2022 and
+# 2025 (da4d33c, be1dc30); Pflege's Leistungsstaffel: the generations 1994 to 2015 (8ec1c33).
+SHIPPED = {
+    (FRV, "charge_table.csv"): (("cost_group",),
+                                ("2000", "2005", "2007", "2008", "2012", "2013")),
+    (BU, "inception_table.csv"): (("age",), ("1994", "2022", "2025")),
+    (BU, "claim_duration_table.csv"): (("dur_year",), ("1994", "2022", "2025")),
+    (PFLEGE, "benefit_scale_table.csv"): (("benefit_scale_id", "pflegegrad"),
+                                          ("1994", "2004", "2007", "2009", "2012", "2013",
+                                           "2015")),
+}
+
 
 def changed(text: str, factor: float, shift: float) -> str:
     return repr(float(text) * factor + shift)
 
 
 def give_generation_rows(path, column: str, factor: float, shift: float,
-                         generation: str) -> None:
-    """Give the table file ``path`` of a scratch copy the column ``tariff_generation``, first,
-    ``-`` on every row it had, and the generation a row of its own for every key, the value of
-    ``column`` changed to ``value * factor + shift``."""
+                         generation: str, key: tuple[str, ...] = ()) -> None:
+    """Give the table file ``path`` of a scratch copy rows of its own for ``generation``, for
+    every key of the rows of every generation, the value of ``column`` changed to
+    ``value * factor + shift``.
+
+    A file without the column ``tariff_generation`` gets it, first, ``-`` on every row it
+    had, and the generation's rows are those of every generation with the value changed. A
+    file with the column (one of ``SHIPPED``, keyed by the columns ``key``) keeps its rows of
+    every generation and of the other generations; the generation's rows are, key by key, the
+    row it reads as shipped, its own or else the row of every generation, with the value
+    changed, and they replace the rows it had."""
     rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8"))))
     header, body = rows[0], rows[1:]
-    assert "tariff_generation" not in header and column in header
+    assert column in header
+    if "tariff_generation" not in header:
+        header, body = ["tariff_generation", *header], [["-", *row] for row in body]
+        kept, reads = body, body
+    else:
+        assert header[0] == "tariff_generation" and key
+        at_key = [header.index(name) for name in key]
+        own = {tuple(row[i] for i in at_key): row for row in body if row[0] == generation}
+        kept = [row for row in body if row[0] != generation]
+        reads = [own.get(tuple(row[i] for i in at_key), row) for row in body if row[0] == "-"]
     at = header.index(column)
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(["tariff_generation", *header])
-    writer.writerows(["-", *row] for row in body)
-    writer.writerows([generation, *row[:at], changed(row[at], factor, shift), *row[at + 1:]]
-                     for row in body)
+    writer.writerow(header)
+    writer.writerows(kept)
+    writer.writerows([generation, *row[1:at], changed(row[at], factor, shift), *row[at + 1:]]
+                     for row in reads)
     path.write_text(out.getvalue(), encoding="utf-8")
 
 
@@ -112,7 +151,8 @@ def table_runs(tmp_path_factory):
     with ThreadPoolExecutor(max_workers=len(CASES)) as pool:
         for name, (product, file, column, factor, shift, generation, *_rest) in CASES.items():
             folder = product_copy(base, product, f"{product}-{name}")
-            give_generation_rows(folder / file, column, factor, shift, generation)
+            give_generation_rows(folder / file, column, factor, shift, generation,
+                                 SHIPPED.get((product, file), ((), ()))[0])
             out = base / f"{name}-out"
             started[name] = (folder, pool.submit(run_cache.run, ROOT, str(folder), out,
                                                  timeout=900), out / "result_cf.csv")
@@ -138,7 +178,7 @@ def test_the_case_names_a_point_of_the_generation_and_one_of_another(name, produ
     found = generations(folder)
     assert found[point] == generation and found[other] != generation
     table = file[:-len(".csv")]
-    assert getattr(data, f"{table}_generations")() == ()
+    assert getattr(data, f"{table}_generations")() == SHIPPED.get((product, file), ((), ()))[1]
     assert column in getattr(data, f"{table}_dict")()
 
 
@@ -166,11 +206,17 @@ def test_the_cells_the_table_feeds_read_the_rows_of_the_generation(table_runs, p
     table = file[:-len(".csv")]
     model = mx.read_model(folder / MODELS[product], name="GenerationTableProbe")
     try:
-        assert getattr(model.Data, f"{table}_generations")() == (generation,)
+        before = SHIPPED.get((product, file), ((), ()))[1]
+        assert getattr(model.Data, f"{table}_generations")() == tuple(
+            sorted({*before, generation}))
         own = getattr(model.Data, f"{table}_dict_of")(generation)[column]
-        every = getattr(shipped.Data, f"{table}_dict")()[column]
+        read = getattr(shipped.Data, f"{table}_dict_of")(generation)[column]
         assert own == {key: float(changed(repr(value), factor, shift))
-                       for key, value in every.items()}
+                       for key, value in read.items()}
+        for kept in before:
+            if kept != generation:
+                assert (getattr(model.Data, f"{table}_dict_of")(kept)
+                        == getattr(shipped.Data, f"{table}_dict_of")(kept)), kept
         for cell, calls in cells.items():
             for args in calls:
                 assert (model.Projection[other].cells[cell](*args)

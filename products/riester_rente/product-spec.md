@@ -385,6 +385,15 @@ established is the *rate* at which they occur, which is experience data, not sta
     Leistung in Form einer einmaligen Kapitalabfindung erfolgen" [S4]. Gap 7 shrinks from three open
     points to one.
 
+### Premium arrears at the valuation date
+
+Instalments owed and not paid at the valuation date (*Beitragsrückstand*) reduce the *Deckungskapital* from
+which the benefits are formed. The arrears are settled against due benefits (§ 165 Abs. 3 VVG and the policy
+terms); the model takes them once from the opening account, not below zero, in whatever premium state the
+contract is in. The *Überschussguthaben*, the *Beitragsgarantie* accumulator and the Zulagen are not reduced, so
+the reduced account may fall below the guarantee and open a *Garantielücke*. A contract without arrears is
+unchanged.
+
 ### Underwriting and rating
 
 | Parameter | Representative value | Basis |

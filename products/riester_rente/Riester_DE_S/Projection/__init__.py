@@ -1446,6 +1446,34 @@ def int_credited_pp(k):
     return int_guar_pp(k) + int_surplus_pp(k)
 
 
+def arrears_pp_init():
+    """The premium arrears per policy at the valuation date, in euros: the column
+    ``arrears_pp_init`` of the model point.
+
+    The instalments due and not paid (*Beitragsrückstand*). Zero on every shipped point but
+    point 19, which carries 100 EUR. Above 0 it is set off against the opening account once,
+    see :func:`av_open_pp`, in whatever premium state the contract is.
+    """
+    return float(model_point()["arrears_pp_init"])                   # noqa: F821
+
+
+def av_open_pp():
+    """The *Deckungskapital* per policy the account opens with at the valuation date:
+    ``max(0.0, av_pp_init - arrears_pp_init())``, the column ``av_pp_init`` less the
+    premium arrears.
+
+    The arrears reduce the amount from which the paid-up benefit is formed, and they are
+    settled against due benefits (§ 165 Abs. 3 VVG and the policy terms). The model carries
+    one account per contract from which every benefit is formed, so the arrears are taken
+    from its opening balance once, at ``t_start()``, and the balance is not taken below 0.
+    The guarantee accumulator (``guar_pp_init``), the *Überschussguthaben*
+    (``av_sur_pp_init``) and the Zulagen are not reduced.
+
+    On a point with ``arrears_pp_init`` = 0.0 this is the column ``av_pp_init`` itself.
+    """
+    return max(0.0, av_pp_init() - arrears_pp_init())                # noqa: F821
+
+
 def dk_pp(k):
     """D(k): the *Deckungskapital* per policy at the **start** of period k.
 
@@ -1458,7 +1486,7 @@ def dk_pp(k):
     if k < 0 or k > k_conv():
         return 0.0
     if k == 0:
-        return av_pp_init()
+        return av_open_pp()
     if account_move_columns():                                       # noqa: F821
         base = (dk_pp(k - 1) + prem_to_av_pp(k - 1)
                 + account_move_pp(k - 1, "dk", "start"))             # noqa: F821

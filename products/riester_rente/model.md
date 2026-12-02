@@ -183,6 +183,14 @@ totals 7 436,12 € — adding it would report the cell's undiscounted deficit a
 of 13 204,69 €. On the monthly grid it is not a `result_cf()` column at all: it moves once a
 year, like the two balances it moves between, so it sits in `result_acct()` with them.
 
+**Premium arrears** (*Beitragsrückstand*). The model point's `arrears_pp_init` is the premium owed per
+policy at the valuation date. It is set off once against the opening *Deckungskapital*:
+`av_open_pp()` = `max(0, av_pp_init − arrears_pp_init())`, and `dk_pp(0)` returns it, in any premium state
+[§ 165 Abs. 3 VVG]. The *Überschussguthaben*, the guarantee accumulator `guar_pp_init` and the Zulagen are
+not reduced, so a reduced account can end below the guarantee, which the *Garantielücke* then shows. Neutral
+value `0.0` changes nothing; point 19 carries 100 EUR and its result changes by design. No `check_` cell
+changes.
+
 ## Charges, and a *Sparbeitrag* that can go negative
 
 The AltZertG requires acquisition costs to be spread over **at least five years** [R1] — a

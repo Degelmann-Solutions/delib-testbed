@@ -224,7 +224,7 @@ value; the points are described under *Worked example*.
 | `zulage_init_pp` | EUR | The Zulage credited at `t = 0`, earned in the year before it | 6 (375,00, including the bonus) |
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | Payment frequency; keys `prem_freq_table.csv` | 3, 4, 6, 7, 10, 13 |
 | `pup_m` | int | The first paid-up contract **month** (*Beitragsfreistellung*), counted from 1 from inception; **0 = never**. The model counts the election as the 0-based period index from which contributions stop, `bfs_year = (pup_m − 1 − duration_m_init) // 12`, **−1** for never, because `0` is the first projected period; a month inside a projection year is rounded down to the start of that year, and a month before the valuation date gives 0 | 10 (49, `bfs_year = 3`) |
-| `av_pp_init` | EUR | *Deckungskapital* at the valuation date | all |
+| `av_pp_init` | EUR | *Deckungskapital* at the valuation date, before the premium arrears are set off; the account opens at `av_open_pp()` = `av_pp_init` less `arrears_pp_init`, floored at 0 | all |
 | `av_sur_pp_init` | EUR | *Überschussguthaben* at the valuation date | all |
 | `guar_pp_init` | EUR | *Beitragsgarantie* accumulator at the valuation date | all |
 | `teilkapital_share` | float | Elected *Teilkapitalauszahlung*, 0 to the statutory 0.30 [R1] | 12 (0.00) |
@@ -314,7 +314,7 @@ value; the points are described under *Worked example*.
 | `paid_up_annuity_pp_init` | number ≥ 0 | The paid-up annual annuity at the valuation date. Neutral value `0.0` on every point | none |
 | `paid_up_m_init` | int ≥ 0 | Months since the contract was made paid-up. Neutral value `0` on every point | none |
 | `reinstate_count_init` | int ≥ 0 | Number of reinstatements up to the valuation date. Neutral value `0` on every point | none |
-| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date (*Beitragsrückstand*), set off once against the opening *Deckungskapital*, `av_open_pp()` ("Premium arrears set off against the account"). Neutral value `0.0` on every point; point 19 carries 100,00 € | `av_open_pp()` |
 | `deferred_prem_pp_init` | number ≥ 0 | The deferred premiums per policy still owed at the valuation date. Neutral value `0.0` on every point | none |
 | `deferral_m_left` | int ≥ 0 | Months the premium deferral still runs. Neutral value `0` on every point | none |
 | `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest, 0 otherwise. Neutral value `0` on every point | none |
@@ -864,11 +864,27 @@ naming both columns. The neutral value `acq_open_pp_init = 0` changes nothing, w
 `acq_m_left_init` holds, and no `check_` cell is changed by the rule: the account roll-forward closes on
 `prem_to_av_pp(k)`, which carries it.
 
+### Premium arrears set off against the account
+
+The column `arrears_pp_init` holds the instalments due and not paid at the valuation date
+(*Beitragsrückstand*). They are set off once, at `t_start()`, against the opening *Deckungskapital*:
+`av_open_pp()` = `max(0, av_pp_init − arrears_pp_init)` per policy, and `dk_pp(0)` returns it. The arrears
+reduce the amount from which the paid-up benefit is formed, and they are settled against due benefits
+(§ 165 Abs. 3 VVG and the policy terms). The model keeps one account per contract from which every benefit is
+formed, so the set-off is taken from that account, and not below 0. It applies in whatever premium state the
+contract is in (`prem_status`). The guarantee accumulator `guar_pp_init`, the *Überschussguthaben*
+`av_sur_pp_init`, the premiums paid to date and the Zulagen are not reduced. The guarantee shortfall
+`garantieluecke_conv_pp()` grows where the reduced account ends below the guarantee. The cell
+`av_open_pp()` takes the set-off from the column in one step; `arrears_pp_init()` is read by no other
+formula. On a point with `arrears_pp_init` = 0 the cell is the column `av_pp_init` itself, and nothing
+changes and no error is raised. Point 19 carries 100,00 € and its result changes by design. No `check_` cell
+is changed: the account roll-forward starts from `dk_pp(0)`, which carries the set-off.
+
 ### The account: two balances, one credited rate
 
 Both balances are **annual**, credited once a *Versicherungsjahr*, and take `k`.
 
-    D(0) = av_pp_init,  U(0) = av_sur_pp_init,  A(k) = D(k) + U(k)
+    D(0) = av_open_pp() = max(0, av_pp_init − arrears_pp_init),  U(0) = av_sur_pp_init,  A(k) = D(k) + U(k)
 
     int_guar_pp(k)    = i · ( D(k) + S(k) )
     int_surplus_pp(k) = ( j(k) − i ) · ( D(k) + S(k) )  +  j(k) · U(k)

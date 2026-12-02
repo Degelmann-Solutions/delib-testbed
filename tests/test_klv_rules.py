@@ -25,10 +25,12 @@
 - A premium pattern over a premium term no longer than its half-premium phase is refused in
   every year, a scratch point cut down from a larger table of points.
 - A premium dynamic (``dyn_rate`` above 0 with ``dyn_form`` ``premium``, set on a scratch copy of a shipped
-  point, since the shipped points that carry a rate state the form ``benefit``) raises the premium at every
-  anniversary after the valuation date by the rate against the premium of the year before, until the premium
-  term ends, buys an additional sum on each increase, and keeps the reserve rolling forward and the checks
-  true; with the rate 0 or the form ``benefit`` it changes nothing and raises no error.
+  point) raises the premium at every anniversary after the valuation date by the rate against the premium of
+  the year before, but not at an anniversary after which fewer than 60 months of premium payment remain,
+  buys an additional sum on each increase, and keeps the reserve rolling forward and the checks true; under
+  the form ``benefit`` (the form of the shipped points that carry a rate) it raises the sum in the same years
+  by the rate and the premium by the premium of the additional sum; with the rate 0 it changes nothing and
+  raises no error.
 - Every shipped point carries the generation of its *Beginnjahr*: the youngest generation of
   ``deckrv_table.csv`` at or before its ``issue_year`` (decision of the owner, 2026-11-27), and
   keeps to the *Höchstrechnungszins* of that generation.
@@ -240,6 +242,15 @@ def test_a_premium_pattern_needs_a_second_phase(tmp_path):
 DYN_YEARS = range(0, 27)
 
 
+def dyn_years_of(item):
+    """The policy years with an increase of the dynamic of a point on the neutral columns of the
+    dynamic but the rate and the form: every anniversary after the valuation date inside the
+    premium term (2026-11-27), but none after which fewer than 60 months of premium payment
+    remain (``dyn_end_m`` 0, never, the rule of 2026-11-27)."""
+    return [item.k_start() < k < item.prem_term() and item.prem_term_m() - 12 * k >= 60
+            for k in DYN_YEARS]
+
+
 def test_a_premium_dynamic_raises_premium_and_sum_at_every_anniversary_after_the_valuation(tmp_path):
     folder = product_copy(tmp_path, KLV)
     edit_point(folder, 1, dyn_rate="0.03")
@@ -247,17 +258,22 @@ def test_a_premium_dynamic_raises_premium_and_sum_at_every_anniversary_after_the
     try:
         item = model.Projection[1]
         n = int(item.prem_term())
-        assert item.dyn_active()
-        assert [item.dyn_increase_year(k) for k in DYN_YEARS] == [0 < k < n for k in DYN_YEARS]
-        assert [item.dyn_rate_year(k) for k in DYN_YEARS] == [0.03 if 0 < k < n else 0.0 for k in DYN_YEARS]
+        assert item.dyn_active() and item.k_start() == 0 and item.dyn_end_m() == 0
+        years = dyn_years_of(item)
+        assert [item.dyn_increase_year(k) for k in DYN_YEARS] == years
+        assert any(years) and not all(years[:n])
+        assert [item.dyn_rate_year(k) for k in DYN_YEARS] == [0.03 if y else 0.0 for y in years]
         level = item.prem_gross_level_pp()
         for k in range(n):
-            assert item.prem_level_pp(k) == pytest.approx(level * 1.03 ** k), k
-            assert item.prem_pp(k) == pytest.approx(level * 1.03 ** k * item.prem_freq_load_mth(12 * k)), k
+            raised = sum(years[:k + 1])
+            assert item.prem_level_pp(k) == pytest.approx(level * 1.03 ** raised), k
+            assert item.prem_pp(k) == pytest.approx(
+                level * 1.03 ** raised * item.prem_freq_load_mth(12 * k)), k
         assert item.prem_pp(n) == 0.0
         # each increase buys a sum; the sum insured is the contractual sum plus all of them
         adds = [item.dyn_sum_add_pp(k) for k in range(n)]
-        assert adds[0] == 0.0 and all(a > 0.0 for a in adds[1:])
+        assert all((a > 0.0) is years[k] for k, a in enumerate(adds))
+        assert all(a == 0.0 for k, a in enumerate(adds) if not years[k])
         for k in range(n):
             assert item.sum_insured_pp(k) == pytest.approx(item.sum_assured() + sum(adds[:k + 1])), k
         # the extra premium is the premium of the extra sum: the first increase buys about the sum
@@ -272,13 +288,17 @@ def test_a_premium_dynamic_raises_premium_and_sum_at_every_anniversary_after_the
 
 
 def test_the_premium_dynamic_acts_only_with_a_rate_and_the_form_premium(tmp_path, product_models):
+    """With the rate 0 the dynamic changes nothing under either form. Under the form ``benefit``
+    with a rate it acts since the rule of 2026-11-27: in the same years as under ``premium`` the
+    sum insured rises by the rate against the year before, and the premium by the premium that
+    buys the additional sum, the premium of issue itself unraised."""
     shipped = product_models(KLV).Projection
     folder = product_copy(tmp_path, KLV)
     edit_point(folder, 1, dyn_form="benefit", dyn_rate="0.03")
     edit_point(folder, 2, dyn_form="benefit")
     model = mx.read_model(folder / MODELS[KLV], name="DynNeutralProbe")
     try:
-        for point_id in (1, 2, 3):
+        for point_id in (2, 3):
             item, base = model.Projection[point_id], shipped[point_id]
             assert not item.dyn_active(), point_id
             for k in DYN_YEARS:
@@ -286,9 +306,25 @@ def test_the_premium_dynamic_acts_only_with_a_rate_and_the_form_premium(tmp_path
                 assert item.dyn_prem_factor(k) == 1.0 and item.dyn_sum_pp(k) == 0.0, (point_id, k)
                 assert item.prem_level_pp(k) == base.prem_level_pp(k), (point_id, k)
                 assert item.sum_insured_pp(k) == base.sum_insured_pp(k), (point_id, k)
-        # the shipped points that carry a rate carry the form benefit
+        # the form benefit with a rate raises the sum and buys the premium of each increase
+        item, base = model.Projection[1], shipped[1]
+        assert item.dyn_active() and item.dyn_form() == "benefit" and item.dyn_end_m() == 0
+        years = dyn_years_of(item)
+        assert any(years)
+        assert [item.dyn_increase_year(k) for k in DYN_YEARS] == years
+        n = int(item.prem_term())
+        for k in range(n):
+            raised = sum(years[:k + 1])
+            assert item.dyn_prem_factor(k) == 1.0, k
+            assert item.sum_insured_pp(k) == pytest.approx(base.sum_insured_pp(k) * 1.03 ** raised), k
+            extra = [item.dyn_prem_add_pp(j) for j in range(k + 1)]
+            assert all((p > 0.0) is years[j] for j, p in enumerate(extra)), k
+            assert item.prem_level_pp(k) == pytest.approx(base.prem_level_pp(k) + sum(extra)), k
+        assert item.check_res_roll_fwd()
+        # the shipped points that carry a rate carry the form benefit, and the dynamic acts on them
         for point_id in (21, 24):
-            assert shipped[point_id].dyn_rate() == 0.03 and not shipped[point_id].dyn_active()
+            assert shipped[point_id].dyn_rate() == 0.03 and shipped[point_id].dyn_form() == "benefit"
+            assert shipped[point_id].dyn_active(), point_id
     finally:
         model.close()
 

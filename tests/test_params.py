@@ -23,15 +23,19 @@
   ``mort_table`` and ``mort_dis_table``, its derivation items and the items of both tables,
   eight of ``dav2008t_proxy`` and fourteen of ``dav1997ti_proxy``; RV lists its choice
   ``mort_table``, ``mort_be_factor`` and ``unisex_mix_male`` and the fourteen items of
-  ``dav2004r_proxy``, and neither ``mort_base_year`` nor ``omega_age``; KLV lists its choices
+  ``dav2004r_proxy``, and neither ``mort_base_year`` nor ``omega_age``. BU, RV, Riester,
+  Sofort and Pflege list beside the items of the tables of their tariff-type file those of
+  the tables their file of keys ``param_table_keys.csv`` names for a generation, in the
+  factory's order, each once, and no other table's; KLV lists its choices
   of the tariff-type file, ``mort_be_factor`` and ``unisex_mix_male`` as the file holds them,
   and the items of every table it chooses there or in its file of keys, and no other; FRV lists its choice
   ``mort_table``, its new ``unisex_mix_male`` and its ``mort_be_factor``, each with the
   provenance of the values package, and the eight items of ``dav2008t_proxy``; RLV lists
   its two choices ``mort_nr_table`` and ``mort_r_table``, ``mort_be_factor`` and the sixteen
   items of its two tables, and no ``mort_load_first``; Basis lists its choice ``mort_table``,
-  its ``mort_be_factor`` and the fourteen items of ``dav2004r_proxy``, and neither
-  ``mort_base_year`` nor ``unisex_mix_male``; Riester lists its two choices ``mort_table`` and
+  its ``mort_be_factor``, the male share ``unisex_mix_male`` 0.45 of the unisex blend of its
+  first-order rate and the fourteen items of ``dav2004r_proxy``, and no ``mort_base_year``;
+  Riester lists its two choices ``mort_table`` and
   ``annuity_mort_table``, its two factors, its new ``unisex_mix_male`` and the items of both
   tables, eight of ``dav2008t_proxy`` and fourteen of ``dav2004r_proxy``, and no
   ``mort_base_year``; Sofort lists its choice ``mort_table``, ``mort_be_factor`` 1.2,
@@ -269,12 +273,17 @@ def test_an_invalid_cost_table_is_reported_by_product(tmp_path, capsys):
     folder = product_copy(tmp_path, "fondsgebundene_rentenversicherung")
     path = folder / "charge_table.csv"
     header, first, *rest = path.read_text(encoding="utf-8").splitlines()
-    group, _value, tail = first.split(",", 2)
-    path.write_text("\n".join([header, f"{group},nan,{tail}", *rest]) + "\n", encoding="utf-8")
+    # FRV's cost table keys its rows by generation before the cost group (docs/core.md,
+    # "Values per tariff and generation"); the first item follows the key
+    key = header.split(",").index("cost_group")
+    cells = first.split(",", key + 2)
+    group = cells[key]
+    path.write_text("\n".join([header, ",".join([*cells[:key + 1], "nan", *cells[key + 2:]]),
+                               *rest]) + "\n", encoding="utf-8")
     assert params.main([str(folder), "indexpolice"]) == 1
     out, err = capsys.readouterr()
     assert headers(out) == ["indexpolice"]
-    item = header.split(",")[1]
+    item = header.split(",")[key + 1]
     assert err.splitlines() == [
         f"fondsgebundene_rentenversicherung: ValueError: cost item {item!r} of cost group"
         f" {group!r} in {path} is no finite number: nan"]
@@ -343,6 +352,43 @@ def tables_rows(folder: Path, name: str) -> tuple[list[dict], list[dict]]:
     return table, [row for row in table if row["layer"] == "tables"]
 
 
+def chosen_tables(folder: Path, choices: dict[str, str]) -> set[str]:
+    """The tables a shipped product chooses: those of its tariff-type file, ``choices``, and
+    those its files of keys name for a generation (``helpers.keyed_table_choices``), which
+    must be some."""
+    keyed = keyed_table_choices(folder)
+    assert keyed, folder.name
+    return set(choices.values()) | keyed
+
+
+def assert_tables_listed(listed: list[dict], read: set[str]) -> None:
+    """The rows of the layer ``tables`` are the items of the tables in ``read``, in the
+    factory's order, each with the value, basis and provenance of its table."""
+    assert [row["item"] for row in listed] == [
+        item for chosen in SHIPPED_ITEMS if chosen in read for item in SHIPPED_ITEMS[chosen]]
+    for row in listed:
+        text, basis = SHIPPED_ROWS[row["item"]]
+        assert row["value"] == (int(text) if text.isdigit() else float(text))
+        assert row["basis"] == basis == "Setzung"
+        (chosen,) = [name for name in read if row["item"] in SHIPPED_ITEMS[name]]
+        assert row["provenance"].startswith(SHIPPED_PROVENANCE[chosen])
+
+
+def assert_tables_printed(split: list[list[str]], read: set[str]) -> None:
+    """The printed view lists the items of every table in ``read`` once each in the layer
+    ``tables``, and no item of a table it does not choose."""
+    for chosen in read:
+        for item in SHIPPED_ITEMS[chosen]:
+            text, basis = SHIPPED_ROWS[item]
+            value = int(text) if text.isdigit() else float(text)
+            assert [item, repr(value), "tables", basis] in [line[:4] for line in split], item
+        assert len([line for line in split if line[:1] and line[0].startswith(
+            chosen + "_")]) == len(SHIPPED_ITEMS[chosen]), chosen
+    others = {item for name, items in SHIPPED_ITEMS.items() if name not in read
+              for item in items}
+    assert not [line for line in split if line[:1] and line[0] in others]
+
+
 def test_index_lists_its_choice_its_factor_and_the_items_of_its_table(capsys):
     table, listed = tables_rows(PRODUCTS_DIR / INDEX, "ParamsShippedIndex")
     assert [row["item"] for row in listed] == list(SHIPPED_ITEMS["dav2008t_proxy"])
@@ -375,17 +421,13 @@ def test_index_lists_its_choice_its_factor_and_the_items_of_its_table(capsys):
 
 
 def test_bu_lists_its_two_choices_and_the_items_of_both_tables(capsys):
-    table, listed = tables_rows(PRODUCTS_DIR / BU, "ParamsShippedBu")
+    folder = PRODUCTS_DIR / BU
+    table, listed = tables_rows(folder, "ParamsShippedBu")
     assert SWITCHED[BU] == {"mort_table": "dav2008t_proxy", "mort_dis_table": "dav1997ti_proxy"}
-    assert [row["item"] for row in listed] == [
-        item for chosen in ("dav2008t_proxy", "dav1997ti_proxy") for item in SHIPPED_ITEMS[chosen]]
-    assert len(listed) == 8 + 14
-    for row in listed:
-        text, basis = SHIPPED_ROWS[row["item"]]
-        assert row["value"] == (int(text) if text.isdigit() else float(text))
-        assert row["basis"] == basis
-        (chosen,) = [name for name in SHIPPED_ITEMS if row["item"] in SHIPPED_ITEMS[name]]
-        assert row["provenance"].startswith(SHIPPED_PROVENANCE[chosen])
+    # beside the two tables of the tariff type, the tables its generations read through the
+    # keyed access of param_table_keys.csv
+    read = chosen_tables(folder, SWITCHED[BU])
+    assert_tables_listed(listed, read)
     by_item = {row["item"]: row for row in table}
     expected = {"mort_table": ("dav2008t_proxy", "Setzung"),
                 "mort_dis_table": ("dav1997ti_proxy", "Setzung"),
@@ -402,30 +444,19 @@ def test_bu_lists_its_two_choices_and_the_items_of_both_tables(capsys):
     split = [line.split() for line in out.splitlines()]
     for item, (value, basis) in expected.items():
         assert [item, repr(value), "tariff_type", basis] in [line[:4] for line in split], item
-    for chosen in ("dav2008t_proxy", "dav1997ti_proxy"):
-        for item in SHIPPED_ITEMS[chosen]:
-            text, basis = SHIPPED_ROWS[item]
-            value = int(text) if text.isdigit() else float(text)
-            assert [item, repr(value), "tables", basis] in [line[:4] for line in split], item
-    # the two choices and the items of both tables, 2 + 8 + 14 lines
-    assert len([line for line in out.splitlines()
-                if "dav2008t_proxy" in line or "dav1997ti_proxy" in line]) == 24
-    assert "dav2004r_proxy" not in out
+    # the items of every table it reads once each, and no other table's
+    assert_tables_printed(split, read)
 
 
 def test_riester_lists_its_two_choices_its_factors_and_the_items_of_both_tables(capsys):
-    table, listed = tables_rows(PRODUCTS_DIR / RIESTER, "ParamsShippedRiester")
+    folder = PRODUCTS_DIR / RIESTER
+    table, listed = tables_rows(folder, "ParamsShippedRiester")
     assert SWITCHED[RIESTER] == {"mort_table": "dav2008t_proxy",
                                  "annuity_mort_table": "dav2004r_proxy"}
-    assert sorted(row["item"] for row in listed) == sorted(
-        item for chosen in ("dav2008t_proxy", "dav2004r_proxy") for item in SHIPPED_ITEMS[chosen])
-    assert len(listed) == 8 + 14
-    for row in listed:
-        text, basis = SHIPPED_ROWS[row["item"]]
-        assert row["value"] == (int(text) if text.isdigit() else float(text))
-        assert row["basis"] == basis == "Setzung"
-        (chosen,) = [name for name in SHIPPED_ITEMS if row["item"] in SHIPPED_ITEMS[name]]
-        assert row["provenance"].startswith(SHIPPED_PROVENANCE[chosen])
+    # beside the two tables of the tariff type, the annuitant table its generations read
+    # through the keyed access of param_table_keys.csv
+    read = chosen_tables(folder, SWITCHED[RIESTER])
+    assert_tables_listed(listed, read)
     by_item = {row["item"]: row for row in table}
     expected = {"mort_table": ("dav2008t_proxy", "Setzung"),
                 "annuity_mort_table": ("dav2004r_proxy", "Setzung"),
@@ -455,28 +486,19 @@ def test_riester_lists_its_two_choices_its_factors_and_the_items_of_both_tables(
     split = [line.split() for line in out.splitlines()]
     for item, (value, basis) in expected.items():
         assert [item, repr(value), "tariff_type", basis] in [line[:4] for line in split], item
-    for chosen in ("dav2008t_proxy", "dav2004r_proxy"):
-        for item in SHIPPED_ITEMS[chosen]:
-            text, basis = SHIPPED_ROWS[item]
-            value = int(text) if text.isdigit() else float(text)
-            assert [item, repr(value), "tables", basis] in [line[:4] for line in split], item
-    # the two choices and the items of both tables, 2 + 8 + 14 lines
-    assert len([line for line in out.splitlines()
-                if "dav2008t_proxy" in line or "dav2004r_proxy" in line]) == 24
-    assert "dav1997ti_proxy" not in out
+    # the items of every table it reads once each, and no other table's
+    assert_tables_printed(split, read)
     assert not [line for line in split if line[:1] == ["mort_base_year"]]
 
 
 def test_rv_lists_its_choice_its_derivation_items_and_the_items_of_its_table(capsys):
-    table, listed = tables_rows(PRODUCTS_DIR / RV, "ParamsShippedRv")
+    folder = PRODUCTS_DIR / RV
+    table, listed = tables_rows(folder, "ParamsShippedRv")
     assert SWITCHED[RV] == {"mort_table": "dav2004r_proxy"}
-    assert [row["item"] for row in listed] == list(SHIPPED_ITEMS["dav2004r_proxy"])
-    assert len(listed) == 14
-    for row in listed:
-        text, basis = SHIPPED_ROWS[row["item"]]
-        assert row["value"] == (int(text) if text.isdigit() else float(text))
-        assert row["basis"] == basis == "Setzung"
-        assert row["provenance"].startswith(SHIPPED_PROVENANCE["dav2004r_proxy"])
+    # beside the table of the tariff type, the base tables its generations read through the
+    # keyed access of param_table_keys.csv
+    read = chosen_tables(folder, SWITCHED[RV])
+    assert_tables_listed(listed, read)
     by_item = {row["item"]: row for row in table}
     expected = {"mort_table": "dav2004r_proxy", "mort_be_factor": 1.15, "unisex_mix_male": 0.45}
     for item, value in expected.items():
@@ -502,13 +524,8 @@ def test_rv_lists_its_choice_its_derivation_items_and_the_items_of_its_table(cap
     split = [line.split() for line in out.splitlines()]
     for item, value in expected.items():
         assert [item, repr(value), "tariff_type", "Setzung"] in [line[:4] for line in split], item
-    for item in SHIPPED_ITEMS["dav2004r_proxy"]:
-        text, basis = SHIPPED_ROWS[item]
-        value = int(text) if text.isdigit() else float(text)
-        assert [item, repr(value), "tables", basis] in [line[:4] for line in split], item
-    # the choice and the fourteen items of its table, and no other table's
-    assert len([line for line in out.splitlines() if "dav2004r_proxy" in line]) == 15
-    assert "dav2008t_proxy" not in out and "dav1997ti_proxy" not in out
+    # the items of every table it reads once each, and no other table's
+    assert_tables_printed(split, read)
     assert not [line for line in split if line[:1] in (["mort_base_year"], ["omega_age"])]
 
 
@@ -523,7 +540,8 @@ def test_basis_lists_its_choice_its_factor_and_the_items_of_its_table(capsys):
         assert row["basis"] == basis == "Setzung"
         assert row["provenance"].startswith(SHIPPED_PROVENANCE["dav2004r_proxy"])
     by_item = {row["item"]: row for row in table}
-    expected = {"mort_table": "dav2004r_proxy", "mort_be_factor": 1.15}
+    # the male share of the unisex blend of its first-order rate, 0.45, the rule of 2026-11-30
+    expected = {"mort_table": "dav2004r_proxy", "mort_be_factor": 1.15, "unisex_mix_male": 0.45}
     for item, value in expected.items():
         row = by_item[item]
         assert (row["value"], row["layer"], row["basis"]) == (value, "tariff_type", "Setzung")
@@ -532,8 +550,8 @@ def test_basis_lists_its_choice_its_factor_and_the_items_of_its_table(capsys):
     assert by_item["mort_table"]["provenance"] == (
         "the tariff's first-order annuitant table, the proxy of DAV 2004 R its docs name; read"
         " at the model point's sex and its birth year, issue year less issue age")
-    # the item the table's own replaced, and no unisex mix: Basis forms no tariff rate
-    assert "mort_base_year" not in by_item and "unisex_mix_male" not in by_item
+    # the item the table's own replaced
+    assert "mort_base_year" not in by_item
     assert by_item["dav2004r_proxy_base_year"]["value"] == 2005
     assert by_item["dav2004r_proxy_end_age"]["value"] == 121
 
@@ -550,20 +568,17 @@ def test_basis_lists_its_choice_its_factor_and_the_items_of_its_table(capsys):
     # the choice and the fourteen items of its table, and no other table's
     assert len([line for line in out.splitlines() if "dav2004r_proxy" in line]) == 15
     assert "dav2008t_proxy" not in out and "dav1997ti_proxy" not in out
-    assert not [line for line in split
-                if line[:1] in (["mort_base_year"], ["unisex_mix_male"])]
+    assert not [line for line in split if line[:1] == ["mort_base_year"]]
 
 
 def test_sofort_lists_its_choice_its_derivation_items_and_the_items_of_its_table(capsys):
-    table, listed = tables_rows(PRODUCTS_DIR / SOFORT, "ParamsShippedSofort")
+    folder = PRODUCTS_DIR / SOFORT
+    table, listed = tables_rows(folder, "ParamsShippedSofort")
     assert SWITCHED[SOFORT] == {"mort_table": "dav2004r_proxy"}
-    assert [row["item"] for row in listed] == list(SHIPPED_ITEMS["dav2004r_proxy"])
-    assert len(listed) == 14
-    for row in listed:
-        text, basis = SHIPPED_ROWS[row["item"]]
-        assert row["value"] == (int(text) if text.isdigit() else float(text))
-        assert row["basis"] == basis == "Setzung"
-        assert row["provenance"].startswith(SHIPPED_PROVENANCE["dav2004r_proxy"])
+    # beside the table of the tariff type, the base tables its generations read through the
+    # keyed access of param_table_keys.csv
+    read = chosen_tables(folder, SWITCHED[SOFORT])
+    assert_tables_listed(listed, read)
     by_item = {row["item"]: row for row in table}
     expected = {"mort_table": "dav2004r_proxy", "mort_be_factor": 1.2,
                 "mort_be_trend_factor": 0.8, "unisex_mix_male": 0.45}
@@ -596,13 +611,8 @@ def test_sofort_lists_its_choice_its_derivation_items_and_the_items_of_its_table
     split = [line.split() for line in out.splitlines()]
     for item, value in expected.items():
         assert [item, repr(value), "tariff_type", "Setzung"] in [line[:4] for line in split], item
-    for item in SHIPPED_ITEMS["dav2004r_proxy"]:
-        text, basis = SHIPPED_ROWS[item]
-        value = int(text) if text.isdigit() else float(text)
-        assert [item, repr(value), "tables", basis] in [line[:4] for line in split], item
-    # the choice and the fourteen items of its table, and no other table's
-    assert len([line for line in out.splitlines() if "dav2004r_proxy" in line]) == 15
-    assert "dav2008t_proxy" not in out and "dav1997ti_proxy" not in out
+    # the items of every table it reads once each, and no other table's
+    assert_tables_printed(split, read)
     assert not [line for line in split if line[:1] in (["mort_base_year"], ["omega_age"])]
 
 
@@ -610,17 +620,13 @@ PFLEGE_TABLES = ("pflege_aktive_proxy",) + tuple(f"pflege_pg{grade}_proxy" for g
 
 
 def test_pflege_lists_its_six_choices_its_loads_and_the_items_of_its_tables(capsys):
-    table, listed = tables_rows(PRODUCTS_DIR / PFLEGE, "ParamsShippedPflege")
+    folder = PRODUCTS_DIR / PFLEGE
+    table, listed = tables_rows(folder, "ParamsShippedPflege")
     assert list(SWITCHED[PFLEGE].values()) == list(PFLEGE_TABLES)
-    assert [row["item"] for row in listed] == [
-        item for chosen in PFLEGE_TABLES for item in SHIPPED_ITEMS[chosen]]
-    assert len(listed) == 36
-    for row in listed:
-        text, basis = SHIPPED_ROWS[row["item"]]
-        assert row["value"] == (int(text) if text.isdigit() else float(text))
-        assert row["basis"] == basis == "Setzung"
-        (chosen,) = [name for name in PFLEGE_TABLES if row["item"] in SHIPPED_ITEMS[name]]
-        assert row["provenance"].startswith(SHIPPED_PROVENANCE[chosen])
+    # beside the six tables of the tariff type, the tables its generations read through the
+    # keyed access of param_table_keys.csv
+    read = chosen_tables(folder, SWITCHED[PFLEGE])
+    assert_tables_listed(listed, read)
     by_item = {row["item"]: row for row in table}
     expected = {**SWITCHED[PFLEGE], "mort_actv_load_first": 0.9, "mort_care_load_first": 0.85,
                 "unisex_mix_male": 0.5}
@@ -644,13 +650,8 @@ def test_pflege_lists_its_six_choices_its_loads_and_the_items_of_its_tables(caps
     split = [line.split() for line in out.splitlines()]
     for item, value in expected.items():
         assert [item, repr(value), "tariff_type", "Setzung"] in [line[:4] for line in split], item
-    for chosen in PFLEGE_TABLES:
-        for item in SHIPPED_ITEMS[chosen]:
-            text, basis = SHIPPED_ROWS[item]
-            value = int(text) if text.isdigit() else float(text)
-            assert [item, repr(value), "tables", basis] in [line[:4] for line in split], item
-    # the six choices and the 36 items of their tables, and no other table's
-    assert len([line for line in out.splitlines() if "pflege_" in line and "_proxy" in line]) == 42
+    # the items of every table it reads once each, and no other table's
+    assert_tables_printed(split, read)
     assert "dav20" not in out and "dav1997ti_proxy" not in out
     assert not [line for line in split if line[:1] == ["omega_age"]]
 

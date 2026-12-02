@@ -11,6 +11,9 @@
   item of the file no reachable cell reads, a read of such an item through ``data.param`` in
   a ``Projection`` cell or in a ``Data`` cell, and a table choice of the file naming a table
   the factory does not hold; a table its values name counts as chosen, its items as read.
+  RLV's own file of keys ``param_table_keys.csv`` names tables for both smoker roles in its
+  generations up to 2007; a copy that keys a role's choice per tariff, generation or purpose
+  drops the role's rows there, which the loader refuses beside such a choice.
 - A literal ``param_basis(<purpose>, "<item>")`` reads the item; any other reference to
   ``param_basis`` is an indirect read.  With a file ``param_basis.csv`` (the sets of
   calculation bases per purpose) the scan reports an item of a purpose no reachable cell
@@ -258,6 +261,21 @@ def _keyed(*rows: str):
     return edit
 
 
+def _without_table_keys(item: str, edit):
+    """An edit that drops the rows of ``item`` from RLV's ``param_table_keys.csv``, at least
+    one, and then applies ``edit``: the keyed access of the role's table for its generations
+    replaces the choice of the tariff type, so that a value of the same item per tariff,
+    generation or purpose is refused (``docs/core.md``, "The keyed table access")."""
+    def both(folder):
+        path = folder / "param_table_keys.csv"
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        kept = [line for line in lines if line.split(",", 1)[0] != item]
+        assert len(kept) < len(lines)
+        path.write_text("".join(kept), encoding="utf-8")
+        edit(folder)
+    return both
+
+
 def test_the_usage_scan_accepts_a_keyed_item_read_through_param(tmp_path):
     copy = _usage_copy(tmp_path, "KeyedReadProbe",
                        _keyed("risiko_linear,-,expense_claim_pp_once,300.0"))
@@ -305,8 +323,8 @@ def test_the_usage_scan_reports_a_keyed_item_read_without_the_point(tmp_path, sp
 
 
 def test_the_usage_scan_counts_the_tables_a_keyed_choice_names(tmp_path):
-    copy = _usage_copy(tmp_path, "KeyedChoiceProbe",
-                       _keyed("risiko_linear,-,mort_nr_table,dav2008t_proxy"))
+    copy = _usage_copy(tmp_path, "KeyedChoiceProbe", _without_table_keys(
+        "mort_nr_table", _keyed("risiko_linear,-,mort_nr_table,dav2008t_proxy")))
     try:
         usage = param_usage.scan(copy)
         items = copy.CoreTables.items()["dav2008t_proxy"]
@@ -318,8 +336,8 @@ def test_the_usage_scan_counts_the_tables_a_keyed_choice_names(tmp_path):
 
 
 def test_the_usage_scan_reports_a_keyed_choice_of_an_unknown_table(tmp_path):
-    copy = _usage_copy(tmp_path, "KeyedUnknownTableProbe",
-                       _keyed("-,2017,mort_r_table,dav_unknown_proxy"))
+    copy = _usage_copy(tmp_path, "KeyedUnknownTableProbe", _without_table_keys(
+        "mort_r_table", _keyed("-,2017,mort_r_table,dav_unknown_proxy")))
     try:
         problems = param_usage.scan(copy).problems
     finally:
@@ -384,7 +402,8 @@ def test_the_usage_scan_reports_an_indirect_read_through_param_basis(tmp_path):
 
 
 def test_the_usage_scan_counts_the_tables_a_choice_of_a_purpose_names(tmp_path):
-    copy = _usage_copy(tmp_path, "BasisChoiceProbe", _basis("res,mort_nr_table,dav2008t_proxy"))
+    copy = _usage_copy(tmp_path, "BasisChoiceProbe", _without_table_keys(
+        "mort_nr_table", _basis("res,mort_nr_table,dav2008t_proxy")))
     try:
         usage = param_usage.scan(copy)
         items = copy.CoreTables.items()["dav2008t_proxy"]
@@ -396,8 +415,8 @@ def test_the_usage_scan_counts_the_tables_a_choice_of_a_purpose_names(tmp_path):
 
 
 def test_the_usage_scan_reports_a_choice_of_a_purpose_of_an_unknown_table(tmp_path):
-    copy = _usage_copy(tmp_path, "BasisUnknownTableProbe",
-                       _basis("surr,mort_r_table,dav_unknown_proxy"))
+    copy = _usage_copy(tmp_path, "BasisUnknownTableProbe", _without_table_keys(
+        "mort_r_table", _basis("surr,mort_r_table,dav_unknown_proxy")))
     try:
         problems = param_usage.scan(copy).problems
     finally:

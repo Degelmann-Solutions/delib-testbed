@@ -374,13 +374,21 @@ def write_cost_rows(path, rows):
     path.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
+def cost_key(header: str) -> int:
+    """The position of the key column ``cost_group`` in a cost table's header line, the first
+    item's the next: a table with rows per generation carries ``tariff_generation`` before
+    the key (``docs/core.md``, "Values per tariff and generation"), FRV's since its rows of
+    the generations sold up to 2014."""
+    return header.split(",").index("cost_group")
+
+
 @pytest.mark.parametrize("product", COST_PRODUCTS)
 def test_the_cost_table_refuses_a_cost_group_standing_twice(tmp_path, product):
     """The last row won before entry 22 (Basis, RV); FRV's dict by row failed on its own."""
     folder = product_copy(tmp_path, product)
     path = folder / "charge_table.csv"
     rows = cost_rows(path)
-    group = rows[1].split(",", 1)[0]
+    group = rows[1].split(",")[cost_key(rows[0])]
     write_cost_rows(path, rows + [rows[1]])
     message = loader_error(folder / MODELS[product], "CostGroupTwiceProbe")
     assert f"ValueError: cost group {group!r} stands twice in {path}" in message, message
@@ -391,12 +399,14 @@ def test_the_cost_table_refuses_an_item_named_twice_in_its_header(tmp_path, prod
     """pandas would read the second column as ``<item>.1``, a new item."""
     folder = product_copy(tmp_path, product)
     path = folder / "charge_table.csv"
+    lines = cost_rows(path)
+    first = cost_key(lines[0]) + 1
     rows = []
-    for row in cost_rows(path):
-        group, item, rest = row.split(",", 2)
-        rows.append(",".join([group, item, item, rest]))
+    for row in lines:
+        cells = row.split(",", first + 1)
+        rows.append(",".join([*cells[:first + 1], cells[first], *cells[first + 1:]]))
     write_cost_rows(path, rows)
-    item = rows[0].split(",")[1]
+    item = rows[0].split(",")[first]
     message = loader_error(folder / MODELS[product], "CostItemTwiceProbe")
     assert (f"ValueError: cost item {item!r} stands twice in the header of {path}"
             in message), message
@@ -408,9 +418,11 @@ def test_the_cost_table_refuses_a_value_that_is_no_finite_number(tmp_path, produ
     folder = product_copy(tmp_path, product)
     path = folder / "charge_table.csv"
     header, first, *rest = cost_rows(path)
-    group, _value, tail = first.split(",", 2)
-    write_cost_rows(path, [header, ",".join([group, text, tail]), *rest])
-    item = header.split(",")[1]
+    key = cost_key(header)
+    cells = first.split(",", key + 2)
+    group = cells[key]
+    write_cost_rows(path, [header, ",".join([*cells[:key + 1], text, *cells[key + 2:]]), *rest])
+    item = header.split(",")[key + 1]
     message = loader_error(folder / MODELS[product], "CostNanProbe")
     assert (f"ValueError: cost item {item!r} of cost group {group!r} in {path} is no finite"
             f" number: " in message), message

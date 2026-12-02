@@ -271,8 +271,12 @@ def test_pflege_books_a_rider_in_premiums_and_net_cf(product_models):
                 booked += premium != 0.0 and benefit != 0.0
                 assert item.premiums(t) == plus(as_shipped.premiums(t), premium)
                 assert item.expenses(t) == as_shipped.expenses(t)
-                assert item.net_cf(t) == minus(item.premiums(t) - item.claims(t)
-                                               - item.expenses(t) - item.claim_expenses(t),
+                # The back payment of a deferral, prem_deferred_cf, is income of net_cf
+                # beside the premiums, the rider's premium no part of it.
+                assert item.prem_deferred_cf(t) == as_shipped.prem_deferred_cf(t)
+                assert item.net_cf(t) == minus(item.premiums(t) + item.prem_deferred_cf(t)
+                                               - item.claims(t) - item.expenses(t)
+                                               - item.claim_expenses(t),
                                                benefit)
             if any(item.rider_agreed(r) for r in ("risk", "accident")):
                 assert item.check_net_cf()

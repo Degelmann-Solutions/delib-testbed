@@ -1059,22 +1059,48 @@ def prem_to_av(k):
 # The Deckungskapital
 
 
+def arrears_pp_init():
+    """The premium arrears per policy at the valuation date, in euros: the column
+    ``arrears_pp_init`` of the model point.
+
+    The instalments due and not paid (*Beitragsrückstand*). Zero on every shipped point but
+    point 20, which carries 100 EUR. Above 0 it is set off against the opening account once,
+    see :func:`av_open_pp`, in whatever premium state the contract is.
+    """
+    return float(model_point()["arrears_pp_init"])                   # noqa: F821
+
+
+def av_open_pp():
+    """The *Deckungskapital* per policy the account opens with at the valuation date:
+    ``max(0.0, av_pp_init - arrears_pp_init())``, the column ``av_pp_init`` less the arrears.
+
+    The arrears reduce the amount from which the paid-up benefit is formed, and they are
+    settled against due benefits (§ 165 Abs. 3 VVG and the policy terms). The model carries
+    one account per contract from which every benefit is formed, so the arrears are taken off
+    its opening balance once, at ``t_start()``, and not below 0. The *Ansammlungsguthaben*
+    (``av_sur_pp_init``), the premiums paid to date and the Zillmer account are not reduced.
+
+    On a point without arrears this is the column ``av_pp_init`` itself.
+    """
+    return max(0.0, float(model_point()["av_pp_init"]) - arrears_pp_init())  # noqa: F821
+
+
 def av_pp(k):
     """V(k): the *Deckungskapital* per policy at the **start** of period k.
 
-    ``av_pp_init`` at the frame's start, then :func:`av_pp_at` at ``"AFT_INT"`` of the
+    :func:`av_open_pp` at the frame's start, the column ``av_pp_init`` less the premium
+    arrears, then :func:`av_pp_at` at ``"AFT_INT"`` of the
     previous year — with two exceptions.  In the paid-up row ``k = pup_year - 1`` on a
     contract converting in the frame, :func:`pup_converts`, the balance is **reset** to
     :func:`pup_value_pp`, the § 165 paid-up value computed on the § 169 Abs. 3–5 basis; a
-    contract paid-up at the valuation date opens at ``av_pp_init``, its paid-up account.  And from ``k = n`` it is **zero**: at the
+    contract paid-up at the valuation date opens at :func:`av_open_pp`, its paid-up account.  And from ``k = n`` it is **zero**: at the
     *Rentenbeginn* the whole balance is converted into the annuity or paid out as the
     *Kapitalabfindung*.
     """
-    mp = model_point()
     if k >= aufschub_y():
         return 0.0
     if k <= k_start():
-        return float(mp["av_pp_init"])
+        return av_open_pp()
     if k == pup_year() - 1 and pup_converts():
         return pup_value_pp()
     return av_pp_at(k - 1, "AFT_INT")

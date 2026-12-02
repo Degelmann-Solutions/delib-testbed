@@ -161,7 +161,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `pup_m` | int | The **first paid-up policy month** of the *Beitragsfreistellung*, counted from 1; 0 = never [R2]. The model counts the election as the **contractual policy year**, 1-based, `pup_year = (pup_m − 1) // 12 + 1`, 0 for 0: the contract is paid up from policy year `k = pup_year − 1`; a month inside a policy year is rounded down to the start of that year | 7 (109, year 10), 8 (25, year 3, trips the minimum) |
 | `dyn_rate` | rate | *Dynamik* annual premium increase [S4]; 0 = option off | 12 (5 %) |
 | `surplus_use_payout` | enum {konstant, teildynamisch, volldynamisch} | *Überschussverwendung* in payment [R19] [R20] [R24] | 4, 11 (`teildynamisch`); 5, 10 (`volldynamisch`) |
-| `av_pp_init` | EUR | Opening *Deckungskapital* | 6, 14 |
+| `av_pp_init` | EUR | Opening *Deckungskapital* before the premium arrears are set off; the account opens at `av_open_pp()` = `av_pp_init` less `arrears_pp_init`, floored at 0 | 6, 14 |
 | `av_sur_pp_init` | EUR | Opening *Ansammlungsguthaben* | 6, 14 |
 | `prem_cum_pp_init` | EUR | Premiums paid before the valuation date — the *Beitragsrückgewähr* base | 6, 14 |
 | `alpha_amort_pp_init` | EUR | Acquisition charge already amortised before the valuation date. Read only where `acq_open_pp_init` is 0; above 0 the open cost replaces the zillmered balance it would derive (see "The open acquisition cost") | 6 (2 592), 14 (900) |
@@ -241,7 +241,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `paid_up_annuity_pp_init` | number ≥ 0 | The paid-up annual annuity at the valuation date. Neutral value `0.0` on every point | none |
 | `paid_up_m_init` | int ≥ 0 | Months since the contract was made paid-up. Neutral value `0` on every point | none |
 | `reinstate_count_init` | int ≥ 0 | Number of reinstatements up to the valuation date. Neutral value `0` on every point | none |
-| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date (*Beitragsrückstand*), set off once against the opening *Deckungskapital*, `av_open_pp()` ("Premium arrears set off against the account"). Neutral value `0.0` on every point; point 20 carries 100,00 € | `av_open_pp()` |
 | `deferred_prem_pp_init` | number ≥ 0 | The deferred premiums per policy still owed at the valuation date. Neutral value `0.0` on every point | none |
 | `deferral_m_left` | int ≥ 0 | Months the premium deferral still runs. Neutral value `0` on every point | none |
 | `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest, 0 otherwise. Neutral value `0` on every point | none |
@@ -921,6 +921,20 @@ months or more after the valuation date. No instalment is booked for the months 
 was never credited, so nothing is set off. The Wahljahr cells (`pup_year`, `pup_value_pp`, `pup_cashout`,
 `pup_uplift`) read the election `pup_m` and are unchanged: the account is not reset to the § 169 value
 and the minimum annuity `min_annuity_mth` is not tested. On every other state nothing changes.
+
+### Premium arrears set off against the account
+
+The column `arrears_pp_init` holds the instalments due and not paid at the valuation date. They are
+set off once, at `t_start()`, against the opening *Deckungskapital*: `av_open_pp()` =
+`max(0, av_pp_init − arrears_pp_init)` per policy, and `av_pp(k)` for `k ≤ k_start()` returns it. The
+arrears reduce the amount from which the paid-up benefit is formed, and they are settled against due
+benefits (§ 165 Abs. 3 VVG and the policy terms). The model keeps one account per contract from which every
+benefit is formed, so the set-off is taken from that account, and not below 0. It applies in whatever
+premium state the contract is in (`prem_status`). The *Ansammlungsguthaben* `av_sur_pp_init`, the premiums
+paid to date `prem_cum_pp_init` and the Zillmer account are not reduced, and every later balance, the
+surrender value, the death benefit, the conversion capital and the annuity follow the reduced account.
+On a point with `arrears_pp_init` = 0 the cell is the column `av_pp_init` itself. Point 20 carries
+100,00 € and its result changes by design. The roll-forward checks read the account and are not changed.
 
 ### Decrements and the in-force recursion
 

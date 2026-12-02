@@ -738,8 +738,15 @@ converted into a premium-free one under § 166 VVG with § 165 VVG [REG-R28] [RE
 period of two months from the valuation date, as in the *Kapitallebensversicherung* [std]
 (`arrears_m_to_paid_up` = 2). From then on the contract is premium-free and its balance runs on at the
 premium-free administration rate; the premium is not paid in the months in arrears, and the instalments
-not paid are not set off against the account. The *Wahljahr* of the *Beitragsfreistellung* is not
+not paid in those months are not set off against the account. The *Wahljahr* of the *Beitragsfreistellung* is not
 changed by it. See the technical notes, "Premium arrears into the paid-up state".
+
+**Arrears at the valuation date.** The arrears already owed at the valuation date (the model point's
+`arrears_pp_init`, *Beitragsrückstand*) reduce the *Deckungskapital* from which the benefits are formed.
+They are set off once, against the opening balance, as the § 165 Abs. 3 VVG and the policy terms require,
+in whatever premium state the contract is, and not below zero. The *Ansammlungsguthaben* and the premiums
+paid to date are not reduced. Point 20 carries 100,00 €. See the technical notes, "Premium arrears set off
+against the account".
 
 ---
 

@@ -285,7 +285,7 @@ from its base value, so that no column is carried without being tested.
 | `transfer_in_pp_init` | number ≥ 0 | The capital transferred in from another provider per policy. Neutral value `0.0` on every point | none |
 | `transfer_in_guar_pp_init` | number ≥ 0 | The guaranteed part of the capital transferred in per policy. Neutral value `0.0` on every point | none |
 | `other_annuity_pp` | number ≥ 0 | The annual annuity from other contracts that counts towards a threshold. Neutral value `0.0` on every point | none |
-| `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy. Neutral value `0.0` on every point | none |
+| `manual_adj_pp_init` | number, may be negative | A manual correction of the contract value per policy, a booked Berichtigung of the Bestandsführung (old stock), added to the opening account at the valuation date. Read by `av_open_pp()` alone, which adds it to `av_pp_init` and `arrears_pp_init` before the floor at 0. Neutral value `0.0` on every point; point 19 carries a correction | `av_open_pp()` |
 | `pup_m` | int ≥ 0 | The first paid-up policy month, counted from 1; 0 for never. The model counts on the frame through the core's `event_t`, `t = pup_m − 1`, in `pup_start_mth`: the core's state of a month is `paid_up` from that month on, and `prem_due` and `prem_pp` ask through the core's `prem_flow_share_y`, so no instalment flows from the month of the election on: a policy year that starts at or after it pays no premium, and the policy year it falls in pays, at its start, the share of its instalments due before it (the whole year for an annual payer). `0` on every point | all, derived |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |
@@ -431,7 +431,7 @@ points, four *Rechnungszins* cohorts and four *Garantieniveaus*.
 | `pols_if(t)` | policies in force at time `t`, the **start of month** `t`; `pols_if(t_start()) = pols_if_init()` | monthly recursion |
 | `pols_if_at(t, timing)` | the within-month points of the same count: `"BEF_DECR"`, `"AFT_DEATH"`, `"AFT_LAPSE"`; `"AFT_DEATH"` subtracts the month's deaths, and `"AFT_LAPSE"` is the cohort after both decrements and before the maturity, read by `pols_surv_year_end` | within month `t` |
 | `pols_surv_year_end(k)` | the survivors of all twelve months of policy year `k` — the population the *Indexjahr* credit is given to | once a policy year |
-| `av_pp(k)` | *Deckungskapital* per policy at time `k`, the **start** of policy year `k`; `av_pp(k_start()) = av_open_pp() = max(0, av_pp_init − arrears_pp_init)` | annual recursion |
+| `av_pp(k)` | *Deckungskapital* per policy at time `k`, the **start** of policy year `k`; `av_pp(k_start()) = av_open_pp() = max(0, av_pp_init − arrears_pp_init + manual_adj_pp_init)` | annual recursion |
 | `av_pp_at(k, timing)` | `"BEF_PREM"`, `"AFT_PREM"`, `"AFT_CHARGE"`, `"AFT_GUAR"`, `"AFT_CREDIT"` | within policy year `k` |
 | `av_at(k, timing)`, `av(k)` | the same balances at fund level, `× pols_if(12k)` | within policy year `k` |
 | `prem_gross_cum_pp(k)` | cumulative annual-mode premiums paid to time `k`, including `prem_cum_pp_init`; each year adds `prem_gross_paid_pp(k)`, the annual-mode premium times the share of its instalments that flow plus the back payment | annual, non-decreasing |
@@ -782,12 +782,17 @@ is not read, and nothing changes.
 
 **The arrears at the valuation date.** The premium arrears the point states, `arrears_pp_init`, are set off once against
 the opening account, in every premium state and whether or not the contract is in arrears: `av_open_pp()` =
-`max(0, av_pp_init() − arrears_pp_init())`, the balance `av_pp(k_start())` and `av_min_pp(k_start())` open at where
+`max(0, av_pp_init() − arrears_pp_init() + manual_adj_pp_init())`, the balance `av_pp(k_start())` and `av_min_pp(k_start())` open at where
 `av_min_pp_init` is not above 0 (§ 165 Abs. 3 VVG and the conditions). The account, and with it the reserve, the death
 benefit and the maturity benefit, follows that opening balance. The guaranteed capital (`prem_cum_pp_init`,
-`guar_floor_pp(k)`, `guar_cap_pp(k)`) and the minimum death benefit `beitragssumme()` are not reduced by it. Where
-`arrears_pp_init` is 0.0, `av_open_pp()` is `av_pp_init` and nothing changes. Point 19 states arrears of 100 EUR and
-its result changes by design.
+`guar_floor_pp(k)`, `guar_cap_pp(k)`) and the minimum death benefit `beitragssumme()` are not reduced or raised by it.
+Where `arrears_pp_init` and `manual_adj_pp_init` are 0.0, `av_open_pp()` is `av_pp_init` and nothing changes. Point 19
+states arrears of 100 EUR and a manual correction, and its result changes by design.
+
+**The manual correction.** `manual_adj_pp_init`, the model point's column, is a booked Berichtigung of the contract
+value from the Bestandsführung (an old-stock correction, positive or negative). It is credited to the opening account
+at the valuation date, per policy, in the same cell as the arrears, `av_open_pp()`, before the floor at 0; the core's
+`manual_adj_pp_init()` is read there and nowhere else. No error is raised on 0.0, and no check cell is changed.
 
 ### The account, and the *Indexjahr* inside it
 
@@ -1056,7 +1061,7 @@ The *Indexjahr* begins in the calendar month `index_month` (phase B, block 43; `
 
 A point in force inside a policy year, `duration_m_init = 12 k0 + e` with `0 < e < 12`, states `index_m_elapsed_init = e` (another number raises `ValueError`), the return of the `e` elapsed months `index_ytd_return_init = y` and the premiums credited since the index date `av_prem_ytd_pp_init = P_y`. Its frame, its account and its checks open in the valuation month `t0 = 12 k0 + e`:
 
-- `A(k0) = av_open_pp()`, the balance at the valuation date (`av_pp_init`) less the premium arrears (`arrears_pp_init`), not below 0, with the year's premium in it; no premium falls before the next anniversary (`prem_due` is false before `t0`), and `Pi(k0 + 1) = prem_cum_pp_init`. The year's charge, guaranteed interest and credits are struck on `A(k0)` at the year's end, as on a balance after the premium; the shadow account opens the same way.
+- `A(k0) = av_open_pp()`, the balance at the valuation date (`av_pp_init`) less the premium arrears (`arrears_pp_init`) plus the manual correction (`manual_adj_pp_init`), not below 0, with the year's premium in it; no premium falls before the next anniversary (`prem_due` is false before `t0`), and `Pi(k0 + 1) = prem_cum_pp_init`. The year's charge, guaranteed interest and credits are struck on `A(k0)` at the year's end, as on a balance after the premium; the shadow account opens the same way.
 - `G(k0) = A(k0) - P_y`: the premiums since the index date take part from the following year.
 - Cap design: `S(k0) = y + sum_{m = e+1}^{12} min(r(k0, m), C(k0))`, with `y` the sum of the capped returns of the elapsed months, and the bound of `check_index_credit` is `y + (12 - e) C(k0)`. *Partizipationsquote* design: `Y(k0) = (1 + y) prod_{m = e+1}^{12} (1 + r(k0, m)) - 1`, with `y` the compounded raw return of the elapsed months.
 - The fund-level quantities of year `k0` are weighted at the count of the valuation month, `pols_year_open(k0) = l(t0)`, in place of `l(12 k0)`, which lies before the frame; so `check_av_roll_fwd` closes from `t0`.

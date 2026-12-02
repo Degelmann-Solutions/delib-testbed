@@ -544,6 +544,14 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
     capital and the minimum death benefit are not reduced. On a point with no arrears nothing changes; point 19,
     with 100 EUR of arrears, changes its result by design.
 
+36. **A manual correction of the Bestandsführung enters the opening account.** The model point's column
+    `manual_adj_pp_init` is a booked Berichtigung of the contract value from the old stock, positive or negative,
+    per policy. It is credited to the account at the valuation date, once, in the opening balance `av_open_pp()`,
+    which is `max(0, av_pp_init − arrears_pp_init + manual_adj_pp_init)`: the account, the reserve, the death
+    benefit and the maturity benefit follow it, the guaranteed capital and the minimum death benefit do not. On a
+    point with a correction of 0.0 nothing changes and no error is raised; point 19 carries a correction and
+    changes its result by design.
+
 ---
 
 ## Contractual mechanics

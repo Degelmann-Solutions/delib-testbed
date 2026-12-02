@@ -1502,16 +1502,23 @@ def arrears_pp_init():
 
 def av_open_pp():
     """The opening account per policy at the valuation date, ``A(k_start())``: the balance
-    :func:`av_pp_init` states less the premium arrears :func:`arrears_pp_init`, not below 0.
+    :func:`av_pp_init` states, less the premium arrears :func:`arrears_pp_init` and plus the
+    manual correction :func:`manual_adj_pp_init` of the Bestandsführung, not below 0.
 
-    The account every benefit is paid from takes the arrears once, here, and follows it:
-    the reserve, the death benefit and the maturity benefit read :func:`av_pp`, which opens
-    at this value. Where :func:`arrears_pp_init` is 0.0 it is :func:`av_pp_init` itself.
+    The manual correction is a booked Berichtigung of the contract value (an old-stock
+    correction of the Bestandsführung), positive or negative. It is credited to the account
+    at the valuation date, per policy, as the Deckungskapital of the Kapitallebensversicherung
+    is; on every point where it is 0.0 the account is unchanged, and no error is raised.
+
+    The account every benefit is paid from takes the arrears and the correction once, here,
+    and follows them: the reserve, the death benefit and the maturity benefit read
+    :func:`av_pp`, which opens at this value. Where :func:`arrears_pp_init` and
+    :func:`manual_adj_pp_init` are 0.0 it is :func:`av_pp_init` itself.
     The guaranteed capital (:func:`prem_cum_pp_init`, :func:`guar_floor_pp`,
     :func:`guar_cap_pp`) and the minimum death benefit of :func:`beitragssumme` are not
-    reduced by it.
+    reduced or raised by it.
     """
-    return max(0.0, av_pp_init() - arrears_pp_init())                # noqa: F821
+    return max(0.0, av_pp_init() - arrears_pp_init() + manual_adj_pp_init())  # noqa: F821
 
 
 def av_pp(k):

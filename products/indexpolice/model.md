@@ -322,10 +322,11 @@ stock and its instalments stay the core's hooks, which this rule does not overri
 hook is not read and nothing changes.
 
 The premium arrears the point states at the valuation date, `arrears_pp_init`, reduce the opening account once,
-whatever its premium state: `av_open_pp()` = `max(0, av_pp_init − arrears_pp_init)` is the balance the account opens
+whatever its premium state, and the manual correction `manual_adj_pp_init`, a booked Berichtigung of the Bestandsführung,
+adds to it: `av_open_pp()` = `max(0, av_pp_init − arrears_pp_init + manual_adj_pp_init)` is the balance the account opens
 at (`av_pp(k_start())`, and `av_min_pp(k_start())` where `av_min_pp_init` is not above 0). Reserve, death benefit
-and maturity benefit follow it; the guaranteed capital and the minimum death benefit do not. Where the column is 0.0
-nothing changes; point 19, with 100 EUR of arrears, changes by design.
+and maturity benefit follow it; the guaranteed capital and the minimum death benefit do not. Where the columns are 0.0
+nothing changes; point 19, with 100 EUR of arrears and a correction, changes by design.
 
 `av_min_pp(k)` is a **shadow** account carrying the same recursion with the acquisition
 charge on the statutory five-year spread of § 169 Abs. 3 VVG, and it exists only to produce

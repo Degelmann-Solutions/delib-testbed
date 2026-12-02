@@ -2827,17 +2827,31 @@ def test_frv_monthly_rates_are_the_linear_twelfth_of_the_annual_rates(product_mo
     for name in ("mort_rate_mth", "mort_rate_tariff_mth"):
         assert cells[name]._is_defined(), name
     assert "Override reason:" in cells["mort_rate_mth"].formula.source
-    for point_id in model.Data.model_point_table().index:
+    points, rated = model.Data.model_point_table(), set()
+    for point_id in points.index:
         item = projection[point_id]
+        # the additive rating of a rated point, a yearly rate added to both annual rates
+        # after every other factor and capped at 1, in the deferment
+        add = float(points.at[point_id, "rating_add_permille"]) / 1000.0
+        assert add >= 0.0
+        if add > 0.0:
+            rated.add(point_id)
+
+        def loaded(q):
+            return min(1.0, q + add) if add > 0.0 else q
+
         for t in range(item.t_start(), item.payout_t()):
-            assert item.mort_rate_tariff_mth(t) == item.mort_rate_tariff(t, "prem") / 12.0, (point_id, t)
-            assert item.mort_rate_mth(t) == item.mort_rate(t) / 12.0, (point_id, t)
+            tariff, best = loaded(item.mort_rate_tariff(t, "prem")), loaded(item.mort_rate(t))
+            assert item.mort_rate_tariff_mth(t) == tariff / 12.0, (point_id, t)
+            assert item.mort_rate_mth(t) == best / 12.0, (point_id, t)
             # not the core's geometric twelfth
-            assert item.mort_rate_mth(t) != 1.0 - (1.0 - item.mort_rate(t)) ** (1.0 / 12.0)
+            assert item.mort_rate_mth(t) != 1.0 - (1.0 - best) ** (1.0 / 12.0)
         # the Risikobeitrag stands on the tariff's monthly rate
         t0 = item.t_start()
         assert item.charge_risk_pp(t0) == min(item.mort_rate_tariff_mth(t0) * item.nar_pp(t0),
                                               item.av_pp_at(t0, "AFT_WD"))
+    # the shipped points hold a rated one
+    assert rated
 
 
 def test_frv_passes_a_table_rate_of_1_through_its_factor(tmp_path):
@@ -2988,14 +3002,15 @@ RLV_TARIFF_PACKAGE_RATES = {
 }
 RLV_ROLES = {"N": NR, "R": R}
 # beside its mortality cells, the hook of the core's reserve, which reads the core's annual
-# tariff
+# tariff; the tariff rate, which carries the first life's additive extra mortality; and the
+# choice of the own sex or the unisex blend per generation
 RLV_OWN_MORT_CELLS = ["mort_be_factor", "mort_load_tariff", "mort_rate", "mort_rate2",
                       "mort_rate_at_age", "mort_rate_base", "mort_rate_blend",
-                      "mort_rate_smoker_basis", "mort_rate_smoker_basis2",
+                      "mort_rate_smoker_basis", "mort_rate_smoker_basis2", "mort_rate_tariff",
                       "mort_rate_tariff_base", "mort_rate_tariff_smoker",
                       "mort_rate_tariff_smoker2", "mort_table_access2",
                       "mort_table_access_smoker", "mort_table_access_smoker_basis",
-                      "mort_table_smoker", "res_mort_mth"]
+                      "mort_table_smoker", "mort_tariff_unisex", "res_mort_mth"]
 
 
 @pytest.mark.parametrize("table", [NR, R])
@@ -3056,6 +3071,21 @@ def rlv_points(model):
     return [model.Projection[point_id] for point_id in model.Data.model_point_table().index]
 
 
+def rlv_rating(item) -> tuple[int, float]:
+    """The first life's *Risikozuschlag* beside its factor, as its model point states it: the
+    age shift in years and the additive extra mortality, ``rating_add_permille`` / 1000."""
+    point = item.model_point()
+    return int(point["rating_age_shift"]), float(point["rating_add_permille"]) / 1000.0
+
+
+def rlv_age(tables, table, x: int, shift: int) -> int:
+    """The age at which the first life reads ``table`` at attained age ``x``: ``x`` plus the
+    age shift of the *Risikozuschlag*, held within the table's ages."""
+    if shift == 0:
+        return x
+    return min(max(x + shift, tables.first_age(table)), tables.end_age(table) - 1)
+
+
 def test_rlv_maps_the_smoker_status_of_a_life_to_its_table(product_models, tmp_path):
     model = product_models(RLV)
     data = model.Data
@@ -3069,9 +3099,12 @@ def test_rlv_maps_the_smoker_status_of_a_life_to_its_table(product_models, tmp_p
                 f"ValueError: smoker status {code!r} is neither 'N' nor 'R'")
         statuses.add((item.smoker(), item.smoker2() if item.lives() == 2 else None))
         x = item.age(item.t_start())
+        # the table is read at the age the first life's age shift moves it to
+        shift, _add = rlv_rating(item)
         for sex in ("M", "F"):
             for code, table in RLV_ROLES.items():
-                assert item.mort_rate_at_age(sex, code, x) == model.CoreTables.q(table, sex, x)
+                assert item.mort_rate_at_age(sex, code, x) == model.CoreTables.q(
+                    table, sex, rlv_age(model.CoreTables, table, x, shift))
     assert statuses == {("N", None), ("R", None), ("N", "N")}
     # each role's choice item is read by a literal, so the usage scan sees both
     source = model.Projection.cells["mort_table_smoker"].formula.source
@@ -3102,30 +3135,45 @@ def test_rlv_tariff_rate_is_the_rating_factor_on_the_unisex_blend(product_models
     model = product_models(RLV)
     tables = model.CoreTables
     cells = model.Projection.cells
-    for name in ("mort_rate_tariff", "unisex_blend", "unisex_mix_male", "pols_tariff"):
+    for name in ("unisex_blend", "unisex_mix_male", "pols_tariff"):
         assert cells[name]._is_derived(), name
-    for name in ("mort_load_tariff", "mort_rate_tariff_base", "mort_rate_at_age"):
+    # the tariff rate carries the first life's additive extra mortality after the factor
+    for name in ("mort_load_tariff", "mort_rate_tariff_base", "mort_rate_at_age",
+                 "mort_rate_tariff"):
         assert cells[name]._is_defined() and "Override reason:" in cells[name].formula.source
-    assert model.Data.param("unisex_mix_male") == 0.5
-    seen, rated = set(), set()
+    # the male share of the blend, 60 % men and five points of margin
+    mix = float(keyed_value(RLV, "unisex_mix_male", "2025"))
+    assert model.Data.param("unisex_mix_male") == mix == 0.65
+    seen, rated, loaded = set(), set(), set()
     for item in rlv_points(model):
         if item.lives() != 1:
             continue
         table, factor = RLV_ROLES[item.smoker()], item.rating_factor()
+        assert tariff_unisex(RLV, item.tariff_generation())
+        assert item.unisex_mix_male() == float(
+            keyed_value(RLV, "unisex_mix_male", item.tariff_generation()))
+        shift, add = rlv_rating(item)
         rated.add(factor)
+        if shift or add:
+            loaded.add(item.point_id)
         for t in range(item.t_start(), item.proj_len()):
             x = item.age(t)
-            mixed = blend(makeham_rate("M", x, table), makeham_rate("F", x, table))
-            assert mixed == blend(tables.q(table, "M", x), tables.q(table, "F", x)) < 1.0
+            # the premium's rate keeps the rating over the whole term
+            at = rlv_age(tables, table, x, shift)
+            mixed = blend(makeham_rate("M", at, table), makeham_rate("F", at, table), mix)
+            assert mixed == blend(tables.q(table, "M", at), tables.q(table, "F", at), mix) < 1.0
             assert item.mort_rate_blend(t, "prem") == mixed == item.mort_rate_tariff_base(t, "prem")
             # the rating factor alone: no further load on the first-order table
             assert item.mort_load_tariff(t, "prem") == factor
-            assert item.mort_rate_tariff(t, "prem") == factor * mixed, (item.point_id, t)
+            expected = factor * mixed if add == 0.0 else min(1.0, factor * mixed + add)
+            assert item.mort_rate_tariff(t, "prem") == expected, (item.point_id, t)
             assert item.mort_rate_tariff(t, "prem") != 2.25 * factor * mixed
-            if (table, x) in RLV_TARIFF_PACKAGE_RATES:
-                assert float(f"{mixed:.6g}") == RLV_TARIFF_PACKAGE_RATES[(table, x)]
+            if shift == 0 and (table, x) in RLV_TARIFF_PACKAGE_RATES:
+                # the values package's 50/50 blend of the table
+                assert float(f"{blend(tables.q(table, 'M', x), tables.q(table, 'F', x)):.6g}") == (
+                    RLV_TARIFF_PACKAGE_RATES[(table, x)])
                 seen.add((table, x))
-    assert rated == {1.0, 1.75}
+    assert rated == {1.0, 1.75} and loaded
     # no shipped point attains 65, no smoker is 30
     assert seen == set(RLV_TARIFF_PACKAGE_RATES) - {(NR, 65), (R, 30), (R, 65)}
     # points 1 and 2 differ in sex alone: one tariff rate, one premium
@@ -3133,7 +3181,11 @@ def test_rlv_tariff_rate_is_the_rating_factor_on_the_unisex_blend(product_models
     assert (man.sex(), woman.sex()) == ("M", "F")
     assert man.mort_rate_tariff(0, "prem") == woman.mort_rate_tariff(0, "prem")
     assert man.prem_gross_level_pp() == woman.prem_gross_level_pp()
-    assert f"{man.mort_rate_tariff(0, "prem"):.9f}" == "0.000719368"
+    # the anchor, a man of 35: the blend at the male share, and 0.000719368 at 50/50
+    assert man.age(0) == 35
+    assert man.mort_rate_tariff(0, "prem") == blend(tables.q(NR, "M", 35), tables.q(NR, "F", 35),
+                                                    mix)
+    assert f"{blend(tables.q(NR, 'M', 35), tables.q(NR, 'F', 35)):.9f}" == "0.000719368"
 
 
 def test_rlv_combines_two_lives_by_the_first_death_rule_before_any_factor(product_models):
@@ -3152,9 +3204,10 @@ def test_rlv_combines_two_lives_by_the_first_death_rule_before_any_factor(produc
         assert item.mort_rate(t) == 0.75 * 1.0 * first * item.sel_lapse_factor(t)
         # not the rule on the two best estimates
         assert item.mort_rate(t) != 0.75 * q_a + 0.75 * q_b - 0.75 * q_a * 0.75 * q_b
-        # the tariff rate: the blends of the two lives
-        b_a = blend(tables.q(NR, "M", x), tables.q(NR, "F", x))
-        b_b = blend(tables.q(NR, "M", x2), tables.q(NR, "F", x2))
+        # the tariff rate: the blends of the two lives at the male share
+        mix = float(keyed_value(RLV, "unisex_mix_male", item.tariff_generation()))
+        b_a = blend(tables.q(NR, "M", x), tables.q(NR, "F", x), mix)
+        b_b = blend(tables.q(NR, "M", x2), tables.q(NR, "F", x2), mix)
         assert item.mort_rate_blend(t, "prem") == b_a + b_b - b_a * b_b
         assert item.mort_rate_tariff(t, "prem") == 1.0 * (b_a + b_b - b_a * b_b)
     assert f"{item.mort_rate_base(0):.10f}" == "0.0019262044"
@@ -3169,26 +3222,38 @@ def test_rlv_best_estimate_is_the_factorys_rate_on_the_own_sex_times_its_factors
         assert cells[name]._is_defined() and "Override reason:" in cells[name].formula.source
     assert cells["mort_rate_mth"]._is_derived() and cells["sel_lapse_factor"]._is_defined()
     assert model.Data.param("mort_be_factor") == 0.75
-    seen, sexes = set(), set()
+    seen, sexes, loaded = set(), set(), set()
     for item in rlv_points(model):
         if item.lives() != 1:
             continue
         sex, table, factor = item.sex(), RLV_ROLES[item.smoker()], item.rating_factor()
+        shift, add = rlv_rating(item)
         sexes.add(sex)
         assert item.mort_be_factor() == 0.75
         for t in range(item.t_start(), item.proj_len()):
             x = item.age(t)
-            rate = tables.q(table, sex, x)
-            assert rate == makeham_rate(sex, x, table) < 1.0
-            assert item.mort_rate_base(t) == rate == item.mort_rate_at_age(sex, item.smoker(), x)
+            # the *Risikozuschlag* of the first life, its age shift and its additive extra
+            # mortality after the factors, while it is in force
+            rating = item.rating_in_force(t)
+            at = rlv_age(tables, table, x, shift) if rating else x
+            rate = tables.q(table, sex, at)
+            assert rate == makeham_rate(sex, at, table) < 1.0
+            assert item.mort_rate_base(t) == rate == item.mort_rate_at_age(
+                sex, item.smoker(), x, rating)
             # the selective-lapse loading is off in the shipped tariff
             assert item.sel_lapse_factor(t) == 1.0
-            assert item.mort_rate(t) == 0.75 * factor * rate * 1.0, (item.point_id, t)
-            if factor == 1.0 and (table, sex, x) in RLV_BE_PACKAGE_RATES:
+            expected = 0.75 * (factor if rating else 1.0) * rate * 1.0
+            if rating and add > 0.0:
+                expected = min(1.0, expected + add)
+                loaded.add((item.point_id, at != x))
+            assert item.mort_rate(t) == expected, (item.point_id, t)
+            if factor == 1.0 and (shift, add) == (0, 0.0) and (
+                    (table, sex, x) in RLV_BE_PACKAGE_RATES):
                 assert float(f"{item.mort_rate(t):.6g}") == RLV_BE_PACKAGE_RATES[(table, sex, x)]
                 seen.add((table, sex, x))
     assert sexes == {"M", "F"}
     assert seen == set(RLV_BE_PACKAGE_RATES)
+    assert {shifted for _point, shifted in loaded} == {True}
     # the anchor of the worked example, a non-smoking man of 35
     anchor = model.Projection[1]
     assert (anchor.sex(), anchor.smoker(), anchor.age(0)) == ("M", "N", 35)
@@ -3219,9 +3284,12 @@ def test_rlv_loads_the_best_estimate_for_selective_lapse_and_caps_it_at_1(tmp_pa
             factor = 1.0 + 0.3 * max(0.0, item.lapse_cum(t) - 0.05)
             assert item.sel_lapse_factor(t) == factor
             assert item.mort_rate(t) == min(1.0, 0.75 * 1.0 * tables.q(NR, "M", x) * factor)
-            assert item.mort_rate_tariff(t, "prem") == blend(tables.q(NR, "M", x), tables.q(NR, "F", x))
+            assert item.mort_rate_tariff(t, "prem") == blend(
+                tables.q(NR, "M", x), tables.q(NR, "F", x), item.unisex_mix_male())
             loaded += factor > 1.0
         assert loaded == 24
+        assert item.unisex_mix_male() == float(
+            keyed_value(RLV, "unisex_mix_male", item.tariff_generation()))
         rated = model.Projection[13]
         assert (rated.rating_factor(), rated.age(0)) == (250.0, 60)
         assert 0.75 * 250.0 * tables.q(NR, "M", 60) > 1.0 > tables.q(NR, "M", 60)
@@ -3308,7 +3376,8 @@ def test_rlv_holds_no_mortality_file_column_item_reference_or_formula(product_mo
     assert {item: layer[item] for item in layer
             if "mort" in item or "unisex" in item or "sel_lapse" in item} == {
         "mort_be_factor": 0.75, "mort_nr_table": NR, "mort_r_table": R,
-        "unisex_mix_male": 0.5, "sel_lapse_lambda": 0.0, "sel_lapse_ref": 0.25}
+        "unisex_mix_male": 0.65, "mort_tariff_unisex": 1, "sel_lapse_lambda": 0.0,
+        "sel_lapse_ref": 0.25}
     assert "mort_file" not in model.Data.refs
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()
@@ -3326,13 +3395,18 @@ def test_rlv_holds_no_mortality_file_column_item_reference_or_formula(product_mo
         for name in ("mort_table.csv", "mort_file", "mort_table_dict", "mort_table()",
                      "mort_table_id", "mort_load_first"):
             assert name not in source, (space, name)
-    # no read of the factory of its own: the product's hook reads the table at the access of
-    # a life through the core's ``mort_rate_table_of``
+    # no read of a rate of the factory of its own: the product's hook reads the table at the
+    # access of a life through the core's ``mort_rate_table_of``; the age shift of the first
+    # life reads the table's ages alone, to hold the shifted age within them
     cells = dict(formula_cells(folder / MODELS[RLV] / "Projection" / "__init__.py"))
-    reads = {name: ast.unparse(node) for name, cell in cells.items() for node in ast.walk(cell)
+    reads = {(name, ast.unparse(node)) for name, cell in cells.items()
+             for node in ast.walk(cell)
              if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
              and node.value.id == "tables"}
-    assert reads == {}
+    assert reads == {("rating_age_first", "tables.first_age"),
+                     ("rating_age_first", "tables.end_age")}
+    assert "rating_age_first" in {node.id for node in ast.walk(cells["mort_rate_at_age"])
+                                  if isinstance(node, ast.Name)}
     assert "mort_rate_table_of" in {node.id for node in ast.walk(cells["mort_rate_at_age"])
                                     if isinstance(node, ast.Name)}
     # every death rate of a run comes through the factory's one lookup, unclamped

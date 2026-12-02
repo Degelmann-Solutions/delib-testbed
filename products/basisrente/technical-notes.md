@@ -272,7 +272,7 @@ basis and provenance.
 | `paid_up_annuity_pp_init` | number ≥ 0 | The paid-up annual annuity at the valuation date. Neutral value `0.0` on every point | none |
 | `paid_up_m_init` | int ≥ 0 | Months since the contract was made paid-up. Neutral value `0` on every point | none |
 | `reinstate_count_init` | int ≥ 0 | Number of reinstatements up to the valuation date. Neutral value `0` on every point | none |
-| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `arrears_pp_init` | number ≥ 0 | The premium arrears per policy at the valuation date. Neutral value `0.0` on every point; point 20 carries 100 EUR. Above 0 it is set off once against the opening account, `av_open_pp() = max(0, av_pp_init − arrears_pp_init())`, in whatever premium state the contract is | `av_open_pp()` |
 | `deferred_prem_pp_init` | number ≥ 0 | The deferred premiums per policy still owed at the valuation date. Neutral value `0.0` on every point | none |
 | `deferral_m_left` | int ≥ 0 | Months the premium deferral still runs. Neutral value `0` on every point | none |
 | `deferral_interest` | int, 0 to 1 | 1 where deferred premiums bear interest, 0 otherwise. Neutral value `0` on every point | none |
@@ -393,7 +393,7 @@ exist here, and `bf_rate` — which is **not** a lapse — takes its place.
 **An in-force paid-up point is represented wholly, not partly.** A model point opens either entirely
 premium-paying (`paidup_at_init = 0`) or entirely premium-free (`paidup_at_init = 1`, the whole of
 `pols_if_init` opening in the premium-free cohort with
-`av_pu_at(0, "BEF_PREM") = av_pp_init × pols_if_init`). A part-paid-up book is **two model points**,
+`av_pu_at(0, "BEF_PREM") = av_open_pp() × pols_if_init`). A part-paid-up book is **two model points**,
 which is the honest arrangement: averaging the two cohorts' reserves is pitfall 3. Model points 6 and
 14 are such a book: one 2009 contract whose cohort went partly *beitragsfrei* at the anniversary of
 1 January 2027, 2 % of the survivors of its policy year 18, so the paying share opens as point 6 and

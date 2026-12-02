@@ -143,6 +143,16 @@ first years of a heavily zillmerised contract and is **not** floored, because th
 *Rückkaufswert* for a floor to protect — which is why a German *Deckungskapital* starts near
 zero.
 
+**Premium arrears reduce the opening account once.** The *Beitragsrückstand* of a contract
+(`arrears_pp_init`, neutral 0,0 on every point but point 20, which carries 100 EUR) is owed
+and not paid at the valuation date. The benefits are formed from one account per contract,
+so the arrears are set off against the opening *Deckungskapital* at `t_start()`, not per
+month and not per premium state: `av_open_pp() = max(0, av_pp_init − arrears_pp_init())`.
+The premium-paying cohort opens with `av_open_pp()` in `av_pp(0)`, and the premium-free
+block opens with `av_open_pp() × pols_if_init` in `av_pu_at(0, "BEF_PREM")`. The death
+benefit, the *Rentenbeginn* conversion and the annuity all follow that account, so the
+arrears reduce each of them through it; no other cell reads the column.
+
 ## A *Beitragsfreistellung* is not a lapse
 
 § 165 VVG survives intact on this contract and is its **only** behavioural exit [R14], but it

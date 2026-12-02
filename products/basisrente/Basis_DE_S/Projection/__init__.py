@@ -1495,10 +1495,35 @@ def generation_rechnungszins():
     return float(data.generation_table_dict()["rechnungszins"][tariff_generation()])   # noqa: F821
 
 
+def arrears_pp_init():
+    """The premium arrears per policy at the valuation date, in euros: the column
+    ``arrears_pp_init`` of the model point (*Beitragsrückstand*).
+
+    Zero on every shipped point but point 20, which carries 100 EUR. Above 0 it is set off
+    against the opening account once, see :func:`av_open_pp`, in whatever premium state the
+    contract is.
+    """
+    return float(model_point()["arrears_pp_init"])
+
+
+def av_open_pp():
+    """The *Deckungskapital* per policy the account opens with at the valuation date:
+    ``max(0.0, av_pp_init - arrears_pp_init())``, the column ``av_pp_init`` less the arrears.
+
+    The arrears reduce the amount from which the paid-up benefit is formed, and they are
+    settled against due benefits (§ 165 Abs. 3 VVG and the policy terms). The model carries
+    one account per contract from which every benefit is formed, so the arrears are taken
+    into its opening balance once, at ``t_start()``, and the balance is not taken below 0.
+
+    On a point without arrears this is the column ``av_pp_init`` itself.
+    """
+    return max(0.0, float(model_point()["av_pp_init"]) - arrears_pp_init())
+
+
 def av_pp(k):
     """A^p(k): the *Deckungskapital* **per premium-paying policy** at the start of year k.
 
-    ``av_pp_init`` at ``k = 0`` for a point that opens premium-paying, zero for one that
+    :func:`av_open_pp` at ``k = 0`` for a point that opens premium-paying, zero for one that
     opens *beitragsfrei* (whose whole reserve is in :func:`av_pu_at`), then
     ``av_pp_at(k - 1, "AFT_INT")``.
 
@@ -1512,7 +1537,7 @@ def av_pp(k):
     if k == 0:
         if is_prem_paid_up(t_start()):                               # noqa: F821
             return 0.0
-        return float(model_point()["av_pp_init"])
+        return av_open_pp()
     return av_pp_at(k - 1, "AFT_INT")
 
 
@@ -1577,7 +1602,7 @@ def av_pu_at(k, timing):
     meaningful.
 
     ``"BEF_PREM"``
-        ``av_pp_init x pols_if_init()`` at ``k = 0`` for a model point that opens
+        ``av_open_pp() x pols_if_init()`` at ``k = 0`` for a model point that opens
         *beitragsfrei*, zero otherwise; then
         ``av_pu_at(k - 1, "AFT_INT") x (1 - q(k - 1)) + pols_freeze(12 k - 1) x
         av_pp_at(k - 1, "AFT_INT")`` — the survivors of the block, plus the reserves the
@@ -1604,7 +1629,7 @@ def av_pu_at(k, timing):
             return 0.0
         if k == 0:
             if is_prem_paid_up(t_start()):                           # noqa: F821
-                return float(model_point()["av_pp_init"]) * pols_if_init()
+                return av_open_pp() * pols_if_init()
             return 0.0
         survived = av_pu_at(k - 1, "AFT_INT") * (1.0 - mort_rate(12 * (k - 1)))
         if exit_other_columns():                                     # noqa: F821

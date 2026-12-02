@@ -748,6 +748,15 @@ in whatever premium state the contract is, and not below zero. The *Ansammlungsg
 paid to date are not reduced. Point 20 carries 100,00 €. See the technical notes, "Premium arrears set off
 against the account".
 
+**Manual correction of the opening value.** A manual correction booked by hand in the contract administration
+(*Altlast der Bestandsführung*), the model point's column `manual_adj_pp_init` in euros per policy, positive or
+negative, is credited to the *Deckungskapital* at the valuation date, as the *Kapitallebensversicherung* credits its
+opening reserve. It is added to the account after the arrears set-off and before the floor at 0, so the opening
+account is `max(0, av_pp_init − arrears_pp_init + manual_adj_pp_init)`. The *Ansammlungsguthaben* and the premiums
+paid to date are not corrected. Every later balance and benefit follows the corrected account. The neutral value is
+0,00 € on every point; point 20 carries −50,00 €, and its result changes by design. See the technical notes,
+"Manual correction of the opening value".
+
 ---
 
 ## Riders and options

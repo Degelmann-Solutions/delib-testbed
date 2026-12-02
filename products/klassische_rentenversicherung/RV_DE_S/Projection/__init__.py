@@ -1072,17 +1072,23 @@ def arrears_pp_init():
 
 def av_open_pp():
     """The *Deckungskapital* per policy the account opens with at the valuation date:
-    ``max(0.0, av_pp_init - arrears_pp_init())``, the column ``av_pp_init`` less the arrears.
+    ``max(0.0, av_pp_init - arrears_pp_init() + manual_adj_pp_init())``, the column
+    ``av_pp_init`` less the arrears, plus the manual correction of the opening value.
 
     The arrears reduce the amount from which the paid-up benefit is formed, and they are
-    settled against due benefits (§ 165 Abs. 3 VVG and the policy terms). The model carries
-    one account per contract from which every benefit is formed, so the arrears are taken off
-    its opening balance once, at ``t_start()``, and not below 0. The *Ansammlungsguthaben*
-    (``av_sur_pp_init``), the premiums paid to date and the Zillmer account are not reduced.
+    settled against due benefits (§ 165 Abs. 3 VVG and the policy terms). The manual
+    correction is a booked adjustment of the contract value (*Altlast der Bestandsführung*),
+    positive or negative, credited to the account per contract at the valuation date. The model
+    carries one account per contract from which every benefit is formed, so both are taken
+    into its opening balance once, at ``t_start()``, and the balance is not taken below 0. The
+    *Ansammlungsguthaben* (``av_sur_pp_init``), the premiums paid to date and the Zillmer
+    account are not reduced.
 
-    On a point without arrears this is the column ``av_pp_init`` itself.
+    On a point without arrears and without a manual correction this is the column
+    ``av_pp_init`` itself.
     """
-    return max(0.0, float(model_point()["av_pp_init"]) - arrears_pp_init())  # noqa: F821
+    return max(0.0, float(model_point()["av_pp_init"])               # noqa: F821
+               - arrears_pp_init() + manual_adj_pp_init())            # noqa: F821
 
 
 def av_pp(k):
@@ -1743,7 +1749,7 @@ def pup_at_valuation():
     one whose paid-up year is the first projected year, and the state ``prem_status`` =
     ``paid_up`` of the model point: the contract is a paid-up contract from the first
     projected month, a state of the valuation date that reads no account before it.  Its
-    *Deckungskapital* is the account the point states, ``av_pp_init``; no reset, no uplift
+    *Deckungskapital* is the account the point opens with, :func:`av_open_pp`; no reset, no uplift
     and no cash-out of an election fall in the frame (:func:`pup_converts`), and its
     paid-up annuity is :func:`pup_annuity_mth_pp`.
     """

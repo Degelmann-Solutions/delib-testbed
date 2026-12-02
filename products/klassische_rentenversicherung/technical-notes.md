@@ -161,7 +161,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `pup_m` | int | The **first paid-up policy month** of the *Beitragsfreistellung*, counted from 1; 0 = never [R2]. The model counts the election as the **contractual policy year**, 1-based, `pup_year = (pup_m − 1) // 12 + 1`, 0 for 0: the contract is paid up from policy year `k = pup_year − 1`; a month inside a policy year is rounded down to the start of that year | 7 (109, year 10), 8 (25, year 3, trips the minimum) |
 | `dyn_rate` | rate | *Dynamik* annual premium increase [S4]; 0 = option off | 12 (5 %) |
 | `surplus_use_payout` | enum {konstant, teildynamisch, volldynamisch} | *Überschussverwendung* in payment [R19] [R20] [R24] | 4, 11 (`teildynamisch`); 5, 10 (`volldynamisch`) |
-| `av_pp_init` | EUR | Opening *Deckungskapital* before the premium arrears are set off; the account opens at `av_open_pp()` = `av_pp_init` less `arrears_pp_init`, floored at 0 | 6, 14 |
+| `av_pp_init` | EUR | Opening *Deckungskapital* before the premium arrears are set off and the manual correction is added; the account opens at `av_open_pp()` = `av_pp_init` less `arrears_pp_init` plus `manual_adj_pp_init`, floored at 0 | 6, 14, 20 |
 | `av_sur_pp_init` | EUR | Opening *Ansammlungsguthaben* | 6, 14 |
 | `prem_cum_pp_init` | EUR | Premiums paid before the valuation date — the *Beitragsrückgewähr* base | 6, 14 |
 | `alpha_amort_pp_init` | EUR | Acquisition charge already amortised before the valuation date. Read only where `acq_open_pp_init` is 0; above 0 the open cost replaces the zillmered balance it would derive (see "The open acquisition cost") | 6 (2 592), 14 (900) |
@@ -263,7 +263,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `transfer_in_pp_init` | number ≥ 0 | The capital transferred in from another provider per policy. Neutral value `0.0` on every point | none |
 | `transfer_in_guar_pp_init` | number ≥ 0 | The guaranteed part of the capital transferred in per policy. Neutral value `0.0` on every point | none |
 | `other_annuity_pp` | number ≥ 0 | The annual annuity from other contracts that counts towards a threshold. Neutral value `0.0` on every point | none |
-| `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy. Neutral value `0.0` on every point | none |
+| `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy, a booked correction of the contract value (*Altlast der Bestandsführung*), positive or negative; added to the account at the valuation date in `av_open_pp()` ("Manual correction of the opening value"). Neutral value `0.0` on every point; point 20 carries −50,00 € | `av_open_pp()` |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |
 | `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
@@ -926,15 +926,30 @@ and the minimum annuity `min_annuity_mth` is not tested. On every other state no
 
 The column `arrears_pp_init` holds the instalments due and not paid at the valuation date. They are
 set off once, at `t_start()`, against the opening *Deckungskapital*: `av_open_pp()` =
-`max(0, av_pp_init − arrears_pp_init)` per policy, and `av_pp(k)` for `k ≤ k_start()` returns it. The
+`max(0, av_pp_init − arrears_pp_init + manual_adj_pp_init)` per policy, and `av_pp(k)` for `k ≤ k_start()`
+returns it. The
 arrears reduce the amount from which the paid-up benefit is formed, and they are settled against due
 benefits (§ 165 Abs. 3 VVG and the policy terms). The model keeps one account per contract from which every
 benefit is formed, so the set-off is taken from that account, and not below 0. It applies in whatever
 premium state the contract is in (`prem_status`). The *Ansammlungsguthaben* `av_sur_pp_init`, the premiums
 paid to date `prem_cum_pp_init` and the Zillmer account are not reduced, and every later balance, the
 surrender value, the death benefit, the conversion capital and the annuity follow the reduced account.
-On a point with `arrears_pp_init` = 0 the cell is the column `av_pp_init` itself. Point 20 carries
+On a point with `arrears_pp_init` = 0 and `manual_adj_pp_init` = 0 the cell is the column `av_pp_init` itself. Point 20 carries
 100,00 € and its result changes by design. The roll-forward checks read the account and are not changed.
+
+### Manual correction of the opening value
+
+The column `manual_adj_pp_init` holds a correction of the opening value per policy in euros, positive or negative.
+It is a booked manual correction of the contract value (*Altlast der Bestandsführung*), not a premium or a benefit,
+and it is credited to the account per contract at the valuation date, as the *Kapitallebensversicherung* credits its
+opening *Deckungskapital*. `av_open_pp()` adds it to the column `av_pp_init` before the floor at 0 and after the
+arrears set-off above: `max(0, av_pp_init − arrears_pp_init + manual_adj_pp_init)`. The cell reads the core's
+`manual_adj_pp_init()`, which the product takes as it stands; no rule is attached to the correction beyond its
+addition. It enters once, through `av_pp(k)` for `k ≤ k_start()`, and every later balance, benefit and annuity
+follows that account, as for the arrears. The *Ansammlungsguthaben*, the premiums paid to date and the Zillmer account
+are not corrected. On a point with `manual_adj_pp_init` = 0.0 the cell changes nothing and raises no error. Point 20
+carries −50,00 €, which lowers its opening account together with its arrears (the floor at 0 still applies); its
+result changes by design. No check cell is changed.
 
 ### Decrements and the in-force recursion
 

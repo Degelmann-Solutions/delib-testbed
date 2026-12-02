@@ -591,11 +591,11 @@ The lists the schema gives per class for a common column, from each product's `s
 
 One row per column of `result_cf()`, per product in the order of the frame: the columns a frame had before the build and, behind them, the columns stage A4 added. The written file `result_cf.csv` has `point_id` and `t` in front. The ten frames had 112 columns and have 209; with `point_id` and `t` the ten files had 132 columns and have 229, as the schema counts them: 97 new columns, 18 names several classes carry and 31 of one class. `tests/test_vorbau_report.py` holds the rows below to the header of the file each product writes.
 
-A column a rule of phase B adds to a frame stands behind the columns of stage A4 with the stand "added in phase B" and the commit that added it; it is computed, and the report gives its quantity, its sign and no value (KLV: three columns, so its frame has 17 columns and its written file 19).
+A column a rule of phase B adds to a frame stands behind the columns of stage A4 with the stand "added in phase B" and the commit that added it; it is computed, and the report gives its quantity, its sign and no value (KLV: four columns, so its frame has 18 columns and its written file 20).
 
 A new column is **zero in every month of every point**: its cell returns `0.0`, reads nothing and is read by nothing (section A4). The quantity named for it is what the column is to hold once a formula computes it; neither its sign nor its timing is set. For a new column of one class the schema gives the name alone; the quantity was the build's reading of the name and was held against the catalogue of the class on 2026-11-25 ("What stays open", "The review against the catalogues"). A column a frame had before the build keeps its name, its place and its cell, also where the schema has another common name for the quantity.
 
-**KLV** (9 columns before the build, 5 added, 3 added in phase B, 17 now; with `point_id` and `t` the written file has 19)
+**KLV** (9 columns before the build, 5 added, 4 added in phase B, 18 now; with `point_id` and `t` the written file has 20)
 
 | Column | Stand | The quantity |
 |---|---|---|
@@ -616,6 +616,7 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `fees_cf` | added in phase B (`8d10cd0`); a cell of the product | The fees of the agreed events (*Stundung*, *Zuzahlung*, change of the *Zahlweise*) collected in month t, income positive, an income column of `net_cf` |
 | `reins_recovery` | added in phase B (`c7830b9`); a cell of the product | The reinsurer's payment on the death claims of month t, the ceded part of the guaranteed death sum above the retention, income positive, an income column of `net_cf` |
 | `reins_prem` | added in phase B (`c7830b9`); a cell of the product | The reinsurance premium of month t, the loaded risk premium of the ceded sum, outgo positive, an outgo column of `net_cf` |
+| `prem_adj_cf` | added in phase B (`a04b653`); a cell of the product | The change of the reserve at the *Beitragsanpassung* in the month of the adjustment, for the contracts in force at the start of the month; no payment, shown apart so that the reserve rolls forward with the statement; income positive, an income column of `net_cf` |
 
 **Basis** (10 columns before the build, 8 added, 18 now; with `point_id` and `t` the written file has 20)
 

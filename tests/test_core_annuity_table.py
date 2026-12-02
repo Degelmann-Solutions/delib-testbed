@@ -2,8 +2,11 @@
 "The annuity role and the age shift by year of birth").
 
 - Without a file ``param_age_shift.csv`` no life has an age shift by year of birth: on every
-  shipped point ``age_shift_at`` gives 0 for every table choice, both sexes and both lives,
-  and in a scratch copy it reads neither the year of birth nor the generation of the point.
+  shipped point of a product without the file ``age_shift_at`` gives 0 for every table
+  choice, both sexes and both lives, and in a scratch copy it reads neither the year of
+  birth nor the generation of the point. The products whose rules ship the file (RV,
+  Riester, Sofort) give every shipped point and life the shift of the row of the file that
+  holds for its generation, sex and year of birth, 0 where none holds.
 - The annuity role: Riester alone leads the item ``annuity_mort_table``, whose table its
   access reads; every other product with a main role reads the table and the access of the
   main role there.
@@ -25,6 +28,8 @@ The tests read shipped points only and change scratch copies only.
 """
 from __future__ import annotations
 
+import csv
+
 import modelx as mx
 import pytest
 
@@ -41,6 +46,34 @@ POINT, OTHER = 1, 3
 AGES = range(30, 100)
 
 
+# The products whose rules ship a file ``param_age_shift.csv``: the classic annuity for its
+# generations 1987, 1994, 2000 and 2004, Riester for the annuitant table of its generations
+# 2002 and 2004, Sofort for its generations 1987, 1994, 2000 and 2004.
+SHIFTS_SHIPPED = ("klassische_rentenversicherung", RIESTER, "sofortrente")
+
+
+def shipped_shift(model, item, generation, sex_code, year) -> int:
+    """The age shift by year of birth the product's shipped ``param_age_shift.csv`` gives the
+    choice ``item`` for a life of ``generation`` and ``sex_code``: the shift of the row whose
+    generation and sex are ``-`` or the life's and whose interval of birth years holds the
+    year ``year()``, read only where such a row is; 0 where none holds or the product ships
+    no file."""
+    path = model.Data.param_age_shift_path()
+    if not path.exists():
+        return 0
+    with path.open(encoding="utf-8", newline="") as stream:
+        rows = [row for row in csv.DictReader(stream) if row["item"] == item
+                and row["tariff_generation"] in ("-", generation)
+                and row["sex"] in ("-", sex_code)]
+    if not rows:
+        return 0
+    born = year()
+    held = [int(row["age_shift"]) for row in rows
+            if int(row["birth_year_from"]) <= born <= int(row["birth_year_to"])]
+    assert len(held) <= 1, (item, generation, sex_code, born)
+    return held[0] if held else 0
+
+
 def write_shifts(folder, *rows: str, header: str = SHIFT_HEADER) -> None:
     """Write ``param_age_shift.csv`` into a scratch copy of a product folder."""
     (folder / "param_age_shift.csv").write_text(
@@ -51,10 +84,9 @@ def write_shifts(folder, *rows: str, header: str = SHIFT_HEADER) -> None:
 @pytest.mark.parametrize("product", sorted(MODELS))
 def test_without_the_file_no_life_has_an_age_shift(product, product_models):
     model = product_models(product)
-    # the classic annuity ships the file for the generations 1994, 2000 and 2004, which no
-    # shipped point carries
-    if product == "klassische_rentenversicherung":
+    if product in SHIFTS_SHIPPED:
         assert model.Data.param_age_shift_path().exists()
+        assert model.Data.param_age_shift()
     else:
         assert not model.Data.param_age_shift_path().exists()
         assert model.Data.param_age_shift_rows() == []
@@ -62,11 +94,14 @@ def test_without_the_file_no_life_has_an_age_shift(product, product_models):
     choices = [item for item in model.Data.param_dict() if item.endswith("_table")]
     for point_id in model.Data.model_point_table().index.tolist():
         item = model.Projection[point_id]
+        generation = item.tariff_generation()
         for choice in choices:
             for sex in ("M", "F"):
-                for life in (1, 2):
-                    assert item.age_shift_at(choice, sex, life) == 0
-                assert item.age_shift_of(choice, "-", sex, 1990) == 0
+                for life, born in ((1, item.birth_year), (2, item.birth_year2)):
+                    assert item.age_shift_at(choice, sex, life) == shipped_shift(
+                        model, choice, generation, sex, born), (point_id, choice, sex, life)
+                assert item.age_shift_of(choice, "-", sex, 1990) == shipped_shift(
+                    model, choice, "-", sex, lambda: 1990)
 
 
 @pytest.mark.parametrize("product", sorted(MODELS))

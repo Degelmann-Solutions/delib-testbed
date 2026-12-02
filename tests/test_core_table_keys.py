@@ -1,9 +1,12 @@
 """The keyed table access (``docs/core.md``, "The table factory", "The keyed table access").
 
 - Without a file ``param_table_keys.csv`` no product has a keyed access: on every shipped
-  point ``table_access`` and ``table_access_of`` give ``()`` for every table choice and both
-  sexes, and read neither the generation nor the smoker status of the point;
-  ``smoker_key()`` is the point's ``smoker`` as text.
+  point of a product without the file ``table_access`` and ``table_access_of`` give ``()``
+  for every table choice and both sexes, and read neither the generation nor the smoker
+  status of the point; ``smoker_key()`` is the point's ``smoker`` as text. The products
+  whose rules ship the file (BU, RV, Pflege, Riester, RLV, Sofort) give every shipped point
+  the access of the row of the file that holds for its generation, sex and smoker status and
+  names the most keys, ``()`` where none holds.
 - In a scratch copy of FRV the rows of the file give a life the access of the row that holds
   for its generation, sex and smoker status and names the most keys; the generation and the
   smoker status of the point are read only where a row names one.
@@ -16,7 +19,9 @@
   ``mort_table_access`` gives every shipped point of every product with a role
   ``mort_table`` the table of the item at age shift 0 and factor 1, a product's own access
   (KLV's) states its reason, and ``mort_rate_table`` is the rate of the access's table at its
-  shifted age; in a scratch copy of FRV a row for women gives the best estimate and the first-order rate of a woman
+  shifted age; where the product ships the file, a point of a generation of its rows (Pflege's
+  1994 and 2007) reads the table of the row, with the age shift the shipped
+  ``param_age_shift.csv`` gives; in a scratch copy of FRV a row for women gives the best estimate and the first-order rate of a woman
   the rate of its table at the shifted age times its factor, capped at 1, a rate of 1
   passing through, and leaves the rates of a man as shipped.
 - The tariff's choice of the unisex blend: ``mort_tariff_unisex()`` is 1 in every product
@@ -33,10 +38,13 @@ The tests read shipped points only and change scratch copies only.
 """
 from __future__ import annotations
 
+import csv
+
 import modelx as mx
 import pytest
 
 from helpers import MODELS, param_usage, product_copy
+from test_core_annuity_table import shipped_shift
 from test_event_form import add_cells, projection_file
 
 KLV = "kapitallebensversicherung"
@@ -58,13 +66,45 @@ def write_keys(folder, *rows: str, header: str = KEYS_HEADER) -> None:
         encoding="utf-8")
 
 
+# The products whose rules ship a file ``param_table_keys.csv``: BU (its lives in claim of
+# the generations 1994, 2022 and 2025 and its active lives of 1994 to 2007), the classic
+# annuity and Sofort (their base tables of 1987 to 2004), Pflege (its tables of the 1992
+# basis for 1994, 2004 and 2007), Riester (its annuitant table of 2002 and 2004) and RLV
+# (its pooled tables of 1987 to 2007).
+KEYS_SHIPPED = ("berufsunfaehigkeit", "klassische_rentenversicherung",
+                "pflegerentenversicherung", RIESTER, RLV, "sofortrente")
+
+
+def shipped_access(model, item, generation, sex_code, smoker_code) -> tuple:
+    """The access the product's shipped ``param_table_keys.csv`` gives the choice ``item`` for
+    a life of ``generation``, ``sex_code`` and ``smoker_code``: ``(table, age_shift,
+    factor)`` of the row whose keys are ``-`` or the life's and that names the most of them,
+    ``()`` where none holds or the product ships no file."""
+    path = model.Data.param_table_keys_path()
+    if not path.exists():
+        return ()
+    found, named = (), -1
+    with path.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if row["item"] != item:
+                continue
+            keys = (row["tariff_generation"], row["sex"], row["smoker"])
+            if all(key in ("-", value)
+                   for key, value in zip(keys, (generation, sex_code, smoker_code))):
+                count = sum(key != "-" for key in keys)
+                assert count != named, (item, keys)
+                if count > named:
+                    found = (row["value"], int(row["age_shift"]), float(row["factor"]))
+                    named = count
+    return found
+
+
 @pytest.mark.parametrize("product", sorted(MODELS))
 def test_without_the_file_no_life_has_a_keyed_access(product, product_models):
     model = product_models(product)
-    # the classic annuity ships the file for the generations 1994, 2000 and 2004, which no
-    # shipped point carries
-    if product == "klassische_rentenversicherung":
+    if product in KEYS_SHIPPED:
         assert model.Data.param_table_keys_path().exists()
+        assert model.Data.param_table_keys()
     else:
         assert not model.Data.param_table_keys_path().exists()
         assert model.Data.param_table_keys_rows() == []
@@ -74,11 +114,14 @@ def test_without_the_file_no_life_has_a_keyed_access(product, product_models):
     table = model.Data.model_point_table()
     for point_id in table.index.tolist():
         item = model.Projection[point_id]
+        generation, smoker = item.tariff_generation(), str(table.at[point_id, "smoker"])
         for choice in choices:
             for sex in ("M", "F"):
-                assert item.table_access(choice, sex) == ()
-                assert item.table_access_of(choice, sex, "-") == ()
-        assert item.smoker_key() == str(table.at[point_id, "smoker"])
+                assert item.table_access(choice, sex) == shipped_access(
+                    model, choice, generation, sex, smoker), (point_id, choice, sex)
+                assert item.table_access_of(choice, sex, "-") == shipped_access(
+                    model, choice, generation, sex, "-"), (point_id, choice, sex)
+        assert item.smoker_key() == smoker
 
 
 def test_a_life_reads_the_row_that_names_the_most_of_its_keys(tmp_path, product_models):
@@ -315,10 +358,20 @@ def test_without_the_file_the_main_role_reads_its_table_unshifted(product, produ
         assert "Override reason:" in access.formula.source
     for point_id in model.Data.model_point_table().index.tolist():
         item = model.Projection[point_id]
+        generation = item.tariff_generation()
         for sex in ("M", "F"):
             if access._is_derived():
-                assert item.mort_table_access(sex) == (model.Data.param("mort_table"), 0, 1.0)
-                assert item.mort_table_access(sex) == (item.mort_table_name(), 0, 1.0)
+                keyed = shipped_access(model, "mort_table", generation, sex, item.smoker_key())
+                shift = shipped_shift(model, "mort_table", generation, sex, item.birth_year)
+                if keyed:
+                    # a point of a generation the shipped file names reads the table of its
+                    # row, the shift of the year of birth added
+                    table, age_shift, factor = keyed
+                    assert item.mort_table_access(sex) == (table, age_shift + shift, factor)
+                else:
+                    assert item.mort_table_access(sex) == (
+                        model.Data.param("mort_table"), shift, 1.0)
+                    assert item.mort_table_access(sex) == (item.mort_table_name(), shift, 1.0)
         x = item.issue_age()
         for sex in ("M", "F"):
             table, shift, factor = item.mort_table_access(sex)

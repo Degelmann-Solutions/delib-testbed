@@ -66,7 +66,8 @@ a *Zuzahlung* into the *Fondsguthaben* in the first projected month paid into ``
 and moving the *Beitragsrückgewähr*, a fee at its end and a further exit paid into
 ``transfer_out``, under both engines, and a copy whose lists are named empty; read as a
 model, on every shipped point the fund after the premium rises by the *Zuzahlung* with the
-month's return, after the *Teilentnahme* by it less the fund-based charge and the fee, the
+month's return, after the *Teilentnahme* by it less the fund-based charge, the
+*Garantiegebühr* where the point's ``guarantee_fee_ann`` is above 0, and the fee, the
 premiums paid back on death and the premium of the month by the *Zuzahlung*, the latter
 times the count, the exits are the survivors of the deaths and the lapses times the rate,
 the count of the next month falls by them, they release the closing fund, ``transfer_out``
@@ -458,7 +459,11 @@ def test_frv_s_fund_guarantee_and_statement_take_the_entries(product_models):
             before = as_shipped.av_pp_at(t, "BEF_CHARGE")
             assert close(item.av_pp_at(t, "BEF_CHARGE") - before, grown, before)
             after = as_shipped.av_pp_at(t, "AFT_WD")
-            moved = grown * (1.0 - item.gamma_rate_mth()) - FEE
+            # the Garantiegebuehr takes a twelfth of the point's yearly rate on the same base
+            fee_rate = float(item.model_point()["guarantee_fee_ann"]) / 12.0
+            assert item.guarantee_fee_pp(t) == pytest.approx(
+                fee_rate * item.av_pp_at(t, "BEF_CHARGE"), rel=1e-12, abs=1e-12)
+            moved = grown * (1.0 - item.gamma_rate_mth() - fee_rate) - FEE
             assert close(item.av_pp_at(t, "AFT_WD") - after, moved, after)
             assert close(item.prem_cum_end_pp(t) - as_shipped.prem_cum_end_pp(t), TOPUP,
                          as_shipped.prem_cum_end_pp(t))

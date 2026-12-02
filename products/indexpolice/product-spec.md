@@ -529,6 +529,14 @@ appropriate customer benefit "erscheint zweifelhaft" [R17].
     the premium, the acquisition charge, the expenses or the *Stornoabzug*, and the check cells are unchanged. On
     a paying point (`prem_status` = `paying` and no `pup_m`) nothing changes.
 
+34. **The arrears period is a decision of the owner, not a market finding.** A contract in arrears
+    (`prem_status` = `arrears`) turns premium-free two months after the valuation date, after the reminder
+    and the termination by the insurer (*Beitragsfreistellung*, sections 166 and 165 VVG), with the period of
+    the Kapitallebensversicherung. The period is **[std]**, set by the owner on 2026-11-30, and held in
+    `param_tariff_type.csv` as `arrears_m_to_paid_up` = 2. From then on the contract bears the paid-up reserve
+    charge of item 33, and no premium flows in the arrears either. Points that are not in arrears are
+    unchanged, and no check cell is changed.
+
 ---
 
 ## Contractual mechanics

@@ -313,6 +313,14 @@ rate through `charge_admin_av_rate(k)`. The state is the core's question of the 
 paying point (`prem_status` = `paying`, `pup_m` = 0) the rate is 0,25 % throughout and nothing changes; no
 check cell is changed.
 
+A contract in arrears (`prem_status` = `arrears`) turns premium-free two months after the valuation date. The
+core's hook `arrears_paid_up_m()` is overridden to read the item `arrears_m_to_paid_up` (2) of
+`param_tariff_type.csv`, so `prem_status_mth(t)` turns `paid_up` from `duration_m_init() + 2` on, and
+`is_prem_paid_up(12 k)` holds from the first anniversary at least two months after the valuation date. From
+then the reserve charge is `charge_admin_pup_av_ann`, 0,35 %. No premium flows in the arrears, and the arrears
+stock and its instalments stay the core's hooks, which this rule does not override. On every other state the
+hook is not read and nothing changes.
+
 `av_min_pp(k)` is a **shadow** account carrying the same recursion with the acquisition
 charge on the statutory five-year spread of § 169 Abs. 3 VVG, and it exists only to produce
 `min_surr_pp(k)`. It is not the reserve, it is not published in the cash flow statement, and

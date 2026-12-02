@@ -950,6 +950,23 @@ def pup_start_mth():
     return duration_mth(event_t(m)) if event_is_set(m) else -1      # noqa: F821
 
 
+def arrears_paid_up_m():
+    """The months from the valuation date after which a contract in arrears turns ``paid_up``:
+    the item ``arrears_m_to_paid_up`` of *param_tariff_type.csv*, 2 months.
+
+    After the reminder (*Mahnung*) and the termination by the insurer the contract is
+    premium-free (*Beitragsfreistellung*, sections 166 and 165 VVG), with the same two-month
+    period as the Kapitallebensversicherung. The hook is read by :func:`prem_status_mth` and
+    :func:`prem_free_start_mth` in the state ``arrears`` alone; on every other state the value
+    is not read and no error is raised.
+
+    Override reason: the Indexpolice's contract in arrears turns paid-up two months after the
+    valuation date, a decision of the owner (products/indexpolice/technical-notes.md, "The
+    premium and the arrears")
+    """
+    return int(param("arrears_m_to_paid_up"))                        # noqa: F821
+
+
 def prem_inst_pp(t):
     """P(k): the year's premium per policy in **month** t, or zero.
 

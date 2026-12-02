@@ -768,6 +768,18 @@ premium without splitting the *Indexjahr* would credit a policy with a year it d
 *Ratenzahlungszuschlag* remains the whole of what the *Zahlweise* does here, and premium income is
 identical to the annual-step model's.
 
+**The premium and the arrears.** A contract in arrears (`prem_status` = `arrears`) pays no premium: every
+state but `paying` stops the premium (`prem_flows`). After the reminder (*Mahnung*) and the termination by the
+insurer the contract turns premium-free (*Beitragsfreistellung*, sections 166 and 165 VVG), and the period is two
+months from the valuation date, as in the Kapitallebensversicherung. The period is the item
+`arrears_m_to_paid_up` = 2 of `param_tariff_type.csv`, and the core's hook `arrears_paid_up_m()` is overridden to
+read it. `prem_status_mth` then turns the state `paid_up` from `duration_m_init() + 2` on, and the reserve charge
+`γ` is the paid-up rate `charge_admin_pup_av_ann` from the first policy year whose anniversary lies two months or
+more after the valuation date, since the year reads the state of its anniversary (`is_prem_paid_up(12 k)`). The
+arrears are not set off anywhere: the instalments not paid in the arrears were never credited to the account, and
+the core's arrears hooks for the accruing arrears are not overridden. On every state other than `arrears` the hook
+is not read, and nothing changes.
+
 ### The account, and the *Indexjahr* inside it
 
     av_pp_at(k, "BEF_PREM")   = A(k)

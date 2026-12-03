@@ -399,7 +399,9 @@ level is **[std]**.
     arithmetic image of an annuity table plus a guaranteed rate, and the market-standard table is
     **DAV 2004 R**, a *Generationentafel* in attained age **and calendar year** [REG-R49] — the property
     of the Deutsche Aktuarvereinigung, **not public and not redistributed here**. delib ships **[std]**
-    proxies and states what a replacement must preserve.
+    proxies and states what a replacement must preserve. The annuitants in payment die on the Rententafel
+    `dav2004r_proxy`, the [std] proxy of DAV 2004 R read at the year of birth; the death table
+    `dav2008t_proxy` governs the deaths before *Rentenbeginn* only.
 23. **The citation for this row was wrong and is corrected.** The retrieved Zurich
     *Verbraucherinformation* — the [S9] chassis — provides the opposite default: "Ist keine der
     folgenden Erweiterungsmöglichkeiten … eingeschlossen, so erlischt im Falle des Todes der

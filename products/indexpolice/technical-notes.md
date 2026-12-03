@@ -551,9 +551,10 @@ at all.
 2004 R**, a *Generationentafel* in attained age **and calendar year**, for every annuity promise
 [REG-R48] [REG-R49]. They are the Deutsche Aktuarvereinigung's property, **are not public and are not
 redistributed here**. The product ships no mortality table: its death rates come from the core's table
-factory (`docs/core.md`, "The table factory"). The tariff chooses the table `dav2008t_proxy`, the row
-`mort_table` of `param_tariff_type.csv`, a **[std] first-order proxy of DAV 2008 T** on the law of
-Makeham, distinct by sex, whose parameters are rows of `core/Core/Data/param_tables.csv`:
+factory (`docs/core.md`, "The table factory"). The death rates **before *Rentenbeginn*** (the
+accumulation) are those of the table `dav2008t_proxy`, the tariff's choice in the row `mort_table` of
+`param_tariff_type.csv`: a **[std] first-order proxy of DAV 2008 T** on the law of Makeham, distinct by
+sex, whose parameters are rows of `core/Core/Data/param_tables.csv`:
 
     q(M, x) = 0.00022 + 2.8820182383e-05 × 1.10^x,    q(F, x) = 0.00016 + 2.1653029589e-05 × 1.10^x,
     ages 0 … 120, capped at 1, q = 1 at 120
@@ -565,14 +566,26 @@ step from the first-order table to the second order (the first-order margin of D
     mort_rate(t) = 0.75 × q(sex, x(t))        mort_rate(0) = 0.75 × 0.00152438 = 0.00114328 for a man of 40
 
 The table is anchored at `q(M, 37) = 0.0012`, a Setzung of the proxy; the worked example below is
-computed on it and is recomputed if the table or the factor changes. Two properties of the real bases
-the proxy deliberately does **not** have: it is a **period** table, not a generational one, so it
-understates a long-deferred annuitisation [REG-R49]; and it carries no selection effect. Neither matters much here,
-because **mortality in this model is a timing assumption, not an amount assumption** — the death benefit
-is the account value with a floor — but both matter greatly to the *Rentenfaktor* the terminal capital
-buys, which is why the *Rentenfaktor* is a **[std]** input rather than a computed one.
+computed on it and is recomputed if the table or the factor changes. The death table is a **period**
+table with no selection effect, and it governs deaths before *Rentenbeginn* only. Neither property
+matters much there, because **mortality in this model is a timing assumption, not an amount assumption**
+— the death benefit is the account value with a floor.
 
-**The first-order rate, unisex or own sex.** The reserve's tariff rate (`res_mort_tariff_mth`) and the annuity role's rate in the current *Rentenfaktor* and in the reserve in payment (`annuity_mort_rate_of`) are read by the choice `mort_tariff_unisex()`. It is the unisex blend of the two sexes, with the male share `unisex_mix_male = 0,5`, for the generations 2013, 2015, 2017, 2022 and 2025 and for the neutral value. For the generations 2007 and 2012, issued before the unisex date of 21 December 2012, it is the table of the insured's own sex. The item is `mort_tariff_unisex` = `1` in `param_tariff_type.csv` and the rows `-,2007,mort_tariff_unisex,0` and `-,2012,mort_tariff_unisex,0` in `param_keyed.csv` (decision of the owner, 2026-11-30). The best estimate `mort_rate(t)` and the payout's best-estimate rate read the own sex in every generation, as before; the generations 2013 and later keep the unisex blend, so their figures do not move.
+**The annuitants in payment.** From *Rentenbeginn* (`payout_t()`) the annuitants do not die on the death
+table. They die on the **Rententafel**, the row `annuity_mort_table` = `dav2004r_proxy` of
+`param_tariff_type.csv`: a **[std] first-order proxy of DAV 2004 R**, a *Generationentafel* read at the
+attained age and at the year of birth (`birth_year`), so that the mortality trend by year of birth is in
+the table; the table is the core's, the rows of its proxy are in `core/Core/Data/param_tables.csv`
+(`dav2004r_proxy_*`), and it ends at the same age as the death table, 121, so the frame is as long as
+before. The best estimate in payment is the Rententafel times `annuity_mort_be_factor = 1,0`, the
+neutral value, so the proxy is the best estimate and no further factor steps it. Where
+`mort_tariff_unisex` is 1 the rate is the unisex blend of both sexes, the male share
+`unisex_mix_male = 0,5`, as in the paragraph below. The current *Rentenfaktor* (`rf_curr()`), the reserve
+in payment and the end of the frame read this table. The proxy is not the table itself, so the
+*Rentenfaktor* stays a **[std]** input rather than a computed one: DAV 2004 R is the Deutsche
+Aktuarvereinigung's property, not public and not redistributed here [REG-R49].
+
+**The first-order rate, unisex or own sex.** The reserve's tariff rate (`res_mort_tariff_mth`) and the annuity role's rate in the current *Rentenfaktor* and in the reserve in payment (`annuity_mort_rate_of`) are read by the choice `mort_tariff_unisex()`. It is the unisex blend of the two sexes, with the male share `unisex_mix_male = 0,5`, for the generations 2013, 2015, 2017, 2022 and 2025 and for the neutral value. For the generations 2007 and 2012, issued before the unisex date of 21 December 2012, it is the table of the insured's own sex. The item is `mort_tariff_unisex` = `1` in `param_tariff_type.csv` and the rows `-,2007,mort_tariff_unisex,0` and `-,2012,mort_tariff_unisex,0` in `param_keyed.csv` (decision of the owner, 2026-11-30). The best estimate `mort_rate(t)` and the payout's best-estimate rate read the own sex in every generation, as before; the generations 2013 and later keep the unisex blend.
 
 **Lapse.** The GDV publishes one market-wide *Stornoquote* by count for all *Hauptversicherungen*
 together — **2,56 % in 2023, 2,51 % in 2022** — with **no product split, no duration split and no index
@@ -1862,11 +1875,12 @@ In rough order of leverage for this product.
    shape is **[std]**. On a ratcheting contract the late years carry the largest
    capital, so the assumption governs how much of the accumulated guarantee is ever paid at
    *Rentenbeginn* rather than surrendered at a discount.
-8. **The *Rentenfaktor*, and the two-index mortality problem behind it.** The reported annuity is a
-   **[std]** 25,00 € per 10 000 € against a **[std]** period-table mortality proxy, and the two are **not
-   mutually calibrated**. The real basis is DAV 2004 R, a generational table in age and calendar year
-   [REG-R49]; a period-table proxy priced at a 40-year-old's annuitisation twenty-seven years out
-   understates the liability by a margin that dwarfs every other assumption here. The model therefore
+8. **The *Rentenfaktor*, and the mortality behind it.** The reported annuity is a **[std]** 25,00 € per
+   10 000 € against the **[std]** proxy `dav2004r_proxy` of DAV 2004 R, the Rententafel of the payout, and
+   the two are **not mutually calibrated**. The real basis is DAV 2004 R, a generational table in age and
+   calendar year [REG-R49]; the proxy is generational too, so the period-table objection no longer
+   reaches the annuitants, but it is still not the table, and the margin of the proxy against the table
+   is not established. The model therefore
    **reports** the annuity and does not compute one, and the specification says which of the two numbers
    is authoritative: neither.
 9. **Charges, and the un-modeled MindZV loop.** Every charge level is **[std]**; the sector

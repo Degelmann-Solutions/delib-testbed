@@ -68,10 +68,11 @@ unisex blend of both sexes, or the insured's own sex for the generations 2007 an
 the item ``mort_tariff_unisex`` of ``param_tariff_type.csv`` and ``param_keyed.csv``. The market bases are **DAV 2008 T** for death
 cover and **DAV 2004 R**, a *Generationentafel* in attained age *and* calendar year, for
 every annuity promise: they are the property of the Deutsche Aktuarvereinigung, are not
-public, and are cited by name in this library rather than redistributed. Two properties of
-the real bases the proxy deliberately does not have: it is a **period** table, not a
-generational one, so it understates a long-deferred annuitisation; and it carries no
-selection effect. Neither matters much *here*, because mortality in this model is a
+public, and are cited by name in this library rather than redistributed. The annuitants in
+payment die on the Rententafel ``dav2004r_proxy`` of the item ``annuity_mort_table``, a
+generational proxy of DAV 2004 R read at the year of birth. The death table is a **period**
+table with no selection effect, and it governs the deaths before *Rentenbeginn* only. Neither
+property matters much *here*, because mortality in this model is a
 **timing** assumption and not an amount assumption — the death benefit is the account
 value with a floor, not a sum at risk — but both matter greatly to the *Rentenfaktor*
 that the terminal capital buys, which is why the *Rentenfaktor* is a **[std]** input

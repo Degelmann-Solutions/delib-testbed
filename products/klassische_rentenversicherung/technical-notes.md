@@ -286,8 +286,8 @@ The right-hand column names the points that exercise each attribute away from it
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | `prem_freq_changes()` |
 | `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | `prem_gross_level_pp_changes()`, with `prem_adj_factor` |
 | `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | `prem_gross_level_pp_changes()`, with `prem_adj_m` |
-| `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
-| `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | none |
+| `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | `transfer_in_year()`, `account_move_columns()` (where with `transfer_in_amount`) |
+| `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | `transfer_in_pp()`, `account_move_columns()` (where with `transfer_in_m`) |
 | `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | none |
 | `transfer_allowed` | int, 0 to 1 | 1 where a transfer to another provider is allowed, 0 otherwise. Neutral value `1` on every point | none |
 | `va_m` | int ≥ 0 | Policy month of a pension-rights split on divorce; 0 for never. Neutral value `0` on every point | none |
@@ -796,6 +796,29 @@ A withdrawal after the *Rentenbeginn* (`accounts_open(k)` false) acts in no mont
 does. On every point with `wd_m` 0 or `wd_amount` 0.0 the list is not extended, so the cells give what they gave
 before and no error is raised. The base run's point 21 carries a withdrawal and its result changes by that rule; no
 check cell is changed.
+
+**The agreed transfer in ([std], task Übertragung von Kapital in den Vertrag).** Where the model point states a
+transfer in, `transfer_in_m` above 0 with `transfer_in_amount` above 0, capital from another contract comes in
+once as a single payment into the *Deckungskapital*. It is an entry of `account_move_columns()`, `transfer_in`,
+at the timing `start`, column `transfer_in`, `moves_guarantee` True, with the amount `transfer_in_pp(k)` of the
+policy year `k = transfer_in_year()`:
+
+    transfer_in_year() = −1, where event_acts(transfer_in_m()) is false (never, or a past event);
+                         else (event_t(transfer_in_m()) − account_move_origin_mth() + 11) // 12
+    transfer_in_pp(k)  = transfer_in_amount()  where k = transfer_in_year();  0.0 otherwise
+
+The year is the one that begins in the transfer's month, where that month is the first of a policy year, and
+otherwise the year that begins after it, as the top-up's year is. The money is counted at the start of the year,
+before the year's *Rechnungszins*, so it is credited with that year's interest like the rest of the account. The
+payment stands in the column `transfer_in` in the year's first month, on the count `pols_if(12k)` the annual account
+is weighted at, and the premiums paid back on death, `prem_cum_pp`, rise by the whole amount from the following year.
+It is not a premium: `prem_pp`, the *Beitragssumme* and the premium-side charges do not read it, and no acquisition
+cost or other charge falls on the transferred amount, so `charge_due_pp` and the *Ansammlungsguthaben* are not touched.
+
+A transfer in after the *Rentenbeginn* (`accounts_open(k)` false) acts in no month, as every movement of the account
+does. On every point with `transfer_in_m` 0 or `transfer_in_amount` 0.0 the list is not extended, so the cells give
+what they gave before and no error is raised. The base run's point 21 carries a transfer in and its result changes by
+that rule; no check cell is changed.
 
 ---
 

@@ -264,6 +264,18 @@ amount, and the premiums paid back on death fall from the following year. No cha
 *Ansammlungsguthaben*, the *Beitragssumme* and the premium stay as they are. On `wd_m` 0 or `wd_amount` 0.0 nothing
 changes, and no error is raised; a withdrawal after the *Rentenbeginn* acts in no month.
 
+**The agreed transfer in.** A transfer in agreed in the model point, `transfer_in_m` above 0 with `transfer_in_amount`
+above 0, is a single payment of capital from another contract into the *Deckungskapital*. The product's
+`account_move_columns()` gains one entry behind the withdrawal, only where `event_acts(transfer_in_m())` holds and
+`transfer_in_amount()` is above 0: `transfer_in`, the amount `transfer_in_pp(k)` at the timing `start` into the column
+`transfer_in`, moving the guarantee. `transfer_in_year()` names the policy year that begins in the transfer's month, or
+the one after it where that month is not the first of a year, and `transfer_in_pp(k)` is the amount in that year only.
+The sum rolls into the account with the year's interest, the payment stands in `transfer_in` in the year's first month
+on `pols_if(12k)`, and the premiums paid back on death rise from the following year. No charge, no acquisition cost and
+no premium is taken on it; the *Ansammlungsguthaben*, the *Beitragssumme* and the zillmered charge stay as they are. On
+`transfer_in_m` 0 or `transfer_in_amount` 0.0 nothing changes, and no error is raised; a transfer in after the
+*Rentenbeginn* acts in no month.
+
 ## The § 169 Abs. 3 floor, carried as a difference
 
 The surrender value is floored at the *Deckungskapital* that results from spreading the charged

@@ -288,8 +288,8 @@ The right-hand column names the points that exercise each attribute away from it
 | `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | `prem_gross_level_pp_changes()`, with `prem_adj_m` |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | `transfer_in_year()`, `account_move_columns()` (where with `transfer_in_amount`) |
 | `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | `transfer_in_pp()`, `account_move_columns()` (where with `transfer_in_m`) |
-| `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | none |
-| `transfer_allowed` | int, 0 to 1 | 1 where a transfer to another provider is allowed, 0 otherwise. Neutral value `1` on every point | none |
+| `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | `transfer_out_rate()`, `transfer_out_pp()`, `exit_other_columns()` (where with `transfer_allowed`) |
+| `transfer_allowed` | int, 0 to 1 | 1 where a transfer to another provider is allowed, 0 otherwise. Neutral value `1` on every point | `transfer_out_rate()`, `exit_other_columns()` (where with `transfer_out_m`) |
 | `va_m` | int ≥ 0 | Policy month of a pension-rights split on divorce; 0 for never. Neutral value `0` on every point | none |
 | `va_share` | number, 0 to 1 | The share split off. Neutral value `0.0` on every point | none |
 | `va_origin` | int, 0 to 1 | 1 where the contract arose from a pension-rights split, 0 otherwise. Neutral value `0` on every point | none |
@@ -819,6 +819,27 @@ A transfer in after the *Rentenbeginn* (`accounts_open(k)` false) acts in no mon
 does. On every point with `transfer_in_m` 0 or `transfer_in_amount` 0.0 the list is not extended, so the cells give
 what they gave before and no error is raised. The base run's point 21 carries a transfer in and its result changes by
 that rule; no check cell is changed.
+
+**The agreed transfer out ([std], task Übertragung des Vertrags auf einen anderen Anbieter).** Where the model point
+states a transfer out, `transfer_out_m` above 0 with `transfer_allowed` = 1, the whole contract leaves the portfolio
+to another provider in the month `transfer_out_m` (a policy month counted from 1). It is a further exit, an entry of
+`exit_other_columns()`, `("transfer_out", transfer_out_rate, transfer_out_pp, "transfer_out")`, with:
+
+    transfer_out_rate(t) = 1.0  where transfer_allowed() = 1, event_falls(transfer_out_m(), t) and duration(t) < aufschub_y();
+                           0.0  otherwise
+    transfer_out_pp(t)   = 0.0  where transfer_out_rate(t) = 0.0;
+                           else av_pp_at(k, "AFT_INT") + av_sur_pp_at(k, "AFT_INT"), k = duration(t)
+
+The entry is listed only where `transfer_allowed()` = 1 and `event_acts(transfer_out_m())`; otherwise
+`exit_other_columns()` is `()`. The survivors of the month, after its deaths and lapses (`pols_exit_other`), leave at
+its end and take both accounts with them as they stand at the end of the policy year: the *Deckungskapital* and the
+*Ansammlungsguthaben* of that year. The leavers are counted by `pols_if` over the year, so `av_release` and
+`av_sur_release` release exactly these balances and `check_av_roll_fwd` and `check_av_sur_roll_fwd` close; the payment
+stands in the column `transfer_out` (outgo positive) and in `net_cf`. No *Stornoabzug* falls on the transferred
+amount, and no expense per claim (`expenses_claim`) is taken on the exit. A transfer out after the *Rentenbeginn*
+(`duration(t)` not below `aufschub_y()`) has rate 0 and acts in no month. On every point with `transfer_out_m` 0,
+with `transfer_allowed` 0 or with a past event the list is empty or the rate is 0, so the cells give what they gave
+before and no error is raised. No check cell is changed.
 
 ---
 

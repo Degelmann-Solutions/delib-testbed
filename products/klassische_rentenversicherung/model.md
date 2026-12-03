@@ -276,6 +276,17 @@ no premium is taken on it; the *Ansammlungsguthaben*, the *Beitragssumme* and th
 `transfer_in_m` 0 or `transfer_in_amount` 0.0 nothing changes, and no error is raised; a transfer in after the
 *Rentenbeginn* acts in no month.
 
+**The agreed transfer out.** A transfer out agreed in the model point, `transfer_out_m` above 0 with `transfer_allowed`
+1, is the whole contract leaving to another provider in the policy month `transfer_out_m`. The product's
+`exit_other_columns()` holds one entry only where `transfer_allowed()` is 1 and `event_acts(transfer_out_m())` holds:
+`transfer_out`, with the rate `transfer_out_rate(t)`, 1.0 in the month the transfer falls in and before the
+*Rentenbeginn*, and the payment `transfer_out_pp(t)`, the *Deckungskapital* plus the *Ansammlungsguthaben* of the
+policy year at its end, into the column `transfer_out`. The survivors of that month leave at its end, after its deaths
+and lapses, and take both accounts with them as they stand at the end of the year; `av_release` and `av_sur_release`
+release them, so the roll-forward checks close and all payment flows are zero afterwards. No *Stornoabzug* and no
+expense per claim falls on the exit. On `transfer_out_m` 0, `transfer_allowed` 0 or a past event nothing changes, and
+no error is raised; a transfer out after the *Rentenbeginn* acts in no month.
+
 ## The § 169 Abs. 3 floor, carried as a difference
 
 The surrender value is floored at the *Deckungskapital* that results from spreading the charged

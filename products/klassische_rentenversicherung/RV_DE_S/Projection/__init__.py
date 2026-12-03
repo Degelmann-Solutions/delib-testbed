@@ -1615,6 +1615,62 @@ def transfer_in_pp(k):
     return 0.0
 
 
+def transfer_out_rate(t):
+    """The monthly rate of the agreed transfer out: 1.0 in the month :func:`transfer_out_m` falls
+    in, where :func:`transfer_allowed` is 1 and the month lies before the *Rentenbeginn*
+    (``duration(t) < aufschub_y()``), else 0.0.
+
+    Every contract of the model point leaves in that one month, the whole cohort beside its deaths
+    and lapses (the core's :func:`pols_exit_other`), so the rate is 1.0 there and 0.0 in every
+    other month, never for 0 (never) and never for a past event.
+
+    Override reason: the agreed transfer out is a further exit of the whole contract to another
+    provider, products/klassische_rentenversicherung/technical-notes.md, "The agreed transfer out"
+    """
+    if (transfer_allowed() == 1                                      # noqa: F821
+            and event_falls(transfer_out_m(), t)                     # noqa: F821
+            and duration(t) < aufschub_y()):                         # noqa: F821
+        return 1.0
+    return 0.0
+
+
+def transfer_out_pp(t):
+    """The payment per transferred contract in month t, outgo positive in the column
+    ``transfer_out``: the *Deckungskapital* and the *Ansammlungsguthaben* of the policy year of
+    t at their end, ``av_pp_at(k, "AFT_INT") + av_sur_pp_at(k, "AFT_INT")`` with ``k = duration(t)``,
+    the balance the leavers carry out of the fund (:func:`av_release`, :func:`av_sur_release`).
+
+    No *Stornoabzug* falls on it, and no expense per claim (``expenses_claim``) is taken on a
+    transfer. 0.0 where :func:`transfer_out_rate` is 0.0.
+
+    Override reason: the agreed transfer out is a further exit of the whole contract to another
+    provider, products/klassische_rentenversicherung/technical-notes.md, "The agreed transfer out"
+    """
+    if transfer_out_rate(t) == 0.0:                                  # noqa: F821
+        return 0.0
+    k = duration(t)                                                  # noqa: F821
+    return av_pp_at(k, "AFT_INT") + av_sur_pp_at(k, "AFT_INT")       # noqa: F821
+
+
+def exit_other_columns():
+    """The further exits of the contract: the agreed transfer out to another provider, where
+    :func:`transfer_allowed` is 1 and ``event_acts(transfer_out_m())``, the entry
+    ``("transfer_out", transfer_out_rate, transfer_out_pp, "transfer_out")``; ``()`` on every other
+    point, the neutral values included.
+
+    The survivors of the transfer's month leave at its end, after the deaths and the lapses of that
+    month, and take the year-end balances of both accounts with them (:func:`av_release`,
+    :func:`av_sur_release`); the payment stands in the result column ``transfer_out``.
+
+    Override reason: a change of provider is a further exit that pays the balance of the contract
+    into the result column ``transfer_out``, products/klassische_rentenversicherung/technical-notes.md,
+    "The agreed transfer out"
+    """
+    if transfer_allowed() == 1 and event_acts(transfer_out_m()):     # noqa: F821
+        return (("transfer_out", transfer_out_rate, transfer_out_pp, "transfer_out"),)
+    return ()
+
+
 def av_moved(k, account):
     """The movements of an account in policy year k for the model point as a whole, a **state
     movement** not a cash flow: the core's ``account_move_pp`` at ``start`` and at ``end``,

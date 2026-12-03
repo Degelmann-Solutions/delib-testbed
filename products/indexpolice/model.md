@@ -321,6 +321,15 @@ then the reserve charge is `charge_admin_pup_av_ann`, 0,35 %. No premium flows i
 stock and its instalments stay the core's hooks, which this rule does not override. On every other state the
 hook is not read and nothing changes.
 
+An agreed change of the payment frequency (`change_m` above 0 with `prem_freq_next` not `-`) is the core's hook
+`prem_freq_changes()`, overridden to return the pair of the change. From the policy month `change_m` on, the
+premium of a policy year carries the *Ratenzahlungszuschlag* of the new frequency, read by `prem_freq_load_mth(12 k)`
+at the first month of the year: the first policy year whose first month `12 k + 1` lies at or after `change_m`.
+The premium stays payable once a year, in advance. No fee falls due, and the *Beitragssumme* and the
+*Beitragsgarantie* (`prem_gross_cum_pp`) stay on the premium before the loading; the account and the charges follow
+the paid premium. Where `change_m` is 0 or `prem_freq_next` is `-`, the loading is `prem_freq_load()` as before, and a
+single premium takes none. The rule is the task's **[std]** reading; no check cell is changed.
+
 The premium arrears the point states at the valuation date, `arrears_pp_init`, reduce the opening account once,
 whatever its premium state, and the manual correction `manual_adj_pp_init`, a booked Berichtigung of the Bestandsführung,
 adds to it: `av_open_pp()` = `max(0, av_pp_init − arrears_pp_init + manual_adj_pp_init)` is the balance the account opens

@@ -234,7 +234,7 @@ Footnotes to **[std]** rows:
 |---|---|---|
 | Premium form | *Laufender Beitrag*, level, over a *Beitragszahlungsdauer* that may be shorter than the *Aufschubdauer*; an *Einmalbeitrag* form exists and *Zuzahlungen* are permitted | form confirmed [S2] Ziffer 10, [S7] §§ 7–8 (both carry *Zuzahlungen* and *Beitragserhöhungen*); the level and the minimum stay **[std]** |
 | Representative premium | **2 400,00 € per year** (200,00 € per month), payable throughout the *Aufschubdauer* | **[std]** (7) |
-| Payment frequency and *Ratenzahlungszuschlag* | Annual (no load), half-yearly **2 %**, quarterly **3 %**, monthly **5 %** | menu [unverified]; levels **[std]** (8) |
+| Payment frequency and *Ratenzahlungszuschlag* | Annual (no load), half-yearly **2 %**, quarterly **3 %**, monthly **5 %**; an agreed change of the frequency from a policy month (`change_m`, `prem_freq_next`) carries the loading of the new frequency from the policy year whose first month lies at or after it, with no fee and the *Beitragssumme* unchanged | menu [unverified]; levels **[std]** (8); the change is the task's **[std]** reading |
 | *Beitragssumme* | Sum of the premiums payable over the *Beitragszahlungsdauer*, on the **annual-mode** premium — the *Ratenzahlungszuschlag* is a charge for instalments and is not part of it | **[std]** (9) |
 | *Dynamik* | Automatic annual increase with a matching benefit increase and a right to decline; each increment is a new tranche with its own guarantee basis | [unverified]; not modeled **[std]** (10) |
 | Premium cessation | On death, on surrender, on *Beitragsfreistellung*, and at the end of the *Beitragszahlungsdauer* | [S1] [R3] [REG-R28] |

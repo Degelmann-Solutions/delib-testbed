@@ -305,8 +305,8 @@ from its base value, so that no column is carried without being tested.
 | `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here 1 on `ann_option = annuity`, 0 on `cash` | all, derived |
-| `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | none |
-| `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | none |
+| `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | `prem_freq_changes()` |
+| `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | `prem_freq_changes()` |
 | `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | none |
 | `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | none |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
@@ -709,7 +709,7 @@ points, and on every shipped point, nothing changes and no error is raised.
 | `m(t)` | `index_year_month(t)` | which month of its *Indexjahr* `t` is, 1-based: `t % 12 + 1` |
 | `x(t)` | `age(t)` | attained age in month `t` = `issue_age + duration(t)`, stepping on the anniversary |
 | `l(t)` | `pols_if(t)` | policies in force at time `t`, the start of **month** `t`; `l(t₀) = pols_if_init()` |
-| `φ` | `prem_freq_load()` | the *Ratenzahlungszuschlag* multiplier |
+| `φ` | `prem_freq_load_mth(12 k)` | the *Ratenzahlungszuschlag* multiplier of the frequency in force in the first month of policy year `k` (`prem_freq_load()` where no change of the frequency is agreed) |
 | `P_b(k)`, `P(k)` | `prem_gross_pp(k)`, `prem_pp(k)` | the annual-mode premium due in policy year `k`; the amount actually paid, `P_b(k)·φ·s(k) + N(k)`, in the first month of that year, `s(k)` the core's `prem_flow_share_y(k)`, the share of the year's instalments due in a month in which the premium flows, and `N(k)` the back payment `prem_back_paid_pp(k)`, 0.0 |
 | `BS` | `beitragssumme()` | *Beitragssumme* = `Σ_k P_b(k)` over the whole contract, **on the annual-mode premium**: the core's `beitragssumme_prem()` × `beitragssumme_years()`, on the core's cell `prem_gross_level_pp()`, the read of the column, 1 year for an *Einmalbeitrag* |
 | `α(k)`, `α₅(k)` | `prem_charge_acq_pp(k)`, `prem_charge_acq_min_pp(k)` | the acquisition charge on the tariff spread and on the five-year spread |
@@ -742,7 +742,7 @@ amount times the count it is struck on.
 
     P_b(k) = prem_gross_level_pp  in every policy year, the contractual amount
     due(k) = k < prem_term_y      (level form: policy years 1 … prem_term_y);  k = k₀ only  (single form)
-    P(k)   = P_b(k) · φ · s(k) + N(k)   where due(k), N(k) otherwise; s(k) = prem_flow_share_y(k), N(k) = prem_back_paid_pp(k) = 0.0
+    P(k)   = P_b(k) · φ(k) · s(k) + N(k)   where due(k), N(k) otherwise; φ(k) = prem_freq_load_mth(12 k), s(k) = prem_flow_share_y(k), N(k) = prem_back_paid_pp(k) = 0.0
            due(k) holds only where s(k) > 0: a year whose instalments all fall in months without premium makes none payable
     α(k)   = ( charge_acq_base_bsum() + charge_acq_makler_bsum() ) · BS / min(acq_spread_years, prem_term_y)   for
              k < min(acq_spread_years, prem_term_y), i.e. the first that many premium-paying
@@ -767,6 +767,22 @@ the *Versicherungsperiode* the year where premiums are not measured in shorter p
 premium without splitting the *Indexjahr* would credit a policy with a year it did not pay for. The
 *Ratenzahlungszuschlag* remains the whole of what the *Zahlweise* does here, and premium income is
 identical to the annual-step model's.
+
+**A change of the payment frequency (`change_m`, `prem_freq_next`).** On a point with `change_m` above 0 and
+`prem_freq_next` not `-`, the core's hook `prem_freq_changes()` returns `((change_m(), prem_freq_next()),)`, and
+the frequency from policy month `change_m` on is `prem_freq_next`, read by the core's `prem_freq_mth(t)`. On
+every other point the hook is empty (`()`), and `prem_freq_load_mth(12 k)` is `prem_freq_load()`: nothing
+changes and no error is raised. The premium stays annual in advance, paid once at the first month of the policy
+year, as above; what the change alters is its loading `φ(k) = prem_freq_load_mth(12 k)`, read at that first
+month. So the premium of the first policy year whose first month `12 k + 1` lies at or after `change_m` carries
+the *Ratenzahlungszuschlag* of the new frequency, and every earlier year keeps the old one; a change in the middle
+of a year therefore takes effect from the next policy year. A change whose month lies before the valuation date
+has no effect (`event_value`), since the model point states what was agreed. No fee falls due. The premium
+before loading, `P_b(k)`, the *Beitragssumme* `BS` and the *Beitragsgarantie* on the annual-mode basis,
+`prem_gross_cum_pp(k)`, are unchanged, so the guaranteed capital and the acquisition charge do not move; the
+paid premium `P(k)` of the years from the change on is what the account, the administration charge and the
+§ 169 shadow account read. A single premium takes no loading (`prem_freq_load_mth` is 1.0), so the rule does
+not act there.
 
 **The premium and the arrears.** A contract in arrears (`prem_status` = `arrears`) pays no premium: every
 state but `paying` stops the premium (`prem_flows`). After the reminder (*Mahnung*) and the termination by the

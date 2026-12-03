@@ -619,13 +619,38 @@ def prem_gross_pp(k):
     return prem_gross_level_pp()
 
 
+def prem_freq_changes():
+    """The agreed changes of the premium payment frequency: ``((change_m(), prem_freq_next()),)``
+    from the policy month :func:`change_m` on, ``()`` where no change is agreed.
+
+    The hook of the core's :func:`prem_freq_mth`. A change is agreed where ``prem_freq_next()``
+    names a frequency of the table and ``change_m()`` is an event month, 0 for never; on
+    ``-`` or on 0 the hook is empty. Whether the month lies before the valuation date is not
+    tested here: the core's :func:`event_value` takes no effect from a past month, so the
+    pair stands for the model point as it is.  The loading :func:`prem_freq_load_mth` reads
+    the frequency of the month, and the Beitragssumme does not: it stays on the annual-mode
+    premium whatever the frequency.
+
+    Override reason: the payment frequency changes from the policy month change_m, the
+    *Zahlweise* the contract agrees for the rest of its term (products/indexpolice/technical-notes.md, "The premium")
+    """
+    if prem_freq_next() == "-" or change_m() == 0:                   # noqa: F821
+        return ()
+    return ((change_m(), prem_freq_next()),)                         # noqa: F821
+
+
 def prem_pp(k):
     """``P(k)``: the premium actually paid in period k, ``P_b(k) x phi x s(k) + N(k)``.
 
     The agreed premium of the year, ``P_b(k) x phi``, times the core's
     ``prem_flow_share_y(k)``, the share ``s(k)`` of the year's instalments, by the frequency,
     that fall due in a month in which the premium flows, plus the back payment of the year
-    :func:`prem_back_paid_pp`, ``N(k)``.  Annual in advance, at the start of the policy year,
+    :func:`prem_back_paid_pp`, ``N(k)``.  The loading ``phi`` is the cell of the month
+    :func:`prem_freq_load_mth` at ``12 k``, the first month of the year, the frequency in force
+    when the year's premium is struck: from the policy year whose first month an agreed change
+    of the frequency (:func:`prem_freq_changes`) lies in, the premium carries the loading of
+    the new frequency.  On every point with no change agreed, and on a single premium, that is
+    :func:`prem_freq_load`.  Annual in advance, at the start of the policy year,
     and the agreed part zero in a period in which :func:`prem_due` makes none payable, which
     is also a year whose share is 0.  The share is 1 where the premium flows all year and 0
     in a state that holds over the year (``paid_up``, ``arrears``, ``dormant``, the agreed
@@ -645,7 +670,7 @@ def prem_pp(k):
     """
     paid = 0.0
     if prem_due(12 * k):
-        paid = prem_gross_pp(k) * prem_freq_load() * prem_flow_share_y(k)   # noqa: F821
+        paid = prem_gross_pp(k) * prem_freq_load_mth(12 * k) * prem_flow_share_y(k)   # noqa: F821
     return paid + prem_back_paid_pp(k)
 
 
@@ -914,8 +939,9 @@ def prem_due(t):
     which is the year (§ 12 Abs. 1 VVG), and the *Indexjahr* the whole product turns on is
     struck on the balance standing at the anniversary: splitting the premium without
     splitting the *Indexjahr* would credit a policy with a year it did not pay for.  The
-    *Ratenzahlungszuschlag* :func:`prem_freq_load` is what a sub-annual *Zahlweise* costs,
-    and it remains the whole of what the *Zahlweise* does here.
+    *Ratenzahlungszuschlag* :func:`prem_freq_load_mth` is what a sub-annual *Zahlweise* costs,
+    read at the first month of the year, and it remains the whole of what the *Zahlweise*
+    does here, a change of it included.
     """
     if duration_mth(t) % 12 != 0 or t < t_start():                   # noqa: F821
         return False

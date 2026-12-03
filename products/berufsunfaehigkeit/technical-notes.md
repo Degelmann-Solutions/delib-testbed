@@ -234,7 +234,7 @@ German ones, and each now carries a document that was read.
 | `pup_m` | int ≥ 0 | The first paid-up policy month, counted from 1; 0 for never: the agreed *Beitragsfreistellung*, read by `pup_start_mth` ("The paid-up contract"). Neutral value `0` on every point | none |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |
-| `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
+| `dyn_end_m` | int ≥ 0 | Last policy month with indexation, counted from 1; 0 for never ending. Read with `dyn_rate > 0` (the cell `dyn_steps`): the increases stop after this month, the premium and the insured *BU-Rente* keep the last level. An end, not an event month. Neutral value `0` on every point | none |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point | none |
 | `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point | none |
 | `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | none |
@@ -389,7 +389,8 @@ alone** and leaves every claim untouched — they are not two spellings of the s
 `benefit_end_age` is a separate contractual term from `cover_end_age`, not a synonym.
 And `annuity_esc_rate` escalates the *BU-Rente* **in payment on the anniversary of onset**, while
 `dyn_rate` escalates the **insured** *BU-Rente* and the premium together on the policy
-anniversary, before any claim: different quantities, different clocks.
+anniversary, before any claim, and stops after `dyn_end_m` if that is set: different quantities,
+different clocks.
 
 ---
 
@@ -744,7 +745,7 @@ Space (the `annuallife/TradLife_A` layout). Every one but `model_point_table.csv
 | `z` | claim duration in months since onset, `z ≥ 1` |
 | `k` | run-off slot, `k = 1, 2, 3` |
 | `R` | `bu_rente_mth`, the agreed monthly *BU-Rente* |
-| `R(t)` | `bu_rente_pp(t)` — the **insured** monthly *BU-Rente*, `= R × (1 + g_B)^(y(t) − 1)` |
+| `R(t)` | `bu_rente_pp(t)` — the **insured** monthly *BU-Rente*, `= R × (1 + g_B)^n(t)`, `n(t) = dyn_steps(y(t) − 1)` |
 | `R_p(t, z)` | `rente_pay_pp(t, z)` — the monthly *BU-Rente* **in payment** for cohort `z` |
 | `K` | `karenz_m`; `g_L` = `annuity_esc_rate`; `g_B` = `beitragsdyn_rate` |
 | `θ` | `beitragsverrechnung`; `ρ` = `rating_factor`; `φ` = `prem_freq_load`; `M` = `prem_cycle` |
@@ -793,13 +794,13 @@ Ordnung* — `i × λ_i`, `r × λ_r`, `u(q^i) × λ_d`, `u(q^a) × λ_a` with `
 table's two sexes (the rate of the insured's own sex for the generations of `mort_tariff_unisex` 0, see "Generations of the own sex") and `q^a` here the table rate before `mort_be_factor`, **no lapse** — write the
 resulting ledgers `l_a^1`, `l_d^1`, `l_r^1`, `L_p^1`, `L^1`, and form, with `d(t) = v^t`:
 
-    PV_prem  = Σ_t d(t) x (1 + g_B)^(y(t)-1) x L_p^1(t) / 12         per 1 EUR p.a. of Bruttobeitrag
+    PV_prem  = Σ_t d(t) x (1 + g_B)^n(t) x L_p^1(t) / 12             per 1 EUR p.a. of Bruttobeitrag
     PV_rente = Σ_t d(t) x [ Σ_{z>K} R_p(t,z) l_d^1(t,z) + Σ_k V_r^1(t,k) ]   , 0 once x(t) >= benefit_end_age
     PV_wgh   = Σ_t d(t) x wiedereingliederung_m x V_r^1(t,3) x (1 - q^a_m(t))
     PV_cost  = Σ_t d(t) x [ c_a x n_inc^1(t) + c_m x (paying count) ]
     PV_admin = Σ_t d(t) x γ x L^1(t) / 12
     PV_rating = d(0) x K_r                                          the one-off risk-check cost, K_r = 150 € or 0
-    BS_unit  = Σ_{y=1..Y} (1 + g_B)^(y-1)                            Beitragssumme per 1 EUR p.a.
+    BS_unit  = Σ_{y=1..Y} (1 + g_B)^dyn_steps(y-1)                  Beitragssumme per 1 EUR p.a.
 
 and solve the equivalence, which is linear in `P` because both the acquisition and the proportional
 administration loadings are proportional to it:
@@ -823,7 +824,7 @@ depends on `P`.
 **The instalments actually billed.** With `M` months between payments,
 
     prem_due(t)      = ( u(t) mod M = 0 )
-    P_b(t)           = prem_gross_level_pp() x (1 + g_B)^(y(t)-1) x φ x M / 12   where prem_due(t), else 0
+    P_b(t)           = prem_gross_level_pp() x (1 + g_B)^n(t) x φ x M / 12   where prem_due(t), else 0
     P_z(t)           = θ x P_b(t)                 prem_inst_pp(t), the Zahlbeitrag instalment
     prem_rebate_inst_pp(t) = (1 - θ) x P_b(t)
 
@@ -835,7 +836,7 @@ frequency is a parameter rather than a smoothing.
 
 ### Benefit amounts
 
-    R(t)       = R x (1 + g_B)^(y(t) - 1)                     insured BU-Rente, escalating pre-claim
+    R(t)       = R x (1 + g_B)^n(t), n(t) = dyn_steps(y(t) - 1)   insured BU-Rente, escalating pre-claim
     R_p(t, z)  = R(t - z) x (1 + g_L)^((z - 1) // 12)          BU-Rente in payment for cohort z
 
 `R(t − z)` is the insured *BU-Rente* at the moment of onset, which for a cohort at duration `z` in
@@ -976,7 +977,9 @@ For `t = 0, 1, …, proj_len() − 1`, in this order:
 
 1. **Anniversary (start of month, `u(t) mod 12 = 0` and `u(t) > 0`).** Advance `y(t)` and `x(t)`.
    On the `dynamik` form, escalate the insured *BU-Rente* and the annual *Bruttobeitrag* by
-   `(1 + g_B)`. Escalate each disabled cohort whose own claim anniversary falls in this month, i.e.
+   `(1 + g_B)`, while the step is still due: the step at the start of policy year `j` falls in
+   policy month `12 j + 1`, and it is taken only if that month does not lie after `dyn_end_m`
+   (`dyn_steps(y)` in the model, `y` where `dyn_end_m` is 0). After it the level stays put. Escalate each disabled cohort whose own claim anniversary falls in this month, i.e.
    `z mod 12 = 1`; the run-off values are **not** escalated **[std]**.
 2. **Premium (start of month).** `prem_due(t)`; then `premiums(t) = P_z(t) × L_p(t)`, the
    *Zahlbeitrag* `P_z(t) = θ × P_b(t)` collected. `L_p(t)` is `pols_actv(t)` **plus** disabled

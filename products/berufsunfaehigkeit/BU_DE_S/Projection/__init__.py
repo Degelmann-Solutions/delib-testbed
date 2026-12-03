@@ -84,7 +84,7 @@ R_p(t, z)                  rente_pay_pp(t, z)              BU-Rente in payment, 
 K                          karenz_m()                      Karenzzeit, months
 g_L                        annuity_esc_rate()              Leistungsdynamik p.a.
 g_B                        beitragsdyn_rate()              Beitragsdynamik p.a.
-(1 + g_B)^(y-1)            dyn_factor(t)                   Beitragsdynamik factor at t
+(1 + g_B)^dyn_steps(y-1)   dyn_factor(t)                   Beitragsdynamik factor at t, capped at dyn_end_m
 (1 + g_L)^((z-1)//12)      leistungsdyn_factor(z)          Leistungsdynamik factor at z
 theta                      beitragsverrechnung()           Zahlbeitrag / Bruttobeitrag
 rho                        rating_factor()                 Risikozuschlag on the premium
@@ -152,7 +152,7 @@ modelled cost. The direction is stated rather than corrected.
 
 ``bu_rente_pp`` and ``rente_pay_pp`` run on **different clocks**. :func:`bu_rente_pp` is
 the *insured* monthly *BU-Rente*, escalating at ``beitragsdyn_rate`` on each **policy**
-anniversary before any claim; :func:`rente_pay_pp` is the amount **in payment**,
+anniversary before any claim, and no further once past ``dyn_end_m``; :func:`rente_pay_pp` is the amount **in payment**,
 escalating at ``annuity_esc_rate`` on each anniversary of the **onset**. Escalating the
 *BU-Rente* in payment on the policy anniversary is a numbered pitfall.
 
@@ -1571,19 +1571,39 @@ def mort_rate_dis_first_mth_year(x):
 
 # --- benefit and premium amounts ---
 
-def dyn_factor(t):
-    """(1 + g_B)^(y(t) - 1): the *Beitragsdynamik* factor in the policy year containing t.
+def dyn_steps(y):
+    """The number of *Beitragsdynamik* steps up to the policy year with the counter ``y``, 0 in the first.
 
-    1.0 throughout on the ``level`` form.  It escalates the insured *BU-Rente* and the
-    annual *Bruttobeitrag* **together**, on the **policy** anniversary — a different
-    quantity and a different clock from :func:`leistungsdyn_factor`.
+    ``y`` on a point whose :func:`dyn_end_m` is 0, which never ends; else
+    ``min(y, (dyn_end_m() - 1) // 12)``: the step at the start of policy year ``j`` (``j``
+    from 1) falls in policy month ``12 j + 1``, and it is taken only if that month does not
+    lie after :func:`dyn_end_m`. The premium and the insured *BU-Rente* keep the level of the
+    last step after that month. :func:`dyn_end_m` is an end, not an event, so this cell does
+    not read the event columns or the valuation date.
     """
-    return (1.0 + beitragsdyn_rate()) ** (policy_year(t) - 1)
+    end = dyn_end_m()                                                # noqa: F821
+    if end == 0:
+        return y
+    return min(y, (end - 1) // 12)
+
+
+def dyn_factor(t):
+    """(1 + g_B)^n(t): the *Beitragsdynamik* factor at t, with n the steps of :func:`dyn_steps`.
+
+    ``n = dyn_steps(y(t) - 1)``, the policy year containing t less one, capped at the last
+    step of :func:`dyn_end_m`. 1.0 throughout on the ``level`` form, and where
+    ``dyn_end_m`` is 0 it is the uncapped ``(1 + g_B)^(y(t) - 1)``. It escalates the insured
+    *BU-Rente* and the annual *Bruttobeitrag* **together**, on the **policy** anniversary — a
+    different quantity and a different clock from :func:`leistungsdyn_factor`.
+    """
+    return (1.0 + beitragsdyn_rate()) ** dyn_steps(policy_year(t) - 1)
 
 
 def dyn_factor_first(s):
-    """The *Beitragsdynamik* factor at month s of the first-order pricing run."""
-    return (1.0 + beitragsdyn_rate()) ** (policy_year_first(s) - 1)
+    """The *Beitragsdynamik* factor at month s of the first-order pricing run, read through
+    :func:`dyn_steps` as :func:`dyn_factor` is, so that the equivalence prices the same
+    capped stream the projection pays."""
+    return (1.0 + beitragsdyn_rate()) ** dyn_steps(policy_year_first(s) - 1)
 
 
 def leistungsdyn_factor(z):
@@ -1770,7 +1790,7 @@ def rente_pay_pp(t, z):
 def beitragssumme_unit():
     """BS_unit: the *Beitragssumme* per 1 EUR p.a. of *Bruttobeitrag*.
 
-    ``sum over y = 1 .. (cover_end_age() - issue_age()) of (1 + g_B)^(y - 1)`` — 37 on the
+    ``sum over y = 1 .. (cover_end_age() - issue_age()) of (1 + g_B)^dyn_steps(y - 1)`` — 37 on the
     anchor cell, where the *Beitragsdynamik* is off.  It is the base of the acquisition
     charge, which § 4 DeckRV caps at 25 per mille (2.5 %) of it, and it is the whole
     original term rather than the remaining one: the charge was incurred at inception.  Each

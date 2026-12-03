@@ -152,6 +152,9 @@ Footnotes to **[std]** rows:
    guaranteed for the term. The *Beitragsdynamik* option escalates premium and insured *BU-Rente*
    together each year, commonly at **3 % or 5 %**, menus recalled from 1 % to 10 %, lapsing
    permanently if two or three consecutive increases are declined `[unverified]` on every figure.
+   An agreed end of the increases is modelled as the last policy month with indexation, `dyn_end_m`
+   (0 = never ending): no increase falls after it, and premium and insured *BU-Rente* stay at the
+   level of the last increase.
    The composite ships the level form as the base and carries `dynamik` at **3 % [std]**, the lower
    of the two commonly quoted rates.
 3. Entry-age envelopes could not be compared carrier by carrier. The established shape is that

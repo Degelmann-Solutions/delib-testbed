@@ -205,7 +205,7 @@ both of those are part of the *definition* of BU, and the *Karenzzeit* defers th
 
 | | escalates | steps on | cells |
 |---|---|---|---|
-| *Beitragsdynamik* `g_B` | the **insured** *BU-Rente* **and** the annual *Bruttobeitrag*, before any claim | the **policy** anniversary | `dyn_factor(t)` → `bu_rente_pp(t)`, `prem_gross_pp(t)` |
+| *Beitragsdynamik* `g_B` | the **insured** *BU-Rente* **and** the annual *Bruttobeitrag*, before any claim, up to `dyn_end_m` | the **policy** anniversary | `dyn_factor(t)` → `bu_rente_pp(t)`, `prem_gross_pp(t)`; the step count is `dyn_steps(y)` |
 | *Leistungsdynamik* `g_L` | the *BU-Rente* **in payment** | the anniversary of the **onset** | `leistungsdyn_factor(z)` → `rente_pay_pp(t, z)` |
 
 `rente_pay_pp(t, z) = bu_rente_pp(t − z) × (1 + g_L)^((z − 1) // 12)`: the insured amount at
@@ -374,7 +374,7 @@ arriving in another, or arrives in two. The first fixes the definition, the seco
 | Module | Switch | Off value | What it does |
 |---|---|---|---|
 | *AU-Klausel* | `au_uplift`, gated by `au_klausel` | `1.00` | Multiplies the inception rate. Model point 10 has the clause **on** with the uplift at 1,00, so the switch is demonstrably inert. The **clause** is documented — six months of continuous certified *Arbeitsunfähigkeit*, or four plus a specialist prognosis; the AU pension equal to the *BU-Rente*; a cap of 24 months per contract at one carrier and up to 36 at another; set off against a later BU award [S4] [S6] [S8] [S12]. What no retrieved source quantifies is the **loading** it puts on incidence, so shipping a number would still be an invention |
-| *Beitragsdynamik* | `dyn_rate`, gated by `premium_form` | `0.00` on the `level` form | Escalates the insured *BU-Rente* and the annual *Bruttobeitrag* together on each policy anniversary; 3 % on model point 4 |
+| *Beitragsdynamik* | `dyn_rate`, gated by `premium_form`; end `dyn_end_m` | `0.00` on the `level` form; `dyn_end_m` `0` (never ending) | Escalates the insured *BU-Rente* and the annual *Bruttobeitrag* together on each policy anniversary; 3 % on model point 4. With `dyn_end_m` above 0 the increases stop after that policy month (the step of policy year `j` falls in month `12 j + 1` and is taken only if that month does not lie after `dyn_end_m`); the premium and the *BU-Rente* keep the last level. Not an event column: it neither reads `event_acts` nor the valuation date |
 | *Wiedereingliederungshilfe* | `wiedereingliederung_m` | `6`, and `0` on model point 12 | Monthly *Renten* paid on each **completed** run-off |
 | *Leistungsdynamik* | `annuity_esc_rate` | `0.02`, and `0.00` on model point 12 | In-claim escalation on each onset anniversary |
 | *Risikozuschlag* | `rating_factor` | `1.00` | A multiplier on the *Bruttobeitrag* alone |

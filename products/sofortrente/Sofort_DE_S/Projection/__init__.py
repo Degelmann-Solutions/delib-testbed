@@ -398,7 +398,7 @@ def guarantee_period_m():
 
 
 def annuity_death_form():
-    """The *Kapital-* / *Beitragsrückgewähr* election: ``none`` or ``premium_refund_less_annuity``.
+    """The *Kapital-* / *Beitragsrückgewähr* election: ``none``, ``premium_refund_less_annuity`` or ``partial``.
 
     From the model point's ``annuity_death_form`` column, the form of the benefit on death
     in the annuity phase, in the common spelling of its values.
@@ -413,9 +413,30 @@ def annuity_death_form():
     products/sofortrente/model.md:128
     """
     v = str(model_point()["annuity_death_form"])
-    if v not in ("none", "premium_refund_less_annuity"):
+    if v not in ("none", "premium_refund_less_annuity", "partial"):
         raise ValueError("invalid annuity_death_form")
     return v
+
+
+def refund_pct():
+    """The agreed share of the *Einmalbeitrag* refunded under ``partial``, from the model
+    point's ``refund_pct`` column.  Read only where :func:`refund_base_pp` needs it."""
+    return float(model_point()["refund_pct"])                        # noqa: F821
+
+
+def refund_base_pp():
+    """The base of the refund per contract: under ``annuity_death_form() == "partial"``
+    ``refund_pct()`` times the *Einmalbeitrag*, ``refund_pct()`` having to lie above 0.0 and
+    at most 1.0 (``ValueError`` naming ``refund_pct`` otherwise); under every other form the
+    whole *Einmalbeitrag*, ``refund_pct()`` unread.  The premium and the net premium stay at
+    the whole *Einmalbeitrag*; only the refund leg is measured against this base.
+    """
+    if annuity_death_form() == "partial":
+        pct = refund_pct()
+        if not (0.0 < pct <= 1.0):
+            raise ValueError("refund_pct must be above 0 and at most 1 under partial")
+        return pct * prem_gross_level_pp()                           # noqa: F821
+    return prem_gross_level_pp()                                     # noqa: F821
 
 
 def annuity_freq():
@@ -1103,7 +1124,7 @@ def annuity_pp_derived():
     stair = int_step_m() > 0                                         # noqa: F821
     start = annuity_start_mth()                                      # noqa: F821
     end = annuity_end_mth()                                          # noqa: F821
-    sp = prem_gross_level_pp()                                       # noqa: F821
+    sp = refund_base_pp()
     target = net_single_prem()
     disc = []
     dens = []
@@ -1152,7 +1173,7 @@ def refund_pv():
     stair = int_step_m() > 0                                         # noqa: F821
     start = annuity_start_mth()                                      # noqa: F821
     end = annuity_end_mth()                                          # noqa: F821
-    sp = prem_gross_level_pp()                                       # noqa: F821
+    sp = refund_base_pp()
     r = annuity_pp_derived()
     total = 0.0
     for t in range(0, proj_len()):
@@ -1371,12 +1392,12 @@ def prob_alive2_annuity(t):
 
 def payout_prem_cum_pp(t):
     """The premiums paid per policy, the base of the *Kapitalrückgewähr*: the
-    *Einmalbeitrag*, ``prem_gross_level_pp()``, in every month.
+    *Einmalbeitrag*, or under ``partial`` its share, ``refund_base_pp()``, in every month.
 
     Override reason: the single premium is the whole consideration, paid at conclusion, also
     on a point in force before the valuation date, products/sofortrente/technical-notes.md:834
     """
-    return prem_gross_level_pp()                                     # noqa: F821
+    return refund_base_pp()
 
 
 def payout_annuity_paid_init():
@@ -1943,7 +1964,7 @@ def check_refund_run_off():
     if refund_pp(proj_len() - 1) > tol:
         return False
     r = annuity_guar_inst_pp(t_start())
-    sp = prem_gross_level_pp()                                       # noqa: F821
+    sp = refund_base_pp()
     paid = payout_annuity_paid_init()
     t_zero = -1
     last = -1

@@ -125,7 +125,7 @@ at every payment month inside the guarantee, whatever `δ` is.
 
 ## The *Kapitalrückgewähr* is solved, not evaluated
 
-Where `annuity_death_form() == "premium_refund_less_annuity"` the death benefit is the *Einmalbeitrag* less the guaranteed
+Where `annuity_death_form() == "partial"` the base of the refund below is `refund_pct()` times the *Einmalbeitrag* (`refund_base_pp()`) instead of the whole of it. Where `annuity_death_form() == "premium_refund_less_annuity"` the death benefit is the *Einmalbeitrag* less the guaranteed
 instalments already paid, floored at zero. Because a larger refund means a smaller annuity, and
 a smaller annuity runs the refund off more slowly, the pricing equation is **implicit in `R`**:
 ```
@@ -377,7 +377,7 @@ once at inception and is thereafter a parameter rather than a decision.
 | Module | Switch | Off value | On at | What it does |
 |---|---|---|---|---|
 | *Rentengarantiezeit* | `guarantee_period_m` | 0 on points 2–4, 6, 11 | 10 y on point 1; 5–30 y across points 5, 7, 8, 10, 12, 13 | Makes `certain_floor(t)` 1 for `12 G` months, so the instalment is payable whether the annuitant lives or not [R23] |
-| *Kapitalrückgewähr* | `annuity_death_form` | `none` | `premium_refund_less_annuity` on points 3 and 6 | Adds the implicit refund leg to the pricing equation and settles `max(SP − C(t), 0)` on deaths during month `t` |
+| *Kapitalrückgewähr* | `annuity_death_form` | `none` | `premium_refund_less_annuity` on points 3 and 6; `partial` with `refund_pct` as the share of the *Einmalbeitrag* refunded, on no shipped point | Adds the implicit refund leg to the pricing equation and settles `max(SP − C(t), 0)` on deaths during month `t` |
 | *Hinterbliebenenrente* | `survivor_share` | 0,00 | 0,60 on point 4, 1,00 on point 5 | Brings a second life into the projection, gates its leg by `(1 − γ(t))`, and extends `proj_len()` to that life's horizon [S9] |
 | *Aufschubzeit* | `deferment_period_m` | 0 | 60 months, 5 years, on point 6 | Moves `first_pay_mth()`, accrues interest and mortality before *Rentenbeginn*, and makes the refund the whole *Einmalbeitrag* inside the window |
 | *Überschussrente* | `surplus_use_payout` | `none` on point 14 | `teildynamisch` on the anchor; `konstant` and `volldynamisch` elsewhere | Adds `R u₀ (1 + ψ)^k` from the first payment month, stepping at the anniversary and ratcheting |

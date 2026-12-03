@@ -2174,13 +2174,15 @@ def annuity_death_form_built():
 
     ``none`` and ``guarantee_period``, the annuity runs on to the end of the
     *Rentengarantiezeit* (:func:`guarantee_runs_on_death`), nothing without one;
-    ``premium_refund_less_annuity`` and ``capital_less_annuity``, a refund at the end of the
-    month of death (:func:`annuity_refund_pp`).  Every other value of the list (``partial``,
-    ``lump_sum``, ``multiple``, ``fund_linked_db``) raises where a formula reads the form.
+    ``premium_refund_less_annuity``, ``partial`` and ``capital_less_annuity``, a refund at
+    the end of the month of death (:func:`annuity_refund_pp`; ``partial`` on the base the
+    product gives :func:`payout_prem_cum_pp`, no guarantee runs on).  Every other value of
+    the list (``lump_sum``, ``multiple``, ``fund_linked_db``) raises where a formula reads
+    the form.
     """
     v = annuity_death_form()                                         # noqa: F821
     if v not in ("none", "guarantee_period", "premium_refund_less_annuity",
-                 "capital_less_annuity"):
+                 "capital_less_annuity", "partial"):
         raise ValueError("annuity_death_form " + v + " is not built")
     return v
 
@@ -2318,7 +2320,8 @@ def annuity_refund_pp(t):
 
     In a month in payment whose annuitant lives at its start (the phase ``annuity`` and
     :func:`is_in_payout`), by :func:`annuity_death_form_built`:
-    ``premium_refund_less_annuity`` the premiums paid :func:`payout_prem_cum_pp` less the
+    ``premium_refund_less_annuity`` and ``partial`` the premiums paid (for ``partial`` the
+    base the product gives) :func:`payout_prem_cum_pp` less the
     annuities paid :func:`payout_annuity_cum_pp`, ``capital_less_annuity`` the capital at
     *Rentenbeginn* :func:`payout_capital_pp` less the annuities paid, each not below 0; 0.0
     for ``none`` and ``guarantee_period`` and in every other month.  The month's own
@@ -2328,7 +2331,7 @@ def annuity_refund_pp(t):
     if claim_status_mth(t) != "annuity" or not is_in_payout(t):      # noqa: F821
         return 0.0
     v = annuity_death_form_built()                                   # noqa: F821
-    if v == "premium_refund_less_annuity":
+    if v == "premium_refund_less_annuity" or v == "partial":
         return max(0.0, payout_prem_cum_pp(t) - payout_annuity_cum_pp(t))   # noqa: F821
     if v == "capital_less_annuity":
         return max(0.0, payout_capital_pp() - payout_annuity_cum_pp(t))     # noqa: F821

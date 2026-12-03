@@ -293,6 +293,8 @@ the footnote says so in those words: a **[std]** with no range is weaker than on
    the *Einmalbeitrag*, "so erlischt der Anspruch" [S2] (gap 10 closes on this point; whether
    carriers permit the refund *combined* with a guarantee period is still not established).
 
+   **Partial refund.** With `annuity_death_form` = `partial` and `refund_pct` between 0 and 1, `refund_pct` of the *Einmalbeitrag* is refunded in place of the whole, less the guaranteed instalments paid and not below 0; before *Rentenbeginn* the share itself is paid. The instalment is higher than with the full refund, the equivalence funding only the share. No guarantee runs on. Without the form `refund_pct` is not read.
+
 ### Underwriting and rating
 
 | Parameter | Representative value | Basis |

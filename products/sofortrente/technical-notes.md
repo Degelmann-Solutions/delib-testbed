@@ -106,7 +106,7 @@ repeated in prose.
 | `sex` | enum {M, F} | **Decrement only**; the tariff is unisex [REG-R34] | 11, 12 (F) |
 | `deferment_period_m` | int | *Aufschubzeit* in **months**, 0 for a pure *Sofortrente*. The model counts it in months on the month clock, `defer_mths = deferment_period_m`, the hook of the core's *Rentenbeginn* | 6 (60, 5 years) |
 | `guarantee_period_m` | int | *Rentengarantiezeit* in **months**, 0 = none. The model counts it in months, the core's `guarantee_period_m()` and `guarantee_end_mth()`. On tariff `zeitrente` with `annuity_term_m` above 0 the cell `guarantee_period_m()` reads the term instead, and the column is not read there ("The *Zeitrente* guarantee") | 1, 5, 7–10, 12–14 (120 to 360) |
-| `annuity_death_form` | enum {none, premium_refund_less_annuity} | the benefit on death in the annuity phase: none, or the *Kapital-/Beitragsrückgewähr*, the *Einmalbeitrag* less the guaranteed instalments paid | 3, 6 |
+| `annuity_death_form` | enum {none, premium_refund_less_annuity, partial} | the benefit on death in the annuity phase: none, the *Kapital-/Beitragsrückgewähr*, the *Einmalbeitrag* less the guaranteed instalments paid, or `partial`, `refund_pct` of the *Einmalbeitrag* less them | 3, 6 |
 | `survivor_share` | float 0–1 | *Hinterbliebenenrente* as a fraction of the annuitant's annuity; 0 = rider off | 4, 5 |
 | `issue_age2` | int | Second life's age last birthday at *Vertragsbeginn* | 4, 5 |
 | `birth_year2` | int | Second life's *Geburtsjahr* | 4, 5 |
@@ -297,7 +297,7 @@ repeated in prose.
 | `guar_capital_pp` | number ≥ 0 | The guaranteed capital per policy; 0 for the capital from the guarantee level. Neutral value `0.0` on every point | none |
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
-| `refund_pct` | number, 0 to 1 | The share of the single premium refunded under `annuity_death_form = partial`. Neutral value `1.0` on every point | none |
+| `refund_pct` | number, 0 to 1 | The share of the single premium refunded under `annuity_death_form = partial`. Neutral value `1.0` on every point. Read by `refund_pct()` only under `partial`, where `refund_base_pp()` demands a value above 0 and at most 1 (`ValueError` naming the column otherwise); under every other form it is not read | none (shipped point 24 carries 0.5 without the form) |
 | `surrender_in_deferral` | int, 0 to 1 | 1 where the contract can be surrendered in the deferment period, 0 otherwise. Neutral value `0` on every point | none |
 | `annuity_start_offset_m` | int ≥ 0 | Months between the start of the contract and the start of the annuity beyond the deferment years; 0 for none. Neutral value `0` on every point | none |
 | `commute_guar_share` | number, 0 to 1 | The share of the guaranteed annuities that is called as capital in the month `wd_m`. Neutral value `0.0` on every point | none |
@@ -394,7 +394,7 @@ basis would give 0,946156 over the same months, and the point is not re-struck o
 | `annuity_surp_pp(t)` | The *Überschussrente* instalment in month `t`; steps at the anniversary | monthly |
 | `annuity_pp(t)` | `(annuity_guar_inst_pp(t) + annuity_surp_pp(t))` times the core's escalation, the total instalment; the streams pay the core's `payout_guar_inst_pp` and `payout_sur_inst_pp` | monthly |
 | `cum_annuity_guar_pp(t)` | Cumulative **guaranteed** instalments paid to and including month `t` | recursion |
-| `refund_pp(t)` | In payment the core's `annuity_refund_pp(t)`, `max(SP − cum_annuity_guar_pp(t), 0)`, in the deferment SP, where the refund is elected, else 0 | monthly |
+| `refund_pp(t)` | In payment the core's `annuity_refund_pp(t)`, `max(SP_ref − cum_annuity_guar_pp(t), 0)`, in the deferment `SP_ref`, where the refund is elected, else 0; `SP_ref` is `refund_base_pp()`, the whole *Einmalbeitrag* SP, under `partial` `refund_pct()` times it | monthly |
 | `payment_factor(t)` | `l_a + certain_floor D + δ D l_s (1 − certain_floor)` in the pay months, `D` the deaths in payment; the rebuild the checks hold the core's streams to | monthly |
 | `inflation_factor(t)` | `(1 + expense_infl)^(t // 12)`, the core's factor at `inflation_years(t) = duration(t)` **[std]**, stepping at the policy anniversary | monthly |
 | `pols_if(t)` | Probability that any payment obligation remains at the start of month `t` | monthly |
@@ -871,6 +871,8 @@ core's `hoechstrechnungszins()` still reads the cap of `issue_year()` from
 `hoechstrechnungszins_table.csv`; no formula reads it, and the hand-run `run.py` prints it.
 
 ### The *Kapitalrückgewähr* and its implicit equation
+
+**The partial refund.** Under `annuity_death_form() == "partial"` the refund base is `refund_pct()` times the *Einmalbeitrag*, `refund_base_pp()` (checked above 0 and at most 1, `ValueError` naming `refund_pct` otherwise), and the formulas below read that base for SP in the refund leg: `annuity_pp_derived()`, `refund_pv()`, `check_refund_run_off()` and the premiums paid `payout_prem_cum_pp(t)` of the core's `annuity_refund_pp(t)`. Before *Rentenbeginn* the base itself is paid; no guarantee runs on (`guarantee_runs_on_death()` is false). The net single premium and the premium stay at the whole *Einmalbeitrag*, so the equivalence funds only the part and the instalment lies above that of the full refund and below that of none. Under `none` and `premium_refund_less_annuity` the base is the whole *Einmalbeitrag* and `refund_pct` is not read. Choice made without a source, the simplest: one contract-wide percentage of the whole *Einmalbeitrag*, no cap or floor beyond the range check.
 
 Where `annuity_death_form == "premium_refund_less_annuity"`, the death benefit at a death during month `t` is
 

@@ -309,6 +309,10 @@ From the policy month `convert_m` on, the contract may leave the Risikolebensver
 
 From the policy month `reinstate_m` on, a contract that was made free of premium (by `pup_m`, as `paid_up` at the valuation date or through arrears) pays premium again and insures the full sum again. The core's hook `reinstate_start_mth()` brings the state back to `paying`; the extra premium `reinstate_prem_add_pp()`, a net premium, makes good the reserve the paid-up contract lacks against the paying one and is added to the *Bruttobeitrag* from that month on. Conditions of the reinstatement are not tested. On `reinstate_m` 0 nothing changes. The full statement is in `technical-notes.md`, "The reinstatement".
 
+## The generation of an increase on the basis at inception
+
+A slice of the contract that is not its *Stammscheibe* (an increase by *Dynamik*, *Nachversicherung* or *Zuzahlung*) with `increment_basis` = `inception` calculates on the generation of the *Stammscheibe*, the core's `tariff_generation()` giving it, so that the items and tables of the generation are those of the contract as concluded; with `current` it calculates on the generation its own row names. The *Stammscheibe* and every shipped point are unchanged. The `rechnungszins` of the row is read as stated. See `technical-notes.md`, "The generation of an increase on the basis at inception".
+
 ## Inputs are external files
 
 The six input CSVs, the tariff-type file `param_tariff_type.csv` among them (the house-wide, technical and statutory items, `suicide_years`, the check tolerance `check_tol` and the expense inflation `expense_infl` among them, are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py risikolebensversicherung` lists every item the tariff reads with its value, layer, basis and provenance), live **in this directory**, beside `run.py`, with the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, the first two read by the core by their fixed names, the third read by no cell (`docs/core.md`, "The schema of the model points") — not inside the model

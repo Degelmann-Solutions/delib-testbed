@@ -182,15 +182,25 @@ def tariff_id():
 
 
 def tariff_generation():
-    """The tariff generation of the model point, its ``tariff_generation`` column, as text.
+    """The tariff generation the model point is read on, as text.
 
     A value of the shared list ``tariff_generation`` (``1942``, ``1967``, ``1987`` …), as a
     file keyed by the generation names it; the typed read of the table gives the year as a
     number, which is turned into its text here.  The read cell of the column: a rule that
     gives a value per generation reads the generation here, never
     ``model_point()["tariff_generation"]`` itself.
+
+    It is the point's own ``tariff_generation`` column, except for an increase agreed on the
+    basis at inception: a point that is not the *Stammscheibe* of its contract
+    (``is_stamm_slice()`` false) with ``increment_basis()`` = ``inception`` reads the generation
+    the *Stammscheibe* states, ``contract_slice_value(contract_stamm_slice(), "tariff_generation")``
+    (``docs/core.md``, "The contract and its slices", rule 4).  The *Stammscheibe* itself and an
+    increase on ``current`` read their own row; ``contract_stamm_slice()`` raises ``ValueError``
+    where the contract has no or more than one *Stammscheibe*.
     """
-    return str(model_point()["tariff_generation"])                   # noqa: F821
+    if is_stamm_slice() or increment_basis() != "inception":         # noqa: F821
+        return str(model_point()["tariff_generation"])               # noqa: F821
+    return str(contract_slice_value(contract_stamm_slice(), "tariff_generation"))   # noqa: F821
 
 
 def sales_channel():

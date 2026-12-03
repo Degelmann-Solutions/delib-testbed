@@ -1699,6 +1699,15 @@ From the policy month `reinstate_m` on, a contract that is free of premium befor
 
 Its basis is `docs/core.md`, "The status and the phases", "How a rule uses the form", rule 2.
 
+## The generation of an increase on the basis at inception
+
+An increase of the contract (*Dynamik*, *Nachversicherung*, *Zuzahlung*) that is a row of its own, a slice that is not the *Stammscheibe* (`slice_kind` not `stamm`), with `increment_basis` = `inception` is priced on the basis agreed at conclusion: the core's `tariff_generation()` gives it the generation of the *Stammscheibe*, `contract_slice_value(contract_stamm_slice(), "tariff_generation")`, whatever generation its own row names, so every item and table keyed by generation (`param`, `table_generation`, the table reads) is that of the contract as concluded. With `increment_basis` = `current` it reads its own row's generation. RLV's module is not changed; the rule is the core's and RLV is where it is tested.
+
+- Unchanged. The *Stammscheibe*, every point of a contract of one slice and every shipped point (the schema points that are a second slice state `current`) read their own generation, and no error is raised; `contract_stamm_slice()` raises `ValueError` where a contract has no *Stammscheibe* or more than one, and with it `tariff_generation()` of an increase on `inception` there.
+- Simplest choice. The columns of the row other than the generation, `rechnungszins` among them, are read as the row states them; the row of an increase on `inception` states the rate of the contract as concluded itself, the model does not copy it from the *Stammscheibe*.
+
+Its basis is `docs/core.md`, "The contract and its slices", "How a rule uses the form", rule 4.
+
 ## Valuation and reserve pointers
 
 This library projects **gross best-estimate-style liability cash flows, undiscounted**, on a declared

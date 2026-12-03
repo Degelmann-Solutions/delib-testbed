@@ -427,6 +427,11 @@ standard German three-part one and is not in doubt; no level for any of them is 
     substitution would introduce a benefit French law forbids.
 16. Nothing in the research file sets out a reinstatement provision, and a final lapse is also the
     conservative choice on a product with no cash value to reinstate against.
+17. An increase of the contract (*Dynamik*, *Nachversicherung*, *Zuzahlung*) agreed on the basis at
+    inception (`increment_basis` = `inception`) calculates on the generation of the contract as
+    concluded, and on the generation of its own row where it is agreed on `current`; the
+    *Stammscheibe* always on its own. The rate stated in the row is used as stated **[std]**
+    (simplest choice).
 
 ---
 

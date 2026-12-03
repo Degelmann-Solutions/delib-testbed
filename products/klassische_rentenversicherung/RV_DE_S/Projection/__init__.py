@@ -547,6 +547,29 @@ def prem_freq_changes():
     return ((change_m(), prem_freq_next()),)                         # noqa: F821
 
 
+def prem_gross_level_pp_changes():
+    """The agreed changes of the level annual gross premium: pairs ``(m, value)``, the
+    event month from which the premium of a year per policy is ``value``; ``()``, none.
+
+    The hook of :func:`prem_gross_level_pp_mth`. ``()`` where ``prem_adj_m()`` is 0 and on
+    the ``single`` form, else ``((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)``:
+    the annual premium of the conclusion times the agreed factor, from the policy month on.
+    :func:`prem_pp_sched` reads it at the due month of each policy year, so the first premium
+    year that falls due at or after the event month carries it. The factor is applied to the
+    conclusion premium, not to a changed one. A past event acts in no month (``event_value``),
+    which this cell does not test. The account, the charges on the premium, the premiums paid
+    and the benefits follow the premium paid; the *Beitragssumme* and the zillmered charge
+    follow the schedule, as intended.
+
+    Override reason: the agreed premium adjustment from the policy month ``prem_adj_m`` on,
+    column ``prem_adj_factor``, docs/core.md, "The agreed events", rule 4, and
+    products/klassische_rentenversicherung/technical-notes.md, "The agreed premium adjustment"
+    """
+    if prem_adj_m() == 0 or prem_form() == "single":                 # noqa: F821
+        return ()
+    return ((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)  # noqa: F821
+
+
 def prem_pp_sched(k):
     """P_sched(k): the premium schedule **as written at inception**, per policy.
 

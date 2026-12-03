@@ -283,8 +283,8 @@ The right-hand column names the points that exercise each attribute away from it
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here one less the point's `kapitalwahl_rate` | all, derived |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | `prem_freq_changes()`, with `prem_freq_next` |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | `prem_freq_changes()` |
-| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | none |
-| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | none |
+| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | `prem_gross_level_pp_changes()`, with `prem_adj_factor` |
+| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | `prem_gross_level_pp_changes()`, with `prem_adj_m` |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
 | `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | none |
 | `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | none |
@@ -724,6 +724,20 @@ loading, and with it the zillmered acquisition charge `zillmer_amount`; this is 
 the rule has no effect. A change whose month lies before the valuation date acts in no month of the frame
 (`event_value`). On every point with `change_m` 0 or `prem_freq_next` `-` nothing changes, and no error is
 raised.
+
+**The agreed premium adjustment ([std], task Beitragsanpassung).** Where the model point states a premium
+adjustment, `prem_adj_m` above 0 with a `prem_adj_factor` other than 1, the annual premium from the policy
+month `prem_adj_m` on is the conclusion premium times `prem_adj_factor`: the increase or decrease of the
+premium the contract agreed. The product's override of the core's hook `prem_gross_level_pp_changes()`
+returns `((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)` in that case and `()` where
+`prem_adj_m` is 0 and on a single premium, which the rule does not reach. The hook does not test whether the
+month lies before the valuation date; a past event acts in no month (`event_value`). `prem_pp_sched(k)` reads
+`prem_gross_level_pp_mth` at the due month of its year, so the first policy year whose premium falls due at or
+after the event month carries the adjusted premium; the years before keep the conclusion premium. The
+*Sparbeitrag*, the charges on the premium, the account, the *Beitragsrückgewähr* base and the benefits follow the
+premium paid; the *Beitragssumme* follows the schedule, and with it the zillmered acquisition charge
+`zillmer_amount`, which is intended. The dynamic increase `dyn_rate` continues on the adjusted premium. No
+check cell is changed, and on every point with `prem_adj_m` 0 nothing changes and no error is raised.
 
 ---
 

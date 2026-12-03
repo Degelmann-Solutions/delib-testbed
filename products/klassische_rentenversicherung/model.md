@@ -230,6 +230,17 @@ the annual premium and nothing else: no instalment, no fee, and the benefit is u
 follows the schedule, and with it the zillmered acquisition charge. On `change_m` 0 or `prem_freq_next` `-` the
 hook is empty, and no point raises an error.
 
+**The agreed premium adjustment.** A premium adjustment agreed in the model point, `prem_adj_m` above 0 with a
+`prem_adj_factor` other than 1, multiplies the annual premium by that factor from its policy month on. The product
+overrides the core's hook `prem_gross_level_pp_changes()`, which returns
+`((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)` in that case, the conclusion premium times the
+factor, and `()` where `prem_adj_m` is 0 and on a single premium. `prem_pp_sched(k)` reads the premium of the due
+month of its year, so the first premium year due at or after the event month carries it. The hook does not test
+whether the month lies before the valuation date; a past event acts in no month. Everything that reads the premium
+paid follows it: the savings premium, the charges on the premium, the account, the premiums paid to date and the
+benefits; the *Beitragssumme* and the zillmered charge follow the schedule. On `prem_adj_m` 0 nothing changes, and
+no error is raised.
+
 ## The § 169 Abs. 3 floor, carried as a difference
 
 The surrender value is floored at the *Deckungskapital* that results from spreading the charged

@@ -277,6 +277,7 @@ Footnotes to **[std]** rows:
 | Premium-paying term | Equal to the *Aufschubzeit* in the base case; a shorter term is permitted and shortens the acquisition-charge spread | **[std]** (10) |
 | *Beitragsdynamik* | Optional annual increase of the *Beitrag*; individual increases may normally be declined | mechanic [S1] [S6]; **a real menu is a fixed whole percentage between 3 % and 10 % of the previous year's premium** [S2]; base run 0 % **[std]** (11) |
 | *Zuzahlung* | Additional single premium into an existing contract, minimum 500,00 EUR, subject to its own acquisition charge; raises the *Beitragssumme* | mechanic [S6]; **the 500,00 € minimum is confirmed** [S2], the maximum there being set by the board; charge rate **[std]** (12) |
+| *Beitragsanpassung* | An agreed increase or decrease of the *Beitrag* from a policy month on: the premium paid becomes the agreed factor times the premium before, and the fund follows the premiums paid. The *Beitragssumme* and the acquisition charge stay on the premium of the conclusion. No shipped point carries one | mechanic of the agreed event (`prem_adj_m`, `prem_adj_factor`); levels **[std]**, none established |
 | Premium cessation | On death, on *Storno*, on *Beitragsfreistellung* and at *Rentenbeginn* | [S1] [R3] [REG-R28] |
 | Non-payment path | *Mahnung* and, on continued default, conversion to a *beitragsfreie Versicherung* rather than termination, because the contract has a positive value from the first month | [R3] [REG-R28]; treatment **[std]** (13) |
 

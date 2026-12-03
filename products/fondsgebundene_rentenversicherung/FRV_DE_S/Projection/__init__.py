@@ -433,6 +433,25 @@ def prem_charged_inst_level_pp_mth(t):
     return float(event_value(prem_charged_inst_level_pp(), changes, t))  # noqa: F821
 
 
+def prem_gross_level_pp_changes():
+    """The agreed premium adjustment of the year's premium: from the policy month
+    ``prem_adj_m()`` on, ``prem_adj_factor_agreed()`` times ``prem_gross_level_pp()``, as one
+    pair ``(m, value)``; ``()`` where ``prem_adj_m()`` is 0, never, and on the ``single`` form.
+
+    The hook of :func:`prem_gross_level_pp_mth`, read by :func:`prem_charged_inst_level_pp_mth`:
+    from the adjustment's month on the policyholder pays the premium times the agreed factor,
+    and the units follow the premiums actually paid.  The *Beitragssumme* and the acquisition
+    charges stay on the premium of the conclusion.  An adjustment of a month before the
+    valuation date acts in no month of the frame, which ``event_value`` decides.
+
+    Override reason: the agreed premium adjustment changes the product's premium from its own
+    event month on, docs/core.md, "The agreed events", rule 4
+    """
+    if prem_adj_m() == 0 or prem_form() == "single":                 # noqa: F821
+        return ()
+    return ((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)  # noqa: F821
+
+
 def pup_start_mth():
     """The first paid-up month of the agreed *Beitragsfreistellung*, on the scale of
     ``duration_mth``: ``duration_mth(event_t(pup_m()))``, the policy months ``pup_m() - 1``.

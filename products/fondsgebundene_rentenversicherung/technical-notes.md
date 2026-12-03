@@ -745,6 +745,19 @@ dynamic contract is understated — is stated rather than hidden. `β` is charge
 month from 1 into the month of the frame, `t = m − 1`, and `event_falls` and `event_in_effect`
 say whether it acts, so policy month 1 is `t = 0`, an event month like any other.
 
+**Agreed premium adjustment** (`prem_adj_m`, `prem_adj_factor`; neutral `0` and `1.0`). From the
+policy month `prem_adj_m` on, the level premium of a year becomes `prem_adj_factor` times
+`prem_gross_level_pp()`. The product's hook `prem_gross_level_pp_changes()` returns the pair
+`(prem_adj_m, prem_adj_factor · prem_gross_level_pp())`, or `()` where `prem_adj_m` is 0 and on the
+`single` form; `prem_charged_inst_level_pp_mth(t)` reads it per instalment through
+`instalments_mth(t)`, and `prem_charged_inst_pp(t)` reads that, so every instalment from the
+adjustment's month on is the adjusted one. The charges withheld from the premium, the units bought
+from it, the fund and `prem_cum_end_pp(t)` follow the premiums actually paid, and the
+*Beitragsdynamik* factor applies on top. `beitragssumme()` and the acquisition charge `charge_acq_pp(t)`
+stay on the premium of the conclusion, as for a *Zuzahlung* and a *Beitragsdynamik* increment. A
+`prem_adj_m` of a month before the valuation date acts in no month of the frame. No shipped point
+carries an adjustment, so the base run is unchanged.
+
 ### The unit fund
 
     Δu(t) = A(t) / p_open(t)                                   units bought, at the opening price

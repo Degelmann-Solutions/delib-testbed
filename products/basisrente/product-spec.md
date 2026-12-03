@@ -483,6 +483,13 @@ column `transfer_out`. No *Beitragsfreistellung* is taken on the transferred con
 Where the contract does not allow it, or the month is past, nothing changes. Whether such a transfer is tax-free
 is not asserted here (gap 13). Modelled as the rule on `exit_other_columns()`.
 
+***Kosten je Vertrag.*** The insurer's costs that fall per contract and not per euro of contribution or benefit,
+the acquisition expense and the per-policy maintenance and annuity administration, fall **once per contract**, on
+its *Stammscheibe*, the slice of the contract as concluded. A further slice of the same contract, a *Dynamik* increase,
+a *Zuzahlung*, a *Nachversicherung* or another slice, carries none of them. The *Stückkosten* that the tariff charges
+to the account stay per slice. Modelled as the rule `stamm_factor()` on the expense cells `expenses_acq()` and
+`expenses_maint()`, which reads `is_stamm_slice()`; on the *Stammscheibe* nothing changes.
+
 ### The Rechnungszins, the guarantee vintages and the Zillmerung cap
 
 The rule: § 2 DeckRV fixes the maximum rate at which a German life insurer may discount its statutory

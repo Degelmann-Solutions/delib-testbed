@@ -1205,9 +1205,10 @@ claims(t, "DEATH")   = 1{s > 0} × 1{t < 12T} × π
                        × [ db_pp(k) × pols_death_paying(t) + db_pu_pp(k) × pols_death_paidup(t) ]
 claims(t, "ANNUITY") = ann_mth_pp(t) × l(t)                        for t ≥ max(0, 12T), else 0
 claims(t, "SURVIVOR")= ann_mth_pp(t) × g(t)                        the Rentengarantiezeit stream
-expenses(t)          = expense_acq_pp_once × pols_if_init × 1{t = 0 and duration_init = 0}
-                       + expense_admin_pp_ann / 12 × (1 + expense_infl)^k × l(t)     for t < 12T
-                       + expense_annuity_pp_ann / 12 × (1 + expense_infl)^k × ( l(t) + g(t) )  for t ≥ 12T
+expenses(t)          = expense_acq_pp_once × pols_if_init × 1{t = 0 and duration_init = 0} × stamm_factor
+                       + expense_admin_pp_ann × stamm_factor / 12 × (1 + expense_infl)^k × l(t)     for t < 12T
+                       + expense_annuity_pp_ann × stamm_factor / 12 × (1 + expense_infl)^k × ( l(t) + g(t) )  for t ≥ 12T
+                         stamm_factor = 1 where slice_kind = stamm, else 0 (the contract's fixed costs, once per contract)
 commissions(t)       = comm_init_rate × S × pols_if_init × 1{t = 0 and duration_init = 0}
                        + comm_renew_rate × premiums(t)                             for d(t) ≥ 1
                          comm_init_rate = comm_acq_bsum_makler (else comm_acq_bsum_once)
@@ -1233,6 +1234,19 @@ at `t = 12, 24, …`, the annual-step model's rule unchanged; an in-force point 
 year and pays it on its premium at `t = 0` too (decision of 2026-11-11: the earlier `t ≥ 1` read the
 first projected premium as the first policy year's, which holds for new business only, and left model
 point 6 without its *Bestandsprovision* of 79,39 € in its policy year 18).
+
+**The fixed costs of the contract fall once per contract.** The acquisition expense
+`expense_acq_pp_once` and the two per-policy maintenance expenses `expense_admin_pp_ann` and
+`expense_annuity_pp_ann` are costs the insurer has per contract and not per euro of contribution or
+benefit. Each is multiplied by `stamm_factor()`, which is 1.0 where `is_stamm_slice()` holds, that is
+where `slice_kind` = `stamm`, and 0.0 on every other slice (a *Dynamik* increase, a *Zuzahlung*, a
+*Nachversicherung* or another slice). A further slice of the contract therefore carries none of these
+expenses; the Stammscheibe carries them once for the whole contract. The *Stückkosten* `unit_cost_pp(k)`
+are an account deduction charged on each slice's own policies and are **not** multiplied by the
+factor, so every slice keeps them. On a `stamm` point the factor is 1.0 and nothing changes, and no
+error is raised on any slice. The rule follows `docs/core.md`, "The contract and its slices", rule 2.
+The shipped schema point 16, the slice 2 `dynamik` of contract `DE-BAS-0002`, therefore shows no
+acquisition or maintenance expense of its own and its result moves accordingly.
 
 **The death benefit is booked as a single amount and is not a lump sum to a beneficiary.** [R1]
 requires everything paid to a survivor to be paid **as an annuity**; what the model books at the

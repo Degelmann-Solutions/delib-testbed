@@ -2337,10 +2337,29 @@ def claims(t, kind=None):
     raise ValueError("invalid kind")
 
 
+def stamm_factor():
+    """The share of a cost that falls once per contract and so falls on this slice: 1.0 on the
+    *Stammscheibe*, where :func:`is_stamm_slice` holds, 0.0 on every other slice.
+
+    The per-policy fixed costs of the insurer, the acquisition expense and the two maintenance
+    expenses (the administration and the annuity administration), fall once per contract and
+    not once per slice, so each non-*Stammscheibe* slice (a *Dynamik* increase, a *Zuzahlung*,
+    a *Nachversicherung*) multiplies them by 0.0 and carries none of them. On a point of the
+    kind ``stamm`` the factor is 1.0 and nothing changes. The *Stückkosten* :func:`unit_cost_pp`
+    are charged to the account and are not multiplied by this cell; they stay per slice.
+
+    Rule 2 of ``docs/core.md``, "How a rule uses the form": a rule that falls once per contract
+    tests :func:`is_stamm_slice` in the slice's own formula. No error is raised on any slice.
+    """
+    return 1.0 if is_stamm_slice() else 0.0                          # noqa: F821
+
+
 def expenses_acq(t):
     """The acquisition expense, at inception (``t = 0`` on new business) only.
 
-    ``expense_acq_pp_once x pols_if_init()``, zero outside the frame.  **The commission is not
+    ``expense_acq_pp_once x pols_if_init() x stamm_factor()``, zero outside the frame, and
+    zero on every slice that is not the *Stammscheibe*: the acquisition expense falls once per
+    contract.  **The commission is not
     in the expenses.**  It is a separate line of the notes' cash flow statement and a
     separate column of :func:`result_cf`, and :func:`net_cf` subtracts each once.  Nor are
     the *charges*: beta, gamma, the *Stückkosten* and the *Zillmerung* amortisation are
@@ -2356,7 +2375,7 @@ def expenses_acq(t):
     if t < 0 or t >= proj_len():
         return 0.0
     if t == 0 and is_new_business():
-        return param("expense_acq_pp_once") * pols_if_init()         # noqa: F821
+        return param("expense_acq_pp_once") * pols_if_init() * stamm_factor()  # noqa: F821
     return 0.0
 
 
@@ -2375,6 +2394,10 @@ def expenses_maint(t):
     third month of a year now bears three twelfths of that year's maintenance rather than
     the whole of it, which is the second thing the finer grid changes on this product.
 
+    Both per-policy amounts fall once per contract: each is multiplied by :func:`stamm_factor`,
+    1.0 on the *Stammscheibe* and 0.0 on every other slice, so a further slice of the contract
+    carries no maintenance expense of its own.
+
     Override reason: the maintenance falls per in-force policy before *Rentenbeginn*,
     products/basisrente/technical-notes.md:864, and per annuitant and guarantee
     continuation after it, products/basisrente/technical-notes.md:865
@@ -2383,9 +2406,10 @@ def expenses_maint(t):
         return 0.0
     infl = inflation_factor(t)
     if in_deferment(t):                                              # noqa: F821
-        return param("expense_admin_pp_ann") / 12.0 * infl * pols_if(t)       # noqa: F821
-    return (param("expense_annuity_pp_ann") / 12.0 * infl            # noqa: F821
-            * (pols_if(t) + pols_gtd(t)))
+        return (param("expense_admin_pp_ann") * stamm_factor()       # noqa: F821
+                / 12.0 * infl * pols_if(t))
+    return (param("expense_annuity_pp_ann") * stamm_factor()         # noqa: F821
+            / 12.0 * infl * (pols_if(t) + pols_gtd(t)))
 
 
 def comm_init_rate():

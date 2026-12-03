@@ -220,6 +220,13 @@ charge as both is the notes' fourth pitfall, and it is why `expenses(t)` is inva
 at *Rentenbeginn* — 206 772,17 € of annuity claims against 223 432,33 € with β, γ and the
 *Zillmerung* at the tops of their bands, 10 %, 0,6 % and 40 ‰.
 
+**The contract's fixed insurer costs fall once per contract.** The acquisition expense and the two
+per-policy maintenance expenses are multiplied by `stamm_factor()`, which is 1.0 on the *Stammscheibe*
+(`slice_kind` = `stamm`, `is_stamm_slice()`) and 0.0 on every other slice, such as a *Dynamik* increase,
+a *Zuzahlung* or a *Nachversicherung*. Such a slice carries none of these expenses. The *Stückkosten*
+stay per slice, since they are an account deduction on each slice's own policies. On a `stamm` point
+nothing changes. The rule is the second of the rules of `docs/core.md`, "How a rule uses the form".
+
 The *Zillmerung* is **spread over five years and capped at 25 ‰ of the *Beitragssumme***
 [R16] [REG-R16]. `alpha_amort_pp(k)` is equal at `k = 0 … 4`, zero from `k = 5`, and the five
 instalments sum to `charge_acq_bsum_once × beitragssumme()` exactly. The window is a window of the

@@ -747,6 +747,14 @@ the *Rentenfaktor* of the later age apply there. The extended start must fall on
 anniversary, otherwise the model refuses it, and it must not lie beyond the agreed latest age. With
 no extension agreed, or one that is past or not before the start, nothing changes.
 
+**Guaranteed factor at a shifted start.** The guaranteed *Rentenfaktor* is promised for the agreed
+*Rentenbeginn*. Where the annuity starts at another date, by a shift of the start or by a call in the
+*Abrufphase*, the guaranteed factor is converted to that date on the contract's own annuity bases:
+the stated factor times the *Rentenbarwert* at the agreed start divided by the *Rentenbarwert* at the
+actual start. An earlier start lowers it and a later one raises it; the current factor is unchanged.
+On the agreed start nothing changes. The full rule is in `technical-notes.md`, "The guaranteed factor
+at a shifted *Rentenbeginn*".
+
 **Repayment of withdrawn capital.** Where capital withdrawn for the home is paid back into the contract in an agreed month (`wd_repay_m`, counted from 1) in an agreed amount (`wd_repay_amount`), the repayment is a payment in without a new subsidy and without a charge: it enters the *Deckungskapital* at the start of the projection year that contains that month, or, inside a year, of the next one, raises the *Beitragsgarantie* by the full amount from the following year on, and is recorded in the subsidised pool. It is not a contribution, so it earns no Zulage and does not count toward the *Mindesteigenbeitrag*. A repayment after *Rentenbeginn* has no effect. Whether a withdrawal took place before it, and how large that was, is not checked by the model. With no repayment agreed, nothing changes.
 
 ### The *Kleinbetragsrente*

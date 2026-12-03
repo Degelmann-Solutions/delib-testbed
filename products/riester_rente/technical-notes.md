@@ -1180,6 +1180,27 @@ extended start of model point 20 (year 48, a 60-month extension of the start at 
 `extend_term_m` or `extend_m` is 0, or the extension is past or not before the agreed start,
 `deferment_extension_m` is 0 and nothing changes, with no error.
 
+**The guaranteed factor at a shifted *Rentenbeginn* (`ret_shift_m`, the *Abruf*).** The core moves the
+start of the annuity by `ret_shift_m` months, and a call in the *Abrufphase* can take its place, so
+`ret_start_mth()` may differ from the agreed `payout_start_mth()`. The guaranteed factor `R_g` is
+promised for the agreed start, and where the start is moved it is converted to the actual one on the
+contract's own annuity bases, the present values of a life annuity of 1 euro a year at the
+*Verrentungszins* `annuity_rechnungszins` on the annuitant table of the tariff, with the rhythm,
+the *Rentengarantiezeit* and the escalation of the contract:
+
+    R_g(actual) = rf_guar_pp · ä(agreed) / ä(actual)      ä(s) = annuity_pv(s, "annuity")
+
+An earlier start lowers the guaranteed factor and a later one raises it, and `R_c` is not touched: the
+current factor already reads the *Rentenbarwert* at the actual start (`ann_factor()`). The conversion is
+applied on the contract before its *Rentenbeginn* only. The rule does not apply where the column
+`rf_guar_pp` is 0 or less (the factor is then the core's, struck on the bases of the contract), where
+the contract is in payment at the valuation date (a *Rentner* keeps the stated annuity and reads no
+factor), where the point has no *Rentenbeginn* on the grid, or where the actual start equals the agreed
+one or lies before the frame. On the neutral values `ret_shift_m` 0 and no call, the actual start is
+the agreed one and the cell returns the column's value unchanged, with no error. The cell is
+`rf_guar_pp()`, which the core's `rf_guar()` reads; `rentenfaktor_applied()`, the annuity
+`payout_guar_pp()`, `is_kleinbetrag()` and the reserve in payment `res_guar_pp_mth(t)` follow from it.
+
 ### Decrements
 
 The ledger is **monthly** and the rates it applies are the geometric twelfths of the year's annual

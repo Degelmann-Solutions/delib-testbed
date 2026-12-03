@@ -383,6 +383,16 @@ not before the start, `deferment_extension_m()` is 0 and nothing changes. Model 
 60-month extension, so its conversion moves from projection year 43 to 48. The full rule and its
 pitfalls are in `technical-notes.md`, "Conversion at *Rentenbeginn*".
 
+### A shifted start and the guaranteed factor
+
+Where `ret_shift_m` moves the annuity's start (or a call in the *Abrufphase* takes its place), the
+core's `ret_start_mth()` differs from the agreed `payout_start_mth()`. The product's `rf_guar_pp()`
+then converts the stated guaranteed factor from the agreed start to the actual one:
+`rf_guar_pp · annuity_pv(agreed, "annuity") / annuity_pv(actual, "annuity")`. The current factor
+`rf_curr()` is unchanged. On the neutral values, or in payment, or with no start, the column's value
+stands. The override is listed in `technical-notes.md`, "The guaranteed factor at a shifted
+*Rentenbeginn*".
+
 ### An agreed transfer in
 
 Where `transfer_in_m` (the policy month of the transfer, counted from 1, 0 for never) acts, `event_acts(transfer_in_m())`, and `transfer_in_amount` (the capital per policy) is above 0.0, the product's `account_move_columns()` appends two entries behind the core's pot and subsidy entries: the capital goes into the *Deckungskapital* `dk` at the start of the projection year `transfer_in_year()`, in which the event month falls or, inside a year, the next one, paid into the column `transfer_in` and moving the *Beitragsgarantie*; and it is recorded in the subsidised pool `pool_gefoerdert` without column or guarantee effect. `transfer_in_pp(k)` carries the amount in that year. No charge, no contribution and no Zulage follows from it; an event at or after *Rentenbeginn* acts in no month and raises no error. On the neutral values nothing changes. The full rule is in `technical-notes.md`, "The agreed transfer in".

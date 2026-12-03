@@ -1893,6 +1893,33 @@ def rentenfaktor_applied():
     return rf_applied()                                              # noqa: F821
 
 
+def rf_guar_pp():
+    """The guaranteed *Rentenfaktor*, euros of monthly annuity per 10 000 € of capital,
+    converted to the *Rentenbeginn* the core uses.
+
+    The column ``rf_guar_pp`` is promised for the agreed *Rentenbeginn*,
+    :func:`payout_start_mth`. Where the core's :func:`ret_start_mth` differs from it, by a
+    shift ``ret_shift_m`` or by a call in the *Abrufphase*, on a contract before its
+    *Rentenbeginn*, the factor is ``rf_guar_pp x annuity_pv(agreed) / annuity_pv(actual)``
+    with the *Rentenbarwert* ``annuity_pv(., "annuity")`` on the bases of the contract: an
+    earlier start lowers it, a later one raises it. Where the column is 0 or less, the
+    contract is in payment at the valuation date, has no *Rentenbeginn* on the grid, or the
+    start is the agreed one or lies before the frame, it is the column's value.
+
+    Override reason: the guaranteed factor is promised for the agreed *Rentenbeginn* and is
+    converted to a shifted one on the contract's annuity bases,
+    products/riester_rente/technical-notes.md, "The guaranteed factor at a shifted Rentenbeginn"
+    """
+    stated = float(model_point()["rf_guar_pp"])                      # noqa: F821
+    if stated <= 0.0 or is_payout_init() or not has_ret_start():     # noqa: F821
+        return stated
+    agreed = payout_start_mth()                                      # noqa: F821
+    actual = ret_start_mth()                                         # noqa: F821
+    if actual == agreed or actual < 0:
+        return stated
+    return stated * annuity_pv(agreed, "annuity") / annuity_pv(actual, "annuity")  # noqa: F821
+
+
 def annuity_month_pp():
     """The monthly annuity instalment per policy at *Rentenbeginn*, in euros: the core's hook
     :func:`payout_guar_pp` times the share annuitised.

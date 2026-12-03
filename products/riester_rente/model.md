@@ -352,6 +352,17 @@ twelve instalments in one amount at the start of the payout year, overstating by
 `½ · q(x) · 12R` for a life dying during the year — is gone, and the *level* was always right,
 the factor carrying the Woolhouse `−11/24` correction.
 
+### An agreed extension of the deferment
+
+Where `extend_m` (the policy month from which the extension holds, 0 for never) and `extend_term_m`
+(its months) are both above 0, and the extension acts before the agreed *Rentenbeginn*, the hook
+`payout_start_mth()` adds the core's `deferment_extension_m()` to the months `12 · (ret_age −
+issue_age)`. `k_conv()`, `t_conv()`, the phases `is_accum` and `is_payout`, the conversion and the
+*Rentenfaktor* all follow the later start. On the neutral values, or where the extension is past or
+not before the start, `deferment_extension_m()` is 0 and nothing changes. Model point 20 carries a
+60-month extension, so its conversion moves from projection year 43 to 48. The full rule and its
+pitfalls are in `technical-notes.md`, "Conversion at *Rentenbeginn*".
+
 ## Four exits, and why a transfer is not a surrender
 
 | Cells | Decrement | Benefit | Charge retained |

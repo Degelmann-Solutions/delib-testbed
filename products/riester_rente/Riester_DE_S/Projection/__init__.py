@@ -621,6 +621,26 @@ def clock_offset_mth():
     return 12 * duration_init()
 
 
+def payout_start_mth():
+    """The completed policy months at *Rentenbeginn*, where the payout phase starts, lengthened
+    by an agreed extension of the deferment; -1, none.
+
+    ``12 x (ret_age() - issue_age())``, the months from issue to the attained age the model
+    point states as *Rentenbeginn*, plus the core's :func:`deferment_extension_m` of it: the
+    months of an extension agreed from ``extend_m`` by ``extend_term_m``, where the extension
+    acts and lies before that start.  -1 where ``ret_age()`` is 0, as the core has it.  The
+    savings account, the contributions, the Beitragsgarantie and the Rentenfaktor all run to
+    the extended start, because :func:`k_conv` reads it.
+
+    Override reason: an agreed extension moves the start of the annuity later by its months,
+    products/riester_rente/technical-notes.md:1003
+    """
+    if ret_age() <= 0:                                               # noqa: F821
+        return -1
+    months = 12 * (ret_age() - issue_age())                          # noqa: F821
+    return months + deferment_extension_m(months)                    # noqa: F821
+
+
 def k_conv():
     """T: the projection year in which *Rentenbeginn* falls, on the valuation clock.
 

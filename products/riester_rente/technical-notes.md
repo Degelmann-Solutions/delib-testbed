@@ -352,8 +352,8 @@ value; the points are described under *Worked example*.
 | `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | none |
 | `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | none |
-| `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
-| `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
+| `extend_term_m` | int ≥ 0 | Months by which the *Rentenbeginn* is moved later from the agreed extension, so the deferment and the savings phase run that much longer. Read by `payout_start_mth()` through the core's `deferment_extension_m()`; 0 for none. Neutral value `0` on every point | none |
+| `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. The extension acts only if this month is not past and lies before the agreed *Rentenbeginn*. Read by `deferment_extension_m()`. Neutral value `0` on every point | none |
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here one less the point's `teilkapital_share` | all, derived |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | none |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | none |
@@ -999,6 +999,21 @@ it remains sensitivity 6 because changing it is a model change (gap 7). If the c
 payment. `a(k)` is a reporting figure and nobody's payment: the *Rentenfaktor* is quoted in euro a
 **month**, and what the contract pays — and the model books — is `annuity_month_pp()`, one
 instalment at a time.
+
+**Agreed extension of the deferment (`extend_m`, `extend_term_m`).** From the policy month
+`extend_m` the *Rentenbeginn* is moved `extend_term_m` months later, provided the extension acts
+(set, and not past) and its month lies before the agreed start. The hook reads
+`payout_start_mth() = 12 · (ret_age − issue_age) + deferment_extension_m(months)`, and
+`ret_start_mth()`, `k_conv()` and `t_conv()` follow it. The contract therefore accumulates
+`extend_term_m` months longer: the contributions and the Zulagen run to the new start, the account is
+credited longer, the guarantee `G` is tested once at the new `T`, and the *Teilkapital*, the
+*Kleinbetrag* test and the annuity fall at the new start. A start that lies on no policy anniversary
+makes `k_conv()` raise a `ValueError` with its month. A start beyond the agreed `ret_age_latest`
+makes `ret_start_mth()` raise the core's `ValueError`, naming the column. The schedules
+`zulage_schedule.csv` and `income_schedule.csv` run to projection year 59, which covers the
+extended start of model point 20 (year 48, a 60-month extension of the start at age 67). Where
+`extend_term_m` or `extend_m` is 0, or the extension is past or not before the agreed start,
+`deferment_extension_m` is 0 and nothing changes, with no error.
 
 ### Decrements
 

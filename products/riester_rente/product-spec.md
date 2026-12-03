@@ -705,6 +705,14 @@ Rentenfaktor`, the higher of the guaranteed and the then-current factor applying
 **not comparable** with a same-vintage Schicht-3 factor for a male life — a comparison German market
 commentary makes routinely and wrongly.
 
+**Extension of the deferment.** Where an extension is agreed from a policy month (`extend_m`) by a
+number of months (`extend_term_m`), *Rentenbeginn* moves that many months later, provided the
+extension lies before the agreed start. The contract keeps saving, its contributions and Zulagen
+run on, and the Beitragsgarantie is tested at the new start; the conversion, the *Teilkapital* and
+the *Rentenfaktor* of the later age apply there. The extended start must fall on a policy
+anniversary, otherwise the model refuses it, and it must not lie beyond the agreed latest age. With
+no extension agreed, or one that is past or not before the start, nothing changes.
+
 ### The *Kleinbetragsrente*
 
 Where the monthly annuity would not exceed the statutory threshold — **1,5 % of the monthly

@@ -1094,6 +1094,12 @@ the product is about.
 | `subsidy_withheld` | The *Zulagen* withheld from a payout of month t on a *schädliche Verwendung* and passed on to the allowance office, an item in transit |
 | `garantieluecke_cf` | The filling-up the provider pays in month t, at the start of the annuity, where the capital lies below the *Beitragsgarantie* |
 
+**The column of a transfer out (phase B).** Behind these, `result_cf()` carries `transfer_out`, the core's cell of the capital paid out to another provider (`docs/core.md`, "The account movements and the further exits"). Like `transfer_in`, also the core's cell, it is 0.0 in every month but where an entry pays into it, a movement of `account_move_columns()` into `transfer_in` or a further exit of `exit_other_columns()` into `transfer_out`, and there it is `column_payment(t, column)`, the payment of the entries times their count; `net_cf` takes the payment through `payment_cf` and the core's `check_net_cf_resid` rebuilds it from these columns. `claims_transfer` stays the product's own *Anbieterwechsel*, the decrement `pols_transfer` at `transfer_value_pp`; `transfer_out` is the column of the core's lists beside it. No shipped point names such an entry.
+
+| Column | The quantity |
+|---|---|
+| `transfer_out` | The capital paid out in month t on a transfer to another provider or by a *Versorgungsausgleich*, booked as a further exit of the core's list, outgo positive |
+
 ### The check identities the model publishes
 
 **The residual's argument follows its cells' clock.** Two take a **month** and four a projection

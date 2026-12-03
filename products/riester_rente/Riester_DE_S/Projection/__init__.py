@@ -2939,6 +2939,14 @@ def result_cf_columns():
     none enters ``net_cf`` or a check, but ``claims_rider``, the riders' benefits, which
     ``net_cf`` subtracts where it is not 0 and :func:`net_cf_outgo_columns` names.
 
+    Behind them stands ``transfer_out``, the core's cell of the capital paid out to another
+    provider, beside ``transfer_in``: each is 0.0 in every month but where an entry of
+    ``account_move_columns()`` or ``exit_other_columns()`` pays into it, and then
+    ``column_payment(t, column)``, the payment :func:`net_cf` takes through ``payment_cf`` and
+    the core's ``check_net_cf_resid`` rebuilds from the frame (``docs/core.md``, "The account
+    movements and the further exits"). ``claims_transfer`` stays the product's own
+    *Anbieterwechsel*, the decrement :func:`pols_transfer` at :func:`transfer_value_pp`.
+
     Override reason: the statement carries the annuity-paying count, the *Zulagen* and the
     six claim kinds, products/riester_rente/technical-notes.md:913-915
     """
@@ -2968,6 +2976,7 @@ def result_cf_columns():
         ("zulagen_reclaimed", zulagen_reclaimed),                    # noqa: F821
         ("subsidy_withheld", subsidy_withheld),                      # noqa: F821
         ("garantieluecke_cf", garantieluecke_cf),                    # noqa: F821
+        ("transfer_out", transfer_out),                              # noqa: F821
     )
 
 

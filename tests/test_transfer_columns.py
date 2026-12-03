@@ -6,7 +6,9 @@ The core's cells ``transfer_in(t)`` and ``transfer_out(t)`` are 0.0 in every mon
 ``column_payment(t, column)`` where an entry of ``account_move_columns()`` or
 ``exit_other_columns()`` pays into the column; the frames ``result_cf()`` of the klassische
 Rentenversicherung and the Indexpolice carry both behind their columns, the core's cells as
-they are, and every case below runs in each of them. The
+they are, and every case below runs in each of them; the frame of the Riester-Rente carries
+``transfer_in`` since the schema build and ``transfer_out`` behind its columns, and the
+further exit and the case without a fixture run in it. The
 oracle runs scratch copies of the core and the product (the copy of the product folder
 follows the core's symlinks), run against run, never against a stored number:
 
@@ -24,7 +26,8 @@ follows the core's symlinks), run against run, never against a stored number:
   true;
 - *without a fixture* both columns are 0.0 in every month of every shipped point, and a copy
   whose ``result_cf_columns()`` names neither pair, the frame before the columns, writes the
-  file of the run as shipped without the two columns, every other column the same text.
+  file of the run as shipped without the two columns, every other column the same text (in
+  the Riester-Rente a copy without the pair of ``transfer_out``, the file without it).
 
 The amounts of the fixtures are settings of this test; the copies change no shipped point.
 """
@@ -43,6 +46,7 @@ run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 RV = "klassische_rentenversicherung"
 INDEX = "indexpolice"
+RIESTER = "riester_rente"
 
 COLUMNS = ("transfer_in", "transfer_out")
 
@@ -123,6 +127,9 @@ RUN_CASES = {
     "index-move": (INDEX, AMOUNTS + moves(INDEX), [], "changed"),
     "index-move-modelx": (INDEX, AMOUNTS + moves(INDEX), ["--engine", "modelx"], "changed"),
     "index-without": (INDEX, COLUMNS, [], "without"),
+    "riester-exit": (RIESTER, AMOUNTS + EXITS, [], "changed"),
+    "riester-exit-modelx": (RIESTER, AMOUNTS + EXITS, ["--engine", "modelx"], "changed"),
+    "riester-without": (RIESTER, ("transfer_out",), [], "without"),
 }
 
 # (product, case) -> (the cells, the column paid into, the checks that must be among the
@@ -133,6 +140,7 @@ MODEL_CASES = {
     (INDEX, "exit"): (AMOUNTS + EXITS, "transfer_out", ("check_net_cf",)),
     (INDEX, "move"): (AMOUNTS + moves(INDEX), "transfer_in",
                       ("check_net_cf", "check_av_roll_fwd")),
+    (RIESTER, "exit"): (AMOUNTS + EXITS, "transfer_out", ("check_net_cf",)),
 }
 
 
@@ -248,7 +256,11 @@ def test_the_column_of_the_frame_is_the_payment_of_the_entry(product, what):
                 assert item.pols_exit_other(t) > 0.0, point_id
                 assert frame[column][t] > 0.0, point_id
                 assert frame[column][t] == PAYMENT * item.pols_exit_other(t)
-                assert abs(item.pols_if(t + 1)) <= 1e-12, point_id
+                # The exit takes the survivors of the month's deaths and lapses; Riester's
+                # own transfers leave beside it (docs/core.md, "The account movements and the
+                # further exits", "What stays open").
+                own = item.pols_transfer(t) if product == RIESTER else 0.0
+                assert abs(item.pols_if(t + 1) + own) <= 1e-12, point_id
             else:
                 t = item.account_move_month(item.k_start() + 1, "start")
                 assert frame[column][t] > 0.0, point_id

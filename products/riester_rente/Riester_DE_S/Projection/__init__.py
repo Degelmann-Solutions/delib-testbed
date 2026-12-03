@@ -328,8 +328,10 @@ No unit-linked fund and no rebalancing algorithm — that chassis is
 No Wohn-Riester in either limb: no *Eigenheimbetrag* withdrawal decrement, no certified
 *Darlehen*, no *Wohnförderkonto*, the last because it is a notional tax-bookkeeping account
 carrying no cash flow at all. No *Berufsunfähigkeits-Zusatzversicherung* liability — only
-the guarantee carve-out its premium creates. No *Versorgungsausgleich*, no surplus in
-payment, no policyholder tax of any kind, and no apportionment of investment return between
+the guarantee carve-out its premium creates. No division of the account in a
+*Versorgungsausgleich*, which is an agreed withdrawal of kind ``versorgungsausgleich`` booked
+out of the account, not a split into the other spouse's contract; no surplus in payment,
+no policyholder tax of any kind, and no apportionment of investment return between
 the subsidised and unsubsidised contribution pools, which a real *Leistungsmitteilung*
 must perform. And no *Beitragsfreistellung* **decrement**: it is the dominant exit in the
 real German book and it is represented here as a per-model-point switch (``bfs_year``),
@@ -2746,11 +2748,15 @@ def check_zulage_lag():
 
 def claims_va(t):
     """The capital that leaves the contract in month t by a *Versorgungsausgleich*, a part exit by
-    internal or external division; 0.
+    internal or external division.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    A result column of the schema of the result tables, of this product class alone: zero in
+    every month, but where an entry of the account movements pays into it (the agreed
+    withdrawal of kind ``versorgungsausgleich``, :func:`wd_column`), the payment
+    :func:`column_payment`.
     """
+    if "claims_va" in payment_columns():                             # noqa: F821
+        return column_payment(t, "claims_va")                        # noqa: F821
     return 0.0
 
 
@@ -2824,26 +2830,85 @@ def transfer_in_pp(k):
     return 0.0
 
 
+def wd_kind():
+    """The kind of the agreed withdrawal of capital: ``none``, ``eigenheim`` or
+    ``versorgungsausgleich``, from the model point's ``wd_kind`` column.
+
+    The column is read here and by :func:`wd_column` only; the amount and the month are the
+    core's :func:`wd_amount` and :func:`wd_m`.
+    """
+    return str(model_point()["wd_kind"])
+
+
+def wd_year():
+    """The projection year of the agreed withdrawal's movement, -1 for none.
+
+    The withdrawal ``wd_m()`` (a policy month counted from 1) leaves the account of the projection
+    year that contains its month, ``(event_t(wd_m()) - account_move_origin_mth()) // 12``, so
+    the year is closed at its end, after the year's interest. -1 where :func:`event_acts` of
+    :func:`wd_m` is false, that is for 0 (never) and for a past event, which name no year of the
+    frame.
+    """
+    if not event_acts(wd_m()):                                       # noqa: F821
+        return -1
+    return (event_t(wd_m()) - account_move_origin_mth()) // 12       # noqa: F821
+
+
+def wd_pp(k):
+    """The withdrawal paid per policy out of the *Deckungskapital* in projection year k, negative:
+    minus the agreed amount :func:`wd_amount`, limited to the account at the year's end after its
+    interest, ``(dk_pp(k) + prem_to_av_pp(k)) x (1 + int_rate("res"))``, and never raised above
+    0; 0.0 in every year but :func:`wd_year`.
+
+    The entry of :func:`account_move_columns` at the timing ``end`` of the year, so a rule of the
+    account reads the amount and the guarantee moves by it from the following year.
+    """
+    if k != wd_year():
+        return 0.0
+    return -min(wd_amount(), max(0.0, (dk_pp(k) + prem_to_av_pp(k))  # noqa: F821
+                                 * (1.0 + int_rate("res"))))         # noqa: F821
+
+
+def wd_column():
+    """The result column the agreed withdrawal pays into: ``claims_va`` for the kind
+    ``versorgungsausgleich``, else ``claims_partial`` (the withdrawal for the home and a
+    withdrawal without a named kind)."""
+    if wd_kind() == "versorgungsausgleich":
+        return "claims_va"
+    return "claims_partial"
+
+
 def account_move_columns():
     """The movements of the contract's accounts: the core's entries of the pots and of the
-    state subsidy, then the agreed transfer in.
+    state subsidy, then the agreed transfer in, then the agreed withdrawal.
 
     The entries ``pot_move_columns()`` and ``subsidy_move_columns()`` come first, in the
     order the core gives them.  Where :func:`event_acts` of :func:`transfer_in_m` holds and
     :func:`transfer_in_amount` is above 0.0, two entries follow: the transfer in into the
     *Deckungskapital* ``dk`` at the timing ``start``, paid into the column ``transfer_in`` and
     moving the *Beitragsgarantie*, and its record in the subsidised pool ``pool_gefoerdert``,
-    with no column and without moving the guarantee.  On the neutral values the list is the
-    core's, unchanged.
+    with no column and without moving the guarantee.  Where :func:`event_acts` of
+    :func:`wd_m` holds and :func:`wd_amount` is above 0.0, two entries follow again: the
+    withdrawal into the *Deckungskapital* ``dk`` at the timing ``end``, paid into the column
+    :func:`wd_column` and moving the *Beitragsgarantie*, and its record out of the subsidised
+    pool ``pool_gefoerdert``, with no column and without moving the guarantee.  On the neutral
+    values the list is the core's, unchanged.
 
     Override reason: an agreed transfer in from another provider is a movement of the annual
-    account, products/riester_rente/technical-notes.md:943
+    account, products/riester_rente/technical-notes.md:943; an agreed withdrawal of capital for
+    the home or a pension split is a payment out of it, products/riester_rente/technical-notes.md
+    "The agreed withdrawal of capital"
     """
     entries = pot_move_columns() + subsidy_move_columns()            # noqa: F821
     if event_acts(transfer_in_m()) and transfer_in_amount() > 0.0:  # noqa: F821
         entries = entries + (
             ("transfer_in", transfer_in_pp, "dk", "start", "transfer_in", True),          # noqa: F821
             ("transfer_in_pool", transfer_in_pp, "pool_gefoerdert", "start", "", False),  # noqa: F821
+        )
+    if event_acts(wd_m()) and wd_amount() > 0.0:                     # noqa: F821
+        entries = entries + (
+            ("withdrawal", wd_pp, "dk", "end", wd_column(), True),   # noqa: F821
+            ("withdrawal_pool", wd_pp, "pool_gefoerdert", "end", "", False),  # noqa: F821
         )
     return entries
 

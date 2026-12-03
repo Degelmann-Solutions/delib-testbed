@@ -349,8 +349,8 @@ value; the points are described under *Worked example*.
 | `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase; 0 for never. Neutral value `0` on every point | none |
 | `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | none |
 | `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends. Neutral value `0` on every point | none |
-| `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | none |
-| `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | none |
+| `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | `wd_year()`, `account_move_columns()` (section "The agreed withdrawal of capital") |
+| `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | `wd_pp()`, `account_move_columns()` (where with `wd_m`) |
 | `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | none |
 | `extend_term_m` | int ≥ 0 | Months by which the *Rentenbeginn* is moved later from the agreed extension, so the deferment and the savings phase run that much longer. Read by `payout_start_mth()` through the core's `deferment_extension_m()`; 0 for none. Neutral value `0` on every point | none |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. The extension acts only if this month is not past and lies before the agreed *Rentenbeginn*. Read by `deferment_extension_m()`. Neutral value `0` on every point | none |
@@ -423,7 +423,7 @@ value; the points are described under *Worked example*.
 | `pool_ungefoerdert_pp_init` | number ≥ 0 | The unsubsidised part of the capital at the valuation date, returns included, per policy. Neutral value `0.0` on every point | none |
 | `guar_carve_out_cum_pp_init` | number ≥ 0 | The parts of the contributions for riders taken out of the premium guarantee up to the valuation date, per policy. Neutral value `0.0` on every point | none |
 | `guar_reduction_pp_init` | number ≥ 0 | The reduction of the premium guarantee by withdrawals up to the valuation date, per policy. Neutral value `0.0` on every point | none |
-| `wd_kind` | enum {none, eigenheim, versorgungsausgleich} | The kind of a withdrawal of capital: eigenheim for the home, versorgungsausgleich for the pension split on divorce; none for no withdrawal. Neutral value `none` on every point | none |
+| `wd_kind` | enum {none, eigenheim, versorgungsausgleich} | The kind of a withdrawal of capital: eigenheim for the home, versorgungsausgleich for the pension split on divorce; none for no withdrawal. Neutral value `none` on every point | `wd_kind()`, `wd_column()` (section "The agreed withdrawal of capital") |
 | `wd_repay_m` | int ≥ 0 | Policy month of the repayment of the withdrawn capital; 0 for never. Neutral value `0` on every point | none |
 | `wd_repay_amount` | number ≥ 0 | The amount repaid in that month. Neutral value `0.0` on every point | none |
 | `zulage_delay_extra_m` | int, 0 to 24 | Further months by which the allowance arrives late. Neutral value `0` on every point | none |
@@ -966,6 +966,32 @@ Consequences:
 - **Conversion.** The account and the guarantee at `k_conv()` contain the amount, so the *Beitragsgarantie* test and the conversion capital include it. An event at or after the conversion year, where `accounts_open(k)` is false, acts in no month: the capital is not booked, and no error is raised.
 - **Checks.** The roll-forward checks count the movement through `account_moved_pp` and `account_move_guar_pp`; no check cell is changed.
 
+### The agreed withdrawal of capital (*Entnahme*)
+
+An agreed withdrawal is an event of the model point: `wd_m`, the policy month of the withdrawal, counted from 1 (0 for never), and `wd_amount`, the amount per policy in euros (0.0 for none), read by the core as `wd_m()` and `wd_amount()`; and `wd_kind`, the kind of the withdrawal, `none`, `eigenheim` (the *Altersvorsorge-Eigenheimbetrag*) or `versorgungsausgleich` (the pension split on divorce), read by `wd_kind()`. The rule acts only where `event_acts(wd_m())` holds and `wd_amount()` is above 0.0: on `wd_m` 0 or `wd_amount` 0.0, whatever `wd_kind` says, no entry is added and no error is raised. `wd_repay_m` and `wd_repay_amount` are read by no formula.
+
+The withdrawal leaves the *Deckungskapital* of one projection year, the year that contains its month, closed at its end after the year's interest:
+
+    wd_year()  = (event_t(wd_m()) - account_move_origin_mth()) // 12      -1 where event_acts is false
+    wd_pp(k)   = -min( wd_amount(), max(0.0, (dk_pp(k) + prem_to_av_pp(k)) · (1 + i_res)) )   for k = wd_year(), else 0.0
+
+The amount is limited to the account at the end of the year, so the withdrawal never takes more than the *Deckungskapital* holds; the Zulagen are not reclaimed and no charge falls on the amount. Above the core's lists, `account_move_columns()` appends, while the event acts and `wd_amount()` is above 0.0, the two entries
+
+    ("withdrawal",      wd_pp, "dk",               "end", wd_column(), True)
+    ("withdrawal_pool", wd_pp, "pool_gefoerdert",  "end", "",          False)
+
+The column is `wd_column()`: `claims_va` for the kind `versorgungsausgleich`, `claims_partial` for `eigenheim` and for `none`. The first entry moves the *Deckungskapital* at the timing `end`, so it bears no interest of its year, pays the amount as an outgo of the statement in the column in the last month of that year, and moves the *Beitragsgarantie* by the same amount. The second takes the amount out of the subsidised pool, with no column and without moving the guarantee.
+
+Consequences:
+
+- **Account.** `dk_pp(k)` carries the withdrawal from the year after `wd_year()` on, and `av_total_pp` with it; the *Überschussguthaben* is not touched.
+- **Beitragsgarantie.** `guar_pp(k)` falls by the full amount from the year after `wd_year()` on, the guarantee being nominal; the garantieluecke at the conversion is struck on the reduced level.
+- **Benefit.** The annuity falls through the account it converts. A withdrawal at or after *Rentenbeginn* has no effect: no account is open from `k_conv()` on, so `account_move_pp` is zero there.
+- **Zulage and charges.** No Zulage is reclaimed, no acquisition, administration or commission charge reads the amount, and no contribution changes.
+- **Checks.** The roll-forward checks count the movement through `account_moved_pp` and `account_move_guar_pp`; no check cell is changed. The shipped point 20 carries a withdrawal without a named kind and its result changes, as intended.
+
+The repayment of withdrawn capital into the contract (`wd_repay_m`, `wd_repay_amount`) is not modelled, and the division of the capital into the other spouse's contract is not modelled: a *Versorgungsausgleich* is here one payment out of the account into `claims_va`.
+
 ### The *Beitragsgarantie* accumulator
 
 Annual, like the contributions it counts, and never accruing: the guarantee is nominal.
@@ -1144,7 +1170,7 @@ single most important reporting decision in this model: **the Zulage is a contri
 different payer** [R8], and a statement that folds it into `premiums` cannot answer the one question
 the product is about.
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eleven further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor`, `transfer_in`, `claims_va`, `zulagen_reclaimed`, `subsidy_withheld` and `garantieluecke_cf`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor` and `transfer_in` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `claims_va`, `zulagen_reclaimed`, `subsidy_withheld` and `garantieluecke_cf` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eleven further columns, in this order: `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor`, `transfer_in`, `claims_va`, `zulagen_reclaimed`, `subsidy_withheld` and `garantieluecke_cf`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month unless an entry pays into it**: `claims_partial` and `claims_va` take the agreed withdrawal of capital (section "The agreed withdrawal of capital"), and the rest are not computed yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_partial`, `claims_rider`, `claims_annuity_bonus`, `claims_survivor` and `transfer_in` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `claims_va`, `zulagen_reclaimed`, `subsidy_withheld` and `garantieluecke_cf` are cells of this tariff alone, and the schema gives their names only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|

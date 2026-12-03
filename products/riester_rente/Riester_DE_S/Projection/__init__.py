@@ -2799,6 +2799,55 @@ def subsidy_move_columns():
              False))
 
 
+# === the agreed transfer in (Anbieterwechsel herein)
+
+
+def transfer_in_year():
+    """The projection year the agreed transfer in is booked in, the year whose first month it
+    falls in or, where the event lies inside a year, the year after it; -1 for none.
+
+    The event month :func:`transfer_in_m` acts where :func:`event_acts` holds; the movement
+    of the annual account is struck at the start of its year, ``12 k``, so the year is
+    ``(event_t(m) - account_move_origin_mth() + 11) // 12``.  On the neutral value 0 it is -1.
+    """
+    m = transfer_in_m()                                              # noqa: F821
+    if not event_acts(m):                                            # noqa: F821
+        return -1
+    return (event_t(m) - account_move_origin_mth() + 11) // 12      # noqa: F821
+
+
+def transfer_in_pp(k):
+    """The capital transferred in per policy, as the movement of projection year k:
+    :func:`transfer_in_amount` in the year :func:`transfer_in_year`, 0.0 in every other."""
+    if k == transfer_in_year():                                      # noqa: F821
+        return transfer_in_amount()                                  # noqa: F821
+    return 0.0
+
+
+def account_move_columns():
+    """The movements of the contract's accounts: the core's entries of the pots and of the
+    state subsidy, then the agreed transfer in.
+
+    The entries ``pot_move_columns()`` and ``subsidy_move_columns()`` come first, in the
+    order the core gives them.  Where :func:`event_acts` of :func:`transfer_in_m` holds and
+    :func:`transfer_in_amount` is above 0.0, two entries follow: the transfer in into the
+    *Deckungskapital* ``dk`` at the timing ``start``, paid into the column ``transfer_in`` and
+    moving the *Beitragsgarantie*, and its record in the subsidised pool ``pool_gefoerdert``,
+    with no column and without moving the guarantee.  On the neutral values the list is the
+    core's, unchanged.
+
+    Override reason: an agreed transfer in from another provider is a movement of the annual
+    account, products/riester_rente/technical-notes.md:943
+    """
+    entries = pot_move_columns() + subsidy_move_columns()            # noqa: F821
+    if event_acts(transfer_in_m()) and transfer_in_amount() > 0.0:  # noqa: F821
+        entries = entries + (
+            ("transfer_in", transfer_in_pp, "dk", "start", "transfer_in", True),          # noqa: F821
+            ("transfer_in_pool", transfer_in_pp, "pool_gefoerdert", "start", "", False),  # noqa: F821
+        )
+    return entries
+
+
 def zulagen_reclaimed(t):
     """The *Zulagen* the allowance office reclaims in month t, charged to the contract, an
     outgo positive: the core's ``column_payment(t, "zulagen_reclaimed")`` where an entry of

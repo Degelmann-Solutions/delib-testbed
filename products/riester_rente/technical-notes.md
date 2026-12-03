@@ -940,6 +940,32 @@ Zinsüberschussbeteiligung* [REG-R53] (pitfall 10). Within-year points are
 `av_total_at(k, timing) = av_total_pp_at(k, timing) · l(12k)` — the count at the **start of the
 year**, which is where the contribution is credited.
 
+### The agreed transfer in (*Anbieterwechsel* herein)
+
+An agreed transfer in is an event of the model point: `transfer_in_m`, the policy month in which the capital of another provider comes in, counted from 1 (0 for never), and `transfer_in_amount`, the capital per policy in euros (0.0 for none). The product reads both only through the core's `event_acts(transfer_in_m())` and `transfer_in_amount()`. On the neutral values, or where the event is past or lies behind the frame, no entry is added and no error is raised. The opening columns `transfer_in_pp_init` and `transfer_in_guar_pp_init` are read by no formula; the agreed event is the one route of the capital into the frame.
+
+The capital is one payment into the account of one projection year:
+
+    transfer_in_year()  = (event_t(transfer_in_m()) + 11) // 12      -1 where event_acts is false
+    transfer_in_pp(k)   = transfer_in_amount()  for k = transfer_in_year(), else 0.0
+
+The event month is booked at the start of the projection year that begins in it, and where it lies inside a year at the start of the next one, the same rule as the core's grid (`account_move_origin_mth()` is 0). Above the core's two lists, `account_move_columns()` appends, while the event acts and `transfer_in_amount()` is above 0.0, the two entries
+
+    ("transfer_in",      transfer_in_pp, "dk",               "start", "transfer_in", True)
+    ("transfer_in_pool", transfer_in_pp, "pool_gefoerdert",  "start", "",            False)
+
+The first moves the *Deckungskapital* at the timing `start`, before the year's interest, so it earns the year's interest and every later year's; it pays into the column `transfer_in` in the first month of that year, as income in `net_cf`; and it moves the *Beitragsgarantie* by the full amount. The second records the same amount in the subsidised pool, the money whose benefit is taxed in full, with no column and without moving the guarantee. On the neutral values both lists are the core's, unchanged.
+
+Consequences:
+
+- **Account.** `dk_pp(k)` carries the amount from the year after `transfer_in_year()` on, and `av_total_pp` with it; the *Überschussguthaben* is not touched.
+- **Beitragsgarantie.** `guar_pp(k)` rises by the full amount from the year after `transfer_in_year()`, the guarantee being nominal and not a share of the account, so the full amount is guaranteed.
+- **Pool.** `pool_gefoerdert_pp(k)` includes the amount from `transfer_in_year()` on.
+- **No charge.** No acquisition, administration or commission charge reads the amount. It is not a contribution: `eigenbeitrag_pp`, `contrib_total_pp`, `prem_to_av_pp` and the commission on the renewal do not change, and no fee falls due on the transferred amount. The cap of AltZertG § 1 Abs. 1 Satz 3 on the charge of the transferring provider is not an input of this rule.
+- **No Zulage.** `zulage_entitlement_pp`, `zulage_granted_pp` and `mindesteigenbeitrag_pp` do not read the amount: a transfer in is not a contribution of the year and creates no entitlement.
+- **Conversion.** The account and the guarantee at `k_conv()` contain the amount, so the *Beitragsgarantie* test and the conversion capital include it. An event at or after the conversion year, where `accounts_open(k)` is false, acts in no month: the capital is not booked, and no error is raised.
+- **Checks.** The roll-forward checks count the movement through `account_moved_pp` and `account_move_guar_pp`; no check cell is changed.
+
 ### The *Beitragsgarantie* accumulator
 
 Annual, like the contributions it counts, and never accruing: the guarantee is nominal.

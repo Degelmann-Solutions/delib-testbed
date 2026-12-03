@@ -411,6 +411,10 @@ from which the benefits are formed is raised or lowered by it, not below zero. T
 *Überschussguthaben* and the Zulagen are not changed; every benefit follows the account. A contract without a
 correction is unchanged.
 
+### Transfer in from another provider
+
+An agreed transfer in (*Anbieterwechsel* herein) is the capital of a certified contract at another provider, brought in as a single payment at a policy month agreed with the model point. The capital, per policy, goes into the *Deckungskapital* at the start of the projection year that the month begins or, inside a year, the next one; it raises the account and, in full, the *Beitragsgarantie*, and it counts as subsidised money of the contract. No charge falls on the transferred amount, and it draws no Zulage. An agreed transfer whose month lies at or after *Rentenbeginn* has no effect. Where no transfer is agreed, nothing changes. The rule is set out in `technical-notes.md`, "The agreed transfer in".
+
 ### Underwriting and rating
 
 | Parameter | Representative value | Basis |

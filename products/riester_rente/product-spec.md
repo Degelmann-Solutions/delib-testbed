@@ -780,6 +780,8 @@ stops, the account keeps rolling and the fixed charges keep biting. Against a su
 contributions and a *Rückzahlungsbetrag* on the way out, that is why the German book shows
 *Beitragsfreistellung* where another market would show surrender [R16].
 
+**Agreed transfer out.** Where a transfer to another provider is agreed in a policy month (`transfer_out_m`) and the contract allows it (`transfer_allowed` = 1), the whole contract leaves the model in that month, at its end, paid its transfer value: the account of the year less the flat charge of the tariff, with no *Stornoabzug*. The payment is booked as a transfer out of the contract, not as a claim of the transfer decrement. Zulagen are not reclaimed. Where the transfer is not allowed, it does not take place; with no month agreed nothing changes. The model carries an open point on this exit: in the event month the product's own transfers of the same month are not taken out of the count first, so the count after that month is below zero by them (`technical-notes.md`, "The agreed transfer out").
+
 ### The two contribution pools
 
 A single Riester contract can hold **subsidised** and **unsubsidised** contributions at once [R12].

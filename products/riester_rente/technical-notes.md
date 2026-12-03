@@ -361,8 +361,8 @@ value; the points are described under *Worked example*.
 | `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | none |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
 | `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | none |
-| `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | none |
-| `transfer_allowed` | int, 0 to 1 | 1 where a transfer to another provider is allowed, 0 otherwise. Neutral value `1` on every point | none |
+| `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | `transfer_out_rate()`, `exit_other_columns()` (section "The agreed transfer out") |
+| `transfer_allowed` | int, 0 to 1 | 1 where a transfer to another provider is allowed, 0 otherwise. Neutral value `1` on every point | `transfer_out_rate()`, `exit_other_columns()` (where with `transfer_out_m`) |
 | `va_m` | int ≥ 0 | Policy month of a pension-rights split on divorce; 0 for never. Neutral value `0` on every point | none |
 | `va_share` | number, 0 to 1 | The share split off. Neutral value `0.0` on every point | none |
 | `va_origin` | int, 0 to 1 | 1 where the contract arose from a pension-rights split, 0 otherwise. Neutral value `0` on every point | none |
@@ -992,6 +992,28 @@ Consequences:
 
 The repayment of withdrawn capital into the contract (`wd_repay_m`, `wd_repay_amount`) is not modelled, and the division of the capital into the other spouse's contract is not modelled: a *Versorgungsausgleich* is here one payment out of the account into `claims_va`.
 
+### The agreed transfer out (*Anbieterwechsel* out)
+
+An agreed transfer out is an event of the model point: `transfer_out_m`, the policy month in which the contract is transferred to another provider, counted from 1 (0 for never), read by the core as `transfer_out_m()`, and `transfer_allowed`, 1 where the transfer is allowed by the contract and 0 otherwise, read by the core as `transfer_allowed()`. The rule acts only where `transfer_allowed() == 1` and `event_acts(transfer_out_m())` hold: on `transfer_out_m` 0, on `transfer_allowed` 0, or where the event is past or lies behind the frame, no entry is added and no error is raised. It is a feature of the contract that is asked before the event, not an event of its own.
+
+The transfer is a **further exit** of the core's list, the rule overriding `exit_other_columns()` with the single entry
+
+    ("transfer_out", transfer_out_rate, transfer_out_pp, "transfer_out")
+
+    transfer_out_rate(t) = 1.0   where transfer_allowed() == 1, event_falls(transfer_out_m(), t) and is_accum(t), else 0.0
+    transfer_out_pp(t)   = transfer_value_pp(proj_year(t))   where transfer_out_rate(t) == 1.0, else 0.0
+
+The rate is 1.0 in the one month of the event, so the whole in-force cohort of the model point leaves in that month, at its end, beside its deaths and lapses (the core's `pols_exit_other`). The payment per exit is the *Anbieterwechsel* transfer value of the year: the whole account of the year less the flat charge `charge_transfer_pp_once`, with no *Stornoabzug* and no Zulage reclaim, as the transfer of the product's own decrement `pols_transfer` pays it. The payment stands in the column `transfer_out`, outgo positive, through the core's `payment_cf` and `net_cf`; it is not booked in `claims_transfer`, which stays the product's own *Anbieterwechsel* on `pols_transfer`. The core's checks count the exit: `check_av_roll_fwd_resid` releases the year's account for each further exit, and `check_pols_roll_fwd_resid` counts it. No check cell is changed.
+
+Consequences:
+
+- **Count.** In the event month the survivors of its deaths and lapses leave in full, so the count is taken to 0 there, apart from the open point below.
+- **Payments.** Afterwards no payment of any kind falls where the count is 0, since every decrement and claim is struck on the count.
+- **Zulagen.** The Zulagen credited before the transfer are not reclaimed.
+- **Neutral values.** On `transfer_out_m` 0, on `transfer_allowed` 0 and on points whose event lies before the valuation date, `exit_other_columns()` is the core's `()`, and no value changes.
+
+Open point. The core's further exits are struck on the survivors of the month's deaths and lapses (`pols_exit_other`), beside the product's own transfer decrement `pols_transfer`, which takes its share of the same survivors in the same month (the three decrements compete, see `pols_transfer`). A further exit at the rate 1.0 therefore leaves the count after the event month below 0 by the month's `pols_transfer`, and not at 0 as the paragraph above states, and the later months then carry that negative count into their payments; the transfers of the event month are paid in `claims_transfer` on `pols_transfer` and in `transfer_out` on the whole survivors. This is the interaction `docs/core.md` records under "Riester's further exits" as open. Closing it needs the rate of the event month to be the survivors' share after `pols_transfer`, a change of the rate and not of the rule's form, and is not made here.
+
 ### The *Beitragsgarantie* accumulator
 
 Annual, like the contributions it counts, and never accruing: the guarantee is nominal.
@@ -1190,7 +1212,7 @@ the product is about.
 
 | Column | The quantity |
 |---|---|
-| `transfer_out` | The capital paid out in month t on a transfer to another provider or by a *Versorgungsausgleich*, booked as a further exit of the core's list, outgo positive |
+| `transfer_out` | The capital paid out in month t on an agreed transfer to another provider (section "The agreed transfer out", the further exit of the whole cohort at `transfer_out_m`) or by a *Versorgungsausgleich*, booked as a further exit of the core's list, outgo positive |
 
 ### The check identities the model publishes
 

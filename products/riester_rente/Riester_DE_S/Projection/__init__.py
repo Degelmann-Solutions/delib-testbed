@@ -2044,6 +2044,61 @@ def transfer_value_pp(k):
                - param("charge_transfer_pp_once"))                   # noqa: F821
 
 
+def transfer_out_rate(t):
+    """The monthly rate of the agreed transfer out: 1.0 in the month :func:`transfer_out_m`
+    falls in, where :func:`transfer_allowed` is 1 and the month is an accumulation month
+    (:func:`is_accum`), else 0.0.
+
+    The whole in-force cohort of the model point leaves in that one month, beside its deaths
+    and lapses (the core's :func:`pols_exit_other`), so the rate is 1.0 there and 0.0 in every
+    other month, never for 0 (never), for a past event, or where the transfer is not allowed.
+
+    Override reason: an agreed transfer out is a further exit of the whole contract to another
+    provider, products/riester_rente/technical-notes.md, "The agreed transfer out"
+    """
+    if (transfer_allowed() == 1                                      # noqa: F821
+            and event_falls(transfer_out_m(), t)                     # noqa: F821
+            and is_accum(t)):
+        return 1.0
+    return 0.0
+
+
+def transfer_out_pp(t):
+    """The payment per transferred contract in month t, outgo positive in the column
+    ``transfer_out``: the *Anbieterwechsel* transfer value :func:`transfer_value_pp` of the
+    projection year of t, the whole account of the year less the flat charge of the tariff
+    (``charge_transfer_pp_once``), with no *Stornoabzug* and no subsidy consequence.
+
+    0.0 where :func:`transfer_out_rate` is 0.0, so no payment falls on any other month.
+    Zulagen are not reclaimed on it.
+
+    Override reason: an agreed transfer out pays the transfer value of the contract into the
+    result column ``transfer_out``, products/riester_rente/technical-notes.md, "The agreed
+    transfer out"
+    """
+    if transfer_out_rate(t) == 0.0:                                  # noqa: F821
+        return 0.0
+    return transfer_value_pp(proj_year(t))                           # noqa: F821
+
+
+def exit_other_columns():
+    """The further exits of the contract: the agreed transfer out to another provider, where
+    :func:`transfer_allowed` is 1 and ``event_acts(transfer_out_m())``, the entry
+    ``("transfer_out", transfer_out_rate, transfer_out_pp, "transfer_out")``; ``()`` on every
+    other point, the neutral values included.
+
+    The survivors of the transfer's month leave at its end, after the deaths and the lapses
+    of that month, and the payment stands in the result column ``transfer_out``, not in
+    ``claims_transfer``, which stays the product's own *Anbieterwechsel* decrement.
+
+    Override reason: a change of provider is a further exit of the whole contract that pays
+    its transfer value into the result column ``transfer_out``, products/riester_rente/technical-notes.md, "The agreed transfer out"
+    """
+    if transfer_allowed() == 1 and event_acts(transfer_out_m()):    # noqa: F821
+        return (("transfer_out", transfer_out_rate, transfer_out_pp, "transfer_out"),)  # noqa: F821
+    return ()
+
+
 def exit_charge_pp(t):
     """The charge the insurer retains on the month's exits — an **aggregate**, not per policy.
 

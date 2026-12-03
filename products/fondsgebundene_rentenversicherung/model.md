@@ -342,6 +342,14 @@ uplift; model point 13 carries `rich_current`, 12 % higher, where it visibly bit
 **conversion terms** are guaranteed; the capital they multiply is the market's, so a
 guaranteed *Rentenfaktor* is not a guaranteed pension.
 
+**An agreed extension of the deferment moves the start, and the frame follows it.** Where a point
+states `extend_term_m` above 0 and an `extend_m` that acts and lies before the agreed start, the
+product's `payout_start_mth()` is the start plus `deferment_extension_m()` of the core, so
+`payout_t()`, `glide_start_mth()` and the *Rentenfaktor* of `rf_age()` all count from the later
+start, and the premium still ends at `prem_term_m`. Point 20 is the shipped case: 60 months from
+policy month 229, the start moving from month 324 (age 67) to month 384 (age 72). Elsewhere the
+extension is 0 and nothing changes.
+
 `reduction_in_yield()` is the product's defining metric, because on a contract with no
 *Rechnungszins* the charge stack **is** the economics. It is `gross_return_ref() − irr_ann()`,
 computed on a **single persisting contract** — no survivorship, no lapse — because a reduction

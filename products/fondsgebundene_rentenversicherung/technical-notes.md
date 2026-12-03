@@ -254,8 +254,8 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | none |
 | `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends. Neutral value `0` on every point | none |
 | `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | none |
-| `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
-| `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
+| `extend_term_m` | int ≥ 0 | Months by which the deferment, and so *Rentenbeginn*, is extended; the premium stays at `prem_term_m`. Neutral value `0` on every point | 20 (60 months) |
+| `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. The extension acts where it lies before the agreed *Rentenbeginn* (`payout_start_mth()`, the section "The agreed extension of the deferment"). Neutral value `0` on every point | 20 |
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here 0 where `kapitalwahl` is set, 1 otherwise | all, derived |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | none |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | none |
@@ -905,6 +905,36 @@ reality than in the model [R16] [R22] [REG-R49]. `rentenfaktor_curr` equals `ren
 `std_2026` and is 12 % higher on `rich_current`; consumer sources describe real guaranteed factors
 at 50–70 % of the current one `[unverified]` [R22], so both settings are conservative.
 **This model stops here**: the annuity is published, not projected.
+
+### The agreed extension of the deferment
+
+The contract may agree that from policy month `extend_m` its *Rentenbeginn* is `extend_term_m`
+months later. The core's `deferment_extension_m(start_m)` gives those months where the extension
+acts (`event_acts`, set and not past) and lies before the end of the deferment,
+`extend_m − 1 < start_m`, and 0 otherwise; where `extend_term_m` is 0 it does not read the event.
+The product's override `payout_start_mth()` is therefore
+
+    payout_start_mth() = 12 × (ret_age − issue_age) + deferment_extension_m(12 × (ret_age − issue_age))
+
+-1 where `ret_age` is 0, as the core has it. Everything that counts from *Rentenbeginn* follows
+the later start, because it reads the core's `ret_start_mth()`:
+
+- the *Aufschubzeit* has `extend_term_m` months more; the fund, the unit cancellations for the
+  charges and the *Risikobeitrag* run on through it, and `payout_t()` is the extended start;
+- the premium stays on the agreed term `prem_term_m` (`in_prem_term(t)`), so the extension is
+  premium-free and the *Beitragsfreistellung* and the premium term are unchanged;
+- the *Ablaufmanagement* (`glide_start_mth()`) begins that much later, measured from the extended
+  *Rentenbeginn*;
+- the annuity is struck at the *Rentenfaktor* of the later age, `rf_age()`; behind the last age
+  of `rentenfaktor_table.csv` for the point's `rentenfaktor_id` it is the factor of that last age,
+  `rf_table_age()`.
+
+A start behind `ret_age_latest` still raises the core's `ValueError` with the name of the column.
+On every point with `extend_term_m` = 0, with `extend_m` = 0, with `extend_m` before the valuation
+month (`event_acts` false) or with `extend_m` not before the agreed start, the deferment
+extension is 0 and no cell changes; no error is raised there. Point 20 carries an extension of 60
+months from policy month 229, against an agreed start at policy month 324 (age 67, issue age 40),
+so its start moves to policy month 384 (age 72), and its results change by design.
 
 ### Reduction in yield
 

@@ -19,7 +19,9 @@ business, 96 for the in-force cell — and ``proj_len() = 12 x (annuity_omega_ag
 issue_age)``, the end age of the table of the annuity role, which is the **number** of
 policy months from inception and so the frame's **exclusive end**. The *Aufschubzeit* is
 ``t = t_start() ... payout_t() - 1`` with ``payout_t() = 12 x (ret_age - issue_age)``, the
-core's *Rentenbeginn*: the end of its last month is *Rentenbeginn*, the units are
+core's *Rentenbeginn*, lengthened by an agreed extension of the deferment
+(``payout_start_mth()``, ``docs/core.md``, "The klassische RV on the payout of the core"): the
+end of its last month is *Rentenbeginn*, the units are
 cancelled, the share ``annuitize_share`` of the *Fondsguthaben* is converted at the
 *Rentenfaktor* and the rest is paid as capital; from ``payout_t()`` on the annuitants are in
 payment on the core's payout phase (``docs/core.md``, "The FRV on the payout of the core").
@@ -659,12 +661,35 @@ def horizon_age():
     return annuity_omega_age()                                       # noqa: F821
 
 
+def payout_start_mth():
+    """The completed policy months at *Rentenbeginn*, where the payout phase starts, lengthened
+    by an agreed extension of the deferment; -1, none.
+
+    ``12 x (ret_age() - issue_age())``, the months from issue to the attained age the model
+    point states as *Rentenbeginn*, plus the core's :func:`deferment_extension_m` of it: the
+    months of an extension agreed from ``extend_m`` by ``extend_term_m``, where the extension
+    acts and lies before that start.  -1 where ``ret_age()`` is 0, as the core has it.  The
+    fund, its charges and the risk charge run to the extended start; the premium stops at the
+    agreed premium term ``prem_term_m``, so the extension is premium-free; and the annuity is
+    struck at the *Rentenfaktor* of the later age, :func:`rf_age`, behind the last age of the
+    table, :func:`rf_table_age`.
+
+    Override reason: an agreed extension moves the start of the payout later by its months,
+    docs/core.md, "The klassische RV on the payout of the core"
+    """
+    if ret_age() <= 0:                                               # noqa: F821
+        return -1
+    months = 12 * (ret_age() - issue_age())                          # noqa: F821
+    return months + deferment_extension_m(months)                    # noqa: F821
+
+
 def payout_t():
     """The first month of the payout on the frame, whose start is *Rentenbeginn*.
 
     The core's ``ret_start_mth()``, the policy months at *Rentenbeginn* (``12 x (ret_age -
-    issue_age)``, moved by ``ret_shift_m`` within ``ret_age_earliest`` and
-    ``ret_age_latest``), on this frame's clock, which counts policy months from inception.
+    issue_age)``, lengthened by an agreed extension in :func:`payout_start_mth`, moved by
+    ``ret_shift_m`` within ``ret_age_earliest`` and ``ret_age_latest``), on this frame's
+    clock, which counts policy months from inception.
     The *Aufschubzeit* is ``t = t_start() ... payout_t() - 1``: the end of its last month is
     *Rentenbeginn*, where the *Fondsguthaben* is converted, and the core's phase
     ``claim_status_mth`` turns ``annuity`` at ``payout_t()``; a point in the call phase
@@ -2881,7 +2906,7 @@ def net_cf(t):
 def rf_age():
     """The attained age at *Rentenbeginn*, ``issue_age() + rf_start_mth() // 12``: the age
     the factors of ``rentenfaktor_table.csv`` are read at, ``ret_age()`` on a start without a
-    shift."""
+    shift or an agreed extension, the later age of the extended start otherwise."""
     return issue_age() + rf_start_mth() // 12                       # noqa: F821
 
 
@@ -2921,7 +2946,8 @@ def rentenfaktor_guar():
     of fund.
 
     Read from ``rentenfaktor_table.csv`` at the age at *Rentenbeginn*, :func:`rf_table_age`
-    (``ret_age()`` on a start without a shift, the last age of the table behind it), not at
+    (``ret_age()`` on a start without a shift or an extension, the last age of the table behind
+    it), not at
     ``age(payout_t() - 1)``, which is one lower: the annuity begins at the *end* of the
     last month of the *Aufschubzeit*.  On the anchor cell 25.00 at age 67; the off-by-one
     would fetch 24.45.

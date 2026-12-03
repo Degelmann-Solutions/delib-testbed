@@ -281,8 +281,8 @@ The right-hand column names the points that exercise each attribute away from it
 | `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here one less the point's `kapitalwahl_rate` | all, derived |
-| `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | none |
-| `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | none |
+| `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | `prem_freq_changes()`, with `prem_freq_next` |
+| `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | `prem_freq_changes()` |
 | `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | none |
 | `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | none |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
@@ -709,6 +709,21 @@ no source in this corpus establishes. `KLV_DE_S` is the contrast and the reason 
 rather than an omission: there the *echt* / *unecht* distinction turns on whether the
 *Versicherungsperiode* is genuinely monthly, two model points differ in nothing else, and the
 instalment stream is therefore in the frame.
+
+**The agreed change of the *Zahlweise* ([std], task Wechsel der Zahlweise).** Where the model point
+states a change of the payment frequency, `change_m` above 0 with `prem_freq_next` other than `-`, the
+premium from the policy month `change_m` on is paid at the frequency `prem_freq_next`. The product's
+override of the core's hook `prem_freq_changes()` returns `((change_m(), prem_freq_next()),)` in that case
+and `()` otherwise, so `prem_freq_mth(t)` and `prem_freq_load_mth(t)` read the new frequency from that
+month on. The schedule `prem_pp_sched(k)` reads `prem_freq_load_mth` at the due month of its year, so the
+first policy year whose premium falls due in or after the change month carries the *Ratenzahlungszuschlag*
+of the new frequency from `prem_freq_table.csv`; the years before keep the loading of `prem_freq`. The
+premium stays one annual amount payable in advance on the main due date, the frequency changes its loading
+only, and no fee falls due on the change. The *Beitragssumme* is the sum of the schedule and follows the new
+loading, and with it the zillmered acquisition charge `zillmer_amount`; this is intended. On a single premium
+the rule has no effect. A change whose month lies before the valuation date acts in no month of the frame
+(`event_value`). On every point with `change_m` 0 or `prem_freq_next` `-` nothing changes, and no error is
+raised.
 
 ---
 

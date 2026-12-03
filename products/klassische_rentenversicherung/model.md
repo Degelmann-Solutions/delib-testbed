@@ -219,6 +219,17 @@ in nothing else, and the instalment stream is therefore in the frame.
 
 **The state of the months in the year grid.** The premium is charged once a year, but the core keeps the premium state month by month (`prem_status_mth`). `prem_pp(k)` reads it through the core's `prem_flow_share_y(k)`: the schedule `prem_pp_sched(k)` times the share of the year's instalments, by the frequency, that fall due in a month in which the premium flows, plus the back payment of the year `prem_back_paid_pp(k)`, 0.0 until a rule pays deferred instalments back. A deferral or a pause of three months leaves nine twelfths of a monthly payer's year and takes the year of an annual payer where it holds in its due month; a paid-up state gives 0 as before. The year begun at the valuation date keeps the state of its first month, its premium standing in the opening account. The account, the charges on the premium, `prem_cum_pp` and `premiums` read `prem_pp`; the *Beitragssumme* and `paid_up(k)` do not (`docs/core.md`, "The status and the phases").
 
+**The agreed change of the *Zahlweise*.** A change of the payment frequency agreed in the model point,
+`change_m` above 0 with `prem_freq_next` other than `-`, takes the premium from its policy month on at the
+frequency `prem_freq_next`. The product overrides the core's hook `prem_freq_changes()`, which returns
+`((change_m(), prem_freq_next()),)` in that case and `()` otherwise; the core's `prem_freq_load_mth(t)` then
+reads the new loading. `prem_pp_sched(k)` reads it at the due month of the year, so the first premium year
+due at or after the change month carries the new *Ratenzahlungszuschlag*, and the years before keep the loading
+of `prem_freq`. The premium remains one annual amount payable in advance, so the change alters the loading of
+the annual premium and nothing else: no instalment, no fee, and the benefit is unchanged. The *Beitragssumme*
+follows the schedule, and with it the zillmered acquisition charge. On `change_m` 0 or `prem_freq_next` `-` the
+hook is empty, and no point raises an error.
+
 ## The § 169 Abs. 3 floor, carried as a difference
 
 The surrender value is floored at the *Deckungskapital* that results from spreading the charged

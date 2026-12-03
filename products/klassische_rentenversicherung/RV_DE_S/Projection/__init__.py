@@ -525,6 +525,28 @@ def mort_tariff_unisex():
 # The premium and the Beitragssumme
 
 
+def prem_freq_changes():
+    """The agreed changes of the premium payment frequency: pairs ``(m, frequency)``, the
+    event month from which the premium is paid at ``frequency``, a key of
+    *prem_freq_table.csv*; ``()``, none.
+
+    The hook of :func:`prem_freq_mth`. ``()`` where ``prem_freq_next()`` is ``-`` or
+    ``change_m()`` is 0, else ``((change_m(), prem_freq_next()),)``. The Ratenzahlungszuschlag
+    of the new frequency is read at the due month of each policy year by :func:`prem_pp_sched`,
+    so the first premium year that falls due at or after the change month carries it. The
+    premium stays payable once a year in advance, and no fee falls due on the change. A past
+    change acts in no month (``event_value``), which this cell does not test. On the ``single``
+    form the frequency has no loading and the change has no effect.
+
+    Override reason: the agreed change of the payment frequency from the policy month
+    ``change_m`` on, column ``prem_freq_next``, docs/core.md, "The agreed events", rule 4, and
+    products/klassische_rentenversicherung/technical-notes.md, "The agreed change of the Zahlweise"
+    """
+    if prem_freq_next() == "-" or change_m() == 0:                   # noqa: F821
+        return ()
+    return ((change_m(), prem_freq_next()),)                         # noqa: F821
+
+
 def prem_pp_sched(k):
     """P_sched(k): the premium schedule **as written at inception**, per policy.
 

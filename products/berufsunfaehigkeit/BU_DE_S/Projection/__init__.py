@@ -1936,6 +1936,28 @@ def prem_freq_changes():
     return ((change_m(), prem_freq_next()),)                         # noqa: F821
 
 
+def prem_gross_level_pp_changes():
+    """The agreed changes of the level annual gross premium: pairs ``(m, value)``, the
+    event month from which the premium of a year per policy is ``value``; ``()``, none.
+
+    The hook of :func:`prem_gross_level_pp_mth`, as the core's ``prem_gross_level_pp_changes()``
+    is the hook of the premium (``docs/core.md``, "The agreed events", rule 4).  The change is
+    read from the columns of the event: ``()`` where ``prem_adj_m()`` is 0, else
+    ``((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)``, the *Bruttobeitrag*
+    times the agreed factor from the policy month on, a *Neufestsetzung* of the premium under
+    § 163 VVG or an agreed change.  The hook does not test whether the month lies before the
+    valuation date; a past event acts in no month (``event_value``).  The sum insured, the
+    *BU-Rente*, the reserve, the net premium, the acquisition cost and the *Beitragssumme* read
+    the premium of the conclusion, :func:`prem_gross_level_pp`, and stay.
+
+    Override reason: BU's premium is adjusted by an agreed factor from the policy month
+    ``prem_adj_m``, columns ``prem_adj_m`` and ``prem_adj_factor``, docs/core.md
+    """
+    if prem_adj_m() == 0:                                            # noqa: F821
+        return ()
+    return ((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)  # noqa: F821
+
+
 def prem_gross_pp(t):
     """The annual *Bruttobeitrag* in force in the policy year containing month t.
 

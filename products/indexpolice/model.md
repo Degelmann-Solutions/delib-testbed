@@ -355,6 +355,20 @@ already sitting at the statutory floor. The DeckRV *Höchstzillmersatz* and the 
 spread are two different rules with two different functions — what may be **reserved**
 against what must be **paid** — and conflating them is a numbered pitfall [R2] [R7].
 
+## An agreed extension of the deferment
+
+An agreed extension (`extend_m` above 0 with `extend_term_m` above 0) moves *Rentenbeginn* later by `extend_term_m`
+months, provided it acts (set, and not past) and its month `extend_m` lies before the agreed start. The product's
+hook `payout_start_mth()` adds the core's `deferment_extension_m()` to the months `12 · (ret_age − issue_age)`, so
+the core's `ret_start_mth()` and `payout_t()` place the start at the extended month, and the account, the *Indexjahren*
+and the charges run that much longer. The premium stops after `prem_term_y()` years as agreed, the rest of the
+extension is premium-free, and the guaranteed capital falls due at the new start, where the annuity is struck at the
+*Rentenfaktor* of the later age. The *Beitragssumme* still counts the years to the agreed `ret_age`. A start that lies
+inside a policy year raises `ValueError` from `payout_t()`, and one beyond `ret_age_latest` raises it from the core's
+`ret_start_mth()`. Where `extend_term_m` or `extend_m` is 0, or the extension is past or not before the agreed start,
+nothing changes and no error is raised. Model point 20 carries both columns, but its `extend_m` lies after its agreed
+*Rentenbeginn*, so its start does not move. No check cell is changed.
+
 ## Inputs are external files
 
 The eight input CSVs, the tariff-type file `param_tariff_type.csv` among them (the house-wide, technical and statutory items, the DeckRV § 4 cap `zillmer_cap_bsum` among them, are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py indexpolice` lists every item the tariff reads with its value, layer, basis and provenance), live **in this directory**, beside `run.py`, with the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, the first two read by the core by their fixed names, the third read by no cell (`docs/core.md`, "The schema of the model points") — not inside the model

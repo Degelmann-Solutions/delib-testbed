@@ -440,6 +440,27 @@ def horizon_age():
     return annuity_omega_age()                                       # noqa: F821
 
 
+def payout_start_mth():
+    """The completed policy months at *Rentenbeginn*, where the payout phase starts, lengthened
+    by an agreed extension of the deferment; -1, none.
+
+    ``12 x (ret_age() - issue_age())``, the months from issue to the attained age the model
+    point states as *Rentenbeginn*, plus the core's :func:`deferment_extension_m` of it: the
+    months of an extension agreed from ``extend_m`` by ``extend_term_m``, where the extension
+    acts and lies before that start.  -1 where ``ret_age()`` is 0, as the core has it.  The
+    account, the index years and the charges run to the extended start, and the annuity is
+    struck at the *Rentenfaktor* of the later age through :func:`ret_start_mth`; the premium
+    stops after ``prem_term_y()`` years, as agreed.
+
+    Override reason: an agreed extension moves the start of the payout later by its months,
+    products/indexpolice/technical-notes.md, "An agreed extension of the deferment"
+    """
+    if ret_age() <= 0:                                               # noqa: F821
+        return -1
+    months = 12 * (ret_age() - issue_age())                          # noqa: F821
+    return months + deferment_extension_m(months)                    # noqa: F821
+
+
 def payout_t():
     """The first month of the payout on the frame, whose start is *Rentenbeginn*.
 

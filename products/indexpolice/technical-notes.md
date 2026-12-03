@@ -302,8 +302,8 @@ from its base value, so that no column is carried without being tested.
 | `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | none |
 | `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | none |
-| `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
-| `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
+| `extend_term_m` | int ≥ 0 | Months by which the *Rentenbeginn* is moved later from the agreed extension of the deferment; 0 for none. Read by `payout_start_mth()` through the core's `deferment_extension_m()`. Neutral value `0` on every point | `payout_start_mth()` |
+| `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. The extension acts only if this month is not past and lies before the agreed *Rentenbeginn*. Read by `deferment_extension_m()`. Neutral value `0` on every point | `payout_start_mth()` |
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here 1 on `ann_option = annuity`, 0 on `cash` | all, derived |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | `prem_freq_changes()` |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | `prem_freq_changes()` |
@@ -1115,6 +1115,18 @@ Where the contract states its guaranteed capital as an amount, the core's `guar_
 The account of *Indexjahr* `k` follows the indices of `index_parts(k)` (phase B, block 44; `docs/core.md`, "The assets of an account: funds and indices"): the first index `index_id_year(k)`, which is `index_id` or, from the index date of an agreed switch `index_switch_m` on, `index_id_next`, and where `index_id2` names a second index with `index_share2 = s > 0`, that index with share `s` and the first with `1 - s`. Each part is its share of the base, `G_i(k) = s_i G(k)`, and is credited at the rate of its own index, `X_i(k) = rho_i(k) w(k) G_i(k)`, with its own Cap or *Partizipationsquote* and its own floor; the credit is `X(k) = X_1(k) + X_2(k)`, and the account rolls forward with it as with one index. The shares split the account anew at every index date. A switch inside an *Indexjahr* and two indices in an *Indexjahr* begun raise `ValueError`.
 
 The election `w(k)` of the first projected year of a point in force is `elect_w_init`, the share of the running *Indexjahr*; the path `elect_id` gives the other years. Where `elect_step` is above 0 a share that is no multiple of it raises `ValueError`. The list `payoff_form` holds `cap_quote`, `quote_mth_pos` and `quote_min_return` beside `cap` and `quote`; `payoff_form()` raises `ValueError` naming the value for each of the three, which no formula computes. On every shipped point the account follows one index with the whole account, switches nothing and elects its path.
+
+### An agreed extension of the deferment (`extend_m`, `extend_term_m`)
+
+From the policy month `extend_m` (counted from 1, 0 = never) the *Rentenbeginn* is moved `extend_term_m` months later, provided the extension acts (set, and not past) and its month lies before the agreed start, `extend_m − 1 < 12 (ret_age − issue_age)`. The product's hook reads
+
+```
+payout_start_mth() = 12 · (ret_age − issue_age) + deferment_extension_m(12 · (ret_age − issue_age))
+```
+
+with `deferment_extension_m(start)` the core's rule: `extend_term_m`, or 0 where `extend_term_m` or `extend_m` is 0, the extension is past, or its month is not before `start`. Where `ret_age` is 0 the hook is −1, as the core has it. The later start is read by the core's `ret_start_mth()`, `payout_t()`, `acc_len_y()` and the phase `claim_status_mth()`, and the annuity is struck at the *Rentenfaktor* of the age `issue_age + payout_t() // 12`, so it converts at the factor of the later age. The account, the *Indexjahren*, the charges and the expenses run that much longer, and the guaranteed capital `guar_cap_pp` falls due at the new start, where the maturity benefit is formed and annuitised. The premium stops after `prem_term_y()` policy years as agreed, so the extension is premium-free beyond it. The *Beitragssumme* still counts the years to the agreed `ret_age`.
+
+`payout_t()` raises `ValueError` where the new start lies inside a policy year, as it does for any start off the anniversary, and the core's `ret_start_mth()` raises `ValueError` naming `ret_age_latest` where the extended start lies beyond it. On the neutral values, `extend_term_m` = 0 or `extend_m` = 0, or where the extension is past or not before the agreed start, `deferment_extension_m()` is 0 and nothing changes, with no error. The shipped model point 20 carries both columns, but its `extend_m` lies after its agreed *Rentenbeginn*, so its start does not move. No check cell is changed.
 
 ## Known modeling pitfalls
 

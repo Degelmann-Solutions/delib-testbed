@@ -854,6 +854,16 @@ fixed, the *Wahlrecht* lapses, and payout-phase surplus is applied to the annuit
 *Kapitalwahlrecht* takes the capital as a lump sum instead. The annuity itself is out of scope for this
 model and belongs to `products/sofortrente/`.
 
+***Verlängerung der Aufschubzeit.*** The contract may be agreed to lengthen the deferment from a policy month
+on (`extend_m`, counted from 1, 0 = never; `extend_term_m` the months, 0 for none). From that month the
+*Rentenbeginn* moves `extend_term_m` months later, provided the month lies before the agreed start. The
+account, the *Indexjahre* and the charges run on to the new start; the *Beitrag* ends as agreed after
+`prem_term_y()` years, so the extension beyond it is premium-free. The guaranteed capital falls due at the new
+*Rentenbeginn*, where the maturity benefit is formed and the annuity is struck at the *Rentenfaktor* of the later
+age. The *Beitragssumme* still counts the years to the agreed age, and an extension past the agreed latest age
+is refused. An extension agreed in the past, or not before the start, has no effect. Modelled as the rule on
+`payout_start_mth()`, the hook that the core's `ret_start_mth()` reads.
+
 ---
 
 ## Riders and options

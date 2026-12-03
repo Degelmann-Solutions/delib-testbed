@@ -273,7 +273,7 @@ A Basisrente model that offers only a level regular premium models the wrong pro
 [REG-R39]. The contribution has three components and only the first two are contract facts:
 
 ```
-prem_gross_pp(k) = prem_gross_level_pp x (1 + dyn_rate)^duration_y(k)  # contractual
+prem_gross_pp(k) = prem_gross_level_pp x (1 + dyn_rate)^dyn_steps(duration_y(k))  # contractual
 prem_pp(k)       = prem_gross_pp(k) x prem_freq_load() x prem_flow_share_y(k)  if prem_due(12 k) else 0
                    + prem_back_paid_pp(k)                                      # contractual
 zuz_pp(k)        = zuzahlung_pp x zuz_take_up(duration_y(k) + 1)     # behavioural
@@ -284,7 +284,12 @@ All three are annual amounts and take `k`; only the fund-level column is monthly
 non-zero in the first month of a projection year alone.
 The *Beitragsdynamik* compounds on the base premium from **inception**, so it is keyed to
 `duration_y(k)` and not to `k` — which is what makes an in-force model point work: model point 6
-opens at `3 600,00 × 1,02^18 = 5 141,69 €`, not at 3 600,00 €. The *Ratenzahlungszuschlag*
+opens at `3 600,00 × 1,02^18 = 5 141,69 €`, not at 3 600,00 €. An agreed end of the indexation,
+`dyn_end_m` above 0 on a point with `dyn_rate` above 0, stops the increases: the exponent is
+`dyn_steps(y)`, which is `y` where `dyn_end_m` is 0 and else `min(y, (dyn_end_m − 1) // 12)`, so the premium
+keeps the level of the last increase whose policy month `12 j + 1` does not lie after the end. The end is an
+end of the contract, not an event (no `event_acts` test, no valuation date), and the *Zuzahlung* carries no
+indexation and is unchanged. The *Beitragssumme* takes the same limited exponent. The *Ratenzahlungszuschlag*
 `prem_freq_load()` multiplies the *laufender Beitrag* and **nothing else**: not the *Zuzahlung*,
 which is a single payment, and not an *Einmalbeitrag*, for which it is 1,000. Both streams stop
 at `k_conv()`, and the *Zuzahlung* stops again once `duration_y(k) ≥ zuzahlung_end_dur`.

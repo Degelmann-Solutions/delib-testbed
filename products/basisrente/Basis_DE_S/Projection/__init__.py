@@ -121,7 +121,7 @@ T                          k_conv()                        Projection year of Re
 12 T                       t_conv()                        Month of the first instalment
 (none)                     gtd_end_t()                     Last month of the Rentengarantiezeit
 S                          beitragssumme()                 Beitragssumme at inception
-P0 (1 + delta)^d(k)        prem_gross_pp(k)                Contractual Beitrag before phi
+P0 (1 + delta)^n(d(k))     prem_gross_pp(k)                Contractual Beitrag before phi
 phi                        prem_freq_load_mth(12 k)        Ratenzahlungszuschlag of year k
 P(k)                       prem_pp(k)                      Beitrag charged per paying policy
 (none)                     prem_due(t)                     True in the month it falls due
@@ -552,7 +552,7 @@ def beitragssumme():
     **including** the *Beitragsdynamik* and **excluding** *Zuzahlungen* and the
     *Ratenzahlungszuschlag*::
 
-        S = sum_{u=0}^{m-1} prem_gross_level_pp x (1 + dyn_rate)^u,   m = ret_age - issue_age
+        S = sum_{u=0}^{m-1} prem_gross_level_pp x (1 + dyn_rate)^dyn_steps(u),   m = ret_age - issue_age
 
     and simply ``prem_gross_level_pp`` for a single premium.  Excluding *Zuzahlungen* is the
     conservative reading of a question no retrieved source settles, and it matters twice:
@@ -577,15 +577,16 @@ def beitragssumme():
         return prem_gross_level_pp_mth(-clock_offset_mth())          # noqa: F821
     m = ret_age() - issue_age()
     return sum(prem_gross_level_pp_mth(12 * u - clock_offset_mth())   # noqa: F821
-               * (1.0 + dyn) ** u for u in range(max(m, 0)))
+               * (1.0 + dyn) ** dyn_steps(u) for u in range(max(m, 0)))
 
 
 def prem_gross_pp(k):
     """The contractual *laufender Beitrag* in year k, before the *Ratenzahlungszuschlag*.
 
-    ``prem_gross_level_pp x (1 + dyn_rate)^duration_y(k)`` on the ``regular`` form: the
-    *Beitragsdynamik* compounds on the base premium from **inception**, so it is keyed to
-    the policy duration and not to the projection year.  For ``prem_form = "single"`` it is
+    ``prem_gross_level_pp x (1 + dyn_rate)^dyn_steps(duration_y(k))`` on the ``regular`` form:
+    the *Beitragsdynamik* compounds on the base premium from **inception**, so it is keyed to
+    the policy duration and not to the projection year, and it stops at the agreed end
+    ``dyn_end_m`` through the cell :func:`dyn_steps`.  For ``prem_form = "single"`` it is
     the *Einmalbeitrag* itself, which carries no *Dynamik*.
 
     The premium is the core's ``prem_gross_level_pp_mth(12 k)``, the annual premium in the
@@ -600,7 +601,28 @@ def prem_gross_pp(k):
     if prem_form() == "single":
         return prem_gross_level_pp_mth(12 * k)                       # noqa: F821
     return (prem_gross_level_pp_mth(12 * k)                          # noqa: F821
-            * (1.0 + float(model_point()["dyn_rate"])) ** duration_y(k))
+            * (1.0 + float(model_point()["dyn_rate"])) ** dyn_steps(duration_y(k)))
+
+
+def dyn_steps(y):
+    """The number of *Beitragsdynamik* increases the premium has had by policy year ``y``: 0 in
+    the first year, ``y`` where the indexation never ends.
+
+    ``y`` where ``dyn_end_m()`` is 0, else ``min(y, (dyn_end_m() - 1) // 12)``. The increase at
+    the start of policy year j (j from 1) falls in policy month ``12 j + 1`` and takes effect
+    where that month does not lie after the agreed end ``dyn_end_m()``, so the last increase is
+    the one of policy year ``(dyn_end_m() - 1) // 12``; after it the premium keeps the level of
+    that increase. The end is a policy month and not an event: no ``event_acts`` test and no
+    valuation date is read, so an end before the valuation date holds in the same way. The
+    exponent of :func:`prem_gross_pp` and of :func:`beitragssumme` takes this cell. On every
+    point with ``dyn_end_m`` 0 the value is ``y``, and where ``dyn_rate`` is 0 the factor is 1
+    whatever the count, so nothing changes and no error is raised. The *Zuzahlung*,
+    :func:`zuz_pp`, carries no *Dynamik* and is not read through this cell.
+    """
+    end = dyn_end_m()                                                # noqa: F821
+    if end == 0:
+        return y
+    return min(y, (end - 1) // 12)
 
 
 def prem_freq_changes():

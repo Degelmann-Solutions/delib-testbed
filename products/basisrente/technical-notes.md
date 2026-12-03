@@ -299,7 +299,7 @@ basis and provenance.
 | `pup_m` | int ≥ 0 | The first paid-up policy month, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |
-| `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
+| `dyn_end_m` | int ≥ 0 | Last policy month with indexation, counted from 1; 0 for never ending. Read with `dyn_rate > 0`: no increase at an anniversary `12 j + 1` after it, and the premium keeps the level of the last increase. An end, not an event month. Neutral value `0` on every point | `dyn_steps(y)`, "The agreed end of the Beitragsdynamik" |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point | none |
 | `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point | none |
 | `topup_m` | int ≥ 0 | Policy month of the agreed *Zuzahlung*, counted from 1; 0 for never. Neutral value `0` on every point | `topup_year()`, `account_move_columns()` |
@@ -689,10 +689,24 @@ The *Beitragsdynamik* compounds on the base premium from inception, so it is key
 duration**, not the projection year — which is what makes an in-force point work:
 
 ```
-prem_gross_pp(k) = prem_gross_level_pp × (1 + δ)^d(k)                for prem_form = "regular"
+prem_gross_pp(k) = prem_gross_level_pp × (1 + δ)^n(d(k))             for prem_form = "regular"
 P(k)             = prem_gross_pp(k) × φ        if prem_due(12 k) and not paid-up
                  = 0                          otherwise
 ```
+
+**The agreed end of the Beitragsdynamik.** The column `dyn_end_m` (policy month counted from 1, 0 = never)
+ends the indexation. The cell `dyn_steps(y)` gives the number of increases by policy year `y`, 0 in the first
+year: `y` where `dyn_end_m` is 0, else `min(y, (dyn_end_m − 1) // 12)`. The increase at the start of policy
+year `j` falls in policy month `12 j + 1` and takes effect only where that month does not lie after
+`dyn_end_m`, so the last increase is the one of policy year `(dyn_end_m − 1) // 12`; after it the premium
+holds at that level. `n(d(k)) = dyn_steps(duration_y(k))` is the exponent of `prem_gross_pp(k)`, and the
+exponent of the *Beitragssumme* is `dyn_steps(u)` in place of `u`, so the *Beitragssumme*, the initial
+commission and the *Zillmerung* base follow the limited schedule. The end is a contract month and not an
+event: no `event_acts` test is made and the valuation date is not read, so an end before the valuation
+date holds in the same way. The *Zuzahlung* `zuz_pp(k)` carries no *Dynamik* and is unchanged; the account,
+the charges and the *Rente* follow the premium paid. Neutral values change nothing: on `dyn_end_m` = 0
+`dyn_steps(y)` is `y`, and on `dyn_rate` = 0 the factor is 1, with no error raised. The *Dynamik* end
+is a rule of the product; the core's `dyn_end_m()` is only read.
 
 with `φ = prem_freq_load` at `prem_freq` from `prem_freq_table.csv`. For `prem_form = "single"` the
 *Einmalbeitrag* is paid once, in year `k = 0` and only when `duration_init = 0`, and `φ = 1` — a

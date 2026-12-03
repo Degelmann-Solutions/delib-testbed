@@ -88,6 +88,7 @@ uv run --with pytest-xdist pytest -q -n 12 --dist load \
   --ignore=tests/test_riester_prem_share.py \
   --ignore=tests/test_basis_prem_share.py \
   --ignore=tests/test_index_prem_share.py \
+  --ignore=tests/test_transfer_columns.py \
   --deselect "tests/test_schema_points.py::test_every_shipped_point_runs_with_neutral_values_and_with_others" \
   --deselect "tests/test_vorbau_report.py::test_the_rows_of_the_result_columns_are_the_columns_a_product_writes"
 uv run python tools/run_baseline.py basisrente            # one product: hash and checks

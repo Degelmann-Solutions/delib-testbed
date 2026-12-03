@@ -2964,6 +2964,12 @@ def result_cf_columns():
     annuity, the payout of the core; the others are
     zero in every month, and none enters ``net_cf`` or a check beside ``annuity_payments``.
 
+    Behind them stand ``transfer_in`` and ``transfer_out``, the core's cells of a change of
+    provider: each is 0.0 in every month but where an entry of ``account_move_columns()`` or
+    ``exit_other_columns()`` pays into it, and then ``column_payment(t, column)``, which the
+    core's ``net_cf`` and ``check_net_cf_resid`` count (``docs/core.md``, "The account
+    movements and the further exits").
+
     Override reason: the statement carries the annuity count, the *Kapitalabfindung* and the
     annuity payments, no commission, and liability_cf before net_cf,
     products/klassische_rentenversicherung/technical-notes.md:876-877
@@ -2989,6 +2995,8 @@ def result_cf_columns():
         ("claims_survivor", claims_survivor),                        # noqa: F821
         ("bwr_alloc", bwr_alloc),                                    # noqa: F821
         ("annuity_guar", annuity_guar),                              # noqa: F821
+        ("transfer_in", transfer_in),                                # noqa: F821
+        ("transfer_out", transfer_out),                              # noqa: F821
     )
 
 

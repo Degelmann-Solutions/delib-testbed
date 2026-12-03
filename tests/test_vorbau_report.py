@@ -15,7 +15,8 @@ and the data cannot drift apart:
 - the table of the value lists of a class gives the lists of the products' files;
 - the rows of the result columns are, per product, the columns of the file the product
   writes (``conftest.runs``), in its order: the columns before the build, the columns stage
-  A4 added and the columns a rule of phase B added, each naming its commit.
+  A4 added and the columns a rule of phase B added, each naming its commit, or the block of
+  the report whose heading stands there, where a block of the form added the column.
 
 Reason and conditions of a row are prose of the report and are not checked beyond their
 presence. No result value is read: of a written file only the header.
@@ -228,8 +229,15 @@ def test_the_rows_of_the_result_columns_are_the_columns_a_product_writes(runs, p
     assert all(len(row) == 3 and row[2].strip() for row in rows)
     new = [row for row in rows if row[1].startswith("new, zero")]
     old = [row for row in rows if row[1] == "before the build"]
-    later = [row for row in rows if re.match(r"added in phase B \(`[0-9a-f]{7,}`\)", row[1])]
+    later = [row for row in rows
+             if re.match(r"added in phase B \((`[0-9a-f]{7,}`|block \d+)\)", row[1])]
     assert rows == old + new + later
+    headings = [line for line in REPORT.read_text(encoding="utf-8").split("\n")
+                if line.startswith("### Block ")]
+    for row in later:
+        block = re.match(r"added in phase B \(block (\d+)\)", row[1])
+        assert not block or any(line.startswith(f"### Block {block[1]}: ")
+                                for line in headings), row[0]
     counts = re.match(r"\*\*\w+\*\* \((\d+) columns before the build, (\d+) added, "
                       r"(?:(\d+) added in phase B, )?(\d+) now; "
                       r"with `point_id` and `t` the written file has (\d+)\)", lines[start])

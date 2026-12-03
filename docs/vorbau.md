@@ -591,7 +591,7 @@ The lists the schema gives per class for a common column, from each product's `s
 
 One row per column of `result_cf()`, per product in the order of the frame: the columns a frame had before the build and, behind them, the columns stage A4 added. The written file `result_cf.csv` has `point_id` and `t` in front. The ten frames had 112 columns and have 209; with `point_id` and `t` the ten files had 132 columns and have 229, as the schema counts them: 97 new columns, 18 names several classes carry and 31 of one class. `tests/test_vorbau_report.py` holds the rows below to the header of the file each product writes.
 
-A column a rule of phase B adds to a frame stands behind the columns of stage A4 with the stand "added in phase B" and the commit that added it; it is computed, and the report gives its quantity, its sign and no value (KLV: four columns, so its frame has 18 columns and its written file 20; Pflege: one column, so its frame has 23 columns and its written file 25).
+A column a rule of phase B adds to a frame stands behind the columns of stage A4 with the stand "added in phase B" and the commit that added it; it is computed, and the report gives its quantity, its sign and no value (KLV: four columns, so its frame has 18 columns and its written file 20; Pflege: one column, so its frame has 23 columns and its written file 25). A column a block of the form adds names the block of this report instead of the commit, where the commit lists its own row: the block names its commits (RV: two columns of block 49, so its frame has 22 columns and its written file 24).
 
 A new column is **zero in every month of every point**: its cell returns `0.0`, reads nothing and is read by nothing (section A4). The quantity named for it is what the column is to hold once a formula computes it; neither its sign nor its timing is set. For a new column of one class the schema gives the name alone; the quantity was the build's reading of the name and was held against the catalogue of the class on 2026-11-25 ("What stays open", "The review against the catalogues"). A column a frame had before the build keeps its name, its place and its cell, also where the schema has another common name for the quantity.
 
@@ -671,7 +671,7 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `subsidy_withheld` | new, zero; a cell of the product | The *Zulagen* withheld from a payout of month t on a *schädliche Verwendung* and passed on to the allowance office, an item in transit |
 | `garantieluecke_cf` | new, zero; a cell of the product | The filling-up the provider pays in month t, at the start of the annuity, where the capital lies below the *Beitragsgarantie* |
 
-**RV** (10 columns before the build, 10 added, 20 now; with `point_id` and `t` the written file has 22)
+**RV** (10 columns before the build, 10 added, 2 added in phase B, 22 now; with `point_id` and `t` the written file has 24)
 
 | Column | Stand | The quantity |
 |---|---|---|
@@ -695,6 +695,8 @@ A new column is **zero in every month of every point**: its cell returns `0.0`, 
 | `claims_survivor` | new, zero; a cell of the core | The survivors' benefits of month t |
 | `bwr_alloc` | new, zero; a cell of the core | The *Bewertungsreserven* allocated in month t |
 | `annuity_guar` | new, zero; a cell of the product | The guaranteed part of the annuity payments of month t; `claims_annuity_bonus` is to hold the part from surplus |
+| `transfer_in` | added in phase B (block 49); a cell of the core | The capital received in month t from another provider (*Anbieterwechsel*) or by a *Versorgungsausgleich*: the payment of the account movements paid into the column, `column_payment(t, "transfer_in")`, 0.0 without such an entry; income positive, counted in `net_cf` |
+| `transfer_out` | added in phase B (block 49); a cell of the core | The capital paid out in month t on a transfer to another provider or by a *Versorgungsausgleich*: the payment of the further exits paid into the column, `column_payment(t, "transfer_out")`, 0.0 without such an entry; outgo positive, counted in `net_cf` |
 
 **FRV** (19 columns before the build, 14 added, 33 now; with `point_id` and `t` the written file has 35)
 
@@ -3410,3 +3412,20 @@ Asked for: fifteen read cells in the core's `Projection` for the common columns 
 
 - The rules that read the cells: a change of the frequency, a premium adjustment, a *Nachversicherung*, a reinstatement, a *Zuzahlung* and a withdrawal outside KLV and FRV, a transfer in and out, the end of the *Dynamik* and the basis of an increase.
 - KLV's and FRV's formulas still read their own cells; switching them to the core's is a rule's.
+
+### Block 49: transfer_in and transfer_out in the frames of the klassische RV, the Indexpolice and the Riester-Rente
+
+Asked for: the result columns `transfer_in` and `transfer_out` in the frame `result_cf()` of the klassische RV, the Indexpolice and the Riester-Rente, which book the account movements and the further exits (`docs/core.md`, "The account movements and the further exits"): the pairs `("transfer_in", transfer_in)` and `("transfer_out", transfer_out)` behind the frame's columns, the Riester-Rente the second alone, its frame publishing `transfer_in` already; the core's cells as they are, not overridden; the descriptions and lists of the result columns followed; one commit per product, in this order. No other cell, product or file under `core/` changes; the written file of every shipped point of the three products has the new columns beside its columns as they were.
+
+**What is built** (`docs/core.md`, "The account movements and the further exits", "The frames that publish the columns")
+
+- **The klassische RV** (the block's first commit): `result_cf_columns()` names `transfer_in` and `transfer_out` behind `annuity_guar`; its docstring, `technical-notes.md`, `model.md` and `UPSTREAM.md` name them; "The result columns" above lists them with the stand "added in phase B (block 49)".
+- **Tests.** `tests/test_transfer_columns.py`, a file of its own beside the slim set, since it runs scratch copies of the product: a further exit at the rate 1.0 in the second projected month, a month of the *Aufschubzeit* on every shipped point, paid into `transfer_out`, and a movement into `av` at the start of the second projected policy year paid into `transfer_in`, each run under both engines, every check true, another file; read as a model, the column of the frame is `column_payment(t, column)` in every month, above 0 in the month of the entry, the other column 0.0, and every check true, `check_net_cf` and `check_av_roll_fwd` among them; without an entry both columns are 0.0 in every month of every shipped point, and a copy whose frame names neither pair writes the file as shipped without the two columns.
+
+**How a later rule uses it.** `docs/core.md`, "The account movements and the further exits", "How a rule uses the form", rule 7: a transfer in is a movement into an account paid into `transfer_in`, a transfer out a further exit paid into `transfer_out`; the rule writes its entry and no column, and where a frame lacks the column, it adds the core's pair behind the frame's columns.
+
+**Decisions**
+
+1. *The stand of a column the commit adds itself.* "The result columns" names, for a column phase B adds, the commit that added it; a commit cannot name its own hash, and the block asks for no commit of the report alone, so the rows name this block, which names its commits, and `tests/test_vorbau_report.py` takes "added in phase B (block <n>)" beside a commit and holds it to a heading of this report.
+2. *The fixture month.* The exit falls in the second projected month, `t_start() + 1`, inside the *Aufschubzeit* (`duration_mth(t) < payout_start_mth()`), the movement in the second projected policy year, `k_start() + 1`, whose first month lies in the frame on every shipped point also where the frame opens inside a policy year.
+3. *The product's own movements kept.* The fixture's `account_move_columns()` keeps the entries the product names as shipped in front of its own, so the klassische RV keeps its charge on the *Ansammlungsguthaben* beside the movement.

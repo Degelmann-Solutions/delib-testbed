@@ -1124,6 +1124,13 @@ six are exactly what `check_net_cf()` reconciles.
 | `bwr_alloc` | The *Bewertungsreserven* allocated in month t |
 | `annuity_guar` | The guaranteed part of the annuity payments of month t; `claims_annuity_bonus` is to hold the part from surplus |
 
+**The columns of a change of provider (phase B).** Behind these, `result_cf()` carries `transfer_in` and `transfer_out`, the core's cells of the capital received from another provider and paid out to one (`docs/core.md`, "The account movements and the further exits"). Each is 0.0 in every month but where an entry pays into it, a movement of `account_move_columns()` into `transfer_in` or a further exit of `exit_other_columns()` into `transfer_out`, and there it is `column_payment(t, column)`, the payment of the entries times their count; the core's `net_cf` takes the payment and its `check_net_cf_resid` rebuilds it from these columns. No shipped point names such an entry.
+
+| Column | The quantity |
+|---|---|
+| `transfer_in` | The capital received in month t from another provider (*Anbieterwechsel*) or by a *Versorgungsausgleich*, income positive |
+| `transfer_out` | The capital paid out in month t on a transfer to another provider or by a *Versorgungsausgleich*, outgo positive |
+
 ### The published identities
 
 | Cells | Clock | Identity |

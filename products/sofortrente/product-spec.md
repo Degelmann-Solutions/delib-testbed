@@ -494,6 +494,8 @@ the whole modelling consequence — during the guarantee the payment must **not*
 survival, and after it, it must be. A model applying survival probabilities across the whole stream
 understates the liability; one applying none overstates it.
 
+**The *Zeitrente*.** The tariff `zeitrente` with an agreed term (`annuity_term_m` above 0) is a guarantee over the whole term: the annuity is paid over that term whether or not the annuitant lives, and if the annuitant dies within it the instalments continue to the beneficiaries until the term has run out. For such a point the guarantee period is its term, and its `guarantee_period_m` column is not read. The abgekürzte Leibrente (tariff `abgekuerzt`, and any other tariff with a term) is unchanged: it is paid as long as the annuitant lives, up to the term, and ends with the death. `zeitrente` without a term keeps the column as it stands. The check `check_death_option_xor` is unchanged, so a Zeitrente with the refund on death is reported false, as is any guarantee with the refund.
+
 **Where it sits in the market.** A tariff-level design feature carried in the product name at
 NÜRNBERGER, in both the deferred form — "… mit aufgeschobener Rentenzahlung **und
 Rentengarantiezeit** nach Tarif NIR3301" [S5] — and the immediate one, "… mit sofort beginnender

@@ -105,7 +105,7 @@ repeated in prose.
 | `birth_year` | int | Annuitant's *Geburtsjahr* — the generational table key | all |
 | `sex` | enum {M, F} | **Decrement only**; the tariff is unisex [REG-R34] | 11, 12 (F) |
 | `deferment_period_m` | int | *Aufschubzeit* in **months**, 0 for a pure *Sofortrente*. The model counts it in months on the month clock, `defer_mths = deferment_period_m`, the hook of the core's *Rentenbeginn* | 6 (60, 5 years) |
-| `guarantee_period_m` | int | *Rentengarantiezeit* in **months**, 0 = none. The model counts it in months, the core's `guarantee_period_m()` and `guarantee_end_mth()` | 1, 5, 7–10, 12–14 (120 to 360) |
+| `guarantee_period_m` | int | *Rentengarantiezeit* in **months**, 0 = none. The model counts it in months, the core's `guarantee_period_m()` and `guarantee_end_mth()`. On tariff `zeitrente` with `annuity_term_m` above 0 the cell `guarantee_period_m()` reads the term instead, and the column is not read there ("The *Zeitrente* guarantee") | 1, 5, 7–10, 12–14 (120 to 360) |
 | `annuity_death_form` | enum {none, premium_refund_less_annuity} | the benefit on death in the annuity phase: none, or the *Kapital-/Beitragsrückgewähr*, the *Einmalbeitrag* less the guaranteed instalments paid | 3, 6 |
 | `survivor_share` | float 0–1 | *Hinterbliebenenrente* as a fraction of the annuitant's annuity; 0 = rider off | 4, 5 |
 | `issue_age2` | int | Second life's age last birthday at *Vertragsbeginn* | 4, 5 |
@@ -118,7 +118,7 @@ repeated in prose.
 | `annuity_pp_init` | EUR a year | Guaranteed annuity of a year carried on an in-force point, its instalment times the instalments a year; **0 = derive by equivalence**. The model counts in the instalment, `annuity_inst_pp_init() = annuity_pp_init / ann_freq()` | 10 |
 | `duration_m_init` | int | Months already elapsed at the valuation date; the frame's first `t` | 10 |
 | `pols_if_init` | float | Policies the point represents | all |
-| `tariff_id` | enum {sofort, aufgeschoben_eb, abgekuerzt, zeitrente, verbunden, vorzugsrente, rueckdeckung, verrentung} | The tariff within the product class. Neutral value `sofort` on every point | none |
+| `tariff_id` | enum {sofort, aufgeschoben_eb, abgekuerzt, zeitrente, verbunden, vorzugsrente, rueckdeckung, verrentung} | The tariff within the product class. Neutral value `sofort` on every point. Read by one cell only, `guarantee_period_m()`, and there only on `zeitrente` with a term ("The *Zeitrente* guarantee") | none |
 | `tariff_generation` | enum {1942, 1967, 1987, 1994, 2000, 2002, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013, 2014, 2015, 2017, 2018, 2022, 2025} | The tariff generation, a feature of its own and not derived from the year of issue by the model; no formula reads it. Neutral value `2025` of the schema. On the shipped points it is the generation of `generation_table.csv` whose window of issue years holds the point's `issue_year` (decision of the owner, 2026-11-27, "The tariff generations" below): `2025` on every other point, `2012` on points 10 and 24 (issue 2012); a schema point carries it from the point it descends from | none |
 | `tariff_tier` | enum {einzel, kollektiv} | Individual or group tariff. Neutral value `einzel` on every point | none |
 | `tariff_line` | enum {standard, basis, komfort, premium} | The line of the tariff, from basic to premium cover. Neutral value `standard` on every point | none |
@@ -263,7 +263,7 @@ repeated in prose.
 | `rf_reduced` | int, 0 to 1 | 1 where the annuity factor has been reduced, 0 otherwise. Neutral value `0` on every point | none |
 | `annuity_guar_pp` | number ≥ 0 | The guaranteed annual annuity at the agreed start; 0 for the annuity from the factor. Neutral value `0.0` on every point; read by no formula: the annuity a point states is `annuity_pp_init`, and the cell of the guaranteed instalment is `annuity_guar_inst_pp(t)` | none |
 | `guarantee_period_m_next` | int ≥ 0 | The guarantee period after an agreed change; 0 for unchanged. Neutral value `0` on every point | none |
-| `annuity_term_m` | int ≥ 0 | The term of a temporary annuity in months; 0 for lifelong. Neutral value `0` on every point | none |
+| `annuity_term_m` | int ≥ 0 | The term of a temporary annuity in months; 0 for lifelong. On tariff `zeitrente` with a term it is also the guarantee period (`guarantee_period_m()`). Neutral value `0` on every point | none |
 | `annuity_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The payment frequency of the annuity from the change month on. Neutral value `-` on every point | none |
 | `annuity_esc_rate` | number ≥ 0 | The annual rate at which a benefit in payment rises. Neutral value `0.0` on every point | none |
 | `annuity_sur_pp_init` | number ≥ 0 | The annual annuity from surplus in payment at the valuation date. Neutral value `0.0` on every point | none |
@@ -813,6 +813,17 @@ from 0.
     certain_floor(t)    = 1 if first_pay_mth() ≤ t < guar_end_mth() else 0
 
     payment_factor(t)   = max( γ(t), l_a(t) )  +  δ · (1 − l_a(t)) · l_s(t) · (1 − γ(t))
+
+**The *Zeitrente* guarantee.** On tariff `zeitrente` with a term (`annuity_term_m() > 0`) the cell
+`guarantee_period_m()` is the term, `G = annuity_term_m()` months, and the column is not read there. So
+`guarantee_end_mth()` is the end of the term, `certain_floor(t)` is 1 over the whole term, and after a death in
+payment the instalments run on to the beneficiaries until it ends, as under any *Rentengarantiezeit*; the
+price, the reserve and the run-off of the guarantee read the same cell. The annuity is therefore paid over the
+term whether the annuitant lives or not, and the survival of the annuitant gates it only after the term. On
+`abgekuerzt`, on every other tariff with a term, and on `zeitrente` without a term, the cell returns the column
+`guarantee_period_m` as it stands; the temporary life annuity there ends at the death or the term, whichever is
+first. `check_death_option_xor()` is unchanged and reads the same cell, so a *Zeitrente* with the refund on death
+is reported false, as any guarantee with the refund is.
 
 **The survival index of a payment is `t` under both timings.** With month starts as the payment
 instants, an advance instalment for month `t` and an arrears instalment covering `[t − p, t)` are both

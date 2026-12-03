@@ -378,6 +378,25 @@ def annuity_duration_m_init():
     return max(0, duration_m_init() - ret_start_mth())               # noqa: F821
 
 
+def guarantee_period_m():
+    """G: the *Rentengarantiezeit* in months; 0 = none.
+
+    On the tariff ``zeitrente`` with a *Rentendauer* (``annuity_term_m()`` above 0) the
+    guarantee is the whole term: the annuity is paid over it whether or not the annuitant
+    lives, and where the annuitant dies within it the instalments run on to the beneficiaries
+    up to its end. Every other point keeps the model point's ``guarantee_period_m`` column,
+    so the abgekürzte Leibrente (``abgekuerzt`` and any other tariff with a term) is unchanged,
+    and so is ``zeitrente`` without a term, on which the column is read as it stands.
+
+    Override reason: the *Zeitrente* is a guarantee over its whole term, a rule of its tariff
+    ``tariff_id`` (products/sofortrente/technical-notes.md, section "Payment months, the
+    certain floor and the payment factors")
+    """
+    if tariff_id() == "zeitrente" and annuity_term_m() > 0:          # noqa: F821
+        return annuity_term_m()                                      # noqa: F821
+    return int(model_point()["guarantee_period_m"])                  # noqa: F821
+
+
 def annuity_death_form():
     """The *Kapital-* / *Beitragsrückgewähr* election: ``none`` or ``premium_refund_less_annuity``.
 

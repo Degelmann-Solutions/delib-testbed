@@ -454,6 +454,16 @@ annuity is struck at the *Rentenfaktor* of the later age. The *Beitragssumme* st
 the agreed age, and an extension past the agreed latest age is refused. An extension agreed in the past,
 or not before the start, has no effect. Modelled as the rule on `payout_start_mth()`.
 
+***Übertragung von Kapital in den Vertrag.*** Capital from another certified *Basisrentenvertrag* of the same
+person may be paid into this contract as one amount in a policy month (`transfer_in_m`, counted from 1, 0 =
+never; `transfer_in_amount` the amount, `0,0` for none). The amount is no premium: it raises the
+*Deckungskapital* of the contract from the policy year that begins in the month of the transfer, or else from
+the next policy year, and bears that year's interest and so raises the annuity. No charge falls on the amount,
+no *Abschlusskosten* and no commission follow it, and the *Zuzahlung* and the *laufende Beitrag* are unchanged.
+A transfer in the past has no effect, and none is booked from *Rentenbeginn*. Whether such a transfer is
+tax-free is not asserted here: the conditions the BMF guidance sets are the open point of gap 13 (see the
+table of the contract's features). Modelled as the rule on `account_move_columns()`.
+
 ### The Rechnungszins, the guarantee vintages and the Zillmerung cap
 
 The rule: § 2 DeckRV fixes the maximum rate at which a German life insurer may discount its statutory

@@ -1039,6 +1039,40 @@ the core's `ret_start_mth()` raises its `ValueError` beyond `ret_age_latest` whe
 `extend_term_m` or `extend_m` is 0, or the extension is past or not before the agreed start,
 `deferment_extension_m()` is 0 and nothing changes, with no error.
 
+**An agreed transfer in of capital (`transfer_in_m`, `transfer_in_amount`).** Capital from another
+certified *Basisrentenvertrag* of the same person enters the contract as one payment in the policy month
+`transfer_in_m` (counted from 1, 0 = never) of the amount `transfer_in_amount` (neutral `0.0`). It is not a
+premium: it carries no premium charge, no *Abschlusskosten*, no commission and no *Zillmerung*, and it moves
+neither `premiums` nor `prem_pp`. It is the rule on the product's `account_move_columns()`, an entry of the
+core's form (`docs/core.md`, "The account movements and the further exits", rule 7):
+
+```
+(name, amount, account, timing, column, moves_guarantee) = ("transfer_in", transfer_in_pp, "av", "start", "transfer_in", False)
+```
+
+The entry is added behind the core's pot and subsidy entries only where `event_acts(transfer_in_m())` holds
+and `transfer_in_amount() > 0.0`. The year it is booked in is
+
+```
+transfer_in_year() = (event_t(transfer_in_m()) − account_move_origin_mth() + 11) // 12    if event_acts(transfer_in_m())
+                   = −1                                                                   otherwise
+```
+
+that is the projection year beginning in the event's month, or the next one where the event falls later in
+its year, the origin being 0 on this product. `transfer_in_pp(k)` is `transfer_in_amount()` where
+`k = transfer_in_year()` and 0.0 in every other year. The amount is credited with the year's rate in both
+stocks, the premium-paying one per policy in `av_pp_at(k, "AFT_PREM")` and the premium-free block at fund
+level in `av_pu_at(k, "AFT_PREM")`, times `pols_paidup(12 k)` there, so it enters the *Deckungskapital* at
+the start of its year and bears the interest of that year, and through the fund it enters the annuity struck
+at `k_conv()`. The core pays it into the column `transfer_in` in the first month of its year, on
+`pols_if(12 k)`, and `net_cf` takes it. No charge is taken on the amount; the charges of the fund act on the
+account as they do on any balance. `check_av_roll_fwd_resid`, `check_net_cf_resid` and
+`check_no_capital_resid` read the sums of the core and no check is changed. On the neutral values, where
+`transfer_in_m` is 0 or `transfer_in_amount` is 0.0, and where the event is past (`event_is_past`), the list
+is the core's and nothing changes, with no error. From *Rentenbeginn*, `accounts_open(k)` is false: a transfer whose
+booking year is the conversion year `k_conv()` or later is booked nowhere, and no error is raised. Whether the transfer is tax-free is
+not asserted here: the conditions of the transfer are the open point of the product's gap 13.
+
 ### The annuity in payment, and the Rentengarantiezeit ledger
 
 ```
@@ -1145,7 +1179,7 @@ published because a reader cannot follow the projection without them, and named 
 `check_net_cf()`'s docstring as excluded from the identity. The *Zuzahlung* has no column of its
 own: it is the cell `zuz_pp(k)`, a distinct premium form on a distinct charge basis.
 
-**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eight further columns, in this order: `res_tariff`, `zzr`, `claims_rider`, `claims_commutation`, `transfer_in`, `transfer_out`, `fees_event` and `premiums_topup`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month**: no formula computes them yet. None of them enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_rider`, `claims_commutation`, `transfer_in`, `transfer_out` and `fees_event` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `premiums_topup` is a cell of this tariff alone, and the schema gives its name only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. Two of the columns meet a statement of these notes: the *Zuzahlung* has no column of its own in the table above and is collected in `premiums`, and the *Deckungskapital* is kept out of this frame, as the next paragraph says; `premiums_topup` and `res_tariff` are the schema's columns for the two and hold neither while they are zero. The columns the frame had before keep their names and their order.
+**The result columns of the schema build.** Behind the columns above, `result_cf()` carries eight further columns, in this order: `res_tariff`, `zzr`, `claims_rider`, `claims_commutation`, `transfer_in`, `transfer_out`, `fees_event` and `premiums_topup`. They are the result columns the schema of the result tables gives this product class (`docs/vorbau.md`), and **every one is zero in every month** but `transfer_in`, which carries the transfer in of "An agreed transfer in of capital" in its month of booking, and the rest of which no formula computes yet. `transfer_in` enters `net_cf` and `check_net_cf_resid` as a payment of the account; none of the others enters `claims`, `net_cf`, `liability_cf` or a `check_*` identity, and a sum over the frame's months adds zero for each. `res_tariff`, `zzr`, `claims_rider`, `claims_commutation`, `transfer_in`, `transfer_out` and `fees_event` are cells of the core, which holds the result quantities several product classes carry (`docs/core.md`, "The outputs and checks"); `premiums_topup` is a cell of this tariff alone, and the schema gives its name only; the description below is set right against the catalogue of the class the schema cites (`docs/vorbau.md`, "What stays open"). `res_tariff` and `zzr` are balances or counts and not flows; how an annual view takes them is settled by the commit that first computes one. Two of the columns meet a statement of these notes: the *Zuzahlung* has no column of its own in the table above and is collected in `premiums`, and the *Deckungskapital* is kept out of this frame, as the next paragraph says; `premiums_topup` and `res_tariff` are the schema's columns for the two and hold neither while they are zero. The columns the frame had before keep their names and their order.
 
 | Column | The quantity it is to hold; zero until a formula computes it |
 |---|---|

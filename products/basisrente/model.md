@@ -374,6 +374,16 @@ neutral values, or where the extension is past or not before the start, `deferme
 and nothing changes. Model point 21 carries a 60-month extension. The full rule is in
 `technical-notes.md`, "An agreed extension of the deferment".
 
+**An agreed transfer in of capital.** The columns `transfer_in_m` (policy month from 1, 0 = never) and
+`transfer_in_amount` (neutral `0.0`) state a single payment of capital from another certified contract of the
+same person. The product's `account_move_columns()` adds the entry `transfer_in` to the account `av` at the timing
+`start`, column `transfer_in`, behind the core's pot entries, where the event acts and the amount is above 0.0.
+`transfer_in_year()` names the projection year it is booked in, the year that begins in the event's month or
+else the next, and `transfer_in_pp(k)` gives the amount per policy in that year. The amount enters the
+*Deckungskapital* of both stocks and bears that year's interest, pays into `transfer_in` on `pols_if(12 k)` and
+enters `net_cf`; no charge falls on it, and no check changes. On the neutral values, and for a past event, nothing
+changes and no error is raised. The full rule is in `technical-notes.md`, "An agreed transfer in of capital".
+
 ## Death, the survivor channel and the *Rentengarantiezeit*
 
 With the survivor rider off — `survivor_share = 0`, the base design and the anchor's setting

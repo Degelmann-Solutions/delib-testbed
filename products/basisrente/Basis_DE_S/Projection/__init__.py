@@ -1408,6 +1408,57 @@ def account_move_pols(k, timing):
     return pols_if(12 * k)
 
 
+def account_move_columns():
+    """The movements of the contract's accounts: the core's entries of the pots and of a state
+    subsidy, behind them the transfer in of capital from another provider.
+
+    The transfer in is an entry of ``av``, the *Deckungskapital*, at the timing ``start``, in
+    the column ``transfer_in`` of the frame, with no guarantee moved beside it; its amount per
+    policy is :func:`transfer_in_pp`. The entry is added only where :func:`transfer_in_m` acts,
+    :func:`event_acts`, and :func:`transfer_in_amount` is above 0.0. On the neutral values, and
+    where the event is past, the list is the core's and no cell adds a term.
+
+    Override reason: the Basisrente takes capital from another certified contract of the same
+    person as a single payment into the account, products/basisrente/technical-notes.md,
+    "An agreed transfer in of capital"
+    """
+    out = pot_move_columns() + subsidy_move_columns()                # noqa: F821
+    if event_acts(transfer_in_m()) and transfer_in_amount() > 0.0:   # noqa: F821
+        out = out + (("transfer_in", transfer_in_pp, "av", "start", "transfer_in", False),)  # noqa: F821
+    return out
+
+
+def transfer_in_year():
+    """The projection year of the account in which the transfer in is booked: the year that
+    begins in the month of the event, else the next year to begin; -1 for none.
+
+    ``(event_t(transfer_in_m()) - account_move_origin_mth() + 11) // 12`` where
+    :func:`event_acts` is true; -1 where ``transfer_in_m()`` is 0 for never or the event is past.
+    On the core's grid the origin is 0, so a movement in month ``12 k`` belongs to year k and
+    one in any later month of year k belongs to year k + 1.
+    """
+    if not event_acts(transfer_in_m()):                              # noqa: F821
+        return -1
+    return (event_t(transfer_in_m()) - account_move_origin_mth() + 11) // 12   # noqa: F821
+
+
+def transfer_in_pp(k):
+    """The transfer in per policy in period k: :func:`transfer_in_amount` in the year
+    :func:`transfer_in_year` names, 0.0 in every other year.
+
+    The amount the ``start`` movement of that year carries into the account, :func:`account_move_columns`,
+    which the core pays into the column ``transfer_in`` in the first month of the year on
+    ``pols_if(12 k)``.
+
+    Override reason: the amount per policy of the entry of the transfer in, the amount in its
+    year and nothing in the others, products/basisrente/technical-notes.md,
+    "An agreed transfer in of capital"
+    """
+    if k == transfer_in_year():                                      # noqa: F821
+        return transfer_in_amount()                                  # noqa: F821
+    return 0.0
+
+
 def pols_gtd_init():
     """g at the valuation date: the *Rentengarantiezeit* continuations running at the
     valuation date of a point in payment, the class column ``pols_gtd_init``, policies.

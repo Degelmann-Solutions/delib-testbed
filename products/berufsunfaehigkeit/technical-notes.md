@@ -367,7 +367,7 @@ shown takes its base value (`annuity_esc_rate` 0,02, `premium_form` `level`, `dy
 | 12 | none | 30 | M | BG1 | 1 500 | 67 / 67 | 0 | **options off** — `annuity_esc_rate` 0,00, `WE` 0 |
 | 13 | none | 50 | F | BG1 | 2 500 | 67 / 67 | 12 | premium **override** 2 400,00 € p.a., `beitragsverrechnung` 0,55, longest *Karenzzeit* |
 | 14 | none | 30 | F | BG1 | 1 500 | 67 / 67 | 0 | **Schema point: keys.** Its `tariff_generation` is the generation of its *Beginnjahr*, as on the point it descends from (it carried `2017` until 2026-11-27). Descends from point 1 and is still computed as point 1: no formula reads the columns it sets; as 1 with `policy_id` = `BU-000014`, `tariff_id` = `buz_rente`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
-| 15 | none | 30 | M | BG1 | 1 500 | 67 / 67 | 0 | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: no formula reads the columns it sets; as 2 with `policy_id` = `BU-000015`, `contract_id` = `BU-000002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `BU-000002`, `coinsurance_share` = `0.5` |
+| 15 | none | 30 | M | BG1 | 1 500 | 67 / 67 | 0 | **Schema point: contract and slices.** Descends from point 2 and is computed as point 2, except that its `slice_kind` `dynamik` is not `stamm`, so `stamm_factor()` is 0 and its `expenses(t)` carries no flat administration (`load_admin_pp_ann`); no other formula reads the columns it sets; as 2 with `policy_id` = `BU-000015`, `contract_id` = `BU-000002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `BU-000002`, `coinsurance_share` = `0.5` |
 | 16 | none | 30 | F | BG4 | 1 500 | 67 / 67 | 0 | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets; as 3 with `policy_id` = `BU-000016`, `issue_month` = `7`, `birth_year` = `1996`, `birth_month` = `9`, `main_due_month` = `7`, `contract_date_offset_m` = `6`, `tax_start_year` = `2026`, `smoker` = `N`, `lives` = `2`, `issue_age2` = `40`, `birth_year2` = `1985`, `birth_month2` = `3`, `sex2` = `M`, `smoker2` = `N`, `joint_form` = `last`, `life2_alive_init` = `0` |
 | 17 | none | 25 | F | BG2 | 1 200 | 67 / 67 | 0 | **Schema point: benefit and premium.** Descends from point 4 and is still computed as point 4: no formula reads the columns it sets; as 4 with `policy_id` = `BU-000017`, `sum_assured` = `25000.0`, `policy_term_m` = `240`, `prem_term_m` = `120`, `prem_employer_share` = `0.5`, `premium_pattern_id` = `steigend_a`, `int_step_id` = `treppe_a`, `payout_plan_id` = `plan_a`, `benefit_schedule_id` = `linear_fallend`, `benefit_scale_id` = `delib_std`, `risk_rider_sum` = `10000.0`, `rating_add_permille` = `2.5`, `rating_age_shift` = `3`, `rating_end_m` = `60`, `rating_kind` = `medical`, `accident_rider_sum` = `20000.0`, `di_waiver` = `1`, `di_rider_annuity` = `6000.0`, `ci_share` = `0.5`, `care_rider_annuity` = `3000.0`, `survivor_rider_annuity` = `2400.0` |
 | 18 | none | 40 | M | BG3 | 2 000 | 67 / 67 | 6 | **Schema point: surplus.** Descends from point 5 and is still computed as point 5: no formula reads the columns it sets; as 5 with `policy_id` = `BU-000018`, `surplus_use` = `bonusrente`, `surplus_use_next` = `beitragsverrechnung`, `surplus_switch_m` = `61`, `surplus_use_payout` = `bonusrente`, `av_sur_pp_init` = `350.0`, `bonus_si_init` = `800.0`, `term_bonus_pp_init` = `120.0`, `bonus_res_pp_init` = `400.0`, `bonus_annuity_pp_init` = `60.0`, `risk_bonus_pct` = `0.25`, `bwr_key_init` = `150.0`, `sockel_pp_init` = `200.0` |
@@ -708,7 +708,7 @@ source supplies.
 | `load_acq_net_bsum_once` — *Abschluss- und Vertriebskosten* of a *Nettotarif* | **0,5 % of the *Beitragssumme* (5 ‰)**, charged once at issue, **in every generation and on every sales channel**; read by `acq_bsum_rate()` where `net_tariff` is 1, before the channel is asked, in the equivalence and in `expenses(t)`; the reserve reads no cost | an instruction of the owner, 2026-11-30, below the 25 ‰ cap [R13] [REG-R16]; **[std]**; to be confirmed by the owner |
 | `acq_run_prem_direkt` — running *Abschlusskosten* of the direkt channel | **+ 2,5 percentage points** on the *Bruttobeitrag*, over the whole premium term, so the proportional *Verwaltungskosten* of the direkt channel are **11,5 %** instead of 9 %; read by `acq_run_prem_rate()` through `load_admin_prem_eff()` where `sales_channel` is `direkt` and `net_tariff` is 0, in the equivalence and in the proportional part of `expenses(t)`; the reserve reads no cost | an instruction of the owner, 2026-11-30; **[std]**; to be confirmed by the owner |
 | `load_admin_prem_inst` — proportional *Verwaltungskosten* | **9 % of the *Bruttobeitrag***, every month a premium is due, plus the channel uplift above on the direkt channel | **[std]** |
-| `load_admin_pp_ann` — flat *Verwaltungskosten* | **18,00 € per policy per year**, charged 1/12 monthly, **level in euro** | **[std]** |
+| `load_admin_pp_ann` — flat *Verwaltungskosten* | **18,00 € per policy per year**, charged 1/12 monthly, **level in euro**; in `expenses(t)` on the *Stammscheibe* of the contract only (`stamm_factor()`), once per contract | **[std]** |
 | `load_claim_assess_pp_once` — *Leistungsbearbeitung*, assessment | **800,00 € per claim inception** | **[std]** |
 | `load_claim_admin_pp_mth` — *Leistungsbearbeitung*, maintenance | **12,00 € per month a claim is in payment** | **[std]** |
 | Expense inflation | **None.** A German *Verwaltungskostenzuschlag* is fixed in the tariff at conclusion | **[std]** |
@@ -905,9 +905,10 @@ it is named so that a user who takes it knows what to change. On eleven of the t
     claims(t,"BU_RENTE")      = [ Σ_{z>K} R_p(t,z) l_d(t,z) + Σ_k V_r(t,k) ]  x 1{x(t) < benefit_end_age}
     claims(t,"REINTEGRATION") = wiedereingliederung_m x V_r(t,3) x (1 - q^a_m(t))
     claims(t,"LAPSE")         = 0                                              [R9] [R5]
+    stamm(t)            = 1 on the Stammscheibe of the contract (is_stamm_slice()), 0 on every other slice
     expenses(t)         = (A x prem_gross_level_pp() x BS_unit + K_r) x 1{t = 0 and duration_m_init = 0}
                         + β x P_b(t) x L_p(t)
-                        + γ / 12 x L(t)
+                        + stamm(t) x γ / 12 x L(t)
     claim_expenses(t)   = c_a x pols_inception(t)
                         + c_m x [ Σ_{z>K} l_d(t,z) + Σ_k l_r(t,k) ] x 1{x(t) < benefit_end_age}
     net_cf(t)           = premiums(t)
@@ -922,6 +923,20 @@ once, at `t = 0`, and only on a new-business point**: an in-force point has alre
 charging it again at the valuation date is pitfall 14. The one-off risk-check cost `K_r`
 (`rating_acq_pp_once()`, 150 € where `rating_kind` is not `none`, 0 otherwise) is part of that same
 acquisition expense, so it follows the same rule.
+
+**The flat administration falls once per contract, on the *Stammscheibe*.** The flat *Verwaltungskosten*
+`γ / 12 x L(t)` is a cost the insurer has per policy and not per euro of premium or benefit, so a slice
+that is not the *Stammscheibe* of its contract (a *Dynamik*, a *Zuzahlung*, a *Nachversicherung* or any
+other slice, `slice_kind` other than `stamm`) bears none of it: the `stamm_factor()` of that slice is 0, and
+the cell multiplies the flat charge by it (`admin_flat` in `expenses(t)`). On a point with `slice_kind` =
+`stamm`, which is every contract of one slice, the factor is 1 and nothing changes. The acquisition charge
+and the risk-check cost stay on every slice, as they do on a new-business point only, and the
+*Leistungsbearbeitungskosten* scale with claims and stay on every slice; the premium's own flat loading
+(`pv_admin_first()`, the *Stückkostenzuschlag* in the equivalence of `prem_gross_level_pp()`) stays per slice
+as well, so a non-*Stammscheibe* slice still prices the flat loading into its premium while its cash flow
+does not carry it. The shipped schema point of the second slice (`dynamik`) therefore carries no flat
+administration, and its `expenses(t)` falls by that charge; that is the rule and not a change of the
+premium.
 
 `result_cf()` publishes, indexed by `t` with `df.index.name == "t"`, in this order:
 

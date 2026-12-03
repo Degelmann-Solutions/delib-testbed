@@ -2987,6 +2987,21 @@ def claims_other(t, kind):
     raise ValueError("invalid kind")
 
 
+def stamm_factor():
+    """The share of a rule that falls once per contract and not per slice: 1.0 on the
+    *Stammscheibe* of the contract, 0.0 on every other slice.
+
+    ``is_stamm_slice()`` read as a factor, so that a per-contract expense is multiplied by it
+    and the slices that are not the *Stammscheibe* (a *Dynamik*, a *Zuzahlung*, a *Nachversicherung*
+    or any other slice) carry none of it. A point of the slice ``stamm`` is 1.0, and no error is
+    raised on any point.
+
+    Read by :func:`expenses` for the flat administration, the cost the insurer has per policy
+    and not per euro of premium, docs/core.md, "The contract and its slices", rule 2.
+    """
+    return 1.0 if is_stamm_slice() else 0.0                          # noqa: F821
+
+
 def expenses(t):
     """Total administration expense at the start of month t **[std]**.
 
@@ -3012,7 +3027,9 @@ def expenses(t):
       channel the share is 11,5 % instead of 9 % (:func:`acq_run_prem_rate`);
     * **flat administration**, ``load_admin_pp_ann / 12`` per in-force policy per month,
       **uninflated**, because a German *Verwaltungskostenzuschlag* is fixed in the tariff
-      at conclusion.
+      at conclusion; a per-contract cost, borne by the *Stammscheibe* only
+      (:func:`stamm_factor`), so a slice that is not the Stammscheibe of its contract
+      carries none of it (docs/core.md, "The contract and its slices", rule 2).
 
     Commission is not a separate line: it sits inside ``acq_bsum_rate()``, the standard rate
     or the *Maklerweg*'s, which is the German
@@ -3033,7 +3050,7 @@ def expenses(t):
                + rating_acq_pp_once())                               # noqa: F821
     admin_prop = (load_admin_prem_eff("prem")                        # noqa: F821
                   * prem_charged_inst_pp(t) * pols_prem(t))
-    admin_flat = param_basis("prem", "load_admin_pp_ann") / 12.0 * pols_if(t)  # noqa: F821
+    admin_flat = param_basis("prem", "load_admin_pp_ann") / 12.0 * pols_if(t) * stamm_factor()  # noqa: F821
     return acq + admin_prop + admin_flat
 
 

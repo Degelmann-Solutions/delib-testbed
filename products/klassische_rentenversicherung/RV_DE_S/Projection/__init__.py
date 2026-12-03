@@ -1460,11 +1460,16 @@ def account_move_columns():
     the agreed top-up is due (:func:`event_acts` of :func:`topup_m` and :func:`topup_amount`
     above 0), the top-up ``topup``, :func:`topup_pp`, into the *Deckungskapital* at the timing
     ``start``, column ``premiums`` and moving the guarantee, and its acquisition cost
-    ``topup_cost``, :func:`topup_cost_pp`, out of the same account at ``start``, column ``""``.
+    ``topup_cost``, :func:`topup_cost_pp`, out of the same account at ``start``, column ``""``;
+    then, where the agreed withdrawal is due (:func:`event_acts` of :func:`wd_m` and
+    :func:`wd_amount` above 0), the withdrawal ``withdrawal``, :func:`wd_pp`, out of the
+    *Deckungskapital* at the timing ``end``, column ``claims_partial`` and moving the guarantee.
 
     Override reason: the administration charge on the *Ansammlungsguthaben* is a movement of
     that account, products/klassische_rentenversicherung/technical-notes.md:810; the agreed
-    top-up is a movement of the *Deckungskapital*, products/klassische_rentenversicherung/technical-notes.md, "The agreed top-up"
+    top-up is a movement of the *Deckungskapital*, products/klassische_rentenversicherung/technical-notes.md, "The agreed top-up";
+    the agreed withdrawal is a payment out of the *Deckungskapital*,
+    products/klassische_rentenversicherung/technical-notes.md, "The agreed withdrawal"
     """
     entries = pot_move_columns() + subsidy_move_columns() + (        # noqa: F821
         ("admin_av_sur", admin_av_sur_pp, "av_sur", "end", "", False),)  # noqa: F821
@@ -1472,7 +1477,45 @@ def account_move_columns():
         entries = entries + (                                        # noqa: F821
             ("topup", topup_pp, "av", "start", "premiums", True),    # noqa: F821
             ("topup_cost", topup_cost_pp, "av", "start", "", False))  # noqa: F821
+    if event_acts(wd_m()) and wd_amount() > 0.0:                     # noqa: F821
+        entries = entries + (                                        # noqa: F821
+            ("withdrawal", wd_pp, "av", "end", "claims_partial", True),)  # noqa: F821
     return entries
+
+
+def wd_year():
+    """The policy year of the agreed withdrawal's payment, -1 for none.
+
+    The withdrawal ``wd_m()`` (a policy month counted from 1) is paid out of the account of the
+    policy year that contains its month, ``(event_t(wd_m()) - account_move_origin_mth()) // 12``,
+    so the year is closed at its end, after the year's interest. -1 where :func:`event_acts` of
+    :func:`wd_m` is false, that is for 0 (never) and for a past event, which name no year of the
+    frame. An event behind the frame names a year beyond it, and no movement falls in the frame.
+    """
+    if not event_acts(wd_m()):                                       # noqa: F821
+        return -1
+    return (event_t(wd_m()) - account_move_origin_mth()) // 12       # noqa: F821
+
+
+def wd_pp(k):
+    """The withdrawal paid per policy out of the *Deckungskapital* in policy year k, negative:
+    minus the agreed amount :func:`wd_amount`, limited to the account after the year's interest and
+    before the movements at the year's end, ``av_pp_at(k, "AFT_PREM") + int_credited_pp(k)``; 0.0 in
+    every year but :func:`wd_year`.
+
+    The account is not read at ``"AFT_INT"``, which contains the movement itself. No charge and no
+    fee falls on the withdrawal, and the *Ansammlungsguthaben* is not drawn on. The payment is the
+    column ``claims_partial`` at the year's last month, paid on ``pols_if(12 k)``, and it moves the
+    guaranteed benefit, so the premiums paid back on death fall from the following year
+    (:func:`prem_cum_pp`). Nothing is paid after the *Rentenbeginn*, the account being closed there.
+
+    Override reason: the agreed withdrawal is a payment out of the *Deckungskapital*,
+    products/klassische_rentenversicherung/technical-notes.md, "The agreed withdrawal"
+    """
+    if k != wd_year():                                               # noqa: F821
+        return 0.0
+    balance = av_pp_at(k, "AFT_PREM") + int_credited_pp(k)           # noqa: F821
+    return -min(wd_amount(), max(0.0, balance))                      # noqa: F821
 
 
 def topup_year():

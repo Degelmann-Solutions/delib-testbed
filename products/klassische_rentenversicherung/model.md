@@ -253,6 +253,17 @@ premiums paid back on death rise from the following year. The *Ansammlungsguthab
 zillmered charge stay as they are; `topup_effect` is not read and no minimum or maximum is tested. On `topup_m` 0 or
 `topup_amount` 0.0 nothing changes, and no error is raised; a top-up after the *Rentenbeginn* acts in no month.
 
+**The agreed withdrawal.** A withdrawal agreed in the model point, `wd_m` above 0 with `wd_amount` above 0, takes an
+amount out of the *Deckungskapital* before the *Rentenbeginn*. The product's `account_move_columns()` gains one entry
+behind the top-up entries, only where `event_acts(wd_m())` holds and `wd_amount()` is above 0: `withdrawal`, the
+amount `wd_pp(k)` at the timing `end` into the column `claims_partial`, moving the guarantee. `wd_year()` names the
+policy year that contains the withdrawal's month, and `wd_pp(k)` is the negative amount in that year only, limited to
+the *Deckungskapital* after the year's interest and before the year's end movements. The payment stands in
+`claims_partial` in the year's last month on `pols_if(12k)`, the *Deckungskapital* at the year's end is lower by the
+amount, and the premiums paid back on death fall from the following year. No charge or fee is taken, and the
+*Ansammlungsguthaben*, the *Beitragssumme* and the premium stay as they are. On `wd_m` 0 or `wd_amount` 0.0 nothing
+changes, and no error is raised; a withdrawal after the *Rentenbeginn* acts in no month.
+
 ## The § 169 Abs. 3 floor, carried as a difference
 
 The surrender value is floored at the *Deckungskapital* that results from spreading the charged

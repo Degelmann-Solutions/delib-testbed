@@ -276,8 +276,8 @@ The right-hand column names the points that exercise each attribute away from it
 | `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase; 0 for never. Neutral value `0` on every point | none |
 | `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | none |
 | `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends. Neutral value `0` on every point | none |
-| `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | none |
-| `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | none |
+| `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | `wd_year()`, `account_move_columns()` (where with `wd_amount`) |
+| `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | `wd_pp()`, `account_move_columns()` (where with `wd_m`) |
 | `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | none |
 | `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
@@ -773,6 +773,29 @@ A top-up after the *Rentenbeginn* (`accounts_open(k)` false) acts in no month, a
 does. The rule checks no minimum or maximum and does not read `topup_effect`. On every point with `topup_m` 0 or
 `topup_amount` 0.0 the list is not extended, so the cells give what they gave before and no error is raised. The
 point 21 of the base run carries a top-up, and its result changes by that rule; no check cell is changed.
+
+**The agreed withdrawal ([std], task Entnahme vor Rentenbeginn).** Where the model point states a withdrawal,
+`wd_m` above 0 with `wd_amount` above 0, the policy takes an amount out of the *Deckungskapital* before the
+*Rentenbeginn*. It is an entry of `account_move_columns()`, `withdrawal`, at the timing `end`, column
+`claims_partial`, `moves_guarantee` True, with the amount `wd_pp(k)` of the policy year `k = wd_year()`:
+
+    wd_year()  = −1, where event_acts(wd_m()) is false (never, or a past event);
+                 else (event_t(wd_m()) − account_move_origin_mth()) // 12
+    wd_pp(k)   = −min(wd_amount(), max(0, av_pp_at(k, "AFT_PREM") + int_credited_pp(k)))  where k = wd_year();  0.0 otherwise
+
+The year is the one that contains the withdrawal's month, and the account is closed at that year's end, after the
+year's *Rechnungszins*: the amount is limited to the *Deckungskapital* of the year after interest and before the
+movements at the year's end, and `av_pp_at(k, "AFT_INT")` is not read, since it contains the movement itself. The
+payment stands in the column `claims_partial` in the year's last month, on the count `pols_if(12k)` the annual
+account is weighted at. The *Deckungskapital* at the end of year `wd_year()` falls by the amount, and the premiums
+paid back on death, `prem_cum_pp`, fall by the whole amount from the following year. The withdrawal carries no
+*Stornoabzug* and no fee, and the *Ansammlungsguthaben*, the *Beitragssumme* and the premium are not touched. Since
+the amount is a payment out and not a charge, it is not a term of `charge_due_pp`.
+
+A withdrawal after the *Rentenbeginn* (`accounts_open(k)` false) acts in no month, as every movement of the account
+does. On every point with `wd_m` 0 or `wd_amount` 0.0 the list is not extended, so the cells give what they gave
+before and no error is raised. The base run's point 21 carries a withdrawal and its result changes by that rule; no
+check cell is changed.
 
 ---
 

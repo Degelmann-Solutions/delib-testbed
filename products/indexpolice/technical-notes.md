@@ -288,7 +288,7 @@ from its base value, so that no column is carried without being tested.
 | `manual_adj_pp_init` | number, may be negative | A manual correction of the contract value per policy, a booked Berichtigung of the Bestandsführung (old stock), added to the opening account at the valuation date. Read by `av_open_pp()` alone, which adds it to `av_pp_init` and `arrears_pp_init` before the floor at 0. Neutral value `0.0` on every point; point 19 carries a correction | `av_open_pp()` |
 | `pup_m` | int ≥ 0 | The first paid-up policy month, counted from 1; 0 for never. The model counts on the frame through the core's `event_t`, `t = pup_m − 1`, in `pup_start_mth`: the core's state of a month is `paid_up` from that month on, and `prem_due` and `prem_pp` ask through the core's `prem_flow_share_y`, so no instalment flows from the month of the election on: a policy year that starts at or after it pays no premium, and the policy year it falls in pays, at its start, the share of its instalments due before it (the whole year for an annual payer). `0` on every point | all, derived |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
-| `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |
+| `reinstate_m` | int ≥ 0 | Policy month of the reinstatement, counted from 1; 0 for never. The premium is paid again from that month, `reinstate_start_mth = reinstate_m − 1`, section "The agreed Wiederinkraftsetzung". Neutral value `0` on every point | `reinstate_start_mth` (section "The agreed Wiederinkraftsetzung") |
 | `dyn_rate` | number ≥ 0 | The annual rate of the agreed indexation of the premium. Neutral value `0.0` on every point | none |
 | `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point | none |
@@ -1224,6 +1224,25 @@ What follows from the frame:
 - **Rentenbeginn.** No transfer is made from *Rentenbeginn* on (`t < payout_t()`): a `transfer_out_m` at or after it has no effect.
 
 On the neutral values, `transfer_out_m` = 0 or `transfer_allowed` = 0, `transfer_out_rate` is 0.0 in every month, `exit_other_columns()` is `()` or the rate is 0 throughout, and nothing changes; a past event lies before the frame and acts in no month. No check cell is changed.
+
+### The agreed Wiederinkraftsetzung (`reinstate_m`)
+
+From the policy month `reinstate_m` (counted from 1, 0 = never) a contract that is premium-free (*beitragsfrei*) pays the agreed premium again. The condition is that the contract is premium-free before that month: at the valuation date `prem_status` = `paid_up`, from the policy month `pup_m` of an agreed *Beitragsfreistellung*, or from the arrears after `arrears_paid_up_m()` months (the owner's decision of 2 December 2026: the reinstatement holds also after the arrears). The rule is one hook of the core and no core cell changes:
+
+    reinstate_start_mth() = reinstate_m − 1   where event_acts(reinstate_m()), else −1
+
+The core's `prem_status_mth` turns a `paid_up` or `dormant` state into `paying` from `reinstate_start_mth()` on, where that lies after `prem_free_start_mth()` and not before the valuation month. Before that month the contract stays premium-free, as before.
+
+What follows from the frame:
+
+- **The premium.** `prem_due(t)` asks `prem_flow_share_y(k) > 0`, and `prem_pp(k)` multiplies the premium by that share. From the first policy year whose first month lies at or after `reinstate_m`, the agreed premium flows again, as long as the premium term runs.
+- **The part-year.** If `reinstate_m − 1` is not a policy anniversary, the year that contains it pays already the share `prem_flow_share_y(k)` of its premium, the instalments from `reinstate_m` on. The cells that read the state of the first month of the year (`is_prem_paid_up(12 k)`, the anniversary) still see the premium-free contract for that year. This is intended: the owner decided the year is a part-year.
+- **The reserve charge.** `charge_admin_av_rate(k)` reads `is_prem_paid_up(12 k)`: from the first policy year whose first month lies at or after `reinstate_m`, it is the rate of the paying contract `charge_admin_av_ann`, not `charge_admin_pup_av_ann`. In the part-year the rate stays at the paid-up value.
+- **The guarantee and the account.** The *Beitragsgarantie* `prem_gross_cum_pp` grows again with the premiums paid. The premiums of the premium-free period are not paid back and are missing from the guarantee and from the account. No payment is made for the premium-free period, and no arrears are set off.
+- **Not checked.** The periods and the number of earlier reinstatements (`paid_up_m_init`, `reinstate_count_init`) are not tested. The event is taken as agreed and admissible.
+- **The past and the state before.** An event month at or before the valuation month (`event_acts` false) gives the hook −1 and has no effect. A reinstatement month at or before the start of the premium-free state (`prem_free_start_mth()`) has no effect either: the core's `prem_status_mth` keeps the state as it was, since the month does not lie after that start.
+
+On the neutral value `reinstate_m` = 0 the hook is −1, and nothing changes; no error is raised on any point. No check cell is changed.
 
 ## Known modeling pitfalls
 

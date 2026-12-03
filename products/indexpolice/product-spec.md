@@ -849,6 +849,8 @@ owed at *Rentenbeginn* lapses with the contract. Where `transfer_allowed` is 0 n
 *Rentenbeginn* has no effect. The rule is the owner's **[std]** reading, specified in `technical-notes.md` ("The agreed Übertragung
 out"); no check cell is changed.
 
+***Wiederinkraftsetzung.*** The contract may be agreed to be reinstated (`reinstate_m`, counted from 1, 0 = never): from that policy month on the premium is paid again, after a *Beitragsfreistellung* or an arrears that has turned the contract premium-free. Nothing is paid back for the premium-free period; the guaranteed capital and the account grow again only with the premiums paid, so the benefit follows the account that lacks those premiums. The premium of the policy year that contains the month is paid for the part from that month on, and the reserve charge stays at the premium-free rate for that year, as agreed. The periods of the arrears and the deferment and the number of earlier reinstatements are not checked: the event is taken as agreed and admissible. Modelled as the rule on `reinstate_start_mth()`, the hook that the core's `prem_status_mth()` reads, in the product's Projection module; specified in `technical-notes.md` ("The agreed Wiederinkraftsetzung"). No check cell is changed.
+
 ### Death before *Rentenbeginn*
 
 The *Todesfallleistung* delib models is the **return of the accumulated capital** rather than a sum at

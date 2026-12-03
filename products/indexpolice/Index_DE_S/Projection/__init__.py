@@ -1019,6 +1019,38 @@ def pup_start_mth():
     return duration_mth(event_t(m)) if event_is_set(m) else -1      # noqa: F821
 
 
+def reinstate_start_mth():
+    """The completed policy months from which a premium-free contract pays premium again
+    (*Wiederinkraftsetzung*), on the scale of :func:`duration_mth`; -1, never.
+
+    ``reinstate_m() - 1``, the policy month of the agreed reinstatement, counted from 1, as
+    completed months, where :func:`event_acts` holds (the event lies after the valuation
+    date); -1 otherwise, which covers 0 and every past month. The core's
+    :func:`prem_status_mth` turns the state ``paid_up`` (and ``dormant``) back into ``paying``
+    from this month on, where it lies after :func:`prem_free_start_mth` and not before the
+    valuation month. The contract pays again the agreed premium of each policy year whose
+    first month lies at or after ``reinstate_m``, for as long as the premium term runs, and
+    the reserve charge is the rate of the paying contract from that year on, since the year
+    reads its state at its first month. A year that begins before ``reinstate_m`` and
+    contains it pays the share of its instalments from that month on (:func:`prem_flow_share_y`),
+    while the state at its first month still reads paid-up, so its reserve charge stays at
+    the paid-up rate: a part-year, as agreed. No payment of the premium-free period is made,
+    no period of the arrears or the deferment is checked, and no count of earlier
+    reinstatements is tested: the event is taken as agreed and admissible. The
+    *Beitragsgarantie* and the account grow again only with the premiums paid. The
+    reinstatement holds also after the arrears have turned the contract paid-up
+    (:func:`arrears_paid_up_m`). On the neutral value 0 and on any point not premium-free
+    before ``reinstate_m``, the value is -1 or the state does not change, and nothing is
+    raised.
+
+    Override reason: the agreed reinstatement of the Indexpolice after a Beitragsfreistellung,
+    products/indexpolice/technical-notes.md, "The agreed Wiederinkraftsetzung (`reinstate_m`)"
+    """
+    if event_acts(reinstate_m()):                                    # noqa: F821
+        return reinstate_m() - 1                                     # noqa: F821
+    return -1
+
+
 def arrears_paid_up_m():
     """The months from the valuation date after which a contract in arrears turns ``paid_up``:
     the item ``arrears_m_to_paid_up`` of *param_tariff_type.csv*, 2 months.

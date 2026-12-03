@@ -725,6 +725,8 @@ the *Rentenfaktor* of the later age apply there. The extended start must fall on
 anniversary, otherwise the model refuses it, and it must not lie beyond the agreed latest age. With
 no extension agreed, or one that is past or not before the start, nothing changes.
 
+**Repayment of withdrawn capital.** Where capital withdrawn for the home is paid back into the contract in an agreed month (`wd_repay_m`, counted from 1) in an agreed amount (`wd_repay_amount`), the repayment is a payment in without a new subsidy and without a charge: it enters the *Deckungskapital* at the start of the projection year that contains that month, or, inside a year, of the next one, raises the *Beitragsgarantie* by the full amount from the following year on, and is recorded in the subsidised pool. It is not a contribution, so it earns no Zulage and does not count toward the *Mindesteigenbeitrag*. A repayment after *Rentenbeginn* has no effect. Whether a withdrawal took place before it, and how large that was, is not checked by the model. With no repayment agreed, nothing changes.
+
 ### The *Kleinbetragsrente*
 
 Where the monthly annuity would not exceed the statutory threshold — **1,5 % of the monthly

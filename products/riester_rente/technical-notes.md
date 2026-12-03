@@ -424,8 +424,8 @@ value; the points are described under *Worked example*.
 | `guar_carve_out_cum_pp_init` | number ≥ 0 | The parts of the contributions for riders taken out of the premium guarantee up to the valuation date, per policy. Neutral value `0.0` on every point | none |
 | `guar_reduction_pp_init` | number ≥ 0 | The reduction of the premium guarantee by withdrawals up to the valuation date, per policy. Neutral value `0.0` on every point | none |
 | `wd_kind` | enum {none, eigenheim, versorgungsausgleich} | The kind of a withdrawal of capital: eigenheim for the home, versorgungsausgleich for the pension split on divorce; none for no withdrawal. Neutral value `none` on every point | `wd_kind()`, `wd_column()` (section "The agreed withdrawal of capital") |
-| `wd_repay_m` | int ≥ 0 | Policy month of the repayment of the withdrawn capital; 0 for never. Neutral value `0` on every point | none |
-| `wd_repay_amount` | number ≥ 0 | The amount repaid in that month. Neutral value `0.0` on every point | none |
+| `wd_repay_m` | int ≥ 0 | Policy month of the repayment of the withdrawn capital; 0 for never. Neutral value `0` on every point | `wd_repay_year()`, `account_move_columns()` (section "The agreed repayment of withdrawn capital") |
+| `wd_repay_amount` | number ≥ 0 | The amount repaid in that month. Neutral value `0.0` on every point | `wd_repay_pp()`, `account_move_columns()` (where with `wd_repay_m`) |
 | `zulage_delay_extra_m` | int, 0 to 24 | Further months by which the allowance arrives late. Neutral value `0` on every point | none |
 | `commute_defer` | int, 0 to 1 | 1 where the commutation of a small annuity is moved to 1 January of the following year, without interest, 0 otherwise. Neutral value `0` on every point | none |
 | `successor_switch_m` | int ≥ 0 | Policy month of the switch into the successor product, possible from 2027 on; 0 for never. Neutral value `0` on every point | none |
@@ -968,7 +968,7 @@ Consequences:
 
 ### The agreed withdrawal of capital (*Entnahme*)
 
-An agreed withdrawal is an event of the model point: `wd_m`, the policy month of the withdrawal, counted from 1 (0 for never), and `wd_amount`, the amount per policy in euros (0.0 for none), read by the core as `wd_m()` and `wd_amount()`; and `wd_kind`, the kind of the withdrawal, `none`, `eigenheim` (the *Altersvorsorge-Eigenheimbetrag*) or `versorgungsausgleich` (the pension split on divorce), read by `wd_kind()`. The rule acts only where `event_acts(wd_m())` holds and `wd_amount()` is above 0.0: on `wd_m` 0 or `wd_amount` 0.0, whatever `wd_kind` says, no entry is added and no error is raised. `wd_repay_m` and `wd_repay_amount` are read by no formula.
+An agreed withdrawal is an event of the model point: `wd_m`, the policy month of the withdrawal, counted from 1 (0 for never), and `wd_amount`, the amount per policy in euros (0.0 for none), read by the core as `wd_m()` and `wd_amount()`; and `wd_kind`, the kind of the withdrawal, `none`, `eigenheim` (the *Altersvorsorge-Eigenheimbetrag*) or `versorgungsausgleich` (the pension split on divorce), read by `wd_kind()`. The rule acts only where `event_acts(wd_m())` holds and `wd_amount()` is above 0.0: on `wd_m` 0 or `wd_amount` 0.0, whatever `wd_kind` says, no entry is added and no error is raised. The repayment of the withdrawn capital (`wd_repay_m`, `wd_repay_amount`) is the next section, "The agreed repayment of withdrawn capital".
 
 The withdrawal leaves the *Deckungskapital* of one projection year, the year that contains its month, closed at its end after the year's interest:
 
@@ -990,7 +990,33 @@ Consequences:
 - **Zulage and charges.** No Zulage is reclaimed, no acquisition, administration or commission charge reads the amount, and no contribution changes.
 - **Checks.** The roll-forward checks count the movement through `account_moved_pp` and `account_move_guar_pp`; no check cell is changed. The shipped point 20 carries a withdrawal without a named kind and its result changes, as intended.
 
-The repayment of withdrawn capital into the contract (`wd_repay_m`, `wd_repay_amount`) is not modelled, and the division of the capital into the other spouse's contract is not modelled: a *Versorgungsausgleich* is here one payment out of the account into `claims_va`.
+The division of the capital into the other spouse's contract is not modelled: a *Versorgungsausgleich* is here one payment out of the account into `claims_va`. The repayment of withdrawn capital into the contract is the next section.
+
+### The agreed repayment of withdrawn capital (*Rückzahlung* into the contract)
+
+An agreed repayment is an event of the model point: `wd_repay_m`, the policy month in which capital withdrawn for the home is paid back into the contract, counted from 1 (0 for never), and `wd_repay_amount`, the amount per policy in euros (0.0 for none), read by the core as `event_acts(wd_repay_m())` and by the product as `wd_repay_m()` and `wd_repay_amount()`. The rule acts only where `event_acts(wd_repay_m())` holds and `wd_repay_amount()` is above 0.0: on `wd_repay_m` 0 or `wd_repay_amount` 0.0 no entry is added and no error is raised. The rule does not check whether a withdrawal took place before the repayment or how large it was; that is the schema's concern (`wd_repay_amount` at most `wd_amount` plus `wd_cum_pp_init`).
+
+The repayment is one payment into the account of one projection year, booked as the transfer in is, at the start of the year that begins in the event month, or, where the event lies inside a year, at the start of the next one:
+
+    wd_repay_year()  = (event_t(wd_repay_m()) - account_move_origin_mth() + 11) // 12      -1 where event_acts is false
+    wd_repay_pp(k)   = wd_repay_amount()  for k = wd_repay_year(), else 0.0
+
+The timing is the core's grid of the annual account (`account_move_origin_mth()` is 0): the movement falls in month `12 k`, before the year's interest. Above the core's lists, `account_move_columns()` appends, while the event acts and `wd_repay_amount()` is above 0.0, the two entries, behind those of the withdrawal
+
+    ("wd_repay",      wd_repay_pp, "dk",               "start", "premiums", True)
+    ("wd_repay_pool", wd_repay_pp, "pool_gefoerdert",  "start", "",         False)
+
+The first moves the *Deckungskapital* at the timing `start`, so it earns the year's interest and every later year's, and it moves the *Beitragsgarantie* by the full amount. It pays into the column `premiums` in the first month of the year. The second records the same amount in the subsidised pool, with no column and without moving the guarantee. On the neutral values both lists are the core's, unchanged.
+
+Consequences:
+
+- **Not a contribution.** The repayment is a payment in without a new subsidy. `premiums(t)` carries it as the core's column of an account move, as a *Zuzahlung* is carried, but no formula that reads the contribution (`eigenbeitrag_pp`, `contrib_total_pp`, `prem_to_av_pp`, `mindesteigenbeitrag_pp`) reads it, so it does not count toward the *Mindesteigenbeitrag*.
+- **No Zulage and no charge.** `zulage_entitlement_pp`, `zulage_granted_pp` and `zulage_pp` do not read the amount, so it creates no Zulage. No acquisition, administration or commission charge reads it, so neither the *Ratenzuschlag* nor the administration charge falls on it.
+- **Account.** `dk_pp(k)` carries the amount from the year after `wd_repay_year()` on, and `av_total_pp` with it; the *Überschussguthaben* is not touched.
+- **Beitragsgarantie.** `guar_pp(k)` rises by the full amount from the year after `wd_repay_year()` on, the guarantee being nominal.
+- **Pool.** `pool_gefoerdert_pp(k)` includes the amount from `wd_repay_year()` on.
+- **Benefit.** A repayment at or after *Rentenbeginn* has no effect: no account is open from `k_conv()` on, so `account_move_pp` is zero there, and no error is raised.
+- **Checks.** The roll-forward checks count the movement through `account_moved_pp` and `account_move_guar_pp`, and the cash flow check reads the `premiums` column of the frame, which `premiums(t)` publishes with the repayment in it; no check cell is changed.
 
 ### The agreed transfer out (*Anbieterwechsel* out)
 

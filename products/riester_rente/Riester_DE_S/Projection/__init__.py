@@ -2959,9 +2959,51 @@ def wd_column():
     return "claims_partial"
 
 
+# === the agreed repayment of a withdrawal (Rückzahlung in den Vertrag)
+
+
+def wd_repay_m():
+    """The policy month of the agreed repayment of a withdrawn capital, counted from 1; 0 for never.
+
+    From the model point's ``wd_repay_m`` column. The repayment acts only where :func:`event_acts`
+    holds and :func:`wd_repay_amount` is above 0.0, read by :func:`wd_repay_year` and
+    :func:`account_move_columns`.
+    """
+    return int(model_point()["wd_repay_m"])                          # noqa: F821
+
+
+def wd_repay_amount():
+    """The amount repaid per policy in the month :func:`wd_repay_m`, from the model point's
+    ``wd_repay_amount`` column; 0.0 for none."""
+    return float(model_point()["wd_repay_amount"])                   # noqa: F821
+
+
+def wd_repay_year():
+    """The projection year the repayment is booked in, the year whose first month the event
+    falls in or, where the event lies inside a year, the year after it; -1 for none.
+
+    The movement of the annual account is struck at the start of its year, ``12 k``, so the
+    year is ``(event_t(m) - account_move_origin_mth() + 11) // 12`` with ``m`` = :func:`wd_repay_m`.
+    On the neutral value 0 it is -1.
+    """
+    m = wd_repay_m()                                                 # noqa: F821
+    if not event_acts(m):                                            # noqa: F821
+        return -1
+    return (event_t(m) - account_move_origin_mth() + 11) // 12      # noqa: F821
+
+
+def wd_repay_pp(k):
+    """The repaid capital per policy as the movement of projection year k:
+    :func:`wd_repay_amount` in the year :func:`wd_repay_year`, 0.0 in every other."""
+    if k == wd_repay_year():                                         # noqa: F821
+        return wd_repay_amount()                                     # noqa: F821
+    return 0.0
+
+
 def account_move_columns():
     """The movements of the contract's accounts: the core's entries of the pots and of the
-    state subsidy, then the agreed transfer in, then the agreed withdrawal.
+    state subsidy, then the agreed transfer in, then the agreed withdrawal, then the agreed
+    repayment of a withdrawal.
 
     The entries ``pot_move_columns()`` and ``subsidy_move_columns()`` come first, in the
     order the core gives them.  Where :func:`event_acts` of :func:`transfer_in_m` holds and
@@ -2972,13 +3014,19 @@ def account_move_columns():
     :func:`wd_m` holds and :func:`wd_amount` is above 0.0, two entries follow again: the
     withdrawal into the *Deckungskapital* ``dk`` at the timing ``end``, paid into the column
     :func:`wd_column` and moving the *Beitragsgarantie*, and its record out of the subsidised
-    pool ``pool_gefoerdert``, with no column and without moving the guarantee.  On the neutral
-    values the list is the core's, unchanged.
+    pool ``pool_gefoerdert``, with no column and without moving the guarantee.  Where
+    :func:`event_acts` of :func:`wd_repay_m` holds and :func:`wd_repay_amount` is above 0.0, two
+    entries follow last: the repayment into the *Deckungskapital* ``dk`` at the timing ``start``,
+    paid into the column ``premiums`` as a payment in, not a contribution, and moving the
+    *Beitragsgarantie*, and its record in the subsidised pool ``pool_gefoerdert``, with no column
+    and without moving the guarantee.  On the neutral values the list is the core's, unchanged.
 
     Override reason: an agreed transfer in from another provider is a movement of the annual
     account, products/riester_rente/technical-notes.md:943; an agreed withdrawal of capital for
     the home or a pension split is a payment out of it, products/riester_rente/technical-notes.md
-    "The agreed withdrawal of capital"
+    "The agreed withdrawal of capital"; the agreed repayment of a withdrawal for the home is a
+    payment into it, products/riester_rente/technical-notes.md "The agreed repayment of withdrawn
+    capital"
     """
     entries = pot_move_columns() + subsidy_move_columns()            # noqa: F821
     if event_acts(transfer_in_m()) and transfer_in_amount() > 0.0:  # noqa: F821
@@ -2990,6 +3038,11 @@ def account_move_columns():
         entries = entries + (
             ("withdrawal", wd_pp, "dk", "end", wd_column(), True),   # noqa: F821
             ("withdrawal_pool", wd_pp, "pool_gefoerdert", "end", "", False),  # noqa: F821
+        )
+    if event_acts(wd_repay_m()) and wd_repay_amount() > 0.0:         # noqa: F821
+        entries = entries + (
+            ("wd_repay", wd_repay_pp, "dk", "start", "premiums", True),                    # noqa: F821
+            ("wd_repay_pool", wd_repay_pp, "pool_gefoerdert", "start", "", False),        # noqa: F821
         )
     return entries
 

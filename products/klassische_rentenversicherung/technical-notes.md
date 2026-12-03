@@ -612,9 +612,9 @@ rate.
 
 | Input | Value | Note |
 |---|---|---|
-| Acquisition `expense_acq_pp_once` | **400,00 €** per policy at issue, new business only | **[std]** |
-| Maintenance, accumulation `expense_admin_pp_ann` | **45,00 €** per policy p.a., inflating; a twelfth a month | **[std]** |
-| Administration, payout `expense_annuity_pp_ann` | **30,00 €** per policy p.a., inflating; a twelfth a month | **[std]** |
+| Acquisition `expense_acq_pp_once` | **400,00 €** per contract at issue, new business only, on the *Stammscheibe* only | **[std]** |
+| Maintenance, accumulation `expense_admin_pp_ann` | **45,00 €** per contract p.a., inflating; a twelfth a month, on the *Stammscheibe* only | **[std]** |
+| Administration, payout `expense_annuity_pp_ann` | **30,00 €** per contract p.a., inflating; a twelfth a month, on the *Stammscheibe* only | **[std]** |
 | Settlement `expense_claim_pp_once` | **120,00 €** per death, surrender or commutation event | **[std]** |
 | Inflation `expense_infl` | **2,0 % p.a.**, the house-wide rate of the core file `param_core.csv`, compounding in **policy years** and stepping on the anniversary | **[std]** |
 
@@ -1242,8 +1242,9 @@ the conversion moved on the anchor cell.
 ### Expenses and the cash flow statement
 
     base(t)      = l(t)  for t < 12n,   a(t)  for t ≥ 12n
-    expenses(t)  = expense_acq_pp_once × 1{t = t_start() and duration_init = 0}
-                 + ( t < 12n ? expense_admin_pp_ann : expense_annuity_pp_ann ) / 12
+    stamm(t)     = 1 on the Stammscheibe of the contract (is_stamm_slice()), 0 on every other slice
+    expenses(t)  = stamm(t) × expense_acq_pp_once × 1{t = t_start() and duration_init = 0}
+                 + stamm(t) × ( t < 12n ? expense_admin_pp_ann : expense_annuity_pp_ann ) / 12
                    × (1+expense_infl)^duration(t) × base(t)
                  + expense_claim_pp_once × ( pols_death(t) + pols_lapse(t) + pols_commutation(t) )
 
@@ -1257,6 +1258,18 @@ inflation factor steps on the **anniversary**, because it compounds in policy ye
 twelfth-rooted inflation would be a different assumption wearing the same number. A policy leaving
 mid-year now bears administration only for the months it was there, which is worth 23,04 € over the
 anchor cell's run.
+
+**The per-contract expenses fall once per contract, on the *Stammscheibe*.** The acquisition expense
+and the two maintenance expenses are costs the insurer incurs per contract and not per euro of premium
+or benefit, so a slice that is not the *Stammscheibe* of its contract (a *Dynamik*, a *Zuzahlung*, a
+*Nachversicherung* or any other slice, `slice_kind` other than `stamm`) bears none of them: the
+`stamm_factor()` of that slice is 0, and the cell multiplies each of the three by it. On a point with
+`slice_kind` = `stamm`, which is every contract of one slice, the factor is 1 and nothing changes.
+The settlement expense `expense_claim_pp_once` is per death, surrender or commutation and stays on every
+slice, and the charges the tariff deducts from the account stay on every slice as well. The shipped
+schema point of the second slice (`dynamik`) therefore carries no acquisition expense and no
+maintenance expense, and its `expenses` fall accordingly; that is the rule and not a change of the
+inputs.
 
 `result_cf()` returns a `DataFrame` indexed by the 0-based **month** `t` (`index.name == "t"`),
 contiguous from `t_start()` to `proj_len() − 1`, with these columns **in this order**:

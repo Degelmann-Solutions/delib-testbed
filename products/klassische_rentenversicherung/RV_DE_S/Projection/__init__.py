@@ -2666,19 +2666,38 @@ def claims_other(t, kind):
     raise ValueError("invalid kind")
 
 
+def stamm_factor():
+    """The share of a rule that falls once per contract and not per slice: 1.0 on the
+    *Stammscheibe* of the contract, 0.0 on every other slice.
+
+    ``is_stamm_slice()`` read as a factor, so that a per-contract expense is multiplied by it
+    and the slices that are not the *Stammscheibe* (a *Dynamik*, a *Zuzahlung*, a *Nachversicherung*
+    or any other slice) carry none of it. A point of the slice ``stamm`` is 1.0, and no error is
+    raised on any point.
+
+    Read by :func:`expense_acq_pp_once`, :func:`expense_admin_pp_ann` and
+    :func:`expense_annuity_pp_ann`, the per-policy expenses that the insurer incurs once per contract,
+    docs/core.md, "The contract and its slices", rule 2.
+    """
+    return 1.0 if is_stamm_slice() else 0.0                          # noqa: F821
+
+
 def expense_acq_pp_once():
-    """The acquisition expense at issue, from *param_tariff_type.csv*: 400,00 € **[std]**."""
-    return param("expense_acq_pp_once")                              # noqa: F821
+    """The acquisition expense at issue, from *param_tariff_type.csv*: 400,00 € **[std]**, once
+    per contract, on the *Stammscheibe* only (:func:`stamm_factor`)."""
+    return param("expense_acq_pp_once") * stamm_factor()             # noqa: F821
 
 
 def expense_admin_pp_ann():
-    """The maintenance expense per policy per year in the accumulation phase: 45,00 € **[std]**."""
-    return param("expense_admin_pp_ann")                             # noqa: F821
+    """The maintenance expense per contract per year in the accumulation phase: 45,00 € **[std]**,
+    borne by the *Stammscheibe* only (:func:`stamm_factor`)."""
+    return param("expense_admin_pp_ann") * stamm_factor()            # noqa: F821
 
 
 def expense_annuity_pp_ann():
-    """The administration expense per policy per year in the payout phase: 30,00 € **[std]**."""
-    return param("expense_annuity_pp_ann")                           # noqa: F821
+    """The administration expense per contract per year in the payout phase: 30,00 € **[std]**,
+    borne by the *Stammscheibe* only (:func:`stamm_factor`)."""
+    return param("expense_annuity_pp_ann") * stamm_factor()          # noqa: F821
 
 
 def expense_claim_pp_once():

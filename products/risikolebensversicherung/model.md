@@ -303,6 +303,10 @@ stop at `proj_len() − 1 = 299` with nothing left over. The expiring cohort is 
 model's own figure to the last digit; the split between deaths and lapses moved by 0,00039,
 which is the one thing interleaving the two decrements monthly genuinely changes.
 
+## The exchange is an exit, not a lapse and not a storno
+
+From the policy month `convert_m` on, the contract may leave the Risikolebensversicherung by an agreed exchange into a capital-forming insurance of another class. The exchange is a further exit of the product (`exit_other_columns()`, entry `convert`): the survivors of the month leave at its end, pay nothing into any result column and carry no surrender value, since the product has none. It is not a lapse, so it does not sit in `pols_lapse`, and it is not a storno, so it is no claim. The rate is `convert_rate(t)`, 1.0 in the exchange month and 0.0 otherwise; the payment per exit, `convert_pp(t)`, is 0.0. On the neutral value `convert_m` 0 nothing is added and no error is raised; an exchange month before the valuation date is past and has no effect. The full statement is in `technical-notes.md`, "The exchange into a capital-forming insurance".
+
 ## Inputs are external files
 
 The six input CSVs, the tariff-type file `param_tariff_type.csv` among them (the house-wide, technical and statutory items, `suicide_years`, the check tolerance `check_tol` and the expense inflation `expense_infl` among them, are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py risikolebensversicherung` lists every item the tariff reads with its value, layer, basis and provenance), live **in this directory**, beside `run.py`, with the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, the first two read by the core by their fixed names, the third read by no cell (`docs/core.md`, "The schema of the model points") — not inside the model

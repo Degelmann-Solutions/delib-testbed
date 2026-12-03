@@ -367,7 +367,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `smoker_next` | enum {-, N, R, N10, NN}, or `-` for empty | Smoker status from the change month on; `-` for no change. Neutral value `-` on every point | none |
 | `smoker_change_m` | int ≥ 0 | Policy month of the change of the smoker status; 0 for never. Neutral value `0` on every point | none |
 | `occupation_next` | enum {standard, BG1, BG2, BG3, BG4, BG5}, or `-` for empty | Key of the occupation class after a change; `-` for no change. Neutral value `-` on every point | none |
-| `convert_m` | int ≥ 0 | Policy month of the exchange into a capital-forming insurance; 0 for never. Neutral value `0` on every point | none |
+| `convert_m` | int ≥ 0 | Policy month of the exchange into a capital-forming insurance; 0 for never. Neutral value `0` on every point | the exchange, see *The exchange into a capital-forming insurance* |
 | `suicide_clock_start_m` | int ≥ 0 | Policy month from which the waiting period for suicide counts; 0 for the start of the contract. Neutral value `0` on every point | none |
 | `adv_benefit_count_init` | int ≥ 0 | The number of advance benefits paid up to the valuation date. Neutral value `0` on every point | none |
 | `adv_benefit_paid_init` | number ≥ 0 | The amount of advance benefits paid up to the valuation date. Neutral value `0.0` on every point | none |
@@ -1674,6 +1674,18 @@ The effects follow the premium of the month:
 - The *Beitragsverrechnungssatz* `beitragsverrechnung_rate()` is struck at issue on the same constant and does not move.
 
 The hook does not test whether the month lies before the valuation date; the core's `event_value` leaves a past adjustment without effect. On the neutral values (`prem_adj_m` 0) nothing changes, and no error is raised. Its basis is `docs/core.md`, "The agreed events", rule 4.
+
+## The exchange into a capital-forming insurance
+
+From the policy month `convert_m` on, the contract may be exchanged into a capital-forming insurance of another product class. `convert_m` counts policy months from 1; 0 is never. The exchange is an exit of the contract that is no lapse and no storno. It is a further exit of the product's `exit_other_columns()`, the entry `("convert", convert_rate, convert_pp, "")`, which is present only where `convert_m` is above 0 and falls on or after the valuation date (`event_acts(convert_m())`).
+
+- In the exchange month, `convert_rate(t)` is 1.0 and `convert_pp(t)` is 0.0. The survivors of that month, after its deaths and lapses (`pols_exit_other`), leave at the end of the month, so `pols_if` is zero from the month after on. Until then the premium and the cover run as before; from then on the exchanged policies carry no count, no premium, no benefit and no expense.
+- Nothing is paid. The Risikolebensversicherung has no *Rückkaufswert* (see *No cash value, anywhere* in the product's module documentation), and the exchange transfers no capital, so the entry names no result column (`""`). It is recorded as a departure from the stock without a benefit, not as a storno and not as a claim.
+- The reserve, the net premium, the acquisition cost and the *Bruttobeitrag* stay as they were struck at conclusion; the exchange does not re-strike the premium.
+- On the neutral value (`convert_m` 0) and for an exchange month before the valuation date, no term is added, no cell changes and no error is raised. `convert_m` is read by no other cell of the product.
+- The check cells `check_pols_roll_fwd_resid` and `check_pols_roll_fwd` count the exit like any other further exit, so the closure of the three exits and the exchanged survivors still sums to `pols_if_init()`. No check cell is changed.
+
+Its basis is `docs/core.md`, "The account movements and the further exits", rule 2.
 
 ## Valuation and reserve pointers
 

@@ -1339,6 +1339,35 @@ def convert_m():
     return int(model_point()["convert_m"])                           # noqa: F821
 
 
+def convert_rate(t):
+    """The rate of the exchange in month t: 1.0 in the month the agreed exchange falls, where
+    the whole cohort that is still in force leaves, else 0.0.
+
+    The exchange is an exit that is no lapse and pays nothing: the contract leaves the
+    Risikolebensversicherung and continues as a new contract of another product class. It
+    is struck on the survivors of the month's deaths and lapses (:func:`pols_exit_other`).
+    Neutral value: 0.0 wherever ``convert_m`` is 0 or the month lies before the valuation
+    date, since :func:`event_falls` is then false.
+
+    Override reason: an agreed exchange into a capital-forming insurance is an exit of the
+    contract of the Risikolebensversicherung, docs/core.md, "The account movements and the
+    further exits", rule 2
+    """
+    return 1.0 if event_falls(convert_m(), t) else 0.0               # noqa: F821
+
+
+def convert_pp(t):
+    """The payment per exchanged policy in month t: 0.0. The exchange pays nothing into a
+    result column; the contract leaves with no surrender value, as every lapse does, and no
+    value is transferred.
+
+    Override reason: an exchange pays no benefit and no transfer, the Risikolebensversicherung
+    having no *Rückkaufswert*, products/risikolebensversicherung/technical-notes.md, section
+    "The exchange into a capital-forming insurance"
+    """
+    return 0.0
+
+
 def benefit_paying_pp(t):
     """The *Versicherungssumme* of the paying contract in period t, ``S0 f(t) u(t)``: the sum
     of the plan :func:`plan_sum_pp` times the *Nachversicherungsgarantie* :func:`sum_uplift`.
@@ -2464,17 +2493,23 @@ def pup_surrender_pp(t):
 def exit_other_columns():
     """The further exits: the surrender of a paid-up contract that misses the minimum, where
     :func:`pup_surrendered`, ``("pup_surrender", pup_surrender_rate, pup_surrender_pp,
-    "claims_surrender")``; ``()``, none, on every other point.
+    "claims_surrender")``, and the agreed exchange into a capital-forming insurance, where
+    ``event_acts(convert_m())``, ``("convert", convert_rate, convert_pp, "")``; ``()``, none,
+    on every other point.
 
     The survivors of the month of the *Beitragsfreistellung* leave at its end with the
-    surrender value, paid into the result column ``claims_surrender``.
+    surrender value, paid into the result column ``claims_surrender``. The survivors of the
+    month of the exchange leave at its end without a payment, into no result column.
 
     Override reason: a paid-up term assurance below the minimum sum leaves with its reserve,
-    docs/core.md
+    and an agreed exchange is an exit that is no lapse, docs/core.md
     """
-    if not pup_surrendered():
-        return ()
-    return (("pup_surrender", pup_surrender_rate, pup_surrender_pp, "claims_surrender"),)
+    out = ()
+    if pup_surrendered():                                            # noqa: F821
+        out = out + (("pup_surrender", pup_surrender_rate, pup_surrender_pp, "claims_surrender"),)
+    if event_acts(convert_m()):                                      # noqa: F821
+        out = out + (("convert", convert_rate, convert_pp, ""),)
+    return out
 
 
 def res_mort_mth(t):

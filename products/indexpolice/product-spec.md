@@ -898,6 +898,13 @@ age. The *Beitragssumme* still counts the years to the agreed age, and an extens
 is refused. An extension agreed in the past, or not before the start, has no effect. Modelled as the rule on
 `payout_start_mth()`, the hook that the core's `ret_start_mth()` reads.
 
+***Verschobener Rentenbeginn.*** The guaranteed *Rentenfaktor* is promised for the agreed *Rentenbeginn*. Where the
+start is moved (`ret_shift_m`, or a call in the call phase), the factor is restated on the contract's bases:
+`guaranteed factor × Rentenbarwert at the agreed start / Rentenbarwert at the actual start`, the *Rentenbarwert* of
+1 € a year on the contract's *Rechnungszins* and the annuity table of the tariff. An earlier start lowers the
+guaranteed factor, a later one raises it; the greater-of rule against the current factor is unchanged. Details in
+`technical-notes.md`, "The guaranteed factor at a moved *Rentenbeginn*".
+
 ---
 
 ## Riders and options

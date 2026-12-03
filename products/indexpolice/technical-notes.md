@@ -1268,6 +1268,16 @@ What follows from the frame:
 
 On the neutral value `reinstate_m` = 0 the hook is −1, and nothing changes; no error is raised on any point. No check cell is changed.
 
+### The guaranteed factor at a moved *Rentenbeginn*
+
+The guaranteed *Rentenfaktor* `rentenfaktor_guar` (25,00 € per 10 000 €) is promised for the agreed *Rentenbeginn*, `payout_start_mth()`. Where the core's `ret_start_mth()` is another month on a contract before *Rentenbeginn* (`ret_shift_m` not 0, a call in the call phase), the model's `rf_guar_pp()` restates it on the bases of the contract:
+
+    f_g(actual) = f_g(agreed) × ä(agreed) / ä(actual)
+
+with `ä(m) = annuity_pv(m, "annuity")`, the *Rentenbarwert* of 1 € a year from `m` on, with the contract's payment frequency, guarantee period, term and escalation, on the contract's *Rechnungszins* and the annuity table of the tariff (`docs/core.md`, "The present value of an annuity and the *Rentenfaktor*"). An earlier start lowers the factor, a later one raises it. The core's `rf_guar()` reads the restated value, and through it `rf_applied()`, `payout_guar_pp()`, the annuity at *Rentenbeginn* and the guaranteed reserve in payment `res_guar_pp_mth(t)`. The applied factor `rentenfaktor()` is the greater of this guaranteed factor and the current one under `rf_form` `guar_max`, as before.
+
+Where the item is 0 or less, the contract is in payment at the valuation date, it has no *Rentenbeginn*, or the start is the agreed one or lies before inception, the factor is the item's value. The checks of the *Rentenbeginn* in `payout_t()` (no start inside a policy year, no start at or before the valuation month, no point in payment) are unchanged. No check cell is changed.
+
 ## Known modeling pitfalls
 
 These are the specific ways an implementation of *this* product looks right and is wrong. **Each one is

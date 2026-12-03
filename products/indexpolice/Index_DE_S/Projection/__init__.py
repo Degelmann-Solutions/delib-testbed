@@ -2771,16 +2771,30 @@ def payout_annuity_cum_pp(t):
     return payout_annuity_cum_values()[t - t_start()]                # noqa: F821
 
 
+def survivor_be_factor():
+    """The step from the table of the annuity role to the best estimate of the second life in
+    the survivor's annuity: the item ``annuity_mort_be_factor`` of *param_tariff_type.csv*,
+    1.0, the *Rententafel* itself, as :func:`payout_mort_be_factor` takes it for the annuitant
+    in payment.
+
+    Override reason: the second life of the survivor's annuity is an annuitant of the
+    Indexpolice's Rententafel and steps on the same factor as the annuitant himself
+    (docs/core.md, "The benefits after a death in payment", "The survivor's annuity")
+    """
+    return param("annuity_mort_be_factor")                           # noqa: F821
+
+
 def survivor_alive_values():
     """The probability that the second life is alive at the start of each month ``t_start()
     ... proj_len()``: ``life2_alive_init()`` at ``t_start()``, then times ``1 -`` the second
-    life's monthly rate ``mort_rate_mth2`` of the month before, a loop; no rate is read once
-    it is 0."""
+    life's monthly rate ``survivor_mort_rate_mth2`` of the month before, a loop; no rate is
+    read once it is 0. The rate stands on the Rententafel of the tariff's ``annuity_mort_table``
+    at the second life's own sex, year of birth and age, times :func:`survivor_be_factor`."""
     alive = float(life2_alive_init())                                # noqa: F821
     values = [alive]
     for t in range(t_start(), proj_len()):                          # noqa: F821
         if alive != 0.0:
-            alive = alive * (1.0 - mort_rate_mth2(t))                # noqa: F821
+            alive = alive * (1.0 - survivor_mort_rate_mth2(t))       # noqa: F821
         values.append(alive)
     return tuple(values)
 
@@ -2789,8 +2803,10 @@ def prob_alive2_annuity(t):
     """The probability that the second life is alive at the start of month t, read off
     :func:`survivor_alive_values`; 0 outside ``t_start() .. proj_len()``.
 
-    The tariff leads no annuity role, so the second life stands on the core's second
-    decrement order, ``mort_rate_mth2``, as the core's ``prob_alive2`` takes it.
+    The second life stands on the annuitant role, the *Rentnerrolle* of the tariff's
+    Rententafel, as the insured does in payment: the survivor's annuity is a *Leibrente* on
+    the second life, on the same table and the same best-estimate step, not on the death
+    table's second decrement order ``mort_rate_mth2``.
 
     Override reason: the survivor's annuity runs over up to 1 100 months, a loop in place of
     a recursion (docs/core.md, "The Indexpolice on the payout of the core")

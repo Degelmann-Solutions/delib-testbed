@@ -472,6 +472,15 @@ the composite in both directions and in mechanic as well as level — see (14) a
 (0,95 € per 100 € of capital formed) and an Allianz *BasisRente* specimen (a 1 575 €
 *Abschlussprovision*) [S5] are **superseded** and are cited for nothing.
 
+**Per-policy costs fall once per contract, on the *Stammscheibe*.** The insurer's fixed cost per policy
+(the acquisition expense per policy and the two maintenance expenses per policy) is a cost of the contract
+and not of each euro of contribution or benefit. Where a further slice is added to a contract, such as a
+*Dynamik*, a *Zuzahlung*, a *Nachversicherung* or any other slice, that slice bears none of those fixed
+per-policy costs; they stay with the *Stammscheibe*, the slice whose `slice_kind` is `stamm`. The
+Beitragssumme-based acquisition cost, the settlement expense per death, surrender or transfer, and the
+administration charge deducted from the account are not per contract in this sense and stay on every slice.
+The model applies this through `stamm_factor()`; on a contract of one slice nothing changes.
+
 | Parameter | Representative value | Basis |
 |---|---|---|
 | Acquisition and distribution costs | Must be spread "gleichmäßig **mindestens auf die ersten fünf Vertragsjahre**, soweit sie nicht als Prozentsatz von den Altersvorsorgebeiträgen abgezogen werden" (AltZertG § 1 Abs. 1 Satz 1 Nr. 8) — and that closing qualifier matters: a percentage-of-contribution charge falls **outside** the spreading rule, which is exactly how all three retrieved wordings treat the charge on a Zulage. The *Höchstzillmersatz* is **25 ‰** of the sum of all premiums, DeckRV § 4 Abs. 1: "Der Zillmersatz darf 25 Promille der Summe aller Prämien nicht überschreiten" | [R1] [REG-R16] [REG-R43]; the 1 January 2015 effective date `[unverified]` |

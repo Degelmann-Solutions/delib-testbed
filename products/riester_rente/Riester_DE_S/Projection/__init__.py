@@ -220,6 +220,7 @@ a(k)                       annuity_pp(k)                   Annual annuity, 12 in
 (none)                     claims(t, kind)                 Benefit outgo by kind
 (none)                     expenses_acq(t)                 Acquisition at issue
 (none)                     expenses_maint(t)               Maintenance + annuity expense
+(gate)                     stamm_factor()                  1 on the Stammscheibe, else 0
 (none)                     expenses_claim(t)               Per death, surrender, transfer
 (none)                     expenses(t)                     Expense outgo
 (none)                     comm_init_rate()                comm_acq_bsum_once
@@ -2382,10 +2383,25 @@ def expenses_acq(t):
     *Beitragssumme* at issue, products/riester_rente/technical-notes.md:640
     """
     if t == 0 and is_new_business():
-        return (param("expense_acq_pp_once")                         # noqa: F821
+        return (param("expense_acq_pp_once") * stamm_factor()        # noqa: F821
                 + param("expense_acq_bsum_once")                     # noqa: F821
                 * beitragssumme()) * pols_if(0)
     return 0.0
+
+
+def stamm_factor():
+    """The share of a rule that falls once per contract and not per slice: 1.0 on the
+    *Stammscheibe* of the contract, 0.0 on every other slice.
+
+    ``is_stamm_slice()`` read as a factor, so that a per-contract expense is multiplied by it
+    and the slices that are not the *Stammscheibe* (a *Dynamik*, a *Zuzahlung*, a *Nachversicherung*
+    or any other slice) carry none of it. A point of the slice ``stamm`` is 1.0, and no error is
+    raised on any point.
+
+    Read by :func:`expenses_acq` and :func:`expenses_maint`, the per-policy expenses that the
+    insurer incurs once per contract, docs/core.md, "The contract and its slices", rule 2.
+    """
+    return 1.0 if is_stamm_slice() else 0.0                          # noqa: F821
 
 
 def expenses_maint(t):
@@ -2398,16 +2414,20 @@ def expenses_maint(t):
     the *Dauerzulageantrag*, the annual data exchange with the ZfA and the
     *Leistungsmitteilung* — which is a real and product-specific cost.  A policy that exits
     in the fourth month of a contract year now bears four twelfths of that year's
-    maintenance rather than the whole of it.
+    maintenance rather than the whole of it.  Both per-policy figures are once per contract,
+    so each is multiplied by :func:`stamm_factor` and the slices that are not the
+    *Stammscheibe* bear none of them; the settlement expense of :func:`expenses_claim` stays
+    on every slice.
 
     Override reason: maintenance falls on the in-force in accumulation,
     products/riester_rente/technical-notes.md:887, and the annuity expense on the
     annuitants paid, products/riester_rente/technical-notes.md:888
     """
-    maint = (param("expense_admin_pp_ann") / 12.0                    # noqa: F821
+    maint = (param("expense_admin_pp_ann") * stamm_factor() / 12.0  # noqa: F821
              * inflation_factor(t)
              * pols_if(t)) if is_accum(t) else 0.0
-    return maint + param("expense_annuity_pp_ann") / 12.0 * pols_annuity_pay(t)       # noqa: F821
+    return (maint + param("expense_annuity_pp_ann")                  # noqa: F821
+            * stamm_factor() / 12.0 * pols_annuity_pay(t))
 
 
 def expenses_claim(t):

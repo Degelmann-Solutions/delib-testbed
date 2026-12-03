@@ -246,7 +246,7 @@ value; the points are described under *Worked example*.
 | `benefit_exclusion_id` | enum {none, ausschluss_a, ausschluss_b} | Key of an agreed exclusion of benefits. Neutral value `none` on every point | none |
 | `contract_id` | str | The contract the slice belongs to; the policy reference where the contract has one slice. Here the point's `policy_id` | all, derived |
 | `slice_no` | int ≥ 1 | Number of the slice within the contract, from 1. Neutral value `1` on every point | none |
-| `slice_kind` | enum {stamm, dynamik, zuzahlung, nachversicherung, beitragserhoehung, uebertragung, versorgungsausgleich, zulage, verlaengerung, verrentung, entnahme_ausgleich, auffuellung, bonus} | What gave rise to the slice. Neutral value `stamm` on every point | none |
+| `slice_kind` | enum {stamm, dynamik, zuzahlung, nachversicherung, beitragserhoehung, uebertragung, versorgungsausgleich, zulage, verlaengerung, verrentung, entnahme_ausgleich, auffuellung, bonus} | What gave rise to the slice. Neutral value `stamm` on every point | `stamm_factor()`, through `is_stamm_slice()` (section "Expenses and the cash flow statement") |
 | `increment_basis` | enum {inception, current} | Whether an increase is priced on the basis at inception or on the current one. Neutral value `inception` on every point | none |
 | `host_policy_id` | str, or `-` for empty | The policy a rider contract is attached to. Neutral value `-` on every point | none |
 | `coinsurance_share` | number, above 0 to 1 | The share of the contract this carrier holds in a coinsurance. Neutral value `1.0` on every point | none |
@@ -459,7 +459,7 @@ contract carries, an at-issue point beside the in-force ones, and four boundary 
 | **12** | **No lump sum, no guarantee period** — `teilkapital_share = 0`, `guarantee_period_m = 0` | The pure lifelong annuity, and the invariance of `annuity_pp` to the guarantee period |
 | **13** | **Late entrant at the statutory floor** — issue age 60 in 2026, *Rentenbeginn* **62**, monthly | The earliest certifiable payout age for a post-2012 contract (boundary); the shortest accumulation and the least guarantee headroom |
 | **14** | **Schema point: keys.** Its `tariff_generation` is the generation of its *Beginnjahr*, as on the point it descends from (it carried `2017` until 2026-11-27). Descends from point 1 and is still computed as point 1: no formula reads the columns it sets | as 1 with `policy_id` = `RIE-000014`, `tariff_id` = `garantierente`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
-| **15** | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: no formula reads the columns it sets | as 2 with `policy_id` = `RIE-000015`, `contract_id` = `RIE-000002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `RIE-000002`, `coinsurance_share` = `0.5` |
+| **15** | **Schema point: contract and slices.** Descends from point 2 and is computed as point 2, except that its `slice_kind` = `dynamik` is read by `stamm_factor()`: it is not the *Stammscheibe*, so it bears no per-policy acquisition or maintenance expense (the rest of the cash flow is point 2's); the other columns it sets are read by no formula | as 2 with `policy_id` = `RIE-000015`, `contract_id` = `RIE-000002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `RIE-000002`, `coinsurance_share` = `0.5` |
 | **16** | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets | as 3 with `policy_id` = `RIE-000016`, `issue_month` = `7`, `birth_month` = `9`, `main_due_month` = `7`, `contract_date_offset_m` = `6`, `tax_start_year` = `2017`, `smoker` = `N`, `lives` = `2`, `issue_age2` = `40`, `birth_year2` = `1985`, `birth_month2` = `3`, `sex2` = `F`, `smoker2` = `N`, `joint_form` = `last`, `life2_alive_init` = `0`, `occupation_class` = `BG2` |
 | **17** | **Schema point: benefit and premium.** Descends from point 4 and is still computed as point 4: no formula reads the columns it sets | as 4 with `policy_id` = `RIE-000017`, `sum_assured` = `25000.0`, `policy_term_m` = `240`, `prem_term_m` = `120`, `prem_gross_level_pp` = `1200.0`, `prem_current_pp` = `1260.0`, `prem_employer_share` = `0.5`, `premium_pattern_id` = `steigend_a`, `int_step_id` = `treppe_a`, `payout_plan_id` = `plan_a`, `benefit_schedule_id` = `linear_fallend`, `benefit_scale_id` = `delib_std`, `death_benefit_form` = `none`, `risk_rider_sum` = `10000.0`, `rating_factor` = `1.25`, `rating_add_permille` = `2.5`, `rating_age_shift` = `3`, `rating_end_m` = `60`, `rating_kind` = `medical`, `accident_rider_sum` = `20000.0`, `di_waiver` = `1`, `di_rider_annuity` = `6000.0`, `ci_share` = `0.5`, `care_rider_annuity` = `3000.0`, `survivor_rider_annuity` = `2400.0` |
 | **18** | **Schema point: surplus.** Descends from point 5 and is still computed as point 5: no formula reads the columns it sets | as 5 with `policy_id` = `RIE-000018`, `surplus_use` = `fonds`, `surplus_use_next` = `ansammlung`, `surplus_switch_m` = `61`, `surplus_use_payout` = `bonusrente`, `bonus_si_init` = `800.0`, `term_bonus_pp_init` = `120.0`, `bonus_res_pp_init` = `400.0`, `bonus_annuity_pp_init` = `60.0`, `risk_bonus_pct` = `0.25`, `bwr_key_init` = `150.0`, `sockel_pp_init` = `200.0` |
@@ -1240,9 +1240,10 @@ account is struck; the cash flows that pay them are **monthly**, with `k = proj_
 
     premiums(t)   = ( E(k)·φ + X(k) ) · l(t)                                if prem_due(t), else 0
     zulagen(t)    = Z(k) · l(t)                                             if t mod 12 = 0, else 0
-    expenses(t)   = expense_acq_pp_once · 1{t = 0 and duration_init = 0}
-                    + expense_admin_pp_ann / 12 · (1 + expense_infl)^d(t) · l(t) · 1{is_accum(t)}
-                    + expense_annuity_pp_ann / 12 · pols_annuity_pay(t)
+    stamm(t)      = 1 on the Stammscheibe of the contract (is_stamm_slice()), 0 on every other slice
+    expenses(t)   = stamm(t) · expense_acq_pp_once · 1{t = 0 and duration_init = 0}
+                    + stamm(t) · expense_admin_pp_ann / 12 · (1 + expense_infl)^d(t) · l(t) · 1{is_accum(t)}
+                    + stamm(t) · expense_annuity_pp_ann / 12 · pols_annuity_pay(t)
                     + expense_claim_pp_once · ( pols_death(t) + pols_lapse(t) + pols_transfer(t) )
     commissions(t)= comm_acq_bsum_once · beitragssumme · l(0) · 1{t = 0 and duration_init = 0}
                     + comm_renew_prem_inst · ( E(k) + Z(k) ) · l(t)   in the month the contribution falls
@@ -1265,6 +1266,20 @@ limb depends on the saver's marginal rate and cannot be computed from contract d
 A per-**event** cost such as `expense_claim_pp_once` falls whole in the month of the event; a per-**year**
 cost is a twelfth in each month, so a policy exiting in the fourth month of a contract year bears
 four twelfths of that year's maintenance rather than all of it.
+
+**The per-contract expenses fall once per contract, on the *Stammscheibe*.** The fixed per-policy
+acquisition expense `expense_acq_pp_once` and the two per-policy maintenance expenses
+`expense_admin_pp_ann` and `expense_annuity_pp_ann` are costs the insurer incurs per contract and not per
+euro of premium or benefit, so a slice that is not the *Stammscheibe* of its contract (a *Dynamik*, a
+*Zuzahlung*, a *Nachversicherung* or any other slice, `slice_kind` other than `stamm`) bears none of them:
+the `stamm_factor()` of that slice is 0, and the cell multiplies each of the three by it. The part of the
+acquisition expense on the *Beitragssumme*, `expense_acq_bsum_once` · `beitragssumme()`, is not per policy
+and stays on every slice, as does the settlement expense `expense_claim_pp_once`, which is per death,
+surrender or transfer. The administration charge `charge_admin_pp_ann` deducted from the account is a
+charge of the account and stays on every slice too. On a point with `slice_kind` = `stamm`, which is every
+contract of one slice, the factor is 1 and nothing changes. The shipped schema point of the second slice
+(`dynamik`) therefore carries no per-policy acquisition expense and no per-policy maintenance expense, and
+its `expenses` fall accordingly.
 
 **`result_cf()` returns a `DataFrame` indexed by the projection month `t`
 (`df.index.name == "t"`), contiguous, `0 … proj_len() − 1`, so it carries `proj_len()` rows, with

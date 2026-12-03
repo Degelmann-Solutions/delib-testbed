@@ -85,6 +85,16 @@ Expenses fall 11,72 € (at the same former basis) for the
 related reason that a policy exiting in the fourth month of a contract year now bears four
 twelfths of that year's maintenance rather than all of it.
 
+The per-policy expenses are **once per contract**, so they fall on the *Stammscheibe* only: the
+fixed acquisition expense `expense_acq_pp_once` and the two maintenance expenses
+`expense_admin_pp_ann` and `expense_annuity_pp_ann` are each multiplied by `stamm_factor()`, which
+is 1.0 where `is_stamm_slice()` holds and 0.0 on every other slice (a *Dynamik*, a *Zuzahlung*, a
+*Nachversicherung* or another). The part of the acquisition expense on the *Beitragssumme*, the
+settlement expense `expense_claim_pp_once` and the administration charge `charge_admin_pp_ann` stay
+on every slice. On every contract of one slice the factor is 1, so the anchor and the other
+single-slice points are unchanged; the shipped second-slice schema point (`dynamik`) loses its
+per-policy expenses, and that is the rule.
+
 What the grid deliberately does **not** change is the contribution. The *Ratenzuschlag* is
 how a German tariff prices a fractionated payment mode — it loads the **amount**, not the
 contribution year — so `prem_due(t)` puts the whole year's *Eigenbeitrag* in the first month

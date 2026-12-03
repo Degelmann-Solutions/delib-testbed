@@ -2690,9 +2690,25 @@ def death_strain(t):
     return pols_death(t) * nar_pp(t)
 
 
+def stamm_factor():
+    """The share of a rule that falls once per contract and not per slice: 1.0 on the
+    *Stammscheibe* of the contract, 0.0 on every other slice.
+
+    ``is_stamm_slice()`` read as a factor, so that a per-contract expense is multiplied by it
+    and the slices that are not the *Stammscheibe* (a *Dynamik*, a *Zuzahlung*, a *Nachversicherung*
+    or any other slice) carry none of it. A point of the slice ``stamm`` is 1.0, and no error is
+    raised on any point.
+
+    Read by :func:`expense_acq_pp` and :func:`expense_maint_pp`, the expenses the insurer incurs
+    once per contract, docs/core.md, "The contract and its slices", rule 2.
+    """
+    return 1.0 if is_stamm_slice() else 0.0                          # noqa: F821
+
+
 def expense_acq_pp(t):
     """The issue expense per policy issued, in the first projected month of new business:
-    ``expense_acq_pp_once``, 200,00 EUR.
+    ``expense_acq_pp_once``, 200,00 EUR, on the *Stammscheibe* of the contract
+    (:func:`stamm_factor`); the other slices carry none of it.
 
     The insurer's own acquisition cost **excluding the commission**, which is
     :func:`comm_acq_pp` — the split :func:`expenses` and :func:`commissions` publish
@@ -2705,7 +2721,7 @@ def expense_acq_pp(t):
     """
     if t != t_start() or not is_new_business():                      # noqa: F821
         return 0.0
-    return param("expense_acq_pp_once")                              # noqa: F821
+    return param("expense_acq_pp_once") * stamm_factor()             # noqa: F821
 
 
 def is_makler_commission():
@@ -2809,12 +2825,13 @@ def inflation_years(t):
 def expense_maint_pp(t):
     """Maintenance expense per policy in month t, inflating from inception.
 
-    ``expense_admin_pp_mth x (1 + expense_infl)^(t/12)`` — 4,00 EUR a month at 2 % p.a., and
-    exactly 4,00 EUR in the inception month ``t = 0``.  Inflated off the policy month
-    rather than the projection's own start, so an in-force cell picks up the inflation its
-    elapsed duration has already accrued.
+    ``expense_admin_pp_mth x (1 + expense_infl)^(t/12) x stamm_factor()`` — 4,00 EUR a month at
+    2 % p.a., and exactly 4,00 EUR in the inception month ``t = 0``, on the *Stammscheibe* of
+    the contract; a slice that is not the *Stammscheibe* bears none of it (:func:`stamm_factor`).
+    Inflated off the policy month rather than the projection's own start, so an in-force cell
+    picks up the inflation its elapsed duration has already accrued.
     """
-    return param("expense_admin_pp_mth") * inflation_factor(t)       # noqa: F821
+    return param("expense_admin_pp_mth") * inflation_factor(t) * stamm_factor()  # noqa: F821
 
 
 def expenses(t):

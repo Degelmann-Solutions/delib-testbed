@@ -458,6 +458,12 @@ maintenance expense, and the per-event expenses of a death, a surrender and an a
 The *Abschluss-* and *Bestandsprovision* are `commissions`, their own column, and `net_cf`
 subtracts each once — the delib convention, and the opposite of the frlib chassis, where
 commission sits inside the expense total; taking both at once charges the commission twice.
+
+The issue expense and the maintenance expense are a cost of the contract and not of the slice: each
+is multiplied by `stamm_factor()`, 1.0 on the *Stammscheibe* (`slice_kind` = `stamm`) and 0.0 on every
+other slice, so they fall once per contract. The per-event expenses and the *Stückkosten* on the fund
+stay on each slice. On a contract of one slice, and on every shipped point of the slice `stamm`, the
+figures above are unchanged.
 The worked example fixes the reading:
 `expenses(0) = 200,00 + 4,00 + 0,0113 + 0,2571 = 204,27 €` and
 `commissions(0) = 1 800,00 + 3,00 = 1 803,00 €`, together the 2 007,27 € of acquisition and

@@ -548,6 +548,14 @@ expenses are unchanged. A *Nettotarif* pays no commission and no acquisition cha
 (see above), so the direkt rules do not reach it; the standard channel is not touched
 **[std]**, task of 2026-11-30; all rates are rows of `param_tariff_type.csv`.
 
+**The issue expense and the maintenance expense fall once per contract.** The insurer's expense of
+issuing the contract (`expense_acq_pp_once`, 200,00 EUR at inception) and its monthly maintenance
+expense (`expense_admin_pp_mth`, 4,00 EUR inflating at 2 %) are costs of the contract, not of a
+slice of it. They fall on the *Stammscheibe* only, the contract as concluded; a slice added later, an
+increase by *Dynamik*, a *Zuzahlung*, a *Nachversicherung* or another slice, carries neither. The
+per-event expenses, the *Stückkosten* taken from the fund and the commissions are unchanged. On a
+contract of one slice nothing changes **[std]**.
+
 ### Termination and values
 
 | Parameter | Representative value | Basis |

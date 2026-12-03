@@ -154,7 +154,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `benefit_exclusion_id` | enum {none, ausschluss_a, ausschluss_b} | Key of an agreed exclusion of benefits. Neutral value `none` on every point | none |
 | `contract_id` | str | The contract the slice belongs to; the policy reference where the contract has one slice. Here the point's `policy_id` | all, derived |
 | `slice_no` | int ≥ 1 | Number of the slice within the contract, from 1. Neutral value `1` on every point | none |
-| `slice_kind` | enum {stamm, dynamik, zuzahlung, nachversicherung, beitragserhoehung, uebertragung, versorgungsausgleich, zulage, verlaengerung, verrentung, entnahme_ausgleich, auffuellung, bonus} | What gave rise to the slice. Neutral value `stamm` on every point | none |
+| `slice_kind` | enum {stamm, dynamik, zuzahlung, nachversicherung, beitragserhoehung, uebertragung, versorgungsausgleich, zulage, verlaengerung, verrentung, entnahme_ausgleich, auffuellung, bonus} | What gave rise to the slice. Neutral value `stamm` on every point | `stamm_factor()`, through `is_stamm_slice()` (the issue and the maintenance expense, section "Expenses and commission") |
 | `increment_basis` | enum {inception, current} | Whether an increase is priced on the basis at inception or on the current one. Neutral value `inception` on every point | none |
 | `host_policy_id` | str, or `-` for empty | The policy a rider contract is attached to. Neutral value `-` on every point | none |
 | `coinsurance_share` | number, above 0 to 1 | The share of the contract this carrier holds in a coinsurance. Neutral value `1.0` on every point | none |
@@ -659,8 +659,8 @@ with a PRIIPs performance scenario**.
 |---|---|---|
 | Acquisition commission `comm_acq_bsum_once` | **2.50 % of the *Beitragssumme***, a row of `param_tariff_type.csv`, paid at `t = 0`; **4.00 %** for the generations 2000, 2005, 2007, 2008, 2012 and 2013 (rows of `param_keyed.csv`) | **[std]** (5) |
 | Makler acquisition commission `comm_acq_bsum_makler` | **4.00 % of the *Beitragssumme*** at `t = 0` in every generation, a row of `param_tariff_type.csv`, for a point with `sales_channel` `makler` that is not a *Nettotarif* (`is_makler_commission()`); in place of `comm_acq_bsum_once`, the generation rows included | **[std]** |
-| Issue expense `expense_acq_pp_once` | 200.00 EUR at `t = 0`, a row of `param_tariff_type.csv` | **[std]** (5) |
-| Maintenance expense `expense_admin_pp_mth` | 4.00 EUR per policy per month, a row of `param_tariff_type.csv`, inflating at `expense_infl` | **[std]** (5) |
+| Issue expense `expense_acq_pp_once` | 200.00 EUR at `t = 0`, a row of `param_tariff_type.csv`, once per contract: on the *Stammscheibe* only (`stamm_factor()`, 1 where `is_stamm_slice()` holds, else 0) | **[std]** (5) |
+| Maintenance expense `expense_admin_pp_mth` | 4.00 EUR per policy per month, a row of `param_tariff_type.csv`, inflating at `expense_infl`, once per contract: on the *Stammscheibe* only (`stamm_factor()`) | **[std]** (5) |
 | Expense inflation `expense_infl` | 2.0 % p.a., the house-wide rate, an item of the core file `param_core.csv`, applied as `1.02^(t/12)` | **[std]** |
 | Renewal commission `comm_renew_prem_inst` | 1.5 % of each gross premium, a row of `param_tariff_type.csv` | **[std]** (5) |
 | Makler renewal commission `comm_renew_makler` | **1.0 %** of each gross premium on the same makler point, a row of `param_tariff_type.csv`, in place of 1.5 % | **[std]** |
@@ -845,11 +845,16 @@ composite it is the *Fondsguthaben* exactly, and `claims_lapse` is then the whol
     premiums(t)  = ( B(t) + Z(t) ) · l(t)
     prem_to_av(t)= A(t) · l(t)
     charge_*(t)  = charge_*_pp(t) · l(t)                       for the four unit-side charges
-    expenses(t)  = expense_acq_pp_once · l(t) · 1{t = 0}
+    expenses(t)  = expense_acq_pp_once · stamm_factor · l(t) · 1{t = 0}
                    + expense_maint_pp(t) · l(t)
                    + expense_claim_pp_once · pols_death(t)
                    + expense_surr_pp_once  · pols_lapse(t)
                    + expense_conv_pp_once · pols_maturity(t)
+    expense_maint_pp(t) = expense_admin_pp_mth · (1 + expense_infl)^(t/12) · stamm_factor
+    stamm_factor = 1 where slice_kind = stamm (is_stamm_slice()), else 0: the issue and the
+                   maintenance expense are costs of the contract, borne once per contract on its
+                   Stammscheibe; the per-event expenses (death, surrender, annuitisation) stay on
+                   every slice, as each event falls on the slice it concerns
     commissions(t) = comm_acq · S · l(t) · 1{t = 0}
                    + comm_renew · B(t) · l(t)
     comm_acq   = comm_acq_bsum_makler   if is_makler_commission(), else comm_acq_bsum_once
@@ -869,6 +874,15 @@ every delib model that has a commission to publish. The acquisition commission a
 expense fall at `t = 0`, the inception month, and **only** there, so an in-force model point
 whose frame opens at `t = 96` never incurs either — which is correct, and which is the same
 reason its `charge_acq(t)` is zero at every projected month.
+
+**The per-contract expenses fall once per contract.** The issue expense and the maintenance expense
+are costs of the contract and not of the slice (docs/core.md, "The contract and its slices", rule 2):
+each is multiplied by `stamm_factor()`, which is 1.0 where `is_stamm_slice()` holds and 0.0 on every
+other slice (a *Dynamik* increase, a *Zuzahlung*, a *Nachversicherung*). A slice that is not the
+*Stammscheibe* therefore carries neither, and the contract's expenses are those of its *Stammscheibe*
+alone. The per-event expenses, the *Stückkosten* that the tariff takes from the *Fondsguthaben*
+(`charge_policy_fee_pp(t)`), the charges and the commissions stay on each slice as before. On a point
+of the slice `stamm`, and on a contract of one slice, nothing changes; no error is raised.
 
 **Three amounts that move on this contract are not insurer cash flow.** The *Anlagebeitrag* and
 every account-value benefit are the policyholder's money passing through the unit fund; the fund's

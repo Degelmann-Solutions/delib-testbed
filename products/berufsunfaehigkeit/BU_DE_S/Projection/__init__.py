@@ -88,7 +88,7 @@ g_B                        beitragsdyn_rate()              Beitragsdynamik p.a.
 (1 + g_L)^((z-1)//12)      leistungsdyn_factor(z)          Leistungsdynamik factor at z
 theta                      beitragsverrechnung()           Zahlbeitrag / Bruttobeitrag
 rho                        rating_factor()                 Risikozuschlag on the premium
-phi                        prem_freq_load()                Ratenzahlungszuschlag
+phi                        prem_freq_load_mth(t)           Ratenzahlungszuschlag of month t
 M                          prem_cycle()                    Months between instalments
 kappa                      occ_factor()                    Occupational loading
 alpha                      accept_factor                   Anerkennungsquote factor
@@ -1663,14 +1663,16 @@ def pause_missed_pp():
 
     The sum over the months ``0`` to ``pause_m_left() - 1`` in which :func:`in_prem_term` and
     :func:`is_instalment_due` hold of the instalment of the month, the *Zahlbeitrag*
-    ``beitragsverrechnung() x prem_gross_pp(t) x prem_freq_load() x prem_cycle_mth(t) / 12``.
+    ``beitragsverrechnung() x prem_gross_pp(t) x prem_freq_load_mth(t) x prem_cycle_mth(t) / 12``,
+    with the *Ratenzahlungszuschlag* and the months between instalments of the month t, the
+    core's cells of the month.
     """
     if pause_benefit_end_mth() < 0:
         return 0.0
     total = 0.0
     for t in range(pause_m_left()):                                  # noqa: F821
         if in_prem_term(t) and is_instalment_due(t):                 # noqa: F821
-            total += (beitragsverrechnung() * prem_gross_pp(t) * prem_freq_load()  # noqa: F821
+            total += (beitragsverrechnung() * prem_gross_pp(t) * prem_freq_load_mth(t)  # noqa: F821
                       * prem_cycle_mth(t) / 12.0)                    # noqa: F821
     return total
 
@@ -1913,6 +1915,27 @@ def prem_gross_level_pp():
     return rating_factor() * numer / denom
 
 
+def prem_freq_changes():
+    """The agreed changes of the premium payment frequency: pairs ``(m, frequency)``, the
+    event month from which the premium is paid at ``frequency``, a key of
+    *prem_freq_table.csv*; ``()``, none.
+
+    The hook of :func:`prem_freq_mth`, as the core's ``prem_freq_changes()`` is the hook of the
+    frequency (``docs/core.md``, "The agreed events", rule 4).  The change is read from the
+    columns of the event: ``((change_m(), prem_freq_next()),)`` where ``prem_freq_next()`` is
+    not ``-`` and ``change_m()`` is not 0, else ``()``.  The hook does not test whether the
+    month lies before the valuation date; a past event acts in no month
+    (``event_value``).  The Ratenzahlungszuschlag of the new frequency is read by
+    :func:`prem_freq_load_mth`.
+
+    Override reason: BU's premium changes its payment frequency from the policy month
+    ``change_m`` on, column ``prem_freq_next``, docs/core.md
+    """
+    if prem_freq_next() == "-" or change_m() == 0:                   # noqa: F821
+        return ()
+    return ((change_m(), prem_freq_next()),)                         # noqa: F821
+
+
 def prem_gross_pp(t):
     """The annual *Bruttobeitrag* in force in the policy year containing month t.
 
@@ -2027,16 +2050,18 @@ def arrears_due_inst_pp(t):
     """The instalment per policy that falls due in month t and is not paid in the state
     ``arrears``, before the *Beitragsverrechnung*; 0.0 elsewhere.
 
-    The *Bruttobeitrag* instalment of the month, ``prem_gross_pp(t) x prem_freq_load() x
-    prem_cycle_mth(t) / 12``, where the month lies in the premium term, an instalment falls due
-    in it and the state of the month is ``arrears``. Read by :func:`arrears_setoff_pp`, which
-    sets the instalments of the months of arrears off at the conversion.
+    The *Bruttobeitrag* instalment of the month, ``prem_gross_pp(t) x prem_freq_load_mth(t) x
+    prem_cycle_mth(t) / 12``, the *Ratenzahlungszuschlag* and the months between instalments
+    of the frequency in force in the month, where the month lies in the premium term, an
+    instalment falls due in it and the state of the month is ``arrears``. Read by
+    :func:`arrears_setoff_pp`, which sets the instalments of the months of arrears off at the
+    conversion.
 
     Override reason: BU's instalments that fall due in arrears are not paid and reduce the
     paid-up BU-Rente at the conversion, docs/core.md
     """
     if in_prem_term(t) and is_instalment_due(t) and is_prem_arrears(t):  # noqa: F821
-        return (prem_gross_pp(t) * prem_freq_load()                      # noqa: F821
+        return (prem_gross_pp(t) * prem_freq_load_mth(t)                 # noqa: F821
                 * prem_cycle_mth(t) / 12.0)                              # noqa: F821
     return 0.0
 
@@ -2044,17 +2069,19 @@ def arrears_due_inst_pp(t):
 def prem_charged_inst_pp(t):
     """P_b(t): the *Bruttobeitrag* **instalment** due at the start of month t, per policy.
 
-    ``prem_gross_pp(t) x prem_freq_load() x prem_cycle_mth(t) / 12`` where :func:`prem_due`
+    ``prem_gross_pp(t) x prem_freq_load_mth(t) x prem_cycle_mth(t) / 12`` where :func:`prem_due`
     makes an instalment payable, so it is zero in a month that is not a payment month and
     carries the whole period's premium in one that is.  The months between instalments are
-    those of the frequency in force, the core's ``prem_cycle_mth(t)``, ``prem_cycle()`` where
-    no change of the frequency is agreed, the rhythm :func:`prem_due` reads.  The *Ratenzahlungszuschlag* scales
-    it, which is why the annual *Bruttobeitrag* of a monthly payer buys a 5 % larger bill
-    than the tariff amount.
+    those of the frequency in force, the core's ``prem_cycle_mth(t)``, the rhythm
+    :func:`prem_due` reads.  The *Ratenzahlungszuschlag* of the frequency in force, the core's
+    ``prem_freq_load_mth(t)``, scales it, which is why the annual *Bruttobeitrag* of a monthly
+    payer buys a 5 % larger bill than the tariff amount; after an agreed change of the
+    frequency (:func:`prem_freq_changes`) the loading of the new frequency applies from its
+    month on.
     """
     if not prem_due(t):
         return 0.0
-    return prem_gross_pp(t) * prem_freq_load() * prem_cycle_mth(t) / 12.0  # noqa: F821
+    return prem_gross_pp(t) * prem_freq_load_mth(t) * prem_cycle_mth(t) / 12.0  # noqa: F821
 
 
 def prem_rebate_inst_pp(t):
@@ -2088,8 +2115,8 @@ def deferral_due_inst_pp(t):
     """The instalment per policy that falls due in month t in the state ``deferred`` and does
     not flow; 0.0 elsewhere.
 
-    The *Zahlbeitrag* instalment, ``beitragsverrechnung() x prem_gross_pp(t) x prem_freq_load()
-    x prem_cycle_mth(t) / 12``, which :func:`prem_inst_pp` would collect in that month were the
+    The *Zahlbeitrag* instalment, ``beitragsverrechnung() x prem_gross_pp(t) x prem_freq_load_mth(t)
+    x prem_cycle_mth(t) / 12``, the cells of the month, which :func:`prem_inst_pp` would collect in that month were the
     premium flowing: where the month lies in the premium term, an instalment falls due in it,
     and the state of the month is ``deferred``, or ``paused`` where :func:`deferral_from_pause`
     holds.  The instalment is added to the stock of the deferral and repaid later
@@ -2103,7 +2130,7 @@ def deferral_due_inst_pp(t):
         if not (is_prem_deferred(t) or (is_prem_paused(t) and deferral_from_pause())):  # noqa: F821
             return 0.0
         return (beitragsverrechnung() * prem_gross_pp(t)                 # noqa: F821
-                * prem_freq_load() * prem_cycle_mth(t) / 12.0)           # noqa: F821
+                * prem_freq_load_mth(t) * prem_cycle_mth(t) / 12.0)      # noqa: F821
     return 0.0
 
 

@@ -310,8 +310,8 @@ basis and provenance.
 | `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | none |
 | `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | none |
-| `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
-| `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
+| `extend_term_m` | int ≥ 0 | Months by which the *Rentenbeginn* is moved later from the agreed extension of the deferment; 0 for none. Read by `payout_start_mth()` through the core's `deferment_extension_m()`. Neutral value `0` on every point | `payout_start_mth()` |
+| `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. The extension acts only if this month is not past and lies before the agreed *Rentenbeginn*. Read by `deferment_extension_m()`. Neutral value `0` on every point | `payout_start_mth()` |
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here 1 on every point, the class having no capital option | all, derived |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | none |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | none |
@@ -1016,6 +1016,28 @@ basis [R17] [S1]; the projection runs on the **second-order** best estimate. The
 the *Risikoüberschuss* of the payout phase, and `ann_bonus_rate` is the mechanism that gives it back
 to the annuitant. A model that converted on its own best-estimate mortality would abolish the wedge
 and, with it, the whole German payout-phase surplus mechanic (pitfall 11).
+
+**An agreed extension of the deferment (`extend_m`, `extend_term_m`).** From the policy month `extend_m`
+(counted from 1, 0 = never) the *Rentenbeginn* is moved `extend_term_m` months later, provided the
+extension acts (set, and not past) and its month lies before the agreed start, `extend_m − 1 <
+12 (ret_age − issue_age)`. The hook reads
+
+```
+payout_start_mth() = 12 · (ret_age − issue_age) + deferment_extension_m(12 · (ret_age − issue_age))
+```
+
+with `deferment_extension_m(start)` the core's rule: `extend_term_m`, or 0 where `extend_term_m` or
+`extend_m` is 0, the extension is past, or its month is not before `start`. Where `ret_age` is 0 the
+hook is −1, as the core has it. The later start is read by `ret_start_mth()`, `k_conv()`, `t_conv()`,
+the phase `claim_status_mth()` and the *Rentenfaktor*, which is struck at the age
+`issue_age + annuity_start_mth() // 12`, so the annuity converts at the factor of the later age. The
+phase `in_deferment()` runs to the new start, so the *laufende Beitrag* (`prem_due()`) and the
+*Zuzahlung* (`zuz_pp()`) is paid up to it, and the fund, the Stückkosten and the charges run that much
+longer. The *Beitragssumme* still counts the years to the agreed `ret_age`. Model point 21 carries a 60-month extension, so its
+*Rentenbeginn* moves from the agreed age by five years; the *Rentenfaktor* table reaches age 75 and
+the core's `ret_start_mth()` raises its `ValueError` beyond `ret_age_latest` where that is set. Where
+`extend_term_m` or `extend_m` is 0, or the extension is past or not before the agreed start,
+`deferment_extension_m()` is 0 and nothing changes, with no error.
 
 ### The annuity in payment, and the Rentengarantiezeit ledger
 

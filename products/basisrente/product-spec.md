@@ -446,6 +446,14 @@ the commission on it follow. The *Zuzahlung* is unchanged. A change agreed in th
 neither has a change on a single premium or on a paid-up contract. Modelled as the rule on
 `prem_gross_level_pp_changes()`.
 
+***Verlängerung der Aufschubzeit.*** The contract may be agreed to lengthen the deferment from a policy month
+on (`extend_m`, counted from 1, 0 = never; `extend_term_m` the months, 0 for none). From that month the
+*Rentenbeginn* moves `extend_term_m` months later, provided the month lies before the agreed start. The
+account keeps running, the *laufende Beitrag* and the *Zuzahlung* are paid up to the new start, and the
+annuity is struck at the *Rentenfaktor* of the later age. The *Beitragssumme* still counts the years to
+the agreed age, and an extension past the agreed latest age is refused. An extension agreed in the past,
+or not before the start, has no effect. Modelled as the rule on `payout_start_mth()`.
+
 ### The Rechnungszins, the guarantee vintages and the Zillmerung cap
 
 The rule: § 2 DeckRV fixes the maximum rate at which a German life insurer may discount its statutory

@@ -1740,6 +1740,28 @@ def av(k):
     return av_at(k, "BEF_PREM")
 
 
+def payout_start_mth():
+    """The completed policy months at *Rentenbeginn*, where the payout phase starts, lengthened
+    by an agreed extension of the deferment; -1, none.
+
+    ``12 x (ret_age() - issue_age())``, the months from issue to the attained age the model
+    point states as *Rentenbeginn*, plus the core's :func:`deferment_extension_m` of it: the
+    months of an extension agreed from ``extend_m`` by ``extend_term_m``, where the extension
+    acts and lies before that start.  -1 where ``ret_age()`` is 0, as the core has it.  The
+    premium, the *Zuzahlung* and the account run to the extended start, because
+    :func:`prem_due` and :func:`in_deferment` read the phase, and :func:`k_conv` and the
+    *Rentenfaktor* read :func:`annuity_start_mth`.  The *Beitragssumme* still counts the years
+    to ``ret_age``.
+
+    Override reason: an agreed extension moves the start of the annuity later by its months,
+    products/basisrente/technical-notes.md, "An agreed extension of the deferment"
+    """
+    if ret_age() <= 0:                                               # noqa: F821
+        return -1
+    months = 12 * (ret_age() - issue_age())                          # noqa: F821
+    return months + deferment_extension_m(months)                    # noqa: F821
+
+
 def rentenfaktor_curr():
     """The insurer's *aktueller Rentenfaktor* at the conversion age.
 

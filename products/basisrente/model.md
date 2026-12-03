@@ -362,6 +362,18 @@ identity at `k_conv()` and is zero at every other `k`, so it catches a factor ap
 instead of per fund, an `ann_freq` of 1, an `rf_unit` of 1 000 — and a second conversion, of
 which there can be none.
 
+## An agreed extension of the deferment
+
+Where `extend_m` (the policy month from which the extension holds, 0 for never) and `extend_term_m`
+(its months) are both above 0, and the extension acts before the agreed *Rentenbeginn*, the hook
+`payout_start_mth()` adds the core's `deferment_extension_m()` to the months `12 · (ret_age −
+issue_age)`. The phase `in_deferment()` runs to the later start, so the premium and the *Zuzahlung*
+run to it, the account is credited longer, and `k_conv()`, `t_conv()` and the *Rentenfaktor* convert at
+the age the later start reaches. The *Beitragssumme* still counts to the agreed `ret_age`. On the
+neutral values, or where the extension is past or not before the start, `deferment_extension_m()` is 0
+and nothing changes. Model point 21 carries a 60-month extension. The full rule is in
+`technical-notes.md`, "An agreed extension of the deferment".
+
 ## Death, the survivor channel and the *Rentengarantiezeit*
 
 With the survivor rider off — `survivor_share = 0`, the base design and the anchor's setting

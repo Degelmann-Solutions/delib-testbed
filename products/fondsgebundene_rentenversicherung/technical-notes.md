@@ -965,6 +965,46 @@ extension is 0 and no cell changes; no error is raised there. Point 20 carries a
 months from policy month 229, against an agreed start at policy month 324 (age 67, issue age 40),
 so its start moves to policy month 384 (age 72), and its results change by design.
 
+### The call of the annuity in the call phase
+
+The *Abrufphase* runs from the valuation date, where `claim_status` is `call_phase`, or from the
+policy month `call_from_m` (the agreed event, where it acts, `event_acts`), up to *Rentenbeginn*.
+In it the policyholder may call the annuity before the agreed start. The product's override
+`payout_call_mth()` gives the policy month of the call; the core's `ret_start_mth()` takes it
+where it lies in the phase and before the agreed (and moved) start. The call falls on the first
+policy anniversary `12k` that lies in the phase and after the valuation date, and it is not taken
+before the anniversary at which the insured reaches the minimum age of the call `call_min_age`
+(62 years, a row of `param_tariff_type.csv`, decision of the owner, 2026-12-01) and, where
+`ret_age_earliest` is above 0, not before the anniversary at that age:
+
+    first = duration_m_init + 1                          if claim_status = call_phase
+          = max(call_from_m − 1, duration_m_init + 1)    otherwise (event acts)
+    call  = 12 ⌈first / 12⌉
+    call  = max( call, 12 (call_min_age − issue_age) )
+    call  = max( call, 12 (ret_age_earliest − issue_age) )      where ret_age_earliest > 0
+
+Where that anniversary does not lie before the agreed *Rentenbeginn*, the agreed start stays. The
+cell returns -1 on a point with no call phase (`call_from_m` 0 and `claim_status` not
+`call_phase`), or where `call_from_m` lies past (`event_acts` false); no error is raised there, and
+nothing changes. The cell reads neither `ret_start_mth()` nor `payout_start_mth()`, and `ret_start_mth()`
+still checks `ret_age_earliest` and `ret_age_latest`.
+
+The payout is then struck from the capital at the call month, without a charge or discount for the
+early call: the fund runs to the call month, `payout_t()` is the call, `av_annuitised(t)` converts
+the share `annuitize_share` there, and the *Rentenfaktor* is read at the attained age of the call
+(`rf_table_age()`, which follows `rf_start_mth()`, the core's `annuity_start_mth()`). The guaranteed
+factor therefore follows the actual start, and the current factor `rentenfaktor_curr()` and the
+present value of the core, `rf_curr()`, are struck at the call month. The *Rentengarantiezeit* stays
+the agreed one. The *Beitragssumme* still counts the years to the agreed *Rentenbeginn*, and the
+premium, the *Zuzahlung* and the account stop at the call month, because the core's phase of the
+month, `claim_status_mth()`, turns `annuity` there.
+
+**Setzung [std]:** the call is taken at the first anniversary in the phase, not before the minimum
+age of 62 years and not before `ret_age_earliest` where that is stated; no charge or discount for
+an early call is applied. Point 19 is in the phase (`claim_status` `call_phase`) at age 30, issue
+age, so its call moves from the agreed start at policy month 444 to policy month 384 (age 62), and
+its results change by design.
+
 ### Reduction in yield
 
 The product's defining metric, and the reason the library publishes it: on a contract with no
@@ -1203,8 +1243,9 @@ any of them, and the research file's gaps register records that as gaps 18 and 1
 - **What the model deliberately does not do.** No *Kapitalwahlrecht* take-up rate: the base run
   annuitises, which is a modelling choice made so that the *Rentenfaktor* is the thing the worked
   example demonstrates, and **not** an estimate of behaviour — no take-up rate was established
-  anywhere [R20]. No *Abrufphase*: the *Rentenbeginn* is fixed, and whether deferral restates the
-  guaranteed factor was not established. No *Widerruf* decrement: the 30-day window sits inside
+  anywhere [R20]. The *Abrufphase* is modelled as a call at the first anniversary in the phase, not
+  before the minimum age of the call (section "The call of the annuity in the call phase"); no
+  early-call charge or discount is applied, which is a **[std]** setting. No *Widerruf* decrement: the 30-day window sits inside
   the year-1 lapse rate [R6] [REG-R23]. No *Fondswechsel* behaviour beyond the
   *Ablaufmanagement* glide.
 

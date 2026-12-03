@@ -914,8 +914,18 @@ factor is age-dependent — and the question this document could not answer has 
 answer: the guaranteed factor *"gilt nämlich nur für das in Deinem Vertrag ursprünglich
 festgelegte Ablaufdatum"*, so it too may be restated on deferral `[unverified]` as to how general
 that is [R22]. Bringing the annuity forward, by contrast, uses guaranteed factors already printed
-in the *Versicherungsschein* [S2]. The composite **fixes the *Rentenbeginn*** and records the
-*Abrufphase* as an unmodelled option.
+in the *Versicherungsschein* [S2].
+
+**Setzung [std]: the call in the *Abrufphase*.** The model lets a contract in the *Abrufphase* call
+the annuity before the agreed *Rentenbeginn*, at the first policy anniversary that lies in the phase
+and after the valuation date. The call is not taken before the anniversary at which the insured reaches
+the minimum age of the call, **62 years** (`call_min_age`, a row of `param_tariff_type.csv`, decision of
+the owner, 2026-12-01), nor, where `ret_age_earliest` is stated, before the anniversary at that age. Where
+that anniversary does not lie before the agreed *Rentenbeginn*, the agreed start stays. The annuity is then
+paid from the *Fondsguthaben* of the call month, without a charge or a discount for the early call. The
+guaranteed *Rentenfaktor* is read at the attained age of the actual start, and the current factor at the
+call month; the *Rentengarantiezeit* stays the agreed one. The minimum age and the anniversary rule are
+modelling settings and not a carrier's terms.
 
 ### *Effektivkosten* — the metric that ties the stack together
 
@@ -1008,7 +1018,8 @@ is a real product and not an abstraction. What the composite keeps from the hybr
 **Out of scope entirely.** Attached biometric riders (*Berufsunfähigkeits-Zusatzversicherung*,
 *Unfall-Zusatzversicherung*, *Hinterbliebenenrente*, *Pflegeoption*), which are separate delib
 products or separate covers on their own bases; the **payout phase** (delib `sofortrente`); and
-the *Abrufphase*.
+the *Abrufphase* beyond the call of the annuity modelled under "The call of the annuity in the call
+phase" (the call at the first anniversary in the phase, not before the minimum age of the call).
 
 ---
 

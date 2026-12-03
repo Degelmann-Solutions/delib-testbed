@@ -311,8 +311,8 @@ from its base value, so that no column is carried without being tested.
 | `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | `prem_gross_level_pp_changes()` |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none (read by `transfer_in_year()`, section "The agreed Übertragung") |
 | `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | none (read by `transfer_in_pp()`, section "The agreed Übertragung") |
-| `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | none |
-| `transfer_allowed` | int, 0 to 1 | 1 where a transfer to another provider is allowed, 0 otherwise. Neutral value `1` on every point | none |
+| `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | `transfer_out_rate()`, `exit_other_columns()` (section "The agreed Übertragung out") |
+| `transfer_allowed` | int, 0 to 1 | 1 where a transfer to another provider is allowed, 0 otherwise. Neutral value `1` on every point | `transfer_out_rate()`, `exit_other_columns()` (where with `transfer_out_m`) |
 | `va_m` | int ≥ 0 | Policy month of a pension-rights split on divorce; 0 for never. Neutral value `0` on every point | none |
 | `va_share` | number, 0 to 1 | The share split off. Neutral value `0.0` on every point | none |
 | `va_origin` | int, 0 to 1 | 1 where the contract arose from a pension-rights split, 0 otherwise. Neutral value `0` on every point | none |
@@ -1203,6 +1203,27 @@ What follows from the frame:
 - **Rentenbeginn.** A transfer whose year `k_U` lies at or after `acc_len_y()` has no effect: `transfer_in_pp` returns 0.0 there. The account-year rule applies as for the Zuzahlung: with `n = acc_len_y()`, every `transfer_in_m` from `12 n − 10` on books at the start of year `n`, that is at *Rentenbeginn*, and so has no effect.
 
 On the neutral values, `transfer_in_m` = 0 or `transfer_in_amount` = 0.0, `transfer_in_year()` is −1 or the entries are absent, and nothing changes. The shipped model point 20 carries a transfer in, so its result changes by design. No check cell is changed.
+
+### The agreed Übertragung out (`transfer_out_m`, `transfer_allowed`)
+
+From the policy month `transfer_out_m` (counted from 1, 0 = never) the whole contract leaves to another provider (*Anbieterwechsel*). The transfer is a further exit of the core's list (`exit_other_columns()`), so it is not a movement of the account: the product overrides the core's list with one entry, and the rule acts only where `transfer_allowed()` is 1 and `event_acts(transfer_out_m())` holds. Where `transfer_allowed` is 0 the transfer is not made, and on every other point the list is the core's `()`, unchanged, with no error raised.
+
+    transfer_out_rate(t) = 1.0   where transfer_allowed() == 1, event_falls(transfer_out_m(), t) and t < payout_t(), else 0.0
+    transfer_out_pp(t)   = av_pp_at(duration(t), "AFT_GUAR")   where transfer_out_rate(t) == 1.0, else 0.0
+
+| Entry | Rate | Payment per exit | Column |
+|---|---|---|---|
+| `transfer_out` | `transfer_out_rate(t)` | `transfer_out_pp(t)` | `transfer_out` |
+
+What follows from the frame:
+
+- **The leavers.** The survivors of the transfer's month, after its deaths and surrenders (`pols_exit_other(t)`), leave at the end of that month; the whole remaining cohort goes, so the in-force count is 0 afterwards. Deaths and surrenders in the month are paid as before.
+- **The payment.** The balance of the year at `AFT_GUAR`, the *Deckungskapital* before the year's *Indexjahr* and safe-arm credits, per policy, outgo positive in the column `transfer_out`; `net_cf` takes it as outgo of that month through `payment_cf`. No *Stornoabzug* and no expense per claim falls on it, so the payment is the balance the leaver carries out of the fund.
+- **The guarantee.** The guaranteed capital `guar_cap_pp`, owed only at *Rentenbeginn*, is not paid and lapses with the contract; no entry moves it, and the leavers take no credit of the year of exit (the running *Indexjahr* is forfeited, as for a surrender).
+- **The account.** `av_released(k)` takes the further exits of policy year k at the same balance `AFT_GUAR` as a surrender (`pols_exit_other_year(k)`), and `pols_surv_year_end(k)` subtracts the exits of the year's last month, so `check_av_roll_fwd_resid` and `check_pols_roll_fwd_resid` count them; after the transfer the account and all payment streams of the contract are 0.
+- **Rentenbeginn.** No transfer is made from *Rentenbeginn* on (`t < payout_t()`): a `transfer_out_m` at or after it has no effect.
+
+On the neutral values, `transfer_out_m` = 0 or `transfer_allowed` = 0, `transfer_out_rate` is 0.0 in every month, `exit_other_columns()` is `()` or the rate is 0 throughout, and nothing changes; a past event lies before the frame and acts in no month. No check cell is changed.
 
 ## Known modeling pitfalls
 

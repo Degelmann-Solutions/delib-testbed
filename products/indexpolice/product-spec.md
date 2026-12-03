@@ -841,6 +841,14 @@ takes part in the *Indexbeteiligung* only from the following *Indexjahr*, as a p
 deduction falls on it. A transfer at or after *Rentenbeginn* has no effect. The rule is the owner's **[std]** reading, specified in
 `technical-notes.md` ("The agreed Übertragung"); no check cell is changed.
 
+An agreed Übertragung out (`transfer_out_m` above 0 with `transfer_allowed` = 1) transfers the whole contract to another
+provider in the policy month `transfer_out_m`, before *Rentenbeginn*. It is booked as a further exit after that month's deaths
+and surrenders. The payment is the *Deckungskapital* of the policy year at the guaranteed interest, before the year's
+*Indexbeteiligung* credits, paid out in the column `transfer_out`; no Stornoabzug and no fee falls on it, and the guaranteed capital
+owed at *Rentenbeginn* lapses with the contract. Where `transfer_allowed` is 0 no transfer is made. A transfer at or after
+*Rentenbeginn* has no effect. The rule is the owner's **[std]** reading, specified in `technical-notes.md` ("The agreed Übertragung
+out"); no check cell is changed.
+
 ### Death before *Rentenbeginn*
 
 The *Todesfallleistung* delib models is the **return of the accumulated capital** rather than a sum at

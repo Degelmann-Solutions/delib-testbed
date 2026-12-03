@@ -1722,6 +1722,58 @@ def transfer_in_rest_pp(k):
     return transfer_in_pp(k) - transfer_in_guar_pp(k)                # noqa: F821
 
 
+def transfer_out_rate(t):
+    """The monthly rate of the agreed transfer out: 1.0 in the month :func:`transfer_out_m` falls
+    in, where :func:`transfer_allowed` is 1 and the month lies before *Rentenbeginn*
+    (``t < payout_t()``), else 0.0.
+
+    Every contract of the model point leaves in that one month, the whole cohort beside its
+    deaths and surrenders (the core's :func:`pols_exit_other`), so the rate is 1.0 there and 0.0
+    in every other month, never for 0 (never) and never for a past event. From *Rentenbeginn* on
+    no transfer is made.
+    """
+    if (transfer_allowed() == 1                                      # noqa: F821
+            and event_falls(transfer_out_m(), t)                     # noqa: F821
+            and t < payout_t()):                                     # noqa: F821
+        return 1.0
+    return 0.0
+
+
+def transfer_out_pp(t):
+    """The payment per transferred contract in month t, outgo positive in the column
+    ``transfer_out``: the *Deckungskapital* of the policy year of t at ``AFT_GUAR``,
+    ``av_pp_at(k, "AFT_GUAR")`` with ``k = duration(t)``, the balance before the year's
+    *Indexjahr* credits, which the year's exits carry out of the fund as well
+    (:func:`av_released`).
+
+    No *Stornoabzug* falls on it and no expense per claim is taken on it; the guaranteed
+    capital that is owed only at *Rentenbeginn* lapses with the contract. 0.0 where
+    :func:`transfer_out_rate` is 0.0.
+    """
+    if transfer_out_rate(t) == 0.0:                                  # noqa: F821
+        return 0.0
+    return av_pp_at(duration(t), "AFT_GUAR")                         # noqa: F821
+
+
+def exit_other_columns():
+    """The further exits of the contract: the agreed transfer out to another provider, where
+    :func:`transfer_allowed` is 1 and ``event_acts(transfer_out_m())``, the entry
+    ``("transfer_out", transfer_out_rate, transfer_out_pp, "transfer_out")``; ``()`` on every
+    other point, the neutral values included.
+
+    The survivors of the transfer's month leave at its end, after its deaths and surrenders, and
+    take the balance at ``AFT_GUAR`` of the year with them (:func:`av_released`,
+    :func:`pols_exit_other_year`); the payment stands in the result column ``transfer_out``.
+
+    Override reason: an agreed transfer out is a further exit of the whole contract to another
+    provider, paid the balance of its year before the *Indexjahr* credits,
+    products/indexpolice/technical-notes.md, "The agreed Übertragung out (`transfer_out_m`)"
+    """
+    if transfer_allowed() == 1 and event_acts(transfer_out_m()):    # noqa: F821
+        return (("transfer_out", transfer_out_rate, transfer_out_pp, "transfer_out"),)  # noqa: F821
+    return ()
+
+
 def pols_year_open(k):
     """The opening in-force of policy year k, which the premium, the charges, the guaranteed
     interest and the account at fund level are struck on: ``pols_if`` at the core's

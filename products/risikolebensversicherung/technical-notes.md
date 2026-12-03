@@ -284,8 +284,8 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `topup_amount` | number ≥ 0 | The amount of the top-up. Neutral value `0.0` on every point | none |
 | `topup_effect` | enum {term, benefit, fund, new_slice, prem_buyout, guarantee_new_basis, guarantee_unchanged} | What the top-up raises or changes. Neutral value `benefit` on every point | none |
-| `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase; 0 for never. Neutral value `0` on every point | none |
-| `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | none |
+| `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase; 0 for never. Neutral value `0` on every point | the guaranteed insurability increase, see *The guaranteed insurability increase* |
+| `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | the guaranteed insurability increase, see *The guaranteed insurability increase* |
 | `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends. Neutral value `0` on every point | none |
 | `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | none |
@@ -1628,6 +1628,20 @@ The back payment is `prem_deferred_cf(t)`, the repayment per policy times `pols_
 ## The increases and their waiting period
 
 The tranches of the *Nachversicherungsgarantie* are increases of the core's form: `sum_increases()` gives the steps of `nvg_schedule.csv` as pairs `(12 s + 1, u(s) - u(s - 1))`, and `sum_uplift(t)` adds the shares of the increases held in month t to the share `u(0)` of the base cover, the core's `sum_increase_factor`. The § 161 switch of `benefit_paid_pp(t)` runs tranche by tranche, each on its clock in months: the base cover from `suicide_clock_base_mth()`, the month of `suicide_clock_start_m` or, for 0, the contract date `contract_date_offset_m`, and each increase from the month it is insured, `increase_tranches(t)`; inside the period of a tranche its share is paid at `1 - suicide_share`. A further increase is a pair added to the hook (`docs/core.md`, "The increases and the waiting period").
+
+## The guaranteed insurability increase
+
+From the policy month `nv_m` on, where `nv_m` is above 0, `nv_sum` is above 0.0 and the sum insured `sum_assured` is above 0.0, the sum rises by the increase `nv_sum` as a share of the sum of the base cover at issue, `nv_sum / sum_assured`. The product's hook `sum_increases()` gives this as one further pair `(nv_m, nv_sum / sum_assured)` behind the steps of the plan, so the increase is a tranche of its own:
+
+- The sum of the month, `benefit_pp(t)` and `benefit_paying_pp(t)`, carries the increase from `nv_m` on, and follows the course of the plan (`benefit_factor`): where the plan's sum falls, the increase falls with it.
+- The tranche has its own § 161 VVG window of three years from its month on its own clock in months (`increase_tranches(t)`); `benefit_paid_pp(t)` switches it at `1 - suicide_share` inside that window, and the base cover and the steps of the plan keep their own windows.
+- The tariff `prem_gross_level_pp()` reads the sums of all policy years, so the *Bruttobeitrag* is struck again over the whole term with the increase. This is intended and follows the steps of the plan; the reserve, the net premium, the acquisition cost and the *Beitragssumme* stay as they were struck at conclusion, as for the other sums of the plan.
+- An increase of a month before the valuation date is held as well, with its own window (`increase_held`).
+- In a month free of premium the paid-up sum is not increased by it (the paid-up contract takes no further increase).
+
+The increase is not priced by a separate charge and is not re-struck by a risk loading. The column `nv_end_age` is read by no formula; the event's end age, the cap and the number of occasions are not modelled. Where `nv_m` or `nv_sum` is 0, or `sum_assured` is 0.0, no pair is added and nothing is raised. Its basis is `docs/core.md`, "The increases and the waiting period", rule 1.
+
+Open point: `nv_m` and `nv_sum` are now read by a formula of this product, and the product's entry in the list of carried columns of the test helpers is not yet extended by them; that list is not part of this change.
 
 ## The advance benefits
 

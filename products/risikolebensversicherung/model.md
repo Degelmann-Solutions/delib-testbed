@@ -251,6 +251,8 @@ wording gives nine events, a twelve-month window, 20 % of the original sum insur
 *does* do with an increment is not exogenous: the clock restarts for it — **which all three
 retrieved wordings provide expressly** [S1] [S3] [S4], as does the French statute [R1].
 
+An agreed *Nachversicherung* of the point, the columns `nv_m` and `nv_sum`, is a further tranche of that kind: from policy month `nv_m` on, where `nv_sum` is above 0 and the sum insured is above 0, the sum rises by `nv_sum` / `sum_assured` of the base cover, without a risk loading, and its own § 161 window runs from that month. The schedule, the premium and the reserve follow it as they follow the steps of the plan; the premium is re-struck over the whole term, as it is for the steps. Where `nv_m` is 0 or `nv_sum` is 0 nothing changes.
+
 ## Three *Versicherungssumme* shapes, one mechanic
 
 German tariffs offer *konstant*, *linear fallend* and *annuitätisch fallend* on the same

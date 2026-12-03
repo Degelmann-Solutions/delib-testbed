@@ -1209,17 +1209,28 @@ def sum_increases():
     where the step is not 0; ``()`` on ``keine``.
 
     The base cover is no increase: its share is ``u(0)`` and its waiting period counts on
-    :func:`suicide_clock_base_mth`.  A rule of a further increase (a *Nachversicherung* of
-    the event columns ``nv_m`` and ``nv_sum``) adds its pair behind these.
+    :func:`suicide_clock_base_mth`.
+
+    The agreed *Nachversicherung* of the event columns is one further pair, behind the
+    pairs of the plan: ``(nv_m(), nv_sum() / sum_assured())`` where :func:`nv_m` is above 0
+    and :func:`nv_sum` is above 0.0 and :func:`sum_assured` is above 0.0. Its share is the
+    increase as a share of the sum of the base cover at issue, without the risk loading;
+    its own waiting period counts from its month on its own clock (:func:`increase_tranches`).
+    It reads neither :func:`sum_level_mth` nor :func:`sum_uplift`, which read the increases.
+    Where the event is not agreed, or the sum is 0.0, no pair is added and nothing is raised.
 
     Override reason: the guaranteed increases of the sum are the steps of the schedule
-    *nvg_schedule.csv* at the anniversaries, products/risikolebensversicherung/technical-notes.md:442
+    *nvg_schedule.csv* at the anniversaries, products/risikolebensversicherung/technical-notes.md:442;
+    the agreed *Nachversicherung* of ``nv_m`` and ``nv_sum`` is a further increase of the
+    same form, products/risikolebensversicherung/technical-notes.md, "The guaranteed insurability increase"
     """
     out = ()
     for s in range(1, proj_len_y()):                                 # noqa: F821
         delta = sum_uplift_y(s) - sum_uplift_y(s - 1)
         if delta != 0.0:
             out = out + ((12 * s + 1, delta),)
+    if nv_m() > 0 and nv_sum() > 0.0 and sum_assured() > 0.0:       # noqa: F821
+        out = out + ((nv_m(), nv_sum() / sum_assured()),)           # noqa: F821
     return out
 
 

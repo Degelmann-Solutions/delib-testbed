@@ -267,7 +267,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy, a booked correction of the contract value (*Altlast der Bestandsführung*), positive or negative; added to the account at the valuation date in `av_open_pp()` ("Manual correction of the opening value"). Neutral value `0.0` on every point; point 20 carries −50,00 € | `av_open_pp()` |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | `reinstate_start_mth()` (the product's override), "The agreed reinstatement" |
-| `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
+| `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | `dyn_steps(k)` (the product's cell), "The agreed end of the Dynamik" |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point | none |
 | `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point | none |
 | `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | `topup_year()`, `topup_pp()`, `account_move_columns()` (where with `topup_amount`) |
@@ -741,6 +741,21 @@ premium paid; the *Beitragssumme* follows the schedule, and with it the zillmere
 `zillmer_amount`, which is intended. The dynamic increase `dyn_rate` continues on the adjusted premium. No
 check cell is changed, and on every point with `prem_adj_m` 0 nothing changes and no error is raised.
 
+**The agreed end of the Dynamik ([std], task Ende der Beitragsdynamik).** Where the model point states an end of
+the indexation, `dyn_end_m` above 0 on a point with `dyn_rate` above 0, the premium stops rising after that policy
+month: the premium stays at the level of the last increase. The increase at the start of policy year `j` (`j` from
+1) falls in policy month `12 j + 1` and holds where that month does not lie after `dyn_end_m`, so the last increase
+is the one of policy year `(dyn_end_m − 1) // 12`. The product's cell `dyn_steps(y)` gives the number of increases
+by policy year `y`, 0 in the first year: `y` where `dyn_end_m` is 0, else `min(y, (dyn_end_m − 1) // 12)`.
+`prem_pp_sched(k)` takes the factor `(1 + dyn_rate)^dyn_steps(k)` in place of `(1 + dyn_rate)^k`. The end enters
+the premium schedule and nothing else: the *Beitragssumme* of `beitragssumme()` and with it the zillmered charge
+are struck on the limited schedule, and the account, the charges on the premium, the premiums paid and the
+benefits follow the premium paid. `dyn_end_m` is an end of the contract, not an event: no `event_acts` test is made and the
+valuation date is not read, so an end before the valuation date acts in the same way. The columns `dyn_form` and
+`dyn_step_form` are not read; the product increases yearly. On `dyn_end_m` 0 `dyn_steps(y)` is `y`, and where
+`dyn_rate` is 0 the factor is 1 whatever the count; nothing changes there and no error is raised. No check cell is
+changed.
+
 **The agreed reinstatement ([std], task Wiederinkraftsetzung).** Where the model point states a reinstatement,
 `reinstate_m` above 0, a *beitragsfreie* contract pays the premium again from that policy month on. The product's
 override of the core's hook `reinstate_start_mth()` returns `reinstate_m() - 1`, the completed policy months, where
@@ -899,7 +914,7 @@ flow in `result_cf()` is EUR for the model point as a whole.
     P(k) = 0                                                 if not prem_due(12 k),
                                                              or (pup_year > 0 and k ≥ pup_year − 1)
          = prem_gross_level_pp                               if prem_form = single
-         = prem_gross_level_pp × prem_freq_load × (1 + dyn_rate)^k   if prem_form = regular
+         = prem_gross_level_pp × prem_freq_load × (1 + dyn_rate)^dyn_steps(k)   if prem_form = regular
 
     prem_due(t) = ( t mod 12 == 0 ) and k < n and k < prem_term_y, k = duration(t); single form: k = 0 only
     premiums(t) = P(duration(t)) × l(t)    where prem_due(t), else 0

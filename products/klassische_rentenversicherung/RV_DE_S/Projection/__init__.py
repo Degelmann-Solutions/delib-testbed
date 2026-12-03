@@ -577,7 +577,8 @@ def prem_pp_sched(k):
     premium payable: after the *Rentenbeginn*, after the paying term and after a single
     premium's one payment; the *Einmalbeitrag*, the core's premium of the month
     ``prem_gross_level_pp_mth``, on the ``single`` form; otherwise that annual premium
-    loaded for the payment frequency, ``prem_freq_load_mth``, and grown by the *Dynamik*.
+    loaded for the payment frequency, ``prem_freq_load_mth``, and grown by the *Dynamik* over
+    the increases of :func:`dyn_steps`, which stop at the agreed end ``dyn_end_m``.
     Both are read at the due month of the year, :func:`prem_due_mth`, so that a change of
     the premium or of the frequency agreed from an event month on (the core's hooks
     ``prem_gross_level_pp_changes`` and ``prem_freq_changes``) acts from the first year
@@ -595,7 +596,30 @@ def prem_pp_sched(k):
     if prem_form() == "single":
         return prem_gross_level_pp_mth(due)                          # noqa: F821
     return (prem_gross_level_pp_mth(due) * prem_freq_load_mth(due)   # noqa: F821
-            * (1.0 + float(model_point()["dyn_rate"])) ** k)
+            * (1.0 + float(model_point()["dyn_rate"])) ** dyn_steps(k))
+
+
+def dyn_steps(y):
+    """The number of *Dynamik* increases the premium has had by policy year ``y``: 0 in the
+    first year, ``y`` where the indexation never ends.
+
+    ``y`` where ``dyn_end_m()`` is 0, else ``min(y, (dyn_end_m() - 1) // 12)``. The increase at
+    the start of policy year j (j from 1) falls in policy month ``12 j + 1`` and takes effect where
+    that month does not lie after the agreed end ``dyn_end_m()``, so the last increase is the one
+    of policy year ``(dyn_end_m() - 1) // 12``. The end is a policy month and not an event: no
+    ``event_acts`` test and no valuation date is read, so an end before the valuation date holds
+    in the same way. :func:`prem_pp_sched` takes the exponent of the *Dynamik* from this cell.
+    On every point with ``dyn_end_m`` 0 the value is ``y``, and where ``dyn_rate`` is 0 the factor
+    of the premium is 1 whatever the count, so nothing changes and no error is raised.
+
+    Read by :func:`prem_pp_sched` and therefore by :func:`beitragssumme`, the premium paid and the
+    account, in the terms of products/klassische_rentenversicherung/technical-notes.md,
+    "The agreed end of the Dynamik".
+    """
+    end = dyn_end_m()                                                # noqa: F821
+    if end == 0:
+        return y
+    return min(y, (end - 1) // 12)
 
 
 def prem_pp(k):

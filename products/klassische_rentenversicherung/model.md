@@ -241,6 +241,15 @@ paid follows it: the savings premium, the charges on the premium, the account, t
 benefits; the *Beitragssumme* and the zillmered charge follow the schedule. On `prem_adj_m` 0 nothing changes, and
 no error is raised.
 
+**The agreed end of the Dynamik.** Where the model point states an end of the indexation, `dyn_end_m` above 0 on a
+point with `dyn_rate` above 0, the premium stops rising after that policy month and stays at the level of the last
+increase. The increase at the start of policy year `j` falls in policy month `12 j + 1` and holds where that month
+does not lie after `dyn_end_m`. The cell `dyn_steps(y)` gives the number of increases by policy year `y`: `y` where
+`dyn_end_m` is 0, else `min(y, (dyn_end_m − 1) // 12)`. `prem_pp_sched(k)` takes the factor
+`(1 + dyn_rate)^dyn_steps(k)`. The end is a contract month and not an event: no `event_acts` test is made and the
+valuation date is not read. The *Beitragssumme* and the zillmered charge follow the limited schedule. On `dyn_end_m`
+0, or on `dyn_rate` 0, nothing changes and no error is raised.
+
 **The agreed reinstatement.** A reinstatement agreed in the model point, `reinstate_m` above 0, puts a premium-free
 contract back into the premium from that policy month on. The product's override of the core's hook
 `reinstate_start_mth()` is `reinstate_m() - 1` where `event_acts(reinstate_m())` holds, else -1; the core's
@@ -529,7 +538,7 @@ ever stop being the same arithmetic — the failure it exists to catch.
 
 | Module | Switch | Off value | What it does when switched on |
 |---|---|---|---|
-| *Dynamik* (*Anpassungsversicherung*) | `dyn_rate` on the model point | `0.0000` | Grows the scheduled premium by `(1 + rate)^k` and the *Beitragssumme* with it. On at 5 % on model point 12, where it lifts the *Beitragssumme* from 33 000,00 € to 57 757,82 € [S4] |
+| *Dynamik* (*Anpassungsversicherung*) | `dyn_rate` on the model point | `0.0000` | Grows the scheduled premium by `(1 + rate)^dyn_steps(k)` and the *Beitragssumme* with it, the steps ending at the agreed `dyn_end_m` (see "The agreed end of the Dynamik"). On at 5 % on model point 12, where it lifts the *Beitragssumme* from 33 000,00 € to 57 757,82 € [S4] |
 | *Beitragsfreistellung* | `pup_m`, read as `pup_year()` | `0` | The § 165 election, in both branches — conversion on point 7, cash-out on point 8 [R2] |
 | Premium arrears (*Verzug*) | `prem_status` = `arrears`; item `arrears_m_to_paid_up` of `param_tariff_type.csv` | `2` months | After reminder and termination the contract turns premium-free, §§ 166 and 165 VVG, as in the *Kapitallebensversicherung* [std]; the premium-free administration rate applies from the first anniversary two months or more after the valuation date; the *Wahljahr* cells are unchanged |
 | Arrears at the valuation date | `arrears_pp_init` on the model point, above `0` | `0.0` | Set off once against the opening *Deckungskapital*, `av_open_pp()` = `max(0, av_pp_init − arrears_pp_init + manual_adj_pp_init)`, in any premium state; the *Ansammlungsguthaben* and the premiums paid are not reduced [§ 165 Abs. 3 VVG] |

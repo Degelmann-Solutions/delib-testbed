@@ -186,6 +186,7 @@ wording [S1] [R24], conversion at `max(garantierter, aktueller Rentenfaktor)` [S
 | Agreed premium adjustment | Where agreed (`prem_adj_m` above 0 with `prem_adj_factor` other than 1), the annual premium from the policy month `prem_adj_m` on is the conclusion premium times `prem_adj_factor`, an agreed increase or decrease of the premium; the first premium year falling due at or after that month carries it, the savings premium, the charges and the account follow it, and the *Beitragssumme* and the zillmered charge follow the schedule. It does not apply to a single premium | **[std]** (5) |
 | Premium term | Equal to the *Aufschubdauer* in the representative design; a shorter paying term is a model-point parameter | **[std]** (6) |
 | *Dynamik* / *Anpassungsversicherung* | Automatic annual increase of premium and benefit; a documented option with its own condition set, "Besondere Bedingungen für die Anpassungsversicherung in der Rentenversicherung" | [S4]; parameters **[std]** (7) |
+| End of the *Dynamik* | Where agreed (`dyn_end_m` above 0 with `dyn_rate` above 0), no increase takes effect after the policy month `dyn_end_m`; the premium stays at the level of the last increase, the first increase whose month lies after the end does not occur. The *Beitragssumme* follows the limited schedule | **[std]** (7) |
 | *Zuzahlung* | An ad-hoc additional single premium into a running contract. **Not established by any source in this corpus**; therefore not specified and not modeled beyond the one agreed in the contract. Where the contract agrees a top-up (`topup_m` above 0 with `topup_amount` above 0), the amount is a single payment into the *Deckungskapital* in the policy year that begins in or after the agreed month, it raises the *Beitragsrückgewähr* base from the following year, and it bears an acquisition cost of 2,5 % of the amount, none on a net tariff | gap 15; **[std]**, decision of the owner, 2026-12-01 |
 | Non-payment path | Life insurance does not lose cover on a missed *Folgeprämie*: after a *qualifizierte Mahnung* in Textform with a minimum two-week period, § 166 VVG converts the contract to *prämienfrei* rather than terminating it | [REG-R28] [REG-R30] |
 
@@ -199,7 +200,9 @@ wording [S1] [R24], conversion at `max(garantierter, aktueller Rentenfaktor)` [S
 7. The *Dynamik* option is **established from a primary document** — a named section of the Zurich
    pack with its own condition set [S4] — but **its increase percentage, its basis, whether fresh
    underwriting applies and how many refusals end it are all unestablished** (gap 15). The
-   implementation carries `dyn_rate`, base 0, with 5 % on one point to exercise the mechanic.
+   implementation carries `dyn_rate`, base 0, with 5 % on one point to exercise the mechanic. The agreed end of
+   the *Dynamik* (`dyn_end_m`) is a further **[std]** of the same kind, with the increase at the start of policy
+   year `j` falling in policy month `12 j + 1`.
 
 ### Benefit provisions
 

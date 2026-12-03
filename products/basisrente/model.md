@@ -384,6 +384,17 @@ else the next, and `transfer_in_pp(k)` gives the amount per policy in that year.
 enters `net_cf`; no charge falls on it, and no check changes. On the neutral values, and for a past event, nothing
 changes and no error is raised. The full rule is in `technical-notes.md`, "An agreed transfer in of capital".
 
+**An agreed Zuzahlung.** The columns `topup_m` (policy month from 1, 0 = never) and `topup_amount` (neutral `0.0`)
+state one further payment into the *Deckungskapital*, beside the annual *Zuzahlung* and in any contribution state.
+The product's `account_move_columns()` adds two entries to the account `av` at the timing `start`, behind the others,
+where the event acts and the amount is above 0.0: the amount `topup_pp`, in the column `premiums`, and its
+acquisition charge `topup_cost_pp`, `charge_acq_sp_once` of the amount, in no column and zero on a *Nettotarif*.
+`topup_year()` names the projection year it is booked in, the year that begins in the event's month or else the
+next, and `topup_pp(k)` gives the amount per policy in that year. The amount bears that year's interest, pays into
+`premiums` on `pols_if(12 k)` and so carries the renewal commission and enters `net_cf`; the charge is no payment.
+From the conversion year on nothing is booked. On the neutral values, and for a past event, nothing changes and no
+error is raised. The full rule is in `technical-notes.md`, "An agreed Zuzahlung (`topup_m`, `topup_amount`)".
+
 ## Death, the survivor channel and the *Rentengarantiezeit*
 
 With the survivor rider off — `survivor_share = 0`, the base design and the anchor's setting

@@ -301,8 +301,8 @@ basis and provenance.
 | `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point | none |
 | `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point | none |
-| `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | none |
-| `topup_amount` | number ≥ 0 | The amount of the top-up. Neutral value `0.0` on every point | none |
+| `topup_m` | int ≥ 0 | Policy month of the agreed *Zuzahlung*, counted from 1; 0 for never. Neutral value `0` on every point | `topup_year()`, `account_move_columns()` |
+| `topup_amount` | number ≥ 0 | The amount of the agreed *Zuzahlung*. Neutral value `0.0` on every point | `topup_pp(k)`, `topup_cost_pp(k)`, `account_move_columns()` |
 | `topup_effect` | enum {term, benefit, fund, new_slice, prem_buyout, guarantee_new_basis, guarantee_unchanged} | What the top-up raises or changes. Neutral value `benefit` on every point | none |
 | `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase; 0 for never. Neutral value `0` on every point | none |
 | `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | none |
@@ -1072,6 +1072,41 @@ account as they do on any balance. `check_av_roll_fwd_resid`, `check_net_cf_resi
 is the core's and nothing changes, with no error. From *Rentenbeginn*, `accounts_open(k)` is false: a transfer whose
 booking year is the conversion year `k_conv()` or later is booked nowhere, and no error is raised. Whether the transfer is tax-free is
 not asserted here: the conditions of the transfer are the open point of the product's gap 13.
+
+**An agreed Zuzahlung (`topup_m`, `topup_amount`).** A *Zuzahlung* agreed as one payment in the policy month
+`topup_m` (counted from 1, 0 = never) of the amount `topup_amount` (neutral `0.0`) is paid into the
+*Deckungskapital* beside the annual *Zuzahlung* `zuz_pp(k)` of the take-up, and in every contribution state: it
+is no premium of the year and carries no *Ratenzahlungszuschlag*. It is two entries of the product's
+`account_move_columns()`, behind the pot, subsidy and transfer-in entries, only where `event_acts(topup_m())`
+holds and `topup_amount() > 0.0`:
+
+```
+("topup",      topup_pp,      "av", "start", "premiums", False)
+("topup_cost", topup_cost_pp, "av", "start", "",         False)
+```
+
+The year it is booked in is
+
+```
+topup_year() = (event_t(topup_m()) − account_move_origin_mth() + 11) // 12    if event_acts(topup_m())
+             = −1                                                              otherwise
+```
+
+the year that begins in the event's month, or the next where the event falls later in its year, the origin being 0
+on this product. `topup_pp(k)` is `topup_amount()` where `k = topup_year()` and 0.0 in every other year.
+`topup_cost_pp(k)` is the acquisition charge on it, `−charge_acq_sp_once × topup_pp(k)`, 0.0 on a *Nettotarif*
+(`is_net_tariff()`): the same single charge as the *Zuzahlung* of `alpha_zuz_pp`, taken from the account at the
+`start` of the year and paid to no column. The amount is credited with the year's rate in both stocks, the
+premium-paying one in `av_pp_at(k, "AFT_PREM")` and the premium-free block in `av_pu_at(k, "AFT_PREM")`, so it
+enters the *Deckungskapital* at the start of its year and bears that year's interest; the charge is deducted
+there the same way. The core pays the amount into the column `premiums` in the first month of its year, on
+`pols_if(12 k)`, so `premiums(t)`, the *Bestandsprovision* `comm_renew(t)` read from it, and `net_cf` take it;
+the column `premiums_topup` stays 0. The amount is not part of `zuz_pp(k)`, `alpha_zuz_pp(k)` or the
+*Beitragssumme*. `check_av_roll_fwd_resid`, `check_net_cf_resid` and
+`check_no_capital_resid` read the sums of the core and no check is changed. On the neutral values, and where the
+event is past (`event_is_past`), the list is the core's and nothing changes, with no error. From *Rentenbeginn*,
+`accounts_open(k)` is false: a *Zuzahlung* whose booking year is `k_conv()` or later is booked nowhere, and no
+error is raised. The *Zuzahlung* does not raise the benefit through `topup_effect`, which is not read.
 
 ### The annuity in payment, and the Rentengarantiezeit ledger
 

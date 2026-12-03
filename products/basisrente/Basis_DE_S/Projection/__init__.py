@@ -1415,16 +1415,25 @@ def account_move_columns():
     The transfer in is an entry of ``av``, the *Deckungskapital*, at the timing ``start``, in
     the column ``transfer_in`` of the frame, with no guarantee moved beside it; its amount per
     policy is :func:`transfer_in_pp`. The entry is added only where :func:`transfer_in_m` acts,
-    :func:`event_acts`, and :func:`transfer_in_amount` is above 0.0. On the neutral values, and
-    where the event is past, the list is the core's and no cell adds a term.
+    :func:`event_acts`, and :func:`transfer_in_amount` is above 0.0. Behind it, where
+    :func:`topup_m` acts and :func:`topup_amount` is above 0.0, come the agreed *Zuzahlung*,
+    an entry of ``av`` in the column ``premiums`` at the timing ``start`` with its amount
+    :func:`topup_pp`, and its acquisition charge, an entry without column with
+    :func:`topup_cost_pp`. On the neutral values, and where the event is past, the list is
+    the core's and no cell adds a term.
 
     Override reason: the Basisrente takes capital from another certified contract of the same
     person as a single payment into the account, products/basisrente/technical-notes.md,
-    "An agreed transfer in of capital"
+    "An agreed transfer in of capital"; and an agreed *Zuzahlung* is a single payment into the
+    *Deckungskapital* beside the annual one, products/basisrente/technical-notes.md,
+    "An agreed Zuzahlung (`topup_m`, `topup_amount`)"
     """
     out = pot_move_columns() + subsidy_move_columns()                # noqa: F821
     if event_acts(transfer_in_m()) and transfer_in_amount() > 0.0:   # noqa: F821
         out = out + (("transfer_in", transfer_in_pp, "av", "start", "transfer_in", False),)  # noqa: F821
+    if event_acts(topup_m()) and topup_amount() > 0.0:               # noqa: F821
+        out = out + (("topup", topup_pp, "av", "start", "premiums", False),              # noqa: F821
+                     ("topup_cost", topup_cost_pp, "av", "start", "", False))            # noqa: F821
     return out
 
 
@@ -1457,6 +1466,58 @@ def transfer_in_pp(k):
     if k == transfer_in_year():                                      # noqa: F821
         return transfer_in_amount()                                  # noqa: F821
     return 0.0
+
+
+def topup_year():
+    """The projection year of the account in which the agreed *Zuzahlung* is booked: the year
+    that begins in the month of the event, else the next year to begin; -1 for none.
+
+    ``(event_t(topup_m()) - account_move_origin_mth() + 11) // 12`` where :func:`event_acts`
+    is true; -1 where ``topup_m()`` is 0 for never or the event is past. On the core's grid the
+    origin is 0, so a movement in month ``12 k`` belongs to year k and one in any later month
+    of year k belongs to year k + 1.
+
+    Override reason: the year of the entry of the agreed *Zuzahlung* in the annual account,
+    products/basisrente/technical-notes.md, "An agreed Zuzahlung (`topup_m`, `topup_amount`)"
+    """
+    if not event_acts(topup_m()):                                    # noqa: F821
+        return -1
+    return (event_t(topup_m()) - account_move_origin_mth() + 11) // 12   # noqa: F821
+
+
+def topup_pp(k):
+    """The agreed *Zuzahlung* per policy in period k: :func:`topup_amount` in the year
+    :func:`topup_year` names, 0.0 in every other year.
+
+    The amount the ``start`` movement of that year carries into the *Deckungskapital*,
+    :func:`account_move_columns`, which the core pays into the column ``premiums`` in the first
+    month of the year on ``pols_if(12 k)``; it is no *laufender Beitrag* and carries no
+    *Ratenzahlungszuschlag*.
+
+    Override reason: the amount per policy of the entry of the agreed *Zuzahlung*, the amount in
+    its year and nothing in the others, products/basisrente/technical-notes.md,
+    "An agreed Zuzahlung (`topup_m`, `topup_amount`)"
+    """
+    if k == topup_year():                                            # noqa: F821
+        return topup_amount()                                        # noqa: F821
+    return 0.0
+
+
+def topup_cost_pp(k):
+    """The acquisition charge on the agreed *Zuzahlung* per policy in period k: the
+    *Zuzahlungskosten* ``charge_acq_sp_once`` times :func:`topup_pp`, a deduction from the
+    account, 0.0 on a *Nettotarif* and in every year without the *Zuzahlung*.
+
+    The charge is taken from the account at the ``start`` movement of the year, beside the
+    amount, and is no payment: its entry names no column.
+
+    Override reason: the agreed *Zuzahlung* carries the single acquisition charge of a
+    *Zuzahlung* like every other one, products/basisrente/technical-notes.md,
+    "An agreed Zuzahlung (`topup_m`, `topup_amount`)"
+    """
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
+    return -param("charge_acq_sp_once") * topup_pp(k)                # noqa: F821
 
 
 def pols_gtd_init():

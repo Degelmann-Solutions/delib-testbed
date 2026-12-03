@@ -464,6 +464,15 @@ A transfer in the past has no effect, and none is booked from *Rentenbeginn*. Wh
 tax-free is not asserted here: the conditions the BMF guidance sets are the open point of gap 13 (see the
 table of the contract's features). Modelled as the rule on `account_move_columns()`.
 
+***Zuzahlung als vereinbartes Ereignis.*** Beside the annual *Zuzahlung* the contract may be agreed to take one
+further *Zuzahlung* in a policy month (`topup_m`, counted from 1, 0 = never; `topup_amount` the amount, `0,0` for
+none). It is paid into the *Deckungskapital* from the policy year that begins in that month, or else from the next
+policy year, in whatever state the contribution stands, and bears that year's interest. The contract charges it the
+acquisition charge of the *Zuzahlung*, 2,5 % of the amount, and no such charge on a *Nettotarif*; no other charge
+falls on it. Its *Bestandsprovision* follows the premiums it is paid with, as the annual *Zuzahlung* does. A
+*Zuzahlung* agreed in the past has no effect, and none is booked from *Rentenbeginn*. Modelled as the rule on
+`account_move_columns()`.
+
 ### The Rechnungszins, the guarantee vintages and the Zillmerung cap
 
 The rule: § 2 DeckRV fixes the maximum rate at which a German life insurer may discount its statutory

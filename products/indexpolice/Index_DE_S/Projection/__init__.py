@@ -1537,7 +1537,8 @@ def accounts():
 
 def account_move_columns():
     """The movements of the contract's accounts: the core's pots and subsidies, behind them
-    the agreed *Zuzahlung* where its event acts and its amount is above 0.0; the core's list
+    the agreed *Zuzahlung* where its event acts and its amount is above 0.0, and behind it the
+    agreed partial withdrawal where its event acts and its amount is above 0.0; the core's list
     otherwise.
 
     The *Zuzahlung* is one Einmalbetrag into the *Deckungskapital*, booked at the start of the
@@ -1547,15 +1548,23 @@ def account_move_columns():
     column ``premiums``. The acquisition charge :func:`topup_cost_pp` is taken from the account
     as a booking inside the contract, column ``""``.
 
+    The partial withdrawal is one entry, :func:`wd_pp`, a negative amount out of the
+    *Deckungskapital* at the end of the policy year its month falls in (:func:`wd_year`), paid
+    into the column ``claims_partial`` and moving the guaranteed capital by its whole amount. No
+    charge is taken on it.
+
     Override reason: an agreed Zuzahlung is a movement of the Deckungskapital, booked at the
-    start of its policy year and split against the guarantee
-    (products/indexpolice/technical-notes.md, "The agreed Zuzahlung")
+    start of its policy year and split against the guarantee, and an agreed partial withdrawal
+    is a movement of the Deckungskapital, booked at the end of its policy year
+    (products/indexpolice/technical-notes.md, "The agreed Zuzahlung" and "The agreed Teilentnahme")
     """
     out = pot_move_columns() + subsidy_move_columns()                # noqa: F821
     if event_acts(topup_m()) and topup_amount() > 0.0:               # noqa: F821
         out = out + (("topup_guar", topup_guar_pp, "av", "start", "premiums", True),  # noqa: F821
                      ("topup_rest", topup_rest_pp, "av", "start", "premiums", False),  # noqa: F821
                      ("topup_cost", topup_cost_pp, "av", "start", "", False))  # noqa: F821
+    if event_acts(wd_m()) and wd_amount() > 0.0:                     # noqa: F821
+        out = out + (("withdrawal", wd_pp, "av", "end", "claims_partial", True),)  # noqa: F821
     return out
 
 
@@ -1616,6 +1625,42 @@ def topup_cost_pp(k):
     if is_net_tariff():                                              # noqa: F821
         return 0.0
     return 0.0 - param("charge_acq_sp_once") * topup_pp(k)           # noqa: F821
+
+
+def wd_year():
+    """The policy year ``k`` whose account gives up the agreed partial withdrawal; -1 for none.
+
+    The event month :func:`wd_m` (counted from 1, 0 for never) is the month ``event_t(wd_m())``
+    of the frame. Its payment leaves the account at the end of the account year that holds that
+    month, after the interest of the year, so the year is
+    ``(event_t(wd_m()) - account_move_origin_mth()) // 12``. -1 where the event does not act
+    (:func:`event_acts`): 0 for never, and an event that is past, which the point states already.
+    """
+    if not event_acts(wd_m()):                                       # noqa: F821
+        return -1
+    return (event_t(wd_m()) - account_move_origin_mth()) // 12       # noqa: F821
+
+
+def wd_pp(k):
+    """The agreed partial withdrawal per policy in period k, negative: the amount
+    :func:`wd_amount` in its year :func:`wd_year`, limited to the account, else 0.0.
+
+    The amount is taken out of the *Deckungskapital* at the year's end, after the guaranteed
+    interest and before the movements of the year's end, so it is limited to the balance the
+    year holds there: ``av_pp_at(k, "AFT_CHARGE") + guar_int_pp(k)``, not to ``AFT_GUAR``,
+    which contains the withdrawal itself. Where that balance is below 0 nothing is taken. No
+    acquisition charge, fee or other deduction falls on it. A withdrawal in or after
+    *Rentenbeginn* (``k >= acc_len_y()``) has no effect: 0.0 there too.
+
+    The entry ``withdrawal`` of :func:`account_move_columns` pays it into ``claims_partial`` and
+    moves the guaranteed capital by its whole amount.
+    """
+    if wd_year() < 0 or k != wd_year():                              # noqa: F821
+        return 0.0
+    if k >= acc_len_y():                                             # noqa: F821
+        return 0.0
+    balance = av_pp_at(k, "AFT_CHARGE") + guar_int_pp(k)             # noqa: F821
+    return 0.0 - min(wd_amount(), max(0.0, balance))                 # noqa: F821
 
 
 def pols_year_open(k):

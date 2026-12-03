@@ -299,8 +299,8 @@ from its base value, so that no column is carried without being tested.
 | `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase; 0 for never. Neutral value `0` on every point | none |
 | `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | none |
 | `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends. Neutral value `0` on every point | none |
-| `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | none |
-| `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | none |
+| `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | 20 (read by `wd_year()`, section "The agreed Teilentnahme") |
+| `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | 20 (read by `wd_pp()`, section "The agreed Teilentnahme") |
 | `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | none |
 | `extend_term_m` | int ≥ 0 | Months by which the *Rentenbeginn* is moved later from the agreed extension of the deferment; 0 for none. Read by `payout_start_mth()` through the core's `deferment_extension_m()`. Neutral value `0` on every point | `payout_start_mth()` |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. The extension acts only if this month is not past and lies before the agreed *Rentenbeginn*. Read by `deferment_extension_m()`. Neutral value `0` on every point | `payout_start_mth()` |
@@ -1154,6 +1154,30 @@ What follows from the frame:
 - **Rentenbeginn.** A payment whose year `k_Z` lies at or after `acc_len_y()` has no effect: `topup_pp` returns 0.0 there, because the accumulation has ended. The account-year rule has a consequence the owner should know: with `n = acc_len_y()`, every `topup_m` from `12 n − 10` on books at the start of year `n`, that is at *Rentenbeginn*, and so has no effect; `topup_m` up to `12 n − 11` still books in the accumulation, at the start of year `n − 1` or earlier.
 
 On the shipped point 20 (`topup_m` = 61, `topup_amount` = 5 000,00 €, so `k_Z` = 5, the event month starting year 5) the payment changes its result, as intended. No check cell is changed.
+
+### The agreed Teilentnahme (`wd_m`, `wd_amount`)
+
+From the policy month `wd_m` (counted from 1, 0 = never) the contract pays out an agreed *Teilentnahme* of `wd_amount` per policy, from the *Deckungskapital* before *Rentenbeginn*. The rule acts only where `event_acts(wd_m())` holds and `wd_amount() > 0`; on every other point the account movements are the core's own, unchanged, and no error is raised. The account is annual with two timings, so the withdrawal is an **`end` movement** (`account_move_columns()`, product override), booked in the account year that holds its month, after the interest of that year:
+
+    k_W = wd_year() = (event_t(wd_m) - account_move_origin_mth()) // 12
+
+The entry is one, `withdrawal`, with `wd_pp(k)` as its amount:
+
+| Entry | Amount | Column | Effect |
+|---|---|---|---|
+| `withdrawal` | `wd_pp(k)` = −min(`wd_amount`, max(0, `av_pp_at(k, "AFT_CHARGE")` + `guar_int_pp(k)`)) in `k = k_W`, 0.0 in every other period | `claims_partial` | out of the account at `AFT_GUAR`, after the guaranteed interest and before the year's credits are read; it moves the guaranteed capital by its whole amount (`moves_guarantee` = `True`), so `guar_cap_pp` falls from year `k_W + 1` on |
+
+The amount is limited to the balance the year holds before its end movements. The limit reads `AFT_CHARGE` and not `AFT_GUAR`, because `AFT_GUAR` contains the withdrawal, which would make the cell circular; where that balance is below 0 nothing is taken. No acquisition charge, fee or other deduction falls on the withdrawal: a withdrawal is paid out in full and the insurer keeps nothing of it. The core's expenses and the surrender deduction are not taken on it.
+
+What follows from the frame:
+
+- **The payment.** `claims_partial` at month `12 k_W + 11`, the last month of the account year, carries the amount times the in-force count of that month's year, `pols_if(12 k_W)` (`account_move_pols`), with the sign of an outgo. `net_cf` reads it as an outgo of the same month.
+- **The account.** The balance `av_pp(k)` and the shadow account `av_min_pp(k)` from year `k_W + 1` on are lower by the amount. Within year `k_W`, `av_pp_at(k_W, "AFT_GUAR")` and the exits read the account after the withdrawal, and the balance at the year's end, `av_pp_at(k_W, "AFT_CREDIT")`, is lower by it; the year's credits themselves are struck on the opening balance and do not change.
+- **The index.** The *Indexjahr* `k_W` is struck on the opening balance `A(k_W)`, before the withdrawal, so the year's credit is not reduced by it. From year `k_W + 1` on the base `G(k)` is the balance after the withdrawal.
+- **The guarantee.** `guar_moved_pp` cumulates the amount from the year after the withdrawal, so `guar_cap_pp` is lower by the whole amount from then on, and `check_lock_in_resid` takes the movement out of the step of `guar_cap_pp` as before. No check cell is changed.
+- **Rentenbeginn.** A withdrawal whose year `k_W` lies at or after `acc_len_y()` has no effect: `wd_pp` returns 0.0 there, so nothing is paid and the account is not moved. An event month from `payout_t() + 1` on, that is after *Rentenbeginn*, is therefore without effect.
+
+On the neutral values, `wd_m` = 0 or `wd_amount` = 0.0, `wd_year()` is −1 or the entry is absent, and nothing changes. The shipped model point 20 carries a withdrawal (`wd_m` = 85, `wd_amount` = 2 000,00 € per policy, so `k_W` = 7, the event month lying in year 7, well before *Rentenbeginn* at `payout_t()` = 144), so its result changes by design. No check cell is changed.
 
 ## Known modeling pitfalls
 

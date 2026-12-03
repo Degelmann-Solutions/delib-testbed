@@ -382,6 +382,17 @@ from the year after it, not in its own *Indexjahr*, and a payment at or after *R
 is raised; `topup_effect` is not read and no amount limit is tested. Model point 20 carries a payment, so its result changes by
 design. No check cell is changed.
 
+## An agreed Teilentnahme
+
+An agreed partial withdrawal (`wd_m` above 0 with `wd_amount` above 0.0) takes `wd_amount` per policy out of the *Deckungskapital*
+before *Rentenbeginn*, at the end of the policy year `wd_year()` = `(event_t(wd_m) - account_move_origin_mth()) // 12` that holds its
+month, after the year's interest. The product overrides the core's `account_move_columns()` with one entry, `withdrawal`, a negative
+amount `wd_pp(k)` paid into `claims_partial` and moving the guaranteed capital by its whole amount from the following year. The amount
+is limited to the balance the year holds before its end movements, and no acquisition charge, fee or other deduction is taken on it.
+A withdrawal at or after *Rentenbeginn* has no effect. The rule is defined in `technical-notes.md`, section "The agreed Teilentnahme".
+Where `wd_m` is 0 or `wd_amount` is 0.0 nothing changes and no error is raised. Model point 20 carries a withdrawal (`wd_m` = 85,
+`wd_amount` = 2 000,00 €), so its result changes by design. No check cell is changed.
+
 ## Inputs are external files
 
 The eight input CSVs, the tariff-type file `param_tariff_type.csv` among them (the house-wide, technical and statutory items, the DeckRV § 4 cap `zillmer_cap_bsum` among them, are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py indexpolice` lists every item the tariff reads with its value, layer, basis and provenance), live **in this directory**, beside `run.py`, with the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, the first two read by the core by their fixed names, the third read by no cell (`docs/core.md`, "The schema of the model points") — not inside the model

@@ -827,6 +827,13 @@ charge on it is 2,5 % of the amount (`charge_acq_sp_once`), taken from the accou
 a *Nettotarif*. A payment at or after *Rentenbeginn* has no effect. The rule is the owner's **[std]** reading, held
 in `param_tariff_type.csv` and specified in `technical-notes.md` ("The agreed Zuzahlung"); no check cell is changed.
 
+An agreed *Teilentnahme* (`wd_m` above 0 with `wd_amount` above 0.0) lets the owner take out a part of the *Deckungskapital*
+before *Rentenbeginn*, up to the capital the contract holds. The amount is paid out at the end of the *Indexjahr* the withdrawal
+falls in, after that year's interest; the account, the shadow account of § 169 Abs. 3 VVG, the guaranteed capital and the base
+of the *Indexbeteiligung* fall by it from the following year. No Stornoabzug and no fee falls on it. A withdrawal at or after
+*Rentenbeginn* has no effect. The rule is the owner's **[std]** reading, specified in `technical-notes.md` ("The agreed
+Teilentnahme"); no check cell is changed.
+
 ### Death before *Rentenbeginn*
 
 The *Todesfallleistung* delib models is the **return of the accumulated capital** rather than a sum at

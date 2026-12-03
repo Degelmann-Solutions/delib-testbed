@@ -436,6 +436,16 @@ year that begins in or after the change month; the amount before the loading, th
 neither has a change on a single premium or on a paid-up contract. Modelled as the rule on
 `prem_freq_changes()`.
 
+***Beitragsanpassung.*** The contract may be agreed to adjust its *laufende Beitrag* from a policy month
+on (`prem_adj_m`, counted from 1, 0 = never; `prem_adj_factor` the factor, `1,0` for none). From that
+month the customer pays the agreed premium times the factor, from the policy year that begins in or after
+the adjustment month, the increase or reduction agreed at conclusion. The *Beitragsdynamik* compounds on
+the adjusted premium from there. The benefits follow the account the adjusted premium flows into; the
+*Beitragssumme* takes the adjusted premium from the policy year it acts in, so the *Abschlusskosten* and
+the commission on it follow. The *Zuzahlung* is unchanged. A change agreed in the past has no effect, and
+neither has a change on a single premium or on a paid-up contract. Modelled as the rule on
+`prem_gross_level_pp_changes()`.
+
 ### The Rechnungszins, the guarantee vintages and the Zillmerung cap
 
 The rule: § 2 DeckRV fixes the maximum rate at which a German life insurer may discount its statutory

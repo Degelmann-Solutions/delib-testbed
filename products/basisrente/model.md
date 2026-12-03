@@ -296,6 +296,15 @@ in `prem_pp(k)` takes the *Ratenzahlungszuschlag* of the new frequency from the 
 month is in effect. The premium stays one payment a year at the start of the year, the *Zuzahlung* carries no
 loading, and the tariff premium and the benefits are unchanged. Neutral values change nothing; a change
 agreed before the valuation date has no effect. No fee falls on the change.
+
+**An agreed premium adjustment.** The columns `prem_adj_m` (policy month from 1, 0 = never) and `prem_adj_factor`
+(neutral `1.0`) state a change of the premium from a month on. The product's `prem_gross_level_pp_changes()`
+returns `((prem_adj_m(), prem_adj_factor_agreed() × prem_gross_level_pp()),)` where `prem_adj_m` is set, and `()`
+otherwise, also on a single premium and on a paid-up contract. `prem_gross_pp(k)` reads the level premium of the
+first month of the year, so the year whose first month is in effect takes the adjusted premium, and the
+*Beitragsdynamik* compounds on it. The *Beitragssumme* takes it from the policy year it acts in, so the
+*Abschlusskosten* and the commission on the *Beitragssumme* follow it. The benefits follow the account the adjusted
+premium flows into, and the *Zuzahlung* is unchanged. Neutral values change nothing; a change agreed before the valuation date has no effect.
 `zuz_take_up` is published as a cells of its own rather than hidden inside `zuz_pp`, because it
 is a **utilisation rate and not a contract term** — the top-up is paid out of a profit not
 known until the year end — and a model that treats the *Zuzahlung* as contractual has quietly

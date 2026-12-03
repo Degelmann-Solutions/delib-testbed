@@ -716,6 +716,25 @@ a paid-up contract, whose premium flow share is 0. Whether the change month lies
 date is decided by the core's `event_value`, not by this cell. Neutral value `change_m = 0` or
 `prem_freq_next = -` changes nothing.
 
+**An agreed premium adjustment.** From the policy month `prem_adj_m` (counted from 1, 0 = never) the
+contract pays the agreed premium times `prem_adj_factor` (neutral `1.0`). The product's override
+`prem_gross_level_pp_changes()` returns `((prem_adj_m(), prem_adj_factor_agreed() × prem_gross_level_pp()),)`,
+or `()` where `prem_adj_m()` is 0, on a single premium and on a paid-up contract. The core's
+`prem_gross_level_pp_mth(t)` reads it through `event_value`, and `prem_gross_pp(k)` reads it at `12 k`:
+
+```
+prem_gross_pp(k) = prem_adj_factor × prem_gross_level_pp × (1 + δ)^d(k)   if 12 k ≥ prem_adj_m − 1 − 12 duration_init
+                 = prem_gross_level_pp × (1 + δ)^d(k)                    otherwise
+```
+
+The year that begins in or after the adjustment month takes the adjusted premium, and the dynamic
+compounds on it from there. The *Beitragssumme* (`beitragssumme()`) reads the same premium at the start
+of each policy year, so it takes the adjusted premium from the policy year it acts in; the initial
+commission and the *Zillmerung* base, both struck on the *Beitragssumme*, follow it. The benefits follow
+the account the adjusted premium flows into. The *Zuzahlung* is unchanged and carries no adjustment. A
+change agreed before the valuation date has no effect, the core's `event_value` deciding that. Neutral
+value `prem_adj_m = 0` or `prem_adj_factor = 1.0` changes nothing, and no error is raised.
+
 The *Zuzahlung* is behavioural and carries no frequency loading:
 
 ```

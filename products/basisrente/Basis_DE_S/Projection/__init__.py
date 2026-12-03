@@ -625,6 +625,30 @@ def prem_freq_changes():
     return ((change_m(), prem_freq_next()),)                         # noqa: F821
 
 
+def prem_gross_level_pp_changes():
+    """The agreed change of the level annual gross premium: ``((prem_adj_m(),
+    prem_adj_factor_agreed() x prem_gross_level_pp()),)`` from the policy month ``prem_adj_m()``
+    on; ``()``, none, where ``prem_adj_m()`` is 0.
+
+    From the model point's ``prem_adj_m`` and ``prem_adj_factor`` columns: the contract pays
+    the agreed premium times the factor from that policy month on. The pair is read by the
+    core's :func:`prem_gross_level_pp_mth`, which :func:`prem_gross_pp` reads at ``12 k``, so
+    the year that begins in or after the adjustment month takes the adjusted premium; the
+    *Beitragssumme* takes it from the policy year it acts in, and the *Abschlusskosten* and the
+    commission on the *Beitragssumme* follow. The *Zuzahlung* is unchanged. No change is
+    agreed on a single premium, whose premium is paid once at inception, nor on a paid-up
+    contract, which pays no premium. Whether the adjustment month lies before the valuation
+    date is the core's :func:`event_value`, not this cell's.
+
+    Override reason: the contract adjusts its premium by an agreed factor from an event month
+    on, the pair of its event columns, docs/core.md, "The agreed events", rule 4;
+    products/basisrente/technical-notes.md
+    """
+    if prem_adj_m() == 0 or prem_form() == "single" or prem_status() == "paid_up":  # noqa: F821
+        return ()
+    return ((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)      # noqa: F821
+
+
 def prem_pp(k):
     """P(k): the *laufender Beitrag* paid per premium-paying policy in year k.
 

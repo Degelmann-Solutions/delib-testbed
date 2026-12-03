@@ -893,8 +893,9 @@ relative to the market-standard form — is stated rather than hidden, and pitfa
 
     inflation_factor(t)    = (1 + f) ** (t / 12)
     zillmer_amount()       = α * beitragssumme()
+    stamm(t)               = 1 on the Stammscheibe of the contract (is_stamm_slice()), 0 on every other slice
     expenses(t)            = zillmer_amount() * 1{t = 0}
-                           + γ * inflation_factor(t) * pols_if(t)
+                           + γ * inflation_factor(t) * pols_if(t) * stamm(t)
                            + β * premiums(t)
     claim_expenses(t)      = c * inflation_factor(t) * Σ_{g : π_g > 0} ℓ_g(t)
     net_cf(t)              = premiums(t) + prem_deferred_cf(t) - claims(t) - expenses(t) - claim_expenses(t)
@@ -910,6 +911,17 @@ new-business point's.
 `claim_expenses` is per **annuity payment made**, so it is weighted on the paying grades only and a
 *Pflegegrad* 1 life on the `delib_std` grid generates none. It is published as its own `result_cf()`
 column because it is a per-event cost rather than a per-policy one.
+
+**The per-policy administration expense falls once per contract, on the *Stammscheibe*.** The
+`γ` term is a cost the insurer incurs per contract and not per euro of premium, so a slice that is
+not the *Stammscheibe* of its contract (`slice_kind` other than `stamm`: a *Dynamik*, a *Zuzahlung*,
+a *Nachversicherung* or any other slice) bears none of it: the `stamm_factor()` of that slice is 0,
+and the cell multiplies the term by it. On a point with `slice_kind` = `stamm`, which is every contract
+of one slice, the factor is 1 and nothing changes. The `β` term (premium-related administration), the
+zillmered acquisition charge and `claim_expenses` stay on every slice. The per-policy administration
+charge inside the tariff premium (`epv_admin()`) and the check of the premium equivalence stay per slice. The shipped schema point of the second slice
+(`dynamik`) therefore carries no per-policy administration expense, and its `expenses` fall
+accordingly; that is the rule and not a change of the point.
 
 ### The pricing engine — `premium_mth_pp()`
 

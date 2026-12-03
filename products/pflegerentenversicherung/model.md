@@ -397,7 +397,11 @@ loss but the consequence of publishing an *undiscounted* stream whose income fal
 before its outgo. That crossing is where the *Deckungskapital* this model does not compute peaks,
 and it is the whole economic content of an ageing reserve on a life chassis.
 
-`expenses` is acquisition and administration only. The *Leistungsbearbeitungskosten* are
+`expenses` is acquisition and administration only. Its per-policy administration term is a cost of the
+contract and not of the slice: it is multiplied by `stamm_factor()`, which is 1 on the *Stammscheibe* of
+the contract (`slice_kind` = `stamm`) and 0 on every other slice (a *Dynamik*, a *Zuzahlung*, a
+*Nachversicherung* or any other), so the per-contract cost is borne once per contract
+(technical-notes.md, "Expenses and net cash flow"). The *Leistungsbearbeitungskosten* are
 `claim_expenses`, a separate column because they scale with **annuity payments made** rather than
 with policies: a *Pflegegrad* 1 life on `delib_std` generates none, and neither does a life inside
 its *Karenzzeit*. Its level is low, and that is a product fact rather than optimism — the

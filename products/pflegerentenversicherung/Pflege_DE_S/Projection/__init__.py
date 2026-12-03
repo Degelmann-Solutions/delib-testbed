@@ -2224,12 +2224,29 @@ def inflation_years(t):
     return t / 12.0
 
 
+def stamm_factor():
+    """The share of a rule that falls once per contract and not per slice: 1.0 on the
+    *Stammscheibe* of the contract, 0.0 on every other slice.
+
+    ``is_stamm_slice()`` read as a factor, so that a per-contract expense is multiplied by it
+    and the slices that are not the *Stammscheibe* (a *Dynamik*, a *Zuzahlung*, a *Nachversicherung*
+    or any other slice) carry none of it.  A point of the slice ``stamm`` is 1.0, and no error is
+    raised on any point.
+
+    Read by :func:`expenses`, the per-policy administration expense that the insurer incurs once
+    per contract, docs/core.md, "The contract and its slices", rule 2.
+    """
+    return 1.0 if is_stamm_slice() else 0.0                          # noqa: F821
+
+
 def expenses(t):
     """Acquisition and administration expense in month ``t``, at the start of the month.
 
     Three components: the acquisition charge in the first projected month of new business
     only, the core's ``is_new_business()``; a per-policy administration
-    cost on every policy in force, inflated; and a percentage of the *Beitrag* just
+    cost on every policy in force, inflated, borne once per contract on its *Stammscheibe*
+    only (:func:`stamm_factor`, 1.0 where ``is_stamm_slice()`` holds and 0.0 on every other
+    slice); and a percentage of the *Beitrag* just
     collected, which is where the instalment loading the model does not charge separately
     lives.  Claims-handling cost is **not** here — it is a per-event cost and is published
     as its own column, :func:`claim_expenses`.
@@ -2245,7 +2262,7 @@ def expenses(t):
     """
     admin_pp = param_basis("prem", "load_admin_pp_mth")              # noqa: F821
     admin_pct = param_basis("prem", "load_admin_prem_inst")          # noqa: F821
-    total = admin_pp * inflation_factor(t) * pols_if(t)
+    total = admin_pp * inflation_factor(t) * pols_if(t) * stamm_factor()
     total += admin_pct * (prem_inst_pp(t) * pols_prem(t))
     if t == t_start() and is_new_business():                         # noqa: F821
         total += zillmer_amount("prem")

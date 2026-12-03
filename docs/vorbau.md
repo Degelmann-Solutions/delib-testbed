@@ -3386,3 +3386,27 @@ Asked for: (a) the state "reported, not decided", `claim_status` = `claim_pendin
 - The rules: a *Prüfdauer*, a quota and the rates of the AU state of a tariff; a quota by duration or cause; a death in the assessment with its back pay; the refund of the premiums before the valuation date; a claims-handling cost of the two states beside the assessment at the onset.
 - Pflege reads neither hook; the pricing and the *Zinszusatzreserve* know neither state; a recovery inside the *Karenzzeit* of a life out of the AU state enters the run-off with its value, as every such recovery.
 
+### Block 48: the read cells of the common event columns in the core
+
+Asked for: fifteen read cells in the core's `Projection` for the common columns the rules of the changes of the contract in nine products read (`docs/core.md`, "The agreed events", "How a rule uses the form", rule 1), each after `topup_m()`: a docstring that names column, meaning and neutral value and one line that returns the column of the model point in its type; `prem_adj_factor_agreed()` for the column `prem_adj_factor`, since KLV's `prem_adj_factor()` gives the factor of an exit from the collective; KLV's and FRV's cells of the same names kept as overrides with their reason; no formula switched to the new cells. Bit for bit: after every commit the comparison with the parent commit reports "hash equal" for all ten products.
+
+**What is built** (`docs/core.md`, "The agreed events")
+
+- **The read cells** (`479af8f`): `change_m()`, `prem_adj_m()`, `nv_m()`, `reinstate_m()`, `transfer_in_m()`, `transfer_out_m()`, `dyn_end_m()` and `transfer_allowed()`, each an `int`; `prem_adj_factor_agreed()`, `nv_sum()`, `topup_amount()`, `wd_amount()` and `transfer_in_amount()`, each a `float`; `prem_freq_next()` and `increment_basis()`, each a `str`.
+- **The overrides** (same commit): KLV's `change_m()`, `prem_adj_m()`, `reinstate_m()`, `topup_amount()`, `wd_amount()`, `dyn_end_m()` and `increment_basis()` and FRV's `topup_amount()` and `wd_amount()` with the line `Override reason:`, their formulas as they were. `CORE_CELLS` in `tests/test_core.py` lists the fifteen cells.
+- **Tests.** In the slim set, `tests/test_core_event_cells.py`: every cell in every product gives the column of each shipped point in its type, the neutral value where the column is neutral and the value of the schema point that carries the agreed events (the first with a transfer in); the schema point gives a value other than the neutral one in the cells of the months and the payments it states; the nine overrides are not derived and every other product derives the core's formula; KLV's `prem_adj_factor_agreed()` is the column on every point beside its own `prem_adj_factor()`.
+
+**How a later rule uses it.** `docs/core.md`, "The agreed events", "How a rule uses the form": a rule reads the core's read cell and defines none in the product, an amount beside an event month only where `event_acts` of the month is true, `transfer_allowed()` before a transfer out; the premium adjustment's hook reads `prem_adj_factor_agreed()`; what the tariff fixes for an event is an item in the product's `param_tariff_type.csv` (rule 5); the rule that first reads a cell in a formula moves its column into `CARRIED_COLUMNS` (rule 6).
+
+**Decisions**
+
+1. *Cells and overrides in one commit.* A core cell of a name KLV or FRV defines makes the product's cell an override at once, and `tests/test_core.py` asks for its reason in the same tree; the task's first two commits are therefore one.
+2. *No column carried.* No formula of the result reads a new cell, so `CARRIED_COLUMNS` is as it was.
+3. *The schema point of the events.* KLV's schema points state the agreed events in the columns it does not carry; the tests take, per product, the first schema point with a transfer in.
+4. *KLV's own factor.* No shipped point of KLV leaves the collective, so the test of `prem_adj_factor_agreed()` beside `prem_adj_factor()` holds both to the column there and to `collective_exit_factor()` where an exit would lie.
+5. *The checks* (departure 5): before and after the code commit the comparison with the parent commit for all ten products; the commit touched `tests/`, so before it the full suite in six processes, one test file each, red only in the tests red before the block and in two tests of `tests/test_measure_marginal.py`, which passed in the file alone; the fifteen cells were also evaluated on every shipped point in the exported model and gave the values and types of the modelx model; the documentation commit ran the slim set; at the end of the block the core quota and the full suite on the last commit with a clean tree.
+
+**What stays open**
+
+- The rules that read the cells: a change of the frequency, a premium adjustment, a *Nachversicherung*, a reinstatement, a *Zuzahlung* and a withdrawal outside KLV and FRV, a transfer in and out, the end of the *Dynamik* and the basis of an increase.
+- KLV's and FRV's formulas still read their own cells; switching them to the core's is a rule's.

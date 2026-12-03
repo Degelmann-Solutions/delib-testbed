@@ -1844,12 +1844,20 @@ def prem_gross_level_pp_changes():
     premium, the acquisition cost and the *Beitragssumme* keep the premium of the conclusion. On
     ``prem_adj_m`` 0 the hook is empty and no error is raised.
 
+    Where a reinstatement acts (:func:`reinstate_t` 0 or more) the pair ``(reinstate_m(),
+    prem_gross_level_pp() + reinstate_prem_add_pp())`` follows, behind the pair of the
+    adjustment where there is one: from the reinstatement the *Bruttobeitrag* carries the extra
+    premium, a net premium without a loading.
+
     Override reason: the contract agrees a premium adjustment in its columns prem_adj_m and
     prem_adj_factor, from that policy month on, docs/core.md, section "The agreed events", rule 4
     """
-    if prem_adj_m() == 0:                                            # noqa: F821
-        return ()
-    return ((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)  # noqa: F821
+    out = ()
+    if prem_adj_m() != 0:                                            # noqa: F821
+        out = ((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)  # noqa: F821
+    if reinstate_start_mth() >= 0:
+        out = out + ((reinstate_m(), prem_gross_level_pp() + reinstate_prem_add_pp()),)  # noqa: F821
+    return out
 
 
 def prem_year_due_mth(t):
@@ -2151,7 +2159,8 @@ def res_prem_paying_pp(t):
 
 def res_prem_pp(t):
     """The reserve premium in month t: :func:`res_prem_paying_pp`, 0.0 in a month free of
-    premium (:func:`is_pup_mth`).
+    premium (:func:`is_pup_mth`), and from :func:`reinstate_t` on, in a month with a net
+    premium, that premium plus the extra premium :func:`reinstate_prem_add_pp`.
 
     So the core's reserve on the month grid (:func:`res_tariff_pp`) is this
     *Deckungskapital*, and from the *Beitragsfreistellung* on that of the paid-up contract.
@@ -2161,7 +2170,10 @@ def res_prem_pp(t):
     """
     if is_pup_mth(t):
         return 0.0
-    return res_prem_paying_pp(t)
+    premium = res_prem_paying_pp(t)
+    if reinstate_start_mth() >= 0 and t >= reinstate_t() and premium != 0.0:
+        return premium + reinstate_prem_add_pp()
+    return premium
 
 
 def res_death_pp(t):
@@ -2264,9 +2276,11 @@ def pup_start_t():
 
 def is_pup_mth(t):
     """Whether month t is free of premium: at or after :func:`pup_start_t`, where that is 0
-    or more."""
+    or more, and before :func:`reinstate_t`, where there is one.  The reinstatement is asked
+    through the hook :func:`reinstate_start_mth`, which the state of the month follows, so that
+    the hook at -1 leaves the contract paid-up in every cell."""
     start = pup_start_t()
-    return 0 <= start <= t
+    return 0 <= start <= t and (reinstate_start_mth() < 0 or t < reinstate_t())
 
 
 def res_paying_values():
@@ -2320,6 +2334,89 @@ def pup_unit_value():
         q = res_mort_mth(t)
         value = v * (q * benefit_factor(12 * duration(t)) + (1.0 - q) * value)  # noqa: F821
     return value
+
+
+def reinstate_t():
+    """The month of the frame from which the contract pays premium again after its
+    *Beitragsfreistellung*, the *Wiederinkraftsetzung*; -1, none.
+
+    -1 where there is no *Beitragsfreistellung* in the frame (:func:`pup_start_t` below 0) or
+    ``reinstate_m`` does not act (``event_acts(reinstate_m())`` false: 0, never, or a month
+    before the valuation date); else ``event_t(reinstate_m())`` where that month is later than
+    :func:`pup_start_t` and before ``proj_len()``, otherwise -1.  The conditions of the
+    reinstatement (periods, health, the number of earlier ones) are not tested: the event of
+    the model point is agreed and admissible.
+    """
+    if pup_start_t() < 0 or not event_acts(reinstate_m()):           # noqa: F821
+        return -1
+    month = event_t(reinstate_m())                                   # noqa: F821
+    if pup_start_t() < month < proj_len():                           # noqa: F821
+        return month
+    return -1
+
+
+def reinstate_start_mth():
+    """The completed policy months from which a premium-free contract pays premium again:
+    ``duration_mth(reinstate_t())`` where :func:`reinstate_t` is 0 or more; -1, never.
+
+    Override reason: RLV computes the agreed reinstatement of the model point from the policy
+    month it names on, docs/core.md, section "The status and the phases"
+    """
+    if reinstate_t() >= 0:
+        return duration_mth(reinstate_t())                           # noqa: F821
+    return -1
+
+
+def reinstate_unit_value():
+    """The first-order value at the start of month :func:`reinstate_t` of the death benefit per
+    1 EUR of sum on the course of the plan, as :func:`pup_unit_value` but from that month: the
+    factor ``benefit_factor(12 duration(t))``, the death probability of the reserve
+    :func:`res_mort_mth`, discounted monthly at ``int_rate("res")``, without premium, to the end
+    of the frame; 0.0 where :func:`reinstate_t` is below 0."""
+    start = reinstate_t()
+    if start < 0:
+        return 0.0
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    value = 0.0
+    for t in range(proj_len() - 1, start - 1, -1):                   # noqa: F821
+        q = res_mort_mth(t)
+        value = v * (q * benefit_factor(12 * duration(t)) + (1.0 - q) * value)  # noqa: F821
+    return value
+
+
+def reinstate_prem_annuity():
+    """The first-order value at the start of month :func:`reinstate_t` of 1 EUR of net premium
+    in each month from then on in which :func:`res_prem_paying_pp` is not 0.0, on the survival
+    of the bases of the reserve and the discount of :func:`reinstate_unit_value`, taken
+    backwards from the end of the frame; 0.0 where :func:`reinstate_t` is below 0."""
+    start = reinstate_t()
+    if start < 0:
+        return 0.0
+    v = (1.0 + int_rate("res")) ** (-1.0 / 12)                       # noqa: F821
+    value = 0.0
+    for t in range(proj_len() - 1, start - 1, -1):                   # noqa: F821
+        value = ((1.0 if res_prem_paying_pp(t) != 0.0 else 0.0)
+                 + v * (1.0 - res_mort_mth(t)) * value)
+    return value
+
+
+def reinstate_prem_add_pp():
+    """The extra premium per year and policy of the reinstated contract: the reserve the paid-up
+    contract lacks against the paying one at :func:`reinstate_t`, :func:`res_paying_values` there
+    less :func:`pup_sum_pp` times :func:`reinstate_unit_value`, not below 0.0, over
+    :func:`reinstate_prem_annuity`; 0.0 where :func:`reinstate_t` is below 0 or the annuity is
+    not above 0.0.
+
+    The extra premium is a net premium and carries no loading.  The premium of the contract
+    before it stays; the extra premium comes on top, so the reserve of the month of the
+    reinstatement is the paid-up sum times the value per 1 EUR, the reserve of the paid-up
+    contract.
+    """
+    start = reinstate_t()
+    if start < 0 or not reinstate_prem_annuity() > 0.0:
+        return 0.0
+    gap = res_paying_values()[start - t_start()] - pup_sum_pp() * reinstate_unit_value()  # noqa: F821
+    return max(0.0, gap) / reinstate_prem_annuity()
 
 
 def pause_effect():

@@ -844,6 +844,19 @@ def arrears_paid_up_m():
     return -1
 
 
+def reinstate_start_mth():
+    """The completed policy months from which a premium-free contract pays premium again
+    (*Wiederinkraftsetzung*); -1, never.
+
+    The hook of the way back from ``paid_up`` or ``dormant``, read by :func:`prem_status_mth`
+    alone, on the scale of :func:`duration_mth`.  -1, the neutral value: the state holds over
+    the frame and no product changes.  A product that computes the agreed reinstatement,
+    the column :func:`reinstate_m`, overrides the hook; it is not the read cell
+    :func:`reinstate_m`, which no formula of the core reads.
+    """
+    return -1
+
+
 def arrears_stock_init_pp():
     """The arrears per contract at the valuation date, the instalments due and not paid; 0.0,
     the neutral value.
@@ -896,7 +909,10 @@ def prem_status_mth(t):
     formula that looks back to issue, a tariff struck at conclusion, sees the premiums it
     was struck on.  The end of the premium term is no state: it is :func:`in_prem_term`,
     and when an instalment falls due is the product's.  On the neutral values, ``paying``
-    and no election, the state is ``paying`` in every month.
+    and no election, the state is ``paying`` in every month.  The way back: a ``paid_up`` or
+    ``dormant`` contract is ``paying`` again from :func:`reinstate_start_mth` on, where that is
+    0 or more, after :func:`prem_free_start_mth`, not before ``duration_m_init()``; on the
+    core's -1 the state is as above.
     """
     s = prem_status()                                                # noqa: F821
     m = duration_mth(t)                                              # noqa: F821
@@ -911,11 +927,16 @@ def prem_status_mth(t):
     elif s == "arrears":
         k = arrears_paid_up_m()                                      # noqa: F821
         if k >= 0 and m >= duration_m_init() + k:                    # noqa: F821
-            return "paid_up"
+            s = "paid_up"
     if s == "paying":
         start = pup_start_mth()                                     # noqa: F821
         if start >= 0 and m >= start:
-            return "paid_up"
+            s = "paid_up"
+    if s in ("paid_up", "dormant"):
+        back = reinstate_start_mth()                                 # noqa: F821
+        if (back >= 0 and back > prem_free_start_mth()               # noqa: F821
+                and back >= duration_m_init() and m >= back):        # noqa: F821
+            return "paying"
     return s
 
 

@@ -3176,11 +3176,13 @@ def check_annuity_conv_resid(t):
 
     A scalar identity — the conversion is struck once, at the *Rentenbeginn* — evaluated at
     every ``t`` so that it has the same shape as the other checks.  ``f`` is rebuilt here
-    from ``rf_form`` and the two factors, ``rf_guar_pp()`` and :func:`annuity_rate_curr`,
+    from ``rf_form`` and the two factors, ``rf_guar()`` and :func:`annuity_rate_curr`,
     rather than read from :func:`annuity_rate_appl`, so the check is independent of the
-    cells it is checking.
+    cells it is checking. ``rf_guar()`` is the point's stated factor where ``rf_guar_pp`` is
+    above 0, else the factor the core rebuilds from the bases of the contract, so a point
+    without a stated factor is checked against the same guaranteed factor the annuity reads.
     """
-    guar, curr = rf_guar_pp(), annuity_rate_curr()                  # noqa: F821
+    guar, curr = rf_guar(), annuity_rate_curr()                     # noqa: F821
     form = rf_form()                                                 # noqa: F821
     f = guar if form == "guar_only" else curr if form == "current_only" else max(guar, curr)
     return (annuity_guar_mth_pp() * param("rf_unit")                  # noqa: F821
@@ -3203,7 +3205,7 @@ def check_annuity_conv():
     tol = roll_fwd_tol() * scale * param("rf_unit")                  # noqa: F821
     if abs(check_annuity_conv_resid(result_cf().index[0])) > tol:
         return False
-    if rf_form() != "current_only" and annuity_rate_appl() < rf_guar_pp() - roll_fwd_tol():  # noqa: F821
+    if rf_form() != "current_only" and annuity_rate_appl() < rf_guar() - roll_fwd_tol():  # noqa: F821
         return False
     if capital_conv_pp() < guar_capital_pp() - roll_fwd_tol() * scale:  # noqa: F821
         return False

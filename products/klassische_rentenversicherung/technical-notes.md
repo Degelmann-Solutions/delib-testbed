@@ -151,7 +151,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `deferment_period_m` | int | Deferment period in **months** from inception. The model counts it in whole years, `aufschub_y = deferment_period_m // 12`: *Rentenbeginn* at the end of month `t = 12 × aufschub_y − 1`; a period that is no whole number of years is rounded down | all |
 | `rechnungszins` | rate | The contract's *Rechnungszins* — **a model-point attribute, not a global assumption** [R7] [REG-R14] [REG-R15] | 6 (2,75 %), 14 (0,90 %) |
 | `cost_group` | str | Key into `charge_table.csv`; `zillmer_25` or the pre-2015 `zillmer_40` [REG-R16] | 6 (`zillmer_40`) |
-| `rf_guar_pp` | EUR/month per 10 000 € | *garantierter Rentenfaktor*, fixed at inception [S8] [R24] | all (levels **[std]**) |
+| `rf_guar_pp` | EUR/month per 10 000 € | *garantierter Rentenfaktor*, fixed at inception [S8] [R24]; 0 = the factor is calculated from the bases of the contract (the core's `rf_guar()`), and the conversion check reads it that way | all (levels **[std]**) |
 | `rf_scenario_id` | str | Key into `rentenfaktor_table.csv` for the *aktueller Rentenfaktor* | 5 (`high`), 13 (`low`) |
 | `scenario_id` | str | Key into `decl_rate_table.csv` for the declared *laufende Verzinsung* | 14 (`low`) |
 | `guar_capital_pp` | EUR | Minimum guaranteed contract value at *Rentenbeginn* [S9]; 0 = not stated | 13 (60 000) |
@@ -1319,7 +1319,7 @@ six are exactly what `check_net_cf()` reconciles.
 | `check_av_sur_roll_fwd()` | **year** | `av_sur(k) + bonus_credited(k) − av_sur_release(k) = av_sur(k+1)` |
 | `check_prem_split()` | **year** | `prem_pp(k) = prem_to_av_pp(k) + charge_from_prem_pp(k)` and `charge_due_pp(k) = charge_from_prem_pp(k) + charge_from_av_pp(k)` |
 | `check_cv_floor()` | **year** | `cv_pp(k) = max(cv_tariff_pp(k), cv_floor_pp(k))` and `cv_pp(k) ≥ cv_floor_pp(k)` [REG-R28] |
-| `check_annuity_conv()` | scalar | `annuity_guar_mth_pp × 10 000 = capital_conv_pp × annuity_rate_appl()`, `annuity_rate_appl() = max(f_g, f_c) ≥ f_g`, and `capital_conv_pp ≥ guar_capital_pp` [S4] [S9] |
+| `check_annuity_conv()` | scalar | `annuity_guar_mth_pp × 10 000 = capital_conv_pp × annuity_rate_appl()`, `annuity_rate_appl() = max(f_g, f_c) ≥ f_g`, and `capital_conv_pp ≥ guar_capital_pp` [S4] [S9]. The guaranteed factor `f_g` is the core's `rf_guar()`: the stated `rf_guar_pp` where it is above 0, else the factor rebuilt from the contract's bases, so a point without a stated factor is checked against the factor the annuity reads and not against the neutral 0 |
 | `check_annuity_guarantee()` | month | `pols_annuity(t) = max(pols_if(t), 1{12n ≤ t < 12n+12m} × pols_annuitization(12n−1))` for `t ≥ 12n`, and `= 0` for `t < 12n` |
 
 Each has a residual companion beside it, and **the residual's argument follows its cells' clock**:

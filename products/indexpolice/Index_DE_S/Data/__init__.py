@@ -63,7 +63,10 @@ better data that was withheld.
 the tariff chooses the table ``dav2008t_proxy`` in the row ``mort_table`` of
 ``param_tariff_type.csv``, a **[std]** first-order proxy of **DAV 2008 T** on the law of
 Makeham, distinct by sex over ages 0-120, and the projection takes 0.75 of its rate, the
-row ``mort_be_factor``, as the best estimate. The first-order rate of the reserve reads the
+row ``mort_be_factor``, as the best estimate. The generation 2007 (issue 2007 to 2011) reads
+instead the table ``dav1994t_proxy``, a **[std]** proxy of **DAV 1994 T** in force when its
+contracts were concluded, through the row ``mort_table,2007,-,-,dav1994t_proxy,0,1.0`` of
+``param_table_keys.csv``; the annuitants are not affected. The first-order rate of the reserve reads the
 unisex blend of both sexes, or the insured's own sex for the generations 2007 and 2012, through
 the item ``mort_tariff_unisex`` of ``param_tariff_type.csv`` and ``param_keyed.csv``. The market bases are **DAV 2008 T** for death
 cover and **DAV 2004 R**, a *Generationentafel* in attained age *and* calendar year, for

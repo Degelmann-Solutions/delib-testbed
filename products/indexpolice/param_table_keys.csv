@@ -1,0 +1,2 @@
+item,tariff_generation,sex,smoker,value,age_shift,factor,basis,provenance
+mort_table,2007,-,-,dav1994t_proxy,0,1.0,Setzung,"Accumulation death table of generation 2007 is the base proxy of DAV 1994 T, the table in force when the contract was concluded; decision of the owner, 2026-12-01"

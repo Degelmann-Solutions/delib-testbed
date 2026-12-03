@@ -401,7 +401,9 @@ level is **[std]**.
     of the Deutsche Aktuarvereinigung, **not public and not redistributed here**. delib ships **[std]**
     proxies and states what a replacement must preserve. The annuitants in payment die on the Rententafel
     `dav2004r_proxy`, the [std] proxy of DAV 2004 R read at the year of birth; the death table
-    `dav2008t_proxy` governs the deaths before *Rentenbeginn* only.
+    `dav2008t_proxy` governs the deaths before *Rentenbeginn* only, except in the generation 2007, whose
+    deaths before *Rentenbeginn* read the table `dav1994t_proxy` (DAV 1994 T, in force at its conclusion,
+    `param_table_keys.csv`); the annuitants are not affected.
 23. **The citation for this row was wrong and is corrected.** The retrieved Zurich
     *Verbraucherinformation* — the [S9] chassis — provides the opposite default: "Ist keine der
     folgenden Erweiterungsmöglichkeiten … eingeschlossen, so erlischt im Falle des Todes der

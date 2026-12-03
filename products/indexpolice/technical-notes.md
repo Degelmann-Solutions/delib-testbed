@@ -559,6 +559,14 @@ sex, whose parameters are rows of `core/Core/Data/param_tables.csv`:
     q(M, x) = 0.00022 + 2.8820182383e-05 × 1.10^x,    q(F, x) = 0.00016 + 2.1653029589e-05 × 1.10^x,
     ages 0 … 120, capped at 1, q = 1 at 120
 
+The generation `2007` (issued 2007 to 2011) is the exception: the table of its accumulation deaths is
+`dav1994t_proxy`, the **[std] first-order proxy of DAV 1994 T**, the table in force when its contracts were
+concluded, chosen by the row `mort_table,2007,-,-,dav1994t_proxy,0,1.0` of `param_table_keys.csv`
+(`docs/core.md`, "The keyed table access"); its parameters are the rows `dav1994t_proxy_*` of
+`core/Core/Data/param_tables.csv`. The first order and the best estimate read the same table, so
+`mort_be_factor` applies to it as well. The generations 2012 on keep `dav2008t_proxy`, and the annuitants
+in payment are not affected (below).
+
 The best estimate is `mort_be_factor = 0,75` times the table rate on the model point's own sex, the
 step from the first-order table to the second order (the first-order margin of DAV 2008 T is 34 %,
 `1 / 1,34 = 0,75`), also a row of `param_tariff_type.csv`:
@@ -911,7 +919,8 @@ delib's charge profile is already at the statutory floor. Set `acq_spread_years 
 ### Decrements
 
     q_d(t)    = mort_be_factor × q(mort_table, sex, x(t))     the year's ANNUAL rate: 0.75 of the
-                                                              table factory's rate of dav2008t_proxy
+                                                              table factory's rate of dav2008t_proxy (of
+                                                              dav1994t_proxy in the generation 2007)
     q^m_d(t)  = 1 − ( 1 − q_d(t) )^(1/12)                     the monthly rate applied
     w_l(t)    = 0                          if duration(t) == n − 1
               = lapse_table[duration(t)]   otherwise           the year's ANNUAL rate

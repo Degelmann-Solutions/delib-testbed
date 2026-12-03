@@ -2240,8 +2240,9 @@ def mort_be_factor():
 
     The death rates are those of the tariff's table, ``mort_table`` in
     *param_tariff_type.csv*, read through the core's ``mort_rate_at_age(x)`` from the table
-    factory on the model point's sex; the factor stands on them in the core's
-    ``mort_rate(t)``.
+    factory on the model point's sex, at the keyed access of the point's generation in
+    *param_table_keys.csv* (the generation 2007 reads ``dav1994t_proxy``, the others the table
+    of the tariff type); the factor stands on them in the core's ``mort_rate(t)``.
 
     Override reason: the best estimate is 0.75 of the first-order death table, a tariff
     parameter in *param_tariff_type.csv*, products/indexpolice/technical-notes.md, section

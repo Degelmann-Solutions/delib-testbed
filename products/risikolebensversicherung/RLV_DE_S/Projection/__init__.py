@@ -1788,6 +1788,30 @@ def prem_freq_changes():
     return ((change_m(), prem_freq_next()),)                         # noqa: F821
 
 
+def prem_gross_level_pp_changes():
+    """The agreed change of the level annual *Bruttobeitrag*: the pair
+    ``(prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp())`` from the model point's
+    ``prem_adj_m`` and ``prem_adj_factor``; ``()`` where no adjustment is agreed.
+
+    The hook of :func:`prem_gross_level_pp_mth` (``docs/core.md``, "The agreed events", rule 4).
+    From the policy month ``prem_adj_m`` on the *Bruttobeitrag* is the premium of the conclusion
+    times the agreed factor, a *Neufestsetzung* under § 163 VVG or an agreed change; the
+    *Versicherungssumme* stays. The premium of a policy year is the one in whose first month the
+    adjustment is in effect (:func:`prem_year_start_mth`), so an adjustment inside a policy year
+    takes effect with the next one. The cell does not test whether the month lies before the
+    valuation date: the core's ``event_value`` leaves a past adjustment without effect. The
+    constant :func:`prem_gross_level_pp` is read here and nowhere else, so the reserve, the net
+    premium, the acquisition cost and the *Beitragssumme* keep the premium of the conclusion. On
+    ``prem_adj_m`` 0 the hook is empty and no error is raised.
+
+    Override reason: the contract agrees a premium adjustment in its columns prem_adj_m and
+    prem_adj_factor, from that policy month on, docs/core.md, section "The agreed events", rule 4
+    """
+    if prem_adj_m() == 0:                                            # noqa: F821
+        return ()
+    return ((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)  # noqa: F821
+
+
 def prem_year_due_mth(t):
     """The month of the main due date in month t's policy year, ``12 duration(t) +
     main_due_offset_m()``.

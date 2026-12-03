@@ -295,8 +295,8 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Neutral value `0.0` on every point | none |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | the change of the premium frequency, see *The change of the premium frequency* |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | the change of the premium frequency, see *The change of the premium frequency* |
-| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | none |
-| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | none |
+| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | the premium adjustment, see *The premium adjustment* |
+| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | the premium adjustment, see *The premium adjustment* |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
 | `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | none |
 | `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | none |
@@ -1648,6 +1648,18 @@ The change has the following effects, and nothing else moves:
 - The reserve, the net premium, the acquisition cost and the sum insured stay as they were struck at conclusion; the premium is not re-struck and no fee is charged.
 
 On the neutral values (`change_m` 0 or `prem_freq_next` `-`) nothing changes, and no error is raised. A single premium is not affected: the rule is not in force there, and its loading stays 1.0. `prem_freq_mth(t)` raises `ValueError` only where a change is agreed with a frequency the table has no row for. Its basis is `docs/core.md`, "The agreed events", rule 4.
+
+## The premium adjustment
+
+From the policy month `prem_adj_m` on, the level annual *Bruttobeitrag* is the premium of the conclusion, `prem_gross_level_pp()`, times `prem_adj_factor`; the *Versicherungssumme* stays. This is a *Neufestsetzung* of the premium under § 163 VVG or an agreed change of the contract. `prem_adj_m` counts policy months from 1, 0 is never, and `prem_adj_factor` is 1.0 on every point where nothing is agreed. The product's hook `prem_gross_level_pp_changes()` returns the pair `(prem_adj_m, prem_adj_factor * prem_gross_level_pp())` where `prem_adj_m` is above 0, and `()` otherwise; the core's cell `prem_gross_level_pp_mth(t)` then holds the adjusted premium from the month of the adjustment on.
+
+The effects follow the premium of the month:
+
+- The annual *Bruttobeitrag* `prem_pp(t)` and the annual *Beitragsverrechnung* `prem_rebate_pp(t)` read `prem_gross_level_pp_mth` at the first month of their policy year, `prem_year_start_mth(t)`. The adjusted premium therefore applies from the policy year in whose first month the adjustment is in effect; an adjustment inside a policy year takes effect with the next one. The instalments `prem_charged_inst_pp(t)` and the *Zahlbeitrag* follow from this annual amount.
+- The reserve, the net premium `prem_net_level_pp`, the acquisition cost and the *Beitragssumme* read `prem_gross_level_pp()`, the premium of the conclusion, and stay as they were struck at conclusion.
+- The *Beitragsverrechnungssatz* `beitragsverrechnung_rate()` is struck at issue on the same constant and does not move.
+
+The hook does not test whether the month lies before the valuation date; the core's `event_value` leaves a past adjustment without effect. On the neutral values (`prem_adj_m` 0) nothing changes, and no error is raised. Its basis is `docs/core.md`, "The agreed events", rule 4.
 
 ## Valuation and reserve pointers
 

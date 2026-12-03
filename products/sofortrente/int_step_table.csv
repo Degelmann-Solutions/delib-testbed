@@ -1,1 +1,3 @@
 int_step_id,step_m,step_rate,provenance
+treppe_a,96,0.02,"stepped interest of 2.0 percent for the first eight years from Rentenbeginn; decision of the owner, 2026-12-02"
+treppe_b,96,0.015,"stepped interest of 1.5 percent for the first eight years from Rentenbeginn; decision of the owner, 2026-12-02"

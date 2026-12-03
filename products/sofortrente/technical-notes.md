@@ -1057,8 +1057,11 @@ an interest stair: `step_rate` for the first `step_m` months from *Rentenbeginn*
 *Rechnungszins* after them; the point names it in `int_step_id`. The pricing discounts the annuity,
 the survivor's leg and the refund on it, `v(n) = (1 + i₁)^(−m/12) (1 + i)^(−(n − m)/12)` after
 *Rentenbeginn* D, `m` the months of the first phase passed, `(1 + i)^(−n/12)` before D, so the
-equivalence of the single premium holds on the stair. The table ships without a row: `none` has no
-stair, and the constant rate stays the neutral branch. The reserve does not read the stair.
+equivalence of the single premium holds on the stair. The table carries two stairs, both of
+`step_m` 96 (eight years), decision of the owner, 2026-12-02: `treppe_a` at `step_rate` 2,0 %, and
+`treppe_b` at 1,5 %. `none` has no row and no stair, and the constant rate stays the neutral branch.
+Only a point that names `treppe_a` or `treppe_b` is priced on a stair. The reserve does not read the
+stair: the *Deckungsrückstellung* runs at the contract's *Rechnungszins*.
 
 ## Known modeling pitfalls
 

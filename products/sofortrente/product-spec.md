@@ -171,6 +171,7 @@ the footnote says so in those words: a **[std]** with no range is weaker than on
 | Underwriting | **None.** No medical evidence, no *Gesundheitsprüfung* | **[std]** (4), [unverified] |
 | Sex | Tariff **unisex** for business written from 21 December 2012; the profession's tables are sex-distinct | [REG-R34]; [REG-R49] |
 | *Rechnungszins* | **1,00 %** for a 2025 to 2027 contract, at or below the *Höchstrechnungszins* of the contract's own vintage | [REG-R14] [REG-R15]; 1,00 % read in three carriers' AVB [S2] [S3] [S4] |
+| Zinstreppe (optional, `int_step_id`) | `treppe_a`: **2,0 %** for the first **8 years** from *Rentenbeginn*, `treppe_b`: **1,5 %** for the same 8 years, then the *Rechnungszins*; the reserve stays at the *Rechnungszins*; a point without a stair (`none`) is priced as before | decision of the owner, 2026-12-02; [REG-R14] [REG-R15] for the *Rechnungszins* it steps down from |
 | Anchor model cell | 100 000 €, annuitant male aged 65 (born 1962), inception 2027, the valuation date 1 January 2027, *Rechnungszins* 1,00 %, *Rentengarantiezeit* 10 years, monthly *vorschüssig*, *teildynamische Überschussrente* | **[std]** (5) |
 
 1. **One carrier's upper limit is now established and the lower is not**: Allianz gives a

@@ -747,6 +747,7 @@ retrieved tariff offers **10 % every three years or 1–5 % a year**, ending *"n
 in Folge"* [S5] — is not modelled at all: the acceptance rate on each offer is a
 behavioural assumption this corpus cannot support, and a declined-out contract is an absorbing state
 needing its own ledger. ***Überschussbeteiligung*** is deliberately omitted.
+An agreed premium adjustment (`prem_adj_m`, `prem_adj_factor`: a fixing of the *Beitrag* under § 163 VVG or a change agreed as an event, from a policy month on) is an input of the model point and is not a *Beitragsdynamik*; the premium of the equivalence and the *Pflegerente* stay as they are ("The premium adjustment" in `technical-notes.md`).
 ***Beitragsfreistellung*** and the § 38 VVG premium-default conversion keep the contract in force
 with a reduced benefit; the composite treats every voluntary exit as a surrender and records the
 bias. A ***Pflegetagegeld*** or ***Pflegekosten*** rider is a different legal branch under a

@@ -363,9 +363,12 @@ Four constructions the notes describe are **not** implemented, each for a stated
 `products/kapitallebensversicherung/`, and a *Beitragsverrechnung* here would need a declared-rate
 assumption this corpus supplies nothing for [R11] [REG-R24]. No ***Beitragsdynamik***, whose
 acceptance rate on each offer is a behavioural assumption with nothing behind it. No
-***Beitragsfreistellung*** [R11] [REG-R28], so every voluntary exit is a surrender. And no **§ 163
+***Beitragsfreistellung*** [R11] [REG-R28], so every voluntary exit is a surrender. And no endogenous **§ 163
 VVG re-rating** [REG-R27], a management action conditional on emerging experience rather than a
-projected assumption.
+projected assumption. An agreed premium adjustment is an input instead: the model point's
+`prem_adj_m` and `prem_adj_factor` fix the *Beitrag* from a policy month on, the *Pflegerente* and
+the equivalence unchanged (`technical-notes.md`, "The premium adjustment"); the default
+`prem_adj_m` 0 leaves the model as it was.
 
 ## Sign convention
 

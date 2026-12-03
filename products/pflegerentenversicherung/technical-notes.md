@@ -240,8 +240,8 @@ German terms of art keep their German form in prose.
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Neutral value `0.0` on every point | none |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | none |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | none |
-| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | none |
-| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | none |
+| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | read by `prem_gross_level_pp_changes` ("The premium adjustment") |
+| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | read by `prem_gross_level_pp_changes` ("The premium adjustment") |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
 | `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | none |
 | `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | none |
@@ -1585,6 +1585,14 @@ A deferral (*Stundung*) is the premium state `deferred` of the core, `prem_statu
 The stock accrues at `deferral_growth_mth()`, the rate `int_rate("res")` where the column `deferral_interest` is 1 and no interest where it is 0. It is repaid from `deferral_repay_from_mth()`, the valuation month plus `deferral_m_left` while the state is `deferred`, over `deferral_instalments_left` months, or in one amount in the first month where that column is 0. The last instalment clears the stock. The back payment enters `net_cf` as income, the result column `prem_deferred_cf` (in `result_cf()`), and `check_net_cf_resid` on the rebuilt side.
 
 What the deferral does not change: the benefit, the reserve, the premium base of the surrender value and of the *Beitragsrückgewähr* (`prem_cum_max_pp(t)`), and the first-order equivalence, since `prem_due_tariff` reads the schedule of the contract without the state, so the *Beitrag* stays the one struck at conclusion. A deferral on a contract with `deferred_prem_pp_init` 0 and no state gives `prem_deferred_cf` 0 in every month, so the neutral values change nothing. The shipped point 20, a single premium in the state `complete` with `deferred_prem_pp_init` 200, repays its stock in its valuation month, as intended: the state is not deferred, so the window opens at once and the stock is cleared there.
+
+## The premium adjustment
+
+The event form of `docs/core.md`, "The agreed events", rule 4. The model point's event pair `prem_adj_m` (policy month counted from 1, 0 for never) and `prem_adj_factor` (neutral 1.0) states an agreed change of the *Beitrag*: a new fixing under § 163 VVG or a change agreed as an event. From the policy month `prem_adj_m` on, the level annual premium is the one of the conclusion times the factor, `prem_gross_level_pp_changes()` returning `((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)`, and `premium_mth_pp_mth(t)`, which `prem_charged_inst_pp(t)` reads, takes it from that month on through the core's `event_value`. Every unit that pays in a month pays the adjusted instalment from the event month on; the *Pflegerente* stays the agreed one.
+
+What the adjustment does not change: the premium of the equivalence and of the tariff (`prem_due_tariff`, `check_prem_equiv`), the reserve premium `res_prem_net_pp()`, the acquisition charge, and the base of the *Rückkaufswert* and of the *Beitragsrückgewähr*, `prem_cum_max_pp(t)`, which stay those of the conclusion. A month before the valuation date is past: `event_value` takes it out of effect, so the model point's own premium is the one of the frame. The hook returns `()` on the neutral value `prem_adj_m` 0 and on the *Einmalbeitrag* (`prem_form` = `single`), which is not due after the conclusion, so a single premium is not adjusted. No check cell is changed.
+
+**How a rule uses it:** a further premium change of the same contract is a further pair of the hook, and a change of the *Pflegerente* beside it is `rente_mth_changes()` ("The value ledger"); this adjustment is not a *Beitragsdynamik*, which is not modelled ("Out of scope" in `product-spec.md`).
 
 ## The surplus on the reserve
 

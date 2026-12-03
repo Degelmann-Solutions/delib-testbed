@@ -1873,6 +1873,28 @@ def prem_gross_level_pp():
     return premium_mth_pp() * 12.0
 
 
+def prem_gross_level_pp_changes():
+    """The agreed changes of the level annual gross premium: pairs ``(m, value)``, the
+    event month from which the premium of a year per policy is ``value``; ``()``, none.
+
+    The hook of :func:`prem_gross_level_pp_mth`, read by :func:`premium_mth_pp_mth`. An
+    agreed premium adjustment, a new fixing of the *Beitrag* under § 163 VVG or a change
+    agreed as an event, acts from the policy month :func:`prem_adj_m` on: the level annual
+    premium of the conclusion, :func:`prem_gross_level_pp`, times
+    :func:`prem_adj_factor_agreed`. The *Pflegerente* stays the agreed one. The premium of
+    the equivalence, the reserve premium and the base of the *Rückkaufswert* and of the
+    *Beitragsrückgewähr* (:func:`prem_cum_max_pp`) stay those of the conclusion. ``()`` on the
+    neutral value of :func:`prem_adj_m`, 0, and on the *Einmalbeitrag*, which is not due after
+    the conclusion. The cell does not test whether the month lies before the valuation date:
+    :func:`event_value` takes a past event out of effect.
+
+    Override reason: agreed premium adjustment from prem_adj_m, products/pflegerentenversicherung/technical-notes.md, "The premium adjustment"
+    """
+    if prem_adj_m() == 0 or prem_form() == "single":                 # noqa: F821
+        return ()
+    return ((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)  # noqa: F821
+
+
 def premium_mth_pp_mth(t):
     """The monthly *Beitrag* per paying unit in month t: :func:`premium_mth_pp` changed from
     an event month on by the core's hook ``prem_gross_level_pp_changes()``, each change's

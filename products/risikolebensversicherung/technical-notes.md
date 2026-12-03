@@ -293,8 +293,8 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Neutral value `0.0` on every point | none |
-| `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | none |
-| `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | none |
+| `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | the change of the premium frequency, see *The change of the premium frequency* |
+| `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | the change of the premium frequency, see *The change of the premium frequency* |
 | `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | none |
 | `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | none |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
@@ -1636,6 +1636,18 @@ An advance or partial benefit falls at the core's rate `adv_benefit_rate_mth(t)`
 ## The change of the smoker status
 
 From `smoker_change_m` on, `smoker_next` and `occupation_next` hold: the hooks `smoker_changes()` and `occupation_class_changes()` give the core's `smoker_mth(t)` and `occupation_class_mth(t)`, and the second-order rate `mort_rate_base(t)` reads the table of the status of the month through the keyed access. The tariff, the premium and the reserve keep the status at conclusion; how the premium changes is a later rule (`docs/core.md`, "The change of the smoker status and the occupation class").
+
+## The change of the premium frequency
+
+From the policy month `change_m` on, the *Zahlweise* is `prem_freq_next` (a key of `prem_freq_table.csv`), where `change_m` is 0 for never and `prem_freq_next` is `-` for no change. The product's hook `prem_freq_changes()` returns the pair `(change_m, prem_freq_next)` on that condition and `()` otherwise, and it returns `()` on a single premium, which has no frequency to change. The hook does not test whether the month lies before the valuation date; the core's `event_value` leaves a past change without effect. The core's cells of the month, `prem_freq_mth(t)`, `instalments_mth(t)`, `prem_cycle_mth(t)` and `prem_freq_load_mth(t)`, then hold the new frequency.
+
+The change has the following effects, and nothing else moves:
+
+- The annual *Bruttobeitrag* `prem_pp(t)` and the annual *Beitragsverrechnung* `prem_rebate_pp(t)` carry the *Ratenzahlungszuschlag* of the new frequency from the policy year in whose first month the change is in effect, `prem_year_start_mth(t)`. A change inside a policy year takes effect with the next policy year.
+- The instalments `prem_charged_inst_pp(t)` and `prem_rebate_inst_pp(t)` divide the annual amount by the instalments of the new frequency, and `prem_due(t)` follows the rhythm of the new frequency (`is_instalment_due(t)`, every `prem_cycle_mth(t)` months from the main due date) from the month of the change on.
+- The reserve, the net premium, the acquisition cost and the sum insured stay as they were struck at conclusion; the premium is not re-struck and no fee is charged.
+
+On the neutral values (`change_m` 0 or `prem_freq_next` `-`) nothing changes, and no error is raised. A single premium is not affected: the rule is not in force there, and its loading stays 1.0. `prem_freq_mth(t)` raises `ValueError` only where a change is agreed with a frequency the table has no row for. Its basis is `docs/core.md`, "The agreed events", rule 4.
 
 ## Valuation and reserve pointers
 

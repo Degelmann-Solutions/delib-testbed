@@ -1766,6 +1766,28 @@ def prem_year_start_mth(t):
     return 12 * duration(t) - clock_offset_mth()                     # noqa: F821
 
 
+def prem_freq_changes():
+    """The agreed change of the premium payment frequency: the pair ``(change_m(), prem_freq_next())``
+    from the model point's ``change_m`` and ``prem_freq_next``; ``()`` where no change is agreed.
+
+    The hook of :func:`prem_freq_mth` (``docs/core.md``, "The agreed events", rule 4).  It is
+    empty where ``prem_freq_next`` is ``-`` or ``change_m`` is 0, and on a single premium,
+    which has no frequency to change and no instalment after its conclusion.  Whether the
+    month of the change lies before the valuation date is decided by the core's
+    ``event_value``, not here.  The new frequency brings its loading, ``prem_freq_load_mth``,
+    to the premium of the policy year whose first month the change is in effect
+    (:func:`prem_year_start_mth`), its instalments, ``instalments_mth``, and its rhythm,
+    ``is_instalment_due``, from the month of the change on.  The cells of the change are the
+    core's read cells ``change_m()`` and ``prem_freq_next()``.
+
+    Override reason: the contract agrees a change of its Zahlweise in its columns change_m and
+    prem_freq_next, from that policy month on, docs/core.md, section "The agreed events", rule 4
+    """
+    if prem_freq_next() == "-" or change_m() == 0 or prem_form() == "single":  # noqa: F821
+        return ()
+    return ((change_m(), prem_freq_next()),)                         # noqa: F821
+
+
 def prem_year_due_mth(t):
     """The month of the main due date in month t's policy year, ``12 duration(t) +
     main_due_offset_m()``.

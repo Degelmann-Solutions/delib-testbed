@@ -266,7 +266,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `other_annuity_pp` | number ≥ 0 | The annual annuity from other contracts that counts towards a threshold. Neutral value `0.0` on every point | none |
 | `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy, a booked correction of the contract value (*Altlast der Bestandsführung*), positive or negative; added to the account at the valuation date in `av_open_pp()` ("Manual correction of the opening value"). Neutral value `0.0` on every point; point 20 carries −50,00 € | `av_open_pp()` |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
-| `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |
+| `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | `reinstate_start_mth()` (the product's override), "The agreed reinstatement" |
 | `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point | none |
 | `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point | none |
@@ -740,6 +740,24 @@ after the event month carries the adjusted premium; the years before keep the co
 premium paid; the *Beitragssumme* follows the schedule, and with it the zillmered acquisition charge
 `zillmer_amount`, which is intended. The dynamic increase `dyn_rate` continues on the adjusted premium. No
 check cell is changed, and on every point with `prem_adj_m` 0 nothing changes and no error is raised.
+
+**The agreed reinstatement ([std], task Wiederinkraftsetzung).** Where the model point states a reinstatement,
+`reinstate_m` above 0, a *beitragsfreie* contract pays the premium again from that policy month on. The product's
+override of the core's hook `reinstate_start_mth()` returns `reinstate_m() - 1`, the completed policy months, where
+`event_acts(reinstate_m())` holds, and -1 otherwise; the core's `prem_status_mth` turns the state `paid_up` into
+`paying` from that month on, where it lies after `prem_free_start_mth()` and not before the valuation month, so a
+contract that is paid up at the valuation date or by the election returns to the premium. The read cell `reinstate_m()` is the core's and
+is not changed. Nothing is paid back for the premium-free time, and no fee falls due: the benefit follows the
+account, which lacks the premiums of that time. The premium of a year is the schedule times `prem_flow_share_y(k)`;
+a reinstatement on a policy anniversary makes the year's premium payable whole, and one between two anniversaries
+pays in its own year the share of the instalments due from its month on. The cells that ask the state of the first
+month of a year, `paid_up(k)` and therefore the premium-free charge of `charge_admin_pp(k)`, still count that year as
+premium-free, which is intended: the year is a proportional one (decision of the owner, 2026-12-02). The
+conversion of the election, `pup_converts()`, `pup_value_pp()` and `pup_cashout()`, is unchanged, so a contract that
+fails the minimum and ends at the *Rückkaufswert* before the reinstatement has left the contract. The zillmered
+acquisition charge continues in the years paying again as for a paying contract. On `reinstate_m` 0 and on a point
+not premium-free before `reinstate_m`, nothing changes and no error is raised. The point with `pup_m` 109 and
+`reinstate_m` 133 changes its result; that is intended. No check cell is changed.
 
 **The agreed top-up ([std], task Zuzahlung als vereinbartes Ereignis).** Where the model point states a
 top-up, `topup_m` above 0 with `topup_amount` above 0, a single payment per policy goes into the

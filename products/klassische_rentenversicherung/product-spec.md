@@ -763,6 +763,16 @@ paid to date are not corrected. Every later balance and benefit follows the corr
 0,00 € on every point; point 20 carries −50,00 €, and its result changes by design. See the technical notes,
 "Manual correction of the opening value".
 
+**Reinstatement after the Beitragsfreistellung.** An agreed reinstatement in the model point, `reinstate_m` above 0
+(policy months counted from 1), puts a premium-free contract back into the premium from that policy month on: the
+agreed premium is paid again. Nothing is paid back for the premium-free time; the benefit follows the account, which
+lacks the premiums of that time. The rule applies to a contract that is premium-free before that month, at the
+valuation date, by the agreed *Beitragsfreistellung*, or after arrears (the owner's decision of 2026-12-02 covers the
+case after arrears too). Waiting periods and earlier reinstatements are not checked. A reinstatement between two
+policy anniversaries pays the share of its year from its month on; the administration charge of that year follows
+the premium-free rate, as stated in the technical notes, "The agreed reinstatement". The conversion of the election
+is unchanged. On `reinstate_m` 0 nothing changes.
+
 ---
 
 ## Riders and options

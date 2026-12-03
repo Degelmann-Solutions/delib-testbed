@@ -241,6 +241,17 @@ paid follows it: the savings premium, the charges on the premium, the account, t
 benefits; the *Beitragssumme* and the zillmered charge follow the schedule. On `prem_adj_m` 0 nothing changes, and
 no error is raised.
 
+**The agreed reinstatement.** A reinstatement agreed in the model point, `reinstate_m` above 0, puts a premium-free
+contract back into the premium from that policy month on. The product's override of the core's hook
+`reinstate_start_mth()` is `reinstate_m() - 1` where `event_acts(reinstate_m())` holds, else -1; the core's
+`prem_status_mth` then returns `paying` from that month, where it lies after `prem_free_start_mth()` and not before
+the valuation month. The schedule flows again through `prem_flow_share_y(k)`, and the administration charge returns to
+the rate of the paying contract with `paid_up(k)`. Nothing is paid back for the premium-free time. A reinstatement
+between two anniversaries pays the share of its year from its month on, while the first-month questions still count
+the year as premium-free: intended, by the owner's decision of 2026-12-02. The election's conversion and cash-out are
+unchanged. On `reinstate_m` 0, or where the contract is not premium-free before it, nothing changes and no error is
+raised.
+
 **The agreed top-up.** A top-up agreed in the model point, `topup_m` above 0 with `topup_amount` above 0, is a
 single payment into the *Deckungskapital*, not a premium. The product's `account_move_columns()` gains two entries
 behind `admin_av_sur`, only where `event_acts(topup_m())` holds and `topup_amount()` is above 0: `topup`, the

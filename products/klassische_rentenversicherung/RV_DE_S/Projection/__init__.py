@@ -1955,6 +1955,33 @@ def pup_start_mth():
     return 12 * (pup_year() - 1) if pup_year() > 0 else -1
 
 
+def reinstate_start_mth():
+    """The completed policy months from which a premium-free contract pays premium again:
+    ``reinstate_m() - 1``, the month of the agreed reinstatement counted from 1, where
+    :func:`event_acts` of :func:`reinstate_m` holds; -1, never.
+
+    The core's :func:`prem_status_mth` turns a ``paid_up`` contract ``paying`` from this month
+    on, where it lies after :func:`prem_free_start_mth` and not before the valuation month, so
+    the premium of the schedule flows again from the first instalment due in that month. No
+    amount is paid back for the premium-free time: the benefit follows the account, which lacks
+    the premiums of that time. The conversion of the election and the cash-out at the minimum
+    are unchanged, and the administration charge of a year returns to the rate of the paying
+    contract with the year, as :func:`paid_up` asks the state.
+
+    A reinstatement that does not fall on a policy anniversary pays in its own year only the
+    share of the instalments due from its month on (:func:`prem_flow_share_y`). The cells that
+    ask the state of the first month of a year (:func:`paid_up`, the premium-free rate of the
+    charge) still count that year as premium-free: the year is a proportional one, as the owner
+    decided on 2026-12-02.
+
+    Override reason: the agreed reinstatement of the model point, column ``reinstate_m``,
+    products/klassische_rentenversicherung/technical-notes.md, "The agreed reinstatement"
+    """
+    if event_acts(reinstate_m()):                                    # noqa: F821
+        return reinstate_m() - 1                                     # noqa: F821
+    return -1
+
+
 def arrears_paid_up_m():
     """The months from the valuation date after which a contract in arrears turns paid-up,
     the item ``arrears_m_to_paid_up`` of *param_tariff_type.csv*, 2; -1 would hold the state.

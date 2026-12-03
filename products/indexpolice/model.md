@@ -330,6 +330,15 @@ The premium stays payable once a year, in advance. No fee falls due, and the *Be
 the paid premium. Where `change_m` is 0 or `prem_freq_next` is `-`, the loading is `prem_freq_load()` as before, and a
 single premium takes none. The rule is the task's **[std]** reading; no check cell is changed.
 
+An agreed premium adjustment (`prem_adj_m` above 0 with `prem_adj_factor` not 1) is the core's hook
+`prem_gross_level_pp_changes()`, overridden to return the pair of the adjustment: from the policy month `prem_adj_m`
+on, the annual premium is the agreed factor times the premium at conclusion. The product reads it through
+`prem_gross_level_pp_mth(12 k)` at the first month of the policy year, so the first policy year whose first month
+`12 k + 1` lies at or after `prem_adj_m` carries the adjusted premium. The paid premium, the charges that follow it,
+the account and the *Beitragsgarantie* (`prem_gross_cum_pp`) follow the adjusted premium; the *Beitragssumme* and the
+acquisition charge and expense stay on the premium at conclusion. Where `prem_adj_m` is 0 nothing changes, and a
+single premium takes none. No check cell is changed.
+
 The premium arrears the point states at the valuation date, `arrears_pp_init`, reduce the opening account once,
 whatever its premium state, and the manual correction `manual_adj_pp_init`, a booked Berichtigung of the Bestandsführung,
 adds to it: `av_open_pp()` = `max(0, av_pp_init − arrears_pp_init + manual_adj_pp_init)` is the balance the account opens

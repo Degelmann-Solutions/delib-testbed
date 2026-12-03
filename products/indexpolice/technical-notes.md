@@ -307,8 +307,8 @@ from its base value, so that no column is carried without being tested.
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here 1 on `ann_option = annuity`, 0 on `cash` | all, derived |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | `prem_freq_changes()` |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | `prem_freq_changes()` |
-| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | none |
-| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | none |
+| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | `prem_gross_level_pp_changes()` |
+| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | `prem_gross_level_pp_changes()` |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
 | `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | none |
 | `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | none |
@@ -740,7 +740,8 @@ amount times the count it is struck on.
 
 ### The premium
 
-    P_b(k) = prem_gross_level_pp  in every policy year, the contractual amount
+    P_b(k) = prem_gross_level_pp_mth(12 k)  the contractual amount of the year's first month: prem_gross_level_pp
+             in every policy year, unless an agreed premium adjustment holds from that month (below)
     due(k) = k < prem_term_y      (level form: policy years 1 … prem_term_y);  k = k₀ only  (single form)
     P(k)   = P_b(k) · φ(k) · s(k) + N(k)   where due(k), N(k) otherwise; φ(k) = prem_freq_load_mth(12 k), s(k) = prem_flow_share_y(k), N(k) = prem_back_paid_pp(k) = 0.0
            due(k) holds only where s(k) > 0: a year whose instalments all fall in months without premium makes none payable
@@ -783,6 +784,20 @@ before loading, `P_b(k)`, the *Beitragssumme* `BS` and the *Beitragsgarantie* on
 paid premium `P(k)` of the years from the change on is what the account, the administration charge and the
 § 169 shadow account read. A single premium takes no loading (`prem_freq_load_mth` is 1.0), so the rule does
 not act there.
+
+**An agreed premium adjustment (`prem_adj_m`, `prem_adj_factor`).** On a point with `prem_adj_m` above 0 and
+`prem_adj_factor` not 1, the core's hook `prem_gross_level_pp_changes()`, overridden in the product, returns
+`((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)`: from policy month `prem_adj_m` on, the
+annual premium is the agreed factor times the premium at conclusion. The product reads it through
+`prem_gross_level_pp_mth(12 k)`, the first month of the policy year, so the premium of the first policy year whose
+first month `12 k + 1` lies at or after `prem_adj_m` is the adjusted one, and every earlier year keeps the premium
+of conclusion. A month before the valuation date has no effect (`event_value`). On `prem_adj_m` = 0 the hook is empty
+and `prem_gross_level_pp_mth(12 k)` is `prem_gross_level_pp()`: nothing changes and no error is raised. On a single
+premium the hook is empty as well, the premium being paid once. The adjusted premium `P_b(k)` is what the paid
+premium `P(k)`, the account, the administration charge, the § 169 shadow account and the *Beitragsgarantie*
+`prem_gross_cum_pp(k)` read, from the year of the adjustment on. The *Beitragssumme* `BS` stays on
+`prem_gross_level_pp()`, the premium at conclusion, and with it the acquisition charge and the acquisition expense,
+so none of them moves. No check cell is changed.
 
 **The premium and the arrears.** A contract in arrears (`prem_status` = `arrears`) pays no premium: every
 state but `paying` stops the premium (`prem_flows`). After the reminder (*Mahnung*) and the termination by the

@@ -608,15 +608,35 @@ def beitragssumme_years():
     return prem_term_y()
 
 
+def prem_gross_level_pp_changes():
+    """The agreed changes of the level annual gross premium: ``((prem_adj_m(), factor x premium),)``
+    from the policy month :func:`prem_adj_m` on, ``()`` where no adjustment is agreed.
+
+    The hook of the core's :func:`prem_gross_level_pp_mth`. An adjustment is agreed where
+    ``prem_adj_m()`` is an event month, 0 for never; the factor is :func:`prem_adj_factor_agreed`,
+    and the pair takes it on the premium of the contract, :func:`prem_gross_level_pp`. Whether
+    the month lies before the valuation date is not tested here: the core's :func:`event_value`
+    takes no effect from a past month. On a single premium the hook is empty, the premium being
+    paid once. The *Beitragssumme* and the acquisition charges stay on :func:`prem_gross_level_pp`.
+
+    Override reason: the annual premium changes by the agreed factor from the policy month
+    prem_adj_m, the *Beitragsanpassung* the contract agrees (products/indexpolice/technical-notes.md, "The premium")
+    """
+    if prem_adj_m() == 0 or prem_form() == "single":                 # noqa: F821
+        return ()
+    return ((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)  # noqa: F821
+
+
 def prem_gross_pp(k):
     """``P_b(k)``: the annual-mode premium of period k, per policy.
 
-    :func:`prem_gross_level_pp` in every period: this tariff has no
-    *Beitragsdynamik*.  It is the contractual amount and carries no end of the premium
-    term; whether a premium falls due in period k is :func:`prem_due` alone, which the
-    cells of the amounts paid and charged read.
+    :func:`prem_gross_level_pp_mth` at ``12 k``, the first month of the year: the cell of the
+    month, which is :func:`prem_gross_level_pp` in every period unless an agreed premium
+    adjustment (:func:`prem_gross_level_pp_changes`) holds from that month on. This tariff has
+    no *Beitragsdynamik*.  It carries no end of the premium term; whether a premium falls due in
+    period k is :func:`prem_due` alone, which the cells of the amounts paid and charged read.
     """
-    return prem_gross_level_pp()
+    return prem_gross_level_pp_mth(12 * k)                           # noqa: F821
 
 
 def prem_freq_changes():
@@ -666,7 +686,8 @@ def prem_pp(k):
     :func:`prem_charge_adm_pp`, the shadow account :func:`av_min_pp_at` and
     :func:`prem_inst_pp` read it, and the *Beitragsgarantie* counts the same paid premium on
     the annual-mode basis, :func:`prem_gross_paid_pp`.  The amount that drives the
-    *Beitragssumme* is :func:`prem_gross_pp`, the agreed premium without the state.
+    *Beitragssumme* is the core's :func:`beitragssumme`, struck on :func:`prem_gross_level_pp`,
+    the premium at conclusion, not on :func:`prem_gross_pp`, which carries an agreed adjustment.
     """
     paid = 0.0
     if prem_due(12 * k):

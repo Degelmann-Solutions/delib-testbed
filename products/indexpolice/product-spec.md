@@ -376,7 +376,7 @@ level is **[std]**.
 |---|---|---|
 | Benefit at *Rentenbeginn* | The accumulated capital, floored at the **greater of** the *Beitragsgarantie* and the guaranteed capital including every locked-in credit | [R11] [R12]; composition **[std]** |
 | Conversion | Lifelong *Leibrente* at the ***greater* of the guaranteed *Rentenfaktor* fixed at issue and the insurer's current factor at *Rentenbeginn*** | chassis fact, two carrier documents in the sibling research; level **[std]** (22) |
-| Guaranteed *Rentenfaktor* | **25,00 € per month per 10 000 € of capital** at *Rentenbeginn* 67 | **[std]** (22) |
+| Guaranteed *Rentenfaktor* | **25,00 € per month per 10 000 € of capital** at *Rentenbeginn* 67; a contract may state its own guaranteed factor, which takes precedence over this tariff value | **[std]** (22) |
 | *Kapitalwahlrecht* | Lump sum instead of the annuity, applied for **at latest one month before *Rentenbeginn***; once exercised the *Rentenbeginn* may no longer be deferred | [S7] § 1 Ziffer 8; the window is that carrier's |
 | Death benefit in the *Aufschubphase* | The accumulated capital **excluding the running *Indexjahr***, floored at **50 % of the *Beitragssumme*** | [S7] § 1 Ziffer 5; floor **[std]** (23) |
 | *Selbsttötung* | No liability on a death cover within three years of conclusion or reinstatement; the *Rückkaufswert* is then owed | [R6] [REG-R26] |

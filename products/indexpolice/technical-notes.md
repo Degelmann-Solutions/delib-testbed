@@ -322,7 +322,7 @@ from its base value, so that no column is carried without being tested.
 | `ret_age_earliest` | int ≥ 0 | The earliest age at which the annuity may start; 0 for the agreed age. Neutral value `0` on every point | none |
 | `ret_age_latest` | int ≥ 0 | The latest age at which the annuity may start; 0 for the agreed age. Neutral value `0` on every point | none |
 | `ret_shift_m` | int | Whole months by which the start of the annuity is moved; negative for earlier. Neutral value `0` on every point | none |
-| `rf_guar_pp` | number ≥ 0 | The guaranteed annuity factor, euros of monthly annuity per 10,000 euros of capital; 0 for the factor of the tariff or table. Neutral value `0.0` on every point | none |
+| `rf_guar_pp` | number ≥ 0 | The guaranteed annuity factor of the contract, euros of monthly annuity per 10,000 euros of capital; where above 0 it takes precedence over the tariff item `rentenfaktor_guar`, 0 for the factor of the tariff (section "The contract's own guaranteed factor"). Neutral value `0.0` on every point | `rf_guar_pp()` (section "The contract's own guaranteed factor") |
 | `rf_guar_share` | number, 0 to 1 | The share of the annuity factor that is guaranteed. Neutral value `1.0` on every point | none |
 | `rf_form` | enum {guar_max, guar_only, current_min_annuity, current_only, at_start_min, share_of_current} | How the guaranteed and the current annuity factor combine. Neutral value `guar_max` on every point | none |
 | `rf_int` | number ≥ 0 | The interest rate of the annuity factor; 0 for the technical interest rate. Neutral value `0.0` on every point | none |
@@ -1288,6 +1288,17 @@ The guaranteed *Rentenfaktor* `rentenfaktor_guar` (25,00 € per 10 000 €) is 
 with `ä(m) = annuity_pv(m, "annuity")`, the *Rentenbarwert* of 1 € a year from `m` on, with the contract's payment frequency, guarantee period, term and escalation, on the contract's *Rechnungszins* and the annuity table of the tariff (`docs/core.md`, "The present value of an annuity and the *Rentenfaktor*"). An earlier start lowers the factor, a later one raises it. The core's `rf_guar()` reads the restated value, and through it `rf_applied()`, `payout_guar_pp()`, the annuity at *Rentenbeginn* and the guaranteed reserve in payment `res_guar_pp_mth(t)`. The applied factor `rentenfaktor()` is the greater of this guaranteed factor and the current one under `rf_form` `guar_max`, as before.
 
 Where the item is 0 or less, the contract is in payment at the valuation date, it has no *Rentenbeginn*, or the start is the agreed one or lies before inception, the factor is the item's value. The checks of the *Rentenbeginn* in `payout_t()` (no start inside a policy year, no start at or before the valuation month, no point in payment) are unchanged. No check cell is changed.
+
+### The contract's own guaranteed factor
+
+A policy may state its own guaranteed factor in the model point's column `rf_guar_pp`, which can differ from the tariff's: a different conclusion date, a factor reduced or raised against a premium. The column takes precedence over the tariff item. `rf_guar_pp()` therefore reads it first:
+
+    stated = rf_guar_pp column          (where above 0)
+    stated = rentenfaktor_guar          (where the column is 0, the tariff)
+
+The first step is the contract's value where it is above 0, the second the tariff item where it is 0 or less. The rest of the cell is unchanged: where the stated factor is 0 or less, or the contract is in payment at the valuation date, has no *Rentenbeginn* or starts at the agreed date, the stated factor is returned; otherwise it is restated at the moved *Rentenbeginn* by the rule of the section above, `stated x ä(agreed) / ä(actual)`. So a contract's own factor follows the same shift as the tariff's.
+
+The column is the precedence, not a second factor: on a point with `rf_guar_pp` = 0, which is every shipped point, the tariff item stands and nothing changes; no error is raised. The core's `rf_guar()`, `rf_applied()`, `payout_guar_pp()` and the reserve in payment `res_guar_pp_mth(t)` follow the restated value without change, as does the applied factor `rentenfaktor()`, the greater of the guaranteed and the current factor under `rf_form` `guar_max`. No check cell is changed.
 
 ## Known modeling pitfalls
 

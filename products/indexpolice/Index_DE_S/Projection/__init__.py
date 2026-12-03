@@ -2634,22 +2634,31 @@ def rf_guar_pp():
     """The guaranteed *Rentenfaktor*, euros of monthly annuity per 10 000 euros of capital,
     converted to the *Rentenbeginn* the core uses.
 
-    The tariff item ``rentenfaktor_guar`` of *param_tariff_type.csv* is promised for the
-    agreed *Rentenbeginn*, :func:`payout_start_mth`.  Where the core's :func:`ret_start_mth`
-    differs from it (a shift ``ret_shift_m``, a call in the call phase) on a contract before
-    *Rentenbeginn*, the factor is ``stated x annuity_pv(agreed) / annuity_pv(actual)`` with
-    the *Rentenbarwert* ``annuity_pv(., "annuity")`` on the bases of the contract: an earlier
-    start lowers it, a later one raises it.  Where the item is 0 or less, the contract is in
-    payment at the valuation date, has no *Rentenbeginn* or the start is the agreed one or
-    lies before inception, it is the item's value.  The core's ``rf_guar()`` reads this cell;
-    the column ``rf_guar_pp`` is read by no formula.
+    The factor of the contract is the model point's column ``rf_guar_pp`` where that is above
+    0: the factor the policy states, which may differ from the tariff's, for example where the
+    contract was concluded at another time or its factor was reduced or raised against a
+    premium. The column takes precedence over the tariff item. Where the column is 0, the
+    stated factor is the tariff item ``rentenfaktor_guar`` of *param_tariff_type.csv*, as
+    before, which is promised for the agreed *Rentenbeginn*, :func:`payout_start_mth`.  Where
+    the core's :func:`ret_start_mth` differs from it (a shift ``ret_shift_m``, a call in the
+    call phase) on a contract before *Rentenbeginn*, the factor is
+    ``stated x annuity_pv(agreed) / annuity_pv(actual)`` with the *Rentenbarwert*
+    ``annuity_pv(., "annuity")`` on the bases of the contract: an earlier start lowers it, a
+    later one raises it; this applies to the contract's factor as to the tariff's.  Where the
+    stated factor is 0 or less, the contract is in payment at the valuation date, has no
+    *Rentenbeginn* or the start is the agreed one or lies before inception, it is the stated
+    value.  The core's ``rf_guar()`` reads this cell.
 
-    Override reason: the guaranteed factor of the Indexpolice is a tariff item, not a column
-    of the point, and is promised for the agreed *Rentenbeginn*, recomputed for another one
-    on the contract's bases (docs/core.md, "The Indexpolice on the payout of the core";
-    products/indexpolice/technical-notes.md, "The guaranteed factor at a moved *Rentenbeginn*")
+    Override reason: the guaranteed factor of the Indexpolice is a tariff item, which a
+    contract's own factor in the column ``rf_guar_pp`` takes precedence over, and is promised
+    for the agreed *Rentenbeginn*, recomputed for another one on the contract's bases
+    (docs/core.md, "The Indexpolice on the payout of the core";
+    products/indexpolice/technical-notes.md, "The guaranteed factor at a moved *Rentenbeginn*"
+    and "The contract's own guaranteed factor")
     """
-    stated = float(param("rentenfaktor_guar"))                       # noqa: F821
+    stated = float(model_point()["rf_guar_pp"])                      # noqa: F821
+    if stated <= 0.0:
+        stated = float(param("rentenfaktor_guar"))                   # noqa: F821
     if stated <= 0.0 or is_payout_init() or not has_ret_start():     # noqa: F821
         return stated
     agreed = payout_start_mth()                                      # noqa: F821

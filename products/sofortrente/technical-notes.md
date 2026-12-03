@@ -132,7 +132,7 @@ repeated in prose.
 | `benefit_exclusion_id` | enum {none, ausschluss_a, ausschluss_b} | Key of an agreed exclusion of benefits. Neutral value `none` on every point | none |
 | `contract_id` | str | The contract the slice belongs to; the policy reference where the contract has one slice. Here the point's `policy_id` | all, derived |
 | `slice_no` | int ≥ 1 | Number of the slice within the contract, from 1. Neutral value `1` on every point | none |
-| `slice_kind` | enum {stamm, dynamik, zuzahlung, nachversicherung, beitragserhoehung, uebertragung, versorgungsausgleich, zulage, verlaengerung, verrentung, entnahme_ausgleich, auffuellung, bonus} | What gave rise to the slice. Neutral value `stamm` on every point | none |
+| `slice_kind` | enum {stamm, dynamik, zuzahlung, nachversicherung, beitragserhoehung, uebertragung, versorgungsausgleich, zulage, verlaengerung, verrentung, entnahme_ausgleich, auffuellung, bonus} | What gave rise to the slice. Neutral value `stamm` on every point | `expenses_acq`, `expenses_maint`, through `stamm_factor()` (`is_stamm_slice()`) |
 | `increment_basis` | enum {inception, current} | Whether an increase is priced on the basis at inception or on the current one. Neutral value `inception` on every point | none |
 | `host_policy_id` | str, or `-` for empty | The policy a rider contract is attached to. Neutral value `-` on every point | none |
 | `coinsurance_share` | number, above 0 to 1 | The share of the contract this carrier holds in a coinsurance. Neutral value `1.0` on every point | none |
@@ -343,7 +343,7 @@ fifteen years in. Model point 1 is the worked example's anchor cell.
 | 13 | 250,000 | 70 / 2027 / 1957 / M | guar 10 y | 12 / adv | **0,25 %** | konstant | the 0,25 % of the 2022–2024 *Höchstrechnungszins* vintage, kept on a 2027 issue below that year's 1,00 % cap (decision of 2026-11-11) [REG-R15] |
 | 14 | 100,000 | 65 / 2027 / 1962 / M | guar 10 y | 12 / adv | 1,00 % | **none** | surplus off, so the *Überschussrente*'s contribution is isolatable |
 | 15 | 100,000 | 65 / 2027 / 1962 / M | guar 10 y | 12 / adv | 1,00 % | teildyn. | **Schema point: keys.** Its `tariff_generation` is the generation of its *Beginnjahr*, as on the point it descends from (it carried `2017` until 2026-11-27). Descends from point 1 and is still computed as point 1: no formula reads the columns it sets; as 1 with `policy_id` = `SOF-000015`, `tariff_id` = `aufgeschoben_eb`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
-| 16 | 100,000 | 65 / 2027 / 1962 / M | none | 12 / adv | 1,00 % | teildyn. | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: no formula reads the columns it sets; as 2 with `policy_id` = `SOF-000016`, `contract_id` = `SOF-000002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `SOF-000002`, `coinsurance_share` = `0.5` |
+| 16 | 100,000 | 65 / 2027 / 1962 / M | none | 12 / adv | 1,00 % | teildyn. | **Schema point: contract and slices.** Descends from point 2 and is computed as point 2 except in its per-contract expenses: `slice_kind` = `dynamik` is read by `stamm_factor()`, so the slice carries neither the acquisition amount `expense_acq_pp_once` nor the maintenance `expense_admin_pp_ann`, which fall on the *Stammscheibe* (point 2) alone. The point otherwise reads none of the columns it sets; as 2 with `policy_id` = `SOF-000016`, `contract_id` = `SOF-000002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `SOF-000002`, `coinsurance_share` = `0.5` |
 | 17 | 100,000 | 65 / 2027 / 1962 / M | refund `premium_refund_less_annuity` | 12 / adv | 1,00 % | teildyn. | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets; as 3 with `policy_id` = `SOF-000017`, `issue_month` = `7`, `birth_month` = `9`, `main_due_month` = `7`, `contract_date_offset_m` = `6`, `tax_start_year` = `2026`, `smoker` = `N`, `lives` = `2`, `birth_month2` = `3`, `smoker2` = `N`, `joint_form` = `last`, `life2_alive_init` = `0`, `occupation_class` = `BG2` |
 | 18 | 100,000 | 65 / 2027 / 1962 / M | surv 60 %, life 2 aged 62 / 1965 / F | 12 / adv | 1,00 % | teildyn. | **Schema point: benefit and premium.** Descends from point 4 and is still computed as point 4: no formula reads the columns it sets; as 4 with `policy_id` = `SOF-000018`, `sum_assured` = `25000.0`, `policy_term_m` = `240`, `prem_term_m` = `120`, `prem_current_pp` = `1260.0`, `prem_employer_share` = `0.5`, `premium_pattern_id` = `steigend_a`, `int_step_id` = `treppe_a`, `payout_plan_id` = `plan_a`, `benefit_schedule_id` = `linear_fallend`, `benefit_scale_id` = `delib_std`, `risk_rider_sum` = `10000.0`, `rating_factor` = `1.25`, `rating_add_permille` = `2.5`, `rating_age_shift` = `3`, `rating_end_m` = `60`, `rating_kind` = `medical`, `accident_rider_sum` = `20000.0`, `di_waiver` = `1`, `di_rider_annuity` = `6000.0`, `ci_share` = `0.5`, `care_rider_annuity` = `3000.0`, `survivor_rider_annuity` = `2400.0` |
 | 19 | 150,000 | 68 / 2027 / 1959 / F | guar 20 y and surv 100 %, life 2 aged 70 / 1957 / M | 12 / adv | 1,00 % | konstant | **Schema point: surplus.** Descends from point 5 and is still computed as point 5: no formula reads the columns it sets; as 5 with `policy_id` = `SOF-000019`, `surplus_use_next` = `none`, `surplus_switch_m` = `61`, `av_sur_pp_init` = `350.0`, `bonus_si_init` = `800.0`, `term_bonus_pp_init` = `120.0`, `bonus_res_pp_init` = `400.0`, `bonus_annuity_pp_init` = `60.0`, `risk_bonus_pct` = `0.25`, `bwr_key_init` = `150.0`, `sockel_pp_init` = `200.0` |
@@ -586,7 +586,7 @@ three-class split, and confusing them is pitfall 12's neighbour.
 | `load_acq_sp_once` α — acquisition loading in the tariff | **2,5 %** of `SP`, a row of `param_tariff_type.csv`; **4,0 %** (`load_acq_makler_sp_once`) on a makler point that is not a *Nettotarif*; **0** on a *Nettotarif* (`net_tariff` = 1), see "The sales channel makler" and "The net tariff" below | **[std]** (c1) |
 | `load_admin_annval_once` β — administration loading on the annuity value | **2,0 %**, a row of `param_tariff_type.csv` | **[std]** (c1) |
 | `expense_acq_sp_once`, `expense_acq_pp_once` — acquisition expense actually incurred at `t = 0` | **2,0 %** of `SP` **plus 200 €**, two rows of `param_tariff_type.csv`; on the same makler point the rate is **3,5 %** (`expense_acq_makler_sp_once`); on a *Nettotarif* the rate is **0**, the 200 € alone | **[std]** (c1) |
-| `expense_admin_pp_ann` — maintenance expense per annum, per unit of `pols_if`, from *Rentenbeginn* on | **60 €**, a row of `param_tariff_type.csv`, accrued monthly; in each month of the *Aufschubzeit* (`in_deferment(t)`) **24 €** instead, the row `expense_admin_defer_pp_ann`, a [std] level set by the task | **[std]** (c1) |
+| `expense_admin_pp_ann` — maintenance expense per annum, per unit of `pols_if`, from *Rentenbeginn* on | **60 €**, a row of `param_tariff_type.csv`, accrued monthly; in each month of the *Aufschubzeit* (`in_deferment(t)`) **24 €** instead, the row `expense_admin_defer_pp_ann`, a [std] level set by the task; both carried by the *Stammscheibe* alone (`stamm_factor()`) | **[std]** (c1) |
 | `expense_pay_pp_inst` — cost of running one instalment | **1,50 €** per instalment paid, a row of `param_tariff_type.csv` | **[std]** (c1) |
 | `expense_infl` — expense inflation | **2,0 %** p.a., the house-wide rate (acceptance of 2026-11-09; was 1,5 %), an item of the core file `param_core.csv`, stepping at the policy anniversary | **[std]** (c1) |
 | `unisex_mix_male` ρ_M | **0.45**, a row of `param_tariff_type.csv` | **[std]** |
@@ -611,7 +611,7 @@ the makler rates do not apply, whatever the channel. Where `is_makler()` holds:
 
     alpha       = load_acq_makler_sp_once   = 0.040        (acq_loading_sp(), else load_acq_sp_once = 0.025)
     SP_net      = SP (1 - alpha)                           (net_single_prem(), the one place alpha enters)
-    expense(0)  = pols_if_init (expense_acq_makler_sp_once SP + expense_acq_pp_once)
+    expense(0)  = pols_if_init (expense_acq_makler_sp_once SP + expense_acq_pp_once stamm_factor())
                                                            (expense_acq_sp_rate(), else 0.020)
 
 The loading reaches the annuity of the equivalence `R = SP_net / (ä (1 + beta))`, the refund solve
@@ -625,11 +625,21 @@ rows of `param_tariff_type.csv`; the fixed 200 € per contract is not channel-d
 charge, whatever the sales channel. The rule reads `is_net_tariff()`, never `model_point()`, in the
 cells that read the charge: `acq_loading_sp()` returns 0 (so `SP_net = SP`, and the annuity of the
 equivalence, the refund solve and `check_equivalence()` follow through `net_single_prem()`), and
-`expense_acq_sp_rate()` returns 0, so the acquisition expense at `t = 0` is `pols_if_init · expense_acq_pp_once`
+`expense_acq_sp_rate()` returns 0, so the acquisition expense at `t = 0` is `pols_if_init · expense_acq_pp_once · stamm_factor()`
 alone, the fixed 200 € per contract and no share of the *Einmalbeitrag*. The administration charge on the
 annuity value, `load_admin_annval_once` β, stays. On `net_tariff` = 0 nothing changes and no error is raised.
 Point 15 is the one shipped point with `net_tariff` = 1 and is affected: its net single premium rises
 to the whole *Einmalbeitrag* and its expense at `t = 0` falls to the 200 €.
+
+**The contract's fixed costs, once per contract (`stamm_factor()`).** The fixed amounts the insurer
+incurs per contract and not per euro of premium or benefit, `expense_acq_pp_once` at `t = 0` and the
+maintenance `expense_admin_pp_ann` (`expense_admin_defer_pp_ann` in the *Aufschubzeit*), fall once per
+contract, on its *Stammscheibe*. `stamm_factor()` is 1.0 where `is_stamm_slice()` holds, that is where
+`slice_kind` = `stamm`, and 0.0 on every other slice (a *Dynamik*, a *Zuzahlung*, a *Nachversicherung*
+or any other slice), which carries none of these two amounts. The rate of the acquisition expense on the
+*Einmalbeitrag*, the *Zuschläge* of the tariff and the expense per instalment `expense_pay_pp_inst`, a cost
+of each payment, are not multiplied by it and stay per slice. The factor reads the point alone and raises
+no error on any point; a point of the slice `stamm` is unchanged.
 
 ### The tariff generations
 
@@ -933,10 +943,11 @@ buried in a total.
 
 **Expenses.**
 
-    expenses(t) = 1{t = 0} · pols_if_init · ( expense_acq_sp_rate · SP + expense_acq_pp_once )
+    expenses(t) = 1{t = 0} · pols_if_init · ( expense_acq_sp_rate · SP + expense_acq_pp_once · stamm_factor )
                   with expense_acq_sp_rate = expense_acq_makler_sp_once on a makler point (below),
                   and 0 on a net point (net_tariff = 1, "The net tariff" below)
-                + ( c_e / 12 ) · inflation_factor(t) · pols_if(t)
+                + ( c_e / 12 ) · inflation_factor(t) · pols_if(t) · stamm_factor
+                  with c_e the maintenance of the table, per contract (below)
                 + 1{payment month} · c_p · inflation_factor(t) · pols_if_init · payment_factor(t)
 
 The acquisition term appears only at `t = 0` and therefore only on a new-business point. The

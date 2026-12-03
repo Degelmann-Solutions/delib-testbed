@@ -1621,8 +1621,29 @@ def expense_acq_sp_rate():
     return param("expense_acq_sp_once")                              # noqa: F821
 
 
+def stamm_factor():
+    """The share of a rule that falls once per contract and not per slice: 1.0 on the
+    *Stammscheibe* of the contract, 0.0 on every other slice.
+
+    ``is_stamm_slice()`` read as a factor, so that a per-contract expense is multiplied by it
+    and the slices that are not the *Stammscheibe* (a *Dynamik*, a *Zuzahlung*, a
+    *Nachversicherung* or any other slice) carry none of it. A point of the slice ``stamm``
+    is 1.0, and no error is raised on any point.
+
+    Read by :func:`expenses_acq` for the fixed acquisition expense per contract and by
+    :func:`expenses_maint` for the maintenance expense, the costs the insurer incurs once per
+    contract and not per euro of premium, docs/core.md, "The contract and its slices", rule 2.
+    """
+    return 1.0 if is_stamm_slice() else 0.0                          # noqa: F821
+
+
 def expenses_acq(t):
-    """The acquisition expense at ``t = 0`` only, ``pols_if_init (expense_acq_sp_once SP + c)``.
+    """The acquisition expense at ``t = 0`` only,
+    ``pols_if_init (expense_acq_sp_rate SP + expense_acq_pp_once stamm_factor())``.
+
+    The fixed amount ``expense_acq_pp_once`` falls once per contract, so it is carried by the
+    *Stammscheibe* alone (:func:`stamm_factor`); the share of the *Einmalbeitrag* is a rate on
+    the point's own premium and is not multiplied by it.
 
     The acquisition term appears at ``t = 0`` only, and therefore not at all on an in-force
     point.  All three expense terms are **[std]** — no expense parameter was established at
@@ -1641,7 +1662,7 @@ def expenses_acq(t):
     if t == 0:
         return pols_if_init() * (expense_acq_sp_rate()                # noqa: F821
                                  * prem_gross_level_pp()
-                                 + param("expense_acq_pp_once"))       # noqa: F821
+                                 + param("expense_acq_pp_once") * stamm_factor())  # noqa: F821
     return 0.0
 
 
@@ -1654,6 +1675,10 @@ def expenses_maint(t):
     point whose month is in payment, ``in_deferment`` is false and the maintenance is the one
     of the table; the tariff loadings are unchanged.
 
+    The maintenance expense is a cost per contract, so it falls on the *Stammscheibe* alone and
+    is multiplied by :func:`stamm_factor`; a slice that is not the *Stammscheibe* carries none
+    of it.
+
     Override reason: maintenance is a twelfth of the annual amount, inflated, on the
     obligation weight, and in the *Aufschubzeit* the rate of its own,
     products/sofortrente/technical-notes.md:839
@@ -1662,7 +1687,7 @@ def expenses_maint(t):
         annual = param("expense_admin_defer_pp_ann")                 # noqa: F821
     else:
         annual = param("expense_admin_pp_ann")                       # noqa: F821
-    return (annual / 12.0) * inflation_factor(t) * pols_if(t)
+    return (annual / 12.0) * inflation_factor(t) * pols_if(t) * stamm_factor()
 
 
 def expenses_claim(t):

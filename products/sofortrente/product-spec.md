@@ -334,9 +334,9 @@ sex-distinct **[std] proxy** at a stated mix assumption, described as one (gap 1
 
 | Parameter | Representative value | Basis |
 |---|---|---|
-| *Abschluss- und Vertriebskosten* α | **2,5 %** of the *Einmalbeitrag*, once; **4,0 %** on the sales channel *Makler* outside a *Nettotarif* (task Vertriebsweg makler); **0** on a *Nettotarif*, which levies no acquisition charge in any channel (task Nettotarif), its acquisition cost being the fixed amount per contract alone | **[std]** (6) |
+| *Abschluss- und Vertriebskosten* α | **2,5 %** of the *Einmalbeitrag*, once; **4,0 %** on the sales channel *Makler* outside a *Nettotarif* (task Vertriebsweg makler); **0** on a *Nettotarif*, which levies no acquisition charge in any channel (task Nettotarif), its acquisition cost being the fixed amount per contract alone, borne by the *Stammscheibe* of the contract alone (a *Dynamik*, *Zuzahlung* or *Nachversicherung* slice carries none of it) | **[std]** (6) |
 | Annuity administration loading β | **2,0 %** of each annuity payment | **[std]** (6) |
-| *Verwaltungskosten* (actual) | **60 €** a year from *Rentenbeginn* on, accrued monthly; **24 €** a year in each month of the *Aufschubzeit*, before *Rentenbeginn*, a [std] level set by the task; the inflation is the same in both. Costs per payment fall only in the months of a payment, so none fall in the *Aufschubzeit* | **[std]** |
+| *Verwaltungskosten* (actual) | **60 €** a year from *Rentenbeginn* on, accrued monthly; **24 €** a year in each month of the *Aufschubzeit*, before *Rentenbeginn*, a [std] level set by the task; the inflation is the same in both. Costs per payment fall only in the months of a payment, so none fall in the *Aufschubzeit*. Both are per contract and fall on the *Stammscheibe* alone; a slice that is not the *Stammscheibe* carries none of them | **[std]** |
 | *Stornoabzug* | **None, ever.** § 169 Abs. 5 VVG permits a deduction only where agreed, quantified and appropriate — and there is no surrender to deduct from | [REG-R28]; structural |
 | *Effektivkosten* (VVG-InfoV) | **Not established** for this product at any carrier | [REG-R31]; gap 8 |
 | *Renditeminderung* (PRIIPs) | **Not established**, and whether a payout-only *Sofortrente* is within PRIIPs scope is itself unresolved | [S12] [REG-R32]; gap 8 |

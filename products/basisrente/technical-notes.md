@@ -37,8 +37,9 @@ prose, where they are the name of the thing.
   tax**: the *Sonderausgabenabzug* [R2] [R7] and the *Besteuerungsanteil* [R4] [REG-R41] shape the
   product's economics, belong to `product-spec.md`, and are not cash flows of the contract. **No BUZ
   cash flows**: a BUZ written inside the contract is represented only by its **premium share**, its
-  disability mechanics belonging to `BU_DE_S` (delib product 9). No *Versorgungsausgleich*, no provider
-  transfer, no *Wiederinkraftsetzung*, no unit-linked or hybrid asset form.
+  disability mechanics belonging to `BU_DE_S` (delib product 9). No *Versorgungsausgleich*; a transfer out
+  to another provider only as the agreed exit of the section "An agreed transfer out of the contract", no
+  *Wiederinkraftsetzung*, no unit-linked or hybrid asset form.
 - **The absences are the product.** There is **no surrender-value cells, no `claims_lapse` column, no
   `cv_pp`, no `loan_pp`, no commutation and no lump sum anywhere in this model**, because the
   entitlement is *nicht kapitalisierbar*, *nicht veräußerbar* and *nicht beleihbar* [R1] [R14]
@@ -1107,6 +1108,46 @@ the column `premiums_topup` stays 0. The amount is not part of `zuz_pp(k)`, `alp
 event is past (`event_is_past`), the list is the core's and nothing changes, with no error. From *Rentenbeginn*,
 `accounts_open(k)` is false: a *Zuzahlung* whose booking year is `k_conv()` or later is booked nowhere, and no
 error is raised. The *Zuzahlung* does not raise the benefit through `topup_effect`, which is not read.
+
+**An agreed transfer out of the contract (`transfer_out_m`, `transfer_allowed`).** The contract may be
+transferred out to another certified *Basisrentenvertrag* of the same person in the policy month
+`transfer_out_m` (counted from 1, 0 = never), where the column `transfer_allowed` is 1 (neutral `1`). Where
+it is 0 the transfer does not take place, with no error. The transfer is the only exit beside death: the whole
+*Deckungskapital* leaves the contract and nothing of it stays in force. It is the rule on the product's
+`exit_other_columns()`, the core's form of a further exit (`docs/core.md`, "The account movements and the further
+exits", rule 7):
+
+```
+(name, rate, payment, column) = ("transfer_out", transfer_out_rate, transfer_out_pp, "transfer_out")
+```
+
+The entry is present only where `transfer_allowed() == 1` and `event_acts(transfer_out_m())` hold; otherwise the list is
+the core's, empty, and no cell adds a term.
+
+`transfer_out_rate(t)` is 1.0 in the month `event_t(transfer_out_m())`, where `in_deferment(t)` holds, and 0.0 in
+every other month. The exit takes the survivors of both ledgers at the end of that month, after its deaths, through
+`pols_exit_paying(t)` and `pols_exit_paidup(t)`. Both ledgers are zero from the following month, and no
+*Beitragsfreistellung* is taken in that month, since the freeze acts on the survivors of the exit. The count
+recursion, the account and the checks of the core and the product read the exit as they read any further exit; no check
+is changed.
+
+`transfer_out_pp(t)` in that month is the year's closing *Deckungskapital* per policy in force at the start of
+the year:
+
+```
+transfer_out_pp(t) = av_at(k, "AFT_INT") / pols_if(12 k),   k = proj_year(t)    if transfer_out_rate(t) = 1 and pols_if(12 k) > 0
+                   = 0                                                          otherwise
+```
+
+Both blocks leave at this balance, with no deduction and no surrender value, since none exists on this product. The core
+pays the amount per exit into the column `transfer_out` (an outgo), so `net_cf` and the frame's `transfer_out` take
+it. The payment is made on the survivors of the month, the count `pols_exit_other(t)`, so a policy that died earlier in
+the year carries no payment. The year's balance leaves the fund in `check_av_roll_fwd_resid` through
+`exit_other_surv_y(k)`, which is zero in the transfer year, and so `av_at(k + 1, "BEF_PREM")` is zero afterwards.
+
+From *Rentenbeginn* there is no transfer: `in_deferment` is false and the rate is 0.0. A transfer whose event is past
+(`event_is_past`), or where `transfer_out_m` is 0 or `transfer_allowed` is 0, changes nothing and raises no error. The
+tax conditions of the transfer are not asserted here; they remain the open point of the product's gap 13.
 
 ### The annuity in payment, and the Rentengarantiezeit ledger
 

@@ -1353,6 +1353,59 @@ def exit_other_surv_y(k):
     return surv
 
 
+def exit_other_columns():
+    """The further exits of the contract: the transfer out to another certified Basisrente of
+    the same person, or none.
+
+    The entry ``("transfer_out", transfer_out_rate, transfer_out_pp, "transfer_out")`` is added
+    where :func:`transfer_allowed` is 1 and :func:`event_acts` of :func:`transfer_out_m` holds.
+    On the neutral values, and where the transfer is not allowed, the list is the core's, empty,
+    and no cell adds a term. The exit takes the survivors of both ledgers at the end of the
+    month the event names, :func:`pols_exit_paying` and :func:`pols_exit_paidup`, and its
+    payment goes to the column ``transfer_out``.
+
+    Override reason: the contract is transferred out to another certified Basisrente as the
+    only exit beside death, products/basisrente/technical-notes.md, "An agreed transfer out of
+    the contract"
+    """
+    if transfer_allowed() == 1 and event_acts(transfer_out_m()):     # noqa: F821
+        return (("transfer_out", transfer_out_rate, transfer_out_pp, "transfer_out"),)  # noqa: F821
+    return ()
+
+
+def transfer_out_rate(t):
+    """The monthly rate of the transfer out in month t: 1.0 in the month the agreed transfer
+    falls, 0.0 otherwise.
+
+    1.0 where :func:`transfer_allowed` is 1, :func:`event_falls` names month t for
+    :func:`transfer_out_m` and :func:`in_deferment` holds: the whole cohort of the month leaves
+    at its end, and nothing leaves from *Rentenbeginn* on. Zero on the neutral values, where
+    the transfer is not allowed, where the event is past, and where it lies in the payout phase.
+    """
+    if transfer_allowed() == 1 and event_falls(transfer_out_m(), t) and in_deferment(t):  # noqa: F821
+        return 1.0
+    return 0.0
+
+
+def transfer_out_pp(t):
+    """The capital paid per exit in month t: the year's closing *Deckungskapital* per policy in
+    force at the start of the year, ``av_at(k, "AFT_INT") / pols_if(12 k)`` at ``k =
+    proj_year(t)``, in the month :func:`transfer_out_rate` names.
+
+    The whole *Deckungskapital* of the year leaves without a deduction, both blocks at their
+    closing balance; the count :func:`exit_other_payment` multiplies it by is the survivors of
+    the month. Zero where :func:`transfer_out_rate` is 0.0, and where no policy is in force at
+    the start of the year.
+    """
+    if transfer_out_rate(t) == 0.0:                                  # noqa: F821
+        return 0.0
+    k = proj_year(t)                                                 # noqa: F821
+    in_force = pols_if(12 * k)                                       # noqa: F821
+    if in_force == 0.0:
+        return 0.0
+    return av_at(k, "AFT_INT") / in_force                            # noqa: F821
+
+
 def accounts():
     """The account the movements of the core's ``account_move_columns()`` move: ``av``, the
     *Deckungskapital*.

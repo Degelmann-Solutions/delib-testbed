@@ -130,7 +130,7 @@ and *nicht kapitalisierbar* [R1] [REG-R39] — arithmetically:
 | *nicht kapitalisierbar* | No `cv_pp`, no `surr_value_pp`, no `claims_lapse` column, no *Kapitalwahlrecht* switch, no *Teilkapitalauszahlung*. The *Kleinbetragsrenten-Abfindung* is **not** on this list: § 10 Abs. 1 Nr. 2 Satz 3 EStG permits it in Schicht 1 [REG-R42] and the model leaves it out by choice — see *Modules that are off in the base run* |
 | *nicht veräußerbar* | No surrender decrement and no `surr_rate`; § 169 VVG and its *Stornoabzug* are inoperative [R14] [REG-R28] |
 | *nicht beleihbar* | No `loan_pp`, no `loan_bal` — a name delib's retired-name register bars in any case |
-| *nicht übertragbar* | No assignment decrement. **Two transfers are permitted and neither is modelled**: the *Versorgungsausgleich*, and a direct transfer of the accumulated capital to another certified Basisrente-Alter contract at the same or another provider, which BMF Rz. 29 permits as a contract term and § 3 Nr. 55d EStG makes tax-free [R18]. One retrieved carrier grants it free of charge on three months' notice [S1]; two others exclude it on their PIBs [S13] |
+| *nicht übertragbar* | No assignment decrement. **Two transfers are permitted.** The *Versorgungsausgleich* is not modelled. A direct transfer of the accumulated capital to another certified Basisrente-Alter contract at the same or another provider, which BMF Rz. 29 permits as a contract term and § 3 Nr. 55d EStG makes tax-free [R18], is modelled as the agreed exit `transfer_out_m` (`technical-notes.md`, "An agreed transfer out of the contract"); its tax conditions are not asserted. One retrieved carrier grants it free of charge on three months' notice [S1]; two others exclude it on their PIBs [S13] |
 | *nicht vererblich* | No death benefit at all in the base run, and no lump sum to anyone at any date |
 
 `check_no_capital()` asserts the consequence at every `t`: the total of `claims(t)` is
@@ -394,6 +394,15 @@ next, and `topup_pp(k)` gives the amount per policy in that year. The amount bea
 `premiums` on `pols_if(12 k)` and so carries the renewal commission and enters `net_cf`; the charge is no payment.
 From the conversion year on nothing is booked. On the neutral values, and for a past event, nothing changes and no
 error is raised. The full rule is in `technical-notes.md`, "An agreed Zuzahlung (`topup_m`, `topup_amount`)".
+
+**An agreed transfer out of the contract.** The columns `transfer_out_m` (policy month from 1, 0 = never) and
+`transfer_allowed` (1 where a transfer is allowed, neutral `1`) state a transfer of the whole contract to another
+certified Basisrente of the same person. Where both are set and the event acts, the product's `exit_other_columns()`
+adds the exit `transfer_out`: in the month of the event the survivors of both ledgers leave at its end, and the
+*Deckungskapital* of the year per policy in force at its start, `transfer_out_pp`, is paid into the column
+`transfer_out` as an outgo. No charge falls on it and no *Beitragsfreistellung* follows it. From *Rentenbeginn*
+there is no transfer. On the neutral values, where `transfer_allowed` is 0, and for a past event, nothing changes and
+no error is raised. The full rule is in `technical-notes.md`, "An agreed transfer out of the contract".
 
 ## Death, the survivor channel and the *Rentengarantiezeit*
 

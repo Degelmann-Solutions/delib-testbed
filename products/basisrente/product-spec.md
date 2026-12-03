@@ -331,7 +331,7 @@ this section for a reason.
 | Status of a paid-up contract | **Still a Basisrente**: still certified, still protected, still taxed on the *Besteuerungsanteil*, still payable only as an annuity from the statutory floor age | [R1] [R9] [R14] |
 | Policy loan, assignment, sale | **Prohibited** — *nicht beleihbar*, *nicht übertragbar*, *nicht veräußerbar*. The German life secondary market, which exists for Schicht-3 endowments, cannot touch this product | [R1] [REG-R39] |
 | Transfer to another provider | **Unresolved.** The market understanding is that a transfer to another *Basisrentenvertrag of the same person* is tax-neutral, but the conditions live in the BMF guidance and could not be established | [R18]; gap 13; **must not be asserted** |
-| *Versorgungsausgleich* | The **one permitted transfer**: on divorce, pension-sharing law splits entitlements acquired during the marriage, and the receiving spouse's entitlement remains subject to the same prohibitions. The mechanism was not established and delib does not model it | [R1]; gap 14 |
+| *Versorgungsausgleich* | A **permitted transfer**, not modelled: on divorce, pension-sharing law splits entitlements acquired during the marriage, and the receiving spouse's entitlement remains subject to the same prohibitions. The mechanism was not established and delib does not model it | [R1]; gap 14 |
 | *Widerruf* and expiry | The 30-day life-assurance withdrawal right applies as to any German life contract [REG-R23]. **There is no expiry**: the contract runs from conclusion to the death of the annuitant, with no maturity date and no maturity value | [REG-R23]; [R1] |
 
 ---
@@ -348,7 +348,7 @@ not chargeable as security, not saleable and not convertible into capital** [R1]
 | Limb | What it forbids | Modelling consequence |
 |---|---|---|
 | ***nicht vererblich*** | The entitlement forms no part of the estate; on death capital does not pass to heirs | With no rider, **death before *Rentenbeginn* pays nothing**; the reserve is released as a mortality profit |
-| ***nicht übertragbar*** | Assignment to a third party | No assignment decrement, no third-party interest; the only permitted transfer is the *Versorgungsausgleich* |
+| ***nicht übertragbar*** | Assignment to a third party | No assignment decrement, no third-party interest; the permitted transfers are the transfer of the whole contract to another certified contract (an agreed exit, `transfer_out_m`) and the *Versorgungsausgleich* (not modelled) |
 | ***nicht beleihbar*** | Pledge, mortgage, borrowing against | **No policy loan** — delib's retired name `loan_bal` must not reappear on this product |
 | ***nicht veräußerbar*** | Sale of the contract | No secondary market, no sale decrement |
 | ***nicht kapitalisierbar*** | Turning the entitlement into capital | **No *Rückkaufswert*, no *Kapitalwahlrecht*, no *Teilkapitalauszahlung***. The prohibition has **one express statutory exception**, the *Kleinbetragsrenten-Abfindung* of § 10 Abs. 1 Nr. 2 Satz 3 EStG [REG-R42], which this model does not implement (**[std]**) |
@@ -472,6 +472,15 @@ acquisition charge of the *Zuzahlung*, 2,5 % of the amount, and no such charge o
 falls on it. Its *Bestandsprovision* follows the premiums it is paid with, as the annual *Zuzahlung* does. A
 *Zuzahlung* agreed in the past has no effect, and none is booked from *Rentenbeginn*. Modelled as the rule on
 `account_move_columns()`.
+
+***Übertragung des Vertrags auf einen anderen Anbieter.*** The contract may be transferred whole to another
+certified *Basisrentenvertrag* of the same person in one policy month (`transfer_out_m`, counted from 1, 0 =
+never), where `transfer_allowed` is 1. The transfer is the only exit beside death: the capital the contract
+has built up in the year of the transfer leaves at its year-end balance per policy in force at the start of
+that year, without any deduction, and nothing of the contract stays in force. It is paid out as an outgo in the
+column `transfer_out`. No *Beitragsfreistellung* is taken on the transferred contract in the transfer month, and none is booked from *Rentenbeginn*.
+Where the contract does not allow it, or the month is past, nothing changes. Whether such a transfer is tax-free
+is not asserted here (gap 13). Modelled as the rule on `exit_other_columns()`.
 
 ### The Rechnungszins, the guarantee vintages and the Zillmerung cap
 

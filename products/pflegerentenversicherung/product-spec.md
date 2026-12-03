@@ -748,6 +748,7 @@ in Folge"* [S5] — is not modelled at all: the acceptance rate on each offer is
 behavioural assumption this corpus cannot support, and a declined-out contract is an absorbing state
 needing its own ledger. ***Überschussbeteiligung*** is deliberately omitted.
 An agreed premium adjustment (`prem_adj_m`, `prem_adj_factor`: a fixing of the *Beitrag* under § 163 VVG or a change agreed as an event, from a policy month on) is an input of the model point and is not a *Beitragsdynamik*; the premium of the equivalence and the *Pflegerente* stay as they are ("The premium adjustment" in `technical-notes.md`).
+An agreed ***Nachversicherung*** (`nv_m`, `nv_sum`: an increase of the *Pflegerente* at *Pflegegrad* 5 by `nv_sum / 12` a month from a policy month, without a health check, with the premium rising in the same ratio) is an agreed event and not a *Beitragsdynamik*; a premium pause with a benefit effect at that month delays the increase past its end ("The agreed Nachversicherung" in `technical-notes.md`).
 ***Beitragsfreistellung*** and the § 38 VVG premium-default conversion keep the contract in force
 with a reduced benefit; the composite treats every voluntary exit as a surrender and records the
 bias. A ***Pflegetagegeld*** or ***Pflegekosten*** rider is a different legal branch under a

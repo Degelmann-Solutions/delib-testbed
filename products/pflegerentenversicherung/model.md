@@ -368,7 +368,12 @@ VVG re-rating** [REG-R27], a management action conditional on emerging experienc
 projected assumption. An agreed premium adjustment is an input instead: the model point's
 `prem_adj_m` and `prem_adj_factor` fix the *Beitrag* from a policy month on, the *Pflegerente* and
 the equivalence unchanged (`technical-notes.md`, "The premium adjustment"); the default
-`prem_adj_m` 0 leaves the model as it was.
+`prem_adj_m` 0 leaves the model as it was. An agreed guaranteed insurability increase
+(*Nachversicherung*) is the same kind of input: `nv_m` and `nv_sum` raise the *Pflegerente* at
+*Pflegegrad* 5 by `nv_sum / 12` a month from the policy month `nv_m` on, without a health check,
+and the premium in the same ratio, the equivalence unchanged (`technical-notes.md`, "The agreed
+Nachversicherung"). Where a premium pause with a benefit effect runs at that month, the increase
+starts after the pause. The default `nv_m` 0 leaves the model as it was; model point 21 sets it.
 
 ## Sign convention
 

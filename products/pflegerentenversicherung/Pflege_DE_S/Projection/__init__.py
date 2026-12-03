@@ -259,7 +259,7 @@ chassis belonging to ``products/kapitallebensversicherung/`` (phase B gives the 
 streams bases on the *Deckungskapital*, :func:`surplus_int_base_pp`, at the rates 0); no *Beitragsdynamik*, whose
 acceptance rate is a behavioural assumption with nothing behind it (phase B gives a change of
 the *Pflegerente* and of the premium from an event month the form of :func:`rente_mth_changes`,
-which no shipped point uses); and no § 163 VVG re-rating,
+which the agreed *Nachversicherung* of :func:`nv_acts` uses, shipped on model point 21); and no § 163 VVG re-rating,
 which is a management action conditional on emerging experience rather than a projected
 assumption.  The *Beitragsfreistellung*, upstream not implemented, so that every voluntary exit
 was a surrender, is computed in phase B: a contract ``paid_up`` or ``dormant``, or paid-up by the
@@ -354,18 +354,55 @@ def rente_mth():
     return float(model_point()["rente_mth"])
 
 
+def nv_acts():
+    """Whether a guaranteed insurability increase (*Nachversicherung*) is agreed on this point:
+    ``nv_m()`` above 0, ``nv_sum()`` above 0.0, a regular premium, ``prem_form()`` not
+    ``single``, and a *Pflegerente* above 0.0.
+
+    The rule's trigger.  It does not test whether the event month lies before the valuation
+    date: a past event is taken out of effect by the core's ``event_value``, which both
+    changes read.  On the neutral values, ``nv_m`` 0 or ``nv_sum`` 0.0, and on an
+    *Einmalbeitrag*, it is false and no change is returned.
+    """
+    return (nv_m() > 0 and nv_sum() > 0.0                            # noqa: F821
+            and prem_form() != "single" and rente_mth() > 0.0)       # noqa: F821
+
+
+def nv_eff_m():
+    """The policy month from which an agreed *Nachversicherung* acts: :func:`nv_m`, or, where
+    the event falls in a premium pause with a benefit effect and lies not after its end, the
+    policy month whose frame month is :func:`pause_benefit_end_t` ``+ 1``, the first month
+    after the end of the pause.
+
+    The pause's cut of the *Pflegerente* at its end (:func:`pause_rente_factor`) then takes
+    the value before the increase, and the increase of the *Pflegerente* and of the premium
+    starts after it.  A past event stays where it is, and :func:`event_value` takes it out of
+    effect.  Read only where :func:`nv_acts` holds.
+    """
+    m = nv_m()                                                       # noqa: F821
+    end = pause_benefit_end_t()                                      # noqa: F821
+    if end != -1 and event_acts(m) and event_t(m) <= end:            # noqa: F821
+        # The policy month whose frame month is end + 1: event_t(m) = m - 1 - clock_offset_mth().
+        return end + 2 + clock_offset_mth()                          # noqa: F821
+    return m
+
+
 def rente_mth_changes():
     """The agreed changes of the *Pflegerente* at *Pflegegrad* 5: pairs ``(m, value)`` of the
     core's form of the agreed events, the event month from which the agreed monthly
-    *Pflegerente* of an active life is ``value``; ``()``, none, the neutral value.
+    *Pflegerente* of an active life is ``value``; ``()``, none, where no increase is agreed.
 
     The hook of :func:`rente_mth_at`.  A change acts on the lives that are active in its month
     alone (:func:`rente_ledger`): a life in care keeps the *Pflegerente* it entered care with,
-    and a life that enters care later takes the *Pflegerente* of the active lives with it.  A
-    rule that changes the *Pflegerente* from an event month on (a *Beitragsdynamik* at the
-    anniversaries, an increase agreed as an event) returns its pairs, beside the pairs of the
-    premium in the core's hook ``prem_gross_level_pp_changes()``.
+    and a life that enters care later takes the *Pflegerente* of the active lives with it.  An
+    agreed *Nachversicherung* (:func:`nv_acts`) returns ``((nv_eff_m(), rente_mth() +
+    nv_sum() / 12),)``: the annual increase of :func:`nv_sum` in the *Pflegerente* of a month,
+    from :func:`nv_eff_m`.  Other rules (a *Beitragsdynamik* at the anniversaries) return
+    their pairs here too, beside the pairs of the premium in the core's hook
+    ``prem_gross_level_pp_changes()``.
     """
+    if nv_acts():                                                    # noqa: F821
+        return ((nv_eff_m(), rente_mth() + nv_sum() / 12.0),)        # noqa: F821
     return ()
 
 
@@ -1888,11 +1925,22 @@ def prem_gross_level_pp_changes():
     the conclusion. The cell does not test whether the month lies before the valuation date:
     :func:`event_value` takes a past event out of effect.
 
+    An agreed *Nachversicherung* (:func:`nv_acts`) adds its pair behind the pair of the
+    adjustment: the premium of the conclusion, :func:`prem_gross_level_pp`, times
+    ``1 + nv_sum() / 12 / rente_mth()``, from :func:`nv_eff_m`, the month of the increase of the
+    *Pflegerente*, so the premium rises in the ratio of the *Pflegerente*.
+
     Override reason: agreed premium adjustment from prem_adj_m, products/pflegerentenversicherung/technical-notes.md, "The premium adjustment"
     """
-    if prem_adj_m() == 0 or prem_form() == "single":                 # noqa: F821
+    if prem_form() == "single":                                      # noqa: F821
         return ()
-    return ((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)  # noqa: F821
+    changes = ()
+    if prem_adj_m() != 0:                                            # noqa: F821
+        changes = ((prem_adj_m(), prem_adj_factor_agreed() * prem_gross_level_pp()),)  # noqa: F821
+    if nv_acts():                                                    # noqa: F821
+        ratio = 1.0 + nv_sum() / 12.0 / rente_mth()                  # noqa: F821
+        changes = changes + ((nv_eff_m(), prem_gross_level_pp() * ratio),)  # noqa: F821
+    return changes
 
 
 def premium_mth_pp_mth(t):

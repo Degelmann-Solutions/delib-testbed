@@ -170,7 +170,7 @@ M(k)                       mindesteigenbeitrag_pp(k)       The Sec. 86 minimum
 E(k)                       eigenbeitrag_pp(k)              Own contribution, before phi
 (none)                     contrib_extra_paid_pp(k)        Unsubsidised contribution paid
 E(k) phi                   eigenbeitrag_paid_pp(k)         Own contribution, as paid
-phi                        prem_freq_load()                Ratenzuschlag multiplier
+phi                        prem_freq_load_mth(12 k)        Ratenzuschlag multiplier
 C(k)                       contrib_total_pp(k)             Total contribution received
 K_a(k)                     acq_charge_pp(k)                Acquisition charge
 K_v(k)                     admin_charge_pp(k)              Administration charge
@@ -1070,13 +1070,33 @@ def contrib_extra_paid_pp(k):
     return extra * prem_flow_share_y(k) if extra != 0.0 else 0.0     # noqa: F821
 
 
+def prem_freq_changes():
+    """The agreed changes of the payment frequency, pairs ``(m, frequency)``: the one change
+    of the model point, from its ``change_m`` policy month on, to ``prem_freq_next``; ``()``
+    where no change is agreed (``change_m`` 0, or ``prem_freq_next`` ``-``).
+
+    A past change (``change_m`` up to ``duration_m_init()``) acts in no month: :func:`event_value`
+    of the core ignores it, so this cell does not test the valuation date itself.
+
+    Override reason: the agreed change of the Zahlweise of the Riester-Rente is a rule of the
+    product, the core's hook being empty; products/riester_rente/technical-notes.md, "The agreed
+    change of the payment frequency", docs/core.md ("The agreed events", rule 4)
+    """
+    if prem_freq_next() == "-" or change_m() == 0:                   # noqa: F821
+        return ()
+    return ((change_m(), prem_freq_next()),)                         # noqa: F821
+
+
 def eigenbeitrag_paid_pp(k):
     """E(k) phi: the own contribution the saver actually pays, after the *Ratenzuschlag*.
 
-    The loading is a charge, so this is larger than :func:`eigenbeitrag_pp` on any
-    non-annual frequency while nothing that touches the account or the guarantee changes.
+    The loading is that of the payment frequency of the month 12 k, :func:`prem_freq_load_mth`,
+    the first month of the year, so an agreed change of the frequency from a year's first month
+    on loads the contribution of that year. The loading is a charge, so this is larger than
+    :func:`eigenbeitrag_pp` on any non-annual frequency while nothing that touches the account
+    or the guarantee changes.
     """
-    return eigenbeitrag_pp(k) * prem_freq_load()
+    return eigenbeitrag_pp(k) * prem_freq_load_mth(12 * k)           # noqa: F821
 
 
 def zulage_eligibility(k):
@@ -1317,8 +1337,10 @@ def admin_charge_pp(k):
     is a standardization the German corpus does not settle and which matters most on
     exactly the low-income cells the product was designed for — plus a fixed
     ``charge_admin_pp_ann`` a year, plus the *Ratenzuschlag* ``E(k)(phi - 1)`` that
-    :func:`contrib_total_pp` collected.  The percentage base is the **unloaded**
-    contribution, so the loading is neither charged twice nor credited.
+    :func:`contrib_total_pp` collected, where ``phi`` is the loading of the month ``12 k``,
+    :func:`prem_freq_load_mth`, the one the contribution of the year is loaded with.  The
+    percentage base is the **unloaded** contribution, so the loading is neither charged twice
+    nor credited.
 
     Tariff feature (``docs/core.md``, "The tariff features"): on a ``direkt`` point that is not
     a *Nettotarif* the percentage rate is raised by ``acq_run_prem_direkt`` (2.5 percentage
@@ -1333,7 +1355,7 @@ def admin_charge_pp(k):
         rate = rate + param("acq_run_prem_direkt")                   # noqa: F821
     return (rate * base
             + param("charge_admin_pp_ann")                           # noqa: F821
-            + eigenbeitrag_pp(k) * (prem_freq_load() - 1.0))
+            + eigenbeitrag_pp(k) * (prem_freq_load_mth(12 * k) - 1.0))  # noqa: F821
 
 
 def prem_to_av_pp(k):

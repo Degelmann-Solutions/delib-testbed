@@ -234,6 +234,15 @@ reach to draw the subsidy, computed from the saver's own income and reduced by t
    account, so raising it never enlarges the guarantee, and on that point the carrier agrees: the
    *Verwaltungskosten* come out of the contribution before it reaches the *Deckungskapital*.
 
+**A change of the payment frequency during the contract** is an agreed change of the *Zahlweise*
+(`change_m`, the policy month from which it holds, and `prem_freq_next`, the frequency from then on;
+no change where `change_m` is 0 or `prem_freq_next` is `-`). From the contribution year whose first
+month it is in effect, the saver pays the *Ratenzuschlag* of the new frequency on the *Eigenbeitrag* of
+that year; the tariff contribution before the loading, the *Mindesteigenbeitrag*, the *Zulage*, the
+account, the guarantee and the benefits do not change, and no fee falls due. The loading is a charge
+as before, so the change raises the amount the saver pays and nothing the insurer credits. A change
+whose month lies before the valuation date acts in no month.
+
 **Worked cases of the § 86 arithmetic**, at the 2018-and-later rates. All rows are `[std] derived`
 — exact arithmetic on the [R9] and [R10] inputs, shown so that a reader can redo them:
 

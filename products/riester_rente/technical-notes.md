@@ -766,7 +766,7 @@ not from data.
 | `Y(k)`, `E(k)` | `income_ref(k)`, `eigenbeitrag_pp(k)` | Reference income; the *Eigenbeitrag* paid before the frequency loading, `E°(k)·s(k) + R(k)`: the agreed *Eigenbeitrag* `E°(k)`, `eigenbeitrag_sched_pp(k)`, times the core's share `s(k)`, `prem_flow_share_y(k)`, of the year's instalments that fall due in a month in which the contribution flows, plus the back payment of deferred instalments `R(k)`, `prem_back_paid_pp(k)`, 0.0; beside it the unsubsidised contribution paid `X(k)`, `contrib_extra_paid_pp(k)`, `contrib_extra_pp · s(k)` while in accumulation |
 | `M(k)` | `mindesteigenbeitrag_pp(k)` | The § 86 minimum own contribution |
 | `Z*(t)`, `Ẑ(t)`, `Z(t)` | `zulage_entitlement_pp`, `zulage_granted_pp`, `zulage_pp` | Full entitlement; entitlement after the Kürzung; the amount **credited** in year `t` |
-| `φ` | `prem_freq_load` | Frequency loading, a **charge** and not a credit |
+| `φ` | `prem_freq_load_mth(12k)` | Frequency loading of the year's first month, a **charge** and not a credit; the constant `prem_freq_load()` where no change of the frequency is agreed |
 | `C(k)` | `contrib_total_pp(k)` | `E(k)·φ + Z(k) + X(k)` while in accumulation |
 | `K_a(k)`, `K_v(k)` | `acq_charge_pp`, `admin_charge_pp` | Acquisition and administration charges |
 | `S(k)` | `prem_to_av_pp(k)` | The *Sparbeitrag*, `C(k) − K_a(k) − K_v(k)`; **may be negative** |
@@ -810,6 +810,31 @@ credited, guaranteed and converted before the guarantee is tested (pitfall 2).
 ### The Zulage on the month grid
 
 Since phase B the projection lag of the Zulage is a number of months, the core item `zulage_lag_m`, 12: the Zulage of contribution year `j` reaches the contract in month `12 j + zulage_lag_mth()` of the frame. `Z(k)` above is `zulage_earned_pp(k - zulage_lag_y())`, the Zulage of the year whose month falls in year `k` (`zulage_init_pp` for the year before the frame), credited at the start of year `k`; `zulagen(t)` pays it in month `zulage_lag_mth_in_year()` of the year, the first on the item. `Ẑ(k)` is 0 in a year whose *Förderberechtigung*, the column `eligibility` of *zulage_schedule.csv* read by `zulage_eligibility(k)`, is `none` (`unmittelbar` and `mittelbar` draw it alike; every shipped row is `unmittelbar`). A reclaim of Zulagen by the allowance office is an entry of the core's account movements, `subsidy_move_columns()`: where the hook `zulage_reclaim_on()` is True, `zulage_reclaim_pp(k)` leaves the *Deckungskapital* at the end of year `k`, lowers the *Beitragsgarantie* and the subsidised pool by the same amount and is paid in `zulagen_reclaimed` (`docs/core.md`, "The Zulage of the Riester-Rente").
+
+### The agreed change of the payment frequency
+
+An agreed change of the *Zahlweise* is an event of the model point: `change_m`, the policy month from
+which the new frequency holds, counted from 1 (0 for never), and `prem_freq_next`, the frequency from
+that month on (`-` for no change). The core's hook `prem_freq_changes()` is empty; the product's
+override returns `((change_m(), prem_freq_next()),)` where `prem_freq_next() ≠ -` and `change_m() > 0`,
+and `()` otherwise, and `prem_freq_mth(t)` reads that pair through `event_value`. A change whose month
+lies up to the valuation date acts in no month, which the core decides and the hook does not test.
+
+The loading of contribution year `k` is the loading of its first month, `φ(k) = prem_freq_load_mth(12k)`,
+the cell the year's contribution is struck in (`prem_due(t)` falls on the same month):
+
+    E(k)   = E°(k) · s(k) + R(k)                         unchanged, unloaded
+    paid   = E(k) · φ(k)                                 eigenbeitrag_paid_pp(k)
+    K_v(k) = (charge_admin_prem_inst + …) · B(k) + charge_admin_pp_ann
+           + E(k)·(φ(k) − 1)                             admin_charge_pp(k)
+
+Both loading cells read the same month, so the loading is taken exactly once: `S(k)` and every quantity
+downstream of it (the account, the *Beitragsgarantie*, the Zulage, the benefits) stay independent of the
+frequency, and only `premiums(t)` rises, by `E(k)·(φ(k) − 1)`. There is no fee on the change. Where
+`change_m` is 0 or `prem_freq_next` is `-`, `φ(k)` equals the constant `prem_freq_load()` of every year, and
+no error is raised; a value of `prem_freq_next` the frequency table has no row for raises `ValueError`
+only where the trigger is set. A change in the middle of a projection year takes effect from the next
+year's contribution, since the loading is struck at the year's first month.
 
 ### Contributions, charges and the *Sparbeitrag*
 

@@ -261,6 +261,17 @@ whatever `prem_freq` says; splitting the cash into instalments *and* keeping φ 
 for the deferral twice. The Zulage is not fractionated at all — the ZfA pays the provider once
 a year — so it lands in the same month.
 
+**An agreed change of the payment frequency** (`change_m`, `prem_freq_next`) is read by the product's
+hook `prem_freq_changes()`, which returns `((change_m(), prem_freq_next()),)` where a change is agreed
+and `()` where it is not, and the core's `event_value` applies it from the change's month on. The
+loading of year `k` is `prem_freq_load_mth(12 k)`, the loading of the frequency in the first month of
+the year, so `eigenbeitrag_paid_pp(k) = eigenbeitrag_pp(k) · prem_freq_load_mth(12 k)` and the
+administration charge deducts `eigenbeitrag_pp(k) · (prem_freq_load_mth(12 k) − 1)`. The two cells read
+the same month, so the loading is a charge taken once: `premiums` rises by the new `E(k)(φ − 1)` and
+`prem_to_av_pp`, the guarantee and the benefits do not move. Where no change is agreed both cells equal
+the constant `prem_freq_load()`, and a change whose month lies before the valuation date acts in no
+month.
+
 ## Conversion: the *Rentenfaktor*, the lump sum and the *Kleinbetragsrente*
 
 ```

@@ -621,6 +621,19 @@ survivors. The two counts differ by exactly the deaths inside the window, and a 
 everything by survivors understates the annuity outgo by that amount while never producing a number
 that looks wrong.
 
+### The call of the annuity in the *Abrufphase*
+
+In the call phase, which the valuation date may state (`claim_status` `call_phase`) or an agreed event from
+`call_from_m` opens, the policyholder may have the annuity paid before the agreed *Rentenbeginn*. The
+annuity is then formed from the capital at hand on that date, without deduction, and the *Rentengarantiezeit*
+stays the agreed one. The model takes the call at the first policy anniversary in the phase and after the
+valuation date, and not before the insured reaches the minimum age of **62 years** (`call_min_age`, a row of
+*param_tariff_type.csv*), nor before `ret_age_earliest` where that is stated; where that anniversary does not
+lie before the agreed *Rentenbeginn*, the start stays where it was. The rule is **[std]**, decision of the
+owner, 2026-12-01. The guaranteed *Rentenfaktor* is restated to the call date, and the current factor is read
+at the age then reached (technical notes, "The call of the annuity in the call phase"). Without a call phase
+nothing changes.
+
 ### The *Kapitalwahlrecht*
 
 The right to take **the accumulated capital as a lump sum instead of the lifelong annuity** at

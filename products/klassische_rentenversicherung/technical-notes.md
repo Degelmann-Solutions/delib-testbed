@@ -278,7 +278,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends. Neutral value `0` on every point | none |
 | `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | `wd_year()`, `account_move_columns()` (where with `wd_amount`) |
 | `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | `wd_pp()`, `account_move_columns()` (where with `wd_m`) |
-| `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | none |
+| `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | `payout_call_mth()`, `claim_status_mth()` |
 | `extend_term_m` | int ≥ 0 | Months by which the term is extended. Neutral value `0` on every point | none |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. Neutral value `0` on every point | none |
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here one less the point's `kapitalwahl_rate` | all, derived |
@@ -640,6 +640,7 @@ groups differ in; the items equal in both are rows of `param_tariff_type.csv`, e
 | `acq_run_prem_direkt` (`param_tariff_type.csv`) | 0,0250 of each premium over the premium term, the direkt channel's running acquisition charge, zillmer rate 0 | 0,0250, zillmer rate 0 | **[std]** (task Vertriebsweg direkt); "The direkt running charge" below |
 | `acq_open_pp_init` / `acq_m_left_init` (model point) | the open acquisition cost per policy at the valuation date and its repayment months; above 0 they replace the zillmered balance still open | the same | **[std]** (task offene Abschlusskosten); "The open acquisition cost" below |
 | `charge_acq_sp_once` (`param_tariff_type.csv`) | 0,025 of the amount of an agreed top-up, taken from the *Deckungskapital* in the year of the top-up; 0 on a net tariff | 0,025 | decision of the owner, 2026-12-01; "The agreed top-up" below |
+| `call_min_age` (`param_tariff_type.csv`) | 62 years, the minimum age of the insured at which the annuity may be called in the call phase | 62 | decision of the owner, 2026-12-01; "The call of the annuity in the call phase" |
 
 **The makler surcharge (sales channel `makler`, [std]).** On `sales_channel = makler`
 the total *Abschlusskosten* are `acq_total_bsum_makler` = 40 ‰ of the *Beitragssumme*. Only the cost
@@ -1226,6 +1227,35 @@ it `rf_applied()`, `annuity_rate_appl()`, `annuity_guar_mth_pp()`, `pup_annuity_
 and `check_annuity_conv_resid` read the restated value. Where the column is 0 or less, the contract is
 in payment at the valuation date, it has no *Rentenbeginn*, or the start is the agreed one or lies
 before inception, the factor is the column's value.
+
+### The call of the annuity in the call phase
+
+The *Abrufphase* runs from the valuation date (`claim_status` `call_phase`) or from the policy month
+`call_from_m` (the agreed event, where it acts), up to the *Rentenbeginn*. In it the policyholder may call
+the annuity before the agreed start; the model's rule is that the call takes place at the first policy
+anniversary `12k` that lies in the phase and after the valuation date, the earliest such anniversary that
+is not before the insured reaches the minimum age for the call, and, where `ret_age_earliest` is above 0,
+not before that age:
+
+    first = duration_m_init + 1                 if claim_status = call_phase
+          = max(call_from_m − 1, duration_m_init + 1)   otherwise (event acts)
+    k_call = ⌈first / 12⌉
+    call   = max( 12 k_call, 12 (call_min_age − issue_age), 12 (ret_age_earliest − issue_age) )
+
+`call_min_age` = 62 is a row of `param_tariff_type.csv` [std], decision of the owner, 2026-12-01; the
+last term applies only where `ret_age_earliest` is above 0. The hook `payout_call_mth()` returns `call`.
+The core's `ret_start_mth()` takes it only where it lies before the agreed (and moved) start; otherwise the
+start stays where it was. The call does not move the factor by a rule of its own: the guaranteed factor is
+restated to the call month by `rf_guar_pp()` ("The guaranteed factor at a moved *Rentenbeginn*"), and the
+current factor `annuity_rate_curr()` reads the attained age at the call, which the minimum age keeps within
+the table of ages 60 to 75. Because `aufschub_y()` counts the years to the moved start, the whole deferment
+moves to the call month: the account, the premium term, the commutation take-up `kapitalwahl_rate`, the
+conversion capital and the annuity in payment all fall at the call.
+
+**Setzung [std]:** the call is taken at the first anniversary in the phase, not before the minimum age of 62
+years and not before `ret_age_earliest` where that is stated; no charge or discount for an early call is
+applied. On a point with no call phase (`call_from_m` 0 and `claim_status` not `call_phase`) the hook is -1
+and nothing changes.
 
 ### The annuity in payment
 

@@ -693,6 +693,39 @@ def payout_start_mth():
     return months + deferment_extension_m(months)                    # noqa: F821
 
 
+def payout_call_mth():
+    """The completed policy months at which the annuity is called in the *Abrufphase*; -1, none.
+
+    The hook of the core's :func:`ret_start_mth`. In the call phase, stated at the valuation
+    date (``claim_status`` ``call_phase``) or agreed from :func:`call_from_m` (an event that
+    acts), the policyholder calls the annuity at the first policy anniversary that lies in the
+    phase and after the valuation date. That anniversary is not taken before the one at which
+    the insured reaches ``call_min_age`` (62 years, *param_tariff_type.csv*), nor, where
+    :func:`ret_age_earliest` is above 0, before the one at that age. Where the anniversary does
+    not lie before the agreed *Rentenbeginn*, the core keeps the agreed start. The cell reads
+    neither :func:`ret_start_mth` nor :func:`payout_start_mth`.
+
+    On a point with no call phase, ``call_from_m`` 0 and ``claim_status`` not ``call_phase``,
+    the cell is -1 and nothing changes.
+
+    Override reason: in the call phase the annuity is called before the agreed *Rentenbeginn*
+    at the first policy anniversary after the valuation date, not before the minimum age of the
+    call, products/klassische_rentenversicherung/technical-notes.md, "The call of the annuity"
+    """
+    if claim_status() == "call_phase":                               # noqa: F821
+        first = duration_m_init() + 1                                # noqa: F821
+    else:
+        m = call_from_m()                                            # noqa: F821
+        if not event_acts(m):                                        # noqa: F821
+            return -1
+        first = max(m - 1, duration_m_init() + 1)                    # noqa: F821
+    call = 12 * ((first + 11) // 12)
+    call = max(call, 12 * (int(param("call_min_age")) - issue_age()))  # noqa: F821
+    if ret_age_earliest() > 0:                                       # noqa: F821
+        call = max(call, 12 * (ret_age_earliest() - issue_age()))    # noqa: F821
+    return call
+
+
 def rf_guar_pp():
     """The guaranteed *Rentenfaktor*, euros of monthly annuity per 10 000 € of capital,
     converted to the *Rentenbeginn* the core uses.

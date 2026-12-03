@@ -967,6 +967,13 @@ the worked example below is stated on.
 | `bwr_alloc` | The *Bewertungsreserven* allocated in month t beyond the base amounts (*Sockelbeträge*) |
 | `res_guar` | The prospective value of the guarantee at maturity at month t, the reference of the *Zinszusatzreserve* |
 
+**The columns of a change of provider (phase B).** Behind these, `result_cf()` carries `transfer_in` and `transfer_out`, the core's cells of the capital received from another provider and paid out to one (`docs/core.md`, "The account movements and the further exits"). Each is 0.0 in every month but where an entry pays into it, a movement of `account_move_columns()` into `transfer_in` or a further exit of `exit_other_columns()` into `transfer_out`, and there it is `column_payment(t, column)`, the payment of the entries times their count; `net_cf` and the product's own `check_net_cf_resid` take the payment through `payment_cf`. No shipped point names such an entry.
+
+| Column | The quantity |
+|---|---|
+| `transfer_in` | The capital received in month t from another provider (*Anbieterwechsel*) or by a *Versorgungsausgleich*, income positive |
+| `transfer_out` | The capital paid out in month t on a transfer to another provider or by a *Versorgungsausgleich*, outgo positive |
+
 **The account movements live in `result_index()`**, the annual state table: `guar_int`,
 `surplus_credit`, `index_credit` and `av` beside the *Indexjahr* itself. They are **state movements,
 not cash flows** — credits to the policyholder's account that reach the insurer's cash flow only later,

@@ -4,8 +4,9 @@ and the further exits", "The frames that publish the columns").
 
 The core's cells ``transfer_in(t)`` and ``transfer_out(t)`` are 0.0 in every month and
 ``column_payment(t, column)`` where an entry of ``account_move_columns()`` or
-``exit_other_columns()`` pays into the column; the frame ``result_cf()`` of the klassische
-Rentenversicherung carries both behind its columns, the core's cells as they are. The
+``exit_other_columns()`` pays into the column; the frames ``result_cf()`` of the klassische
+Rentenversicherung and the Indexpolice carry both behind their columns, the core's cells as
+they are, and every case below runs in each of them. The
 oracle runs scratch copies of the core and the product (the copy of the product folder
 follows the core's symlinks), run against run, never against a stored number:
 
@@ -41,6 +42,7 @@ from test_event_form import add_cells, projection_file
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
 
 RV = "klassische_rentenversicherung"
+INDEX = "indexpolice"
 
 COLUMNS = ("transfer_in", "transfer_out")
 
@@ -116,6 +118,11 @@ RUN_CASES = {
     "rv-move": (RV, AMOUNTS + moves(RV), [], "changed"),
     "rv-move-modelx": (RV, AMOUNTS + moves(RV), ["--engine", "modelx"], "changed"),
     "rv-without": (RV, COLUMNS, [], "without"),
+    "index-exit": (INDEX, AMOUNTS + EXITS, [], "changed"),
+    "index-exit-modelx": (INDEX, AMOUNTS + EXITS, ["--engine", "modelx"], "changed"),
+    "index-move": (INDEX, AMOUNTS + moves(INDEX), [], "changed"),
+    "index-move-modelx": (INDEX, AMOUNTS + moves(INDEX), ["--engine", "modelx"], "changed"),
+    "index-without": (INDEX, COLUMNS, [], "without"),
 }
 
 # (product, case) -> (the cells, the column paid into, the checks that must be among the
@@ -123,6 +130,9 @@ RUN_CASES = {
 MODEL_CASES = {
     (RV, "exit"): (AMOUNTS + EXITS, "transfer_out", ("check_net_cf",)),
     (RV, "move"): (AMOUNTS + moves(RV), "transfer_in", ("check_net_cf", "check_av_roll_fwd")),
+    (INDEX, "exit"): (AMOUNTS + EXITS, "transfer_out", ("check_net_cf",)),
+    (INDEX, "move"): (AMOUNTS + moves(INDEX), "transfer_in",
+                      ("check_net_cf", "check_av_roll_fwd")),
 }
 
 

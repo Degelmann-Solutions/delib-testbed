@@ -3027,6 +3027,12 @@ def result_cf_columns():
     ``claims_annuity``, ``claims_guarantee`` and ``bwr_alloc``, each zero in every month,
     since no formula computes it yet; none enters ``net_cf`` or a check.
 
+    Behind them stand ``transfer_in`` and ``transfer_out``, the core's cells of a change of
+    provider: each is 0.0 in every month but where an entry of ``account_move_columns()`` or
+    ``exit_other_columns()`` pays into it, and then ``column_payment(t, column)``, the payment
+    :func:`net_cf` and :func:`check_net_cf_resid` take through ``payment_cf`` (``docs/core.md``,
+    "The account movements and the further exits").
+
     Override reason: no commission column, and liability_cf before net_cf,
     products/indexpolice/technical-notes.md:845-846
     """
@@ -3048,6 +3054,8 @@ def result_cf_columns():
         ("claims_guarantee", claims_guarantee),                      # noqa: F821
         ("bwr_alloc", bwr_alloc),                                    # noqa: F821
         ("res_guar", res_guar),                                      # noqa: F821
+        ("transfer_in", transfer_in),                                # noqa: F821
+        ("transfer_out", transfer_out),                              # noqa: F821
     )
 
 

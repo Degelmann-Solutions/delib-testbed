@@ -246,7 +246,7 @@ that exercise the attribute non-trivially, so a reader can find the row that tes
 | `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy. Neutral value `0.0` on every point | none |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |
-| `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
+| `dyn_end_m` | int ≥ 0 | Last policy month with indexation, counted from 1; 0 for never ending. Read by `dyn_steps(y)`: the last increase is the one of policy year `(dyn_end_m − 1) div 12`, the section "The *Beitragsverrechnung*". Neutral value `0` on every point | none |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point | none |
 | `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point | none |
 | `topup_effect` | enum {term, benefit, fund, new_slice, prem_buyout, guarantee_new_basis, guarantee_unchanged} | What the top-up raises or changes. Neutral value `benefit` on every point | none |
@@ -722,7 +722,9 @@ The makler rule reads the channel through the core's `sales_channel()` and the n
 
     B(t) = prem_charged_inst_level_pp · d(t)   if prem_due(t): t < 12·prem_term_y, (t − t₀) mod prem_cycle = 0; and (pup_m > 0 ⇒ t < event_t(pup_m))
          = 0                     otherwise
-    d(t) = (1 + dyn_rate)^(y(t) − 1)                            Beitragsdynamik, 1.0 when off
+    d(t) = (1 + dyn_rate)^n(y(t) − 1)                           Beitragsdynamik, 1.0 when off
+    n(y) = y                       if dyn_end_m = 0
+         = min(y, (dyn_end_m − 1) div 12)   otherwise           increases taken up to year y
 
     S    = prem_charged_inst_level_pp × instalments × prem_term_y                  regular
          = prem_charged_inst_level_pp                                              single
@@ -740,6 +742,19 @@ because a real tariff re-zillmers each accepted increment over its own sixty mon
 increment cannot be assumed at inception [R12] [REG-R16]. The bias — the acquisition charge on a
 dynamic contract is understated — is stated rather than hidden. `β` is charged on the regular
 *Beitrag* only; a *Zuzahlung* pays its own charge and no second one.
+
+**Agreed end of the *Beitragsdynamik*** (`dyn_end_m`; neutral `0`, never ending). The increase at
+the start of policy year `j`, from `j = 1` on, falls in policy month `12 j + 1`, and it is taken
+where that month does not lie after `dyn_end_m`. The number of increases up to year `y` is
+therefore `n(y)` in the formula above, the cell `dyn_steps(y)`: `y` where `dyn_end_m` is 0, and
+otherwise `min(y, (dyn_end_m − 1) div 12)`. After the end the premium stays at the level of the last
+increase, `d(t)` is constant, and `B(t)`, `A(t)`, the units bought and the fund follow it. The cell
+does not read `event_acts` nor the valuation date: `dyn_end_m` is an end and not an event month, so
+an end before the valuation date gives the same count. Where `dyn_rate` is 0 the factor is 1 whatever
+`dyn_end_m` says. The columns `dyn_step_form` and `dyn_form` are not read; the product steps once a
+year. `S`, the acquisition charge and the *Beitragssumme* stay on the initial level, as before.
+The end is the agreed term of the indexation; the rule above is the composite's and carries no
+carrier's clause **[std]**.
 
 `pup_m`, `topup_m` and `wd_m` carry **0 as never / none**; the core's `event_t` translates a
 month from 1 into the month of the frame, `t = m − 1`, and `event_falls` and `event_in_effect`

@@ -863,11 +863,36 @@ def stornoabzug_rate():
 
 # ----------------------------------------  premium and the Beitragsverrechnung
 
+def dyn_steps(y):
+    """The number of *Beitragsdynamik* increases taken up to the policy year with the counter
+    ``y``, 0 in the first year: ``y`` where :func:`dyn_end_m` is 0, never ending, otherwise
+    ``min(y, (dyn_end_m() - 1) // 12)``.
+
+    The increase at the start of policy year ``j``, from 1 on, falls in the policy month
+    ``12 j + 1``, and it is taken where that month does not lie after the agreed end
+    :func:`dyn_end_m`; the last increase is therefore the year ``(dyn_end_m() - 1) // 12``.
+    The premium then stays at the level of the last increase.  :func:`dyn_end_m` is an end
+    and not an event month: this cell reads neither ``event_acts`` nor the valuation date,
+    so an end before the valuation date gives the same count.  Off, ``y`` itself, on every
+    model point whose ``dyn_end_m`` is 0.  The columns ``dyn_step_form`` and ``dyn_form``
+    are not read: the product steps once a year.
+
+    Override reason: the agreed end of the indexation stops the increases after the month
+    ``dyn_end_m``, products/fondsgebundene_rentenversicherung/technical-notes.md, "The
+    Beitragsverrechnung"
+    """
+    end = dyn_end_m()                                                # noqa: F821
+    if end == 0:
+        return y
+    return min(y, (end - 1) // 12)
+
+
 def dynamik_factor(t):
-    """The *Beitragsdynamik* multiplier in month t, ``(1 + dyn_rate())^(y(t) - 1)``.
+    """The *Beitragsdynamik* multiplier in month t, ``(1 + dyn_rate())^dyn_steps(y(t) - 1)``.
 
     Steps at each policy anniversary, so it is 1.0 for the whole of policy year 1,
-    ``t = 0 ... 11``.  Off
+    ``t = 0 ... 11``, and it stops stepping after the agreed end :func:`dyn_end_m`, see
+    :func:`dyn_steps`.  Off
     (identically 1.0) on twelve of the thirteen model points.
 
     The core's :func:`dyn_rate` is the contractual annual premium increase, 0 when off:
@@ -876,7 +901,7 @@ def dynamik_factor(t):
     **not** raise :func:`beitragssumme`, because a real tariff re-zillmers each accepted
     increment over its own sixty months and an increment cannot be assumed at inception.
     """
-    return (1.0 + dyn_rate()) ** (policy_year(t) - 1)
+    return (1.0 + dyn_rate()) ** dyn_steps(policy_year(t) - 1)
 
 
 def prem_due(t):

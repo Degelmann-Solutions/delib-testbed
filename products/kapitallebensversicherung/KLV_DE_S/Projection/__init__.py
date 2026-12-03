@@ -2778,7 +2778,11 @@ def topup_effect():
 
 def topup_amount():
     """The *Zuzahlung* per policy, in euros, from the model point's column ``topup_amount``, paid in the
-    month the agreed top-up falls (:func:`topup_m`); 0 on every shipped point."""
+    month the agreed top-up falls (:func:`topup_m`); 0 on every shipped point.
+
+    Override reason: the product's read cell of the column gives the value the core's gives and stays as
+    it was, docs/core.md, "The agreed events"
+    """
     return float(model_point()["topup_amount"])                      # noqa: F821
 
 
@@ -3086,7 +3090,11 @@ def buyout_close_pp(k):
 def reinstate_m():
     """The policy month of the reinstatement, counted from 1, from the model point's column
     ``reinstate_m``; 0 for never. The read cell of the column, as :func:`pup_m` is of its own
-    (decision of 2026-11-26, product-spec.md footnote 46)."""
+    (decision of 2026-11-26, product-spec.md footnote 46).
+
+    Override reason: the product's read cell of the column gives the value the core's gives and stays as
+    it was, docs/core.md, "The agreed events"
+    """
     return int(model_point()["reinstate_m"])                         # noqa: F821
 
 
@@ -3241,6 +3249,9 @@ def dyn_end_m():
     """The last policy month with the indexation, from the model point's column ``dyn_end_m``, counted from 1, and
     0 for never ending (the same reading as ``rating_end_m``, docs/core.md, "The agreed events"). Month ``t`` is
     policy month ``t + 1``, so an increase at the start of month ``t`` falls in it while ``t < dyn_end_m``.
+
+    Override reason: the product's read cell of the column gives the value the core's gives and stays as
+    it was, docs/core.md, "The agreed events"
     """
     return int(model_point()["dyn_end_m"])                           # noqa: F821
 
@@ -5338,6 +5349,9 @@ def wd_amount():
     policy year its month ``wd_m`` opens (:func:`wd_year`), out of the *Deckungskapital*; 0 on every shipped point.
 
     A negative value raises a ``ValueError``.
+
+    Override reason: the product's read cell of the column gives the value the core's gives and
+    refuses a negative one, docs/core.md, "The agreed events"
     """
     v = float(model_point()["wd_amount"])                            # noqa: F821
     if v < 0.0:
@@ -7968,6 +7982,9 @@ def increment_basis():
     text: ``inception`` (the basis of the contract as concluded) or ``current`` (the basis of
     generation 2025).  The read cell of the column; a rule reads it here, never
     ``model_point()["increment_basis"]`` itself.
+
+    Override reason: the product's read cell of the column gives the value the core's gives and stays as
+    it was, docs/core.md, "The agreed events"
     """
     return str(model_point()["increment_basis"])                     # noqa: F821
 
@@ -8365,6 +8382,9 @@ def change_m():
     """The policy month in which the agreed change of the premium payment frequency is agreed, counted
     from 1; 0 = none. From the model point's column ``change_m``, the month :func:`prem_freq_changes` reads
     (product-spec.md footnote 64). The fee of the change falls in this month (footnote 106).
+
+    Override reason: the product's read cell of the column gives the value the core's gives and stays as
+    it was, docs/core.md, "The agreed events"
     """
     return int(model_point()["change_m"])                            # noqa: F821
 
@@ -9110,6 +9130,9 @@ def prem_adj_m():
 
     From the model point's ``prem_adj_m`` column: the policy month from which the premium is multiplied by
     :func:`prem_adj_factor`. Policy month ``m`` is month ``t = m - 1`` on the inception clock.
+
+    Override reason: the product's read cell of the column gives the value the core's gives and stays as
+    it was, docs/core.md, "The agreed events"
     """
     return int(model_point()["prem_adj_m"])                          # noqa: F821
 

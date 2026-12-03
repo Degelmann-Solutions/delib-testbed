@@ -511,6 +511,9 @@ def topup_amount():
     *beitragsbezogene* charge, and raises the *Beitragsrückgewähr* base.  It does **not**
     raise :func:`beitragssumme`, for the same reason a *Beitragsdynamik* increment does
     not.
+
+    Override reason: the product's read cell of the column gives the value the core's gives and stays as
+    it was, docs/core.md, "The agreed events"
     """
     return float(model_point()["topup_amount"])
 
@@ -521,6 +524,9 @@ def wd_amount():
     An owner election, not a claim, so it is published as :func:`withdrawals` and never as
     ``claims_wd``.  It is a partial surrender with a partial surrender's tax consequences,
     and it is settled by cancelling units at the closing *Anteilspreis*.
+
+    Override reason: the product's read cell of the column gives the value the core's gives and stays as
+    it was, docs/core.md, "The agreed events"
     """
     return float(model_point()["wd_amount"])
 

@@ -1463,6 +1463,154 @@ def wd_m():
     return int(model_point()["wd_m"])                                # noqa: F821
 
 
+def topup_amount():
+    """The amount of the agreed *Zuzahlung* per policy, in euros; 0.0 = none.
+
+    From the model point's ``topup_amount`` column, the payment of the event
+    :func:`topup_m`: a rule reads it only where :func:`event_acts` of :func:`topup_m` is
+    true and books it in the month :func:`event_falls` names.  Neutral value 0.0.
+    """
+    return float(model_point()["topup_amount"])                      # noqa: F821
+
+
+def wd_amount():
+    """The amount of the agreed partial withdrawal per policy, in euros; 0.0 = none.
+
+    From the model point's ``wd_amount`` column, the payment of the event :func:`wd_m`: a
+    rule reads it only where :func:`event_acts` of :func:`wd_m` is true and books it in the
+    month :func:`event_falls` names.  Neutral value 0.0.
+    """
+    return float(model_point()["wd_amount"])                         # noqa: F821
+
+
+def change_m():
+    """The policy month of an agreed change of the contract, counted from 1; 0 = never.
+
+    From the model point's ``change_m`` column, an agreed event: the first policy month in
+    which the payment frequency :func:`prem_freq_next` holds.  Neutral value 0.
+    """
+    return int(model_point()["change_m"])                            # noqa: F821
+
+
+def prem_freq_next():
+    """The premium payment frequency from the month of :func:`change_m` on, as text;
+    ``-`` = no change.
+
+    From the model point's ``prem_freq_next`` column, a value of the list ``frequency`` or
+    ``-``.  Neutral value ``-``.
+    """
+    return str(model_point()["prem_freq_next"])                      # noqa: F821
+
+
+def prem_adj_m():
+    """The policy month of an agreed premium adjustment, counted from 1; 0 = never.
+
+    From the model point's ``prem_adj_m`` column, an agreed event: the first policy month in
+    which the premium is the one adjusted by :func:`prem_adj_factor_agreed`.  Neutral
+    value 0.
+    """
+    return int(model_point()["prem_adj_m"])                          # noqa: F821
+
+
+def prem_adj_factor_agreed():
+    """The agreed factor of the premium adjustment of :func:`prem_adj_m`; 1.0 = none.
+
+    From the model point's ``prem_adj_factor`` column, always its value.  The cell does not
+    carry the column's name, because a product may define a cell ``prem_adj_factor`` that
+    gives another factor in some state (after an exit from the collective, say); this cell
+    gives the agreed factor of the column in every state.  Neutral value 1.0.
+    """
+    return float(model_point()["prem_adj_factor"])                   # noqa: F821
+
+
+def nv_m():
+    """The policy month of the guaranteed insurability increase (*Nachversicherung*),
+    counted from 1; 0 = never.
+
+    From the model point's ``nv_m`` column, an agreed event: the first policy month in which
+    the increase by :func:`nv_sum` holds.  Neutral value 0.
+    """
+    return int(model_point()["nv_m"])                                # noqa: F821
+
+
+def nv_sum():
+    """The sum or annual annuity of the *Nachversicherung* of :func:`nv_m`; 0.0 = none.
+
+    From the model point's ``nv_sum`` column, the value of the event :func:`nv_m`: a rule
+    reads it only where :func:`event_acts` of :func:`nv_m` is true.  Neutral value 0.0.
+    """
+    return float(model_point()["nv_sum"])                            # noqa: F821
+
+
+def reinstate_m():
+    """The policy month of the reinstatement, counted from 1; 0 = never.
+
+    From the model point's ``reinstate_m`` column, an agreed event: the first policy month
+    in which the premium is paid again after a *Beitragsfreistellung*.  Neutral value 0.
+    """
+    return int(model_point()["reinstate_m"])                         # noqa: F821
+
+
+def transfer_in_m():
+    """The policy month of a transfer in from another provider, counted from 1; 0 = never.
+
+    From the model point's ``transfer_in_m`` column, an agreed event: the policy month in
+    which the amount :func:`transfer_in_amount` comes in.  Neutral value 0.
+    """
+    return int(model_point()["transfer_in_m"])                       # noqa: F821
+
+
+def transfer_in_amount():
+    """The amount transferred in per policy, in euros; 0.0 = none.
+
+    From the model point's ``transfer_in_amount`` column, the payment of the event
+    :func:`transfer_in_m`: a rule reads it only where :func:`event_acts` of
+    :func:`transfer_in_m` is true and books it in the month :func:`event_falls` names.
+    Neutral value 0.0.
+    """
+    return float(model_point()["transfer_in_amount"])                # noqa: F821
+
+
+def transfer_out_m():
+    """The policy month of a transfer out to another provider, counted from 1; 0 = never.
+
+    From the model point's ``transfer_out_m`` column, an agreed event: the policy month in
+    which the contract is transferred out, where :func:`transfer_allowed` allows it.
+    Neutral value 0.
+    """
+    return int(model_point()["transfer_out_m"])                      # noqa: F821
+
+
+def transfer_allowed():
+    """1 where a transfer to another provider is allowed, 0 otherwise.
+
+    From the model point's ``transfer_allowed`` column, a feature of the contract, not an
+    event: a rule of a transfer out asks it before the event :func:`transfer_out_m`.
+    Neutral value 1, allowed.
+    """
+    return int(model_point()["transfer_allowed"])                    # noqa: F821
+
+
+def dyn_end_m():
+    """The last policy month with the indexation (*Dynamik*), counted from 1; 0 = never
+    ending.
+
+    From the model point's ``dyn_end_m`` column, an end, not an event month: the last month
+    in which the *Dynamik* holds, its 0 never ending.  Neutral value 0.
+    """
+    return int(model_point()["dyn_end_m"])                           # noqa: F821
+
+
+def increment_basis():
+    """The basis an increase of the contract is priced on, as text: ``inception``, the basis
+    at inception, or ``current``, the basis of today.
+
+    From the model point's ``increment_basis`` column, a value of the list
+    ``increment_basis``.  Neutral value ``inception``.
+    """
+    return str(model_point()["increment_basis"])                     # noqa: F821
+
+
 def lockin_pp_init():
     """The locked-in guarantee ledger per policy at the valuation date, in euros.
 

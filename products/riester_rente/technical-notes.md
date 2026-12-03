@@ -1014,6 +1014,24 @@ Consequences:
 
 Open point. The core's further exits are struck on the survivors of the month's deaths and lapses (`pols_exit_other`), beside the product's own transfer decrement `pols_transfer`, which takes its share of the same survivors in the same month (the three decrements compete, see `pols_transfer`). A further exit at the rate 1.0 therefore leaves the count after the event month below 0 by the month's `pols_transfer`, and not at 0 as the paragraph above states, and the later months then carry that negative count into their payments; the transfers of the event month are paid in `claims_transfer` on `pols_transfer` and in `transfer_out` on the whole survivors. This is the interaction `docs/core.md` records under "Riester's further exits" as open. Closing it needs the rate of the event month to be the survivors' share after `pols_transfer`, a change of the rate and not of the rule's form, and is not made here.
 
+### The agreed reinstatement (*Wiederinkraftsetzung*)
+
+An agreed reinstatement is an event of the model point: `reinstate_m`, the policy month, counted from 1, from which the premium is paid again after a *Beitragsfreistellung* (0 for never), read by the core as `reinstate_m()`. The rule acts only where `event_acts(reinstate_m())` holds: on `reinstate_m` 0, or where the event is past or lies behind the frame, the hook is -1 and no value changes, and no error is raised. On a point that is not premium-free before the month, the state is `paying` already and the hook changes nothing either.
+
+The rule is the hook `reinstate_start_mth()` of the core, overridden in the product's `Projection` as `reinstate_m() - 1` where the event acts, else -1. The core's `prem_status_mth` reads the hook alone: a `paid_up` contract is `paying` again from `reinstate_start_mth()` on, where that lies after `prem_free_start_mth()` and not before the valuation month, so the state of every question of the month follows it. Nothing else of the product reads the state; the contribution cells read it through `prem_flow_share_y(k)`.
+
+Consequences:
+
+- **Contributions.** From the first projection year whose first month lies in or after the reinstatement month, the *Eigenbeitrag* `eigenbeitrag_pp(k)` and the unsubsidised contribution `contrib_extra_paid_pp(k)` flow again at their agreed amounts. A reinstatement that does not fall on a policy anniversary lets the share of the year's instalments due from its month on flow in its own year, through `prem_flow_share_y(k)`, which takes the instalments that fall due in the months of the year. The owner decided on 2026-12-02 that such a year is a proportional one. For an annual payer the single instalment falls in the first month of the year, so a reinstatement inside a year leaves that year without its contribution, and the first full contribution comes with the next year. This is the core's rule for the due month and is stated here as it stands.
+- **Zulage.** `zulage_granted_pp(k)` sets the Zulage of the year against the *Mindesteigenbeitrag* through the paid *Eigenbeitrag*, so the Zulage of a reinstated year follows the contribution, and the cash follows it one projection year later through `zulage_pp`.
+- **Guarantee.** `guar_pp` and `guar_carve_out_pp` count the paid contributions only. The *Beitragsgarantie* does not grow in the premium-free years and grows again with the contributions from the first reinstated year on.
+- **Account.** The charges and the *Sparbeitrag* read the paid contributions. The *Deckungskapital* of the premium-free years is not made good: the account lacks the contributions of those years and the benefit follows it. No amount is paid back for the premium-free time.
+- **Fixed charge.** The fixed administration charge `charge_admin_pp_ann` of the year stays a charge of every year up to `k_conv()`, as it is on a premium-free contract, and is not changed by the rule.
+- **Neutral values.** On `reinstate_m` 0, on points that are not premium-free before the reinstatement month, and on points whose event lies before the valuation date, no cell changes and no error is raised. The rule adds no check cell and changes none.
+- **Election and reinstatement.** The election `bfs_year()` and `pup_start_mth()` are unchanged. A reinstatement that lies at or before the election month has no effect: the contract is paid up from the election on, as the core's rule has it, because the reinstatement must lie after `prem_free_start_mth()`.
+
+No amount is paid into or out of the contract by the rule, and the rule adds no entry to `exit_other_columns()`, `account_move_columns()` or `claims_*`.
+
 ### The *Beitragsgarantie* accumulator
 
 Annual, like the contributions it counts, and never accruing: the guarantee is nominal.

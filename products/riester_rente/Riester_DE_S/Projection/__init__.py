@@ -498,6 +498,32 @@ def pup_start_mth():
     return clock_offset_mth() + 12 * bfs_year() if bfs_year() >= 0 else -1
 
 
+def reinstate_start_mth():
+    """The completed policy months from which a premium-free contract pays premium again
+    (*Wiederinkraftsetzung*): ``reinstate_m() - 1``, the month of the agreed reinstatement
+    counted from 1, where :func:`event_acts` of :func:`reinstate_m` holds; -1, never.
+
+    The core's :func:`prem_status_mth` turns a ``paid_up`` contract ``paying`` from this month
+    on, where it lies after :func:`prem_free_start_mth` and not before the valuation month.
+    Nothing is paid back for the premium-free time: the account and the *Beitragsgarantie*
+    lack the contributions of those years and the benefit follows them. From the first
+    projection year whose first month lies in or after the reinstatement month the
+    *Eigenbeitrag* and the unsubsidised contribution flow again, the Zulage follows the
+    *Eigenbeitrag* with its lag, and the guarantee grows again with the contributions.
+
+    A reinstatement that does not fall on a policy anniversary lets the share of the year's
+    instalments due from its month on flow in its own year (:func:`prem_flow_share_y`), as the
+    owner decided on 2026-12-02; the share is the core's, which takes the instalments due in
+    the months of the year, so an annual payer's year follows its due month.
+
+    Override reason: the agreed reinstatement of the model point, column ``reinstate_m``,
+    products/riester_rente/technical-notes.md, "The agreed reinstatement"
+    """
+    if event_acts(reinstate_m()):                                    # noqa: F821
+        return reinstate_m() - 1                                     # noqa: F821
+    return -1
+
+
 def prem_flows(t):
     """Whether the contribution that falls due in month t flows: in the state ``paying``, for a
     single premium, and in the state ``waiver``.

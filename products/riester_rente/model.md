@@ -413,6 +413,8 @@ moment they diverge, and a scalar projection cannot carry two of each without do
 recursion. Model point 10 shows the mechanic on one policy; a book projection needs the cohort
 split, and the notes say so under *Key sensitivities*.
 
+An agreed reinstatement (`reinstate_m`, read by the core as `reinstate_m()`) ends the premium-free state again: the product's override of the core's hook `reinstate_start_mth()` returns the month of the agreed reinstatement, the core's `prem_status_mth` turns the contract `paying` from it, and the contributions, the Zulage and the guarantee resume from the first projection year that begins in or after that month, with no amount paid back for the premium-free years. Where no reinstatement is agreed, or the event lies in the past or behind the frame, nothing changes (`technical-notes.md`, "The agreed reinstatement").
+
 ## Inputs are external files
 
 The seven input CSVs live **in this directory**, beside `run.py` — not inside the model
@@ -558,6 +560,7 @@ example reproduces while the machinery stays visible and testable.
 | Unsubsidised second contribution pool — enters the account **and** the guarantee while drawing no Zulage [R12] | `contrib_extra_pp` | `0.00` | point 8, 900,00 € |
 | Biometric-rider carve-out — capped at 20 % of total contributions [REG-R43]; never a cash flow here | `rider_prem_pp` | `0.00` | point 9, 400,00 € |
 | *Beitragsfreistellung* — contribution and Zulage stop, the account rolls on, the acquisition charge keeps biting | `pup_m` | `0` (never) | point 10, at 49, `bfs_year() = 3`, `k = 3` |
+| Agreed reinstatement after a *Beitragsfreistellung* — the contribution, the Zulage and the guarantee resume from the month of `reinstate_m` | `reinstate_m` | `0` (never) | none shipped |
 | § 86 proportional Kürzung — halves the contribution and, in proportion, the subsidy [R10] | `contrib_ratio` | `1.00` | point 7, 0.50 |
 | *Ratenzuschlag* — raises `premiums` by `E(k)(φ − 1)` and nothing else | `prem_freq` | `annual`, `φ = 1.0000` | points 3, 4, 6, 7, 10, 13 |
 | *Berufseinsteiger-Bonus* — the once-in-a-lifetime addition to the *Grundzulage* [R9] | the `bonus` column of `zulage_schedule.csv`, and `zulage_init_pp` | `0` | point 6, 200,00 € inside a 375,00 € opening credit |

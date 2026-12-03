@@ -693,6 +693,33 @@ def payout_start_mth():
     return months + deferment_extension_m(months)                    # noqa: F821
 
 
+def rf_guar_pp():
+    """The guaranteed *Rentenfaktor*, euros of monthly annuity per 10 000 € of capital,
+    converted to the *Rentenbeginn* the core uses.
+
+    The column's ``rf_guar_pp`` is promised for the agreed *Rentenbeginn*,
+    :func:`payout_start_mth`.  Where the core's :func:`ret_start_mth` differs from it (a
+    shift ``ret_shift_m``, a call in the call phase) on a contract before *Rentenbeginn*,
+    the factor is ``rf_guar_pp x annuity_pv(agreed) / annuity_pv(actual)`` with the
+    *Rentenbarwert* ``annuity_pv(., "annuity")`` on the bases of the contract: an earlier
+    start lowers it, a later one raises it.  Where the column is 0 or less, the contract is
+    in payment at the valuation date, has no *Rentenbeginn* or the start is the agreed one
+    or before inception, it is the column's value.
+
+    Override reason: the guaranteed factor is promised for the agreed *Rentenbeginn* and
+    is recomputed for another one on the contract's bases,
+    products/klassische_rentenversicherung/technical-notes.md:1214
+    """
+    stated = float(model_point()["rf_guar_pp"])                      # noqa: F821
+    if stated <= 0.0 or is_payout_init() or not has_ret_start():     # noqa: F821
+        return stated
+    agreed = payout_start_mth()                                      # noqa: F821
+    actual = ret_start_mth()                                         # noqa: F821
+    if actual == agreed or actual < 0:
+        return stated
+    return stated * annuity_pv(agreed, "annuity") / annuity_pv(actual, "annuity")  # noqa: F821
+
+
 def beitragssumme():
     """The *Beitragssumme*: the sum of the premiums payable under the contract as written.
 

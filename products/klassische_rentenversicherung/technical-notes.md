@@ -1211,6 +1211,22 @@ attained age at *Rentenbeginn*. The commuting policyholders receive `K`, the sam
 annuitants convert, *Bewertungsreserven* included [S9]: the corpus gives no basis for paying them
 less, and inventing one would be a charge no source supports.
 
+### The guaranteed factor at a moved *Rentenbeginn*
+
+The column `rf_guar_pp` is promised for the agreed *Rentenbeginn* `payout_start_mth()`. Where the
+core's `ret_start_mth()` is another month on a contract before *Rentenbeginn* (`ret_shift_m` not 0, a
+call in the call phase), the model's `rf_guar_pp()` restates it on the contract's bases:
+
+    f_g(actual) = f_g(agreed) × ä(agreed) / ä(actual)
+
+with `ä(m) = annuity_pv(m, "annuity")`, the present value of 1 € a year with the contract's payment
+frequency, guarantee period, term and escalation, on the contract's *Rechnungszins* and the annuity
+table of the tariff. An earlier start lowers the factor, a later one raises it. `rf_guar()`, and through
+it `rf_applied()`, `annuity_rate_appl()`, `annuity_guar_mth_pp()`, `pup_annuity_mth_pp()`, the reserve
+and `check_annuity_conv_resid` read the restated value. Where the column is 0 or less, the contract is
+in payment at the valuation date, it has no *Rentenbeginn*, or the start is the agreed one or lies
+before inception, the factor is the column's value.
+
 ### The annuity in payment
 
     U(k) = sur_ann_rate × G                                                  konstant

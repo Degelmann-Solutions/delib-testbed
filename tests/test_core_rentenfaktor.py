@@ -47,6 +47,13 @@ def factor(item, rate, access_m, access_f):
     return 10000.0 / (12.0 * value)
 
 
+def converted(item, stated):
+    """The stated factor restated for the start that is: the point's shift (RV's point 22 is
+    moved twelve months earlier) lowers it by the ratio of the two present values."""
+    return (stated * item.annuity_pv(item.payout_start_mth(), "annuity")
+            / item.annuity_pv(item.ret_start_mth(), "annuity"))
+
+
 def copy_with(tmp_path, name, **changes):
     """A scratch copy of RV whose points carry the values of ``helpers.RV_PAYOUT_POINTS`` and
     whose point 22 the ``changes`` besides."""
@@ -66,13 +73,15 @@ def test_the_point_reads_its_columns_and_its_generation(tmp_path, product_models
 
 
 def check_the_point(item, product_models):
-    assert (item.rf_guar_pp(), item.rf_int(), item.rf_form()) == (28.0, 0.0125, "guar_only")
+    guar = converted(item, 28.0)
+    assert guar < 28.0
+    assert (item.rf_guar_pp(), item.rf_int(), item.rf_form()) == (guar, 0.0125, "guar_only")
     year = item.rf_calendar_year()
     assert year == item.issue_year() + item.ret_start_mth() // 12 == 2058
     assert item.rf_generation() == "2025"
     assert item.rf_curr_rate() == item.generation_rate("2025") == 0.01
-    assert item.rf_guar() == 28.0 == item.rf_applied()
-    assert item.rf_annuity_mth_pp(50000.0) == 50000.0 * item.annuitised_share() * 28.0 / 10000.0
+    assert item.rf_guar() == guar == item.rf_applied()
+    assert item.rf_annuity_mth_pp(50000.0) == 50000.0 * item.annuitised_share() * guar / 10000.0
     with pytest.raises(Exception, match="no row for the generation 1942"):
         item.generation_rate("1942")
     klv = product_models(KLV).Projection[1]
@@ -114,8 +123,9 @@ def test_the_applied_factor_follows_rf_form(stated, form, tmp_path):
         current = item.annuity_rate_curr()
         assert item.rf_curr() == current
         assert 1.0 < current < 99.0
-        assert item.rf_guar() == float(stated)
-        expected = {"guar_max": max(float(stated), current), "guar_only": float(stated),
+        guar = converted(item, float(stated))
+        assert item.rf_guar() == guar
+        expected = {"guar_max": max(guar, current), "guar_only": guar,
                     "current_only": current}[form]
         assert item.rf_applied() == expected
         assert item.rf_annuity_mth_pp(20000.0) == 20000.0 * item.annuitised_share() * (
@@ -169,3 +179,31 @@ def test_the_scan_reads_the_item_of_a_read_at_a_generation():
         ["mort_table"], False)
     assert param_usage._key_reads(ast.parse('table_access_at(item, g, "M", "-")')) == (
         [], True)
+
+
+def test_the_guaranteed_factor_follows_a_moved_rentenbeginn(tmp_path):
+    """RV's points 1 and 2 of a scratch copy with ``ret_shift_m`` -12 and 12: the factor of the
+    column is restated for the start that is, ``rf_guar() x annuity_pv(start) = column x
+    annuity_pv(agreed)``, lower for the earlier start and higher for the later; a point
+    without a shift reads exactly the column."""
+    folder = product_copy(tmp_path, RV, name="RfMoved")
+    edit_point(folder, 1, ret_shift_m="-12")
+    edit_point(folder, 2, ret_shift_m="12")
+    model = mx.read_model(folder / MODELS[RV], name="RfMoved")
+    try:
+        projection = model.Projection
+        for point, sign in ((1, -1), (2, 1)):
+            item = projection[point]
+            stated = float(item.model_point()["rf_guar_pp"])
+            agreed, actual = item.payout_start_mth(), item.ret_start_mth()
+            assert actual == agreed + 12 * sign
+            assert item.rf_guar() * item.annuity_pv(actual, "annuity") == pytest.approx(
+                stated * item.annuity_pv(agreed, "annuity"), rel=1e-12)
+            assert (item.rf_guar() < stated) if sign < 0 else (item.rf_guar() > stated)
+            assert item.rf_guar_pp() == item.rf_guar() is not None
+        for point in (3, 4):
+            item = projection[point]
+            assert item.ret_start_mth() == item.payout_start_mth()
+            assert item.rf_guar() == float(item.model_point()["rf_guar_pp"])
+    finally:
+        model.close()

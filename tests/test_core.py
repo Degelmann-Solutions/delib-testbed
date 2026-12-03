@@ -756,7 +756,7 @@ CORE_CELLS = {
         "payment_income_columns": dict.fromkeys(MODELS, "derived"),
         "payment_cf": dict.fromkeys(MODELS, "derived"),
         "column_payment": dict.fromkeys(MODELS, "derived"),
-        "rf_guar_pp": {"klassische_rentenversicherung": "derived",
+        "rf_guar_pp": {"klassische_rentenversicherung": "override",
                        "riester_rente": "derived"},
         "topup_m": {"fondsgebundene_rentenversicherung": "derived"},
         "survivor_share": {"sofortrente": "derived"},

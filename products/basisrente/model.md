@@ -425,6 +425,12 @@ then converts the stated guaranteed factor from the agreed start to the actual o
 `rf_curr()` is unchanged. On the neutral values, in payment, or with no start, the column's value
 stands. See `technical-notes.md`, "The guaranteed factor at a shifted *Rentenbeginn*".
 
+The call in the *Abrufphase* is the product's `payout_call_mth()`: in the call phase (`call_from_m` where it acts, or
+`claim_status` `call_phase`) the annuity is called at the first policy anniversary after the valuation date that is
+not before the age of `call_min_age` (62) nor before `ret_age_earliest` where it is stated, and -1 where there is no
+call phase. The cell reads neither `ret_start_mth()` nor `payout_start_mth()`. See `technical-notes.md`,
+"The call of the annuity in the call phase".
+
 ## Death, the survivor channel and the *Rentengarantiezeit*
 
 With the survivor rider off — `survivor_share = 0`, the base design and the anchor's setting

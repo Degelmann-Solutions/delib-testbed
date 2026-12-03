@@ -310,7 +310,7 @@ basis and provenance.
 | `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends. Neutral value `0` on every point | none |
 | `wd_m` | int ≥ 0 | Policy month of the withdrawal, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `wd_amount` | number ≥ 0 | The amount of the withdrawal. Neutral value `0.0` on every point | none |
-| `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | none |
+| `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | `payout_call_mth()`, `claim_status_mth()` |
 | `extend_term_m` | int ≥ 0 | Months by which the *Rentenbeginn* is moved later from the agreed extension of the deferment; 0 for none. Read by `payout_start_mth()` through the core's `deferment_extension_m()`. Neutral value `0` on every point | `payout_start_mth()` |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. The extension acts only if this month is not past and lies before the agreed *Rentenbeginn*. Read by `deferment_extension_m()`. Neutral value `0` on every point | `payout_start_mth()` |
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here 1 on every point, the class having no capital option | all, derived |
@@ -1052,6 +1052,34 @@ call this is every shipped point. The cell is `rf_guar_pp()`, which the core's `
 `rentenfaktor_applied()`, the conversion annuity `ann_pp(k)` and the reserve `res_guar_pp_mth(t)` follow
 from it. The conversion check is not changed. Simplest choice taken: the one ratio of present values,
 no further adjustment for the options or the surplus.
+
+**The call of the annuity in the call phase (`call_from_m`, `claim_status`, `call_min_age`).** The *Abrufphase*
+runs from the valuation date (`claim_status` `call_phase`) or from the policy month `call_from_m` (the agreed
+event, where it acts), up to the *Rentenbeginn*. In it the policyholder may call the annuity before the agreed
+start. The model's rule is that the call takes place at the first policy anniversary `12k` that lies in the phase
+and after the valuation date, not before the anniversary at which the insured reaches the minimum age for the call
+and, where `ret_age_earliest` is above 0, not before the anniversary at that age:
+
+    first = duration_m_init + 1                          if claim_status = call_phase
+          = max(call_from_m − 1, duration_m_init + 1)    otherwise (event acts)
+    call  = 12 ⌈first / 12⌉
+    call  = max( call, 12 (call_min_age − issue_age) )
+    call  = max( call, 12 (ret_age_earliest − issue_age) )      where ret_age_earliest > 0
+
+`call_min_age` = 62 is a row of `param_tariff_type.csv`, decision of the owner, 2026-12-01. The hook
+`payout_call_mth()` returns `call`, and `-1` on a point with no call phase (`call_from_m` 0 and
+`claim_status` not `call_phase`), where nothing changes and no error is raised. The core's `ret_start_mth()`
+takes the call only where it lies before the agreed (and moved) start; otherwise the agreed start stays. The
+call is paid from the capital at that month, without a charge or discount for the early call: the
+*Deckungskapital* is valued at the call month, `k_conv()` and `annuity_start_mth()` count the call as the start
+of the annuity, and the *Rentengarantiezeit* stays the agreed one. The *Beitragssumme* still counts the years to the
+agreed `ret_age`. The guaranteed factor is restated to the call month by `rf_guar_pp()` (see above), and the current
+factor `rentenfaktor_curr()` reads the attained age at the call, which the minimum age keeps within the
+table of ages 60 to 75. The premium, the *Zuzahlung* and the account stop at the call month, because
+`in_deferment()` reads the phase of the month.
+
+**Setzung [std]:** the call is taken at the first anniversary in the phase, not before the minimum age of 62 years and
+not before `ret_age_earliest` where that is stated; no charge or discount for an early call is applied.
 
 **An agreed extension of the deferment (`extend_m`, `extend_term_m`).** From the policy month `extend_m`
 (counted from 1, 0 = never) the *Rentenbeginn* is moved `extend_term_m` months later, provided the

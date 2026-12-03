@@ -447,6 +447,17 @@ the commission on it follow. The *Zuzahlung* is unchanged. A change agreed in th
 neither has a change on a single premium or on a paid-up contract. Modelled as the rule on
 `prem_gross_level_pp_changes()`.
 
+***Abruf der Rente in der Abrufphase.*** In the call phase, which the contract states at the valuation date or
+agrees from a policy month on (`call_from_m`, counted from 1, 0 = never; the phase `call_phase`), the
+policyholder may have the annuity paid before the agreed *Rentenbeginn*. The annuity is then formed from the
+capital at the call month, without a deduction, and the *Rentengarantiezeit* stays the agreed one. The call takes
+place at the first policy anniversary that lies in the phase and after the valuation date, and not before the
+insured reaches the minimum age for the call of **62 years** (`call_min_age`, a row of `param_tariff_type.csv`,
+decision of the owner, 2026-12-01), nor, where `ret_age_earliest` is above 0, before that age. Where that
+anniversary does not lie before the agreed *Rentenbeginn*, the annuity starts at the agreed date. The premium
+and the *Zuzahlung* stop at the call month; the *Beitragssumme* still counts the years to the agreed age. No
+charge or discount applies to an early call. Modelled as the rule on `payout_call_mth()`.
+
 ***Verlängerung der Aufschubzeit.*** The contract may be agreed to lengthen the deferment from a policy month
 on (`extend_m`, counted from 1, 0 = never; `extend_term_m` the months, 0 for none). From that month the
 *Rentenbeginn* moves `extend_term_m` months later, provided the month lies before the agreed start. The

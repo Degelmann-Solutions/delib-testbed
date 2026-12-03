@@ -171,3 +171,66 @@ def test_the_survivor_s_annuity_of_the_tariff_is_the_core_s(survivor):
             paid.append(t)
         died += item.pols_payout(t) * item.mort_rate_mth(t)
     assert start < end == paid[0] and paid[-1] > end + 12
+
+
+REFUND = (1, {"annuity_death_form": "premium_refund_less_annuity", "guarantee_period_m": "0"})
+
+
+@pytest.fixture(scope="module")
+def refund(tmp_path_factory):
+    folder = product_copy(tmp_path_factory.mktemp("rv-refund"), RV)
+    point_id, changes = REFUND
+    edit_point(folder, point_id, **changes)
+    model = mx.read_model(folder / MODELS[RV], name="RvRefund")
+    yield model
+    model.close()
+
+
+def test_the_refund_on_death_in_payment_is_paid_in_the_death_claims(refund):
+    point_id, changes = REFUND
+    item = refund.Projection[point_id]
+    share = item.annuitised_share()
+    assert 0.0 < share < 1.0 and item.annuity_death_form() == changes["annuity_death_form"]
+    start = item.annuity_start_mth()
+    # the premiums of the deferment, the annuitised share of them, the guaranteed annuities paid
+    premiums = sum(item.prem_inst_pp(t) for t in range(item.t_start(), start))
+    base = share * (item.prem_cum_pp_init() + premiums)
+    assert premiums > 0.0
+    assert item.payout_prem_cum_pp(start - 1) == pytest.approx(base, rel=1e-12)
+    paid, previous, seen = 0.0, None, set()
+    for t in months(item):
+        if t < start:
+            assert item.claims(t, "DEATH") == item.benefit_death_pp(t) * item.pols_death(t)
+            assert item.benefit_death_pp(t) == item.db_pp(item.duration(t))
+            continue
+        paid += item.payout_guar_inst_pp(t)
+        assert item.payout_annuity_cum_pp(t) == pytest.approx(paid, rel=1e-12), t
+        expected = max(0.0, base - paid)
+        assert item.annuity_refund_pp(t) == pytest.approx(expected, rel=1e-9, abs=1e-9), t
+        assert item.benefit_death_pp(t) == pytest.approx(expected / share, rel=1e-9, abs=1e-9)
+        assert item.claims(t, "DEATH") == pytest.approx(item.payout_refund(t), rel=1e-9,
+                                                         abs=1e-12), t
+        assert item.claims_guarantee(t) == 0.0 and item.pols_guar_runoff(t) == 0.0, t
+        if previous is not None:
+            assert item.annuity_refund_pp(t) <= previous
+            if previous > 0.0 and item.payout_guar_inst_pp(t) > 0.0:
+                assert item.annuity_refund_pp(t) < previous
+        previous = item.annuity_refund_pp(t)
+        seen.add(previous > 0.0)
+    assert seen == {False, True}
+    assert item.annuity_refund_pp(start) < base
+    for check in ("check_net_cf", "check_pols_roll_fwd", "check_decrement_closure",
+                  "check_av_roll_fwd", "check_av_sur_roll_fwd", "check_prem_split",
+                  "check_cv_floor", "check_annuity_conv", "check_annuity_guarantee"):
+        assert getattr(item, check)(), check
+
+
+def test_the_capital_form_refunds_the_annuitised_capital_and_the_other_forms_pay_nothing(
+        refund, product_models):
+    item = refund.Projection[REFUND[0]]
+    start = item.annuity_start_mth()
+    assert item.payout_capital_pp() == item.capital_conv_pp() * item.annuitised_share()
+    neutral = product_models(RV).Projection[REFUND[0]]
+    for t in (start, start + 12, neutral.proj_len() - 1):
+        assert neutral.annuity_refund_pp(t) == 0.0 and neutral.benefit_death_pp(t) == 0.0
+    assert neutral.annuity_death_form() == "guarantee_period"

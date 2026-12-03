@@ -621,6 +621,16 @@ survivors. The two counts differ by exactly the deaths inside the window, and a 
 everything by survivors understates the annuity outgo by that amount while never producing a number
 that looks wrong.
 
+### The refund on death in payment
+
+Instead of a *Rentengarantiezeit* the contract may agree that, when the annuitant dies in payment, the
+**premiums paid** (*Beitragsrückgewähr*, `annuity_death_form` = `premium_refund_less_annuity`) or **the capital at
+*Rentenbeginn*** (*Kapitalrückgewähr*, `capital_less_annuity`) are paid out, less the guaranteed annuities
+already paid and not below 0. With a refund form the guarantee does not run on. Where only a share of the
+capital is annuitised, the refund refers to that share; the *Überschussrenten* paid do not reduce it. The refund
+is paid in the death benefits, once, in the month of death. With the form `none` or `guarantee_period` nothing is
+refunded and everything stays as before (technical notes, "The refund on death in payment").
+
 ### The call of the annuity in the *Abrufphase*
 
 In the call phase, which the valuation date may state (`claim_status` `call_phase`) or an agreed event from

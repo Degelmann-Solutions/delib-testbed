@@ -1285,6 +1285,35 @@ money to the cent, the count being fixed; they part company after it, where twel
 measurements of a falling count are not one annual one, and that difference is the whole −388,36 €
 the conversion moved on the anchor cell.
 
+### The refund on death in payment
+
+Instead of a *Rentengarantiezeit* the contract may state, in `annuity_death_form`, a refund on the
+annuitant's death in payment: `premium_refund_less_annuity` (*Beitragsrückgewähr*) or
+`capital_less_annuity` (*Kapitalrückgewähr*). With a refund form the guarantee does not run on
+(`guarantee_runs_on_death()` of the core is false); the refund is paid once, at the end of the month of death.
+
+    s                = annuitised_share() = 1 − kapitalwahl_rate         1 on a point in payment
+    PC(t)            = s × prem_cum_pp_init                              for t < t_start()
+                     = PC(t−1) + s × prem_inst_pp(t)                     otherwise      premiums paid, annuitised share
+    K                = capital_conv_pp_init                              on a point in payment
+                     = capital_conv_pp() × s                             otherwise      capital annuitised
+    AC(t)            = annuity_paid_cum_pp_init                          for t < t_start()
+                     = AC(t−1) + payout_guar_inst_pp(t)                  otherwise      guaranteed annuities paid
+    refund(t)        = max(0, PC(t) − AC(t))     premium_refund_less_annuity
+                     = max(0, K − AC(t))         capital_less_annuity
+    benefit_death_pp(t) = refund(t) / s          in payment;  db_pp(duration(t)) in the deferment
+
+The month's own instalment counts as paid. The refund refers to the **annuitised share** of the premiums or
+of the capital, and the *Überschussrente* does not reduce it (`AC` adds the guaranteed instalment only). The
+count in force in payment is the share of the policies that did not choose the capital, and the core pays the
+refund per policy in payment (`pols_payout(t) = pols_if(t) / s`); the division by `s` makes
+`claims(t, "DEATH")` in payment equal to the core's `payout_refund(t)`. The payment stands in the column of
+the death claims, not in `annuity_payments(t)`, so `check_net_cf` holds through `claims_death`. The reserve in
+payment follows through `res_payout_death_pp(t)`. Decision on the simplest reading: `benefit_death_pp(t)` reads
+the refund only for the two refund forms; on `none` and `guarantee_period` it is 0.0 in payment and no other
+form is read, so nothing changes where no refund is stated. A partial capital choice of the tariff is the
+`kapitalwahl_rate` of the class; no further refund share exists. The rule is a **[std]**.
+
 ### Expenses and the cash flow statement
 
     base(t)      = l(t)  for t < 12n,   a(t)  for t ≥ 12n

@@ -216,7 +216,8 @@ def test_the_refund_is_the_base_less_the_annuities_paid_never_below_zero(point_i
     premiums, annuities, seen = item.prem_cum_pp_init(), item.annuity_paid_cum_pp_init(), set()
     for t in months(item):
         premiums += item.prem_inst_pp(t)
-        annuities += item.payout_guar_inst_pp(t) + item.payout_sur_inst_pp(t)
+        # RV's refund is reduced by the guaranteed annuities only (its own payout_annuity_cum_pp)
+        annuities += item.payout_guar_inst_pp(t)
         base = premiums if point_id == 1 else CAPITAL
         refund = item.annuity_refund_pp(t)
         assert refund >= 0.0

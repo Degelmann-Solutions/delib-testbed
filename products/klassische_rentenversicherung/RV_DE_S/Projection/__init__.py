@@ -2693,10 +2693,74 @@ def benefit_death_pp(t):
     Versicherungsperiode*, the year for this tariff, and the year the *Beitrag* was paid in
     advance for.  **Zero after the *Rentenbeginn***, where ``db_pp`` is zero.
 
-    Override reason: the death benefit is the policy year's ``D(duration(t))``,
-    products/klassische_rentenversicherung/technical-notes.md:785
+    **In payment** the refund on death of the forms ``premium_refund_less_annuity`` and
+    ``capital_less_annuity`` (``annuity_death_form``): the core's :func:`annuity_refund_pp`
+    divided by the share annuitised, because the count in force in payment is the share of
+    the policies that did not choose the capital and the core pays the refund per policy in
+    payment (``pols_payout(t)`` is ``pols_if(t)`` over the share), so ``claims(t, "DEATH")``
+    is the core's ``payout_refund(t)``.  0.0 where nothing is annuitised, and 0.0 on every
+    other form (the form is not read then), so the forms ``none`` and ``guarantee_period``
+    pay nothing in payment as before.
+
+    Override reason: the death benefit is the policy year's ``D(duration(t))`` in the
+    deferment and the refund on death in payment, products/klassische_rentenversicherung/technical-notes.md:785
     """
-    return db_pp(duration(t))
+    if in_deferment(t):                                              # noqa: F821
+        return db_pp(duration(t))
+    if annuity_death_form() not in ("premium_refund_less_annuity",   # noqa: F821
+                                    "capital_less_annuity"):
+        return 0.0
+    share = annuitised_share()
+    if share <= 0.0:
+        return 0.0
+    return annuity_refund_pp(t) / share                              # noqa: F821
+
+
+def payout_capital_pp():
+    """The capital per policy at *Rentenbeginn* the refund ``capital_less_annuity`` starts from.
+
+    On a point in payment at the valuation date its stated ``capital_conv_pp_init()``,
+    otherwise the conversion capital times the share annuitised,
+    ``capital_conv_pp() * annuitised_share()``: the refund of a partial capital choice
+    refers to the annuitised share.
+
+    Override reason: the capital annuitised at *Rentenbeginn* is the conversion capital of
+    the share, products/klassische_rentenversicherung/technical-notes.md:1260
+    """
+    if is_payout_init():                                             # noqa: F821
+        return capital_conv_pp_init()                                # noqa: F821
+    return capital_conv_pp() * annuitised_share()
+
+
+def payout_prem_cum_pp(t):
+    """The premiums paid per policy up to and including month t that the refund
+    ``premium_refund_less_annuity`` refers to: the annuitised share of them.
+
+    ``annuitised_share() * prem_cum_pp_init()`` before ``t_start()``, then the share of each
+    month's ``prem_inst_pp(t)`` added.
+
+    Override reason: the refund of a partial capital choice refers to the annuitised share,
+    products/klassische_rentenversicherung/technical-notes.md:1260
+    """
+    if t < t_start():                                                # noqa: F821
+        return annuitised_share() * prem_cum_pp_init()               # noqa: F821
+    return payout_prem_cum_pp(t - 1) + annuitised_share() * prem_inst_pp(t)   # noqa: F821
+
+
+def payout_annuity_cum_pp(t):
+    """The guaranteed annuities paid per policy up to and including month t, the amount the
+    refund on death deducts.
+
+    ``annuity_paid_cum_pp_init()`` before ``t_start()``, then the guaranteed instalment
+    ``payout_guar_inst_pp(t)`` of each month added; the instalment from surplus does not
+    reduce the refund.
+
+    Override reason: the refund is reduced by the guaranteed annuities paid only,
+    products/klassische_rentenversicherung/technical-notes.md:1260
+    """
+    if t < t_start():                                                # noqa: F821
+        return annuity_paid_cum_pp_init()                            # noqa: F821
+    return payout_annuity_cum_pp(t - 1) + payout_guar_inst_pp(t)     # noqa: F821
 
 
 def benefit_lapse_pp(t):

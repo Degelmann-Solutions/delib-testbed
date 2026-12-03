@@ -834,6 +834,13 @@ of the *Indexbeteiligung* fall by it from the following year. No Stornoabzug and
 *Rentenbeginn* has no effect. The rule is the owner's **[std]** reading, specified in `technical-notes.md` ("The agreed
 Teilentnahme"); no check cell is changed.
 
+An agreed Übertragung (`transfer_in_m` above 0 with `transfer_in_amount` above 0.0) brings capital from another provider into the
+*Deckungskapital* as a one-off amount. It is booked at the start of the policy year that begins in its month, or else of the next
+one. It raises the guaranteed capital by `guar_level` times the amount from the following year, the rest of it does not, and it
+takes part in the *Indexbeteiligung* only from the following *Indexjahr*, as a premium does. No acquisition charge, fee or other
+deduction falls on it. A transfer at or after *Rentenbeginn* has no effect. The rule is the owner's **[std]** reading, specified in
+`technical-notes.md` ("The agreed Übertragung"); no check cell is changed.
+
 ### Death before *Rentenbeginn*
 
 The *Todesfallleistung* delib models is the **return of the accumulated capital** rather than a sum at

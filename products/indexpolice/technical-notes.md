@@ -309,8 +309,8 @@ from its base value, so that no column is carried without being tested.
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | `prem_freq_changes()` |
 | `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | `prem_gross_level_pp_changes()` |
 | `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | `prem_gross_level_pp_changes()` |
-| `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
-| `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | none |
+| `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none (read by `transfer_in_year()`, section "The agreed Übertragung") |
+| `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | none (read by `transfer_in_pp()`, section "The agreed Übertragung") |
 | `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | none |
 | `transfer_allowed` | int, 0 to 1 | 1 where a transfer to another provider is allowed, 0 otherwise. Neutral value `1` on every point | none |
 | `va_m` | int ≥ 0 | Policy month of a pension-rights split on divorce; 0 for never. Neutral value `0` on every point | none |
@@ -1178,6 +1178,31 @@ What follows from the frame:
 - **Rentenbeginn.** A withdrawal whose year `k_W` lies at or after `acc_len_y()` has no effect: `wd_pp` returns 0.0 there, so nothing is paid and the account is not moved. An event month from `payout_t() + 1` on, that is after *Rentenbeginn*, is therefore without effect.
 
 On the neutral values, `wd_m` = 0 or `wd_amount` = 0.0, `wd_year()` is −1 or the entry is absent, and nothing changes. The shipped model point 20 carries a withdrawal (`wd_m` = 85, `wd_amount` = 2 000,00 € per policy, so `k_W` = 7, the event month lying in year 7, well before *Rentenbeginn* at `payout_t()` = 144), so its result changes by design. No check cell is changed.
+
+### The agreed Übertragung (`transfer_in_m`, `transfer_in_amount`)
+
+From the policy month `transfer_in_m` (counted from 1, 0 = never) the contract receives an agreed transfer in from another provider (*Anbieterwechsel*) of `transfer_in_amount` per policy, one Einmalbetrag into the *Deckungskapital*. The rule acts only where `event_acts(transfer_in_m())` holds and `transfer_in_amount() > 0`; on every other point the account movements are the core's own, unchanged, and no error is raised. The account is annual with two timings, so the transfer is a **`start` movement** (`account_move_columns()`, product override) booked in one account year:
+
+    k_U = transfer_in_year() = (event_t(transfer_in_m) - account_move_origin_mth() + 11) // 12
+
+the account year that begins in the event's month, or else the next one. `transfer_in_pp(k)` is `transfer_in_amount` at `k = k_U` and 0.0 in every other period, and 0.0 from *Rentenbeginn* on (`k >= acc_len_y()`). The two paid entries, each per policy and in period `k_U` only:
+
+| Entry | Amount | Column | Effect |
+|---|---|---|---|
+| `transfer_in_guar` | `transfer_in_guar_pp(k)` = `guar_level` × `transfer_in_pp(k)` | `transfer_in` | into the account at `AFT_PREM`, and it raises the guaranteed capital `guar_cap_pp` by its whole amount from year `k_U + 1` on (`moves_guarantee` = `True`) |
+| `transfer_in_rest` | `transfer_in_rest_pp(k)` = `transfer_in_pp(k)` − `transfer_in_guar_pp(k)` | `transfer_in` | into the account at `AFT_PREM`; it does not raise the guaranteed capital |
+
+No acquisition charge, fee or other deduction falls on the transfer in: the whole amount reaches the account. The split is needed for the same reason as in the Zuzahlung: a movement with `moves_guarantee` raises the guarantee by its whole amount, so the guaranteed part is booked as its own entry, and `guar_moved_pp` cumulates it from the year after the transfer. The shadow account `av_min_pp` takes the same movements.
+
+What follows from the frame:
+
+- **The payment.** The two entries are income of the column `transfer_in`, which the frame publishes at month `12 k_U`, the first month of the account year, as `column_payment`, the amount times the in-force count `pols_if(12 k_U)` (`account_move_pols`). `net_cf` takes it as income of that month.
+- **The index.** The year `k_U` is struck on the opening balance `A(k_U)`, before the transfer, so the transfer does not participate in its own *Indexjahr*. From year `k_U + 1` on it is in the base `G(k)`, as a premium paid at the same time would be.
+- **The reserve charge and the guaranteed interest** of year `k_U` are struck on the balance after the transfer, as for a premium.
+- **Exits.** A death or a surrender in year `k_U` reads `av_pp_at(k_U, "AFT_GUAR")`, which includes the transfer, since it is at the start of that year.
+- **Rentenbeginn.** A transfer whose year `k_U` lies at or after `acc_len_y()` has no effect: `transfer_in_pp` returns 0.0 there. The account-year rule applies as for the Zuzahlung: with `n = acc_len_y()`, every `transfer_in_m` from `12 n − 10` on books at the start of year `n`, that is at *Rentenbeginn*, and so has no effect.
+
+On the neutral values, `transfer_in_m` = 0 or `transfer_in_amount` = 0.0, `transfer_in_year()` is −1 or the entries are absent, and nothing changes. The shipped model point 20 carries a transfer in, so its result changes by design. No check cell is changed.
 
 ## Known modeling pitfalls
 

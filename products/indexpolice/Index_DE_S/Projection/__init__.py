@@ -1553,10 +1553,18 @@ def account_move_columns():
     into the column ``claims_partial`` and moving the guaranteed capital by its whole amount. No
     charge is taken on it.
 
+    The agreed transfer in from another provider is one Einmalbetrag into the *Deckungskapital*,
+    booked at the start of the policy year its month falls in (:func:`transfer_in_year`). It is
+    split in two entries: the part that raises the guaranteed capital, :func:`transfer_in_guar_pp`,
+    which moves it by its whole amount, and the rest, :func:`transfer_in_rest_pp`, which does
+    not; both are paid into the column ``transfer_in``. No charge is taken on it.
+
     Override reason: an agreed Zuzahlung is a movement of the Deckungskapital, booked at the
-    start of its policy year and split against the guarantee, and an agreed partial withdrawal
-    is a movement of the Deckungskapital, booked at the end of its policy year
-    (products/indexpolice/technical-notes.md, "The agreed Zuzahlung" and "The agreed Teilentnahme")
+    start of its policy year and split against the guarantee, an agreed partial withdrawal
+    is a movement of the Deckungskapital, booked at the end of its policy year, and an agreed
+    transfer in is a movement of the Deckungskapital, booked at the start of its policy year and
+    split against the guarantee (products/indexpolice/technical-notes.md, "The agreed Zuzahlung",
+    "The agreed Teilentnahme" and "The agreed Übertragung")
     """
     out = pot_move_columns() + subsidy_move_columns()                # noqa: F821
     if event_acts(topup_m()) and topup_amount() > 0.0:               # noqa: F821
@@ -1565,6 +1573,9 @@ def account_move_columns():
                      ("topup_cost", topup_cost_pp, "av", "start", "", False))  # noqa: F821
     if event_acts(wd_m()) and wd_amount() > 0.0:                     # noqa: F821
         out = out + (("withdrawal", wd_pp, "av", "end", "claims_partial", True),)  # noqa: F821
+    if event_acts(transfer_in_m()) and transfer_in_amount() > 0.0:   # noqa: F821
+        out = out + (("transfer_in_guar", transfer_in_guar_pp, "av", "start", "transfer_in", True),  # noqa: F821
+                     ("transfer_in_rest", transfer_in_rest_pp, "av", "start", "transfer_in", False))  # noqa: F821
     return out
 
 
@@ -1661,6 +1672,54 @@ def wd_pp(k):
         return 0.0
     balance = av_pp_at(k, "AFT_CHARGE") + guar_int_pp(k)             # noqa: F821
     return 0.0 - min(wd_amount(), max(0.0, balance))                 # noqa: F821
+
+
+def transfer_in_year():
+    """The policy year ``k`` whose account takes the agreed transfer in from another provider;
+    -1 for none.
+
+    The event month :func:`transfer_in_m` (counted from 1, 0 for never) is the month
+    ``event_t(transfer_in_m())`` of the frame. Its amount enters the account at the start of the
+    account year that begins in that month, and otherwise at the start of the next one, so the
+    year is ``(event_t(transfer_in_m()) - account_move_origin_mth() + 11) // 12``. -1 where the
+    event does not act (:func:`event_acts`): 0 for never, and an event that is past, which the
+    point states already.
+    """
+    if not event_acts(transfer_in_m()):                              # noqa: F821
+        return -1
+    return (event_t(transfer_in_m()) - account_move_origin_mth() + 11) // 12  # noqa: F821
+
+
+def transfer_in_pp(k):
+    """The agreed transfer in per policy in period k: :func:`transfer_in_amount` in its year
+    :func:`transfer_in_year`, else 0.0.
+
+    The amount is paid once, so no other year carries a part of it. A transfer in or after
+    *Rentenbeginn* (``k >= acc_len_y()``) has no effect: the accumulation has ended, so it is
+    0.0 there too. No minimum or maximum amount is tested.
+    """
+    if transfer_in_year() < 0 or k != transfer_in_year():            # noqa: F821
+        return 0.0
+    if k >= acc_len_y():                                             # noqa: F821
+        return 0.0
+    return transfer_in_amount()                                      # noqa: F821
+
+
+def transfer_in_guar_pp(k):
+    """The part of the agreed transfer in that raises the guaranteed capital, per policy in
+    period k: ``guar_level()`` times :func:`transfer_in_pp`.
+
+    The entry ``transfer_in_guar`` of :func:`account_move_columns` moves the guarantee by its
+    whole amount, so the guaranteed part of the transfer is split off into it.
+    """
+    return guar_level() * transfer_in_pp(k)                          # noqa: F821
+
+
+def transfer_in_rest_pp(k):
+    """The part of the agreed transfer in that does not raise the guaranteed capital, per policy
+    in period k: :func:`transfer_in_pp` less :func:`transfer_in_guar_pp`. It is the entry
+    ``transfer_in_rest`` of :func:`account_move_columns`, which moves the account only."""
+    return transfer_in_pp(k) - transfer_in_guar_pp(k)                # noqa: F821
 
 
 def pols_year_open(k):

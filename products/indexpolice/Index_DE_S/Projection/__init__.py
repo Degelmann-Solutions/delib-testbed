@@ -55,8 +55,8 @@ competing month by month rather than in one fixed annual order, and the expenses
 policy leaving mid-year now bears only for the months it was there.
 
 At the end of month ``payout_t() - 1 = 12n - 1`` the accumulation ends at *Rentenbeginn*:
-the share of the capital not annuitised (:func:`annuitised_share`, led by ``ann_option``)
-falls due as ``claims(12n - 1, "MATURITY")``, and the share annuitised buys the annuity of
+the share of the capital not annuitised (:func:`annuitised_share`, led by ``ann_option`` and
+given by ``annuitize_share`` where it is a partial capital between 0 and 1) falls due as ``claims(12n - 1, "MATURITY")``, and the share annuitised buys the annuity of
 the payout phase of the core, whose annuitants the frame carries from :func:`payout_t` on to
 the end of the table of the annuity role (``docs/core.md``, "The Indexpolice on the payout
 of the core").
@@ -396,19 +396,41 @@ def ann_option():
     return v
 
 
-def annuitised_share():
-    """The share of the capital at *Rentenbeginn* converted into the annuity: 1.0 where
-    :func:`ann_option` is ``"annuity"``, 0.0 where it is ``"cash"``.
+def annuitize_share():
+    """The share of the capital at *Rentenbeginn* that the model point states to annuitise,
+    from the column ``annuitize_share``: 0.0, not set, the neutral value.
 
-    One fact in two columns: ``ann_option`` leads, and the column ``annuitize_share``, which
-    states the same fact as a share, is read by no formula.  The rest of the capital, ``1 -``
-    the share, is paid at *Rentenbeginn* as ``claims_maturity``; the share buys the annuity,
-    and the core's instalments of the payout take it.
+    Read by :func:`annuitised_share` alone. A value above 0 and below 1 is a partial capital
+    (*Teilkapital*) at *Rentenbeginn*, and it takes effect only where :func:`ann_option` is
+    ``"annuity"``.
+    """
+    return float(model_point()["annuitize_share"])
+
+
+def annuitised_share():
+    """The share of the capital at *Rentenbeginn* converted into the annuity, 0 to 1.
+
+    Where :func:`ann_option` is not ``"annuity"`` it is 0.0: the whole capital is paid. Where
+    it is ``"annuity"``, the share is :func:`annuitize_share` if that lies strictly between 0
+    and 1, a partial capital; in every other case, the neutral value 0.0 of the column (not
+    set) and the value 1, it is 1.0: the whole capital is annuitised.
+
+    The rest of the capital, ``1 -`` the share, is paid at *Rentenbeginn* as
+    ``claims(t, "MATURITY")``; the share buys the annuity, and the core's instalments of the
+    payout take it, so the one share acts on the maturity, the payout, the reserve and the
+    refund alike.
 
     Override reason: the capital choice of the Indexpolice is its column ann_option, which
-    leads (docs/core.md, "The Indexpolice on the payout of the core")
+    leads, and its column annuitize_share, which gives the share of a partial capital
+    (docs/core.md, "The Indexpolice on the payout of the core";
+    products/indexpolice/technical-notes.md, "The partial capital at *Rentenbeginn*")
     """
-    return 1.0 if ann_option() == "annuity" else 0.0
+    if ann_option() != "annuity":
+        return 0.0
+    share = annuitize_share()
+    if 0.0 < share < 1.0:
+        return share
+    return 1.0
 
 
 def surr_charge_on():

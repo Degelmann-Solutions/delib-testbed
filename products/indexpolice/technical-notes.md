@@ -304,7 +304,7 @@ from its base value, so that no column is carried without being tested.
 | `call_from_m` | int ≥ 0 | Policy month from which the benefit may be called; 0 for never. Neutral value `0` on every point | none |
 | `extend_term_m` | int ≥ 0 | Months by which the *Rentenbeginn* is moved later from the agreed extension of the deferment; 0 for none. Read by `payout_start_mth()` through the core's `deferment_extension_m()`. Neutral value `0` on every point | `payout_start_mth()` |
 | `extend_m` | int ≥ 0 | Policy month from which the extension holds; 0 for never. The extension acts only if this month is not past and lies before the agreed *Rentenbeginn*. Read by `deferment_extension_m()`. Neutral value `0` on every point | `payout_start_mth()` |
-| `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here 1 on `ann_option = annuity`, 0 on `cash` | all, derived |
+| `annuitize_share` | number, 0 to 1 | The share of the capital annuitised at *Rentenbeginn*, read on `ann_option = annuity` only: above 0 and below 1 a partial capital (*Teilkapital*), the rest paid as *Kapitalabfindung*; 0 (not set) or 1 the whole capital. On `cash` the share is 0 whatever the column states. Neutral value `0` | `annuitised_share()`, section "The partial capital at *Rentenbeginn*" |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | `prem_freq_changes()` |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | `prem_freq_changes()` |
 | `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | `prem_gross_level_pp_changes()` |
@@ -981,7 +981,9 @@ that was established — so the forfeiture remains all-or-nothing [std] and the 
 Two reported quantities that are not cash flows:
 
     rentenfaktor()   = max( rentenfaktor_guar, rentenfaktor_curr )
-    ann_monthly_pp() = M(n−1) / rf_unit × rentenfaktor()  if ann_option == "annuity", else 0.0   (rf_unit = 10 000, a row of param_tariff_type.csv)
+    ann_monthly_pp() = M(n−1) / rf_unit × rentenfaktor() × s   with s = annuitised_share()   (rf_unit = 10 000, a row of param_tariff_type.csv)
+
+where s is 0 on `cash`, the share `annuitize_share` of a partial capital between 0 and 1, and 1 otherwise (section "The partial capital at *Rentenbeginn*"); the monthly annuity is thus the annuitised part of the capital times the factor, and 0.0 on `cash`.
 
 ### Expenses and the cash flow statement
 
@@ -1299,6 +1301,24 @@ A policy may state its own guaranteed factor in the model point's column `rf_gua
 The first step is the contract's value where it is above 0, the second the tariff item where it is 0 or less. The rest of the cell is unchanged: where the stated factor is 0 or less, or the contract is in payment at the valuation date, has no *Rentenbeginn* or starts at the agreed date, the stated factor is returned; otherwise it is restated at the moved *Rentenbeginn* by the rule of the section above, `stated x ä(agreed) / ä(actual)`. So a contract's own factor follows the same shift as the tariff's.
 
 The column is the precedence, not a second factor: on a point with `rf_guar_pp` = 0, which is every shipped point, the tariff item stands and nothing changes; no error is raised. The core's `rf_guar()`, `rf_applied()`, `payout_guar_pp()` and the reserve in payment `res_guar_pp_mth(t)` follow the restated value without change, as does the applied factor `rentenfaktor()`, the greater of the guaranteed and the current factor under `rf_form` `guar_max`. No check cell is changed.
+
+### The partial capital at *Rentenbeginn*
+
+The capital at *Rentenbeginn*, `M(n−1)`, may be split: a share `s` of it buys the annuity and the rest, `1 − s`, is paid as a *Kapitalabfindung*. The split is the Teilkapital of the contract, `annuitize_share` in the model point, read with `ann_option = annuity`; the model reads it in one cell, `annuitised_share()`:
+
+    s = 0                       if ann_option = cash
+    s = annuitize_share         if ann_option = annuity and 0 < annuitize_share < 1   (partial capital)
+    s = 1                       otherwise (annuitize_share 0, not set, or 1)
+
+On the neutral value 0 and on 1 the whole capital is annuitised, as before; no error is raised for a value between them. The share acts where the whole annuitisation did, with `s` in place of 1:
+
+- **The maturity.** `claims(t, "MATURITY") = M(n−1) · (1 − s) · pols_maturity(t)` at `t = 12n − 1`: the rest of the capital is paid to every contract that reaches *Rentenbeginn*.
+- **The annuity.** The annuity the capital buys is `ann_monthly_pp() = M(n−1) · rentenfaktor() / rf_unit · s`; the instalments of the payout take `s` once, in `payout_guar_inst_pp`.
+- **The population.** `pols_payout_start()` is every contract that reaches *Rentenbeginn* as soon as `s > 0`: all policies enter payment, the annuity and the Kapitalabfindung being paid on the same count, so the partial capital does not split the contracts.
+- **The refund.** `capital_less_annuity` is struck on `payout_capital_pp() = M(n−1) · s`, the annuitised share; the premium refund is unchanged.
+- **The reserve.** The guaranteed annuity the reserve stands on is the guaranteed capital times the guaranteed factor, its instalments times `s`; at *Rentenbeginn* the reserve adds the capital not annuitised, `(1 − s)` of the guaranteed capital, to the cash paid (`res_survival_pp`).
+
+The account, the *Indexjahr* and the charges are unchanged: the partial capital acts at *Rentenbeginn* only, on the capital the account and the guarantee already give. No check cell is changed.
 
 ## Known modeling pitfalls
 

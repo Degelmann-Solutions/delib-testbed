@@ -890,6 +890,15 @@ fixed, the *Wahlrecht* lapses, and payout-phase surplus is applied to the annuit
 *Kapitalwahlrecht* takes the capital as a lump sum instead. The annuity itself is out of scope for this
 model and belongs to `products/sofortrente/`.
 
+***Teilkapital.*** The *Kapitalwahlrecht* may also be exercised in part: the insured takes a share of the
+capital at *Rentenbeginn* as a lump sum and has the rest converted into the *Rente*. Where the contract
+states a share between 0 and 1 (`annuitize_share`, with the choice *Rente*, `ann_option = annuity`), the
+annuity is bought by that share of the capital, `capital × share / 10 000 × Rentenfaktor` per month, and
+the remaining `(1 − share)` of the capital is paid at *Rentenbeginn* as a *Kapitalabfindung*. The
+*Rentenfaktor* and the index mechanic are as above. A share of 0 (not set) or 1 gives the whole capital
+as before; on the *Kapitalabfindung* (`ann_option = cash`) the whole capital is paid. Model:
+`technical-notes.md`, "The partial capital at *Rentenbeginn*".
+
 ***Verlängerung der Aufschubzeit.*** The contract may be agreed to lengthen the deferment from a policy month
 on (`extend_m`, counted from 1, 0 = never; `extend_term_m` the months, 0 for none). From that month the
 *Rentenbeginn* moves `extend_term_m` months later, provided the month lies before the agreed start. The

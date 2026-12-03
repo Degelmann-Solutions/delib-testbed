@@ -369,6 +369,19 @@ inside a policy year raises `ValueError` from `payout_t()`, and one beyond `ret_
 nothing changes and no error is raised. Model point 20 carries both columns, but its `extend_m` lies after its agreed
 *Rentenbeginn*, so its start does not move. No check cell is changed.
 
+## An agreed Zuzahlung
+
+An agreed *Zuzahlung* (`topup_m` above 0 with `topup_amount` above 0.0) is one payment of `topup_amount` per policy into the
+*Deckungskapital*, at the start of the policy year `topup_year()` = `(event_t(topup_m) + 11) // 12`: the year that begins in the
+event's month, or else the next one. The product overrides the core's `account_move_columns()` with two entries that split the
+payment against the guarantee, `topup_guar` (`guar_level()` times the amount, moving the guaranteed capital from the following
+year) and `topup_rest` (the rest, not moving it), both paid into `premiums`, and a third, `topup_cost`, the acquisition charge of
+2,5 % (`charge_acq_sp_once`) taken from the account, paid to no column and 0 on a *Nettotarif*. The payment enters the index base
+from the year after it, not in its own *Indexjahr*, and a payment at or after *Rentenbeginn* has no effect. The rule is defined in
+`technical-notes.md`, section "The agreed Zuzahlung". Where `topup_m` is 0 or `topup_amount` is 0.0 nothing changes and no error
+is raised; `topup_effect` is not read and no amount limit is tested. Model point 20 carries a payment, so its result changes by
+design. No check cell is changed.
+
 ## Inputs are external files
 
 The eight input CSVs, the tariff-type file `param_tariff_type.csv` among them (the house-wide, technical and statutory items, the DeckRV § 4 cap `zillmer_cap_bsum` among them, are in the core file `core/Core/Data/param_core.csv`; `uv run python tools/params.py indexpolice` lists every item the tariff reads with its value, layer, basis and provenance), live **in this directory**, beside `run.py`, with the three files of the schema of the model points, `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`, the first two read by the core by their fixed names, the third read by no cell (`docs/core.md`, "The schema of the model points") — not inside the model

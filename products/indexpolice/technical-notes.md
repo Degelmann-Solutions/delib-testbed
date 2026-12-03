@@ -293,8 +293,8 @@ from its base value, so that no column is carried without being tested.
 | `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point | none |
 | `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point | none |
-| `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | none |
-| `topup_amount` | number ≥ 0 | The amount of the top-up. Neutral value `0.0` on every point | none |
+| `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | 20 (read by `topup_year()`, section "The agreed Zuzahlung") |
+| `topup_amount` | number ≥ 0 | The amount of the top-up. Neutral value `0.0` on every point | 20 (read by `topup_pp()`, section "The agreed Zuzahlung") |
 | `topup_effect` | enum {term, benefit, fund, new_slice, prem_buyout, guarantee_new_basis, guarantee_unchanged} | What the top-up raises or changes. Neutral value `benefit` on every point | none |
 | `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase; 0 for never. Neutral value `0` on every point | none |
 | `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | none |
@@ -645,6 +645,7 @@ an expense is the insurer's cash outgo in `net_cf`. All levels **[std]**.
 | Acquisition charge on a *Nettotarif* | 0 (`charge_acq_base_bsum()`) in every generation and on every sales channel, the keyed cap of the generations included, so no *Abschlusskosten*, no makler surcharge and no running acquisition charge | task Nettotarif; [std] |
 | Acquisition charge on `direkt` | 0 (`charge_acq_base_bsum()`) on `sales_channel` = `direkt` that is not a *Nettotarif*; the charge is `min(charge_acq_bsum_once, acq_charge_cap_bsum())` elsewhere | task Vertriebsweg direkt; [std] |
 | Verwaltungskosten-Aufschlag `acq_run_prem_direkt` | 2,5 Prozentpunkte, a row of `param_tariff_type.csv`, added to `β` on `sales_channel` = `direkt` that is not a *Nettotarif* (`charge_admin_prem_rate()`), so `β` = 5,5 % there | task Vertriebsweg direkt; [std] |
+| Acquisition charge on an agreed *Zuzahlung* `charge_acq_sp_once` | 2,5 % of the amount paid in, a row of `param_tariff_type.csv`, read by `topup_cost_pp()`; 0 on a *Nettotarif* | taken from the account at the start of the year of the payment, paid to no column; a charge, not an expense; decision of the owner, 2026-12-01 |
 | *Amortisationszuschlag* `charge_acq_makler_bsum_once` | 1,5 % of the *Beitragssumme* on `sales_channel` = `makler` that is not a *Nettotarif*, else 0; a row of `param_tariff_type.csv`, read by `charge_acq_makler_bsum()` | added to the acquisition charge **outside** `acq_charge_cap_bsum()`, on the same years (at once on a single premium), in the account and in the § 169 shadow account alike [std] (task Vertriebsweg makler) |
 | Aufschlag auf die Abschlusskosten `expense_acq_makler_bsum_once` | 1,5 % of the *Beitragssumme* on the same points, else 0; a row of `param_tariff_type.csv`, read by `expense_acq_makler_bsum()` | added to `expense_acq_bsum_once` at inception, so the insurer's acquisition outgo rises by the amount the charges recover [std] (task Vertriebsweg makler) |
 | Premium charge `β` (`charge_admin_prem_inst`) | 3 % of each gross premium collected, a row of `param_tariff_type.csv`; 5,5 % on `sales_channel` = `direkt` that is not a *Nettotarif* (`acq_run_prem_direkt` added, `charge_admin_prem_rate()`) | *Verwaltungskosten* |
@@ -1128,6 +1129,32 @@ with `deferment_extension_m(start)` the core's rule: `extend_term_m`, or 0 where
 
 `payout_t()` raises `ValueError` where the new start lies inside a policy year, as it does for any start off the anniversary, and the core's `ret_start_mth()` raises `ValueError` naming `ret_age_latest` where the extended start lies beyond it. On the neutral values, `extend_term_m` = 0 or `extend_m` = 0, or where the extension is past or not before the agreed start, `deferment_extension_m()` is 0 and nothing changes, with no error. The shipped model point 20 carries both columns, but its `extend_m` lies after its agreed *Rentenbeginn*, so its start does not move. No check cell is changed.
 
+### The agreed Zuzahlung (`topup_m`, `topup_amount`)
+
+From the policy month `topup_m` (counted from 1, 0 = never) the contract pays an agreed *Zuzahlung* of `topup_amount` per policy, one Einmalbetrag into the *Deckungskapital*. The rule acts only where `event_acts(topup_m())` holds and `topup_amount() > 0`; on every other point the account movements are the core's own, unchanged, and no error is raised. `topup_effect` is not read, and no minimum or maximum amount is tested. The account is annual with two timings, so the payment is a **`start` movement** (`account_move_columns()`, product override) booked in one account year:
+
+    k_Z = topup_year() = (event_t(topup_m) + 11) // 12
+
+A month that opens a policy year (`topup_m − 1` a multiple of 12) books at that year's start, every other month at the start of the next one. `topup_pp(k)` is `topup_amount` at `k = k_Z` and 0.0 in every other period. The three entries of the rule, each per policy and paid in period `k_Z` only:
+
+| Entry | Amount | Column | Effect |
+|---|---|---|---|
+| `topup_guar` | `topup_guar_pp(k)` = `guar_level` × `topup_pp(k)` | `premiums` | into the account at `AFT_PREM`, and it raises the guaranteed capital `guar_cap_pp` by its whole amount from year `k_Z + 1` on (`moves_guarantee` = `True`) |
+| `topup_rest` | `topup_rest_pp(k)` = `topup_pp(k)` − `topup_guar_pp(k)` | `premiums` | into the account at `AFT_PREM`; it does not raise the guaranteed capital |
+| `topup_cost` | `topup_cost_pp(k)` = −`charge_acq_sp_once` × `topup_pp(k)`, 2,5 % of the amount; 0 on a *Nettotarif* (`is_net_tariff()`) | `""` | taken from the account at `AFT_PREM`, before the reserve charge and the guaranteed interest; paid to no column |
+
+The split is needed because a movement with `moves_guarantee` raises the guarantee by its whole amount, so the guaranteed part of the payment is booked as its own entry. `guar_moved_pp` cumulates it from the year after the payment, so `check_lock_in_resid` takes it from the step of `guar_cap_pp` as before. The shadow account `av_min_pp` takes the same movements, so the acquisition charge also reduces the § 169 Abs. 3 floor base by the same amount.
+
+What follows from the frame:
+
+- **The premium.** The two paid entries are the whole amount, so `premiums` at month `12 k_Z` carries `topup_amount` times the in-force count of that month, `pols_if(12 k_Z)` (`account_move_pols`). The acquisition charge is no payment.
+- **The index.** The year `k_Z` is struck on the opening balance `A(k_Z)`, before the payment, so the top-up does not participate in its own *Indexjahr*. From year `k_Z + 1` on it is in the base `G(k)`, which is the carriers' reading of the *Bezugsgröße* (section "Premium and the *Beitragssumme*" in product-spec.md).
+- **The reserve charge and the guaranteed interest** of year `k_Z` are struck on the balance after the payment, as for a premium.
+- **Exits.** A death or a surrender in year `k_Z` reads `av_pp_at(k_Z, "AFT_GUAR")`, which includes the payment and the cost, since the payment is at the start of that year.
+- **Rentenbeginn.** A payment whose year `k_Z` lies at or after `acc_len_y()` has no effect: `topup_pp` returns 0.0 there, because the accumulation has ended. The account-year rule has a consequence the owner should know: with `n = acc_len_y()`, every `topup_m` from `12 n − 10` on books at the start of year `n`, that is at *Rentenbeginn*, and so has no effect; `topup_m` up to `12 n − 11` still books in the accumulation, at the start of year `n − 1` or earlier.
+
+On the shipped point 20 (`topup_m` = 61, `topup_amount` = 5 000,00 €, so `k_Z` = 5, the event month starting year 5) the payment changes its result, as intended. No check cell is changed.
+
 ## Known modeling pitfalls
 
 These are the specific ways an implementation of *this* product looks right and is wrong. **Each one is
@@ -1273,7 +1300,7 @@ them, and none for this product specifically.
   unconditional and no published calibration of a timing response exists.
 - **What the model deliberately does not do.** No *Beitragsfreistellung* decrement (the paid-up
   account diverges from the premium-paying one at the moment of conversion and tracking it needs a
-  conversion-cohort ledger [REG-R28]); no *Dynamik* take-up; no *Zuzahlungen*; no *Kapitalwahlrecht*
+  conversion-cohort ledger [REG-R28]); no *Dynamik* take-up; no *Zuzahlungen* beyond the one agreed payment of `topup_m` (section "The agreed Zuzahlung"); no *Kapitalwahlrecht*
   election **rate** — `ann_option` is a model-point configuration, and treating it as a take-up rate
   would stand in for a tax comparison the model does not perform [R14] [REG-R45].
 

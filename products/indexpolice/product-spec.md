@@ -819,6 +819,14 @@ gesamte Versicherungsjahr vorhanden ist. Dabei werden weitere Beiträge und Zuza
 Versicherungsjahres nicht berücksichtigt" [S7] § 3 Ziffer 2. No carrier pro-rates them, and delib's
 reading is no longer an assumption.
 
+An agreed *Zuzahlung* (`topup_m` above 0 with `topup_amount` above 0.0) is one payment into the *Deckungskapital*.
+It is booked at the start of the policy year that begins in its month, or else of the next one. It raises the
+guaranteed capital by `guar_level` times the amount from the following year, the rest of it does not, and it
+takes part in the *Indexbeteiligung* only from the following *Indexjahr*, as a premium does. The acquisition
+charge on it is 2,5 % of the amount (`charge_acq_sp_once`), taken from the account and paid to no column; none on
+a *Nettotarif*. A payment at or after *Rentenbeginn* has no effect. The rule is the owner's **[std]** reading, held
+in `param_tariff_type.csv` and specified in `technical-notes.md` ("The agreed Zuzahlung"); no check cell is changed.
+
 ### Death before *Rentenbeginn*
 
 The *Todesfallleistung* delib models is the **return of the accumulated capital** rather than a sum at

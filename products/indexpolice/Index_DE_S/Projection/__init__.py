@@ -251,8 +251,9 @@ rule and the monthly grid says exactly when it bites.
 No unit account, unit price or fund value — the capital is in the *Sicherungsvermögen*
 and the surrender value is a reserve. No *Beitragsfreistellung* sub-population: German
 lapse is a three-way decrement and this model carries surrender only. No *Dynamik*, no
-*Zuzahlungen*, no *Rentengarantiezeit*, no *Schlussüberschussanteil* and no
-*Bewertungsreserven* share. No dynamic surrender: on this contract the account cannot
+*Zuzahlungen* beyond the one agreed payment of ``topup_m`` (:func:`topup_year`, read as an
+account movement, ``technical-notes.md``, "The agreed Zuzahlung"), no *Rentengarantiezeit*, no
+*Schlussüberschussanteil* and no *Bewertungsreserven* share. No dynamic surrender: on this contract the account cannot
 fall from the index, so the usual driver is absent, and the driver that *is* present — a
 run of zero *Indexjahre* — has no published calibration, so inventing one would put a
 large unevidenced number at the centre of the result. No discounting, no
@@ -1532,6 +1533,89 @@ def accounts():
     docs/core.md ("The account movements and the further exits", "Who books the movements")
     """
     return ("av",)
+
+
+def account_move_columns():
+    """The movements of the contract's accounts: the core's pots and subsidies, behind them
+    the agreed *Zuzahlung* where its event acts and its amount is above 0.0; the core's list
+    otherwise.
+
+    The *Zuzahlung* is one Einmalbetrag into the *Deckungskapital*, booked at the start of the
+    policy year its month falls in (:func:`topup_year`). It is split in two entries: the
+    part that raises the guaranteed capital, :func:`topup_guar_pp`, which moves it by its
+    whole amount, and the rest, :func:`topup_rest_pp`, which does not; both are paid into the
+    column ``premiums``. The acquisition charge :func:`topup_cost_pp` is taken from the account
+    as a booking inside the contract, column ``""``.
+
+    Override reason: an agreed Zuzahlung is a movement of the Deckungskapital, booked at the
+    start of its policy year and split against the guarantee
+    (products/indexpolice/technical-notes.md, "The agreed Zuzahlung")
+    """
+    out = pot_move_columns() + subsidy_move_columns()                # noqa: F821
+    if event_acts(topup_m()) and topup_amount() > 0.0:               # noqa: F821
+        out = out + (("topup_guar", topup_guar_pp, "av", "start", "premiums", True),  # noqa: F821
+                     ("topup_rest", topup_rest_pp, "av", "start", "premiums", False),  # noqa: F821
+                     ("topup_cost", topup_cost_pp, "av", "start", "", False))  # noqa: F821
+    return out
+
+
+def topup_year():
+    """The policy year ``k`` whose account takes the agreed *Zuzahlung*; -1 for none.
+
+    The event month :func:`topup_m` (counted from 1, 0 for never) is the month
+    ``event_t(topup_m())`` of the frame. Its payment enters the account at the start of the
+    account year that begins in that month, and otherwise at the start of the next one, so the
+    year is ``(event_t(topup_m()) - account_move_origin_mth() + 11) // 12``. -1 where the event
+    does not act (:func:`event_acts`): 0 for never, and an event that is past, which the point
+    states already.
+    """
+    if not event_acts(topup_m()):                                    # noqa: F821
+        return -1
+    return (event_t(topup_m()) - account_move_origin_mth() + 11) // 12  # noqa: F821
+
+
+def topup_pp(k):
+    """The agreed *Zuzahlung* per policy in period k: :func:`topup_amount` in its year
+    :func:`topup_year`, else 0.0.
+
+    The amount is paid once, so no other year carries a part of it. A payment in or after
+    *Rentenbeginn* (``k >= acc_len_y()``) has no effect: the accumulation has ended, so it is
+    0.0 there too. No minimum or maximum amount is tested, and :func:`topup_effect` is not read.
+    """
+    if topup_year() < 0 or k != topup_year():                        # noqa: F821
+        return 0.0
+    if k >= acc_len_y():                                             # noqa: F821
+        return 0.0
+    return topup_amount()                                            # noqa: F821
+
+
+def topup_guar_pp(k):
+    """The part of the agreed *Zuzahlung* that raises the guaranteed capital, per policy in
+    period k: ``guar_level()`` times :func:`topup_pp`.
+
+    The entry ``topup_guar`` of :func:`account_move_columns` moves the guarantee by its whole
+    amount, so the guaranteed part of the payment is split off into it.
+    """
+    return guar_level() * topup_pp(k)                                # noqa: F821
+
+
+def topup_rest_pp(k):
+    """The part of the agreed *Zuzahlung* that does not raise the guaranteed capital, per
+    policy in period k: :func:`topup_pp` less :func:`topup_guar_pp`. It is the entry
+    ``topup_rest`` of :func:`account_move_columns`, which moves the account only."""
+    return topup_pp(k) - topup_guar_pp(k)                            # noqa: F821
+
+
+def topup_cost_pp(k):
+    """The acquisition charge on the agreed *Zuzahlung* in period k, per policy, negative: the
+    tariff's ``charge_acq_sp_once`` (2.5 %) times :func:`topup_pp`, deducted from the account.
+
+    A charge, not an expense: it is taken from the *Deckungskapital* and paid to no column.
+    A *Nettotarif* (:func:`is_net_tariff`) takes none, so 0.0 there.
+    """
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
+    return 0.0 - param("charge_acq_sp_once") * topup_pp(k)           # noqa: F821
 
 
 def pols_year_open(k):

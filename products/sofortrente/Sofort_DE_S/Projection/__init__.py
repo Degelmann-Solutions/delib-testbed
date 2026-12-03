@@ -477,9 +477,18 @@ def annuity_inst_pp_init():
 
     The model point carries the guaranteed annuity of a year, the core's
     :func:`annuity_pp_init`; the instalment is that amount over the instalments a year,
-    ``annuity_pp_init() / ann_freq()``.
+    ``annuity_pp_init() / ann_freq()``.  Where that annuity is above 0.0, the manual
+    correction :func:`manual_adj_pp_init` of the in-force book is added to it before the
+    division, and where the corrected annuity is 0.0 or less the correction is ignored
+    without an error.
     """
-    return annuity_pp_init() / ann_freq()
+    annuity = annuity_pp_init()
+    if annuity == 0.0:
+        return 0.0
+    adjusted = annuity + manual_adj_pp_init()                        # noqa: F821
+    if adjusted > 0.0:
+        return adjusted / ann_freq()
+    return annuity / ann_freq()
 
 
 def horizon_mths(life=1):

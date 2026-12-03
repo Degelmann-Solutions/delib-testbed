@@ -218,7 +218,7 @@ repeated in prose.
 | `transfer_in_pp_init` | number ≥ 0 | The capital transferred in from another provider per policy. Neutral value `0.0` on every point | none |
 | `transfer_in_guar_pp_init` | number ≥ 0 | The guaranteed part of the capital transferred in per policy. Neutral value `0.0` on every point | none |
 | `other_annuity_pp` | number ≥ 0 | The annual annuity from other contracts that counts towards a threshold. Neutral value `0.0` on every point | none |
-| `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy. Neutral value `0.0` on every point | none |
+| `manual_adj_pp_init` | number | A manual adjustment of the opening value per policy, added to the guaranteed annuity of the valuation date where that annuity is above 0 (`annuity_inst_pp_init()`). Neutral value `0.0` on every point | `annuity_inst_pp_init()` |
 | `pup_m` | int ≥ 0 | The first paid-up policy month, counted from 1; 0 for never. Neutral value `0` on every point | none |
 | `bfz_share` | number, 0 to 1 | The share of the contract made paid-up. Neutral value `1.0` on every point | none |
 | `reinstate_m` | int ≥ 0 | Policy month of the reinstatement; 0 for never. Neutral value `0` on every point | none |
@@ -843,7 +843,7 @@ where `F̃(k)` is `payment_factor(k)` computed on the **first-order** survival p
     annuity_pp_derived() = SP_net / ( ä × (1 + β) )
 
 and `annuity_guar_inst_pp(t) = annuity_inst_pp_init()` where that is positive, else `annuity_pp_derived()`,
-level for the whole of the annuity's life [S6] [REG-R27].
+level for the whole of the annuity's life [S6] [REG-R27]. The manual correction of the Bestandsführung (`manual_adj_pp_init`) is added to the guaranteed annual annuity of the valuation date (decision of the owner, 2026-12-01): `annuity_inst_pp_init() = (annuity_pp_init + manual_adj_pp_init) / ann_freq()` where `annuity_pp_init` is above 0 and the sum is above 0, else `annuity_pp_init / ann_freq()`, and 0 where `annuity_pp_init` is 0, so that a point without an annuity at the valuation date takes no correction into its instalment.
 
 `ä` is a **pricing quantity and must stay acyclic**: it depends on the tariff basis, the elected
 options and the tariff interest rate, and on nothing that depends on the path. In particular it does

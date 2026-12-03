@@ -98,7 +98,7 @@ The model's one structural fork is therefore not two premium forms but **derived
 given**: `annuity_inst_pp_init() == 0` strikes the *garantierte Rente* by equivalence, and a
 positive value takes an annuity struck years ago on a basis this model does not reproduce, on
 which `check_equivalence()` returns `True` without asserting anything and says so in its own
-docstring rather than passing silently. Model point 10's annuity and its opening state, rolled forward before the switch to the table factory, are kept as contract data and not re-struck on the switched basis.
+docstring rather than passing silently. Model point 10's annuity and its opening state, rolled forward before the switch to the table factory, are kept as contract data and not re-struck on the switched basis. The manual correction of the Bestandsführung (`manual_adj_pp_init`) is added to the guaranteed annual annuity of the valuation date (decision of the owner, 2026-12-01), so the corrected annuity is the one every benefit of the point reads.
 
 ## The *Rentengarantiezeit* is a certain floor, not a second stream
 

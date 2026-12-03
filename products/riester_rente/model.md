@@ -272,6 +272,16 @@ the same month, so the loading is a charge taken once: `premiums` rises by the n
 the constant `prem_freq_load()`, and a change whose month lies before the valuation date acts in no
 month.
 
+**An agreed premium adjustment** (`prem_adj_m`, `prem_adj_factor`) is read by the product's cell
+`prem_adj_factor_k(k)`, which is `prem_adj_factor_agreed()` where `event_in_effect(prem_adj_m(), 12 k)`
+holds and 1.0 otherwise. It multiplies the agreed own contribution `eigenbeitrag_sched_pp(k)` on both
+forms (`contrib_fixed_pp()` and `contrib_ratio() · mindesteigenbeitrag_pp(k)`), so `eigenbeitrag_pp(k)`,
+and with it the paid contribution, the Zulage's § 86 Kürzung, the *Sparbeitrag*, the charges and the
+*Beitragsgarantie*, follows the adjusted amount from the first contribution year whose first month lies
+on or after `prem_adj_m`. The minimum `mindesteigenbeitrag_pp(k)` and the unsubsidised contribution are
+not adjusted; the minimum and the *Förderhöchstbetrag* are not checked. On `prem_adj_m` 0, or an event
+month before the valuation date, the factor is 1.0 and nothing changes.
+
 ## Conversion: the *Rentenfaktor*, the lump sum and the *Kleinbetragsrente*
 
 ```

@@ -357,8 +357,8 @@ value; the points are described under *Worked example*.
 | `annuitize_share` | number, 0 to 1 | The share of the capital taken as an annuity. Here one less the point's `teilkapital_share` | all, derived |
 | `change_m` | int ≥ 0 | Policy month of an agreed change of the contract; 0 for never. Neutral value `0` on every point | none |
 | `prem_freq_next` | enum {annual, half_yearly, quarterly, monthly}, or `-` for empty | The premium payment frequency from the change month on. Neutral value `-` on every point | none |
-| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment; 0 for never. Neutral value `0` on every point | none |
-| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | none |
+| `prem_adj_m` | int ≥ 0 | Policy month of a premium adjustment, counted from 1; 0 for never. Neutral value `0` on every point | `prem_adj_factor_k(k)` (section "The agreed premium adjustment") |
+| `prem_adj_factor` | number > 0 | The factor of the premium adjustment. Neutral value `1.0` on every point | `prem_adj_factor_k(k)` (where with `prem_adj_m`) |
 | `transfer_in_m` | int ≥ 0 | Policy month of a transfer in from another provider; 0 for never. Neutral value `0` on every point | none |
 | `transfer_in_amount` | number ≥ 0 | The amount transferred in. Neutral value `0.0` on every point | none |
 | `transfer_out_m` | int ≥ 0 | Policy month of a transfer out to another provider; 0 for never. Neutral value `0` on every point | `transfer_out_rate()`, `exit_other_columns()` (section "The agreed transfer out") |
@@ -835,6 +835,24 @@ frequency, and only `premiums(t)` rises, by `E(k)·(φ(k) − 1)`. There is no f
 no error is raised; a value of `prem_freq_next` the frequency table has no row for raises `ValueError`
 only where the trigger is set. A change in the middle of a projection year takes effect from the next
 year's contribution, since the loading is struck at the year's first month.
+
+### The agreed premium adjustment (*Eigenbeitrag*)
+
+An agreed change of the own contribution is an event of the model point: `prem_adj_m`, the policy month from which the adjustment holds, counted from 1 (0 for never), and `prem_adj_factor`, the factor on the agreed *Eigenbeitrag* (1.0 for none). The core reads both columns through `prem_adj_m()` and `prem_adj_factor_agreed()`; the product's cell `prem_adj_factor_k(k)` gives the factor of contribution year `k`:
+
+    f(k) = prem_adj_factor_agreed()   where event_in_effect(prem_adj_m(), 12k) holds
+    f(k) = 1.0                        otherwise
+
+The test is made on the first month of the year, `12k`, so the year is adjusted from its own start on or after the event's month: a year that begins before `prem_adj_m` is not adjusted, and an event month inside a year takes effect from the next year's contribution, as the loading of the frequency does. On `prem_adj_m` 0 the factor is 1.0 everywhere, and an event month up to the valuation date is past and acts in no month; neither raises an error.
+
+The factor acts on the agreed contribution, in both forms of it:
+
+    E°(k) = ( contrib_ratio · M(k) ) · f(k)     mindest form, eigenbeitrag_sched_pp(k)
+    E°(k) = contrib_fixed_pp · f(k)             fixed form,   eigenbeitrag_sched_pp(k)
+
+Everything downstream reads `E(k) = eigenbeitrag_pp(k)` and therefore follows the adjusted amount: the saver's payment `E(k)·φ`, the Zulage's § 86 Kürzung `Z*(k) · min(1, E(k)/M(k))`, the *Sparbeitrag* base, the charges on the contribution and the *Beitragsgarantie*. The adjustment is not a re-run of the minimum: `M(k)` itself, the unsubsidised contribution `X(k)`, the Zulage entitlement `Z*(k)` and the *Mindesteigenbeitrag* floor are unchanged, and a factor below `contrib_ratio` lowers the paid contribution against the minimum exactly as an underpayment does. The minimum is not checked: a factor that takes `E(k)` below `M(k)` cuts the Zulage in the proportion of § 86 and raises no error, and the Förderhöchstbetrag is not tested. Where the factor is 1.0 in a year, the year is unchanged, and on the neutral values the rule changes no cell.
+
+Consequences: the account, the *Beitragsgarantie* and the benefits follow the contribution actually paid, and no check cell is changed.
 
 ### Contributions, charges and the *Sparbeitrag*
 

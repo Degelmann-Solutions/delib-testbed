@@ -243,6 +243,15 @@ account, the guarantee and the benefits do not change, and no fee falls due. The
 as before, so the change raises the amount the saver pays and nothing the insurer credits. A change
 whose month lies before the valuation date acts in no month.
 
+**An agreed change of the own contribution** is an agreed premium adjustment (`prem_adj_m`, the policy
+month from which it holds, and `prem_adj_factor`, the factor on the *Eigenbeitrag*; no change where
+`prem_adj_m` is 0 or the factor is 1). From the contribution year whose first month lies on or after that
+month, the saver's *Eigenbeitrag* is the agreed one times the factor, in both forms of the contribution:
+the fixed amount, and the share of the *Mindesteigenbeitrag*. The paid contribution, the *Zulage* cut by
+§ 86 where it falls below the minimum, the account and the guarantee follow the adjusted amount. The
+minimum itself, the unsubsidised contribution and the Förderhöchstbetrag do not change and are not
+checked. A change whose month lies before the valuation date acts in no month.
+
 **Worked cases of the § 86 arithmetic**, at the 2018-and-later rates. All rows are `[std] derived`
 — exact arithmetic on the [R9] and [R10] inputs, shown so that a reader can redo them:
 

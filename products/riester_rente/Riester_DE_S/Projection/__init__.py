@@ -1046,21 +1046,43 @@ def mindesteigenbeitrag_pp(k):
                - zulage_entitlement_pp(k))
 
 
+def prem_adj_factor_k(k):
+    """The factor on the agreed own contribution of contribution year k from an agreed premium
+    adjustment: ``prem_adj_factor_agreed()`` where :func:`event_in_effect` holds for
+    ``prem_adj_m()`` at the first month of the year, ``12 k``, else 1.0.
+
+    The adjustment is an event of the model point: ``prem_adj_m``, the policy month from which
+    the Eigenbeitrag is the agreed one times the factor, counted from 1 (0 for never), and
+    ``prem_adj_factor``, the factor (1.0 for none).  The test is made on the first month of the
+    contribution year, so a year that begins before ``prem_adj_m`` is not adjusted, and an
+    event month inside a year takes effect from the next year's contribution.  On
+    ``prem_adj_m`` 0, or an event month up to the valuation date, the factor is 1.0 and no
+    error is raised.  The minimum :func:`mindesteigenbeitrag_pp` and the unsubsidised
+    contribution are not adjusted; the Zulage and the account follow through
+    :func:`eigenbeitrag_pp`.
+    """
+    if event_in_effect(prem_adj_m(), 12 * k):                        # noqa: F821
+        return prem_adj_factor_agreed()                              # noqa: F821
+    return 1.0
+
+
 def eigenbeitrag_sched_pp(k):
     """The own contribution agreed for contribution year k, **before** the *Ratenzuschlag* and
     without the state of its months.
 
     ``contrib_ratio() x M(k)`` on the ``mindest`` form and ``contrib_fixed_pp()`` on the
-    ``fixed`` one; zero from ``k_conv()``, where :func:`prem_due` ends the contribution term:
-    the last contribution year is ``k_conv() - 1``.  The paid contribution
-    :func:`eigenbeitrag_pp` is this amount times the share of the year's instalments that
-    flow; no other cell reads it.
+    ``fixed`` one, each times :func:`prem_adj_factor_k` of the year, which is 1.0 unless an
+    agreed premium adjustment has taken effect; zero from ``k_conv()``, where :func:`prem_due`
+    ends the contribution term: the last contribution year is ``k_conv() - 1``.  The paid
+    contribution :func:`eigenbeitrag_pp` is this amount times the share of the year's
+    instalments that flow; no other cell reads it.  The minimum :func:`mindesteigenbeitrag_pp`
+    itself is not adjusted.
     """
     if not prem_due(12 * k):
         return 0.0
     if contrib_form() == "fixed":
-        return contrib_fixed_pp()
-    return contrib_ratio() * mindesteigenbeitrag_pp(k)
+        return contrib_fixed_pp() * prem_adj_factor_k(k)
+    return contrib_ratio() * mindesteigenbeitrag_pp(k) * prem_adj_factor_k(k)
 
 
 def prem_back_paid_pp(k):

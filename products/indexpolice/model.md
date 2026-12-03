@@ -278,7 +278,10 @@ are insurer money and belong in `net_cf`, not in the roll-forward — which is w
 A **charge** is a deduction from the policyholder's *Deckungskapital* (`prem_charge_acq_pp`,
 `prem_charge_adm_pp`, `av_charge_pp`); an **expense** is the insurer's own cash outgo and is
 the only one of the two that reaches `net_cf` (`exp_acq_pp`, `exp_maint_pp`). They are of the
-same order here by construction, so the *Kostenüberschuss* is small. The model does **not**
+same order here by construction, so the *Kostenüberschuss* is small. The maintenance expense
+`exp_maint_pp` is a cost of the contract and not of the slice: it is multiplied by `stamm_factor()`,
+which is 1.0 on the *Stammscheibe* (`is_stamm_slice()`) and 0.0 on every other slice, so it falls once
+per contract, while the acquisition expense and the charges stay per slice. The model does **not**
 close the MindZV loop — it does not compute a cost result, return half of it to the
 policyholder and raise the declared rate [R8] — so changing an expense assumption changes
 `net_cf` without changing what the policyholder receives. That is a stated limitation and the
@@ -637,7 +640,7 @@ deliberately, not a side effect of a provenance pass. The list is complete.
 | *Abschlusskosten* | 2,5 % of `BS`, zillmerised over 5 years; 4,0 % of `BS` for the generations 2007, 2012 and 2013 (issue 2007 to 2014), with the same ceiling of 40 ‰ in place of 25 ‰ | At the DeckRV § 4 Abs. 1 ceiling ("25 Promille der Summe aller Prämien") [R7] — **and equal to both retrieved carrier disclosures**: Allianz's *Einstiegskosten* of "2,5% der kumulierten Anlagen" [S4] and Stuttgarter's *Abschluss- und Vertriebskosten* of 2,50 % of premiums [S11]. The 40 ‰ generations are the level before the cut of 1 January 2015 [REG-R16] [REG-R20]; their values are rows of `param_keyed.csv`, the core's 25 ‰ stays for every other generation |
 | *Verwaltungskosten* | `β = 3 %` of premium, `γ = 0,25 %` of the account a year, `0,35 %` a year in a premium-free policy year (`charge_admin_pup_av_ann`) | Inherited from delib products 1 and 2, and **below both retrieved comparators**: Allianz charges 3,5 % of the annual payment plus 1,0 % of value a year plus 0,1 % transaction costs, and a second entry charge of 1,5 % of the payment from year 6 [S4]; Stuttgarter 9,00 % of premiums plus 0,04 % of capital monthly [S11]. Total disclosed cost is 1,6 % a year and 1,80 points respectively |
 | Acquisition expense | 2,5 % of `BS` at inception | Set equal to the charge, so the *Zillmer* strain is visible in `net_cf` rather than assumed away |
-| Maintenance expense | 36,00 € a year inflating at 2,0 %, the house-wide `expense_infl` | *Stückkosten*, inflated from **issue** so an in-force point carries its accumulated inflation |
+| Maintenance expense | 36,00 € a year inflating at 2,0 %, the house-wide `expense_infl`; once per contract, on the *Stammscheibe* only (`stamm_factor()`) | *Stückkosten*, inflated from **issue** so an in-force point carries its accumulated inflation |
 | *Stornoabzug* | 2 % of the floored base | Deliberately mild inside an observed 0–20 % band [R2] |
 | *Ratenzahlungszuschlag* | 1,000 / 1,020 / 1,030 / 1,050 | Market convention; no carrier tariff established |
 | *Mindesttodesfallschutz* | 50 % of `BS` | The EStG condition applies to contracts concluded after 31 March 2009 (§ 52 Abs. 28 Satz 8) — **but § 20 Abs. 1 Nr. 6 Satz 6 Buchst. a states it for a *Kapitallebensversicherungsvertrag***, so reading its 50 % across to a *Rentenversicherung mit Kapitalwahlrecht* is an inference, not the statute [R14]. R+V's own floor is 90 % of premiums [S7] § 1 Ziffer 5 |

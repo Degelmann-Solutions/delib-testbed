@@ -197,7 +197,7 @@ from its base value, so that no column is carried without being tested.
 | `benefit_exclusion_id` | enum {none, ausschluss_a, ausschluss_b} | Key of an agreed exclusion of benefits. Neutral value `none` on every point | none |
 | `contract_id` | str | The contract the slice belongs to; the policy reference where the contract has one slice. Here the point's `policy_id` | all, derived |
 | `slice_no` | int ≥ 1 | Number of the slice within the contract, from 1. Neutral value `1` on every point | none |
-| `slice_kind` | enum {stamm, dynamik, zuzahlung, nachversicherung, beitragserhoehung, uebertragung, versorgungsausgleich, zulage, verlaengerung, verrentung, entnahme_ausgleich, auffuellung, bonus} | What gave rise to the slice. Neutral value `stamm` on every point | none |
+| `slice_kind` | enum {stamm, dynamik, zuzahlung, nachversicherung, beitragserhoehung, uebertragung, versorgungsausgleich, zulage, verlaengerung, verrentung, entnahme_ausgleich, auffuellung, bonus} | What gave rise to the slice. Neutral value `stamm` on every point. Read by `is_stamm_slice()` through `stamm_factor()`: the maintenance expense of the contract falls on the *Stammscheibe* only (paragraph "Expenses and the cash flow statement") | none |
 | `increment_basis` | enum {inception, current} | Whether an increase is priced on the basis at inception or on the current one. Neutral value `inception` on every point | none |
 | `host_policy_id` | str, or `-` for empty | The policy a rider contract is attached to. Neutral value `-` on every point | none |
 | `coinsurance_share` | number, above 0 to 1 | The share of the contract this carrier holds in a coinsurance. Neutral value `1.0` on every point | none |
@@ -406,7 +406,7 @@ points, four *Rechnungszins* cohorts and four *Garantieniveaus*.
 | 12 | F 30 → 67 (**37 years**, the longest), 1 800,00 € a year, 60 % guarantee, `elect_id = half_half` — a partial election |
 | 13 | **In-force, boundary.** M 45 → 67 at `duration_m_init = 48`, `prem_term_m = 144` so premiums stop after policy year 12 (`k = 11`), `rechnungszins = 0,25 %` **equal to the reserve charge**, `death_min_rate = 0`, `surr_charge_on = 0` |
 | 14 | **Schema point: keys.** Its `tariff_generation` is the generation of its *Beginnjahr*, as on the point it descends from (it carried `2017` until 2026-11-27). Descends from point 1 and is still computed as point 1: no formula reads the columns it sets; as 1 with `policy_id` = `DE-IDX-0014`, `tariff_id` = `index_tranche`, `tariff_tier` = `kollektiv`, `tariff_line` = `komfort`, `layer` = `direct`, `pension_commitment` = `bolz`, `net_tariff` = `1`, `sales_channel` = `makler`, `collective_id` = `rahmen_a`, `surplus_group` = `gruppe_a`, `special_terms_id` = `sonder_a`, `benefit_exclusion_id` = `ausschluss_a` |
-| 15 | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: no formula reads the columns it sets; as 2 with `policy_id` = `DE-IDX-0015`, `contract_id` = `DE-IDX-0002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `DE-IDX-0002`, `coinsurance_share` = `0.5` |
+| 15 | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: the maintenance expense is the one formula that reads `slice_kind`, through `stamm_factor()`, so on this point it is 0 (the slice is not the *Stammscheibe*) and the other formulas are as for point 2; as 2 with `policy_id` = `DE-IDX-0015`, `contract_id` = `DE-IDX-0002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `DE-IDX-0002`, `coinsurance_share` = `0.5` |
 | 16 | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets; as 3 with `policy_id` = `DE-IDX-0016`, `birth_year` = `1986`, `birth_month` = `9`, `contract_date_offset_m` = `6`, `tax_start_year` = `2026`, `smoker` = `N`, `lives` = `2`, `issue_age2` = `40`, `birth_year2` = `1985`, `birth_month2` = `3`, `sex2` = `M`, `smoker2` = `N`, `joint_form` = `last`, `life2_alive_init` = `0`, `occupation_class` = `BG2`; it states `issue_month` and `main_due_month` = `1`, the values of point 3, since the *Indexjahr* reads the month of issue (phase B, block 43) |
 | 17 | **Schema point: benefit and premium.** Descends from point 4 and is still computed as point 4: no formula reads the columns it sets; as 4 with `policy_id` = `DE-IDX-0017`, `sum_assured` = `25000.0`, `policy_term_m` = `240`, `prem_current_pp` = `1260.0`, `prem_employer_share` = `0.5`, `premium_pattern_id` = `steigend_a`, `int_step_id` = `treppe_a`, `payout_plan_id` = `plan_a`, `benefit_schedule_id` = `linear_fallend`, `benefit_scale_id` = `delib_std`, `death_benefit_form` = `none`, `risk_rider_sum` = `10000.0`, `rating_factor` = `1.25`, `rating_add_permille` = `2.5`, `rating_age_shift` = `3`, `rating_end_m` = `60`, `rating_kind` = `medical`, `accident_rider_sum` = `20000.0`, `di_waiver` = `1`, `di_rider_annuity` = `6000.0`, `ci_share` = `0.5`, `care_rider_annuity` = `3000.0`, `survivor_rider_annuity` = `2400.0` |
 | 18 | **Schema point: surplus.** Descends from point 5 and is still computed as point 5: no formula reads the columns it sets; as 5 with `policy_id` = `DE-IDX-0018`, `surplus_use_next` = `index_wahl`, `surplus_switch_m` = `61`, `surplus_use_payout` = `teildynamisch`, `av_sur_pp_init` = `350.0`, `bonus_si_init` = `800.0`, `term_bonus_pp_init` = `120.0`, `bonus_res_pp_init` = `400.0`, `bonus_annuity_pp_init` = `60.0`, `risk_bonus_pct` = `0.25`, `bwr_key_init` = `150.0`, `sockel_pp_init` = `200.0` |
@@ -650,7 +650,7 @@ an expense is the insurer's cash outgo in `net_cf`. All levels **[std]**.
 | Aufschlag auf die Abschlusskosten `expense_acq_makler_bsum_once` | 1,5 % of the *Beitragssumme* on the same points, else 0; a row of `param_tariff_type.csv`, read by `expense_acq_makler_bsum()` | added to `expense_acq_bsum_once` at inception, so the insurer's acquisition outgo rises by the amount the charges recover [std] (task Vertriebsweg makler) |
 | Premium charge `β` (`charge_admin_prem_inst`) | 3 % of each gross premium collected, a row of `param_tariff_type.csv`; 5,5 % on `sales_channel` = `direkt` that is not a *Nettotarif* (`acq_run_prem_direkt` added, `charge_admin_prem_rate()`) | *Verwaltungskosten* |
 | Reserve charge `γ` (`charge_admin_av_ann`) | 0,25 % a year of the post-premium balance, a row of `param_tariff_type.csv`; **0,35 %** (`charge_admin_pup_av_ann`, a row of `param_tariff_type.csv`) in a policy year in which the contract is premium-free (`is_prem_paid_up(12 k)`, read by `charge_admin_av_rate(k)`), in the account and in the § 169 shadow account alike | *Verwaltungskosten* |
-| Maintenance expense | 36,00 € per policy a year (`expense_admin_pp_ann`, a row of `param_tariff_type.csv`), inflating at `expense_infl` = 2,0 %, an item of the core file `param_core.csv` | *Stückkosten* |
+| Maintenance expense | 36,00 € per policy a year (`expense_admin_pp_ann`, a row of `param_tariff_type.csv`), inflating at `expense_infl` = 2,0 %, an item of the core file `param_core.csv`; borne once per contract, on the *Stammscheibe* only (`stamm_factor()`, 1 where `is_stamm_slice()` holds, else 0) | *Stückkosten* |
 | Claim expense | **none** — not modeled | no source, and immaterial beside the benefit |
 
 The charge income (`β` plus `γ` plus the amortised acquisition charge) and the expense outgo are
@@ -963,7 +963,7 @@ Two reported quantities that are not cash flows:
 
     exp_acq_pp(t)   = ( expense_acq_base_bsum() + expense_acq_makler_bsum() ) · BS      at t = t₀ and only if duration_init == 0
                       expense_acq_base_bsum() = expense_acq_net_bsum_once (5 ‰) on net_tariff = 1, else as above
-    exp_maint_pp(k) = expense_admin_pp_ann · (1 + expense_infl)^k      the YEAR's amount
+    exp_maint_pp(k) = expense_admin_pp_ann · (1 + expense_infl)^k · stamm_factor()      the YEAR's amount
     expenses(t)     = ( exp_acq_pp(t) + exp_maint_pp(duration(t)) / 12 ) · l(t)
 
     net_cf(t)          = premiums(t) − claims(t,"DEATH") − claims(t,"LAPSE") − claims(t,"MATURITY")
@@ -975,6 +975,16 @@ a year of it on a closed cohort is exactly the annual grid's charge; the inflati
 **anniversary**, because it compounds in policy years and a twelfth-rooted inflation would be a
 different assumption wearing the same number. What the finer grid buys is that a policy leaving
 mid-year bears administration only for the months it was there.
+
+**The maintenance expense falls once per contract (the Stammscheibe).** The *Stückkosten* are a cost
+the insurer has per contract and not per euro of premium or benefit, so they are borne once per
+contract. `exp_maint_pp(k)` is multiplied by `stamm_factor()`, which is 1.0 where `is_stamm_slice()`
+holds (`slice_kind` = `stamm`) and 0.0 on every other slice, such as a *Dynamik* increase, a
+*Zuzahlung*, a *Nachversicherung* or any other slice; that slice bears none of the maintenance
+expense. On every point of the slice `stamm`, and so on every contract of one slice, the factor is 1.0
+and nothing changes; no error is raised on any point. The acquisition expense (`exp_acq_pp`), the
+acquisition charge and the premium-based and reserve charges are **not** multiplied: they stay per
+slice, as before.
 
 **`result_cf()` publishes, indexed by the month `t` and in this order:**
 
@@ -1081,7 +1091,8 @@ M1. **Open the month.** `duration(t) = t // 12` selects the year's state; the po
 M2. **Collect the premium where one is due**, `prem_due(t)` in the first month of the policy year:
     `premiums(t) = P(duration(t))·l(t)`.
 M3. **Incur the insurer's expenses** on the month's opening in-force: the acquisition expense at `t₀`
-    for new business, and a twelfth of the year's maintenance every month.
+    for new business, and a twelfth of the year's maintenance every month, on the *Stammscheibe* of the
+    contract only (`stamm_factor()`).
 M4. **End of the month — decrements and benefits.** Deaths at `q^m_d(t)`; then surrenders at `w^m_l(t)`
     on the survivors of death. Deaths take `D(duration(t))`, surrenders `V(duration(t))`. Through the
     final policy year the surrender rate is zero, and at `t = 12n−1` the survivors of death are

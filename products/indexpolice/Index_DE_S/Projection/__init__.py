@@ -3011,6 +3011,21 @@ def exp_acq_pp(t):
             + expense_acq_makler_bsum()) * beitragssumme()            # noqa: F821
 
 
+def stamm_factor():
+    """The share of a rule that falls once per contract and not per slice: 1.0 on the
+    *Stammscheibe* of the contract, 0.0 on every other slice.
+
+    ``is_stamm_slice()`` read as a factor, so that a per-contract expense is multiplied by it
+    and the slices that are not the *Stammscheibe* (a *Dynamik*, a *Zuzahlung*, a *Nachversicherung*
+    or any other slice) carry none of it. A point of the slice ``stamm`` is 1.0, and no error is
+    raised on any point.
+
+    Read by :func:`exp_maint_pp`, the maintenance expense the insurer incurs once per contract,
+    docs/core.md, "The contract and its slices", rule 2.
+    """
+    return 1.0 if is_stamm_slice() else 0.0                          # noqa: F821
+
+
 def exp_maint_pp(k):
     """Maintenance expense per policy: 36.00 EUR a year inflating at 2.0 % (``expense_infl``).
 
@@ -3019,8 +3034,13 @@ def exp_maint_pp(k):
     carries the inflation its duration has already accumulated.  It is the **year's**
     amount; :func:`expenses` charges a twelfth of it each month, and the inflation factor
     steps on the anniversary because it compounds in policy years.
+
+    A per-policy cost of the contract, so it falls once per contract: multiplied by
+    :func:`stamm_factor`, it is borne by the *Stammscheibe* alone, and a slice that is not the
+    *Stammscheibe* (a *Dynamik* increase, a *Zuzahlung*, a *Nachversicherung*) bears none of it.
+    On the *Stammscheibe* and on every point of the slice ``stamm`` nothing changes.
     """
-    return param("expense_admin_pp_ann") * inflation_factor(12 * k)       # noqa: F821
+    return param("expense_admin_pp_ann") * inflation_factor(12 * k) * stamm_factor()  # noqa: F821
 
 
 def expenses_maint(t):

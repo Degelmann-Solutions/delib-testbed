@@ -269,3 +269,31 @@ def test_the_survivor_s_annuity_in_payment_is_the_core_s(survivor):
             died += item.pols_if(t) * item.mort_rate_mth(t)
     assert paid[0] == end and paid[-1] > end + 12
     assert item.check_no_capital() and item.check_net_cf()
+
+
+def test_the_guaranteed_factor_follows_a_moved_rentenbeginn(tmp_path):
+    """Points 1 and 2 of a scratch copy with ``ret_shift_m`` -12 and 12: the factor of the
+    column is restated for the start that is, ``rf_guar() x annuity_pv(start) = column x
+    annuity_pv(agreed)``, lower for the earlier start and higher for the later; a point
+    without a shift reads exactly the column."""
+    folder = product_copy(tmp_path, BASIS, name="BasisRfMoved")
+    edit_point(folder, 1, ret_shift_m="-12")
+    edit_point(folder, 2, ret_shift_m="12")
+    model = mx.read_model(folder / MODELS[BASIS], name="BasisRfMoved")
+    try:
+        projection = model.Projection
+        for point, sign in ((1, -1), (2, 1)):
+            item = projection[point]
+            stated = float(item.model_point()["rf_guar_pp"])
+            agreed, actual = item.payout_start_mth(), item.ret_start_mth()
+            assert actual == agreed + 12 * sign
+            assert item.rf_guar() * item.annuity_pv(actual, "annuity") == pytest.approx(
+                stated * item.annuity_pv(agreed, "annuity"), rel=1e-12)
+            assert (item.rf_guar() < stated) if sign < 0 else (item.rf_guar() > stated)
+            assert item.rf_guar_pp() == item.rf_guar() is not None
+        for point in (3, 4):
+            item = projection[point]
+            assert item.ret_start_mth() == item.payout_start_mth()
+            assert item.rf_guar() == float(item.model_point()["rf_guar_pp"])
+    finally:
+        model.close()

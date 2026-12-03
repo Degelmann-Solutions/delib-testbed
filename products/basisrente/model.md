@@ -416,6 +416,15 @@ adds the exit `transfer_out`: in the month of the event the survivors of both le
 there is no transfer. On the neutral values, where `transfer_allowed` is 0, and for a past event, nothing changes and
 no error is raised. The full rule is in `technical-notes.md`, "An agreed transfer out of the contract".
 
+## A shifted start and the guaranteed factor
+
+Where `ret_shift_m` moves the annuity's start (or a call in the *Abrufphase* takes its place), the
+core's `ret_start_mth()` differs from the agreed `payout_start_mth()`. The product's `rf_guar_pp()`
+then converts the stated guaranteed factor from the agreed start to the actual one:
+`rf_guar_pp · annuity_pv(agreed, "annuity") / annuity_pv(actual, "annuity")`. The current factor
+`rf_curr()` is unchanged. On the neutral values, in payment, or with no start, the column's value
+stands. See `technical-notes.md`, "The guaranteed factor at a shifted *Rentenbeginn*".
+
 ## Death, the survivor channel and the *Rentengarantiezeit*
 
 With the survivor rider off — `survivor_share = 0`, the base design and the anchor's setting

@@ -1032,6 +1032,27 @@ the *Risikoüberschuss* of the payout phase, and `ann_bonus_rate` is the mechani
 to the annuitant. A model that converted on its own best-estimate mortality would abolish the wedge
 and, with it, the whole German payout-phase surplus mechanic (pitfall 11).
 
+**The guaranteed factor at a shifted *Rentenbeginn* (`ret_shift_m`, the *Abruf*).** The core moves the
+start of the annuity by `ret_shift_m` months, and a call in the *Abrufphase* can take its place, so
+`ret_start_mth()` may differ from the agreed `payout_start_mth()`. The guaranteed factor `R_g` is
+promised for the agreed start, and where the start is moved it is converted to the actual one on the
+contract's own annuity bases (a life annuity of 1 euro a year with the rhythm, the *Rentengarantiezeit*,
+the term and the escalation of the contract, at the *Rechnungszins* of the contract and the annuity table
+of the tariff):
+
+    R_g(actual) = rf_guar_pp · ä(agreed) / ä(actual)      ä(s) = annuity_pv(s, "annuity")
+
+An earlier start lowers the guaranteed factor and a later one raises it; the current factor `rf_curr()`
+already reads the age at the actual start and is not touched. The conversion applies on a contract
+before its *Rentenbeginn* only. It does not apply where `rf_guar_pp` is 0 or less, where the contract is
+in payment at the valuation date (the *Rentner* keeps the stated annuity), where the point has no
+*Rentenbeginn* on the grid, or where the actual start equals the agreed one or lies before the frame;
+the cell then returns the column's value, with no error. On the neutral value `ret_shift_m` 0 with no
+call this is every shipped point. The cell is `rf_guar_pp()`, which the core's `rf_guar()` reads;
+`rentenfaktor_applied()`, the conversion annuity `ann_pp(k)` and the reserve `res_guar_pp_mth(t)` follow
+from it. The conversion check is not changed. Simplest choice taken: the one ratio of present values,
+no further adjustment for the options or the surplus.
+
 **An agreed extension of the deferment (`extend_m`, `extend_term_m`).** From the policy month `extend_m`
 (counted from 1, 0 = never) the *Rentenbeginn* is moved `extend_term_m` months later, provided the
 extension acts (set, and not past) and its month lies before the agreed start, `extend_m − 1 <

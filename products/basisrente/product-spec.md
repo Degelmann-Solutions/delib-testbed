@@ -428,6 +428,14 @@ components** — a level base, a contractual escalation and a behavioural top-up
 is a contract fact**: the *Zuzahlung* take-up is a modeller's view, because the buyer pays it out of a
 profit not known until the year end.
 
+***Wechsel der Zahlweise.*** The contract may be agreed to change its payment frequency from a policy
+month on (`change_m`, counted from 1; `prem_freq_next` the new frequency, `-` for no change). From that
+month the *laufende Beitrag* carries the *Ratenzahlungszuschlag* of the new frequency, from the policy
+year that begins in or after the change month; the amount before the loading, the benefits and the
+*Zuzahlung* are unchanged, and no fee falls on the change. A change agreed in the past has no effect, and
+neither has a change on a single premium or on a paid-up contract. Modelled as the rule on
+`prem_freq_changes()`.
+
 ### The Rechnungszins, the guarantee vintages and the Zillmerung cap
 
 The rule: § 2 DeckRV fixes the maximum rate at which a German life insurer may discount its statutory

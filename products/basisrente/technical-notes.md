@@ -697,6 +697,25 @@ with `φ = prem_freq_load` at `prem_freq` from `prem_freq_table.csv`. For `prem_
 *Einmalbeitrag* is paid once, in year `k = 0` and only when `duration_init = 0`, and `φ = 1` — a
 single payment carries no *Ratenzahlungszuschlag* (pitfall 8).
 
+**An agreed change of the payment frequency.** From the policy month `change_m` (counted from 1, 0 = never)
+the contract is paid at `prem_freq_next` (`-` = no change), and the premium of the projection year whose
+first month is in effect from that month takes the *Ratenzahlungszuschlag* of the new frequency:
+
+```
+φ(k) = prem_freq_load of prem_freq_next     if change_m > 0, prem_freq_next ≠ "-", and 12 k ≥ change_m − 1 − 12 duration_init
+     = prem_freq_load of prem_freq          otherwise
+```
+
+The cells are `prem_freq_changes()` (the product's override, `((change_m(), prem_freq_next()),)`, or `()`
+where `change_m()` is 0 or `prem_freq_next()` is `-`), `prem_freq_mth(t)`, `prem_freq_load_mth(t)`
+and `instalments_mth(t)` of the core, read at `12 k` by `prem_pp(k)`. The premium stays one payment a
+year at the first month of the projection year (`prem_due`), and the tariff premium before loading
+(`prem_gross_pp(k)`) and the benefit are unchanged. No fee falls on the change. The *Zuzahlung* carries
+no loading and is unchanged. The rule has no effect on a single premium, whose loading is 1.000, nor on
+a paid-up contract, whose premium flow share is 0. Whether the change month lies before the valuation
+date is decided by the core's `event_value`, not by this cell. Neutral value `change_m = 0` or
+`prem_freq_next = -` changes nothing.
+
 The *Zuzahlung* is behavioural and carries no frequency loading:
 
 ```

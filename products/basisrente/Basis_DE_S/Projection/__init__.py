@@ -603,6 +603,28 @@ def prem_gross_pp(k):
             * (1.0 + float(model_point()["dyn_rate"])) ** duration_y(k))
 
 
+def prem_freq_changes():
+    """The agreed change of the premium payment frequency: ``((change_m(), prem_freq_next()),)``
+    from the policy month ``change_m()`` on; ``()``, none, where ``prem_freq_next()`` is ``-``
+    or ``change_m()`` is 0.
+
+    From the model point's ``change_m`` and ``prem_freq_next`` columns. The pair is read by
+    :func:`prem_freq_mth`, whose month cells :func:`prem_freq_load_mth` and
+    :func:`instalments_mth` carry the new frequency; :func:`prem_pp` reads the loading of the
+    first month of each projection year, so the year that begins in or after the change
+    month takes the new *Ratenzahlungszuschlag*. The premium stays one payment a year
+    (:func:`prem_due`), and the *Zuzahlung* carries no loading. Whether the change month lies
+    before the valuation date is the core's :func:`event_value`, not this cell's.
+
+    Override reason: the contract changes its payment frequency from an agreed policy month
+    on, the pair of its event columns, docs/core.md, "The agreed events", rule 4;
+    products/basisrente/technical-notes.md
+    """
+    if prem_freq_next() == "-" or change_m() == 0:                   # noqa: F821
+        return ()
+    return ((change_m(), prem_freq_next()),)                         # noqa: F821
+
+
 def prem_pp(k):
     """P(k): the *laufender Beitrag* paid per premium-paying policy in year k.
 

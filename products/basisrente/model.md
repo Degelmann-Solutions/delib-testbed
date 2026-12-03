@@ -288,6 +288,14 @@ opens at `3 600,00 × 1,02^18 = 5 141,69 €`, not at 3 600,00 €. The *Ratenza
 `prem_freq_load()` multiplies the *laufender Beitrag* and **nothing else**: not the *Zuzahlung*,
 which is a single payment, and not an *Einmalbeitrag*, for which it is 1,000. Both streams stop
 at `k_conv()`, and the *Zuzahlung* stops again once `duration_y(k) ≥ zuzahlung_end_dur`.
+
+**An agreed change of the payment frequency.** The columns `change_m` (policy month from 1, 0 = never) and
+`prem_freq_next` (`-` = no change) state a change from a month on. The product's `prem_freq_changes()`
+returns `((change_m(), prem_freq_next()),)` where both are set and `()` otherwise, so `prem_freq_load_mth(12 k)`
+in `prem_pp(k)` takes the *Ratenzahlungszuschlag* of the new frequency from the projection year whose first
+month is in effect. The premium stays one payment a year at the start of the year, the *Zuzahlung* carries no
+loading, and the tariff premium and the benefits are unchanged. Neutral values change nothing; a change
+agreed before the valuation date has no effect. No fee falls on the change.
 `zuz_take_up` is published as a cells of its own rather than hidden inside `zuz_pp`, because it
 is a **utilisation rate and not a contract term** — the top-up is paid out of a profit not
 known until the year end — and a model that treats the *Zuzahlung* as contractual has quietly

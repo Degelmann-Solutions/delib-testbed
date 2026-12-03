@@ -343,9 +343,9 @@ value; the points are described under *Worked example*.
 | `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point | none |
 | `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point | none |
-| `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | none |
-| `topup_amount` | number ≥ 0 | The amount of the top-up. Neutral value `0.0` on every point | none |
-| `topup_effect` | enum {term, benefit, fund, new_slice, prem_buyout, guarantee_new_basis, guarantee_unchanged} | What the top-up raises or changes. Neutral value `benefit` on every point | none |
+| `topup_m` | int ≥ 0 | Policy month of the top-up (*Zuzahlung*), counted from 1; 0 for never. Neutral value `0` on every point | `topup_year()`, `account_move_columns()` (section "The agreed Zuzahlung") |
+| `topup_amount` | number ≥ 0 | The amount of the top-up per policy. Neutral value `0.0` on every point | `topup_pp()`, `account_move_columns()` (where with `topup_m`) |
+| `topup_effect` | enum {term, benefit, fund, new_slice, prem_buyout, guarantee_new_basis, guarantee_unchanged} | What the top-up raises or changes. Neutral value `benefit` on every point; read by no formula of this product, since a *Zuzahlung* after *Rentenbeginn* has no effect and the rule does not ask the contribution state | none |
 | `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase; 0 for never. Neutral value `0` on every point | none |
 | `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | none |
 | `nv_end_age` | int ≥ 0 | Age at which the guaranteed insurability ends. Neutral value `0` on every point | none |
@@ -1017,6 +1017,35 @@ Consequences:
 - **Pool.** `pool_gefoerdert_pp(k)` includes the amount from `wd_repay_year()` on.
 - **Benefit.** A repayment at or after *Rentenbeginn* has no effect: no account is open from `k_conv()` on, so `account_move_pp` is zero there, and no error is raised.
 - **Checks.** The roll-forward checks count the movement through `account_moved_pp` and `account_move_guar_pp`, and the cash flow check reads the `premiums` column of the frame, which `premiums(t)` publishes with the repayment in it; no check cell is changed.
+
+### The agreed Zuzahlung (a payment in beyond the contribution)
+
+An agreed *Zuzahlung* is an event of the model point: `topup_m`, the policy month of the additional payment, counted from 1 (0 for never), and `topup_amount`, the amount per policy in euros (0.0 for none). The rule acts only where `event_acts(topup_m())` holds and `topup_amount()` is above 0.0: on `topup_m` 0 or `topup_amount` 0.0 no entry is added and no error is raised, and an event at or after *Rentenbeginn* acts in no month. The column `topup_effect` is read by no formula: a *Zuzahlung* after *Rentenbeginn* has no effect, and the rule does not ask the state of the contribution.
+
+The payment is a single amount beyond the contribution, booked into the annual account of one projection year, as the transfer in and the repayment are:
+
+    topup_year()  = (event_t(topup_m()) + 11) // 12      -1 where event_acts is false   (the core's account_move_origin_mth() is 0)
+    topup_pp(k)   = topup_amount()  for k = topup_year(), else 0.0
+    topup_cost_pp(k) = - charge_admin_prem_inst · topup_pp(k)
+
+The event month is booked at the start of the projection year that begins in it, and where it lies inside a year at the start of the next one. Above the core's lists, `account_move_columns()` appends, while the event acts and `topup_amount()` is above 0.0, the three entries
+
+    ("topup",      topup_pp,      "dk",                  "start", "premiums", True)
+    ("topup_pool", topup_pp,      "pool_ungefoerdert",   "start", "",         False)
+    ("topup_cost", topup_cost_pp, "dk",                  "start", "",         False)
+
+The first moves the *Deckungskapital* at the timing `start`, before the year's interest, so it earns the year's interest and every later year's; it pays into the column `premiums` in the first month of that year, as a payment in, and it moves the *Beitragsgarantie* by the full amount. The second records the same amount in the unsubsidised pool, the money whose benefit falls under the ordinary private-annuity rules, with no column and without moving the guarantee. The third takes the administration charge of the tariff on the payment out of the *Deckungskapital*, with no column and without moving the guarantee. On the neutral values the list is the core's, unchanged.
+
+Consequences:
+
+- **Not a contribution.** The *Zuzahlung* is a payment beyond the contribution of the year and draws no subsidy. `eigenbeitrag_pp`, `contrib_extra_pp`, `contrib_total_pp`, `prem_to_av_pp` and `mindesteigenbeitrag_pp` do not read it, so it does not count toward the *Mindesteigenbeitrag*, and the *Ratenzuschlag* does not fall on it.
+- **No Zulage.** `zulage_entitlement_pp`, `zulage_granted_pp` and `zulage_pp` do not read the amount: it creates no entitlement and no Zulage, and `pool_gefoerdert` does not include it.
+- **Charges.** No acquisition charge falls on it. The administration charge is `charge_admin_prem_inst` of the amount, once, in the year of the event; the fixed administration charge `charge_admin_pp_ann` and the percentage charges on the contributions do not change.
+- **Account.** `dk_pp(k)` carries the net amount, the payment less the administration charge, from the year after `topup_year()` on, and `av_total_pp` with it, and in its own year the net amount bears that year's interest. The *Überschussguthaben* is not touched.
+- **Beitragsgarantie.** `guar_pp(k)` rises by the full amount, without the charge, from the year after `topup_year()` on, the guarantee being nominal.
+- **Pool.** `pool_ungefoerdert_pp(k)` includes the amount from `topup_year()` on; `pool_gefoerdert_pp(k)` does not.
+- **Benefit.** The account and the guarantee carry the amount into the conversion, so the annuity at *Rentenbeginn* rises with it. A *Zuzahlung* at or after *Rentenbeginn* has no effect: no account is open from `k_conv()` on, so `account_move_pp` is zero there.
+- **Checks.** The roll-forward checks count the movements through `account_moved_pp` and `account_move_guar_pp`, and the cash flow check reads the `premiums` column of the frame; no check cell is changed.
 
 ### The agreed transfer out (*Anbieterwechsel* out)
 

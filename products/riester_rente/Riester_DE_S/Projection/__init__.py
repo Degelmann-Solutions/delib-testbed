@@ -3000,6 +3000,42 @@ def wd_repay_pp(k):
     return 0.0
 
 
+# === the agreed Zuzahlung (a payment in beyond the contribution)
+
+
+def topup_year():
+    """The projection year the agreed *Zuzahlung* is booked in, the year whose first month the
+    event falls in or, where the event lies inside a year, the year after it; -1 for none.
+
+    The event month :func:`topup_m` acts where :func:`event_acts` holds; the movement of the
+    annual account is struck at the start of its year, ``12 k``, so the year is
+    ``(event_t(m) - account_move_origin_mth() + 11) // 12``.  On the neutral value 0 it is -1.
+    """
+    m = topup_m()                                                    # noqa: F821
+    if not event_acts(m):                                            # noqa: F821
+        return -1
+    return (event_t(m) - account_move_origin_mth() + 11) // 12      # noqa: F821
+
+
+def topup_pp(k):
+    """The *Zuzahlung* per policy as the movement of projection year k: :func:`topup_amount` in
+    the year :func:`topup_year`, 0.0 in every other."""
+    if k == topup_year():                                            # noqa: F821
+        return topup_amount()                                        # noqa: F821
+    return 0.0
+
+
+def topup_cost_pp(k):
+    """The administration charge on the *Zuzahlung* per policy as the movement of projection
+    year k, negative: ``-charge_admin_prem_inst`` times :func:`topup_pp`.
+
+    The *Zuzahlung* carries the administration charge of the tariff on the contributions and no
+    acquisition charge, so it is the one percentage charge of the product that falls on a
+    payment outside the contribution.
+    """
+    return -param("charge_admin_prem_inst") * topup_pp(k)            # noqa: F821
+
+
 def account_move_columns():
     """The movements of the contract's accounts: the core's entries of the pots and of the
     state subsidy, then the agreed transfer in, then the agreed withdrawal, then the agreed
@@ -3019,14 +3055,22 @@ def account_move_columns():
     entries follow last: the repayment into the *Deckungskapital* ``dk`` at the timing ``start``,
     paid into the column ``premiums`` as a payment in, not a contribution, and moving the
     *Beitragsgarantie*, and its record in the subsidised pool ``pool_gefoerdert``, with no column
-    and without moving the guarantee.  On the neutral values the list is the core's, unchanged.
+    and without moving the guarantee.  Where :func:`event_acts` of :func:`topup_m` holds and
+    :func:`topup_amount` is above 0.0, three entries follow behind them: the *Zuzahlung* into the
+    *Deckungskapital* ``dk`` at the timing ``start``, paid into the column ``premiums`` as a
+    payment in and moving the *Beitragsgarantie*; its record in the unsubsidised pool
+    ``pool_ungefoerdert``, with no column and without moving the guarantee; and the
+    administration charge on it, :func:`topup_cost_pp`, out of ``dk`` at ``start``, with no
+    column and without moving the guarantee.  On the neutral values the list is the core's,
+    unchanged.
 
     Override reason: an agreed transfer in from another provider is a movement of the annual
     account, products/riester_rente/technical-notes.md:943; an agreed withdrawal of capital for
     the home or a pension split is a payment out of it, products/riester_rente/technical-notes.md
     "The agreed withdrawal of capital"; the agreed repayment of a withdrawal for the home is a
     payment into it, products/riester_rente/technical-notes.md "The agreed repayment of withdrawn
-    capital"
+    capital"; an agreed Zuzahlung is a payment in beyond the contribution, products/riester_rente/
+    technical-notes.md "The agreed Zuzahlung"
     """
     entries = pot_move_columns() + subsidy_move_columns()            # noqa: F821
     if event_acts(transfer_in_m()) and transfer_in_amount() > 0.0:  # noqa: F821
@@ -3043,6 +3087,12 @@ def account_move_columns():
         entries = entries + (
             ("wd_repay", wd_repay_pp, "dk", "start", "premiums", True),                    # noqa: F821
             ("wd_repay_pool", wd_repay_pp, "pool_gefoerdert", "start", "", False),        # noqa: F821
+        )
+    if event_acts(topup_m()) and topup_amount() > 0.0:              # noqa: F821
+        entries = entries + (
+            ("topup", topup_pp, "dk", "start", "premiums", True),                # noqa: F821
+            ("topup_pool", topup_pp, "pool_ungefoerdert", "start", "", False),   # noqa: F821
+            ("topup_cost", topup_cost_pp, "dk", "start", "", False),             # noqa: F821
         )
     return entries
 

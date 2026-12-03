@@ -241,6 +241,18 @@ paid follows it: the savings premium, the charges on the premium, the account, t
 benefits; the *Beitragssumme* and the zillmered charge follow the schedule. On `prem_adj_m` 0 nothing changes, and
 no error is raised.
 
+**The agreed top-up.** A top-up agreed in the model point, `topup_m` above 0 with `topup_amount` above 0, is a
+single payment into the *Deckungskapital*, not a premium. The product's `account_move_columns()` gains two entries
+behind `admin_av_sur`, only where `event_acts(topup_m())` holds and `topup_amount()` is above 0: `topup`, the
+amount `topup_pp(k)` at the timing `start` into the column `premiums`, moving the guarantee, and `topup_cost`, the
+acquisition cost `topup_cost_pp(k) = −charge_acq_sp_once × topup_pp(k)` at `start`, column `""`, zero on a net
+tariff. `topup_year()` names the policy year that begins in the top-up's month, or the one after it where that
+month is not the first of a year, and `topup_pp(k)` is the amount in that year only. The sum rolls into the account
+with the year's interest, the payment stands in `premiums` in the year's first month on `pols_if(12k)`, and the
+premiums paid back on death rise from the following year. The *Ansammlungsguthaben*, the *Beitragssumme* and the
+zillmered charge stay as they are; `topup_effect` is not read and no minimum or maximum is tested. On `topup_m` 0 or
+`topup_amount` 0.0 nothing changes, and no error is raised; a top-up after the *Rentenbeginn* acts in no month.
+
 ## The § 169 Abs. 3 floor, carried as a difference
 
 The surrender value is floored at the *Deckungskapital* that results from spreading the charged
@@ -484,7 +496,7 @@ ever stop being the same arithmetic — the failure it exists to catch.
 | `annuity_due_factor()` | — | diagnostic only | The **monthly** annuity-due factor on the shipped proxy at the guarantee basis, 271,0003 on the anchor, so the *Rentenfaktor* the proxy would imply is `10 000 / 271,0003 = 36,90` against the shipped 32,00. **No cash flow reads it.** It exists because the [std] *Rentenfaktor* and the [std] annuity table are **not calibrated to each other**, and the *Rentenfaktor* is authoritative. Monthly is what the annuity is; the annual-step model needed a twelve in the denominator to say the same thing |
 
 Not implemented at all, and named here rather than left to be discovered: no *Bonusrente*
-ledger; no *Zuzahlung* (gap 15); no survivor's-annuity or BU rider [S10]; no § 163 VVG
+ledger; no *Zuzahlung* beyond the agreed top-up (gap 15); no survivor's-annuity or BU rider [S10]; no § 163 VVG
 adjustment of the guaranteed *Rentenfaktor*, recorded as a model risk instead [R3] [R17]; no
 dynamic surrender, because the surrenderer forfeits a guaranteed *Rentenfaktor* struck on old
 bases and a rate-gap formula does not capture that; no premium-default path, although § 166 VVG

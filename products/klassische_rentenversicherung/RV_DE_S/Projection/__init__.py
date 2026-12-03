@@ -420,7 +420,7 @@ monthly payments — and it is a thing the annual grid could only approximate.
   than hidden. **They are not calibrated to each other, and the *Rentenfaktor* is
   authoritative**: it fixes the benefit amount, while the mortality proxy fixes only how long
   that amount is paid. No cash flow reads it.
-- No *Bonusrente* ledger, no *Zuzahlung*, no survivor's-annuity or BU rider, no § 163 VVG
+- No *Bonusrente* ledger, no survivor's-annuity or BU rider, no § 163 VVG
   adjustment of the guaranteed *Rentenfaktor*, no dynamic surrender, no premium-default path
   and no tax. Each is named in the technical notes where it belongs.
 - **No death benefit after the *Rentenbeginn***. *Beitragsrückgewähr in der Rentenbezugsphase*
@@ -1456,13 +1456,73 @@ def account_move_columns():
     """The entries of the core's account movements the product books, in order: the core's
     pot and subsidy entries (none on the neutral values), then the administration charge on the
     *Ansammlungsguthaben*, ``admin_av_sur``, of :func:`admin_av_sur_pp`, on the account
-    ``av_sur`` at the timing ``end``, column ``""`` and no movement of the guarantee.
+    ``av_sur`` at the timing ``end``, column ``""`` and no movement of the guarantee; then, where
+    the agreed top-up is due (:func:`event_acts` of :func:`topup_m` and :func:`topup_amount`
+    above 0), the top-up ``topup``, :func:`topup_pp`, into the *Deckungskapital* at the timing
+    ``start``, column ``premiums`` and moving the guarantee, and its acquisition cost
+    ``topup_cost``, :func:`topup_cost_pp`, out of the same account at ``start``, column ``""``.
 
     Override reason: the administration charge on the *Ansammlungsguthaben* is a movement of
-    that account, products/klassische_rentenversicherung/technical-notes.md:810
+    that account, products/klassische_rentenversicherung/technical-notes.md:810; the agreed
+    top-up is a movement of the *Deckungskapital*, products/klassische_rentenversicherung/technical-notes.md, "The agreed top-up"
     """
-    return pot_move_columns() + subsidy_move_columns() + (            # noqa: F821
+    entries = pot_move_columns() + subsidy_move_columns() + (        # noqa: F821
         ("admin_av_sur", admin_av_sur_pp, "av_sur", "end", "", False),)  # noqa: F821
+    if event_acts(topup_m()) and topup_amount() > 0.0:               # noqa: F821
+        entries = entries + (                                        # noqa: F821
+            ("topup", topup_pp, "av", "start", "premiums", True),    # noqa: F821
+            ("topup_cost", topup_cost_pp, "av", "start", "", False))  # noqa: F821
+    return entries
+
+
+def topup_year():
+    """The policy year of the agreed top-up's payment, -1 for none.
+
+    The top-up ``topup_m()`` (a policy month counted from 1) pays into the account of the policy
+    year that begins in its month, where the month is the first of a policy year, and otherwise
+    into the year that begins after it: ``(event_t(topup_m()) - account_move_origin_mth() + 11) // 12``
+    on the core's grid, where the origin is the start of policy year 0. -1 where
+    :func:`event_acts` of :func:`topup_m` is false, that is for 0 (never) and for a past event,
+    which name no year of the frame. An event behind the frame names a year beyond it, and no
+    movement falls in the frame.
+    """
+    if not event_acts(topup_m()):                                    # noqa: F821
+        return -1
+    return (event_t(topup_m()) - account_move_origin_mth() + 11) // 12  # noqa: F821
+
+
+def topup_pp(k):
+    """The top-up paid per policy into the *Deckungskapital* in policy year k: :func:`topup_amount`
+    in its year :func:`topup_year`, else 0.0.
+
+    The amount is the agreed *Einmalbetrag* into the account; it is a payment across the contract's
+    boundary in the column ``premiums`` at the first month of the year, paid on
+    ``pols_if(12 k)``, and it moves the guaranteed benefit, so the premiums paid back on death rise
+    from the following year (:func:`prem_cum_pp`). It is not part of :func:`prem_pp`, the premium of
+    the schedule, and not of the *Beitragssumme*. No minimum or maximum is tested, and
+    :func:`topup_effect` is not read.
+
+    Override reason: the agreed top-up is a movement of the *Deckungskapital*, products/klassische_rentenversicherung/technical-notes.md, "The agreed top-up"
+    """
+    if k == topup_year():                                            # noqa: F821
+        return topup_amount()                                        # noqa: F821
+    return 0.0
+
+
+def topup_cost_pp(k):
+    """The acquisition cost of the top-up in policy year k, per policy, negative: the agreed
+    top-up's share ``charge_acq_sp_once`` of :func:`topup_pp`, taken from the *Deckungskapital* at
+    the start of the year. 0.0 on a net tariff (:func:`is_net_tariff`), which carries no
+    acquisition charge, and in every year but the top-up's.
+
+    It is a booking inside the contract, column ``""``: no payment, and no movement of the
+    guarantee. The *Ansammlungsguthaben* is not touched.
+
+    Override reason: the top-up bears its own acquisition charge, products/klassische_rentenversicherung/technical-notes.md, "The agreed top-up"
+    """
+    if is_net_tariff():                                              # noqa: F821
+        return 0.0
+    return -param("charge_acq_sp_once") * topup_pp(k)                # noqa: F821
 
 
 def av_moved(k, account):

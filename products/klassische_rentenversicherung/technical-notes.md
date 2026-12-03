@@ -44,8 +44,9 @@ citations do establish is the shape of each recursion, and that is what this fil
   arithmetic [REG-R18] [REG-R19]; the *Sicherungsbedarf* test [REG-R20]; the Solvency II best
   estimate, risk margin, SCR and MCR [REG-R6]; IFRS 17 [REG-R55]; and **all taxation** — every cash
   flow is gross of *Kapitalertragsteuer*, *Solidaritätszuschlag* and *Kirchensteuer* [REG-R38]. Also
-  not modeled, each for a stated reason: the *Bonusrente* surplus system [R24]; *Zuzahlung*, which no
-  source names (gap 15); the survivor's-annuity and BU riders [S10] [S4]; § 163 VVG adjustment of the
+  not modeled, each for a stated reason: the *Bonusrente* surplus system [R24]; a *Zuzahlung* beyond the one
+  the model point states, which no source names (gap 15; the agreed top-up is modelled, "The agreed top-up");
+  the survivor's-annuity and BU riders [S10] [S4]; § 163 VVG adjustment of the
   guaranteed *Rentenfaktor* [R3] [R17] [REG-R27]; and § 169 Abs. 6 [R1].
 - **Projection frequency.** **Monthly grid over an annual product**, so the model runs on **two
   clocks**. The contract's own natural period is the *Versicherungsjahr*: the *Rechnungszins* is
@@ -269,8 +270,8 @@ The right-hand column names the points that exercise each attribute away from it
 | `dyn_end_m` | int ≥ 0 | Last policy month with indexation; 0 for never ending. Neutral value `0` on every point | none |
 | `dyn_form` | enum {premium, benefit} | Whether the indexation is set on the premium or on the benefit. Neutral value `premium` on every point | none |
 | `dyn_step_form` | enum {annual, triennial} | The rhythm of the indexation steps. Neutral value `annual` on every point | none |
-| `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | none |
-| `topup_amount` | number ≥ 0 | The amount of the top-up. Neutral value `0.0` on every point | none |
+| `topup_m` | int ≥ 0 | Policy month of the top-up, counted from 1; 0 for never. Neutral value `0` on every point | `topup_year()`, `topup_pp()`, `account_move_columns()` (where with `topup_amount`) |
+| `topup_amount` | number ≥ 0 | The amount of the top-up. Neutral value `0.0` on every point | `topup_pp()`, `topup_cost_pp()`, `account_move_columns()` (where with `topup_m`) |
 | `topup_effect` | enum {term, benefit, fund, new_slice, prem_buyout, guarantee_new_basis, guarantee_unchanged} | What the top-up raises or changes. Neutral value `benefit` on every point | none |
 | `nv_m` | int ≥ 0 | Policy month of the guaranteed insurability increase; 0 for never. Neutral value `0` on every point | none |
 | `nv_sum` | number ≥ 0 | The sum or annual annuity of the increase. Neutral value `0.0` on every point | none |
@@ -638,6 +639,7 @@ groups differ in; the items equal in both are rows of `param_tariff_type.csv`, e
 | `acq_surcharge_years` (`param_tariff_type.csv`) | 5 policy years (1 on a single premium) | 5 | **[std]**; "The makler surcharge" below |
 | `acq_run_prem_direkt` (`param_tariff_type.csv`) | 0,0250 of each premium over the premium term, the direkt channel's running acquisition charge, zillmer rate 0 | 0,0250, zillmer rate 0 | **[std]** (task Vertriebsweg direkt); "The direkt running charge" below |
 | `acq_open_pp_init` / `acq_m_left_init` (model point) | the open acquisition cost per policy at the valuation date and its repayment months; above 0 they replace the zillmered balance still open | the same | **[std]** (task offene Abschlusskosten); "The open acquisition cost" below |
+| `charge_acq_sp_once` (`param_tariff_type.csv`) | 0,025 of the amount of an agreed top-up, taken from the *Deckungskapital* in the year of the top-up; 0 on a net tariff | 0,025 | decision of the owner, 2026-12-01; "The agreed top-up" below |
 
 **The makler surcharge (sales channel `makler`, [std]).** On `sales_channel = makler`
 the total *Abschlusskosten* are `acq_total_bsum_makler` = 40 ‰ of the *Beitragssumme*. Only the cost
@@ -738,6 +740,39 @@ after the event month carries the adjusted premium; the years before keep the co
 premium paid; the *Beitragssumme* follows the schedule, and with it the zillmered acquisition charge
 `zillmer_amount`, which is intended. The dynamic increase `dyn_rate` continues on the adjusted premium. No
 check cell is changed, and on every point with `prem_adj_m` 0 nothing changes and no error is raised.
+
+**The agreed top-up ([std], task Zuzahlung als vereinbartes Ereignis).** Where the model point states a
+top-up, `topup_m` above 0 with `topup_amount` above 0, a single payment per policy goes into the
+*Deckungskapital* once, as a movement of the account `av` and no premium. It is an entry of
+`account_move_columns()`, `topup`, at the timing `start`, column `premiums`, `moves_guarantee` True, with the
+amount `topup_pp(k)` of the policy year `k = topup_year()`:
+
+    topup_year()   = −1, where event_acts(topup_m()) is false (never, or a past event);
+                     else (event_t(topup_m()) − account_move_origin_mth() + 11) // 12
+    topup_pp(k)    = topup_amount()  where k = topup_year();  0.0 otherwise
+
+The year is the one that begins in the top-up's month, where that month is the first of a policy year, and
+otherwise the year that begins after it: the money is counted at the start of the year, before the year's
+interest, as the *Sparbeitrag* is. The payment stands in the column `premiums` in the first month of that year,
+on the count `pols_if(12k)` the annual account is weighted at, so the premium income of the year carries it. It
+is no premium of the schedule: `prem_pp`, the *Beitragssumme* and the premium-side charges do not read it. The
+amount is credited with the year's interest like the rest of the account, and it enters the guarantee base
+`prem_cum_pp(k + 1)` in full, so the premiums paid back on death rise by the whole amount from the following
+year.
+
+The acquisition charge on the top-up is `topup_cost`, an entry of the same timing, `start`, column `""` and no
+movement of the guarantee:
+
+    topup_cost_pp(k) = − charge_acq_sp_once × topup_pp(k)     charge_acq_sp_once = 0,025, param_tariff_type.csv
+
+It is 2,5 % of the amount paid in, taken from the *Deckungskapital* in the year of the top-up, a booking inside
+the contract with no payment. On a net tariff (`is_net_tariff()`) it is 0.0. The *Ansammlungsguthaben* and the
+zillmered charge `alpha` are not touched, and the *Beitragssumme* stays as written.
+
+A top-up after the *Rentenbeginn* (`accounts_open(k)` false) acts in no month, as every movement of the account
+does. The rule checks no minimum or maximum and does not read `topup_effect`. On every point with `topup_m` 0 or
+`topup_amount` 0.0 the list is not extended, so the cells give what they gave before and no error is raised. The
+point 21 of the base run carries a top-up, and its result changes by that rule; no check cell is changed.
 
 ---
 
@@ -1828,7 +1863,7 @@ In rough order of leverage on a German deferred-annuity block.
    on the anchor cell that compression was worth 388,36 €, 1,7 % of the payout phase, and the
    whole of it sat outside the *Rentengarantiezeit*, where the count is fixed and the two grids
    agree to the cent.
-8. **Everything the model does not do.** No *Bonusrente*, no *Zuzahlung*, no survivor's annuity, no
+8. **Everything the model does not do.** No *Bonusrente*, no *Zuzahlung* beyond the agreed top-up, no survivor's annuity, no
    § 163 VVG adjustment, no *Zinszusatzreserve*, no MindZV allocation, no *Sicherungsbedarf* test, no
    tax. Each is named where it belongs above; together they are the reason this is a mechanics
    demonstration and not a valuation.

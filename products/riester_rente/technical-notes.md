@@ -164,6 +164,17 @@ The first-order rate of the generations 2002 and 2004, which the same annuity fa
 *Rentenfaktor* read, is that of the insured's own sex (`mort_tariff_unisex` 0 in `param_keyed.csv`,
 see the generations above), so the shifted table is read on the own sex for these two generations.
 
+**The accumulation table of the generations 2002 to 2007 (decision of the owner, 2026-12-01).** For
+the points whose `tariff_generation` is `2002`, `2004`, `2005`, `2006` or `2007` (issue windows 2002
+to 2003, 2004, 2005, 2006 and 2007 to 2011 of `generation_table.csv`), the death rates before
+*Rentenbeginn* are those of DAV 1994 T, the base proxy `dav1994t_proxy` of the core's table factory,
+in place of `dav2008t_proxy`. The rows of `param_table_keys.csv` for `mort_table`
+give the access, at age shift 0 and factor 1 for both sexes, so the first-order rate and the best
+estimate `q(t) = mort_rate_at_age(x(t)) · mort_be_factor` read the same table, with the factor 0.75
+unchanged. The generations 2012 to 2022 and every shipped point without a row keep `dav2008t_proxy`.
+The payout phase and its table `dav2004r_proxy`, or `dav1994r_proxy` for the generations 2002 and
+2004 as above, are not touched.
+
 ### Cells vocabulary
 
 `Data` publishes `input_dir`, `model_point_table`,
@@ -1221,7 +1232,8 @@ ones, `q_mth = 1 − (1 − q)^(1/12)` and likewise for `w` and `θ`:
                          = l(t)          otherwise   (the core's count in payment and run-off)
 
 with `q(t) = mort_rate_at_age(x(t)) · mort_be_factor` in accumulation, the own sex's rate of
-`dav2008t_proxy`, and `annuity_mort_rate(sex, x(t)) · annuity_mort_be_factor` in payout, the own
+`dav2008t_proxy` (for the generations 2002, 2004, 2005, 2006 and 2007 of `dav1994t_proxy`, see
+"The accumulation table of the generations 2002 to 2007"), and `annuity_mort_rate(sex, x(t)) · annuity_mort_be_factor` in payout, the own
 sex's rate of `dav2004r_proxy` at the birth year, each capped at 1; the table's rate is 1 at
 `x = omega_age() − 1 = 120` and passes through the factor as 1, so the closure identity closes
 exactly — the certainty falling in the terminal year's **last month**.

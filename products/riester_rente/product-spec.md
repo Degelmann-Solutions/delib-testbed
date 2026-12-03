@@ -374,6 +374,10 @@ established is the *rate* at which they occur, which is experience data, not sta
    for the tariff generations 2002 and 2004 the annuity basis is the period base table
    `dav1994r_proxy` with an age shift by year of birth, a documented departure from that property
    for those two generations only; every other generation keeps the generational table.
+   **Exception (decision of the owner, 2026-12-01):** for the tariff generations 2002, 2004, 2005,
+   2006 and 2007 the accumulation death table before *Rentenbeginn* is the DAV 1994 T proxy
+   `dav1994t_proxy`, the table in force when these contracts were concluded, in place of
+   `dav2008t_proxy`; the generations 2012 to 2022 keep `dav2008t_proxy`.
 10. No *Rentengarantiezeit* length and no payout-phase surplus system was established at any carrier
     (gaps 11, 12); ten years is the common German market length `[unverified]`. A constant annuity
     is the base run because the AltZertG constrains which surplus systems are available [R1]; model

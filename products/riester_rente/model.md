@@ -537,6 +537,13 @@ cohort structure, which this library does not hold. The opening state of the in-
 `av_pp_init`, `av_sur_pp_init`, `guar_pp_init`) was rolled forward on the mortality files the model
 read before its switch to the table factory and is kept as contract data.
 
+**The keyed accumulation table of the generations 2002 to 2007** (decision of the owner, 2026-12-01).
+The rows of `param_table_keys.csv` for `mort_table` give the death table before *Rentenbeginn* of the
+generations `2002`, `2004`, `2005`, `2006` and `2007` the base proxy `dav1994t_proxy` (DAV 1994 T) at
+age shift 0 and factor 1.00, in place of `dav2008t_proxy`. The first-order rate and the best estimate
+(with `mort_be_factor` 0.75) read the same table. The generations 2012 to 2022 and every point without
+a row keep `dav2008t_proxy`. The annuitant table is not touched by these rows.
+
 ### How the time-like input columns are keyed
 
 The model's own time index is **0-based**, so each time-like column in the inputs had to be

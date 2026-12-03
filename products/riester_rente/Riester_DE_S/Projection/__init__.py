@@ -100,7 +100,11 @@ No mortality file is read: the death rates come from the core's table factory th
 ``annuity_mort_table`` = ``dav2004r_proxy`` in the payout, on the insured's own sex; for the
 generations 2002 and 2004 the keyed access of *param_table_keys.csv* reads the base table
 ``dav1994r_proxy`` instead, at the attained age plus the age shift by year of birth of
-*param_age_shift.csv*.
+*param_age_shift.csv*. For the generations 2002, 2004, 2005, 2006 and 2007 the same file
+gives the accumulation a keyed access to ``dav1994t_proxy`` (DAV 1994 T) in place of
+``dav2008t_proxy``, at age shift 0 and factor 1, so the first-order and the best-estimate
+death rates of those generations read the table in force at their conclusion
+(decision of the owner, 2026-12-01).
 
 .. rubric:: Naming
 
@@ -823,7 +827,9 @@ def mort_rate(t):
     The basis **switches at ``t_conv()``**, and the two adjustments run in opposite
     directions because the direction of prudence forks by product.  In accumulation the
     rate is ``mort_rate_base(t) x mort_be_factor``, the core's ``mort_rate_at_age(x(t))`` on
-    ``dav2008t_proxy`` and the own sex, with the factor at 0.75: a first-order *death* table
+    the table of the life's keyed access and the own sex, which is ``dav2008t_proxy`` and for
+    the generations 2002, 2004, 2005, 2006 and 2007 ``dav1994t_proxy`` (decision of the owner,
+    2026-12-01), with the factor at 0.75: a first-order *death* table
     assumes mortality higher than expected, so the best estimate sits below it.  In payout
     it is ``annuity_mort_rate(sex, x(t)) x annuity_mort_be_factor`` on the annuitant table of
     the life's access (``dav2004r_proxy``, or ``dav1994r_proxy`` with an age shift by year of

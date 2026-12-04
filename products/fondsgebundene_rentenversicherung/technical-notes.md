@@ -560,6 +560,34 @@ whatever its sex. The best estimate `mort_rate` stays on the own sex in every ge
 of its own sex at the first order and `mort_be_factor` times that same table. The generations
 2013, 2015, 2022 and 2025 keep the blend at `unisex_mix_male = 0.5`; nothing changes for them.
 
+**The annuitants' table (Rententafel), decision of the owner, 2026-12-01.** The annuitants in payment
+do **not** stand on the death table. The tariff leads the optional item `annuity_mort_table` of
+`param_tariff_type.csv`, with the value `dav2004r_proxy`, the core's generational proxy of DAV 2004 R
+(`docs/core.md`, "The annuity role and the age shift by year of birth"), so the annuity role of the core
+(`annuity_role_led()`) reads that table, not `mort_table`. Its rate is read at the attained age and at the
+year of birth `birth_year`, which the core's generational reader takes; it is the table of the annuitants,
+and no shift by cohort is written (no row of `param_age_shift.csv`). What the table decides:
+
+- `payout_mort_rate_mth(t)`, the death rate of an annuitant in payment, from `payout_t()` on, on the
+  annuitant's own sex, with `annuity_mort_be_factor` = 1.0 as the best estimate on top of it;
+- `rf_curr()`, the current *Rentenfaktor* at *Rentenbeginn*, through `annuity_mort_access_gen`, at the
+  interest of the generation (`rf_curr_rate()`); the applied factor stays `max(rf_guar(), rf_curr())`;
+- `res_mort_mth(t)`, the death rate of the reserve in payment, through `annuity_mort_access_basis`;
+- `annuity_omega_age()`, the end age of the table, 121 for `dav2004r_proxy` as for `dav2008t_proxy`, so the
+  frame `proj_len()` keeps its length.
+
+Where `mort_tariff_unisex()` is 1, the factor and the reserve take the unisex blend of the annuity table
+at `unisex_mix_male = 0.5` (the core's `annuity_mort_rate_of`); the payout's own survival,
+`payout_mort_rate_mth(t)`, reads the annuitant's own sex as the core has it, so the two read the sexes
+differently in that case. That difference is open and not modelled away here.
+
+The accumulation phase does not change. The *Risikobeitrag* (`mort_rate_tariff_mth(t)`) and the deaths
+before *Rentenbeginn* (`mort_rate_mth(t)`) still stand on `dav2008t_proxy` of the row `mort_table`, the
+death table, and the best estimate is the same as before. The guaranteed *Rentenfaktor* of
+`rentenfaktor_table.csv` is unchanged. On a contract with the full capital choice (`annuitize_share` 0)
+no payment stream changes and no error is raised; on a contract that annuitises, the annuitants die on
+the table above from *Rentenbeginn*, which is the intended effect of the row.
+
 **The additive rating [std], task of 2026-11-30.** A rated risk carries an extra mortality of
 `rating_add_permille` per mille of the sum, a yearly rate `a = rating_add_permille / 1000`, added
 **after** every other factor and capped at 1:
@@ -899,6 +927,14 @@ that exclusion visible rather than merely asserted.
     av_maturity_pp() = F_BEF_DECR(n − 1)
     annuity_mth_pp() = av_maturity_pp() / rf_unit × R      rf_unit = 10 000, a row of param_tariff_type.csv
 
+`R_c` in the block above is the core's `rf_curr()` (`rentenfaktor_applied()` takes `rf_applied()` by
+`rf_form`, `guar_max` the greater of `rf_guar()` and `rf_curr()`), struck at the generation's interest on the
+annuity role's table `dav2004r_proxy` (the row `annuity_mort_table`, see "The annuitants' table" above). The
+column `rentenfaktor_curr` of `rentenfaktor_table.csv` is a diagnostic that no formula reads. The figures of
+the worked example below that rest on the column (a current factor equal to the guaranteed one) are therefore
+not the applied factor of the present model; they stand only where `rf_curr()` gives no more than
+`rf_guar()`, and they are to be re-read from a run of the model.
+
 The shipped `rentenfaktor_table.csv` is **[std] and derived, not observed**. The 0 %
 *Rechnungszins* it rests on is no longer an inference from a classic tariff: a fondsgebundene AVB
 states it — *"bei der Kalkulation der zu Vertragsbeginn garantierten Rentenfaktoren … einen
@@ -1135,7 +1171,8 @@ one becomes a test.
    table, DAV 2008 T [R17] [REG-R48]; the conversion guarantee rests on DAV 2004 R [R16]
    [REG-R49]. Assert that `mort_rate_tariff_at_age` reads the death table `dav2008t_proxy` of
    the table factory and `rentenfaktor_guar` reads `rentenfaktor_table.csv`, and that no cells
-   reads both.
+   reads both. The annuity role reads `dav2004r_proxy` (the row `annuity_mort_table`), not the death
+   table, from *Rentenbeginn* on; a cell that read the annuity table in the accumulation phase is the error.
 4. **Using one mortality basis for the charge and for the decrement.** That makes the
    *Risikoergebnis* identically zero and deletes the mechanic. Assert that `mort_rate(t)` lies
    below `mort_rate_tariff(t)` in every month and that `Σ charge_risk − Σ death_strain` is
@@ -1469,7 +1506,7 @@ on the tariff basis would print zero there and look healthy doing it.
 
 **The annuity the contract exists for.** The *Fondsguthaben* at *Rentenbeginn* is
 **129,694.58 EUR**. The *Rentenfaktor* is read at `ret_age = 67`, not at `age(359) = 66`;
-guaranteed and current are both 25.00, so `rentenfaktor_applied() = 25.00` and the monthly
+guaranteed and current are both 25.00 in the table's diagnostic column, so `rentenfaktor_applied() = 25.00` *if* the core's `rf_curr()` on `dav2004r_proxy` is no higher, which this paragraph does not verify; the monthly
 annuity is 129,694.58 / 10,000 x 25.00 = **324.24 EUR**. The off-by-one would fetch 24.45 and
 understate the pension by 2.2 %.
 

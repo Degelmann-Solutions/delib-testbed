@@ -290,6 +290,16 @@ woman's about 36 % — 7,262424 less 6,232046 = 1,030378 € on the anchor, 14,1
 25 % while both rates stood on the tariff's own unisex file, until the switch to the table
 factory. One basis for both makes the risk result identically zero.
 
+**The annuitants in payment stand on the annuity table, not on the death table.** The item
+`annuity_mort_table` of `param_tariff_type.csv`, `dav2004r_proxy` (decision of the owner, 2026-12-01),
+makes the core's annuity role read the generational proxy of DAV 2004 R, read at the year of birth, for
+the annuitants: `payout_mort_rate_mth(t)` from *Rentenbeginn* on, `rf_curr()`, and the reserve in payment.
+The death table `dav2008t_proxy` stays the table of the *Risikobeitrag* and of the deaths before
+*Rentenbeginn*. No cell changes; the frame's end age is the same, 121 on both tables. Where
+`mort_tariff_unisex` is 1 the factor and the reserve take the unisex blend of the annuity table, while the
+payout's own survival reads the annuitant's own sex, as the core has it (`technical-notes.md`, "The
+annuitants' table").
+
 The two monthly conversions are deliberately different. Mortality is split **linearly**,
 `mort_rate_mth = mort_rate / 12`, because the tariff's *Risikobeitrag* is `q(x)/12` times the
 *riskiertes Kapital* and charge and decrement must share the split, or the model manufactures a
@@ -395,6 +405,7 @@ wherever the repository is checked out.
 |---|---|---|
 | `model_point_file` | `model_point_table()` | `model_point_table.csv` |
 | (no file) | (the core's `mort_rate_at_age`, `mort_rate_tariff_at_age`) | `mort_table` in `param_tariff_type.csv` |
+| (no file) | (the core's annuity role, `annuity_mort_rate_table`, `payout_mort_rate_mth`) | `annuity_mort_table` in `param_tariff_type.csv`, `dav2004r_proxy` |
 | `lapse_file` | `lapse_table()` | `lapse_table.csv` |
 | `charge_file` | `charge_table()` | `charge_table.csv` |
 | `fund_scenario_file` | `fund_scenario_table()` | `fund_scenario_table.csv` |

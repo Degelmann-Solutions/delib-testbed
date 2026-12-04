@@ -55,7 +55,8 @@ fund_scenario_file        data.fund_scenario_table()         fund_scenario_table
 rentenfaktor_file         data.rentenfaktor_table()          rentenfaktor_table.csv
 prem_freq_file            data.prem_freq_table()             prem_freq_table.csv
 param_file                data.param()                       param_tariff_type.csv
-(no file)                 tables.q(), through the core       mort_table in param_tariff_type.csv
+(no file)                 tables.q(), through the core       mort_table in param_tariff_type.csv;
+                                                             generation rows in param_table_keys.csv
 ========================  =================================  ==========================
 
 .. rubric:: Naming
@@ -192,7 +193,9 @@ in the month. An implementation can pass either one alone.
 
 The *Risikobeitrag* is priced on a **death** table, the first-order DAV 2008 T proxy
 ``dav2008t_proxy`` of the core's table factory, which the tariff chooses in the row
-``mort_table`` of ``param_tariff_type.csv``. The tariff rate is the core's
+``mort_table`` of ``param_tariff_type.csv``; for the generations 2000, 2005 and 2007 the
+rows of ``param_table_keys.csv`` choose the DAV 1994 T proxy ``dav1994t_proxy`` instead,
+in the first order and in the best estimate alike, through the core's ``mort_table_access``. The tariff rate is the core's
 ``mort_rate_tariff_at_age``, the unisex blend of the table's two sexes at
 ``unisex_mix_male = 0.5`` for the generations from 2013, and for the generations 2000, 2005,
 2007, 2008 and 2012 the table of the policy's own sex (:func:`mort_tariff_unisex`, 0 there).
@@ -2034,7 +2037,8 @@ def mort_rate_tariff_mth(t):
     table at the attained age, ``0.5 q_M + 0.5 q_F`` of ``dav2008t_proxy``, at the neutral
     load, the same whatever the policy's sex, and 1 where the blend is 1 (from the
     generation 2013 on; for the generations 2000 to 2012 the rate of the policy's own sex,
-    :func:`mort_tariff_unisex`).  This cells and
+    :func:`mort_tariff_unisex`).  For the generations 2000, 2005 and 2007 the table read is
+    ``dav1994t_proxy``, the access of ``param_table_keys.csv`` (``mort_table_access``).  This cells and
     :func:`rentenfaktor_guar` stand on the model's two mortality bases, and **no cells
     reads both**: a German fondsgebundene contract prices its death charge on a death
     table and its conversion guarantee on an annuity table, and using one for both

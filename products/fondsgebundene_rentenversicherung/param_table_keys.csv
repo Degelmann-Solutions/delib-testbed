@@ -1,0 +1,4 @@
+item,tariff_generation,sex,smoker,value,age_shift,factor,basis,provenance
+mort_table,2000,-,-,dav1994t_proxy,0,1.0,Setzung,"death table before Rentenbeginn of generation 2000 is DAV 1994 T, the table of its conclusion, not DAV 2008 T; decision of the owner, 2026-12-01"
+mort_table,2005,-,-,dav1994t_proxy,0,1.0,Setzung,"death table before Rentenbeginn of generation 2005 is DAV 1994 T, the table of its conclusion, not DAV 2008 T; decision of the owner, 2026-12-01"
+mort_table,2007,-,-,dav1994t_proxy,0,1.0,Setzung,"death table before Rentenbeginn of generation 2007 is DAV 1994 T, the table of its conclusion, not DAV 2008 T; decision of the owner, 2026-12-01"

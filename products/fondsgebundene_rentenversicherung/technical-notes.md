@@ -428,7 +428,7 @@ own, which need not follow from the year of issue. No cell reads the table or th
 | Acquisition-charge spreading | Evenly over the first **five contract years**, i.e. `min(60, 12 × prem_term_y)` months | [R1] [REG-R28] |
 | Death benefit (base) | `max(Fondsguthaben, Summe der gezahlten Beiträge)` — *Beitragsrückgewähr* | [S2] |
 | *Risikobeitrag* base | `max(Todesfallleistung − Fondsguthaben, 0)`, recomputed monthly | [S1] |
-| *Risikobeitrag* mortality basis | A **death** table — DAV 2008 T, first order — not the annuity table | [R17] [REG-R48] |
+| *Risikobeitrag* mortality basis | A **death** table — DAV 2008 T, first order (DAV 1994 T for the generations 2000, 2005 and 2007, decision of the owner, 2026-12-01) — not the annuity table | [R17] [REG-R48] |
 | *Rentenfaktor* rule | `max(garantierter, aktueller)` at *Rentenbeginn* | [S4] [R22] |
 | *Rentenfaktor* conversion basis | DAV 2004 R, generational, at an underlying rate of currently 0 % p.a. | [S10] (classic tariff, transfer is an inference); [R16] [REG-R49] |
 | *Rückkaufswert* | The ***Zeitwert***, which on a pure unit-linked contract **is the *Fondsguthaben*** | [R1] [REG-R28] |
@@ -518,7 +518,8 @@ easily as a modern table loaded **up**; the proxy stands for either. Both orders
 of the Deutsche Aktuarvereinigung, are not public and are **not redistributed by this library**.
 The product ships no mortality file: the first-order table is `dav2008t_proxy` of the core's
 table factory (`docs/core.md`, "The table factory"), which the tariff chooses in the row
-`mort_table` of `param_tariff_type.csv`, a **[std] Makeham-form proxy** by sex for ages 0 to 120:
+`mort_table` of `param_tariff_type.csv`, except for the generations 2000, 2005 and 2007, which
+read `dav1994t_proxy` through `param_table_keys.csv` (paragraph below), a **[std] Makeham-form proxy** by sex for ages 0 to 120:
 
     q(M, x) = 0.00022 + b_M × 1.10^x,   b_M from the anchor q(M, 37) = 0.0012
     q(F, x) = 0.00016 + b_M × 1.10^(x − 3)
@@ -581,9 +582,22 @@ at `unisex_mix_male = 0.5` (the core's `annuity_mort_rate_of`); the payout's own
 `payout_mort_rate_mth(t)`, reads the annuitant's own sex as the core has it, so the two read the sexes
 differently in that case. That difference is open and not modelled away here.
 
-The accumulation phase does not change. The *Risikobeitrag* (`mort_rate_tariff_mth(t)`) and the deaths
-before *Rentenbeginn* (`mort_rate_mth(t)`) still stand on `dav2008t_proxy` of the row `mort_table`, the
-death table, and the best estimate is the same as before. The guaranteed *Rentenfaktor* of
+The accumulation phase does not change for the generations from 2008 on. The *Risikobeitrag*
+(`mort_rate_tariff_mth(t)`) and the deaths before *Rentenbeginn* (`mort_rate_mth(t)`) still stand on
+`dav2008t_proxy` of the row `mort_table`, the death table, and the best estimate is the same as before.
+
+**The death table before *Rentenbeginn* for the generations 2000, 2005 and 2007, decision of the owner,
+2026-12-01.** The contracts of these generations, concluded when DAV 1994 T was the table in force, carry
+their death table in the accumulation phase too. The product's `param_table_keys.csv` holds one row per
+generation, `mort_table,<generation>,-,-,dav1994t_proxy,0,1.0`, so the core's `mort_table_access`
+returns `dav1994t_proxy` at age shift 0 and factor 1 for these lives. The first order
+(`mort_rate_tariff_mth(t)`, through `mort_rate_tariff_at_age`) and the best estimate (`mort_rate_mth(t)`,
+`mort_be_factor` = 0.75 times the table of the own sex) both read that table; the *Risikoergebnis* keeps its
+meaning. The row is written for the generation alone: no other generation, and no life of the annuity role,
+changes. The annuitants in payment keep the item `annuity_mort_table`, which the core reads through its own
+access, so a contract of these generations that annuitises changes nothing from *Rentenbeginn* on. The
+generations 2000, 2005 and 2007 are not in use by any shipped model point (the shipped points carry the
+generations 2015 and 2025), so the shipped results stay as they are. The guaranteed *Rentenfaktor* of
 `rentenfaktor_table.csv` is unchanged. On a contract with the full capital choice (`annuitize_share` 0)
 no payment stream changes and no error is raised; on a contract that annuitises, the annuitants die on
 the table above from *Rentenbeginn*, which is the intended effect of the row.
@@ -1168,9 +1182,11 @@ one becomes a test.
    `unit_price(t)/unit_price_open(t) = (1 + gross − ter)^(1/12)` exactly on `base`, and that no
    `charge_*` column contains a TER term.
 3. **Pricing the *Risikobeitrag* on the annuity table.** The death charge is priced on a **death**
-   table, DAV 2008 T [R17] [REG-R48]; the conversion guarantee rests on DAV 2004 R [R16]
+   table, DAV 2008 T [R17] [REG-R48] (DAV 1994 T for the generations 2000, 2005 and 2007); the
+   conversion guarantee rests on DAV 2004 R [R16]
    [REG-R49]. Assert that `mort_rate_tariff_at_age` reads the death table `dav2008t_proxy` of
-   the table factory and `rentenfaktor_guar` reads `rentenfaktor_table.csv`, and that no cells
+   the table factory (`dav1994t_proxy` for the generations 2000, 2005 and 2007, through `mort_table_access`)
+   and `rentenfaktor_guar` reads `rentenfaktor_table.csv`, and that no cells
    reads both. The annuity role reads `dav2004r_proxy` (the row `annuity_mort_table`), not the death
    table, from *Rentenbeginn* on; a cell that read the annuity table in the accumulation phase is the error.
 4. **Using one mortality basis for the charge and for the decrement.** That makes the

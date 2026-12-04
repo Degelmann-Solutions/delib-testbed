@@ -278,7 +278,11 @@ the two sexes at `unisex_mix_male = 0.5`, so the *Risikobeitrag* rate is the sam
 policy's sex [REG-R34] for the generations from 2013. For the generations 2000, 2005, 2007, 2008
 and 2012 the item `mort_tariff_unisex` is 0 (`param_keyed.csv`, decision of the owner, 2026-11-30):
 the first-order rate is the table of the policy's own sex, so the *Risikobeitrag* follows the sex
-there, and the rate of the annuity role reads the own sex the same way. `rentenfaktor_guar` reads `rentenfaktor_table.csv`, standing in for
+there, and the rate of the annuity role reads the own sex the same way. For the generations 2000,
+2005 and 2007 the death table before *Rentenbeginn* is DAV 1994 T, `dav1994t_proxy`, the table of
+their conclusion, not DAV 2008 T: the rows of `param_table_keys.csv` (decision of the owner,
+2026-12-01) give the first order and the best estimate of these generations the older table at
+age shift 0 and factor 1, and the annuitants are not touched. `rentenfaktor_guar` reads `rentenfaktor_table.csv`, standing in for
 DAV 2004 R [R16] [REG-R49]. **No cells reads both** — the arithmetic form of the
 statement that a German fondsgebundene contract carries two mortality bases at once; a model
 pricing the death charge on an annuitant table understates it. The projection then decrements
@@ -295,7 +299,8 @@ factory. One basis for both makes the risk result identically zero.
 makes the core's annuity role read the generational proxy of DAV 2004 R, read at the year of birth, for
 the annuitants: `payout_mort_rate_mth(t)` from *Rentenbeginn* on, `rf_curr()`, and the reserve in payment.
 The death table `dav2008t_proxy` stays the table of the *Risikobeitrag* and of the deaths before
-*Rentenbeginn*. No cell changes; the frame's end age is the same, 121 on both tables. Where
+*Rentenbeginn*, except for the generations 2000, 2005 and 2007, whose death table is `dav1994t_proxy`
+(`param_table_keys.csv`). No cell changes; the frame's end age is the same, 121 on both tables. Where
 `mort_tariff_unisex` is 1 the factor and the reserve take the unisex blend of the annuity table, while the
 payout's own survival reads the annuitant's own sex, as the core has it (`technical-notes.md`, "The
 annuitants' table").
@@ -404,6 +409,7 @@ wherever the repository is checked out.
 | Reference | Cells | File |
 |---|---|---|
 | `model_point_file` | `model_point_table()` | `model_point_table.csv` |
+| `param_table_keys.csv` (read by the core's `Data`, no reference of the product) | (the core's `mort_table_access`, read by `mort_rate_at_age`, `mort_rate_tariff_at_age`) | `mort_table` in `param_tariff_type.csv`, with the generation rows 2000, 2005 and 2007 (`dav1994t_proxy`) |
 | (no file) | (the core's `mort_rate_at_age`, `mort_rate_tariff_at_age`) | `mort_table` in `param_tariff_type.csv` |
 | (no file) | (the core's annuity role, `annuity_mort_rate_table`, `payout_mort_rate_mth`) | `annuity_mort_table` in `param_tariff_type.csv`, `dav2004r_proxy` |
 | `lapse_file` | `lapse_table()` | `lapse_table.csv` |

@@ -38,8 +38,9 @@ expenses, less the death strain*. The gross flows are published beside it —
 the frame rather than merely asserted in prose.
 
 **Two mortality bases at once.** The *Risikobeitrag* the tariff charges is priced on a
-**death** table (DAV 2008 T, first order); the projection decrements on the
-**second-order** best estimate. The wedge between them is the *Risikoergebnis*. The tariff
+**death** table (DAV 2008 T, first order; DAV 1994 T for the generations 2000, 2005 and 2007,
+through the rows of ``param_table_keys.csv``); the projection decrements on the
+**second-order** best estimate on the same table. The wedge between them is the *Risikoergebnis*. The tariff
 rate is the unisex blend of the death table from the generation 2013 on, and the rate of the
 policy's own sex for the generations 2000 to 2012 (the item ``mort_tariff_unisex``), and the best estimate the shipped flat
 ``mort_be_factor = 0.75`` on the rate of the policy's own sex, so the wedge is no fixed

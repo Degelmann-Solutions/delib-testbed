@@ -524,7 +524,7 @@ PACKAGE_PROVENANCE = {
 SWITCHED = {
     "berufsunfaehigkeit": {"mort_table": "dav2008t_proxy", "mort_dis_table": "dav1997ti_proxy"},
     "fondsgebundene_rentenversicherung": {"mort_table": "dav2008t_proxy"},
-    "indexpolice": {"mort_table": "dav2008t_proxy"},
+    "indexpolice": {"mort_table": "dav2008t_proxy", "annuity_mort_table": "dav2004r_proxy"},
     "kapitallebensversicherung": {"mort_table": "dav2008t_proxy",
                                   "mort_nr_table": "dav2008t_nr_proxy",
                                   "mort_r_table": "dav2008t_r_proxy"},
@@ -538,18 +538,21 @@ SWITCHED = {
                                  **{f"mort_pg{grade}_table": f"pflege_pg{grade}_proxy"
                                     for grade in range(1, 6)}},
 }
-# Riester's second role is read by its payout hook and by its ``omega_age``, which names the
-# role whose end age is its horizon; Pflege's five roles of the care grades by the cell that
-# maps a state to its table.
+# The annuity role is read by the core's name of its table and its access of the annuitant,
+# where the tariff leads the role (Index); Pflege's five roles of the care grades by the
+# cell that maps a state to its table.
 CHOICE_READERS = {"mort_table": {"mort_table_name"}, "mort_dis_table": {"mort_rate_dis_at_age"},
                   "mort_nr_table": {"mort_table_smoker"}, "mort_r_table": {"mort_table_smoker"},
-                  "annuity_mort_table": {"annuity_mort_rate", "omega_age"},
+                  "annuity_mort_table": {"annuity_mort_table_name", "annuity_mort_access"},
                   **{f"mort_pg{grade}_table": {"mort_table_grade"} for grade in range(1, 6)}}
 # KLV reads its smoker roles in the access of each life and in the bonus basis, not in a cell
-# that maps the status to a role.
-PRODUCT_CHOICE_READERS = {"kapitallebensversicherung": {
-    item: {"mort_table_access", "mort_table_access2", "bonus_mort_rate_at_age",
-           "bonus_mort_rate_at_age2"} for item in ("mort_nr_table", "mort_r_table")}}
+# that maps the status to a role. Riester's second role is read by its payout hook and by its
+# ``omega_age``, which names the role whose end age is its horizon.
+PRODUCT_CHOICE_READERS = {
+    "kapitallebensversicherung": {
+        item: {"mort_table_access", "mort_table_access2", "bonus_mort_rate_at_age",
+               "bonus_mort_rate_at_age2"} for item in ("mort_nr_table", "mort_r_table")},
+    "riester_rente": {"annuity_mort_table": {"annuity_mort_rate", "omega_age"}}}
 
 
 def choice_readers(product: str, item: str) -> set[str]:
@@ -586,11 +589,15 @@ BASIS_CHOICE_READERS = {
     "basisrente": {"mort_table": {"annuity_mort_access_basis", "mort_table_basis",
                                   "annuity_mort_access_basis2"}},
     # the Indexpolice's Rentenfaktor, its reserve in payment and the value of its survivor's
-    # annuity on the core's accesses of the annuity role, its main table (docs/core.md, "The
-    # Indexpolice on the payout of the core"); its reserve on the annual tariff's rate of the
-    # accumulation (docs/core.md, "The reserve and the Zinszusatzreserve")
+    # annuity on the core's accesses of the annuity role (docs/core.md, "The Indexpolice on the
+    # payout of the core"), which read its main table where the tariff leads no table of that
+    # role and the role's table where it leads one; its reserve on the annual tariff's rate of
+    # the accumulation (docs/core.md, "The reserve and the Zinszusatzreserve")
     "indexpolice": {"mort_table": {"annuity_mort_access_basis", "annuity_mort_access_basis2",
-                                   "annuity_mort_access_gen", "mort_table_basis"}},
+                                   "annuity_mort_access_gen", "mort_table_basis"},
+                    "annuity_mort_table": {"annuity_mort_access_basis",
+                                           "annuity_mort_access_basis2",
+                                           "annuity_mort_access_gen"}},
     # Riester's Rentenfaktor on the purpose annuity, its present value ``ann_factor`` on the
     # core's access of the annuity role (docs/core.md, "The Riester-Rente on the payout of the
     # core"); its reserve on the annual tariff's rate of the accumulation and the
@@ -604,12 +611,15 @@ BASIS_CHOICE_READERS = {
 # The annuity role's table is read for the second life too, by the core's access of the
 # survivor's annuity, ``annuity_mort_access2``, which the column ``claims_survivor`` reaches,
 # in the product that leads the role and publishes the column (docs/core.md, "The benefits
-# after a death in payment").
-SURVIVOR_CHOICE_READERS = {"riester_rente": {"annuity_mort_table": {"annuity_mort_access2"}}}
+# after a death in payment"), and in the Indexpolice, whose survivor's annuity stands the second
+# life on the annuitant table of its tariff.
+SURVIVOR_CHOICE_READERS = {product: {"annuity_mort_table": {"annuity_mort_access2"}}
+                           for product in ("riester_rente", "indexpolice")}
 
 
 # The cells of the Indexpolice that read its choice ``mort_table``: the main role's and the
-# core's accesses of the annuity role, whose table the tariff leads none of.
+# core's accesses of the annuity role, which fall back to the main role where the tariff leads
+# no table of the annuity role.
 INDEX_READERS = {"mort_table_name", "annuity_mort_access_basis", "annuity_mort_access_basis2",
                  "annuity_mort_access_gen", "mort_table_basis"}
 
@@ -1735,8 +1745,9 @@ def test_the_runner_keeps_the_rates_of_an_earlier_point(tmp_path, monkeypatch):
     assert (count, checks, sha, digests) == (traced[0], traced[1], traced[2], traced[5])
     assert sha != shipped[2]
 
-    # the annuitants of the payout read the annuity role, the shipped main table, beside it
-    assert {key[0] for key in after[1]} == {"period_fixture", "dav2008t_proxy"}
+    # beside it, the first-order rates read the shipped main table and the annuitants of the
+    # payout the table of the annuity role, which the tariff leads
+    assert {key[0] for key in after[1]} == {"period_fixture", *SWITCHED[INDEX].values()}
     first = {key: rate for key, rate in after[1].items() if key[0] == "period_fixture"}
     assert first
     sex, age = next((key[1], key[2]) for key in first)
@@ -4534,11 +4545,17 @@ def test_pflege_holds_no_mortality_file_column_item_reference_or_formula(product
 
 def unswitched_copy(tmp_path: Path) -> Path:
     """A scratch copy of Index with the fixture tables that chooses no table: without its
-    row ``mort_table`` and with a ``mort_rate_at_age`` of its own that reads no table, as a
-    product before its switch."""
+    rows ``mort_table`` and ``annuity_mort_table``, without the file that keys the choice of
+    a role by generation, and with a ``mort_rate_at_age`` of its own that reads no table, as
+    a product before its switch."""
     folder = fixture_copy(tmp_path)
     path = folder / "param_tariff_type.csv"
-    drop_layer_rows(path, "mort_table")
+    drop_layer_rows(path, "mort_table", "annuity_mort_table")
+    keys = folder / "param_table_keys.csv"
+    with keys.open(encoding="utf-8", newline="") as handle:
+        assert {row["item"] for row in csv.DictReader(handle)} <= {"mort_table",
+                                                                    "annuity_mort_table"}
+    keys.unlink()
     add_cells(folder / MODELS[INDEX] / "Projection" / "__init__.py",
               'def mort_rate_at_age(x):\n'
               '    """A rate of its own, read off no table.\n\n'
@@ -4707,7 +4724,8 @@ def mort_load_tariff(t, purpose):
 
 
 def test_a_table_rate_of_1_passes_through_the_factor_and_the_load(tmp_path):
-    # the fixture table closes at 66, the last age an Index point attains (ret_age 67)
+    # the fixture table closes at 66, the last age an Index point attains before Rentenbeginn
+    # (ret_age 67); the annuitants die on the table of the annuity role, to its end age
     folder = switched_copy(tmp_path, "period_fixture")
     model_dir = folder / MODELS[INDEX]
     tables_path = model_dir / "CoreData" / TABLES_FILE
@@ -4730,8 +4748,11 @@ def test_a_table_rate_of_1_passes_through_the_factor_and_the_load(tmp_path):
             item = model.Projection[point_id]
             sexes.add(item.sex())
             assert item.omega_age() == 67 == item.ret_age()
-            last = item.proj_len() - 1
-            assert item.age(last) == 66
+            annuity = SWITCHED[INDEX]["annuity_mort_table"]
+            assert item.annuity_mort_table_name() == annuity
+            assert item.age(item.proj_len() - 1) == model.CoreTables.end_age(annuity) - 1
+            last = item.payout_t() - 1
+            assert item.age(last) == 66 and item.age(last + 1) == 67
             # at the closing age, end age minus one: 1, not the factor, the trend or the load
             assert item.mort_rate_base(last) == 1.0 == item.mort_rate_tariff_base(last, "prem")
             assert item.mort_be_factor() == 0.75 and item.mort_load_tariff(last, "prem") == 1.25
@@ -4763,9 +4784,16 @@ def test_a_switched_copy_runs_through_both_engines(tmp_path, monkeypatch):
     assert (count, checks, sha, digests) == (traced[0], traced[1], traced[2], traced[5])
     assert sha != shipped[2]
     assert after[1] and after[1].items() <= at_end.items()
-    assert all(key[0] == "period_fixture" and key[3] is None for key in at_end)
-    # the shipped choice is replaced in the copy: no rate of the shipped table is read
-    assert not [key for key in at_end if key[0] in SHIPPED_TABLES]
+    # the main role reads the chosen period table, without a birth year; the annuitants die on
+    # the generational table of the annuity role, which the tariff leads, at their birth year
+    annuity = SWITCHED[INDEX]["annuity_mort_table"]
+    assert {key[0] for key in at_end} == {"period_fixture", annuity}
+    assert all(key[3] is None for key in at_end if key[0] == "period_fixture")
+    assert all(key[3] is not None for key in at_end if key[0] == annuity)
+    # the shipped choice of the main role is replaced in the copy: no rate of its table is
+    # read, and of the shipped tables only the annuity role's
+    assert not [key for key in at_end if key[0] in SHIPPED_TABLES and key[0] != annuity]
+    assert SWITCHED[INDEX]["mort_table"] != annuity
 
 
 # --------------------------------------------------------------------------- the usage scan
@@ -4779,12 +4807,19 @@ def choosing_copy(tmp_path: Path, table: str, file: str = "param_tariff_type.csv
     """A scratch copy of Index with the fixture tables that chooses ``table`` as its
     ``mort_table`` in ``file``, in place of the shipped choice, and is otherwise clean in the
     usage scan: ``switched_copy``, whose ``unisex_mix_male`` the current *Rentenfaktor* and
-    the reserve in payment read."""
+    the reserve in payment read. It keeps the shipped choice of the annuity role and the file
+    that keys the main role by generation (``INDEX_KEPT_TABLES``)."""
     folder = switched_copy(tmp_path, table)
     path = folder / "param_tariff_type.csv"
     drop_layer_rows(path, "mort_table")
     add_layer_rows(folder / file, {"mort_table": table})
     return folder
+
+
+# The tables a copy of Index that chooses another main table still chooses: the annuity
+# role's, which the tariff leads, and those of the file that keys the main role by generation.
+INDEX_KEPT_TABLES = ({SWITCHED[INDEX]["annuity_mort_table"]}
+                     | keyed_table_choices(PRODUCTS_DIR / INDEX))
 
 
 def scan_of(folder: Path, name: str, edit=None):
@@ -4807,7 +4842,7 @@ def test_the_scan_of_a_shipped_product_holds_the_tables_and_no_problem(product, 
     read = set(usage.reads) & set(usage.layers["tables"])
     choices = SWITCHED.get(product, {})
     assert usage.choices == choices
-    # a table a file names that keys the choice is read too, none in a shipped product
+    # a table a file names that keys the choice is read too
     keyed = keyed_table_choices(PRODUCTS_DIR / product)
     assert read == {item for table in {*choices.values(), *keyed}
                     for item in SHIPPED_ITEMS[table]}
@@ -4868,13 +4903,18 @@ def test_the_scan_counts_the_items_of_a_chosen_table_as_read(tmp_path, file):
     assert usage.problems == []
     assert usage.tables == SHIPPED_ITEMS | {table: fixture_items(table)
                                             for table in FIXTURE_DEFINITIONS}
-    assert usage.choices == {"mort_table": "period_fixture"}
+    annuity = SWITCHED[INDEX]["annuity_mort_table"]
+    assert usage.choices == {"mort_table": "period_fixture", "annuity_mort_table": annuity}
     readers = usage.reads["mort_table"]
     assert readers == INDEX_READERS and readers <= usage.reachable
     for item in fixture_items("period_fixture"):
         assert usage.reads[item] == readers, item
+    # the annuity role's table is read by the cells that read its choice
+    for item in SHIPPED_ITEMS[annuity]:
+        assert usage.reads[item] == usage.reads["annuity_mort_table"], item
     read = set(usage.reads) & set(usage.layers["tables"])
-    assert read == set(fixture_items("period_fixture"))
+    assert read == set(fixture_items("period_fixture")) | {
+        item for table in INDEX_KEPT_TABLES for item in SHIPPED_ITEMS[table]}
     assert len(usage.layers["tables"]) > len(read)
 
 
@@ -4927,8 +4967,11 @@ def test_the_scan_reports_a_chosen_name_the_factory_lacks(tmp_path, file):
     layer = "tariff" if file == "param_tariff.csv" else "tariff_type"
     assert usage.problems == [f"item 'mort_table' of the {layer} layer ({file}) names the"
                               f" table 'nosuch_table', which the factory does not hold"]
-    assert usage.choices == {"mort_table": "nosuch_table"}
-    assert not set(usage.reads) & set(usage.layers["tables"])
+    assert usage.choices == {"mort_table": "nosuch_table",
+                             "annuity_mort_table": SWITCHED[INDEX]["annuity_mort_table"]}
+    # no item is read for the name the factory lacks; the tables the copy keeps are read
+    assert set(usage.reads) & set(usage.layers["tables"]) == {
+        item for table in INDEX_KEPT_TABLES for item in SHIPPED_ITEMS[table]}
 
 
 def test_the_scan_reports_a_tables_item_of_no_table(tmp_path):
@@ -4953,7 +4996,7 @@ def test_the_scan_reports_an_item_a_chosen_table_names_and_the_layer_lacks(tmp_p
 
 def test_the_scan_reports_a_cell_reading_a_tables_item_directly(tmp_path):
     """By a literal call and by a declared indirect read; the table stays unchosen. The
-    copy keeps the shipped choice, whose table is read through the factory."""
+    copy keeps the shipped choices, whose tables are read through the factory."""
     def edit(model):
         model.Projection.new_cells(
             name="probe_direct",
@@ -4971,7 +5014,8 @@ def test_the_scan_reports_a_cell_reading_a_tables_item_directly(tmp_path):
         " not through the table factory",
         "cell probe_direct reads the item 'gen_fixture_m_a' of the tables layer directly,"
         " not through the table factory"]
-    assert param_usage.unchosen_tables([usage]) == sorted(set(ALL_TABLES) - {DAV2008T})
+    assert param_usage.unchosen_tables([usage]) == sorted(
+        set(ALL_TABLES) - {DAV2008T} - INDEX_KEPT_TABLES)
 
 
 def test_the_scan_reports_a_product_defined_tables_path(tmp_path):
@@ -4998,7 +5042,9 @@ def test_the_scan_reports_a_read_around_param_through_the_tables_path(tmp_path):
 
 
 def test_unchosen_tables_names_the_tables_no_model_chooses(tmp_path):
-    others = sorted(set(ALL_TABLES) - {"period_fixture"})
+    # a copy that chooses a fixture table as its main role keeps the tables of its annuity
+    # role and of the file that keys the main role
+    others = sorted(set(ALL_TABLES) - {"period_fixture"} - INDEX_KEPT_TABLES)
     period = scan_of(choosing_copy(tmp_path / "period", "period_fixture"), "UnchosenProbeA")
     assert param_usage.unchosen_tables([period]) == others
     gen = scan_of(choosing_copy(tmp_path / "gen", "gen_fixture"), "UnchosenProbeB")
@@ -5006,9 +5052,10 @@ def test_unchosen_tables_names_the_tables_no_model_chooses(tmp_path):
     assert param_usage.unchosen_tables([none]) == sorted(ALL_TABLES)
     assert param_usage.unchosen_tables([none, period, gen]) == sorted(
         set(others) - {"gen_fixture"})
-    # the copy with the shipped choice chooses Index' table and no other
+    # the copy with the shipped choices chooses Index' tables and no other
     shipped = scan_of(fixture_copy(tmp_path / "shipped"), "UnchosenProbeD")
-    assert param_usage.unchosen_tables([shipped]) == sorted(set(ALL_TABLES) - {DAV2008T})
+    assert param_usage.unchosen_tables([shipped]) == sorted(
+        set(ALL_TABLES) - {DAV2008T} - INDEX_KEPT_TABLES)
     assert param_usage.unchosen_tables([none, period, gen, shipped]) == sorted(
-        set(ALL_TABLES) - {DAV2008T, "period_fixture", "gen_fixture"})
+        set(ALL_TABLES) - {DAV2008T, "period_fixture", "gen_fixture"} - INDEX_KEPT_TABLES)
     assert param_usage.unchosen_tables([]) == []

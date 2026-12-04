@@ -523,7 +523,8 @@ PACKAGE_PROVENANCE = {
 # cell that reads each choice item.
 SWITCHED = {
     "berufsunfaehigkeit": {"mort_table": "dav2008t_proxy", "mort_dis_table": "dav1997ti_proxy"},
-    "fondsgebundene_rentenversicherung": {"mort_table": "dav2008t_proxy"},
+    "fondsgebundene_rentenversicherung": {"mort_table": "dav2008t_proxy",
+                                          "annuity_mort_table": "dav2004r_proxy"},
     "indexpolice": {"mort_table": "dav2008t_proxy", "annuity_mort_table": "dav2004r_proxy"},
     "kapitallebensversicherung": {"mort_table": "dav2008t_proxy",
                                   "mort_nr_table": "dav2008t_nr_proxy",
@@ -539,7 +540,7 @@ SWITCHED = {
                                     for grade in range(1, 6)}},
 }
 # The annuity role is read by the core's name of its table and its access of the annuitant,
-# where the tariff leads the role (Index); Pflege's five roles of the care grades by the
+# where the tariff leads the role (FRV, Index); Pflege's five roles of the care grades by the
 # cell that maps a state to its table.
 CHOICE_READERS = {"mort_table": {"mort_table_name"}, "mort_dis_table": {"mort_rate_dis_at_age"},
                   "mort_nr_table": {"mort_table_smoker"}, "mort_r_table": {"mort_table_smoker"},
@@ -572,11 +573,14 @@ def choice_readers(product: str, item: str) -> set[str]:
 BASIS_CHOICE_READERS = {
     **{product: {"mort_table": {"mort_table_basis"}} for product in (
         "berufsunfaehigkeit", "kapitallebensversicherung")},
-    # FRV's Rentenfaktor, guaranteed and current, on the core's accesses of the annuity role,
-    # its main table (docs/core.md, "The FRV on the payout of the core")
+    # FRV's Rentenfaktor, guaranteed and current, on the core's accesses of the annuity role
+    # (docs/core.md, "The FRV on the payout of the core"), which read its main table where the
+    # tariff leads no table of that role and the role's table where it leads one
     "fondsgebundene_rentenversicherung": {"mort_table": {"mort_table_basis",
                                                          "annuity_mort_access_basis",
-                                                         "annuity_mort_access_gen"}},
+                                                         "annuity_mort_access_gen"},
+                                          "annuity_mort_table": {"annuity_mort_access_basis",
+                                                                 "annuity_mort_access_gen"}},
     "sofortrente": {"mort_table": {"mort_table_basis", "annuity_mort_access_basis",
                                    "annuity_mort_access_basis2"}},
     "klassische_rentenversicherung": {"mort_table": {"mort_table_basis",
@@ -2866,9 +2870,10 @@ def test_frv_monthly_rates_are_the_linear_twelfth_of_the_annual_rates(product_mo
 
 
 def test_frv_passes_a_table_rate_of_1_through_its_factor(tmp_path):
-    """On a scratch copy whose table closes at 66, the last age the anchor attains: the annual
-    best estimate and the annual tariff rate are 1 there, not 0.75 of the table rate or its
-    blend, and the monthly rates their linear twelfth."""
+    """On a scratch copy whose main table closes at 66, the last age the anchor attains before
+    *Rentenbeginn*: the annual best estimate and the annual tariff rate are 1 there, not 0.75
+    of the table rate or its blend, and the monthly rates their linear twelfth. The annuitants
+    die on the table of the annuity role, so the frame runs on to its end age."""
     folder = product_copy(tmp_path, FRV)
     path = tables_file(folder, FRV)
     text = path.read_text(encoding="utf-8")
@@ -2878,8 +2883,11 @@ def test_frv_passes_a_table_rate_of_1_through_its_factor(tmp_path):
     model = mx.read_model(folder / MODELS[FRV], name="FrvThruProbe")
     try:
         item, tables = model.Projection[1], model.CoreTables
-        last = item.proj_len() - 1
-        assert (item.sex(), item.age(last)) == ("M", 66)
+        annuity = SWITCHED[FRV]["annuity_mort_table"]
+        assert item.annuity_mort_table_name() == annuity
+        assert item.age(item.proj_len() - 1) == tables.end_age(annuity) - 1
+        last = item.payout_t() - 1
+        assert (item.sex(), item.age(last), item.age(last + 1)) == ("M", 66, 67)
         assert item.mort_be_factor() == 0.75
         assert tables.q(DAV2008T, "M", 66) == 1.0 == tables.q(DAV2008T, "F", 66)
         assert item.mort_rate_base(last) == 1.0 == item.mort_rate(last)
@@ -2949,7 +2957,8 @@ def test_frv_holds_no_mortality_file_reference_or_formula(product_models):
     layer = model.Data.param_layers()["tariff_type"]
     assert {item: layer[item] for item in layer if "mort" in item or "unisex" in item} == {
         "mort_be_factor": 0.75, "mort_table": DAV2008T, "unisex_mix_male": 0.5,
-        "annuity_mort_be_factor": 1.0, "mort_tariff_unisex": 1}
+        "annuity_mort_be_factor": 1.0, "mort_tariff_unisex": 1,
+        "annuity_mort_table": DAV2004R}
     assert "mort_file" not in model.Data.refs
     assert not [name for name in model.Data.refs if "mort" in name]
     own = sorted(name for name, cell in model.Projection.cells.items()

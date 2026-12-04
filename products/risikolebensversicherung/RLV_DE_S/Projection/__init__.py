@@ -1890,7 +1890,15 @@ def prem_pp(t):
     and ``phi`` where no change is agreed, the values of a change agreed in the core's hooks
     from the year in whose first month it is in effect.  What is collected in month ``t`` is
     :func:`prem_charged_inst_pp`, the instalment the elected *Zahlweise* makes due.
+
+    **Exception, the stub year of a reinstatement**: where :func:`reinstate_stub_share` is above
+    0.0 the amount from :func:`reinstate_t` to the end of that policy year is the premium and
+    the loading of the month :func:`reinstate_t`, the new *Bruttobeitrag* with the extra premium,
+    and is returned without asking the state of the main due date.  The annual premium is then
+    not the same over that whole policy year.
     """
+    if reinstate_stub_share() > 0.0 and reinstate_t() <= t < prem_year_start_mth(reinstate_t()) + 12:
+        return prem_gross_level_pp_mth(reinstate_t()) * prem_freq_load_mth(reinstate_t())  # noqa: F821
     m = prem_year_due_mth(t)
     if m < 0 or not in_prem_term(m) or not is_instalment_due(m):    # noqa: F821
         return 0.0
@@ -1911,13 +1919,21 @@ def prem_rebate_pp(t):
     instalment.  The core's surplus of the policy year, :func:`surplus_total_pp` at
     ``duration(t)``, the risk and the cost surplus, is set against the premium beside the
     rate struck at issue, where it is not 0 and the use is ``beitragsverrechnung``.
+
+    **Exception, the stub year of a reinstatement**: as :func:`prem_pp`, where
+    :func:`reinstate_stub_share` is above 0.0 the amount from :func:`reinstate_t` to the end of
+    that policy year reads the premium and the loading of the month :func:`reinstate_t`, and is
+    returned without asking the state of the main due date.
     """
     m = prem_year_due_mth(t)
-    if m < 0 or not in_prem_term(m) or not is_instalment_due(m):    # noqa: F821
-        return 0.0
-    if not (prem_flows(m) or is_prem_deferred(m) or is_prem_paused(m)):  # noqa: F821
-        return 0.0
-    start = prem_year_start_mth(t)
+    stub = (reinstate_stub_share() > 0.0
+            and reinstate_t() <= t < prem_year_start_mth(reinstate_t()) + 12)
+    if not stub:
+        if m < 0 or not in_prem_term(m) or not is_instalment_due(m):    # noqa: F821
+            return 0.0
+        if not (prem_flows(m) or is_prem_deferred(m) or is_prem_paused(m)):  # noqa: F821
+            return 0.0
+    start = reinstate_t() if stub else prem_year_start_mth(t)
     rebate = (beitragsverrechnung_rate() * prem_gross_level_pp_mth(start)  # noqa: F821
               * prem_freq_load_mth(start))                           # noqa: F821
     surplus = surplus_total_pp(duration(t))                          # noqa: F821
@@ -2170,6 +2186,8 @@ def res_prem_pp(t):
     """
     if is_pup_mth(t):
         return 0.0
+    if t == reinstate_t() and reinstate_stub_share() > 0.0:
+        return reinstate_stub_share() * (prem_net_level_pp("res") + reinstate_prem_add_pp())
     premium = res_prem_paying_pp(t)
     if reinstate_start_mth() >= 0 and t >= reinstate_t() and premium != 0.0:
         return premium + reinstate_prem_add_pp()
@@ -2367,6 +2385,29 @@ def reinstate_start_mth():
     return -1
 
 
+def reinstate_stub_share():
+    """The share of an annual premium that falls due in the stub year of the reinstatement, the
+    policy year of :func:`reinstate_t` from that month on: the months ``t`` from
+    :func:`reinstate_t` to before ``min(prem_year_start_mth(reinstate_t()) + 12, proj_len())`` in
+    which ``is_instalment_due(t)`` and ``in_prem_term(t)`` hold, over
+    ``instalments_mth(reinstate_t())``.
+
+    0.0 where :func:`reinstate_t` is below 0, is the first month of its policy year or lies
+    outside the *Beitragszahlungsdauer*; so on a contract without reinstatement, with one on an
+    anniversary and with an annual *Zahlweise* (no instalment is due in the stub year), where the
+    premium flows again from the next main due date.
+    """
+    start = reinstate_t()
+    if start < 0 or start == prem_year_start_mth(start) or not in_prem_term(start):  # noqa: F821
+        return 0.0
+    n = instalments_mth(start)                                       # noqa: F821
+    if n <= 0:
+        return 0.0
+    end = min(prem_year_start_mth(start) + 12, proj_len())           # noqa: F821
+    due = sum(1 for t in range(start, end) if is_instalment_due(t) and in_prem_term(t))  # noqa: F821
+    return due / n
+
+
 def reinstate_unit_value():
     """The first-order value at the start of month :func:`reinstate_t` of the death benefit per
     1 EUR of sum on the course of the plan, as :func:`pup_unit_value` but from that month: the
@@ -2388,7 +2429,9 @@ def reinstate_prem_annuity():
     """The first-order value at the start of month :func:`reinstate_t` of 1 EUR of net premium
     in each month from then on in which :func:`res_prem_paying_pp` is not 0.0, on the survival
     of the bases of the reserve and the discount of :func:`reinstate_unit_value`, taken
-    backwards from the end of the frame; 0.0 where :func:`reinstate_t` is below 0."""
+    backwards from the end of the frame, plus :func:`reinstate_stub_share`, the premium of the
+    stub year, which counts as paid in month :func:`reinstate_t`; 0.0 where :func:`reinstate_t`
+    is below 0."""
     start = reinstate_t()
     if start < 0:
         return 0.0
@@ -2397,7 +2440,7 @@ def reinstate_prem_annuity():
     for t in range(proj_len() - 1, start - 1, -1):                   # noqa: F821
         value = ((1.0 if res_prem_paying_pp(t) != 0.0 else 0.0)
                  + v * (1.0 - res_mort_mth(t)) * value)
-    return value
+    return value + reinstate_stub_share()
 
 
 def reinstate_prem_add_pp():
@@ -2411,11 +2454,16 @@ def reinstate_prem_add_pp():
     before it stays; the extra premium comes on top, so the reserve of the month of the
     reinstatement is the paid-up sum times the value per 1 EUR, the reserve of the paid-up
     contract.
+
+    Where :func:`reinstate_stub_share` is above 0.0 the gap is also less that share of the net
+    premium ``prem_net_level_pp("res")``, paid in the stub year, and the annuity contains the
+    share.
     """
     start = reinstate_t()
     if start < 0 or not reinstate_prem_annuity() > 0.0:
         return 0.0
-    gap = res_paying_values()[start - t_start()] - pup_sum_pp() * reinstate_unit_value()  # noqa: F821
+    gap = (res_paying_values()[start - t_start()] - pup_sum_pp() * reinstate_unit_value()  # noqa: F821
+           - reinstate_stub_share() * prem_net_level_pp("res"))      # noqa: F821
     return max(0.0, gap) / reinstate_prem_annuity()
 
 

@@ -131,3 +131,57 @@ def test_before_the_reinstatement_the_run_is_the_election_alone(runs):
         for cell in CELLS:
             assert getattr(item, cell)(t) == pytest.approx(getattr(alone, cell)(t),
                                                            rel=1e-12, abs=1e-12), (cell, t)
+
+
+STUB_AT = 43                       # six months after an anniversary, in the stub year
+
+
+def build_stub(tmp_path_factory, name, back: int, freq: str):
+    folder = product_copy(tmp_path_factory.mktemp(name), RLV)
+    set_item(folder, "pup_min_sum", "0.0")
+    point = {"pup_m": "157", "reinstate_m": str(144 + back)}
+    if freq != "annual":
+        point["prem_freq"] = freq
+    edit_point(folder, IN_FORCE, **point)
+    return mx.read_model(folder / MODELS[RLV], name=name)
+
+
+@pytest.fixture(scope="module")
+def stub_runs(tmp_path_factory):
+    models = {
+        "quarterly": build_stub(tmp_path_factory, "RlvStubQuarterly", STUB_AT, "quarterly"),
+        "anniversary": build_stub(tmp_path_factory, "RlvStubAnniversary", 37, "quarterly"),
+        "annual": build_stub(tmp_path_factory, "RlvStubAnnual", STUB_AT, "annual"),
+    }
+    yield {key: model.Projection[IN_FORCE] for key, model in models.items()}
+    for model in models.values():
+        model.close()
+
+
+def test_the_stub_year_pays_the_remaining_instalments_of_the_new_premium(stub_runs):
+    item = stub_runs["quarterly"]
+    back = item.reinstate_t()
+    assert back == item.t_start() + STUB_AT - 1       # policy month 43 is the month 42 of the frame
+    assert item.reinstate_stub_share() == pytest.approx(0.5)
+    year_end = item.prem_year_start_mth(back) + 12
+    full = item.prem_gross_level_pp_mth(back) * item.prem_freq_load_mth(back)
+    due = [t for t in range(back, year_end) if item.prem_due(t)]
+    assert len(due) == 2
+    for t in due:
+        assert item.prem_charged_inst_pp(t) > 0.0
+        assert item.prem_charged_inst_pp(t) == pytest.approx(item.prem_pp(t) / 4, rel=1e-12)
+    for t in range(back, year_end):
+        assert item.prem_pp(t) == pytest.approx(full, rel=1e-12)
+    assert item.check_prem_split()
+    assert item.res_tariff_pp(back) == pytest.approx(
+        item.pup_sum_pp() * item.reinstate_unit_value(), rel=1e-9)
+
+
+def test_the_stub_share_is_zero_on_an_anniversary_and_on_an_annual_payer(stub_runs):
+    assert stub_runs["anniversary"].reinstate_stub_share() == 0.0
+    item = stub_runs["annual"]
+    assert item.reinstate_stub_share() == 0.0
+    back = item.reinstate_t()
+    for t in range(back, item.prem_year_start_mth(back) + 12):
+        assert not item.prem_due(t)
+        assert item.prem_charged_inst_pp(t) == 0.0

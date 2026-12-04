@@ -17,8 +17,13 @@ against a stored number:
 - the frame of every point of another generation is the one it has as shipped;
 - the frame of the point of the generation differs from the one it has as shipped where the
   quantities the table feeds reach the result frame, and is the one it has as shipped where
-  they reach no result column (FRV's *Rentenfaktor*, which feeds the monthly annuity
-  ``annuity_mth_pp`` that the frame does not publish).
+  they reach no result column. Every case moves its frame. FRV's guaranteed *Rentenfaktor*
+  reaches it through the factor applied, ``rentenfaktor_applied()``, the greater of the
+  guaranteed and the current factor, which the case names among its cells: since the current
+  factor stands on the annuity role's table ``dav2004r_proxy`` (the item
+  ``annuity_mort_table`` of ``param_tariff_type.csv``, 87a2a17), the guaranteed factor of the
+  copy is the greater one on the point of the generation, and the annuity it buys reaches the
+  columns ``claims_annuity`` and ``res_tariff``.
 
 ``CASES`` names the product, the table file, the value column, the change (a factor and a
 shift on the value), the generation and its point, a point of another generation, the cells
@@ -68,8 +73,9 @@ CASES = {
     "frv-charge": (FRV, "charge_table.csv", "charge_acq_bsum_once", 1.5, 0.0,
                    "2025", 1, 6, {"alpha_rate": [("res",)]}, True),
     "frv-rentenfaktor": (FRV, "rentenfaktor_table.csv", "rentenfaktor_guar", 1.5, 0.0,
-                         "2015", 6, 1, {"rentenfaktor_guar": [()], "rf_guar": [()]},
-                         False),
+                         "2015", 6, 1, {"rentenfaktor_guar": [()], "rf_guar": [()],
+                                        "rentenfaktor_applied": [()]},
+                         True),
     "basis-charge": (BASIS, "charge_table.csv", "charge_acq_bsum_once", 0.75, 0.0,
                      "2025", 1, 8, {"alpha_rate": [("res",)]}, True),
     "basis-rentenfaktor": (BASIS, "rentenfaktor_table.csv", "rf_curr", 1.5, 0.0,

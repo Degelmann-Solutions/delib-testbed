@@ -24,8 +24,10 @@ against run, never against a stored number:
   tariff type set in a copy): the contract leaves in the month of the *Beitragsfreistellung*,
   the surrender value the reserve less the deduction, the amount and the share
   ``charge_surr_av_once`` of the reserve; every check true.
-- *Without a fixture nothing:* on every shipped point no month is free of premium, no exit is
-  listed and ``claims_surrender`` is 0.
+- *Without a fixture nothing:* on every shipped point no month is free of premium, no surrender
+  of a paid-up contract is listed and ``claims_surrender`` is 0; the only further exit listed is
+  the agreed exchange into a capital-forming insurance where ``convert_m`` acts, paying nothing
+  and leaving in its month alone.
 
 The tests read working copies; no file of the repository is written.
 """
@@ -180,10 +182,28 @@ def test_a_missed_minimum_surrenders_the_contract_at_its_reserve(minimum, shippe
 
 
 def test_no_shipped_point_is_free_of_premium(shipped):
+    """No shipped point is paid-up or surrenders; the one further exit a shipped point lists is
+    the agreed exchange into a capital-forming insurance, where its ``convert_m`` acts
+    (``technical-notes.md``, "The exchange into a capital-forming insurance"): the entry
+    ``("convert", convert_rate, convert_pp, "")``, the rate 1.0 in the month of the exchange
+    alone and no payment."""
+    exchanged = 0
     for point_id in read_points(PRODUCTS_DIR / RLV)[1]:
         item = shipped[point_id]
         assert item.pup_m() == 0, point_id
         assert item.pup_start_mth() == -1 and item.pup_start_t() == -1, point_id
-        assert item.exit_other_columns() == () and item.pup_sum_pp() == 0.0, point_id
+        assert item.pup_sum_pp() == 0.0, point_id
+        exits = item.exit_other_columns()
+        assert all(name != "pup_surrender" for name, *_ in exits), point_id
+        frame = range(item.t_start(), item.proj_len())
+        if item.event_acts(item.convert_m()):
+            exchanged += 1
+            assert [(name, column) for name, _, _, column in exits] == [("convert", "")], point_id
+            month = item.event_t(item.convert_m())
+            assert all(item.convert_rate(t) == (1.0 if t == month else 0.0) for t in frame), point_id
+            assert all(item.convert_pp(t) == 0.0 for t in frame), point_id
+        else:
+            assert exits == (), point_id
         assert not any(item.is_prem_free(t) or item.claims_surrender(t) != 0.0
-                       for t in range(item.t_start(), item.proj_len())), point_id
+                       for t in frame), point_id
+    assert exchanged

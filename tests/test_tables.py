@@ -3742,10 +3742,15 @@ def riester_annuity_factor(item) -> float:
     form on the month grid (docs/core.md, "The Riester-Rente on the payout of the core"):
     monthly in advance at 1 %, the *Rentengarantiezeit* certain, survivorship on the
     geometric twelfths of the blend of 45 % men and 55 % women of ``dav2004r_proxy`` at the
-    point's birth year, at factor 1, to the closing age 120."""
+    point's birth year, at factor 1, to the closing age 120. *Rentenbeginn* is the agreed one,
+    moved later by the months ``extend_term_m`` of an agreed extension that acts from its
+    month ``extend_m`` before that start."""
     w = 0.45
     cohort = item.issue_year() - item.issue_age()
     start = 12 * (item.ret_age() - item.issue_age())
+    extend_m, extend_term_m = item.extend_m(), item.extend_term_m()
+    if extend_term_m > 0 and item.event_acts(extend_m) and extend_m - 1 < start:
+        start += extend_term_m
     guarantee = item.guarantee_period_m()
     total, alive, n = 0.0, 1.0, 0
     while n < guarantee or alive > 0.0:

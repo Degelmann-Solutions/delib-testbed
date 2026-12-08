@@ -4,9 +4,9 @@
   point of a product without the file ``table_access`` and ``table_access_of`` give ``()``
   for every table choice and both sexes, and read neither the generation nor the smoker
   status of the point; ``smoker_key()`` is the point's ``smoker`` as text. The products
-  whose rules ship the file (BU, RV, Pflege, Riester, RLV, Sofort) give every shipped point
-  the access of the row of the file that holds for its generation, sex and smoker status and
-  names the most keys, ``()`` where none holds.
+  whose rules ship the file (BU, RV, FRV, Index, Pflege, Riester, RLV, Sofort) give every
+  shipped point the access of the row of the file that holds for its generation, sex and
+  smoker status and names the most keys, ``()`` where none holds.
 - In a scratch copy of FRV the rows of the file give a life the access of the row that holds
   for its generation, sex and smoker status and names the most keys; the generation and the
   smoker status of the point are read only where a row names one.
@@ -56,6 +56,8 @@ RIESTER = "riester_rente"
 # through the core's keyed access and its first-order rate is the core's, and it keys no
 # choice in another file. KLV keys its main role per generation in ``param_keyed.csv`` and
 # reads its smoker roles in an access of its own, so the loader refuses it rows of the item.
+# FRV ships a file of keys of its own (its death table of 2000, 2005 and 2007); a scratch
+# copy's ``write_keys`` replaces it.
 KEYED = "fondsgebundene_rentenversicherung"
 KEYS_HEADER = "item,tariff_generation,sex,smoker,value,age_shift,factor,basis,provenance\n"
 POINT = 1
@@ -70,11 +72,14 @@ def write_keys(folder, *rows: str, header: str = KEYS_HEADER) -> None:
 
 # The products whose rules ship a file ``param_table_keys.csv``: BU (its lives in claim of
 # the generations 1994, 2022 and 2025 and its active lives of 1994 to 2007), the classic
-# annuity and Sofort (their base tables of 1987 to 2004), Pflege (its tables of the 1992
-# basis for 1994, 2004 and 2007), Riester (its annuitant table of 2002 and 2004) and RLV
-# (its pooled tables of 1987 to 2007).
-KEYS_SHIPPED = ("berufsunfaehigkeit", "klassische_rentenversicherung",
-                "pflegerentenversicherung", RIESTER, RLV, "sofortrente")
+# annuity and Sofort (their base tables of 1987 to 2004), FRV (its death table
+# ``dav1994t_proxy`` before Rentenbeginn of 2000, 2005 and 2007), the Indexpolice (its
+# death table ``dav1994t_proxy`` before Rentenbeginn of 2007), Pflege (its tables of the
+# 1992 basis for 1994, 2004 and 2007), Riester (its annuitant table of 2002 and 2004) and
+# RLV (its pooled tables of 1987 to 2007).
+KEYS_SHIPPED = ("berufsunfaehigkeit", "fondsgebundene_rentenversicherung", "indexpolice",
+                "klassische_rentenversicherung", "pflegerentenversicherung", RIESTER, RLV,
+                "sofortrente")
 
 
 def shipped_access(model, item, generation, sex_code, smoker_code) -> tuple:

@@ -7,9 +7,9 @@
   birth nor the generation of the point. The products whose rules ship the file (RV,
   Riester, Sofort) give every shipped point and life the shift of the row of the file that
   holds for its generation, sex and year of birth, 0 where none holds.
-- The annuity role: Riester alone leads the item ``annuity_mort_table``, whose table its
-  access reads; every other product with a main role reads the table and the access of the
-  main role there.
+- The annuity role: Riester, FRV and the Indexpolice lead the item ``annuity_mort_table``,
+  whose table their access reads; every other product with a main role reads the table and
+  the access of the main role there.
 - In a scratch copy with one row for the year of birth of a shipped point, the rate the
   main role reads for that point is the rate of the base table at the shifted age, read in
   the product as shipped, and the rate of a point of another year is as shipped; the same
@@ -50,6 +50,11 @@ AGES = range(30, 100)
 # generations 1987, 1994, 2000 and 2004, Riester for the annuitant table of its generations
 # 2002 and 2004, Sofort for its generations 1987, 1994, 2000 and 2004.
 SHIFTS_SHIPPED = ("klassische_rentenversicherung", RIESTER, "sofortrente")
+
+# The products whose rules lead the item ``annuity_mort_table`` in their tariff-type file:
+# Riester (its annuitant table), FRV and the Indexpolice (their annuitants in payment on
+# ``dav2004r_proxy`` from Rentenbeginn).
+ANNUITY_LED = (FRV, "indexpolice", RIESTER)
 
 
 def shipped_shift(model, item, generation, sex_code, year) -> int:
@@ -108,7 +113,7 @@ def test_without_the_file_no_life_has_an_age_shift(product, product_models):
 def test_the_annuity_role_reads_its_item_or_the_main_role(product, product_models):
     model = product_models(product)
     held = "annuity_mort_table" in model.Data.param_dict()
-    assert held == (product == RIESTER)
+    assert held == (product in ANNUITY_LED)
     item = model.Projection[1]
     assert item.annuity_role_led() == held
     if product == RLV:
@@ -233,7 +238,8 @@ REFUSED = {
     "columns": ((), "item,tariff_generation,sex,birth_year_from,birth_year_to,shift,basis,"
                     "provenance\n", "has the columns"),
     "no choice": (("unisex_mix_male,-,-,1980,1990,1",), None, "no table choice"),
-    "no layer": (("annuity_mort_table,-,-,1980,1990,1",), None, "stands in no file"),
+    # BU's role of the lives in claim, a table choice FRV leads in no file
+    "no layer": (("mort_dis_table,-,-,1980,1990,1",), None, "stands in no file"),
     "generation": (("mort_table,1999,-,1980,1990,1",), None, "the tariff_generation '1999'"),
     "sex": (("mort_table,-,U,1980,1990,1",), None, "the sex 'U'"),
     "year": (("mort_table,-,-,1980.5,1990,1",), None, "birth_year_from '1980.5'"),

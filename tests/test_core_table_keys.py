@@ -185,7 +185,8 @@ def test_the_keys_of_the_point_are_read_only_where_a_row_names_one(tmp_path):
      "item,generation,sex,smoker,value,age_shift,factor,basis,provenance\n", "has the columns"),
     ([" mort_table,-,F,-,dav2004r_proxy,0,1.0"], KEYS_HEADER, "padded with whitespace"),
     (["mort_be_factor,-,F,-,dav2004r_proxy,0,1.0"], KEYS_HEADER, "no table choice"),
-    (["annuity_mort_table,-,F,-,dav2004r_proxy,0,1.0"], KEYS_HEADER,
+    # BU's role of the lives in claim, a table choice FRV leads in no file
+    (["mort_dis_table,-,F,-,dav2004r_proxy,0,1.0"], KEYS_HEADER,
      "stands in no file of the tariff type"),
     (["mort_table,1900,-,-,dav2004r_proxy,0,1.0"], KEYS_HEADER, "has the tariff_generation"),
     (["mort_table,-,U,-,dav2004r_proxy,0,1.0"], KEYS_HEADER, "has the sex 'U'"),
@@ -415,18 +416,29 @@ def test_a_keyed_access_acts_on_the_rates_of_the_lives_it_names(tmp_path, produc
 
 
 def test_the_usage_scan_counts_the_rows_of_the_main_role(tmp_path):
+    # The row names a table FRV chooses nowhere else: its main role reads
+    # ``dav2008t_proxy`` and its annuity role ``dav2004r_proxy``.
     folder = product_copy(tmp_path, KEYED)
-    write_keys(folder, "mort_table,-,F,-,dav2004r_proxy,-2,1.1")
+    write_keys(folder, "mort_table,-,F,-,dav2008t_nr_proxy,-2,1.1")
     usage, items = _scan(folder, "TableKeysMainScan")
     assert usage.problems == []
-    # FRV's current Rentenfaktor reads the annuity role, its main table, at the generation
-    assert usage.key_reads == {"mort_table": {"mort_table_access", "annuity_mort_access_gen"}}
+    # FRV leads the item ``annuity_mort_table`` of its annuitants in payment: the core's
+    # access of the annuity role and the access of the role at the generation of the
+    # current Rentenfaktor read that item keyed, and the latter reads the main role keyed
+    # too, as for a tariff that leads no annuity role
+    assert usage.key_reads == {
+        "mort_table": {"mort_table_access", "annuity_mort_access_gen"},
+        "annuity_mort_table": {"annuity_mort_access", "annuity_mort_access_gen"}}
     assert usage.reads["mort_table"] == {"mort_table_name", "mort_table_basis",
                                          "annuity_mort_access_basis",
                                          "annuity_mort_access_gen"}
     assert all(usage.reads[item] == {"mort_table_access", "annuity_mort_access_gen"}
-               for item in items["dav2004r_proxy"])
-    assert "dav2004r_proxy" not in param_usage.unchosen_tables([usage])
+               for item in items["dav2008t_nr_proxy"])
+    unchosen = param_usage.unchosen_tables([usage])
+    assert "dav2008t_nr_proxy" not in unchosen
+    assert usage.reads["annuity_mort_table"] >= {"annuity_mort_access",
+                                                 "annuity_mort_access_gen"}
+    assert "dav2004r_proxy" not in unchosen
 
 
 def test_the_usage_scan_counts_the_rows_of_soforts_two_lives(tmp_path):

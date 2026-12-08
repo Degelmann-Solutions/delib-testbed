@@ -17,9 +17,11 @@
 - A scratch copy whose read item moved from the tariff-type file into a new tariff file lists
   it with layer ``tariff``, its value, basis and provenance, after the tariff-type rows, and
   exits 0.
-- Index lists its choice ``mort_table`` and its ``mort_be_factor`` in the layer
-  ``tariff_type`` and the eight items of ``dav2008t_proxy`` in the layer ``tables``, each
-  with its value, basis and provenance, and exits 0; BU lists its two choices,
+- Index lists its two choices ``mort_table`` and ``annuity_mort_table`` and its
+  ``mort_be_factor`` in the layer ``tariff_type`` and in the layer ``tables`` the items of
+  ``dav2008t_proxy``, ``dav2004r_proxy`` and the tables its file of keys names for a
+  generation, each with its value, basis and provenance, and no other table's, and exits 0;
+  BU lists its two choices,
   ``mort_table`` and ``mort_dis_table``, its derivation items and the items of both tables,
   eight of ``dav2008t_proxy`` and fourteen of ``dav1997ti_proxy``; RV lists its choice
   ``mort_table``, ``mort_be_factor`` and ``unisex_mix_male`` and the fourteen items of
@@ -28,9 +30,11 @@
   the tables their file of keys ``param_table_keys.csv`` names for a generation, in the
   factory's order, each once, and no other table's; KLV lists its choices
   of the tariff-type file, ``mort_be_factor`` and ``unisex_mix_male`` as the file holds them,
-  and the items of every table it chooses there or in its file of keys, and no other; FRV lists its choice
-  ``mort_table``, its new ``unisex_mix_male`` and its ``mort_be_factor``, each with the
-  provenance of the values package, and the eight items of ``dav2008t_proxy``; RLV lists
+  and the items of every table it chooses there or in its file of keys, and no other; FRV lists its two choices
+  ``mort_table`` and ``annuity_mort_table``, its new ``unisex_mix_male`` and its
+  ``mort_be_factor``, the first three with the provenance of the values package, and the
+  items of ``dav2008t_proxy``, ``dav2004r_proxy`` and the tables its file of keys names for a
+  generation, and no other table's; RLV lists
   its two choices ``mort_nr_table`` and ``mort_r_table``, ``mort_be_factor`` and the sixteen
   items of its two tables, and no ``mort_load_first``; Basis lists its choice ``mort_table``,
   its ``mort_be_factor``, the male share ``unisex_mix_male`` 0.45 of the unisex blend of its
@@ -47,9 +51,11 @@
   the 36 items of its six tables, and no ``omega_age``.
 - KLV, Basis, RV and FRV list each cost item that moved from their cost table to the
   tariff-type file in the layer ``tariff_type``, with its value, basis and provenance.
-- A scratch copy of Index whose tariff chooses a fixture table lists that table's items with
-  layer ``tables``, value, basis and provenance, after the core items and before the
-  tariff-type items, and no other table's, the shipped one's neither, and exits 0; a copy
+- A scratch copy of Index whose tariff chooses a fixture table as its main role lists that
+  table's items with layer ``tables``, value, basis and provenance, after the core items and
+  before the tariff-type items, beside the items of the tables it keeps, its annuity role's
+  and those of its file of keys, and no other table's, the shipped main role's neither, and
+  exits 0; a copy
   with the fixture tables and no choice lists no item of the layer.
 - A scratch copy whose choice stands in a tariff file lists the choice with layer ``tariff``
   and its table's items with layer ``tables``, and exits 0.
@@ -81,7 +87,7 @@ from run_baseline import model_dir  # noqa: E402
 from test_tables import (BASIS, BU, FIXTURE_DEFINITIONS, FIXTURE_VALUES, FRV,  # noqa: E402
                          INDEX, KLV, PFLEGE, RIESTER, RLV, RV, SHIPPED_ITEMS, SHIPPED_PROVENANCE,
                          SOFORT,
-                         SHIPPED_ROWS, SWITCHED,
+                         SHIPPED_ROWS, SWITCHED, INDEX_KEPT_TABLES,
                          choosing_copy, fixture_copy, fixture_items, tables_file,
                          unswitched_copy)
 
@@ -390,34 +396,33 @@ def assert_tables_printed(split: list[list[str]], read: set[str]) -> None:
 
 
 def test_index_lists_its_choice_its_factor_and_the_items_of_its_table(capsys):
-    table, listed = tables_rows(PRODUCTS_DIR / INDEX, "ParamsShippedIndex")
-    assert [row["item"] for row in listed] == list(SHIPPED_ITEMS["dav2008t_proxy"])
-    for row in listed:
-        text, basis = SHIPPED_ROWS[row["item"]]
-        assert row["value"] == (int(text) if text.isdigit() else float(text))
-        assert row["basis"] == basis
-        assert row["provenance"].startswith(SHIPPED_PROVENANCE["dav2008t_proxy"])
+    folder = PRODUCTS_DIR / INDEX
+    table, listed = tables_rows(folder, "ParamsShippedIndex")
+    assert SWITCHED[INDEX] == {"mort_table": "dav2008t_proxy",
+                               "annuity_mort_table": "dav2004r_proxy"}
+    # beside the two tables of the tariff type, the death table its generations read before
+    # Rentenbeginn through the keyed access of param_table_keys.csv
+    read = chosen_tables(folder, SWITCHED[INDEX])
+    assert_tables_listed(listed, read)
     by_item = {row["item"]: row for row in table}
-    assert (by_item["mort_table"]["value"], by_item["mort_table"]["layer"],
-            by_item["mort_table"]["basis"]) == ("dav2008t_proxy", "tariff_type", "Setzung")
-    assert (by_item["mort_be_factor"]["value"], by_item["mort_be_factor"]["layer"],
-            by_item["mort_be_factor"]["basis"]) == (0.75, "tariff_type", "source")
-    assert by_item["mort_table"]["provenance"] and by_item["mort_be_factor"]["provenance"]
+    expected = {"mort_table": ("dav2008t_proxy", "Setzung"),
+                "annuity_mort_table": ("dav2004r_proxy", "Setzung"),
+                "mort_be_factor": (0.75, "source")}
+    for item, (value, basis) in expected.items():
+        row = by_item[item]
+        assert (row["value"], row["layer"], row["basis"]) == (value, "tariff_type", basis), item
+        assert row["provenance"], item
 
     assert params.main([INDEX]) == 0
     out, err = capsys.readouterr()
     assert err == "" and headers(out) == [INDEX]
     split = [line.split() for line in out.splitlines()]
-    assert ["mort_table", "'dav2008t_proxy'", "tariff_type", "Setzung"] in [
-        line[:4] for line in split]
-    assert ["mort_be_factor", "0.75", "tariff_type", "source"] in [line[:4] for line in split]
-    for item in SHIPPED_ITEMS["dav2008t_proxy"]:
-        text, basis = SHIPPED_ROWS[item]
-        value = int(text) if text.isdigit() else float(text)
-        assert [item, repr(value), "tables", basis] in [line[:4] for line in split], item
+    for item, (value, basis) in expected.items():
+        assert [item, repr(value), "tariff_type", basis] in [line[:4] for line in split], item
     assert len([line for line in split if "dav2008t_proxy" in " ".join(line[:2])]) == 9
-    # no item of the tables it does not choose
-    assert "dav1997ti_proxy" not in out and "dav2004r_proxy" not in out
+    # the items of every table it reads once each, and no other table's
+    assert_tables_printed(split, read)
+    assert "dav1997ti_proxy" not in out
 
 
 def test_bu_lists_its_two_choices_and_the_items_of_both_tables(capsys):
@@ -713,21 +718,22 @@ def test_klv_lists_its_choice_its_derivation_items_and_the_items_of_its_table(ca
 
 
 def test_frv_lists_its_choice_its_derivation_items_and_the_items_of_its_table(capsys):
-    table, listed = tables_rows(PRODUCTS_DIR / FRV, "ParamsShippedFrv")
-    assert SWITCHED[FRV] == {"mort_table": "dav2008t_proxy"}
-    assert [row["item"] for row in listed] == list(SHIPPED_ITEMS["dav2008t_proxy"])
-    assert len(listed) == 8
-    for row in listed:
-        text, basis = SHIPPED_ROWS[row["item"]]
-        assert row["value"] == (int(text) if text.isdigit() else float(text))
-        assert row["basis"] == basis == "Setzung"
-        assert row["provenance"].startswith(SHIPPED_PROVENANCE["dav2008t_proxy"])
+    folder = PRODUCTS_DIR / FRV
+    table, listed = tables_rows(folder, "ParamsShippedFrv")
+    assert SWITCHED[FRV] == {"mort_table": "dav2008t_proxy",
+                             "annuity_mort_table": "dav2004r_proxy"}
+    # beside the two tables of the tariff type, the death table its generations read before
+    # Rentenbeginn through the keyed access of param_table_keys.csv
+    read = chosen_tables(folder, SWITCHED[FRV])
+    assert_tables_listed(listed, read)
     by_item = {row["item"]: row for row in table}
     expected = {"mort_table": ("dav2008t_proxy", "Setzung"),
+                "annuity_mort_table": ("dav2004r_proxy", "Setzung"),
                 "mort_be_factor": (0.75, "source"), "unisex_mix_male": (0.5, "Setzung")}
     for item, (value, basis) in expected.items():
         row = by_item[item]
         assert (row["value"], row["layer"], row["basis"]) == (value, "tariff_type", basis), item
+        assert row["provenance"], item
     # the values package's provenance of the three rows, verbatim
     assert by_item["mort_table"]["provenance"] == (
         "the first-order death table of the Risikobeitrag, the proxy of DAV 2008 T its file"
@@ -749,13 +755,12 @@ def test_frv_lists_its_choice_its_derivation_items_and_the_items_of_its_table(ca
     split = [line.split() for line in out.splitlines()]
     for item, (value, basis) in expected.items():
         assert [item, repr(value), "tariff_type", basis] in [line[:4] for line in split], item
-    for item in SHIPPED_ITEMS["dav2008t_proxy"]:
-        text, basis = SHIPPED_ROWS[item]
-        value = int(text) if text.isdigit() else float(text)
-        assert [item, repr(value), "tables", basis] in [line[:4] for line in split], item
-    # the choice and the eight items of its table, and no other table's
-    assert len([line for line in out.splitlines() if "dav2008t_proxy" in line]) == 9
-    assert "dav1997ti_proxy" not in out and "dav2004r_proxy" not in out
+    # the choice and the eight items of its table, by item and value: the provenance of
+    # dav1994t_proxy names dav2008t_proxy
+    assert len([line for line in split if "dav2008t_proxy" in " ".join(line[:2])]) == 9
+    # the items of every table it reads once each, and no other table's
+    assert_tables_printed(split, read)
+    assert "dav1997ti_proxy" not in out
 
 
 @pytest.mark.parametrize("product", [name for name in PRODUCTS if name not in SWITCHED])
@@ -768,12 +773,25 @@ def test_a_product_that_chooses_no_table_lists_no_tables_item(product, capsys):
     assert not [line for line in out.splitlines() if line.split()[2:3] == ["tables"]]
 
 
+def split_kept(listed: list[dict], fixture: str) -> tuple[list[dict], list[dict]]:
+    """The rows of the layer ``tables`` of a copy of Index that chooses ``fixture`` as its
+    main role: those of the tables it keeps (``INDEX_KEPT_TABLES``), the annuity role's and
+    those of its file of keys, listed as the shipped ones, then those of the fixture, in the
+    factory's order, where the fixture tables stand after the shipped ones."""
+    kept = [row for row in listed if not row["item"].startswith(fixture + "_")]
+    chosen = [row for row in listed if row["item"].startswith(fixture + "_")]
+    assert listed == kept + chosen
+    assert_tables_listed(kept, INDEX_KEPT_TABLES)
+    return kept, chosen
+
+
 def test_the_items_of_a_chosen_table_are_listed_in_the_tables_layer(tmp_path, capsys):
     folder = choosing_copy(tmp_path, "period_fixture")
     table, listed = tables_rows(folder, "ParamsChosenTable")
     values = FIXTURE_VALUES["period_fixture"]
-    assert [row["item"] for row in listed] == list(fixture_items("period_fixture"))
-    for row, name in zip(listed, FIXTURE_DEFINITIONS["period_fixture"][2]):
+    _, chosen = split_kept(listed, "period_fixture")
+    assert [row["item"] for row in chosen] == list(fixture_items("period_fixture"))
+    for row, name in zip(chosen, FIXTURE_DEFINITIONS["period_fixture"][2]):
         expected = int(values[name]) if values[name].isdigit() else float(values[name])
         assert row == {"item": f"period_fixture_{name}", "value": expected, "layer": "tables",
                        "basis": "", "provenance": "[std] test fixture"}
@@ -791,15 +809,19 @@ def test_the_items_of_a_chosen_table_are_listed_in_the_tables_layer(tmp_path, ca
     assert headers(out) == [INDEX]
     lines = [line.split() for line in out.splitlines()]
     position = {line[0]: number for number, line in enumerate(lines) if line}
-    for row in listed:
+    for row in chosen:
         assert lines[position[row["item"]]] == [row["item"], repr(row["value"]), "tables",
                                                 "[std]", "test", "fixture"]
     assert (position["check_tol"] < position["period_fixture_m_a"]
             < position["mort_table"])
     assert lines[position["mort_table"]][1:3] == ["'period_fixture'", "tariff_type"]
-    # no other table's item
-    others = set(FIXTURE_DEFINITIONS) - {"period_fixture"} | set(SHIPPED_ITEMS)
-    assert others and not any(table in out for table in others)
+    # the items of the tables it keeps once each, and no other table's item
+    assert_tables_printed(lines, INDEX_KEPT_TABLES)
+    others = (set(FIXTURE_DEFINITIONS) - {"period_fixture"}
+              | set(SHIPPED_ITEMS) - INDEX_KEPT_TABLES)
+    # by item and value: the provenance of a kept table may name another
+    assert others and not any(table in " ".join(line[:2]) for line in lines
+                              for table in others)
 
 
 def test_no_tables_item_is_listed_without_a_choice(tmp_path, capsys):
@@ -842,7 +864,8 @@ def test_an_item_a_chosen_table_lacks_is_missing_and_exits_1(tmp_path, capsys):
     table, listed = tables_rows(folder, "ParamsBrokenTable")
     assert table[-1] == {"item": "broken_fixture_f_b", "value": None, "layer": "missing",
                          "basis": "", "provenance": ""}
-    assert [row["item"] for row in listed] == [
+    _, chosen = split_kept(listed, "broken_fixture")
+    assert [row["item"] for row in chosen] == [
         item for item in fixture_items("broken_fixture") if item != "broken_fixture_f_b"]
 
     assert params.main([str(folder)]) == 1
@@ -857,7 +880,8 @@ def test_an_item_a_chosen_table_lacks_is_missing_and_exits_1(tmp_path, capsys):
 def test_a_choice_in_the_tariff_file_is_listed_in_the_tariff_layer(tmp_path, capsys):
     folder = choosing_copy(tmp_path, "period_fixture", "param_tariff.csv")
     table, listed = tables_rows(folder, "ParamsTariffChoice")
-    assert [row["item"] for row in listed] == list(fixture_items("period_fixture"))
+    _, chosen = split_kept(listed, "period_fixture")
+    assert [row["item"] for row in chosen] == list(fixture_items("period_fixture"))
     assert table[-1] == {"item": "mort_table", "value": "period_fixture", "layer": "tariff",
                          "basis": "", "provenance": "[std] test fixture"}
     layers = [row["layer"] for row in table]

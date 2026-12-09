@@ -465,6 +465,14 @@ def test_the_count_after_the_last_month_is_exactly_positive_zero(product, produc
         closing = item.pols_if(item.proj_len())
         assert closing == 0.0 and math.copysign(1.0, closing) == 1.0, point_id
         last = item.payout_t() - 1 if payout else item.proj_len() - 1
+        # RLV's agreed exchange into a capital-forming insurance: the contracts still in force
+        # leave at the end of the month of convert_m, and none is left to mature
+        if not payout and item.event_acts(item.convert_m()):
+            exchanged = item.event_t(item.convert_m())
+            assert exchanged < last, point_id
+            assert item.pols_if(exchanged) > 0.0 and item.pols_if(exchanged + 1) == 0.0, point_id
+            assert item.pols_maturity(last) == 0.0, point_id
+            continue
         assert item.pols_maturity(last) > 0.0, point_id
 
 

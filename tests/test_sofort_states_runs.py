@@ -17,7 +17,7 @@ import pytest
 
 from helpers import ROOT, TOOLS_DIR, edit_point, load_tool, once_per_session, parse_output
 from helpers import product_copy
-from test_sofort_int_step import KEY, ROW
+from test_sofort_int_step import KEY
 from test_sofort_states import FIXTURES, SOFORT
 
 run_cache = load_tool("run_cache", TOOLS_DIR / "run_cache.py")
@@ -29,9 +29,7 @@ def point_fixture(name):
 
 
 def stair_fixture(folder):
-    """The stair of ``tests/test_sofort_int_step.py`` on points 1 and 6."""
-    with (folder / "int_step_table.csv").open("a", encoding="ascii") as handle:
-        handle.write(ROW)
+    """The shipped stair ``KEY`` of ``tests/test_sofort_int_step.py`` on points 1 and 6."""
     for point_id in (1, 6):
         edit_point(folder, point_id, int_step_id=KEY)
 

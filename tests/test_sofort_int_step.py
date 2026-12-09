@@ -5,26 +5,30 @@ A point's key ``int_step_id`` names a row of the product's ``int_step_table.csv`
 interest of its own, ``step_rate``, for the first ``step_m`` months from *Rentenbeginn*, the
 *Rechnungszins* after them. The core reads it (``int_step``, ``int_step_disc``,
 ``annuity_pv_step_of``), and Sofort's pricing (the annuity factor, the survivor's leg and the
-refund leg of the bisection) discounts on it. The neutral key ``none`` has no row: the
-constant rate stays the neutral branch, the core's ``annuity_pv_of`` itself. The oracle reads
-working copies of the core and the product, run against run, never against a stored number:
+refund leg of the bisection) discounts on it. The product ships two stairs, ``treppe_a`` and
+``treppe_b``; the neutral key ``none`` has no row: the constant rate stays the neutral branch,
+the core's ``annuity_pv_of`` itself. The oracle reads working copies of the core and the
+product, run against run, never against a stored number:
 
-- *A stair of 60 months at 2 %* on point 1 (monthly in advance, a guarantee of 120 months,
-  *Rechnungszins* 1 %): the present value of the guaranteed instalments, computed here from
-  the table factory's first-order rates and both interests, is the cell ``annuity_factor``,
-  and the single premium after the acquisition loading buys it, loaded; every check is true.
+- *The shipped stair ``treppe_a``* on point 1 (monthly in advance, a guarantee of 120 months,
+  *Rechnungszins* 1 %), its months and its interest read from the shipped table: the present
+  value of the guaranteed instalments, computed here from the table factory's first-order
+  rates and both interests, is the cell ``annuity_factor``, and the single premium after the
+  acquisition loading buys it, loaded; every check is true.
 - *The same stair on point 6* (a deferment of 60 months and the *Kapitalrückgewähr*): the
   deferment and the refund before *Rentenbeginn* stand at the *Rechnungszins*, the
   instalments and the refund after it on the stair, and the equivalence of the single
   premium holds.
-- *A key without a row* raises naming it.
-- *Without a fixture nothing:* no shipped point has a stair, and the stair's present value
-  is the core's ``annuity_pv_of``.
+- *A key without a row* raises naming it: the working copy's table keeps the row of
+  ``treppe_a`` alone, and point 2 names ``treppe_b``.
+- *Without a fixture* the core reads the shipped table's rows, no shipped point names a stair,
+  and the stair's present value is the core's ``annuity_pv_of``.
 
-The values of the fixtures are settings of this test; the tests read shipped points and
-change a working copy only.
+The tests read shipped points and the shipped table and change a working copy only.
 """
 from __future__ import annotations
+
+import csv
 
 import modelx as mx
 import pytest
@@ -38,15 +42,28 @@ POINTS = sorted(read_points(PRODUCTS_DIR / SOFORT)[1])
 CHECKS = ("check_net_cf", "check_lives_roll_fwd", "check_annuity_roll_fwd",
           "check_refund_run_off", "check_payment_factor", "check_guarantee_certain",
           "check_equivalence", "check_death_option_xor")
-KEY, STEP_M, STEP_RATE = "treppe_a", 60, 0.02
-ROW = f"{KEY},{STEP_M},{STEP_RATE},a setting of the test\n"
+TABLE_CSV = PRODUCTS_DIR / SOFORT / "int_step_table.csv"
+with TABLE_CSV.open(encoding="ascii", newline="") as _handle:
+    SHIPPED = {row["int_step_id"]: (int(row["step_m"]), float(row["step_rate"]))
+               for row in csv.DictReader(_handle)}
+KEY, ABSENT = "treppe_a", "treppe_b"
+STEP_M, STEP_RATE = SHIPPED[KEY]
+
+
+def keep_stair(folder):
+    """The working copy's ``int_step_table.csv`` keeps its header and the row of ``KEY``."""
+    path = folder / "int_step_table.csv"
+    lines = path.read_bytes().decode("ascii").splitlines(keepends=True)
+    kept = [lines[0]] + [line for line in lines[1:] if line.startswith(f"{KEY},")]
+    assert len(kept) == 2
+    path.write_bytes("".join(kept).encode("ascii"))
 
 
 def stair_copy(base, points):
-    """A working copy whose table holds the stair and whose points state its key."""
+    """A working copy whose table holds the stair ``KEY`` alone and whose points state their
+    keys."""
     folder = product_copy(base, SOFORT)
-    with (folder / "int_step_table.csv").open("a", encoding="ascii") as handle:
-        handle.write(ROW)
+    keep_stair(folder)
     for point_id, key in points.items():
         edit_point(folder, point_id, int_step_id=key)
     return folder
@@ -61,7 +78,7 @@ def stair_disc(n: int, rate: float) -> float:
 @pytest.fixture(scope="module")
 def stair(tmp_path_factory):
     model = mx.read_model(stair_copy(tmp_path_factory.mktemp("stair"),
-                                     {1: KEY, 6: KEY, 2: "treppe_b"}) / MODELS[SOFORT],
+                                     {1: KEY, 6: KEY, 2: ABSENT}) / MODELS[SOFORT],
                           name="SofortStair")
     yield model
     model.close()
@@ -108,7 +125,7 @@ def test_the_deferment_and_the_refund_before_rentenbeginn_stand_at_the_rechnungs
 
 def test_a_key_without_a_row_raises_naming_it(stair):
     with pytest.raises(Exception, match="int_step_table.csv has no row for the int_step_id"
-                                        " treppe_b"):
+                                        f" {ABSENT}"):
         stair.Projection[2].int_step()
 
 
@@ -116,7 +133,8 @@ def test_a_key_without_a_row_raises_naming_it(stair):
 def test_without_a_fixture_no_point_has_a_stair(point_id, product_models):
     item = product_models(SOFORT).Projection[point_id]
     assert item.int_step_id() == "none" and item.int_step() == (0, 0.0)
-    assert item.parent.parent.Data.int_step_table() == {}
+    assert set(SHIPPED) == {"treppe_a", "treppe_b"}
+    assert item.parent.parent.Data.int_step_table() == SHIPPED
     args = (item.annuity_start_mth(), item.annuity_cycle(), item.annuity_timing(),
             item.guarantee_period_m(), item.annuity_term_m(), item.annuity_esc_rate(),
             item.int_rate("prem"), item.annuity_mort_access_basis("M", "prem"),

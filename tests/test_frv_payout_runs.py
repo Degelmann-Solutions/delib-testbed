@@ -9,7 +9,10 @@ FRV on the payout of the core").
   commit is not yet made): every point raises nowhere, every check is true, every row of the
   old run stands in the new one, the new rows lie from the point's *Rentenbeginn* on, and a
   value differs only from *Rentenbeginn* on, but ``claims_maturity`` in the last month of
-  the deferment, whose end is *Rentenbeginn*, which is now the capital not annuitised. Every
+  the deferment, whose end is *Rentenbeginn*, which is now the capital not annuitised.
+  *Rentenbeginn* is ``payout_t()`` of the tree whose run is compared, the block's model read
+  from its tree: a rule after the block moves it on purpose (the call of the annuity in the
+  call phase before the agreed *Rentenbeginn*, ``payout_call_mth()``, on point 19). Every
   other product of the tree is compared by ``tools/compare_parent.py`` before each commit.
   FRV as shipped runs with every check true; the rules of phase B after the block change
   further columns on purpose, so FRV as shipped is not held to the commit before the block.
@@ -23,10 +26,11 @@ from __future__ import annotations
 
 import subprocess
 
+import modelx as mx
 import pytest
 
 from helpers import (MODELS, ROOT, TOOLS_DIR, block_report_commit, edit_point, load_tool,
-                     once_per_session, parse_output, product_copy)
+                     once_per_session, parse_output, product_copy, read_points)
 from test_rv_payout_runs import table
 from test_schema_second_run import differing, frames
 
@@ -50,11 +54,24 @@ def reference_commit() -> str:
     return f"{found[0]}^" if found else "HEAD"
 
 
+def payout_starts(tree) -> dict[int, int]:
+    """``{point: payout_t()}``, the month of *Rentenbeginn* of every point of FRV in ``tree``,
+    the model of that tree read for this alone and closed."""
+    folder = tree / "products" / FRV
+    model = mx.read_model(folder / MODELS[FRV], name="FrvPayoutBlock")
+    try:
+        return {point_id: model.Projection[point_id].payout_t()
+                for point_id in read_points(folder)[1]}
+    finally:
+        model.close()
+
+
 @pytest.fixture(scope="module")
 def frv_runs(tmp_path_factory):
     """``{case: (exit status, output, stderr, written file)}``: FRV at the reference commit
     and at the report of its block (``None`` before that report) and the copy, in the export
-    engine and under ``--engine modelx``."""
+    engine and under ``--engine modelx``; under ``"block-start"`` the month of *Rentenbeginn*
+    of every point at the report of the block (``None`` before that report)."""
     def run(base):
         tree = base / "reference"
         compare_parent.unpack(reference_commit(), tree)
@@ -63,6 +80,7 @@ def frv_runs(tmp_path_factory):
         results["reference"] = (done.returncode, parse_output(done.stdout), done.stderr,
                                 base / "reference-out" / "result_cf.csv")
         results["block"] = None
+        results["block-start"] = None
         block = block_report_commit(BLOCK)
         if block:
             tree = base / "block"
@@ -70,6 +88,7 @@ def frv_runs(tmp_path_factory):
             done = run_cache.run(tree, FRV, base / "block-out", timeout=1800)
             results["block"] = (done.returncode, parse_output(done.stdout), done.stderr,
                                 base / "block-out" / "result_cf.csv")
+            results["block-start"] = payout_starts(tree)
         for case, (point_id, changes) in CASES.items():
             folder = product_copy(base, FRV, case)
             edit_point(folder, point_id, **changes)
@@ -96,10 +115,14 @@ def test_only_the_payout_moves_and_only_from_rentenbeginn(runs, frv_runs, produc
     old_header, old = table(path.read_bytes())
     header, new = table(shipped_path.read_bytes())
     assert old_header == header and sorted(old) == sorted(new)
-    projection = product_models(FRV).Projection
+    # Rentenbeginn of the tree whose frame is compared: the block's, where its report is made
+    starts = frv_runs["block-start"]
+    if starts is None:
+        projection = product_models(FRV).Projection
+        starts = {point_id: projection[point_id].payout_t() for point_id in old}
     moved = set()
     for point_id, months in old.items():
-        start = projection[point_id].payout_t()
+        start = starts[point_id]
         assert set(months) <= set(new[point_id]), point_id
         assert all(t >= start for t in set(new[point_id]) - set(months)), point_id
         assert max(months) == start - 1, point_id

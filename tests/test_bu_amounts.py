@@ -4,8 +4,10 @@ technical-notes.md``, "The amounts, the rates and the premium as cells").
 
 Each member of the form is a hook with a neutral value: the share of the benefit a claim is
 paid, ``benefit_share()`` of the core, 1.0; the changes of the agreed *BU-Rente* from an event
-month, ``bu_rente_changes()`` of BU, none; the premium and the frequency of the month, the
-core's hooks ``prem_gross_level_pp_changes()`` and ``prem_freq_changes()``, none. The oracle
+month, ``bu_rente_changes()`` of BU, none; the premium and the frequency of the month, BU's
+hooks ``prem_gross_level_pp_changes()`` and ``prem_freq_changes()``, which override the core's
+with the pairs of the event columns (``prem_adj_m`` and ``prem_adj_factor``, ``change_m`` and
+``prem_freq_next``), none that acts on a shipped point. A copy replaces BU's hook. The oracle
 runs a scratch copy of the core and BU (the copy of the product folder follows the core's
 symlinks) whose hook gives a value that is not neutral, run against run, never against a
 stored number:
@@ -75,10 +77,10 @@ HOOKS = {
     "rente-change": {"Projection": {"bu_rente_changes": (
         "def bu_rente_changes():\n"
         f"    return (({EVENT_M}, 2.0 * bu_rente_mth()),)\n")}},
-    "premium-change": {"CoreProjection": {"prem_gross_level_pp_changes": (
+    "premium-change": {"Projection": {"prem_gross_level_pp_changes": (
         "def prem_gross_level_pp_changes():\n"
         f"    return (({EVENT_M}, 2.0 * prem_gross_level_pp()),)\n")}},
-    "freq-change": {"CoreProjection": {"prem_freq_changes": (
+    "freq-change": {"Projection": {"prem_freq_changes": (
         "def prem_freq_changes():\n"
         f"    return (({EVENT_M}, \"annual\"),)\n")}},
     "month-0": {"Projection": {"bu_rente_changes": (

@@ -10,7 +10,8 @@ event they act. The oracle runs a scratch copy of the core and the product (the 
 product folder follows the core's symlinks), run against run, never against a stored number:
 
 - *a fixture sets an event:* the copy has a hook of the core overridden in the product's
-  ``Projection`` (a change of the premium from an event month on) or a shipped point changed
+  ``Projection`` (a change of the premium from an event month on, behind the changes the
+  product's own hook agrees, which every other point keeps) or a shipped point changed
   (a *Zuzahlung* in policy month 1 of new business, a *Beitragsfreistellung* before the
   valuation date); the copy runs, every check true, the frame of every other point is the one
   it has as shipped, and the quantity of the case, a column of the written frame, is the one
@@ -44,8 +45,11 @@ RLV = "risikolebensversicherung"
 INDEX = "indexpolice"
 
 # The hook a case puts into the product's Projection: on the point ``point``, the premium of a
-# year is ``factor`` times the premium of today from the policy month ``month`` on; ``None``,
-# no change on any point.
+# year is ``factor`` times the premium of today from the policy month ``month`` on, behind the
+# changes the product's own hook agrees; ``None``, no change beyond those. The product's own
+# hook (the premium adjustment of ``prem_adj_m`` on the points that agree one) stays under the
+# name ``SHIPPED_HOOK``, so every other point keeps the changes it agrees as shipped.
+SHIPPED_HOOK = "prem_gross_level_pp_changes_shipped"
 HOOK = '''
 
 def prem_gross_level_pp_changes():
@@ -53,15 +57,30 @@ def prem_gross_level_pp_changes():
 
     Override reason: the test agrees a change of the premium, tests/test_event_form.py
     """
+    shipped = {shipped}
     if point_id != {point}:
-        return ()
-    return {changes}
+        return shipped
+    return shipped + {changes}
 '''
 
 
 def hook(point: int, month: int | None, factor: float = 1.5) -> str:
+    """The text of the hook; ``{shipped}`` stays for :func:`put_hook` to fill."""
     changes = "()" if month is None else f"(({month}, {factor!r} * prem_gross_level_pp()),)"
-    return HOOK.format(point=point, changes=changes)
+    return HOOK.replace("{point}", str(point)).replace("{changes}", changes)
+
+
+def put_hook(path, text: str) -> None:
+    """Put the hook ``text`` into the space file ``path`` of a scratch copy: the product's own
+    hook, where the file defines one, renamed to ``SHIPPED_HOOK`` and read by the test's."""
+    source = path.read_text()
+    own = "\ndef prem_gross_level_pp_changes():"
+    shipped = "()"
+    if own in source:
+        assert source.count(own) == 1
+        path.write_text(source.replace(own, f"\ndef {SHIPPED_HOOK}():"))
+        shipped = f"{SHIPPED_HOOK}()"
+    add_cells(path, text.replace("{shipped}", shipped))
 
 
 # case -> (product, point, changed columns, hook or None, the column of the quantity, the
@@ -134,7 +153,7 @@ def case_runs(tmp_path_factory):
                 if changes:
                     edit_point(folder, point_id, **changes)
                 if text is not None:
-                    add_cells(projection_file(folder, product), text)
+                    put_hook(projection_file(folder, product), text)
                 out = base / f"{case}-out"
                 started[case] = pool.submit(run_cache.run, ROOT, str(folder), out, timeout=900), \
                     out / "result_cf.csv"

@@ -90,8 +90,13 @@ were always the mechanic, but they lived inside a single cells and were invisibl
 frame. `index_year_month(t)`, `index_return_mth(t)` and `index_return_capped_mth(t)` put them on
 the frame, one row each, so *capped above and not floored below* can be read month by month
 rather than inferred from a year's sum — and the run script prints them. What the grid
-cannot change is the **settlement**: `index_credit_pp(k)` is struck at the year's end and
-nowhere inside it, because that is the contract.
+cannot change is the **settlement**: `index_credit_pp(k)` is struck at the end of the
+*Indexjahr* and nowhere inside it, because that is the contract. Where the *Indexjahr* begins
+in another calendar month than the policy year (`index_month`, `index_year_offset_m()`), the
+account splits each policy year at its index date, `index_date_mth(k)`: the charge and the
+guaranteed interest pro rata before and from it, the base struck on the balance there,
+`av_pp_at(k, "AT_INDEX")`, and the credit in the month before the next index date,
+`index_credit_mth(k)` (`technical-notes.md`, "The Indexjahr and the year begun").
 
 It also **dates the forfeiture**. A surrender in month 7 of an *Indexjahr* loses that year's
 credit, and the incentive the product carries — to surrender just after a year closes rather

@@ -549,20 +549,96 @@ def index_year_offset_m():
     """The months from a policy anniversary to the index date after it, 0 to 11:
     ``(index_month() - issue_month()) % 12``, the core's calendar month of issue.
 
-    0 where the *Indexjahr* runs with the policy year, as on every shipped point.  The
-    account of this tariff is annual on the policy year (the premium at the anniversary,
-    the guaranteed interest per *Versicherungsperiode*, the credit at the year's end), so an
-    *Indexjahr* off the policy year has no balance at its index date to be struck on: an
-    offset other than 0 raises ``ValueError``; the rule that builds such an *Indexjahr*
-    gives the account its index dates (``docs/core.md``, "The Indexjahr and the year
-    begun of the Indexpolice").
+    0 where the *Indexjahr* runs with the policy year, as on every shipped point.  Where it
+    is above 0 the account splits each policy year at its index date,
+    :func:`index_date_mth` (``docs/core.md``, "The Indexjahr and the year begun of the
+    Indexpolice"): the months before it and the months from it on share the year's charge
+    and guaranteed interest pro rata, the base of the *Indexjahr* is struck on the balance
+    at the index date, ``av_pp_at(k, "AT_INDEX")``, and the credit falls in the month the
+    *Indexjahr* ends, :func:`index_credit_mth`.
     """
-    offset = (index_month() - issue_month()) % 12                    # noqa: F821
-    if offset != 0:
-        raise ValueError("the Indexjahr begins in calendar month " + str(index_month())
-                         + ", " + str(offset) + " months after the policy anniversary: "
-                         "the account of the Indexpolice is annual on the policy year")
-    return offset
+    return (index_month() - issue_month()) % 12                      # noqa: F821
+
+
+def index_date_mth(k):
+    """The month of the frame the *Indexjahr* k begins in, its index date: ``12 k +``
+    :func:`index_year_offset_m`, inside policy year k; the anniversary ``12 k`` where the
+    *Indexjahr* runs with the policy year.
+
+    *Indexjahr* k is the one whose index date lies in policy year k: the cells of the
+    *Indexjahr* (:func:`index_base_pp`, :func:`index_sum`, :func:`index_credit_pp`, ...)
+    take its number, and they read the rows ``k`` of the tables by policy year.
+    """
+    return 12 * k + index_year_offset_m()
+
+
+def index_year_first():
+    """The first *Indexjahr* the projection credits: the one running at the valuation date,
+    or where none runs yet, the first.
+
+    ``k_start()`` where the *Indexjahr* runs with the policy year.  Off it, the *Indexjahr*
+    whose index date is the last at or before the valuation month,
+    ``(duration_mth(t_start()) - index_year_offset_m()) // 12``: ``k_start() - 1`` on a
+    point valued before the index date of its policy year, whose running *Indexjahr* began
+    in the year before; not below 0, since before the first index date of the contract no
+    *Indexjahr* runs.
+    """
+    offset = index_year_offset_m()
+    if offset == 0:
+        return k_start()                                             # noqa: F821
+    return max((duration_mth(t_start()) - offset) // 12, 0)          # noqa: F821
+
+
+def index_years():
+    """The *Indexjahre* the projection credits, ``index_year_first() .. acc_len_y() - 1``:
+    the policy years ``k_start() .. n - 1`` where the *Indexjahr* runs with the policy year."""
+    return tuple(range(index_year_first(), acc_len_y()))
+
+
+def index_credit_mth(k):
+    """The month whose end the credit of *Indexjahr* k falls at: the last month of the
+    *Indexjahr*, ``index_date_mth(k) + 11``, the month before the next index date, and not
+    after the last month of the accumulation, ``payout_t() - 1``: the *Indexjahr* that
+    *Rentenbeginn* cuts short is credited at its end, on the months it ran
+    (:func:`index_months_open`).  ``12 k + 11``, the end of policy year k, where the
+    *Indexjahr* runs with the policy year."""
+    return min(index_date_mth(k) + 11, payout_t() - 1)
+
+
+def index_years_in(k):
+    """The *Indexjahre* whose credit falls inside policy year k, in their order.
+
+    ``(k,)`` where the *Indexjahr* runs with the policy year, its credit at the year's end.
+    Off it, *Indexjahr* ``k - 1``, credited in the month before the index date of year k,
+    where the projection credits it, and in the last year of the accumulation, ``n - 1``,
+    also *Indexjahr* ``n - 1``, cut short at *Rentenbeginn*.
+    """
+    if index_year_offset_m() == 0:
+        return (k,)
+    out = ()
+    if k - 1 >= index_year_first():
+        out = out + (k - 1,)
+    if k == acc_len_y() - 1:
+        out = out + (k,)
+    return out
+
+
+def index_split_share(k):
+    """The share of policy year k's reserve charge and guaranteed interest that falls in its
+    months before the index date: ``index_year_offset_m() / 12``, the months from the
+    anniversary to the index date, pro rata.
+
+    0.0 where the *Indexjahr* runs with the policy year, and in the year ``k_start()`` of a
+    point valued at or after the index date of its policy year, whose months before it lie
+    before the frame: that year's charge and interest are struck whole from the index date
+    on, as the year begun is struck whole on the balance at the valuation date.
+    """
+    offset = index_year_offset_m()
+    if offset == 0:
+        return 0.0
+    if k == k_start() and duration_mth(t_start()) - 12 * k >= offset:  # noqa: F821
+        return 0.0
+    return offset / 12.0
 
 
 def index_year_month(t):
@@ -584,14 +660,17 @@ def index_m_elapsed_init():
 
     The state agrees with the clock: it is the month of the *Indexjahr* of the valuation
     month less one, ``index_year_month(t_start()) - 1``, the months of the policy year begun
-    where the *Indexjahr* runs with it; a point that states another number raises
-    ``ValueError``.  0 on every shipped point, each at an anniversary.
+    where the *Indexjahr* runs with it, and 0 before the first index date of the contract,
+    where no *Indexjahr* runs; a point that states another number raises ``ValueError``.  0
+    on every shipped point, each at an anniversary.
     """
     elapsed = int(model_point()["index_m_elapsed_init"])             # noqa: F821
-    if elapsed != index_year_month(t_start()) - 1:                   # noqa: F821
+    expected = 0
+    if duration_mth(t_start()) - index_year_offset_m() >= 0:         # noqa: F821
+        expected = index_year_month(t_start()) - 1                   # noqa: F821
+    if elapsed != expected:
         raise ValueError("index_m_elapsed_init " + str(elapsed) + " is not the month "
-                         + str(index_year_month(t_start()) - 1)      # noqa: F821
-                         + " of the Indexjahr at the valuation date")
+                         + str(expected) + " of the Indexjahr at the valuation date")
     return elapsed
 
 
@@ -620,24 +699,36 @@ def av_prem_ytd_pp_init():
 
 
 def index_year_begun(k):
-    """Whether policy year k is the *Indexjahr* begun at the valuation date: the year
-    ``k_start()`` of a point whose :func:`index_m_elapsed_init` is above 0.
+    """Whether *Indexjahr* k is the one begun at the valuation date: the first,
+    :func:`index_year_first` (``k_start()`` where the *Indexjahr* runs with the policy
+    year), of a point whose :func:`index_m_elapsed_init` is above 0.
 
     That year's months before the valuation date stand outside the frame: their return is
     :func:`index_ytd_return_init`, the table is read for the months from the valuation
     month on, :func:`index_months_open`, and its base leaves out the premiums since the
     index date.  False on every shipped point.
     """
-    return k == k_start() and index_m_elapsed_init() > 0             # noqa: F821
+    return k == index_year_first() and index_m_elapsed_init() > 0    # noqa: F821
 
 
 def index_months_open(k):
     """The months of *Indexjahr* k whose returns the table gives, 1-based: 1 to 12, and in
     the year begun at the valuation date the months after the elapsed ones,
-    ``index_m_elapsed_init() + 1`` to 12."""
+    ``index_m_elapsed_init() + 1`` to 12.  Off the policy year the last *Indexjahr*,
+    ``n - 1``, ends at *Rentenbeginn*, after ``12 - index_year_offset_m()`` months, and
+    gives those."""
+    offset = index_year_offset_m()
+    if offset == 0:
+        if index_year_begun(k):
+            return tuple(range(index_m_elapsed_init() + 1, 13))
+        return tuple(range(1, 13))
+    last = 12
+    if k == acc_len_y() - 1:
+        last = 12 - offset
+    first = 1
     if index_year_begun(k):
-        return tuple(range(index_m_elapsed_init() + 1, 13))
-    return tuple(range(1, 13))
+        first = index_m_elapsed_init() + 1
+    return tuple(range(first, last + 1))
 
 
 # --- the premium and its charges ---------------------------------------------
@@ -1147,14 +1238,15 @@ def elect_index(k):
     demonstrates the index mechanic rather than a claim about behaviour.
 
     The election starts from the state of the valuation date: on a point in force
-    (``is_new_business()`` false) the share of its first projected year ``k_start()`` is
-    :func:`elect_w_init`, the election of the running *Indexjahr*, and the path gives the
+    (``is_new_business()`` false) the share of its first *Indexjahr*
+    :func:`index_year_first` (``k_start()`` on the policy year) is :func:`elect_w_init`, the
+    election of the running *Indexjahr*, and the path gives the
     years after it; on new business the path gives every year.  Where :func:`elect_step` is
     above 0 the share is elected in its steps, and a share that is no multiple of the step
     raises ``ValueError`` naming ``elect_step``.  On the neutral values (1.0, 0.0) every
     shipped point in force follows a path of 1.0 and so the path of today.
     """
-    if k == k_start() and not is_new_business():                     # noqa: F821
+    if k == index_year_first() and not is_new_business():            # noqa: F821
         w = elect_w_init()
     else:
         table = data.election_table_dict_of(                        # noqa: F821
@@ -1183,12 +1275,22 @@ def index_base_pp(k):
 
     In the *Indexjahr* begun at the valuation date (:func:`index_year_begun`) the opening
     balance of the year lies before the frame: the base is the account the point states
-    less the premiums credited since the index date, ``av_pp(k) - av_prem_ytd_pp_init()``,
-    which take part from the following year, as a premium paid during a year does.
+    less the premiums credited since the index date, ``av_pp(k_start()) -
+    av_prem_ytd_pp_init()``, which take part from the following year, as a premium paid
+    during a year does.
+
+    Off the policy year (:func:`index_year_offset_m` above 0) the base is the balance at the
+    index date of policy year k, ``av_pp_at(k, "AT_INDEX")``: the premium paid at the
+    anniversary before it is in it with the charge and the interest of the months between,
+    and a premium paid after it takes part from the following index date.
     """
+    if index_year_offset_m() == 0:
+        if index_year_begun(k):
+            return av_pp(k) - av_prem_ytd_pp_init()
+        return av_pp(k)
     if index_year_begun(k):
-        return av_pp(k) - av_prem_ytd_pp_init()
-    return av_pp(k)
+        return av_pp(k_start()) - av_prem_ytd_pp_init()                 # noqa: F821
+    return av_pp_at(k, "AT_INDEX")
 
 
 def opt_budget_pp(k):
@@ -1230,7 +1332,15 @@ def pols_surv_year_end(k):
     month, ``pols_exit_other(12k + 11)``, are subtracted too: those of the earlier months
     have left ``pols_if`` already, and a life that left by a further exit was not there for
     the payoff either.
+
+    Off the policy year k is the *Indexjahr*, and the survivors are those of its last month,
+    :func:`index_credit_mth`, the month its credit falls in.
     """
+    if index_year_offset_m() != 0:
+        t = index_credit_mth(k)
+        if exit_other_columns():                                     # noqa: F821
+            return pols_if_at(t, "AFT_LAPSE") - pols_exit_other(t)   # noqa: F821
+        return pols_if_at(t, "AFT_LAPSE")
     if exit_other_columns():                                         # noqa: F821
         return (pols_if_at(12 * k + 11, "AFT_LAPSE")
                 - pols_exit_other(12 * k + 11))                      # noqa: F821
@@ -1269,9 +1379,9 @@ def index_return(k, m):
     """``r(k, m)``: the index return of month m of *Indexjahr* k, as a decimal.
 
     Read from row ``(index_id(), k)`` of *index_return_table.csv*, column ``m01`` ...
-    ``m12``.  The *Indexjahr* is aligned with the policy year **[std]**: the contractual
-    *Indexstichtag* need not fall on the policy anniversary, no carrier's convention was
-    established, and an annual-grid model has no other defensible alignment.
+    ``m12``.  The *Indexjahr* is aligned with the policy year **[std]** on every shipped
+    point; a contractual *Indexstichtag* inside the policy year, ``index_month``, begins
+    *Indexjahr* k at :func:`index_date_mth`, and month m counts from it.
 
     The first index of the year, :func:`index_id_year`: ``index_id()``, or
     :func:`index_id_next` from an agreed switch on.
@@ -1310,11 +1420,12 @@ def index_id_changes():
 def index_id_year(k):
     """The key of the first index in *Indexjahr* k: ``index_id()``, changed by the switch of
     :func:`index_id_changes` from its year on, read through the core's ``event_value`` at the
-    first month of the year, ``12 k - clock_offset_mth()``."""
+    first month of the *Indexjahr*, its index date ``index_date_mth(k) - clock_offset_mth()``,
+    the first month of policy year k where the *Indexjahr* runs with it."""
     changes = index_id_changes()
     if not changes:
         return index_id()
-    return event_value(index_id(), changes, 12 * k - clock_offset_mth())  # noqa: F821
+    return event_value(index_id(), changes, index_date_mth(k) - clock_offset_mth())  # noqa: F821
 
 
 def index_parts(k):
@@ -1344,8 +1455,18 @@ def index_return_mth(t):
     inside a single row, now addressable as a row of the frame.  It is what the monthly grid
     buys on this product: the *Indexjahr*'s twelve months **are** the mechanic, and until now
     they were invisible outside one cells.
+
+    Off the policy year the month belongs to the *Indexjahr* whose index date is the last at
+    or before it, ``(t - index_year_offset_m()) // 12``; a month before the first index date
+    of the contract belongs to none and reads 0.0.
     """
-    return index_return(duration(t), index_year_month(t))
+    offset = index_year_offset_m()
+    if offset == 0:
+        return index_return(duration(t), index_year_month(t))
+    k = (duration_mth(t) - offset) // 12                             # noqa: F821
+    if k < 0:
+        return 0.0
+    return index_return(k, index_year_month(t))
 
 
 def index_return_capped_mth(t):
@@ -1354,9 +1475,16 @@ def index_return_capped_mth(t):
     The monthly view of :func:`index_return_capped`, so that the asymmetry the product turns
     on can be read off the frame month by month rather than inferred from a year's sum.
     Twelve of these sum to :func:`index_sum`, which is the contract's formula and is what
-    the test module asserts.
+    the test module asserts.  Off the policy year it reads the *Indexjahr* of the month as
+    :func:`index_return_mth` does, 0.0 before the first index date.
     """
-    return index_return_capped(duration(t), index_year_month(t))
+    offset = index_year_offset_m()
+    if offset == 0:
+        return index_return_capped(duration(t), index_year_month(t))
+    k = (duration_mth(t) - offset) // 12                             # noqa: F821
+    if k < 0:
+        return 0.0
+    return index_return_capped(k, index_year_month(t))
 
 
 def index_cap(k):
@@ -1437,7 +1565,13 @@ def index_sum(k):
 
 def index_sum_of(key, k):
     """``S(k)`` of the index ``key``: the sum of its capped monthly returns, in the
-    *Indexjahr* begun the return so far and those of the open months."""
+    *Indexjahr* begun the return so far and those of the open months; off the policy year
+    those of :func:`index_months_open`, the last *Indexjahr* ending at *Rentenbeginn*."""
+    if index_year_offset_m() != 0:
+        out = sum(index_return_capped_of(key, k, m) for m in index_months_open(k))
+        if index_year_begun(k):
+            return index_ytd_return_init() + out
+        return out
     if index_year_begun(k):
         return index_ytd_return_init() + sum(index_return_capped_of(key, k, m)
                                              for m in index_months_open(k))
@@ -1462,7 +1596,15 @@ def index_return_year(k):
 
 def index_return_year_of(key, k):
     """``Y(k)`` of the index ``key``: its compounded raw return of the year, in the
-    *Indexjahr* begun compounded onto the return so far."""
+    *Indexjahr* begun compounded onto the return so far; off the policy year over the months
+    of :func:`index_months_open`."""
+    if index_year_offset_m() != 0:
+        out = 1.0
+        if index_year_begun(k):
+            out = 1.0 + index_ytd_return_init()
+        for m in index_months_open(k):
+            out = out * (1.0 + index_return_of(key, k, m))
+        return out - 1.0
     if index_year_begun(k):
         out = 1.0 + index_ytd_return_init()
         for m in index_months_open(k):
@@ -1516,7 +1658,7 @@ def index_credit_part_pp(k, i):
     times the election times its part of the base, ``index_credit_rate_of(key, k) x
     elect_index(k) x index_part_base_pp(k, i)``; 0.0 outside the years
     :func:`index_credit_pp` credits."""
-    if k < k_start() or k >= acc_len_y():
+    if k < index_year_first() or k >= acc_len_y():
         return 0.0
     return (index_credit_rate_of(index_parts(k)[i][0], k) * elect_index(k)
             * index_part_base_pp(k, i))
@@ -1533,8 +1675,12 @@ def index_credit_pp(k):
 
     Zero in the first period of a new-business point even when ``index_credit_rate(0)`` is
     positive, because ``G(0) = 0``.
+
+    k is the *Indexjahr*, the policy year its index date lies in; 0.0 outside
+    :func:`index_years`.  Off the policy year it is credited in the month the *Indexjahr*
+    ends, :func:`index_credit_mth`, inside the following policy year (:func:`index_years_in`).
     """
-    if k < k_start() or k >= acc_len_y():
+    if k < index_year_first() or k >= acc_len_y():
         return 0.0
     parts = index_parts(k)
     if len(parts) == 1:
@@ -1569,10 +1715,10 @@ def index_budget_ratio():
     Returns 0.0 where nothing was elected to the index arm, there being no budget to
     compare against.
     """
-    budget = sum(opt_budget_pp(t) for t in range(k_start(), acc_len_y()))
+    budget = sum(opt_budget_pp(t) for t in index_years())
     if budget <= 0.0:
         return 0.0
-    credits = sum(index_credit_pp(t) for t in range(k_start(), acc_len_y()))
+    credits = sum(index_credit_pp(t) for t in index_years())
     return credits / budget
 
 
@@ -1713,7 +1859,8 @@ def wd_pp(k):
     The amount is taken out of the *Deckungskapital* at the year's end, after the guaranteed
     interest and before the movements of the year's end, so it is limited to the balance the
     year holds there: ``av_pp_at(k, "AFT_CHARGE") + guar_int_pp(k)``, not to ``AFT_GUAR``,
-    which contains the withdrawal itself. Where that balance is below 0 nothing is taken. No
+    which contains the withdrawal itself; off the policy year ``av_pp_at(k, "AFT_CHARGE") +
+    guar_int_part_pp(k, "from")``. Where that balance is below 0 nothing is taken. No
     acquisition charge, fee or other deduction falls on it. A withdrawal in or after
     *Rentenbeginn* (``k >= acc_len_y()``) has no effect: 0.0 there too.
 
@@ -1724,7 +1871,10 @@ def wd_pp(k):
         return 0.0
     if k >= acc_len_y():                                             # noqa: F821
         return 0.0
-    balance = av_pp_at(k, "AFT_CHARGE") + guar_int_pp(k)             # noqa: F821
+    if index_year_offset_m() != 0:
+        balance = av_pp_at(k, "AFT_CHARGE") + guar_int_part_pp(k, "from")
+    else:
+        balance = av_pp_at(k, "AFT_CHARGE") + guar_int_pp(k)         # noqa: F821
     return 0.0 - min(wd_amount(), max(0.0, balance))                 # noqa: F821
 
 
@@ -1942,8 +2092,27 @@ def av_pp_at(k, timing):
     ``"AFT_GUAR"``, after the interest, in the balance every exit and the maturity read.
     The base of the *Indexjahr*, the opening balance, takes them from the following year.
     With no entry no term is added.
+
+    ``"AT_INDEX"``
+        the balance at the index date of policy year k, :func:`index_date_mth`, on which
+        the base of *Indexjahr* k is struck.  Where the *Indexjahr* runs with the policy
+        year it is ``A(k)``, the premium of the index date taking part from the next one.
+
+    Off the policy year (:func:`index_year_offset_m` above 0) the year splits at its index
+    date: ``"AT_INDEX"`` is ``"AFT_PREM"`` less the charge and plus the guaranteed interest
+    of the months before the index date (:func:`av_charge_part_pp`,
+    :func:`guar_int_part_pp`, part ``"before"``) and plus the credits of the *Indexjahr*
+    ending in the month before it, :func:`index_credit_before_pp`; ``"AFT_CHARGE"`` and
+    ``"AFT_GUAR"`` take the charge and the interest of the months from the index date on
+    (part ``"from"``), ``"AFT_GUAR"`` the movements of ``end`` after them; ``"AFT_CREDIT"``
+    adds :func:`index_credit_end_pp`, the credit at the year's end, which is that of the
+    last *Indexjahr* at *Rentenbeginn* alone.
     """
     if timing == "BEF_PREM":
+        return av_pp(k)
+    if index_year_offset_m() != 0:
+        return av_pp_at_split(k, timing)
+    if timing == "AT_INDEX":
         return av_pp(k)
     if timing == "AFT_PREM":
         if account_move_columns():                                   # noqa: F821
@@ -1961,6 +2130,91 @@ def av_pp_at(k, timing):
         return (av_pp_at(k, "AFT_GUAR")
                 + index_credit_pp(k) + surplus_credit_pp(k))
     raise ValueError("invalid timing")
+
+
+def av_pp_at_split(k, timing):
+    """:func:`av_pp_at` of policy year k off the policy year, where the year splits at its
+    index date; the timings ``"AFT_PREM"``, ``"AT_INDEX"``, ``"AFT_CHARGE"``,
+    ``"AFT_GUAR"`` and ``"AFT_CREDIT"`` as there."""
+    if timing == "AFT_PREM":
+        if account_move_columns():                                   # noqa: F821
+            return (av_pp(k) + prem_to_av_pp(k)
+                    + account_move_pp(k, "av", "start"))             # noqa: F821
+        return av_pp(k) + prem_to_av_pp(k)
+    if timing == "AT_INDEX":
+        return (av_pp_at(k, "AFT_PREM") - av_charge_part_pp(k, "before")
+                + guar_int_part_pp(k, "before") + index_credit_before_pp(k))
+    if timing == "AFT_CHARGE":
+        return av_pp_at(k, "AT_INDEX") - av_charge_part_pp(k, "from")
+    if timing == "AFT_GUAR":
+        if account_move_columns():                                   # noqa: F821
+            return (av_pp_at(k, "AFT_CHARGE") + guar_int_part_pp(k, "from")
+                    + account_move_pp(k, "av", "end"))               # noqa: F821
+        return av_pp_at(k, "AFT_CHARGE") + guar_int_part_pp(k, "from")
+    if timing == "AFT_CREDIT":
+        return av_pp_at(k, "AFT_GUAR") + index_credit_end_pp(k)
+    raise ValueError("invalid timing")
+
+
+def index_credit_before_pp(k):
+    """The credits per policy that fall inside policy year k before its index date: the
+    *Indexgutschrift* and the safe-arm credit of *Indexjahr* ``k - 1``, whose last month is
+    the month before the index date, where the projection credits it (:func:`index_years_in`);
+    0.0 where the *Indexjahr* runs with the policy year or no *Indexjahr* ends there.
+
+    Read by ``av_pp_at(k, "AT_INDEX")``, the shadow account, the ledger
+    :func:`credit_cum_pp` and :func:`av_released`.
+    """
+    if index_year_offset_m() == 0 or k - 1 < index_year_first():
+        return 0.0
+    return index_credit_pp(k - 1) + surplus_credit_pp(k - 1)
+
+
+def index_credit_end_pp(k):
+    """The credits per policy that fall at the end of policy year k: the *Indexgutschrift*
+    and the safe-arm credit of *Indexjahr* k where the *Indexjahr* runs with the policy year,
+    ``X(k) + U(k)``; off it those of the last *Indexjahr*, ``n - 1``, cut short at
+    *Rentenbeginn*, in the last year of the accumulation, else 0.0."""
+    if index_year_offset_m() == 0:
+        return index_credit_pp(k) + surplus_credit_pp(k)
+    if k != acc_len_y() - 1:
+        return 0.0
+    return index_credit_pp(k) + surplus_credit_pp(k)
+
+
+def index_credit_year(k):
+    """The credits that fall inside policy year k at fund level: the *Indexgutschrift* and
+    the safe-arm credit of each *Indexjahr* of :func:`index_years_in`, each on the survivors
+    of the month it falls in, :func:`pols_surv_year_end`."""
+    return sum(surplus_credit(j) + index_credit(j) for j in index_years_in(k))
+
+
+def av_charge_part_pp(k, part):
+    """The reserve charge of policy year k in one of its two parts, off the policy year:
+    ``"before"`` the index date, ``gamma`` times :func:`index_split_share` on
+    ``av_pp_at(k, "AFT_PREM")``, and ``"from"`` it on, ``gamma`` times the rest of the year
+    on ``av_pp_at(k, "AT_INDEX")``.  The year's charge pro rata on the balance each part
+    opens with."""
+    share = index_split_share(k)
+    if part == "before":
+        return charge_admin_av_rate(k) * share * av_pp_at(k, "AFT_PREM")
+    if part == "from":
+        return charge_admin_av_rate(k) * (1.0 - share) * av_pp_at(k, "AT_INDEX")
+    raise ValueError("invalid part")
+
+
+def guar_int_part_pp(k, part):
+    """The guaranteed interest of policy year k in one of its two parts, off the policy
+    year: ``"before"`` the index date, ``i_g`` times :func:`index_split_share` on the
+    balance after the part's charge, and ``"from"`` it on, ``i_g`` times the rest of the
+    year on ``av_pp_at(k, "AFT_CHARGE")``."""
+    share = index_split_share(k)
+    if part == "before":
+        return (int_rate("res") * share                              # noqa: F821
+                * (av_pp_at(k, "AFT_PREM") - av_charge_part_pp(k, "before")))
+    if part == "from":
+        return int_rate("res") * (1.0 - share) * av_pp_at(k, "AFT_CHARGE")  # noqa: F821
+    raise ValueError("invalid part")
 
 
 def charge_admin_av_rate(k):
@@ -1989,7 +2243,12 @@ def av_charge_pp(k):
     the contract is premium-free (:func:`charge_admin_av_rate`) — *Verwaltungskosten* taken
     from the account rather than from the premium.  A **charge**, not an expense: it
     reduces the policyholder's *Deckungskapital* and does not appear in ``net_cf``.
+
+    Off the policy year the sum of its two parts, before and from the index date,
+    :func:`av_charge_part_pp`.
     """
+    if index_year_offset_m() != 0:
+        return av_charge_part_pp(k, "before") + av_charge_part_pp(k, "from")
     return charge_admin_av_rate(k) * av_pp_at(k, "AFT_PREM")            # noqa: F821
 
 
@@ -2006,7 +2265,12 @@ def guar_int_pp(k):
     Indexpolice credits in the index arm: the declared surplus is not added on top of it,
     it is spent.  A model that credits the guarantee *and* the declared rate *and* the
     index payoff has spent the same money three times.
+
+    Off the policy year the sum of its two parts, before and from the index date,
+    :func:`guar_int_part_pp`.
     """
+    if index_year_offset_m() != 0:
+        return guar_int_part_pp(k, "before") + guar_int_part_pp(k, "from")
     return int_rate("res") * av_pp_at(k, "AFT_CHARGE")
 
 
@@ -2083,13 +2347,44 @@ def av_released(k):
     Where the core's ``exit_other_columns()`` names an exit, the further exits of the year,
     :func:`pols_exit_other_year`, take the same balance as a surrender, ``AFT_GUAR``: they
     leave inside the *Indexjahr* and forfeit it; what they are paid is the entry's payment.
+
+    Off the policy year the exits up to the month the credit of *Indexjahr* ``k - 1`` falls
+    in (:func:`index_credit_mth`) take the balance without it, ``"AFT_GUAR"`` less
+    :func:`index_credit_before_pp`, having left before it; the later ones ``"AFT_GUAR"``.
     """
+    if index_year_offset_m() != 0:
+        return av_released_split(k)
     if exit_other_columns():                                         # noqa: F821
         return (av_pp_at(k, "AFT_GUAR")
                 * (pols_death_year(k) + pols_lapse_year(k) + pols_exit_other_year(k))
                 + av_pp(k + 1) * pols_maturity(12 * (k + 1) - 1))
     return (av_pp_at(k, "AFT_GUAR") * (pols_death_year(k) + pols_lapse_year(k))
             + av_pp(k + 1) * pols_maturity(12 * (k + 1) - 1))
+
+
+def pols_exit_mth(t):
+    """The exits of month t that take the account: the deaths, the surrenders and, where
+    the core's ``exit_other_columns()`` names one, the further exits."""
+    if exit_other_columns():                                         # noqa: F821
+        return pols_death(t) + pols_lapse(t) + pols_exit_other(t)    # noqa: F821
+    return pols_death(t) + pols_lapse(t)                             # noqa: F821
+
+
+def av_released_split(k):
+    """:func:`av_released` of policy year k off the policy year: the exits of the months up
+    to the one the credit of *Indexjahr* ``k - 1`` falls in take ``"AFT_GUAR"`` less that
+    credit, :func:`index_credit_before_pp`, the exits after it ``"AFT_GUAR"``, and the
+    maturities ``av_pp(k + 1)``."""
+    after = av_pp_at(k, "AFT_GUAR")
+    first = 12 * k
+    released = 0.0
+    if k - 1 >= index_year_first():
+        last = index_credit_mth(k - 1)
+        before = after - index_credit_before_pp(k)
+        released = before * sum(pols_exit_mth(t) for t in range(first, last + 1))
+        first = last + 1
+    released = released + after * sum(pols_exit_mth(t) for t in range(first, 12 * k + 12))
+    return released + av_pp(k + 1) * pols_maturity(12 * (k + 1) - 1)
 
 
 # --- the § 169 Abs. 3 shadow account -----------------------------------------
@@ -2132,9 +2427,16 @@ def av_min_pp_at(k, timing):
     the account ``av`` at the same timings, ``start`` at ``"AFT_PREM"`` and ``end`` at
     ``"AFT_GUAR"``, where the core's ``account_move_columns()`` names an entry: a movement
     of the *Deckungskapital* moves its shadow by the same amount.
+
+    Off the policy year it splits at the index date as the account does: ``"AT_INDEX"``
+    after the charge and the interest of the months before it (:func:`index_split_share`)
+    and the credits of :func:`index_credit_before_pp`, ``"AFT_CHARGE"`` and ``"AFT_GUAR"``
+    with those of the rest of the year, ``"AFT_CREDIT"`` with :func:`index_credit_end_pp`.
     """
     if timing == "BEF_PREM":
         return av_min_pp(k)
+    if index_year_offset_m() != 0 and timing != "AFT_PREM":
+        return av_min_pp_at_split(k, timing)
     if timing == "AFT_PREM":
         if account_move_columns():                                   # noqa: F821
             return (av_min_pp(k) + prem_pp(k) - prem_charge_acq_min_pp(k)
@@ -2156,6 +2458,29 @@ def av_min_pp_at(k, timing):
     raise ValueError("invalid timing")
 
 
+def av_min_pp_at_split(k, timing):
+    """:func:`av_min_pp_at` of policy year k off the policy year, after the premium: the
+    timings ``"AT_INDEX"``, ``"AFT_CHARGE"``, ``"AFT_GUAR"`` and ``"AFT_CREDIT"``, the
+    year's charge and interest split pro rata at :func:`index_split_share`."""
+    share = index_split_share(k)
+    if timing == "AT_INDEX":
+        return (av_min_pp_at(k, "AFT_PREM")
+                * (1.0 - charge_admin_av_rate(k) * share)
+                * (1.0 + int_rate("surr") * share)                   # noqa: F821
+                + index_credit_before_pp(k))
+    if timing == "AFT_CHARGE":
+        return (av_min_pp_at(k, "AT_INDEX")
+                * (1.0 - charge_admin_av_rate(k) * (1.0 - share)))
+    if timing == "AFT_GUAR":
+        out = av_min_pp_at(k, "AFT_CHARGE") * (1.0 + int_rate("surr") * (1.0 - share))  # noqa: F821
+        if account_move_columns():                                   # noqa: F821
+            return out + account_move_pp(k, "av", "end")             # noqa: F821
+        return out
+    if timing == "AFT_CREDIT":
+        return av_min_pp_at(k, "AFT_GUAR") + index_credit_end_pp(k)
+    raise ValueError("invalid timing")
+
+
 # --- the Höchststandsicherung ledger and the guarantee -----------------------
 
 def credit_cum_pp(k):
@@ -2172,6 +2497,10 @@ def credit_cum_pp(k):
     different questions: the account says what the policy is worth, the ledger says how
     much of it can never be lost.
 
+    Off the policy year the step of policy year ``k - 1`` is the credits that fall inside
+    it, :func:`index_credit_before_pp` and :func:`index_credit_end_pp`, each in the month its
+    *Indexjahr* ends.
+
     This is the quantity that makes the annual floor add up to something: a plain maturity
     guarantee lets the insurer recover a bad year with a good one, while here every
     credited amount is permanent, so **the cost of the guarantee rises with every good
@@ -2180,6 +2509,9 @@ def credit_cum_pp(k):
     """
     if k <= k_start():
         return lockin_pp_init()
+    if index_year_offset_m() != 0:
+        return (credit_cum_pp(k - 1) + index_credit_before_pp(k - 1)
+                + index_credit_end_pp(k - 1))
     return credit_cum_pp(k - 1) + index_credit_pp(k - 1) + surplus_credit_pp(k - 1)
 
 
@@ -3208,7 +3540,16 @@ def check_av_roll_fwd_resid(k):
     Where the core's ``account_move_columns()`` names an entry, the year's movements of the
     account, :func:`av_moved`, enter beside the premium; where ``exit_other_columns()``
     names an exit, :func:`av_released` carries the account the further exits take.
+
+    Off the policy year the credits are those that fall inside policy year k,
+    :func:`index_credit_year`, each in the month its *Indexjahr* ends and on its survivors.
     """
+    if index_year_offset_m() != 0:
+        moved = 0.0
+        if account_move_columns():                                   # noqa: F821
+            moved = av_moved(k)
+        return av(k + 1) - (av(k) + prem_to_av(k) + moved - av_charge(k) + guar_int(k)
+                            + index_credit_year(k) - av_released(k))
     if account_move_columns():                                       # noqa: F821
         return av(k + 1) - (av(k) + prem_to_av(k) + av_moved(k) - av_charge(k)
                             + guar_int(k) + surplus_credit(k) + index_credit(k)
@@ -3299,10 +3640,11 @@ def check_surplus_alloc_resid(k):
 
 
 def check_surplus_alloc():
-    """True when the declared surplus is allocated exactly once in every policy year."""
+    """True when the declared surplus is allocated exactly once in every *Indexjahr* the
+    projection credits, :func:`index_years`."""
     return bool(all(abs(check_surplus_alloc_resid(k)) <= roll_fwd_tol()  # noqa: F821
                     * max(abs(index_base_pp(k)), 1.0)
-                    for k in range(k_start(), acc_len_y())))
+                    for k in index_years()))
 
 
 def check_lock_in_resid(k):
@@ -3324,7 +3666,16 @@ def check_lock_in_resid(k):
     ``guar_cap_pp`` first: a rule may lower the guarantee (a withdrawal), and the ratchet
     holds of what the credits and the premiums do, also on a guaranteed capital the contract
     states as an amount.
+
+    Off the policy year the credits are those of the *Indexjahre* whose credit falls inside
+    policy year k, :func:`index_years_in`.
     """
+    if index_year_offset_m() != 0:
+        step = guar_cap_pp(k + 1) - guar_cap_pp(k)
+        if account_move_columns():                                   # noqa: F821
+            step = step - account_move_guar_pp(k)                    # noqa: F821
+        return min(0.0, step) + sum(min(0.0, index_credit_pp(j)) + min(0.0, surplus_credit_pp(j))
+                                    for j in index_years_in(k))
     if account_move_columns():                                       # noqa: F821
         return (min(0.0, guar_cap_pp(k + 1) - guar_cap_pp(k)
                     - account_move_guar_pp(k))                       # noqa: F821
@@ -3377,9 +3728,15 @@ def index_credit_upper_of(key, k):
     """The upper bound of the *Indexrendite* of the index ``key`` in policy year k, which
     :func:`check_index_credit_resid` holds the rate to: ``q(k) max(Y(k), 0)`` in the
     *Partizipationsquote* design, twelve Caps in the Cap design, in the *Indexjahr* begun
-    the return so far and a Cap for each open month."""
+    the return so far and a Cap for each open month; off the policy year a Cap for each
+    month of :func:`index_months_open`."""
     if payoff_form() == "quote":
         return index_quote_of(key, k) * max(index_return_year_of(key, k), 0.0)
+    if index_year_offset_m() != 0:
+        caps = len(index_months_open(k)) * index_cap_of(key, k)
+        if index_year_begun(k):
+            return index_ytd_return_init() + caps
+        return caps
     if index_year_begun(k):
         return (index_ytd_return_init()
                 + len(index_months_open(k)) * index_cap_of(key, k))
@@ -3387,9 +3744,10 @@ def index_credit_upper_of(key, k):
 
 
 def check_index_credit():
-    """True when the *Indexrendite* is inside its contractual bounds in every policy year."""
+    """True when the *Indexrendite* is inside its contractual bounds in every *Indexjahr* the
+    projection credits, :func:`index_years`."""
     return bool(all(abs(check_index_credit_resid(k)) <= roll_fwd_tol()  # noqa: F821
-                    for k in range(k_start(), acc_len_y())))
+                    for k in index_years()))
 
 
 # --- the result table --------------------------------------------------------

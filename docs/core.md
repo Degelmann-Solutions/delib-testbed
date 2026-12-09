@@ -763,9 +763,9 @@ The tariff's reserve (*Deckungskapital*, the *Deckungsrückstellung* of a contra
 
 | Hook | KLV, the *gezillmerte Deckungskapital* `res_pp(k, "res")` | RLV, the net *Deckungskapital* `res_pp_at(k, "BEF_PREM")` |
 |---|---|---|
-| `res_prem_pp` | `prem_zill_pp()` in the first month of a premium-paying policy year, none once *beitragsfrei* | `prem_net_level_pp("res")` in the first month of a premium-paying policy year |
+| `res_prem_pp` | `prem_zill_pp()` in the first month of a premium-paying policy year, none once *beitragsfrei*; less the manual correction and the top-up's reserve in their months, no term for an *Entnahme* or a premium adjustment | `prem_net_level_pp("res")` in the first month of a premium-paying policy year |
 | `res_death_pp` | `rating_factor()` times the *Todesfallleistung*, on `bfz_si_pp()` once *beitragsfrei* | `benefit_pp(12 duration(t))`, the sum of the policy year's schedule |
-| `res_survival_pp` | the *Erlebensfallleistung* in the last month, on `bfz_si_pp()` once *beitragsfrei* | the deduction of an agreed *Beitragsfreistellung* in the month before it, `pup_reserve_pp() - pup_sum_pp() pup_unit_value()`; 0.0 in every other month and on a point without one or `paid_up` at the valuation date |
+| `res_survival_pp` | the *Erlebensfallleistung* in the last month, on `bfz_si_pp()` once *beitragsfrei*; in every other month the part payment of the year's end, the *Entnahme* of the next month (`wd_pp(t + 1)`) and, with the opposite sign, the reserve jump of a premium adjustment of the next month (`prem_adj_res_month_pp(t + 1)`) | the deduction of an agreed *Beitragsfreistellung* in the month before it, `pup_reserve_pp() - pup_sum_pp() pup_unit_value()`; 0.0 in every other month and on a point without one or `paid_up` at the valuation date |
 | `res_mort_mth` | `res_mort_tariff_mth(t)` | `res_mort_tariff_mth(t)`, the two lives and the *Risikozuschlag* in `mort_rate_tariff` |
 | `res_lapse_mth` | `lapse_rate_mth(t)` | `lapse_rate_mth(t)` |
 | `res_surr_pp` | the guaranteed leg of `surr_value_pp`, `res_guar_close_pp(t) (1 - stornoabzug_rate(duration(t)))` | the core's 0.0: a lapse pays nothing |

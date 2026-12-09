@@ -4306,6 +4306,11 @@ def res_prem_pp(t):
     The core's reserve on the month grid (:func:`res_tariff_pp`) rolls back on it; it is the
     premium :func:`res_pp_at` credits, and none once the contract is *beitragsfrei*.
 
+    An *Entnahme* (:func:`wd_pp`) and a premium adjustment (:func:`prem_adj_res_month_pp`) do not enter it: the
+    flows from their month on carry the event (the reserve premium on :func:`wd_factor` and on the new premium
+    :func:`prem_credit_pp`), so the reserve in that month already stands after it; the reserve before is brought
+    to the same value by the flow of :func:`res_survival_pp` in the month before.
+
     The manual correction :func:`manual_adj_pp_init` enters in the valuation month ``t_start()``
     as a negative reserve premium, so the reserve on the month grid is raised by it there, as
     :func:`manual_adj_res_pp` raises the annual reserve; 0.0 in every other month without it
@@ -4326,8 +4331,10 @@ def res_prem_pp(t):
         prem = (1.0 - pu_share(k)) * prem_credit_pp(k) * wd_factor(k)   # noqa: F821
     # a prem_buyout top-up raises the reserve in its month, as the manual correction does at the valuation; a benefit
     # top-up raises it by the reserve of its additional sum (topup_res_month_pp, product-spec.md footnote 121);
-    # a withdrawal lowers it by the amount paid in its month (wd_pp, footnote 123)
-    return prem - adj - topup_res_month_pp(t) + wd_pp(t) - prem_adj_res_month_pp(t)  # noqa: F821
+    # a withdrawal and a premium adjustment are not entered here: the flows from their month on already stand on
+    # wd_factor and on the new premium, so their present value is the reserve after the event, and the event itself
+    # leaves the reserve at the end of the month before, as a flow of res_survival_pp
+    return prem - adj - topup_res_month_pp(t)                        # noqa: F821
 
 
 def res_death_pp(t):
@@ -4359,12 +4366,19 @@ def res_survival_pp(t):
     0.0 before it. Under a part-payment plan the part payment of the year's end, :func:`teil_part_at`, is paid
     in its month, and the Ablauf carries the rest (product-spec.md footnote 75).
 
+    In every month but the last it also carries, at the end of the month before the event, the *Entnahme* paid
+    in the next month (:func:`wd_pp` of ``t + 1``) and, with the opposite sign, the reserve jump of a premium
+    adjustment in the next month (:func:`prem_adj_res_month_pp` of ``t + 1``; a reduction of the premium is a
+    credit), for the contracts that stay in force. With an event in the valuation month there is no month
+    before and no flow; the reserve of that month already stands after it.
+
     Override reason: the reserve pays the Erlebensfallleistung SE at maturity,
     products/kapitallebensversicherung/technical-notes.md:643
     """
     if t == proj_len() - 1:
         return sum_insured_pp(duration(t)) * teil_remaining_share(duration(t) + 1)  # noqa: F821
-    return teil_part_at(t) * sum_insured_pp(duration(t))             # noqa: F821
+    return (teil_part_at(t) * sum_insured_pp(duration(t))            # noqa: F821
+            + wd_pp(t + 1) - prem_adj_res_month_pp(t + 1))           # noqa: F821
 
 
 def res_mort_mth(t):
@@ -5429,7 +5443,7 @@ def wd_paid():
 def wd_pp(t):
     """The *Entnahme* per policy paid in month t, in euros: :func:`wd_amount` in the month :func:`event_falls`
     names (``wd_m``), where it is paid (:func:`wd_paid`); zero otherwise. It is a partial payout, carried in
-    :func:`claims_partial` and, with the opposite sign, in the monthly reserve :func:`res_prem_pp`."""
+    :func:`claims_partial` and, in the month before, as a flow of the monthly reserve in :func:`res_survival_pp`."""
     if not event_falls(wd_m(), t) or not wd_paid():                  # noqa: F821
         return 0.0
     return wd_amount()                                               # noqa: F821
@@ -9244,8 +9258,8 @@ def prem_adj_close_pp(k):
 
 
 def prem_adj_res_month_pp(t):
-    """The reserve change per policy the premium adjustment makes in month t, the amount :func:`res_prem_pp`
-    subtracts: :func:`prem_adj_jump_pp` in the adjustment's month ``prem_adj_m`` (:func:`event_falls`), zero otherwise."""
+    """The reserve change per policy the premium adjustment makes in month t, the amount :func:`res_survival_pp`
+    of the month before takes out with the opposite sign: :func:`prem_adj_jump_pp` in the adjustment's month ``prem_adj_m`` (:func:`event_falls`), zero otherwise."""
     if not event_falls(premium_change_m(), t):                       # noqa: F821
         return 0.0
     return prem_adj_jump_pp()                                        # noqa: F821

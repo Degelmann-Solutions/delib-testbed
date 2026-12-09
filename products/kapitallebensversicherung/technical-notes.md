@@ -3454,8 +3454,12 @@ Decision of 2026-11-27 [std], footnote 123 of `product-spec.md`. A partial withd
   construction. `wd_close_pp(k)` is `wd_amount()` at `k = k_W − 1`; `res_pp_at(k, "AFT_INT")` subtracts it after the Fackler closing,
   as `topup_close_pp` adds a top-up, so the closing value of year `k_W − 1` is the reserve after the payment and `check_res_roll_fwd`
   closes at the junction. The surplus base reads `AFT_INT` and so follows the post-payment closing, as it does for a part payment.
-- **Month grid.** `res_prem_pp(t)` adds `wd_pp(t)` in the payment month: a reserve lowered by the amount, the sign opposite to the
-  top-up's, so `res_tariff_pp` at `12 k_W` stands on `res_pp(k_W, "res")`.
+- **Month grid.** `res_prem_pp(t)` does not carry the withdrawal. The flows from the payment month on already stand on
+  `wd_factor(k)` (the reserve premium, `sum_insured_pp` in `res_death_pp` and `res_survival_pp`), so their present value in the month
+  of the payment is `res_pp(k_W, "res")`, the reserve after it. The payment leaves the reserve at the end of the month before:
+  `res_survival_pp(t)` adds `wd_pp(t + 1)`, a flow for the contracts that stay in force. The reserve of every earlier policy year
+  then follows `res_pp(k, "res")`, and an agreed withdrawal changes nothing before its month (decision of the owner, 2026-12-08).
+  A withdrawal in the valuation month has no month before and no flow; the reserve of that month stands after it.
 - **Cash.** `wd_pp(t)` is `wd_amount()` in the month `event_falls(wd_m(), t)` where the payment is made (`wd_paid()`), and
   `claims_partial(t)` adds `wd_pp(t) × pols_if(t)`, the contracts in force at the start of the month, as the *Barauszahlung* does. It
   is a partial payout of the contract, so `net_cf` and `check_net_cf` carry it through `claims_partial`. No expense, no fee and no
@@ -3556,8 +3560,11 @@ prem_adj_jump_pp()  = prem_adj_res_pp(k_P, res)                          the cha
 - **Closing reserve.** The reserve of `k_P` stands on the new premium, so the closing of year `k_P − 1` must carry the change:
   `prem_adj_close_pp(k)` is `prem_adj_jump_pp()` at `k = k_P − 1`, added in `res_pp_at(k, "AFT_INT")`. `check_res_roll_fwd` then
   closes at the junction, as `buyout_close_pp` does.
-- **Month grid.** `res_prem_pp(t)` subtracts `prem_adj_res_month_pp(t)` in the adjustment's month, the sign of the top-up's, so that
-  `res_tariff_pp` at `12 k_P` stands on `res_pp(k_P, "res")`.
+- **Month grid.** `res_prem_pp(t)` does not carry the jump. The reserve premium from the adjustment's month on stands on the
+  new premium (`prem_credit_pp`), so the present value of the flows in that month is already the reserve after the jump. The jump
+  is a flow of the month before: `res_survival_pp(t)` subtracts `prem_adj_res_month_pp(t + 1)` (a lowered premium is a credit), so
+  that `res_tariff_pp` follows `res_pp(k, "res")` in every policy year (decision of the owner, 2026-12-08). An adjustment in the
+  valuation month has no month before and no flow.
 - **Cash position.** The change of the reserve is no payment. `prem_adj_cf(t)` is `prem_adj_res_month_pp(t)` × `pols_if(t)` in the
   adjustment's month, and it is shown as its own column `prem_adj_cf` of `result_cf()`. It is an income of `net_cf`, beside the
   premiums, in `net_cf_income_columns()` (last), and `result_cf_added_columns()` adds the column, so `check_net_cf` reconciles it

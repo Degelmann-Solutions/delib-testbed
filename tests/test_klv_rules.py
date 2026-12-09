@@ -350,3 +350,40 @@ def test_the_bewertungsreserven_key_grows_at_the_anniversaries_and_pays_with_the
     neutral = projection[1]
     assert neutral.bwr_key(neutral.proj_len() - 1) == 0.0
     assert neutral.bwr_key_part_pp(neutral.proj_len() - 1) == 0.0
+
+
+def test_the_core_reserve_follows_the_deckungskapital_through_a_withdrawal_and_a_premium_adjustment(
+        product_models, tmp_path):
+    """Point 21 carries a withdrawal (``wd_m`` 85) and a premium adjustment (``prem_adj_m`` 37). The core's reserve is
+    the *Deckungskapital* in the first month of every policy year; the flows from the event on carry it, so the event
+    itself leaves the reserve as a flow of ``res_survival_pp`` at the end of the month before it, and the reserve
+    premium does not count it a second time. Without the withdrawal the reserve before it is the same, and in its month
+    higher by the amount; on a point without an event the flow is zero."""
+    item = product_models(KLV).Projection[21]
+    for t in range(0, item.proj_len(), 12):
+        assert item.res_tariff_pp(t) == pytest.approx(item.res_pp(item.duration(t), "res"), rel=1e-9, abs=1e-6), t
+    t_w = item.event_t(item.wd_m())
+    k = item.duration(t_w)
+    assert item.res_survival_pp(t_w - 1) == item.wd_amount() == 2000.0
+    assert item.res_prem_pp(t_w) == (1.0 - item.pu_share(k)) * item.prem_credit_pp(k) * item.wd_factor(k)
+    t_p = item.event_t(item.premium_change_m())
+    assert item.res_survival_pp(t_p - 1) == -item.prem_adj_jump_pp() != 0.0
+    assert item.check_res_roll_fwd() and item.check_net_cf()
+    shipped = [item.res_tariff_pp(t) for t in range(item.proj_len())]
+    amount = item.wd_amount()
+
+    folder = product_copy(tmp_path, KLV)
+    edit_point(folder, 21, wd_m="0", wd_amount="0.0")
+    model = mx.read_model(folder / MODELS[KLV], name="NoWithdrawalProbe")
+    try:
+        bare = model.Projection[21]
+        for t in range(bare.proj_len()):
+            if t < t_w:
+                assert bare.res_tariff_pp(t) == pytest.approx(shipped[t], abs=1e-6), t
+            elif t == t_w:
+                assert bare.res_tariff_pp(t) - shipped[t] == pytest.approx(amount, abs=1e-6)
+    finally:
+        model.close()
+
+    plain = product_models(KLV).Projection[1]
+    assert all(plain.res_survival_pp(t) == 0.0 for t in range(plain.proj_len() - 1))

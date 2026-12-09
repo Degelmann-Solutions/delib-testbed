@@ -3265,13 +3265,26 @@ def dyn_objections_init():
     return int(model_point()["dyn_objections_init"])                 # noqa: F821
 
 
+def dyn_min_prem_m():
+    """The fewest months of premium payment that must remain after an anniversary for the dynamic to raise there,
+    from the item ``dyn_min_prem_m`` of *param_tariff_type.csv*: 60 (decision of the owner of 2026-12-08, formerly
+    a literal of :func:`dyn_increase_year`, product-spec.md footnote 119).
+
+    Any value below 0 raises a ``ValueError``.
+    """
+    v = int(param("dyn_min_prem_m"))                                 # noqa: F821
+    if v < 0:
+        raise ValueError("dyn_min_prem_m must not be negative")
+    return v
+
+
 def dyn_increase_year(k):
     """Whether the premium is raised at the start of policy year k: where :func:`dyn_active` holds, k lies after
     the policy year of the valuation date (the anniversaries after the *Stichtag*, ``k > k_start()``) and a
     premium falls due in the first month of the year (:func:`prem_due`), so not after the end of the premium term.
     Further, the rise is not made after the policy month :func:`dyn_end_m` (the anniversary month ``12 k`` must lie
-    before it, where that column is not 0), and not at an anniversary after which fewer than 60 months of premium
-    payment remain (``prem_term_m() - 12 k < 60``), the decision of 2026-11-27 (product-spec.md footnote 119).
+    before it, where that column is not 0), and not at an anniversary after which fewer than ``dyn_min_prem_m`` months of premium
+    payment remain (``prem_term_m() - 12 k < dyn_min_prem_m()``, the item of *param_tariff_type.csv*), the decision of 2026-11-27 (product-spec.md footnote 119).
     Both forms are raised in the same years: the premium under ``premium``, the sum under ``benefit``, where the
     premium that buys the rise must still fall due. Under ``dyn_step_form`` ``triennial`` a rise is made only at
     every third anniversary, the month ``12 k`` with k a multiple of 3 (months 36, 72, ..., which begin the policy
@@ -3297,7 +3310,7 @@ def dyn_increase_year(k):
     end = dyn_end_m()
     if end > 0 and not t < end:
         return False
-    if prem_term_m() - t < 60:                                       # noqa: F821
+    if prem_term_m() - t < dyn_min_prem_m():                         # noqa: F821
         return False
     return True
 

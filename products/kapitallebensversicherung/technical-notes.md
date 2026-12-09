@@ -4238,9 +4238,9 @@ to fail; this was not run, there is no shell.
   where `dyn_active()`, `k > k_start()` (the anniversaries after the valuation date; the year of the valuation date is not raised, also
   where the valuation falls on its anniversary), `prem_due(12 k)` (inside the premium term), `12 k < dyn_end_m` where `dyn_end_m()` is not 0
   (the rise falls in policy month `12 k + 1`, which must not pass the last month `dyn_end_m`, counted from 1, the reading of `rating_end_m`)
-  and `prem_term_m() - 12 k >= 60` (at least 60 months of premium payment remain from the anniversary on; decision of 2026-11-27, [std]),
+  and `prem_term_m() - 12 k >= dyn_min_prem_m()` (at least `dyn_min_prem_m` = 60 months of premium payment remain from the anniversary on; decision of 2026-11-27, [std]),
   and under `dyn_step_form` `triennial` only where `k` is a multiple of 3 (the anniversaries of months 36, 72, ..., which begin the policy
-  years 4, 7, ... counted from 1; `annual` changes nothing). The 60 months have no column of their own and act wherever the dynamic acts.
+  years 4, 7, ... counted from 1; `annual` changes nothing). The `dyn_min_prem_m` months have no column of their own and act wherever the dynamic acts; they are a row of `param_tariff_type.csv` (60, a *Setzung*, decision of the owner of 2026-12-08, read by `dyn_min_prem_m()`, which raises `ValueError` below 0), formerly a literal of the formula.
   Rest and end (decision of 2026-11-27, the same task, [std]): no rise at an anniversary `12 k` on which the contract is deferred, paused,
   waived or paid up, the states of the month from the core (`is_prem_deferred(12 k)`, `is_prem_paused(12 k)`, `is_prem_waived(12 k)`,
   `is_prem_paid_up(12 k)`), and no rise at all where `dyn_objections_init()` is 3 or more (`dyn_objections_init()`, the read cell of the

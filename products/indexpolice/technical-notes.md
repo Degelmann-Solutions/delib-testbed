@@ -1035,6 +1035,13 @@ the worked example below is stated on.
 | `bwr_alloc` | The *Bewertungsreserven* allocated in month t beyond the base amounts (*Sockelbeträge*) |
 | `res_guar` | The prospective value of the guarantee at maturity at month t, the reference of the *Zinszusatzreserve* |
 
+**The annuity in payment.** Since the frame runs over the payout, `claims_annuity` and `claims_guarantee` are computed: the core's `claims_annuity(t) = payout_guar_inst_pp(t) * pols_payout(t)`, the guaranteed instalment on the annuitants alive, and `claims_guarantee(t) = payout_guar_inst_pp(t) * pols_guar_runoff(t)`, the instalment paid on after a death inside the guarantee period (`docs/core.md`, "The Indexpolice on the payout of the core"). Between `claims_guarantee` and `bwr_alloc` the frame carries two further columns of phase B, the core's cells as they are: `claims_annuity_bonus(t) = payout_sur_inst_pp(t) * pols_payout(t)`, the *Überschussrente* on the annuitants alive, and `claims_survivor(t)`, the *Hinterbliebenenrente* the second life receives after the annuitant's death in payment. `annuity_outgo(t)`, which `net_cf` subtracts, is the sum of the four, so each payment of the annuity stands in a column of the frame. The annuity from surplus is the core's hook `payout_sur_pp()`, 0, and no shipped point pays a survivor's annuity, so both columns are 0.0 in every month of every shipped point; a rule of a surplus in payment overrides `payout_sur_pp()` or `payout_sur_pp_changes()` and its payment stands in `claims_annuity_bonus`.
+
+| Column | The quantity |
+|---|---|
+| `claims_annuity_bonus` | The annuity paid from surplus (*Überschussrente*) to the annuitants alive in month t, outgo positive |
+| `claims_survivor` | The survivor's annuity (*Hinterbliebenenrente*) paid in month t, outgo positive |
+
 **The columns of a change of provider (phase B).** Behind these, `result_cf()` carries `transfer_in` and `transfer_out`, the core's cells of the capital received from another provider and paid out to one (`docs/core.md`, "The account movements and the further exits"). Each is 0.0 in every month but where an entry pays into it, a movement of `account_move_columns()` into `transfer_in` or a further exit of `exit_other_columns()` into `transfer_out`, and there it is `column_payment(t, column)`, the payment of the entries times their count; `net_cf` and the product's own `check_net_cf_resid` take the payment through `payment_cf`. No shipped point names such an entry.
 
 | Column | The quantity |

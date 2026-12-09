@@ -14,9 +14,10 @@ and the data cannot drift apart:
 - every row gives a reason and an entry for the conditions to other columns;
 - the table of the value lists of a class gives the lists of the products' files;
 - the rows of the result columns are, per product, the columns of the file the product
-  writes (``conftest.runs``), in its order: the columns before the build, the columns stage
-  A4 added and the columns a rule of phase B added, each naming its commit, or the block of
-  the report whose heading stands there, where a block of the form added the column.
+  writes (``conftest.runs``), in its order: the columns before the build, then the columns
+  stage A4 added and the columns a rule of phase B added, the latter behind the former or
+  where the block placed them, each naming its commit, or the block of the report whose
+  heading stands there, where a block of the form added the column.
 
 Reason and conditions of a row are prose of the report and are not checked beyond their
 presence. No result value is read: of a written file only the header.
@@ -231,7 +232,9 @@ def test_the_rows_of_the_result_columns_are_the_columns_a_product_writes(runs, p
     old = [row for row in rows if row[1] == "before the build"]
     later = [row for row in rows
              if re.match(r"added in phase B \((`[0-9a-f]{7,}`|block \d+)\)", row[1])]
-    assert rows == old + new + later
+    assert rows[:len(old)] == old
+    assert [row for row in rows[len(old):] if row in new] == new
+    assert len(rows) == len(old) + len(new) + len(later)
     headings = [line for line in REPORT.read_text(encoding="utf-8").split("\n")
                 if line.startswith("### Block ")]
     for row in later:

@@ -3446,9 +3446,14 @@ def result_cf_columns():
 
     Behind the statement stand the result columns of the schema build, the core's reserve
     ``res_tariff`` and *Zinszusatzreserve* ``zzr`` and the value of the guarantee ``res_guar``,
-    on the hooks of the reserve, and ``claims_partial``, ``claims_rider``, ``loan_cf``,
-    ``claims_annuity``, ``claims_guarantee`` and ``bwr_alloc``, each zero in every month,
-    since no formula computes it yet; none enters ``net_cf`` or a check.
+    on the hooks of the reserve; the core's streams of the payout, ``claims_annuity``, the
+    guaranteed instalment on the annuitants alive, and ``claims_guarantee``, the instalment
+    paid on after a death inside the *Rentengarantiezeit*, and behind them (phase B) the
+    core's ``claims_annuity_bonus``, the *Überschussrente* ``payout_sur_inst_pp(t) *
+    pols_payout(t)``, and ``claims_survivor``, the *Hinterbliebenenrente*, each 0.0 where
+    its instalment is, the four together :func:`annuity_outgo`, which ``net_cf`` subtracts;
+    and ``claims_partial``, ``claims_rider``, ``loan_cf`` and ``bwr_alloc``, each zero in
+    every month, since no formula computes it yet, none entering ``net_cf`` or a check.
 
     Behind them stand ``transfer_in`` and ``transfer_out``, the core's cells of a change of
     provider: each is 0.0 in every month but where an entry of ``account_move_columns()`` or
@@ -3475,6 +3480,8 @@ def result_cf_columns():
         ("loan_cf", loan_cf),                                        # noqa: F821
         ("claims_annuity", claims_annuity),                          # noqa: F821
         ("claims_guarantee", claims_guarantee),                      # noqa: F821
+        ("claims_annuity_bonus", claims_annuity_bonus),              # noqa: F821
+        ("claims_survivor", claims_survivor),                        # noqa: F821
         ("bwr_alloc", bwr_alloc),                                    # noqa: F821
         ("res_guar", res_guar),                                      # noqa: F821
         ("transfer_in", transfer_in),                                # noqa: F821

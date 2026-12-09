@@ -15,7 +15,8 @@ of the core").
   columns.
 - *The annuitants:* in the payout the count in force is the policies converting times the
   probability of living, computed a second time from the rates of the table of the annuity
-  role read straight off the table factory, times ``annuity_mort_be_factor`` of
+  role read straight off the table factory (at the year of birth where it is generational),
+  times ``annuity_mort_be_factor`` of
   ``param_tariff_type.csv``, split geometrically; at the end of the frame nobody lives.
 - *The annuity* (oracle 2): on every shipped point the instalment at *Rentenbeginn* is
   computed a second time from the *Fondsguthaben* at the end of the deferment, the share
@@ -57,6 +58,16 @@ POINTS = sorted(read_points(PRODUCTS_DIR / FRV)[1])
 def tariff_items() -> dict[str, str]:
     with open(PRODUCTS_DIR / FRV / "param_tariff_type.csv", newline="", encoding="utf-8") as f:
         return {row["item"]: row["value"] for row in csv.DictReader(f)}
+
+
+def table_q(model, item, table: str, sex: str, x: int) -> float:
+    """The rate of ``table`` read straight off the table factory: at the attained age ``x``,
+    and at the year of birth of the point's column ``birth_year`` where the table is
+    generational (the annuity role ``dav2004r_proxy``), as the core reads a generational
+    table."""
+    _law, trend_law, _names = model.CoreTables.definition(table)
+    birth_year = int(item.model_point()["birth_year"]) if trend_law is not None else None
+    return model.CoreTables.q(table, sex, x, birth_year)
 
 
 @pytest.mark.parametrize("point_id", POINTS)
@@ -116,7 +127,7 @@ def test_the_annuitants_die_on_the_table_of_the_annuity_role(point_id, product_m
     for t in range(item.payout_t(), item.proj_len()):
         assert item.pols_if(t) == pytest.approx(alive, rel=1e-9, abs=1e-15), t
         age = item.issue_age() + t // 12
-        q = min(1.0, model.CoreTables.q(table, item.sex(), age) * factor)
+        q = min(1.0, table_q(model, item, table, item.sex(), age) * factor)
         rate = (1.0 if t % 12 == 11 else 0.0) if q >= 1.0 else 1.0 - (1.0 - q) ** (1.0 / 12)
         assert item.mort_rate_mth(t) == pytest.approx(rate, rel=1e-12), t
         alive = alive * (1.0 - rate)
@@ -205,8 +216,8 @@ def current_factor(model, item) -> float:
             break
         value += weight * (1.0 + rate) ** (-n / 12.0) / 12.0
         m = start + n
-        q = (w * model.CoreTables.q(table, "M", item.issue_age() + m // 12)
-             + (1.0 - w) * model.CoreTables.q(table, "F", item.issue_age() + m // 12))
+        q = (w * table_q(model, item, table, "M", item.issue_age() + m // 12)
+             + (1.0 - w) * table_q(model, item, table, "F", item.issue_age() + m // 12))
         q = min(q, 1.0)
         alive *= ((0.0 if m % 12 == 11 else 1.0) if q >= 1.0
                   else (1.0 - q) ** (1.0 / 12.0))
@@ -264,8 +275,8 @@ def reserve_value(model, item, rate: float) -> float:
         weight = 1.0 if n < guarantee else alive
         value += item.payout_guar_inst_pp(t) * weight * (1.0 + rate) ** (-n / 12.0)
         x = item.issue_age() + t // 12
-        q = min(1.0, w * model.CoreTables.q(table, "M", x)
-                + (1.0 - w) * model.CoreTables.q(table, "F", x))
+        q = min(1.0, w * table_q(model, item, table, "M", x)
+                + (1.0 - w) * table_q(model, item, table, "F", x))
         alive *= ((0.0 if t % 12 == 11 else 1.0) if q >= 1.0
                   else (1.0 - q) ** (1.0 / 12.0))
     return value

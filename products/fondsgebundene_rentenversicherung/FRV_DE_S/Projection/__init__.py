@@ -1412,6 +1412,21 @@ def fund_share(fund):
     raise ValueError("fund " + repr(fund) + " is not in fund_alloc_shares()")
 
 
+def fund_switch_scope():
+    """What the agreed fund switch at ``fund_switch_m`` acts on, from the model point's
+    ``fund_switch_scope`` column, as text: ``"premium"``, the neutral value, the allocation
+    of the future premiums changes to ``fund_alloc_next_id``; ``"capital"``, the existing
+    *Fondsguthaben* is reallocated to it; ``"both"``, the two at the same date.  Of meaning
+    only with ``fund_switch_m`` above 0 and ``fund_alloc_next_id`` not empty.  Another value
+    raises ``ValueError`` naming the column.  No formula reads it yet: a rule of the fund
+    switch reads it beside the core's ``fund_alloc_shares()``.
+    """
+    v = str(model_point()["fund_switch_scope"])                       # noqa: F821
+    if v not in ("premium", "capital", "both"):
+        raise ValueError("fund_switch_scope " + repr(v) + " is none of premium, capital, both")
+    return v
+
+
 def unit_price_open_of(t, fund):
     """The *Anteilspreis* of ``fund`` at the start of month t: ``unit_price_init()`` in the
     frame's first month, every fund opening at the price the point states, else

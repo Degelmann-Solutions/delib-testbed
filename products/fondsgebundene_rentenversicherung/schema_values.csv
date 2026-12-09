@@ -38,3 +38,6 @@ annuity_phase_form,fund_linked,"the schema of the model points, the values of th
 index_choice,none,"the schema of the model points, the values of the column of the class"
 index_choice,index,"the schema of the model points, the values of the column of the class"
 index_choice,interest,"the schema of the model points, the values of the column of the class"
+fund_switch_scope,premium,"the schema of the model points, the values of the column of the class; decision of the owner, 2026-12-08"
+fund_switch_scope,capital,"the schema of the model points, the values of the column of the class; decision of the owner, 2026-12-08"
+fund_switch_scope,both,"the schema of the model points, the values of the column of the class; decision of the owner, 2026-12-08"

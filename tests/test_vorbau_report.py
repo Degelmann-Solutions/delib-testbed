@@ -10,7 +10,7 @@ and the data cannot drift apart:
   and the neutral value the files give, the neutral values of the classes
   (``schema_neutral.csv``) included;
 - every column of a class has its row under its product;
-- the rows count 201 common columns, 175 of a class and 376 in all, as the report says;
+- the rows count 201 common columns, 176 of a class and 377 in all, as the report says;
 - every row gives a reason and an entry for the conditions to other columns;
 - the table of the value lists of a class gives the lists of the products' files;
 - the rows of the result columns are, per product, the columns of the file the product
@@ -41,7 +41,7 @@ SHORT = {
     "berufsunfaehigkeit": "BU", "pflegerentenversicherung": "Pflege"}
 KIND = {"key": "key", "contract": "contract datum", "state": "in-force value",
         "event": "agreed event", "status": "status"}
-OWN_COLUMNS = {"KLV": 4, "Basis": 16, "Riester": 24, "RV": 9, "FRV": 12, "Index": 20,
+OWN_COLUMNS = {"KLV": 4, "Basis": 16, "Riester": 24, "RV": 9, "FRV": 13, "Index": 20,
                "Sofort": 7, "RLV": 20, "BU": 34, "Pflege": 29}
 
 
@@ -174,18 +174,18 @@ def test_every_column_of_a_class_has_its_row_under_its_product(product):
                             neutral_cell(column, common=False)], row[0]
 
 
-def test_the_rows_count_376_columns():
+def test_the_rows_count_377_columns():
     common = len(common_rows())
     own = sum(len(class_rows(product)) for product in PRODUCTS)
-    assert (common, own, common + own) == (201, 175, 376)
+    assert (common, own, common + own) == (201, 176, 377)
     assert own == sum(OWN_COLUMNS.values())
     report = REPORT.read_text(encoding="utf-8")
-    assert ("the 201 common columns once, the 175 columns of a class under their product, "
-            "**376 rows** in all") in report
+    assert ("the 201 common columns once, the 176 columns of a class under their product, "
+            "**377 rows** in all") in report
     # no column table of the report holds a row beyond these
     lines = section("## The columns of the model points", "## The result columns")
     six = [line for line in lines if line.startswith("| `") and len(line[2:-2].split(" | ")) == 6]
-    assert len(six) == 376
+    assert len(six) == 377
 
 
 def test_every_row_gives_a_reason_and_its_conditions():

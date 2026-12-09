@@ -74,7 +74,7 @@ The sections "The columns of the model points" to "What stays open" are the clos
 
 ## The columns of the model points
 
-One row per column: the 201 common columns once, the 175 columns of a class under their product, **376 rows** in all. That is the 375 columns of the schema and `deferment_period_m`, the common column of the fifth determination. A table of a product carries the 201 common columns and the columns of its class: KLV 205, Basis 217, Riester 225, RV 210, FRV 213, Index 221, Sofort 208, RLV 221, BU 235, Pflege 230.
+One row per column: the 201 common columns once, the 176 columns of a class under their product, **377 rows** in all. That is the 375 columns of the schema, `deferment_period_m`, the common column of the fifth determination, and `fund_switch_scope`, a column of FRV's class added in phase B (decision of the owner, 2026-12-08). A table of a product carries the 201 common columns and the columns of its class: KLV 205, Basis 217, Riester 225, RV 210, FRV 214, Index 221, Sofort 208, RLV 221, BU 235, Pflege 230.
 
 **Where the rows come from.** Name, kind, type, range, value list and neutral value are generated from the schema files of the repository: `core/Core/Data/schema_columns.csv` and `schema_values.csv` for the common columns, and each product's `schema_columns.csv`, `schema_values.csv` and `schema_neutral.csv`. `tests/test_vorbau_report.py` holds the tables below to these files, row by row and in their order, and holds the count of 376, so that the report and the data cannot drift apart. The reason and the conditions are written by the build and were reviewed against the catalogues of the classes on 2026-11-25; no file of the repository holds them and nothing checks them.
 
@@ -332,8 +332,8 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 | `surplus_units_init` | in-force value | number ≥ 0 | `0.0` | The fund units that stem from surplus. Carried: KLV. | a part of `fund_units_init` |
 | `fund_id` | key | list `fund_id`: `composite`, `fonds_a`, `fonds_b` | `composite` | Selects the fund, with its return path and its charges. Carried by no product. | of meaning with `fund_alloc_id` = `single`; an allocation names its funds itself |
 | `fund_alloc_id` | key | list `fund_alloc_id`: `single`, `mix_a`, `mix_b` | `single` | Selects the split of the premium over several funds. Carried by no product. | `single` goes with one `fund_id` |
-| `fund_alloc_next_id` | agreed event | list `fund_alloc_id`: `single`, `mix_a`, `mix_b`; or `-` for empty | `-` | The allocation after an agreed switch. Carried by no product. | of meaning only with `fund_switch_m` above 0<br>empty (`-`) for no switch |
-| `fund_switch_m` | agreed event | whole number ≥ 0 | `0` | The month of the agreed fund switch. Carried by no product. | of meaning only with `fund_alloc_next_id` not empty<br>FRV: `fund_switches_used_init` counts the switches made |
+| `fund_alloc_next_id` | agreed event | list `fund_alloc_id`: `single`, `mix_a`, `mix_b`; or `-` for empty | `-` | The allocation after an agreed switch. Carried by no product. | of meaning only with `fund_switch_m` above 0<br>empty (`-`) for no switch<br>FRV: the class column `fund_switch_scope` says whether the future premiums, the existing balance or both move to it |
+| `fund_switch_m` | agreed event | whole number ≥ 0 | `0` | The month of the agreed fund switch. Carried by no product. | of meaning only with `fund_alloc_next_id` not empty<br>FRV: `fund_switches_used_init` counts the switches made<br>FRV: the class column `fund_switch_scope` says what the switch acts on |
 | `rebalancing` | contract datum | 0 or 1 | `0` | Says whether the funds are brought back to the allocation. Carried by no product. | of meaning only with a `fund_alloc_id` other than `single` |
 | `glide_rule_id` | key | list `glide_rule_id`: `none`, `standard` | `none` | Selects the rule that moves the balance to safer assets before the end. Carried: FRV. | other than `none` allows `claim_status` = `glide`<br>FRV: a key of `glide_rule_table.csv` |
 | `units_guard_init` | in-force value | number ≥ 0 | `0.0` | Opens the holding in the guarantee fund. Carried by no product. | times `unit_price_guard_init` it is the balance of the guarantee fund |
@@ -347,7 +347,7 @@ The 201 columns every one of the ten tables carries, in the order of the schema 
 
 ### The columns of a class
 
-The 175 columns of one class each, per product in the order of its `schema_columns.csv`: first the columns the table carried before the build, which have no neutral value because every row states its own, then the columns the build added (stage A3). A column named in two products (`scenario_id`, `cost_group`, `rf_scenario_id`) is a column of each class and has a row in each.
+The 176 columns of one class each, per product in the order of its `schema_columns.csv`: first the columns the table carried before the build, which have no neutral value because every row states its own, then the columns the build added (stage A3), and behind them a column of the class added in phase B (FRV's `fund_switch_scope`, decision of the owner, 2026-12-08). A column named in two products (`scenario_id`, `cost_group`, `rf_scenario_id`) is a column of each class and has a row in each.
 
 **KLV** (`products/kapitallebensversicherung/schema_columns.csv`: 4 columns, 4 carried before the build, 0 added)
 
@@ -422,7 +422,7 @@ The 175 columns of one class each, per product in the order of its `schema_colum
 | `av_spread_diff_pp_init` | in-force value | number ≥ 0 | `0.0` | Opens the difference between the account with the acquisition charge spread over five years, which is the floor of the surrender value, and the zillmerised account; the model opens it at zero today, so its in-force points lie five years or more after issue (catalogue of the class, entry B11). | above 0 only with `duration_m_init` below 60<br>read with `alpha_amort_pp_init` |
 | `transition_annuity_m` | contract datum | whole number ≥ 0 | `0` | The number of months a transition annuity is paid to the survivors after the death of the insured life, a temporary annuity; the catalogue names the benefit and no rule for it (catalogue of the class, entry Z3). | stands beside `guarantee_period_m` and `annuity_death_form`<br>0 for none |
 
-**FRV** (`products/fondsgebundene_rentenversicherung/schema_columns.csv`: 12 columns, 6 carried before the build, 6 added)
+**FRV** (`products/fondsgebundene_rentenversicherung/schema_columns.csv`: 13 columns, 6 carried before the build, 6 added, 1 added in phase B)
 
 | Column | Kind | Type and range | Neutral value | Reason | Conditions to other columns |
 |---|---|---|---|---|---|
@@ -438,6 +438,7 @@ The 175 columns of one class each, per product in the order of its `schema_colum
 | `subsidy_pp_ann` | contract datum | number ≥ 0 | `0.0` | The allowance (*Zulage*) of a year paid into a contract of the Riester layer, a second premium stream (catalogue of the class, entry T9). | of meaning only with `layer` = `riester` |
 | `index_choice` | contract datum | list `index_choice` of the class: `none`, `index`, `interest` | `none` | The yearly choice of the contract between index participation and secure interest (catalogue of the class, entry T7). | other than `none` only with `tariff_id` = `index`<br>`index` gives `index_cap` its meaning |
 | `index_cap` | contract datum | number ≥ 0 | `0.0` | The cap of the index participation of an index year (catalogue of the class, entry T7). | of meaning only with `index_choice` = `index` |
+| `fund_switch_scope` | agreed event | list `fund_switch_scope` of the class: `premium`, `capital`, `both` | `premium` | Says what the agreed fund switch acts on: `premium` the allocation of future premiums, `capital` a reallocation of the existing balance to the target allocation, `both` the two at the same date; added in phase B (decision of the owner, 2026-12-08), read by the cell `fund_switch_scope()`, which no formula reads. | of meaning only with `fund_switch_m` above 0<br>of meaning only with `fund_alloc_next_id` not empty |
 
 **Index** (`products/indexpolice/schema_columns.csv`: 20 columns, 6 carried before the build, 14 added)
 
@@ -1583,7 +1584,7 @@ No count departs from the schema: each table has the columns of section 6 and on
 | Basis | `certified` (0 or 1; 1), `marital_status` (list; `unknown`), `child_birth_year`, `di_claim_end_age`, `di_lifelong` (0 or 1), `guarantee_form` (list; `continue`), `pols_gtd_init`, `surv_ann_pp_init` |
 | Riester | `zulage_cum_pp_init`, `pool_gefoerdert_pp_init`, `pool_ungefoerdert_pp_init`, `guar_carve_out_cum_pp_init`, `guar_reduction_pp_init`, `wd_kind` (list; `none`), `wd_repay_m`, `wd_repay_amount`, `zulage_delay_extra_m` (0 to 24), `commute_defer` (0 or 1), `successor_switch_m` |
 | RV | `refund_base_pp_init`, `av_spread_diff_pp_init`, `transition_annuity_m` |
-| FRV | `fund_switches_used_init`, `guarantee_fee_ann`, `annuity_phase_form` (list; `conventional`), `subsidy_pp_ann`, `index_choice` (list; `none`), `index_cap` |
+| FRV | `fund_switches_used_init`, `guarantee_fee_ann`, `annuity_phase_form` (list; `conventional`), `subsidy_pp_ann`, `index_choice` (list; `none`), `index_cap`; in phase B behind them `fund_switch_scope` (list; `premium`; of meaning only with `fund_switch_m` above 0 and `fund_alloc_next_id` not empty; decision of the owner, 2026-12-08) |
 | Index | `index_month` (1 to 12; 1), `index_m_elapsed_init` (0 to 11), `index_ytd_return_init` (any number), `elect_w_init` (0 to 1; 1.0), `elect_step` (list of numbers), `index_id2` (key, may be empty; `-`), `index_share2` (0 to 1), `index_id_next` (key, may be empty; `-`), `index_switch_m`, `fx_factor_on` (0 or 1), `guar_sv_table_id` (key; `none`), `av_prem_ytd_pp_init`, `av_min_pp_init`, `sockel_cum_pp_init` |
 | Sofort | `refund_pct` (0 to 1; 1.0), `surrender_in_deferral` (0 or 1), `annuity_start_offset_m`, `commute_guar_share` (0 to 1), `no_realisation` (0 or 1), `care_uplift_pct`, `foreign_payee` (0 or 1) |
 | RLV | `sum_current_init`, `loan_rate_agreed`, `loan_repay_rate`, `repay_free_m` (0 to 60), `schedule_change_m`, `smoker_next` (shared list `smoker`, may be empty; `-`), `smoker_change_m`, `occupation_next` (shared list `occupation_class`, may be empty; `-`), `convert_m`, `suicide_clock_start_m`, `adv_benefit_count_init`, `adv_benefit_paid_init`, `terminal_adv` (0 or 1), `temp_uplift_share` (0 to 1), `temp_uplift_m_left`, `care_bonus_share` (0 to 1), `survivor_option` (0 or 1), `mort_table_id` (key, may be empty; `-`) |
@@ -3465,3 +3466,26 @@ Asked for: the result columns `claims_annuity_bonus` and `claims_survivor` in th
 **What stays open**
 
 - The rules of a surplus in payment and of a survivor's annuity of the Indexpolice: on every shipped point both columns are 0.0.
+
+### Block 51: fund_switch_scope, what FRV's agreed fund switch acts on
+
+Asked for: a column of FRV's class `fund_switch_scope` that says what the agreed fund switch at `fund_switch_m` to `fund_alloc_next_id` acts on: `premium`, the allocation of future premiums, `capital`, a reallocation of the existing balance to the target allocation, or `both` at the same date (decision of the owner, 2026-12-08). Before the block the schema gave the switch its month and its target alone, both common columns of the group funds and guarantee. The column is laid out as a column of the class in FRV alone, with a read cell no formula reads; no other product and no file under `core/` changes, and every point computes as before.
+
+**What is built** (`docs/core.md`, "The assets of an account: funds and indices"; "The schema of the model points")
+
+- **The schema** (the block's commit): a row of `products/fondsgebundene_rentenversicherung/schema_columns.csv` behind the columns of the class, kind `event`, type `class_list`, list `fund_switch_scope`, neutral `premium`; the list's three rows in the product's `schema_values.csv`, `premium` first; the column at the end of the product's `model_point_table.csv`, `premium` on every point but schema point 23, which states `both`. The rows of "The columns of a class" and the counts of this report name it (176 columns of a class, 377 rows).
+- **The read cell** `fund_switch_scope()` in FRV's `Projection`: the column as text; a value other than the three raises `ValueError` naming the column. No formula reads it. It is not in `CARRIED_COLUMNS` of FRV in `tests/helpers.py`: it stays a new column until a rule reads it.
+- **Tests.** `tests/test_frv_switch_scope.py`, in the slim set: the cell on every shipped point, the schema's acceptance of the three values and refusal of another, and on a working copy the cell giving `capital` and `both` and refusing a fourth value that the copy's list holds. `tests/test_schema_points.py`, `tests/test_schema_refusal.py` and `tests/test_schema_second_run.py` take the column as a new column of the class without a change; the counts of the columns of a class in `tests/test_core_model_points.py` and `tests/test_vorbau_report.py` follow it.
+
+**How a later rule uses it.** `docs/core.md`, "The assets of an account: funds and indices", "How a rule uses the form", rule 1: a rule of the fund switch reads `fund_switch_scope()`, with `premium` or `both` changing the new money's allocation from the event month through the core's `fund_alloc_shares()` and `event_value`, with `capital` or `both` moving the balance of the funds to the target allocation; the target allocation's funds and shares are rows of a table keyed by `fund_alloc_id` in FRV's folder, a fee of a switch an item of FRV's `param_tariff_type.csv`; rule 6: the rule's commit moves `fund_switch_scope` into `CARRIED_COLUMNS` of FRV and sets the schema points right.
+
+**Decisions**
+
+1. *The schema point that states `both`.* The task names schema point 22 and calls it the point of FRV's own new columns. In FRV that point is 23, the tenth schema point; point 22 is the point of the group funds and guarantee, and `tests/test_schema_points.py` holds each of the first nine schema points to the columns of one group of the common schema, so a value of a column of the class on point 22 would break that rule. The value `both` stands on point 23, the point the task describes; `fund_switch_m` is 0 there, so the column is of no meaning on that point, which the schema does not check.
+2. *Where the cell stands.* In FRV's `Projection`, beside the cells of the funds of the account, not in the core: the column is one of FRV's class.
+3. *The refusal in the cell.* The schema check refuses a value outside the list before any cell reads the point, so the cell's own `ValueError` is reached only where a list holds a value the cell does not know; the test reaches it on a working copy whose list holds a fourth value.
+4. *The checks* (departure 5, with the order of the task): before the commit the comparison with the parent commit for all ten products; the slim set, since the commit touches `docs/` beside the product; the test files the commit touches, whole; the cell evaluated on every shipped point in the exported model beside the modelx model; at the end of the block the full suite at the commit.
+
+**What stays open**
+
+- The rules of the fund switch: neither the new allocation of the premiums nor the reallocation of the balance is computed, and `fund_alloc_shares()` still raises for `mix_a` and `mix_b`.

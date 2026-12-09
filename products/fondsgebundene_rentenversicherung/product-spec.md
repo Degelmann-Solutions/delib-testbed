@@ -877,6 +877,15 @@ consistent and the composite's zero matches both: DEVK states *"[d]iese Umschich
 Sie kostenfrei"* for shift, switch and *Ablaufmanagement* alike, and Allianz advertises unlimited
 free switching [S2] [S3]. Whether any German tariff charges for a switch is `[unverified]`.
 
+**Which operation an agreed switch is** is an attribute of the model point: `fund_switch_scope`
+says what the switch agreed for policy month `fund_switch_m` to the allocation
+`fund_alloc_next_id` acts on — `premium` (the future premiums are allocated anew; the neutral
+value), `capital` (the existing *Fondsguthaben* is reallocated) or `both` at the same date
+(decision of the owner, 2026-12-08). The model reads the column in the cell
+`fund_switch_scope()` and computes neither operation yet: no formula reads that cell. Schema
+point 23, the point of the tariff's own new columns, states `both` (`technical-notes.md`, "The
+points of the schema build").
+
 ***Ablaufmanagement*** is automatic phased de-risking in the run-up to *Rentenbeginn*: the
 *Fondsguthaben* is moved in tranches out of equity funds into money-market or *Wertsicherungs*
 funds, or into the insurer's *Sicherungsvermögen*. **The questions this document listed as

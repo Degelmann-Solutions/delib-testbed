@@ -20,11 +20,17 @@
   change in effect in month t with the latest month, of the later pair at a tie, and the
   constant before the first change, for a month of 0 and for a past month.
 - Without an event every quantity is the constant of today: on every shipped point of
-  every product the hooks of the sum insured, the premium, the payment frequency and the
-  policy term are empty, and ``sum_assured_mth``, ``prem_gross_level_pp_mth``,
-  ``prem_freq_mth`` (with ``instalments_mth`` and ``prem_cycle_mth``) and
-  ``policy_term_m_mth`` give ``sum_assured()``, ``prem_gross_level_pp()``, ``prem_freq()``
-  (``instalments()``, ``prem_cycle()``) and ``policy_term_m()`` in every month read.
+  every product the hooks of the sum insured and the policy term are empty, and so are the
+  hooks of the premium and the payment frequency where the point agrees no event of a
+  product's rule; ``sum_assured_mth``, ``prem_gross_level_pp_mth``, ``prem_freq_mth`` (with
+  ``instalments_mth`` and ``prem_cycle_mth``) and ``policy_term_m_mth`` then give
+  ``sum_assured()``, ``prem_gross_level_pp()``, ``prem_freq()`` (``instalments()``,
+  ``prem_cycle()``) and ``policy_term_m()`` in every month read. Where a shipped point agrees
+  a change of the payment frequency (``change_m``, ``prem_freq_next``), a premium adjustment
+  (``prem_adj_m``, ``prem_adj_factor``) or Pflege's *Nachversicherung* (``nv_m``, ``nv_sum``),
+  the hook is the pair the product's rule takes from the columns, and the quantity of a month
+  is the constant before the event's month and the agreed value from it on, the instalments
+  and the months between them those of the frequency in *prem_freq_table.csv*.
 - A hook that agrees a change: on the shipped points of RLV, read into a model of its own
   whose four hooks agree a change, each quantity is the constant before the event's month
   and the agreed value from it on; a frequency without a row in the table raises.
@@ -186,26 +192,107 @@ def test_every_product_but_sofort_has_premium_frequencies():
     assert [p for p in PRODUCTS if p not in FREQUENCY_PRODUCTS] == ["sofortrente"]
 
 
+# The products whose rules agree a change of the payment frequency from the event columns
+# ``change_m`` and ``prem_freq_next``; RLV's rule leaves a single premium out, KLV's takes the
+# change from the first policy-year start at or after its month and leaves a past one out.
+FREQUENCY_CHANGE_PRODUCTS = {"basisrente", "berufsunfaehigkeit", "indexpolice",
+                             "kapitallebensversicherung", "klassische_rentenversicherung",
+                             "riester_rente", "risikolebensversicherung"}
+# The products whose rules adjust the premium by ``prem_adj_factor`` from ``prem_adj_m`` on,
+# with the forms and states on which each rule agrees no adjustment.
+PREMIUM_ADJUSTMENT_PRODUCTS = {
+    "basisrente": {"single", "paid_up"},
+    "berufsunfaehigkeit": set(),
+    "fondsgebundene_rentenversicherung": {"single"},
+    "indexpolice": {"single"},
+    "klassische_rentenversicherung": {"single"},
+    "pflegerentenversicherung": {"single"},
+    "risikolebensversicherung": set(),
+}
+
+
+def agreed_frequency_changes(product, item):
+    """The pairs of the payment frequency the product's rule agrees on the point's columns."""
+    m, frequency = item.change_m(), item.prem_freq_next()
+    if product not in FREQUENCY_CHANGE_PRODUCTS or m == 0 or frequency == "-":
+        return ()
+    if product in ("kapitallebensversicherung", "risikolebensversicherung") \
+            and item.prem_form() == "single":
+        return ()
+    if product == "kapitallebensversicherung":
+        return ((12 * ((m + 10) // 12) + 1, frequency),) if item.event_acts(m) else ()
+    return ((m, frequency),)
+
+
+def agreed_premium_changes(product, item):
+    """The pairs of the premium the product's rules agree on the point's columns: the premium
+    adjustment, Pflege's *Nachversicherung* behind it (the premium of the conclusion in the
+    ratio of the raised *Pflegerente*) and RLV's reinstatement behind it."""
+    pairs = ()
+    if item.prem_adj_m() != 0 and product in PREMIUM_ADJUSTMENT_PRODUCTS \
+            and not {item.prem_form(), item.prem_status()} & PREMIUM_ADJUSTMENT_PRODUCTS[product]:
+        pairs = ((item.prem_adj_m(), item.prem_adj_factor_agreed() * item.prem_gross_level_pp()),)
+    if product == "pflegerentenversicherung" and item.nv_m() > 0 and item.nv_sum() > 0.0 \
+            and item.prem_form() != "single" and item.rente_mth() > 0.0:
+        if item.pause_benefit_end_t() < 0:
+            assert item.nv_eff_m() == item.nv_m()
+        ratio = 1.0 + item.nv_sum() / 12.0 / item.rente_mth()
+        pairs = pairs + ((item.nv_eff_m(), item.prem_gross_level_pp() * ratio),)
+    if product == "risikolebensversicherung" and item.reinstate_start_mth() >= 0:
+        pairs = pairs + ((item.reinstate_m(),
+                          item.prem_gross_level_pp() + item.reinstate_prem_add_pp()),)
+    return pairs
+
+
+def in_effect(item, constant, changes, t):
+    """The value of the change in effect in month t with the latest month, the later pair at a
+    tie; ``constant`` where none is in effect."""
+    value, month = constant, 0
+    for m, new in changes:
+        if item.event_in_effect(m, t) and m >= month:
+            value, month = new, m
+    return value
+
+
+def instalments_of(product):
+    """``{frequency: instalments a year}`` of the product's *prem_freq_table.csv*."""
+    with (PRODUCTS_DIR / product / "prem_freq_table.csv").open(newline="",
+                                                                 encoding="utf-8") as f:
+        return {row["prem_freq"]: int(row["instalments"]) for row in csv.DictReader(f)}
+
+
 @pytest.mark.parametrize("product", PRODUCTS)
 def test_without_an_event_every_quantity_is_the_constant_of_today(product, product_models):
     model = product_models(product)
+    instalments = instalments_of(product) if product in FREQUENCY_PRODUCTS else {}
+    without = 0
     for point_id in read_points(PRODUCTS_DIR / product)[1]:
         item = model.Projection[point_id]
+        premium = agreed_premium_changes(product, item)
+        frequency = (agreed_frequency_changes(product, item)
+                     if product in FREQUENCY_PRODUCTS else ())
+        without += not premium and not frequency
         assert item.sum_assured_changes() == ()
-        assert item.prem_gross_level_pp_changes() == ()
-        assert item.prem_freq_changes() == ()
+        assert item.prem_gross_level_pp_changes() == premium, point_id
+        assert item.prem_freq_changes() == frequency, point_id
         assert item.policy_term_m_changes() == ()
         for t in months_of(item):
             assert item.sum_assured_mth(t) == item.sum_assured()
             assert type(item.sum_assured_mth(t)) is float
-            assert item.prem_gross_level_pp_mth(t) == item.prem_gross_level_pp()
+            assert item.prem_gross_level_pp_mth(t) == in_effect(
+                item, item.prem_gross_level_pp(), premium, t), (point_id, t)
             assert type(item.prem_gross_level_pp_mth(t)) is float
             assert item.policy_term_m_mth(t) == item.policy_term_m()
             assert type(item.policy_term_m_mth(t)) is int
             if product in FREQUENCY_PRODUCTS:
-                assert item.prem_freq_mth(t) == item.prem_freq()
-                assert item.instalments_mth(t) == item.instalments()
-                assert item.prem_cycle_mth(t) == item.prem_cycle()
+                expected = in_effect(item, item.prem_freq(), frequency, t)
+                assert item.prem_freq_mth(t) == expected, (point_id, t)
+                assert item.instalments_mth(t) == instalments[expected]
+                assert item.prem_cycle_mth(t) == 12 // instalments[expected]
+                if not frequency:
+                    assert item.instalments_mth(t) == item.instalments()
+                    assert item.prem_cycle_mth(t) == item.prem_cycle()
+    assert without
 
 
 @pytest.mark.parametrize("product", ["kapitallebensversicherung", "basisrente",

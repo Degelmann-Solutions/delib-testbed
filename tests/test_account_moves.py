@@ -17,9 +17,12 @@ symlinks), run against run, never against a stored number:
 - *the lists named as shipped:* a copy whose ``Projection`` overrides both lists with RV's
   own entry alone, the administration charge on the *Ansammlungsguthaben*
   (``tests/test_core_account_moves.py``, ``OWN_MOVES``), runs, every check true, and writes the
-  file of the run as shipped; a copy whose lists are named empty runs, every check true, and
-  its file differs from the file of the run as shipped in the frames of the points whose
-  ``av_sur_pp_init`` is above 0 alone, the points the charge falls on;
+  file of the run as shipped but the frames of the shipped points whose agreed events RV books
+  as entries of the lists (a top-up, a withdrawal, a transfer in or out; ``AGREED_MOVES``,
+  ``AGREED_EXITS`` there), which the copy leaves out; a copy whose lists are named empty runs,
+  every check true, and its file differs from the file of the run as shipped in the frames of
+  those points and of the points whose ``av_sur_pp_init`` is above 0 alone, the points the
+  charge falls on;
 - *read as a model* with all three entries, on every shipped point: the *Deckungskapital*
   after the premium rises by the *Zuzahlung* and after the interest by it with the
   *Rechnungszins* of the year less the fee, the premiums paid back on death by the
@@ -74,6 +77,11 @@ the count of the next month falls by them, they release the closing fund, ``tran
 carries their payment and the insurer's strain is the payment less the fund; and every check
 is true.
 
+A copy of the Basisrente, the Riester-Rente, the Indexpolice or the fondsgebundene RV whose
+lists are named empty writes the file of the run as shipped but the frames of the shipped
+points whose agreed events the product books as entries of the lists, which the copy leaves
+out.
+
 The amounts of the fixtures are settings of this test; the copies change no shipped point.
 """
 from __future__ import annotations
@@ -85,7 +93,7 @@ import pytest
 
 from helpers import (MODELS, ROOT, TOOLS_DIR, load_tool, once_per_session, parse_output,
                      product_copy, read_points)
-from test_core_account_moves import OWN_MOVES
+from test_core_account_moves import OWN_MOVES, agreed_entries
 from test_schema_second_run import differing, frames
 from test_event_form import add_cells, projection_file
 
@@ -175,8 +183,10 @@ RIESTER_ALL = AMOUNTS + lists(moves=(RIESTER_TOPUP, RIESTER_POOL, RIESTER_FEE),
 
 # case -> (the product, the cells put into its Projection, the runner's further arguments,
 # what the run gives: "changed", every check true and another file; "same", every check
-# true and the file of the run as shipped; "charged", every check true and another frame on
-# the points RV's own charge falls on alone).
+# true and the file of the run as shipped but the frames of the shipped points whose agreed
+# events the product books as entries of the lists (``agreed_entries`` of
+# tests/test_core_account_moves.py), which the copy's lists leave out; "charged", the same
+# and another frame on the points RV's own charge falls on).
 RUN_CASES = {
     "topup": (RV, AMOUNTS + lists(moves=(TOPUP_ENTRY,)), [], "changed"),
     "fee": (RV, AMOUNTS + lists(moves=(FEE_ENTRY,)), [], "changed"),
@@ -225,7 +235,7 @@ def case_runs(tmp_path_factory):
 
 
 @pytest.mark.parametrize("case", sorted(RUN_CASES))
-def test_a_copy_with_entries_runs_as_its_case_says(runs, case_runs, case):
+def test_a_copy_with_entries_runs_as_its_case_says(runs, case_runs, case, product_models):
     product, _text, _args, what = RUN_CASES[case]
     code, output, stderr, path = case_runs[case]
     shipped_code, shipped_output, shipped_stderr, shipped_path = runs[product]
@@ -235,14 +245,22 @@ def test_a_copy_with_entries_runs_as_its_case_says(runs, case_runs, case):
     assert output["checks"] == "all true"
     if what == "changed":
         assert path.read_bytes() != shipped_path.read_bytes()
-    elif what == "charged":
-        columns, rows = read_points(ROOT / "products" / product)
-        charged = [point_id for point_id, row in rows.items()
-                   if float(row[columns.index("av_sur_pp_init")]) > 0.0]
-        assert charged
-        assert differing(frames(shipped_path.read_bytes()), frames(path.read_bytes())) == charged
     else:
-        assert path.read_bytes() == shipped_path.read_bytes()
+        # the entries the product books on the agreed events of its shipped points fall out
+        space = product_models(product).Projection
+        points = read_points(ROOT / "products" / product)[1]
+        expected = {point_id for point_id in points if agreed_entries(product, space[point_id])}
+        if what == "charged":
+            columns, rows = read_points(ROOT / "products" / product)
+            charged = {point_id for point_id, row in rows.items()
+                       if float(row[columns.index("av_sur_pp_init")]) > 0.0}
+            assert charged
+            expected |= charged
+        if expected:
+            assert (differing(frames(shipped_path.read_bytes()), frames(path.read_bytes()))
+                    == sorted(expected))
+        else:
+            assert path.read_bytes() == shipped_path.read_bytes()
 
 
 # --------------------------------------------------------------------------- read as a model

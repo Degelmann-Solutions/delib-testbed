@@ -1,16 +1,25 @@
 """The movements of the accounts and the further exits (``docs/core.md``, "The account
 movements and the further exits").
 
-- Empty lists: on every product as shipped ``account_move_columns()`` and
-  ``exit_other_columns()`` are ``()``, no column is paid into (``payment_columns()`` is
-  ``()``), and the result columns of the schema the lists may pay into give 0.0 in every
-  month of every shipped point where the product derives the core's cell. The klassische RV
+- Empty lists: on every shipped point that states no agreed event a product books
+  ``account_move_columns()`` and ``exit_other_columns()`` are ``()``, no column is paid into
+  (``payment_columns()`` is ``()``), and the result columns of the schema the lists may pay
+  into give 0.0 in every month where the product derives the core's cell. The klassische RV
   books one entry of its own (``OWN_MOVES``), the administration charge on the
   *Ansammlungsguthaben* at the end of the policy year, a booking inside the contract without
   a payment and without a movement of the guarantee: on a point whose ``av_sur_pp_init`` is 0
   it is 0 in every year, on any other it is ``charge_admin_sur_av_ann`` of
   ``param_tariff_type.csv`` times the balance before it, the opening balance of the year and
   its surplus credit, negative, while the accounts are open, and 0 after.
+- The entries of the agreed events: on a shipped point whose agreed event acts, the rules of
+  the klassische RV, the Indexpolice and the Riester-Rente (a top-up or *Zuzahlung*, a
+  withdrawal, its repayment, a transfer in, a transfer out) and of RLV (the surrender of a
+  paid-up contract below its minimum, the exchange into a capital-forming insurance) add
+  their entries behind those above (``AGREED_MOVES``, ``AGREED_EXITS``), each with its
+  cell, account, timing, column and movement of the guarantee, and on no other point;
+  ``payment_columns()`` names the columns of the entries in their order, and a result column
+  of the schema the lists may pay into publishes ``column_payment`` where it is among them
+  and 0.0 in every month where not.
 - The sums: on a model of RLV read for the test alone, which derives the core's count
   recursion, premium and statement, on a new-business point and one in force, and whose
   fixture gives it an account, a movement at the
@@ -52,6 +61,89 @@ PAID_COLUMNS = ("claims_partial", "transfer_in", "transfer_out", "fees_event")
 OWN_MOVES = {"klassische_rentenversicherung": {
     "admin_av_sur": ("admin_av_sur_pp", "av_sur", "end", "", False)}}
 
+
+def agreed(month, amount=None, allowed=False):
+    """Whether the agreed event of the read cell ``month`` acts on a point (``event_acts``,
+    ``docs/core.md``, "The agreed events"), its amount, where it has one, above 0.0, and, for
+    a transfer out, ``transfer_allowed()`` 1."""
+    def acts(item):
+        return (item.event_acts(getattr(item, month)())
+                and (amount is None or getattr(item, amount)() > 0.0)
+                and (not allowed or item.transfer_allowed() == 1))
+    return acts
+
+
+def wd_column(item):
+    """The column of Riester's agreed withdrawal: ``claims_va`` for a Versorgungsausgleich,
+    else ``claims_partial``."""
+    return "claims_va" if item.wd_kind() == "versorgungsausgleich" else "claims_partial"
+
+
+TOPUP = agreed("topup_m", "topup_amount")
+WD = agreed("wd_m", "wd_amount")
+TRANSFER_IN = agreed("transfer_in_m", "transfer_in_amount")
+TRANSFER_OUT = agreed("transfer_out_m", allowed=True)
+# The entries the products book behind the core's and their own where an agreed event of the
+# point acts, in the order of the list, by name: the cell of the amount, the account, the
+# timing, the column paid into (a function of the point where the point chooses it), whether
+# it moves the guarantee, and when the entry is named. Each is the rule of the product's
+# technical notes: RV's top-up, withdrawal and transfer in, the Indexpolice's Zuzahlung,
+# Teilentnahme and Übertragung, Riester's transfer in, withdrawal of capital, its repayment
+# and Zuzahlung.
+AGREED_MOVES = {
+    "klassische_rentenversicherung": (
+        ("topup", "topup_pp", "av", "start", "premiums", True, TOPUP),
+        ("topup_cost", "topup_cost_pp", "av", "start", "", False, TOPUP),
+        ("withdrawal", "wd_pp", "av", "end", "claims_partial", True, WD),
+        ("transfer_in", "transfer_in_pp", "av", "start", "transfer_in", True, TRANSFER_IN)),
+    "indexpolice": (
+        ("topup_guar", "topup_guar_pp", "av", "start", "premiums", True, TOPUP),
+        ("topup_rest", "topup_rest_pp", "av", "start", "premiums", False, TOPUP),
+        ("topup_cost", "topup_cost_pp", "av", "start", "", False, TOPUP),
+        ("withdrawal", "wd_pp", "av", "end", "claims_partial", True, WD),
+        ("transfer_in_guar", "transfer_in_guar_pp", "av", "start", "transfer_in", True,
+         TRANSFER_IN),
+        ("transfer_in_rest", "transfer_in_rest_pp", "av", "start", "transfer_in", False,
+         TRANSFER_IN)),
+    "riester_rente": (
+        ("transfer_in", "transfer_in_pp", "dk", "start", "transfer_in", True, TRANSFER_IN),
+        ("transfer_in_pool", "transfer_in_pp", "pool_gefoerdert", "start", "", False,
+         TRANSFER_IN),
+        ("withdrawal", "wd_pp", "dk", "end", wd_column, True, WD),
+        ("withdrawal_pool", "wd_pp", "pool_gefoerdert", "end", "", False, WD),
+        ("wd_repay", "wd_repay_pp", "dk", "start", "premiums", True,
+         agreed("wd_repay_m", "wd_repay_amount")),
+        ("wd_repay_pool", "wd_repay_pp", "pool_gefoerdert", "start", "", False,
+         agreed("wd_repay_m", "wd_repay_amount")),
+        ("topup", "topup_pp", "dk", "start", "premiums", True, TOPUP),
+        ("topup_pool", "topup_pp", "pool_ungefoerdert", "start", "", False, TOPUP),
+        ("topup_cost", "topup_cost_pp", "dk", "start", "", False, TOPUP)),
+}
+# The further exits the products name where an agreed event of the point acts or a rule's
+# state holds, in the order of the list, by name: the cell of the rate, the cell of the
+# payment, the column paid into and when the exit is named. The transfer out of RV, the
+# Indexpolice and the Riester-Rente; RLV's surrender of a paid-up contract below its minimum
+# sum and its agreed exchange into a capital-forming insurance, which pays nothing.
+AGREED_EXITS = {
+    "klassische_rentenversicherung": (
+        ("transfer_out", "transfer_out_rate", "transfer_out_pp", "transfer_out", TRANSFER_OUT),),
+    "indexpolice": (
+        ("transfer_out", "transfer_out_rate", "transfer_out_pp", "transfer_out", TRANSFER_OUT),),
+    "riester_rente": (
+        ("transfer_out", "transfer_out_rate", "transfer_out_pp", "transfer_out", TRANSFER_OUT),),
+    "risikolebensversicherung": (
+        ("pup_surrender", "pup_surrender_rate", "pup_surrender_pp", "claims_surrender",
+         lambda item: item.pup_surrendered()),
+        ("convert", "convert_rate", "convert_pp", "", agreed("convert_m"))),
+}
+
+
+def agreed_entries(product, item):
+    """The names of the entries of both lists that an agreed event of ``item`` adds, the
+    account movements first."""
+    return ([entry[0] for entry in AGREED_MOVES.get(product, ()) if entry[-1](item)]
+            + [entry[0] for entry in AGREED_EXITS.get(product, ()) if entry[-1](item)])
+
 START, END, RATE, PAYMENT = 2.5, -0.75, 0.001, 3.0
 # The shipped points of RLV the sums are read on: a new-business point and one in force.
 POINTS = (7, 8)
@@ -78,17 +170,33 @@ def test_the_lists_are_empty_and_pay_nothing(product, product_models):
     for point_id in read_points(PRODUCTS_DIR / product)[1]:
         item = space[point_id]
         own = OWN_MOVES.get(product, {})
+        moves = [entry for entry in AGREED_MOVES.get(product, ()) if entry[-1](item)]
+        exits = [entry for entry in AGREED_EXITS.get(product, ()) if entry[-1](item)]
         entries = item.account_move_columns()
-        assert [entry[0] for entry in entries] == list(own), (product, point_id)
+        assert ([entry[0] for entry in entries]
+                == list(own) + [entry[0] for entry in moves]), (product, point_id)
+        expected = dict(own)
+        for name, cell, account, timing, column, guarantee, _acts in moves:
+            column = column if isinstance(column, str) else column(item)
+            expected[name] = (cell, account, timing, column, guarantee)
         for name, cell, account, timing, column, guarantee in entries:
-            assert (cell.__self__.name, account, timing, column, guarantee) == own[name]
+            assert (cell.__self__.name, account, timing, column, guarantee) == expected[name]
         if own:
             own_charge_of_rv(item)
-        assert item.exit_other_columns() == ()
-        assert item.payment_columns() == ()
+        named = item.exit_other_columns()
+        assert [entry[0] for entry in named] == [entry[0] for entry in exits], (product,
+                                                                                point_id)
+        for (name, rate, payment, column), entry in zip(named, exits):
+            assert (rate.__self__.name, payment.__self__.name, column) == entry[1:4]
+        paid = []
+        for column in [e[4] for e in entries] + [e[3] for e in named]:
+            if column and column not in paid:
+                paid.append(column)
+        assert item.payment_columns() == tuple(paid), (product, point_id)
         for column in (c for c in PAID_COLUMNS if space.cells[c]._is_derived()):
             for t in range(item.t_start(), item.proj_len()):
-                assert item.cells[column](t) == 0.0, (product, point_id, column, t)
+                value = item.column_payment(t, column) if column in paid else 0.0
+                assert item.cells[column](t) == value, (product, point_id, column, t)
 
 
 def own_charge_of_rv(item):
@@ -102,7 +210,8 @@ def own_charge_of_rv(item):
             assert charge == 0.0, k
         else:
             assert charge == -rate * (item.av_sur_pp(k) + item.bonus_credited_pp(k)), k
-        assert item.account_move_guar_pp(k) == 0.0, k
+        if not any(entry[5] for entry in item.account_move_columns()):
+            assert item.account_move_guar_pp(k) == 0.0, k
 
 
 @pytest.fixture(scope="module")

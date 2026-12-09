@@ -22,7 +22,8 @@ core and the product, run against run, never against a stored number:
   the lives in care later is the direct value of their weights without premium.
 - *A dormant point* computes as the paid-up one: the same frame.
 - *Without a fixture nothing:* no shipped point agrees a *Beitragsfreistellung* or is free of
-  premium.
+  premium; its value ledger is the head count but where the point agrees a change of the
+  *Pflegerente* (the *Nachversicherung*).
 
 The tests read a working copy of the core and the product; no file of the repository is
 written.
@@ -151,5 +152,8 @@ def test_no_shipped_point_is_free_of_premium(shipped, point_id):
     item = shipped[point_id]
     assert item.pup_m() == 0
     assert item.pup_start_mth() == -1 and item.prem_free_start_mth() == -1
-    assert item.pup_start_t() == -1 and item.rente_ledger_neutral()
+    # the ledger is neutral but where a change of the Pflegerente is agreed, the
+    # Nachversicherung of nv_m and nv_sum (tests/test_pflege_values.py)
+    assert item.pup_start_t() == -1
+    assert item.rente_ledger_neutral() is (item.rente_mth_changes() == ())
     assert not item.is_prem_free(item.t_start())

@@ -11,7 +11,10 @@ from the ledger. The oracle reads a working copy of the core and the product, ru
 never against a stored number:
 
 - *Without a fixture nothing:* on every shipped point the ledger is the head count of
-  ``pols_ledger``, state by state, and the *Pflegerente* of a state is ``rente_mth`` times it.
+  ``pols_ledger``, state by state, and the *Pflegerente* of a state is ``rente_mth`` times it,
+  where the point agrees no change of the *Pflegerente*, and before the month of the agreed
+  *Nachversicherung* (``nv_m``, ``nv_sum``) where it agrees one; in that month the
+  *Pflegerente* is raised by ``nv_sum / 12`` and the active lives alone carry the factor.
 - *A fixture dynamic* of 3 % at every anniversary after the valuation date, of the
   *Pflegerente* and of the premium, on an active point in force, the point in grade 3 and a
   point with a *Leistungsdynamik*: before the first anniversary every row of the frame is the
@@ -84,15 +87,36 @@ class WithoutPremium:
 @pytest.mark.parametrize("point_id", sorted(read_points(PRODUCTS_DIR / PFLEGE)[1]))
 def test_without_a_change_the_value_ledger_is_the_head_count(shipped, point_id):
     item = shipped[point_id]
-    assert item.rente_mth_changes() == () and item.rente_ledger_neutral()
+    r = item.rente_mth()
+    # the agreed Nachversicherung of nv_m and nv_sum: from its month the Pflegerente of the
+    # active lives rises by nv_sum / 12, on a regular premium with a Pflegerente above 0.0
+    agreed = (item.nv_m() > 0 and item.nv_sum() > 0.0 and item.prem_form() != "single"
+              and r > 0.0)
+    changes = ((item.nv_m(), r + item.nv_sum() / 12.0),) if agreed else ()
+    if agreed:
+        assert item.pause_benefit_end_t() == -1
+    assert item.rente_mth_changes() == changes
+    assert item.rente_ledger_neutral() is (changes == ())
+    events = [item.event_t(m) for m in (item.nv_m(), item.prem_adj_m()) if item.event_acts(m)]
     for t in (item.t_start(), item.t_start() + 1, item.t_start() + 12):
+        assert all(t < first for first in events), t
         state = item.pols_ledger(t)
         assert item.rente_ledger(t) == state[:4], t
-        r = item.rente_mth()
         act, pg, esc, _kar = item.rente_state(t)
         assert act == r * state[0] and pg == tuple(r * x for x in state[1]), t
         assert esc == tuple(r * x for x in state[2]), t
         assert item.premium_mth_pp_mth(t) == item.premium_mth_pp(), t
+    if agreed and item.event_acts(item.nv_m()):
+        # in the month of the increase the active lives carry its factor, every state in care
+        # its head count
+        tm = item.event_t(item.nv_m())
+        assert item.rente_mth_at(tm - 1) == r and item.rente_mth_at(tm) == changes[0][1]
+        assert not item.is_prem_free(tm)
+        f = item.rente_act_factor(tm)
+        assert f == changes[0][1] / r
+        value, state = item.rente_ledger(tm), item.pols_ledger(tm)
+        assert value[0] == state[0] * f
+        assert value[1:] == state[1:4]
 
 
 @pytest.mark.parametrize("point_id", DYN_POINTS)

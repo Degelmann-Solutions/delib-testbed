@@ -23,7 +23,8 @@ of the payout, run against run, never against a stored number:
   months of the instalment, the escalation of the anniversaries passed and RV's count in a
   pay month, and 0 in every other month: the pay months, the escalation, the end of the
   *Zeitrente*, the end of the guarantee and the turn of the call phase into the annuity at
-  *Rentenbeginn* are those of the columns;
+  *Rentenbeginn*, on point 20 the call at the first policy anniversary of the phase not
+  before RV's ``call_min_age``, are those of the columns;
 - *without a fixture nothing:* a copy whose hooks carry 0.0 pays no annuity on the points
   of the fixture, whose frames alone differ from the run as shipped.
 
@@ -38,6 +39,7 @@ import pytest
 
 from helpers import (MODELS, ROOT, RV_PAYOUT_POINTS, TOOLS_DIR, edit_point, load_tool,
                      once_per_session, parse_output, product_copy)
+from test_core_payout import called_start
 from test_event_form import add_cells, column_of, projection_file
 from test_schema_second_run import differing, frames
 
@@ -228,10 +230,12 @@ def cases(projection):
         "claims_guarantee": expected_stream(
         p, GUAR, start, end, 3, True, rate, 0, guarantee_end, p.pols_guar_runoff)}
     # Point 20: call_phase at the valuation date, monthly in advance, the annuity from the
-    # end of RV's deferment on.
+    # call on, the first policy anniversary of the phase not before RV's call_min_age where
+    # that lies before the end of RV's deferment, else from that end on.
     p = projection[20]
     out[20] = {"claims_annuity_bonus": expected_stream(
-        p, SUR, p.payout_start_mth(), -1, 1, False, 0.0, 0, 10 ** 6, p.pols_payout),
+        p, SUR, called_start(RV, p, p.payout_start_mth()), -1, 1, False, 0.0, 0, 10 ** 6,
+        p.pols_payout),
         "claims_guarantee": {t: 0.0 for t in range(p.t_start(), p.proj_len())}}
     # Point 6: in the run-off of the guarantee, its start 24 months before the valuation
     # date, its guarantee ending 30 months after it; monthly in advance.
@@ -260,7 +264,8 @@ def test_the_streams_follow_the_fixture(case_runs, copy_model):
 
 def test_the_phase_turns_from_the_call_phase_into_the_annuity(copy_model):
     item = copy_model.Projection[20]
-    start = item.payout_start_mth()
+    start = called_start(RV, item, item.payout_start_mth())
+    assert start < item.payout_start_mth()
     phases = {item.claim_status_mth(t) for t in range(item.t_start(), item.proj_len())
               if item.duration_mth(t) < start}
     assert phases == {"call_phase"}

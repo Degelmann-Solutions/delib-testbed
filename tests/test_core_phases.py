@@ -18,7 +18,8 @@
   agreed call phase of ``call_from_m`` is in effect, and ``none`` and ``call_phase``, which
   turn ``annuity`` at *Rentenbeginn*, ``ret_start_mth()``, the hook ``payout_start_mth()``
   (the attained age ``ret_age`` in the core and the deferment period in RV and Sofort)
-  moved by ``ret_shift_m``; on a point without a shift that hook is, in Basis, Riester, RV
+  moved by ``ret_shift_m``, or in RV, Basis and FRV the call in the call phase where it
+  lies before; on a point without a shift that hook, or the call, is, in Basis, Riester, RV
   and Sofort, the month their own formulas start the annuity in (``t_conv()``,
   ``12 x aufschub_y()``, ``defer_mths()``), and on the points the tables had the classes
   without a *Rentenbeginn* have none, -1 (KLV overrides the hook with -1).
@@ -66,6 +67,7 @@ import modelx as mx
 import pytest
 
 from helpers import MODELS, OLD_POINTS, PRODUCTS_DIR, edit_point, product_copy, read_points
+from test_core_payout import called_start
 
 RLV = "risikolebensversicherung"
 KLV = "kapitallebensversicherung"
@@ -241,10 +243,13 @@ def test_the_payout_phase_starts_where_the_formulas_start_the_annuity(product, p
         if item.claim_status() != "none":
             continue
         start = ANNUITY_START[product](item)
-        assert item.duration_mth(start) == item.payout_start_mth(), (product, point_id)
+        # A call agreed from call_from_m (RV and Basis) starts the annuity before the hook,
+        # at the first policy anniversary of the phase, not before call_min_age.
+        hook = called_start(product, item, item.payout_start_mth())
+        assert item.duration_mth(start) == hook, (product, point_id)
         if item.ret_shift_m() != 0:
             continue
-        assert item.ret_start_mth() == item.payout_start_mth()
+        assert item.ret_start_mth() == hook
         if start > 0:
             assert item.claim_status_mth(start - 1) in ("none", "call_phase")
         assert item.claim_status_mth(start) == "annuity"

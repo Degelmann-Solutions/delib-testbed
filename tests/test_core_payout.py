@@ -10,8 +10,10 @@ of a month.
   ``annuity_duration_m_init`` derives the months in payment from the duration where the
   column states 0.
 - *Rentenbeginn as a date:* ``ret_start_mth()`` is the hook ``payout_start_mth()`` moved by
-  ``ret_shift_m`` where the point has one, -1 where it has none; on the points the tables had
-  it is the hook. A start before ``ret_age_earliest`` or after ``ret_age_latest`` raises
+  ``ret_shift_m`` where the point has one, -1 where it has none, and in RV, Basis and FRV a
+  call in the call phase where it lies before that start (the first policy anniversary of the
+  phase after the valuation date, not before ``call_min_age`` of ``param_tariff_type.csv``);
+  on the points the tables had it is the hook. A start before ``ret_age_earliest`` or after ``ret_age_latest`` raises
   with the name of the column, in a scratch copy of RV.
 - *Without a state in payment, a shift or an agreed call phase* every cell is the constant of
   today: on the points the tables had, the points not in payment have no rest of a
@@ -28,7 +30,8 @@ of a month.
   at *Rentenbeginn*.
 - *The extension and the call:* RV's point 21 of the copy agrees an extension of the
   deferment by 60 months from policy month 229, which moves *Rentenbeginn*
-  (``deferment_extension_m``), and a call phase from policy month 241; a copy whose hook
+  (``deferment_extension_m``), and a call phase from policy month 241, whose call at the
+  first policy anniversary of the phase starts the annuity before that start; a copy whose hook
   ``payout_call_mth`` names a month of the call phase starts the annuity there, one outside
   the phase or behind the agreed start leaves it, and a start that is no policy anniversary
   raises in RV, whose annual accounts strike the capital at one.
@@ -44,6 +47,8 @@ of a month.
 The tests read shipped points and change a scratch copy only.
 """
 from __future__ import annotations
+
+import csv
 
 import modelx as mx
 import pytest
@@ -74,6 +79,15 @@ def months(item) -> range:
     return range(item.t_start(), item.proj_len())
 
 
+def tariff_item(product: str, name: str) -> str | None:
+    """The value of the item ``name`` of the product's ``param_tariff_type.csv``, read
+    straight off the file; None where the file has no such item."""
+    with open(PRODUCTS_DIR / product / "param_tariff_type.csv", newline="",
+              encoding="utf-8") as f:
+        values = {row["item"]: row["value"] for row in csv.DictReader(f)}
+    return values.get(name)
+
+
 def extended_start(item, start: int) -> int:
     """The agreed start ``start``, in completed policy months, lengthened by an agreed
     extension of the deferment, from the columns: ``extend_term_m`` months where the
@@ -85,6 +99,33 @@ def extended_start(item, start: int) -> int:
     if months_ > 0 and m > int(fields["duration_m_init"]) and m - 1 < start:
         return start + months_
     return start
+
+
+def called_start(product: str, item, start: int) -> int:
+    """*Rentenbeginn* after a call in the call phase, from the columns and the item
+    ``call_min_age`` of the product's ``param_tariff_type.csv`` (the rule of RV, Basis and
+    FRV, their ``payout_call_mth``): in the call phase stated at the valuation date
+    (``claim_status`` ``call_phase``) or agreed from ``call_from_m`` (after the valuation
+    date), the first policy anniversary in the phase after the valuation date, not before
+    the age ``call_min_age`` nor, where it is stated, ``ret_age_earliest``, takes the place
+    of ``start``, the agreed and moved start, where it lies before it. ``start`` where the
+    product has no such item or the point no call phase."""
+    min_age = tariff_item(product, "call_min_age")
+    if min_age is None:
+        return start
+    fields = item.model_point()
+    duration, call_from = int(fields["duration_m_init"]), int(fields["call_from_m"])
+    if fields["claim_status"] == "call_phase":
+        first = duration + 1
+    elif call_from > duration:
+        first = max(call_from - 1, duration + 1)
+    else:
+        return start
+    issue_age = int(fields["issue_age"])
+    call = max(12 * ((first + 11) // 12), 12 * (int(min_age) - issue_age))
+    if int(fields["ret_age_earliest"]) > 0:
+        call = max(call, 12 * (int(fields["ret_age_earliest"]) - issue_age))
+    return call if call < start else start
 
 
 CALL_HOOK = '''
@@ -155,7 +196,9 @@ def test_rentenbeginn_is_the_hook_moved_by_the_shift(product, product_models):
         item = projection[point_id]
         hook = item.payout_start_mth()
         assert item.has_ret_start() == (hook >= 0)
-        expected = hook + item.ret_shift_m() if hook >= 0 else -1
+        # A call in the call phase (RV, Basis and FRV) takes the place of the agreed and
+        # moved start where it lies before it.
+        expected = called_start(product, item, hook + item.ret_shift_m()) if hook >= 0 else -1
         assert item.ret_start_mth() == expected, (product, point_id)
         if point_id <= OLD_POINTS[product]:
             assert item.ret_start_mth() == hook
@@ -323,17 +366,22 @@ def test_the_neutral_count_in_payment_is_the_count_in_force_in_the_months_in_pay
 
 def test_an_agreed_extension_moves_rentenbeginn_and_the_call_phase_runs_up_to_it(rv_payout):
     """RV's point 21: the deferment of 264 months lengthened by 60 from policy month 229 on,
-    the call phase from policy month 241."""
+    the call phase from policy month 241. The extension moves the agreed start, the hook, to
+    324; RV's call in the call phase (``payout_call_mth``) starts the annuity at the first
+    policy anniversary of the phase, not before ``call_min_age``, where that lies before it."""
     item = rv_payout.Projection[21]
     assert (item.deferment_period_m(), item.extend_m(), item.extend_term_m()) == (264, 229, 60)
     assert item.deferment_extension_m(264) == 60
     assert item.deferment_extension_m(228) == 0
-    assert item.payout_start_mth() == 324 == item.ret_start_mth() == item.annuity_start_mth()
-    assert item.aufschub_y() == 27
+    assert item.payout_start_mth() == 324 == extended_start(item, 264)
+    start = called_start(RV, item, 324)
+    assert item.call_from_m() - 1 <= start < 324 and start % 12 == 0
+    assert item.ret_start_mth() == start == item.annuity_start_mth()
+    assert item.aufschub_y() == start // 12
     for t in months(item):
-        expected = "annuity" if t >= 324 else "call_phase" if t >= 240 else "none"
+        expected = "annuity" if t >= start else "call_phase" if t >= 240 else "none"
         assert item.claim_status_mth(t) == expected, t
-        assert item.in_deferment(t) == (t < 324), t
+        assert item.in_deferment(t) == (t < start), t
     shipped = rv_payout.Projection[7]
     assert shipped.deferment_extension_m(264) == 0 and shipped.payout_start_mth() == 264
 

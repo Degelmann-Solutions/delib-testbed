@@ -5,10 +5,11 @@ of the core").
   table of the annuity role, ``proj_len() = 12 (annuity_omega_age() - issue_age)``;
   *Rentenbeginn* is the core's ``ret_start_mth``, the policy months ``12 (ret_age -
   issue_age)`` lengthened by an agreed extension of the deferment (``extend_term_m`` from
-  ``extend_m``), the first month of the payout ``payout_t()``; the core's phase
-  ``claim_status_mth`` turns ``annuity`` there, and the deferment ends in the month before.
-  Schema point 19, in the call phase at the valuation date, defers up to *Rentenbeginn* as
-  point 6 does.
+  ``extend_m``) or, in the call phase, the call at the first policy anniversary of the phase
+  after the valuation date, not before ``call_min_age``, where that lies before it; the first
+  month of the payout ``payout_t()``; the core's phase ``claim_status_mth`` turns
+  ``annuity`` there, and the deferment ends in the month before. Schema point 19, in the
+  call phase at the valuation date, defers as point 6 does up to its call.
 - *The conversion:* at the end of the last month of the deferment the share
   ``annuitize_share`` of the *Fondsguthaben* is annuitised (``av_annuitised``) and the rest
   paid as capital (``claims_maturity``); the share is the column, and ``kapitalwahl`` true
@@ -51,7 +52,7 @@ import pytest
 
 from helpers import (FRV_PAYOUT_POINTS, MODELS, PRODUCTS_DIR, edit_point, product_copy,
                      read_points, set_points)
-from test_core_payout import extended_start
+from test_core_payout import called_start, extended_start
 
 FRV = "fondsgebundene_rentenversicherung"
 POINTS = sorted(read_points(PRODUCTS_DIR / FRV)[1])
@@ -79,7 +80,8 @@ def test_the_frame_runs_to_the_annuity_table_s_end_and_the_phase_turns_at_renten
     item = model.Projection[point_id]
     table = tariff_items().get("annuity_mort_table", tariff_items()["mort_table"])
     assert item.proj_len() == 12 * (model.CoreTables.end_age(table) - item.issue_age())
-    start = extended_start(item, 12 * (item.ret_age() - item.issue_age()))
+    start = called_start(FRV, item,
+                         extended_start(item, 12 * (item.ret_age() - item.issue_age())))
     assert item.payout_t() == item.ret_start_mth() == start and item.t_start() < start
     for t in (item.t_start(), start - 1):
         # The Ablaufmanagement is a phase of the deferment: a point whose rule glides is in
@@ -137,14 +139,18 @@ def test_the_annuitants_die_on_the_table_of_the_annuity_role(point_id, product_m
 
 
 def test_the_call_phase_defers_up_to_rentenbeginn(product_models):
-    """Schema point 19 states ``call_phase`` at the valuation date; it descends from point 6."""
+    """Schema point 19 states ``call_phase`` at the valuation date; it descends from point 6.
+    It calls the annuity at the first policy anniversary after the valuation date, not before
+    ``call_min_age``, where that lies before point 6's *Rentenbeginn*; up to the call its
+    deferment is point 6's."""
     projection = product_models(FRV).Projection
     item, origin = projection[19], projection[6]
     assert item.claim_status() == "call_phase" and origin.claim_status() == "none"
-    assert item.payout_t() == origin.payout_t()
+    call = called_start(FRV, item, origin.payout_t())
+    assert item.payout_t() == call and call < origin.payout_t()
     assert item.claim_status_mth(item.payout_t() - 1) == "call_phase"
     assert item.claim_status_mth(item.payout_t()) == "annuity"
-    assert item.av_maturity_pp() == origin.av_maturity_pp()
+    assert item.av_maturity_pp() == origin.av_pp_at(call - 1, "BEF_DECR")
 
 
 @pytest.fixture(scope="module")

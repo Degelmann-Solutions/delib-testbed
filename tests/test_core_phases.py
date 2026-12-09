@@ -29,8 +29,10 @@
   where the premium flows; a scratch point in a deferral of a year pays no premium in its
   first policy year and pays it in the second.
   RV: ``paid_up(k)`` is the paid-up state in the first month of policy year k, from the
-  start of the policy year of the election ``pup_year()`` as before, and ``prem_pp(k)`` is
-  the schedule where the premium flows, the single premium of a ``complete`` point too.
+  start of the policy year of the election ``pup_year()`` as before up to an agreed
+  reinstatement (``reinstate_m``), from whose month on the contract pays again, and
+  ``prem_pp(k)`` is the schedule where the premium flows, the single premium of a
+  ``complete`` point too.
   FRV: ``prem_charged_inst_pp(t)`` falls where the premium flows, from the agreed month
   ``event_t(pup_m())`` on no more, and the single premium of a ``complete`` point falls;
   FRV overrides ``prem_flows`` so that the state ``waiver`` lets the premium flow, the
@@ -308,9 +310,19 @@ def test_rv_asks_the_core_whether_the_contract_is_paid_up(product_models):
         item = projection[point_id]
         pup = item.pup_year()
         assert item.pup_start_mth() == (12 * (pup - 1) if pup > 0 else -1), point_id
+        # An agreed reinstatement (reinstate_m, after the valuation date and after the paid-up
+        # row) makes the contract pay again from policy month reinstate_m - 1 on; a year it
+        # begins in counts as paid-up in its first month and pays the share of it that flows.
+        reinstate = int(item.model_point()["reinstate_m"])
+        acts = reinstate > item.duration_m_init()
+        assert item.reinstate_start_mth() == (reinstate - 1 if acts else -1), point_id
+        back = reinstate - 1 if pup > 0 and acts and reinstate - 1 > 12 * (pup - 1) else -1
         for k in range(item.k_start(), item.proj_len_y()):
-            elected = pup > 0 and k >= pup - 1
+            elected = pup > 0 and k >= pup - 1 and not (back >= 0 and 12 * k >= back)
             assert item.paid_up(k) == elected, (point_id, k)
+            if back >= 0 and 12 * k < back < 12 * (k + 1):
+                assert 0.0 <= item.prem_pp(k) <= item.prem_pp_sched(k), (point_id, k)
+                continue
             assert item.prem_pp(k) == (0.0 if elected else item.prem_pp_sched(k)), (point_id, k)
     single = projection[2]
     assert single.prem_status() == "complete" and single.prem_form() == "single"

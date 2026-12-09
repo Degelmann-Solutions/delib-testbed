@@ -2988,9 +2988,10 @@ def topup_close_pp(k):
 
 
 def topup_res_month_pp(t):
-    """The reserve the top-up raises in month t, per policy, the amount :func:`res_prem_pp` subtracts: for
+    """The reserve the top-up raises in month t, per policy, the amount :func:`res_survival_pp` of the month before
+    subtracts as a flow (a addition to the reserve at the end of the month before the top-up): for
     ``prem_buyout`` and ``term`` the top-up itself (:func:`topup_pp`), for ``benefit`` the reserve of the additional
-    sum, :func:`topup_res_pp`, in its month; zero otherwise."""
+    sum, :func:`topup_res_pp`, in its month; zero otherwise. :func:`res_prem_pp` does not subtract it."""
     kt = topup_benefit_year()                                        # noqa: F821
     if kt < 0:
         return topup_pp(t)                                           # noqa: F821
@@ -4306,17 +4307,18 @@ def res_prem_pp(t):
     The core's reserve on the month grid (:func:`res_tariff_pp`) rolls back on it; it is the
     premium :func:`res_pp_at` credits, and none once the contract is *beitragsfrei*.
 
-    An *Entnahme* (:func:`wd_pp`) and a premium adjustment (:func:`prem_adj_res_month_pp`) do not enter it: the
-    flows from their month on carry the event (the reserve premium on :func:`wd_factor` and on the new premium
+    An *Entnahme* (:func:`wd_pp`), a premium adjustment (:func:`prem_adj_res_month_pp`) and a top-up
+    (:func:`topup_res_month_pp`) do not enter it: the flows from their month on carry the event (the reserve premium on :func:`wd_factor` and on the new premium
     :func:`prem_credit_pp`), so the reserve in that month already stands after it; the reserve before is brought
     to the same value by the flow of :func:`res_survival_pp` in the month before.
 
     The manual correction :func:`manual_adj_pp_init` enters in the valuation month ``t_start()``
     as a negative reserve premium, so the reserve on the month grid is raised by it there, as
     :func:`manual_adj_res_pp` raises the annual reserve; 0.0 in every other month without it
-    (product-spec.md footnote 57). A ``prem_buyout`` top-up enters in its own month, :func:`topup_pp`,
-    as a negative reserve premium of the same amount, since the reserve is raised by it there
-    (product-spec.md footnote 60).
+    (product-spec.md footnote 57). A top-up does not enter: the flows from its month on stand on its effect (the
+    additional sum in :func:`sum_insured_pp` for ``benefit``, the reduced premium :func:`prem_credit_pp` for
+    ``prem_buyout``), so the reserve in its month already stands after it, and the reserve before is brought to the
+    same value by the flow of :func:`res_survival_pp` in the month before (product-spec.md footnotes 60 and 121).
 
     Override reason: the gezillmerte Deckungskapital stands on the Zillmer premium, due at the
     start of each premium-paying policy year, products/kapitallebensversicherung/technical-notes.md:642;
@@ -4329,12 +4331,11 @@ def res_prem_pp(t):
         prem = 0.0
     else:
         prem = (1.0 - pu_share(k)) * prem_credit_pp(k) * wd_factor(k)   # noqa: F821
-    # a prem_buyout top-up raises the reserve in its month, as the manual correction does at the valuation; a benefit
-    # top-up raises it by the reserve of its additional sum (topup_res_month_pp, product-spec.md footnote 121);
-    # a withdrawal and a premium adjustment are not entered here: the flows from their month on already stand on
-    # wd_factor and on the new premium, so their present value is the reserve after the event, and the event itself
-    # leaves the reserve at the end of the month before, as a flow of res_survival_pp
-    return prem - adj - topup_res_month_pp(t)                        # noqa: F821
+    # a withdrawal, a premium adjustment and a top-up are not entered here: the flows from their month on already
+    # stand on wd_factor, on the new premium, on the additional sum (benefit) or on the reduced premium (prem_buyout),
+    # so their present value is the reserve after the event, and the event itself leaves the reserve at the end of
+    # the month before, as a flow of res_survival_pp
+    return prem - adj
 
 
 def res_death_pp(t):
@@ -4369,7 +4370,8 @@ def res_survival_pp(t):
     In every month but the last it also carries, at the end of the month before the event, the *Entnahme* paid
     in the next month (:func:`wd_pp` of ``t + 1``) and, with the opposite sign, the reserve jump of a premium
     adjustment in the next month (:func:`prem_adj_res_month_pp` of ``t + 1``; a reduction of the premium is a
-    credit), for the contracts that stay in force. With an event in the valuation month there is no month
+    credit) and, with the opposite sign too, the reserve of a top-up in the next month
+    (:func:`topup_res_month_pp` of ``t + 1``, an addition to the reserve), for the contracts that stay in force. With an event in the valuation month there is no month
     before and no flow; the reserve of that month already stands after it.
 
     Override reason: the reserve pays the Erlebensfallleistung SE at maturity,
@@ -4378,7 +4380,8 @@ def res_survival_pp(t):
     if t == proj_len() - 1:
         return sum_insured_pp(duration(t)) * teil_remaining_share(duration(t) + 1)  # noqa: F821
     return (teil_part_at(t) * sum_insured_pp(duration(t))            # noqa: F821
-            + wd_pp(t + 1) - prem_adj_res_month_pp(t + 1))           # noqa: F821
+            + wd_pp(t + 1) - prem_adj_res_month_pp(t + 1)            # noqa: F821
+            - topup_res_month_pp(t + 1))                             # noqa: F821
 
 
 def res_mort_mth(t):

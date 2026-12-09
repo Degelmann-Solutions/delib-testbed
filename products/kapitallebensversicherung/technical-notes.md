@@ -3332,9 +3332,12 @@ core's list and is **not** paid by this product, as before; points 21 and 24 car
 - **Closing reserve.** The top-up is in the closing reserve of year `k_B - 1`: `res_pp_at(k, "AFT_INT")` adds `topup_amount`
   at `k = k_B - 1` (`buyout_close_pp`), since `res_pp(k_B)` already holds it. So `check_res_roll_fwd_resid(k)` closes at the
   junction, and the surplus base of year `k_B - 1` (`surplus_base_pp`) includes the top-up, paid at the allocation date (**[std]**).
-- **Month grid.** `res_prem_pp(t)` subtracts `topup_pp(t)` in the top-up's month, a negative reserve premium of the same amount,
-  as the manual correction does at the valuation (`res_flow_terms` gives the start flow `− res_prem_pp`). So the core's
-  `res_tariff_pp` at `12 k_B` equals `res_pp(k_B, "res")`, which holds the top-up.
+- **Month grid.** `res_prem_pp(t)` does not carry the top-up. The flows from its month on already stand on the reduced premium
+  (`prem_credit_pp`), so their present value in that month is `res_pp(k_B, "res")`, which holds the top-up. The top-up itself is a
+  flow of the month before: `res_survival_pp(t)` subtracts `topup_res_month_pp(t + 1)` (here `topup_amount`, an addition to the
+  reserve at the end of the month, for the contracts that stay in force), so `res_tariff_pp` follows `res_pp(k, "res")` in every
+  policy year and an agreed top-up does not change the reserve before it. A top-up in the valuation month has no month before and
+  no flow; the reserve of that month already stands after it (decision of the owner, 2026-12-08, as for the withdrawal).
 - **Cash.** `premiums(t)` adds `topup_pp(t)` to the instalment, the repayment of the deferred premiums and minus the deposit
   draw, times `pols_prem(t)`; `prem_settled_pp(t)` adds it, so the top-up counts in the *aufgelaufene Beitragssumme*
   (`prem_cum_pp`). It is not in `prem_inst_pp(t)`, since the premium deposit reads that. `comm_renew` reads
@@ -3371,9 +3374,11 @@ Decision of 2026-11-27 [std], footnote 121 of `product-spec.md`. The same *Zuzah
   `topup_close_pp(k)` adds `topup_res_pp(k_T, "res")` to the closing reserve of year `k_T - 1` in `res_pp_at(k, "AFT_INT")`, as
   `buyout_close_pp` does for `prem_buyout`, so `check_res_roll_fwd` closes at the junction: the sum's reserve is the Fackler recursion
   of its own death and survival terms, the same identity the dynamic's sums satisfy.
-- **Month grid.** `res_prem_pp(t)` subtracts `topup_res_month_pp(t)` instead of `topup_pp(t)`. For `prem_buyout` that is the cash, as
-  before; for `benefit` it is the reserve of the sum in the top-up's month, `topup_res_pp(k_T, "res")`, so that `res_tariff_pp` at
-  `12 k_T` equals `res_pp(k_T, "res")`.
+- **Month grid.** `res_prem_pp(t)` does not carry the top-up. The flows from its month on already stand on the additional sum
+  (`sum_insured_pp`, read by `res_death_pp` and `res_survival_pp`), so their present value in that month is `res_pp(k_T, "res")`.
+  The reserve of the sum, `topup_res_month_pp(t)` (`topup_res_pp(k_T, "res")` in the top-up's month), is a flow of the month before:
+  `res_survival_pp(t)` subtracts `topup_res_month_pp(t + 1)`, so `res_tariff_pp` follows `res_pp(k, "res")` in every policy year and an
+  agreed top-up does not change the reserve before it. In the valuation month there is no flow (decision of the owner, 2026-12-08).
 - **Cash.** `topup_pp(t)` is `topup_amount` in the month `event_falls(topup_m(), t)` for either effect, so `premiums(t)` and
   `prem_settled_pp(t)` collect it and it counts in the *aufgelaufene Beitragssumme*; it is not in `prem_inst_pp`, and
   `comm_renew` does not see it, so no renewal commission is due. No commission of the channel is struck on the top-up.
@@ -3419,8 +3424,10 @@ rule acts only where `topup_m` > 0, `topup_amount` > 0 and the effect is `term`.
   jumps by the top-up at `k_T`.
 - **Closing reserve.** `topup_close_pp(k)` adds `topup_amount` at `k = k_T - 1`, so `res_pp_at(k, "AFT_INT")` closes at the junction,
   and `res_pp(k_T)` already holds it. `check_res_roll_fwd` closes as for `prem_buyout` and `benefit`.
-- **Month grid.** `res_prem_pp(t)` subtracts `topup_res_month_pp(t)`, which for `term` is `topup_pp(t)`, the full amount in the top-up's
-  month, as for `prem_buyout`.
+- **Month grid.** `topup_res_month_pp(t)` is, for `term`, `topup_pp(t)`, the full amount in the top-up's month. The rule of the
+  other two effects (`res_prem_pp` does not carry it, `res_survival_pp(t - 1)` does) acts on it by the same cell, but the run of a
+  `term` top-up stops in `premiums`, because `topup_pp` calls `topup_term_check`, a cell that returns no value; whether the core's
+  reserve and `res_pp` agree for `term` is open and not recomputed.
 - **Cash.** `topup_pp(t)` is `topup_amount` in the month `event_falls(topup_m(), t)`, collected with the premium and counted in the
   *aufgelaufene Beitragssumme*; no renewal commission, no acquisition cost on it.
 - **Shipped points.** None carries a top-up with `topup_amount` above 0, the model point table is not changed, and no check cell is

@@ -21,7 +21,8 @@ of the core").
   ``param_tariff_type.csv``, split geometrically; at the end of the frame nobody lives.
 - *The annuity* (oracle 2): on every shipped point the instalment at *Rentenbeginn* is
   computed a second time from the capital ``mat_pp``, the share and the greater (``rf_form``
-  ``guar_max``) of the guaranteed factor, the tariff item ``rentenfaktor_guar``, and the
+  ``guar_max``) of the guaranteed factor, the point's own ``rf_guar_pp`` where it is above 0,
+  else the tariff item ``rentenfaktor_guar``, and the
   current factor, itself computed a second time from the unisex blend of the table of the
   annuity role read straight off the table factory at the year of birth and the interest of
   the generation of ``generation_table.csv``; ``claims_annuity`` is the instalment on the
@@ -29,7 +30,9 @@ of the core").
   and no annuity (oracle 3).
 - *The options of the form:* a scratch copy gives point 21 a quarterly *Zeitrente* in
   arrears rising by 1 %, a refund ``capital_less_annuity`` and the guaranteed factor alone
-  (``helpers.INDEX_PAYOUT_POINTS``), point 22 a *Rentengarantiezeit* that runs on after a
+  (``helpers.INDEX_PAYOUT_POINTS``), the factor the contract states restated at the
+  *Rentenbeginn* twelve months early by the ratio of the *Rentenbarwerte* of its annuity at
+  the agreed and at the actual start on the contract's *Rechnungszins*, point 22 a *Rentengarantiezeit* that runs on after a
   death, and point 3 a second life with a survivor's share; each pays by the core's form.
 - *The reserve:* in the accumulation the reserve per policy is the account ``av_pp`` and
   ``zzr`` is 0; at *Rentenbeginn* the reserve per policy is the value of the guaranteed
@@ -71,6 +74,14 @@ def table_q(model, table: str, sex: str, x: int, birth_year: int) -> float:
     year of birth where it is a period table."""
     generational = model.CoreTables.definition(table)[1] is not None
     return model.CoreTables.q(table, sex, x, birth_year if generational else None)
+
+
+def stated_factor(point_id: int) -> float:
+    """The guaranteed *Rentenfaktor* the contract states: the point's column ``rf_guar_pp``
+    where it is above 0, which takes precedence over the tariff, else the tariff item
+    ``rentenfaktor_guar`` of ``param_tariff_type.csv``."""
+    own = float(column(point_id, "rf_guar_pp"))
+    return own if own > 0.0 else float(tariff_items()["rentenfaktor_guar"])
 
 
 def tariff_items() -> dict[str, str]:
@@ -207,29 +218,40 @@ def generation_rate(item) -> float:
     return max(open_rows)[1]
 
 
-def annuity_value(model, item, rate: float, start: int, guarantee: int) -> float:
-    """The value at ``start`` of 1 euro a year paid monthly in advance, the first
-    ``guarantee`` months certain, on the unisex blend of the table of the annuity role read
-    straight off the table factory at the insured's year of birth (the read cell of the
-    point's column ``birth_year``, so that a scratch copy is read at its own), discounted at
-    ``rate`` on the month grid."""
+def annuity_value(model, item, rate: float, start: int, guarantee: int, cycle: int = 1,
+                  timing: str = "advance", term: int = 0, esc: float = 0.0) -> float:
+    """The value at ``start`` of 1 euro a year in instalments of ``cycle / 12`` euros every
+    ``cycle`` months, ``advance`` at the start of each cycle or ``arrears`` at its end, an
+    instalment whose pay month lies in the first ``guarantee`` months certain, none from the
+    term ``term`` on where it is above 0, rising by ``esc`` at each anniversary of the start;
+    on the unisex blend of the table of the annuity role read straight off the table factory
+    at the insured's year of birth (the read cell of the point's column ``birth_year``, so
+    that a scratch copy is read at its own), discounted at ``rate`` on the month grid. The
+    defaults are 1 euro a year paid monthly in advance for life."""
     items = tariff_items()
     table = items.get("annuity_mort_table", items["mort_table"])
     w = float(items["unisex_mix_male"])
     born = item.birth_year()
-    value, alive, n = 0.0, 1.0, 0
+    value, alive, months, k = 0.0, 1.0, 0, 0
     while True:
-        weight = 1.0 if n < guarantee else alive
+        pay = k * cycle if timing == "advance" else k * cycle + cycle - 1
+        if term > 0 and pay >= term:
+            break
+        at = k * cycle if timing == "advance" else (k + 1) * cycle
+        while months < at and alive > 0.0:
+            m = start + months
+            x = item.issue_age() + m // 12
+            q = min(1.0, w * table_q(model, table, "M", x, born)
+                    + (1.0 - w) * table_q(model, table, "F", x, born))
+            alive *= ((0.0 if m % 12 == 11 else 1.0) if q >= 1.0
+                      else (1.0 - q) ** (1.0 / 12.0))
+            months += 1
+        weight = 1.0 if pay < guarantee else alive
         if weight == 0.0:
             break
-        value += weight * (1.0 + rate) ** (-n / 12.0) / 12.0
-        m = start + n
-        x = item.issue_age() + m // 12
-        q = min(1.0, w * table_q(model, table, "M", x, born)
-                + (1.0 - w) * table_q(model, table, "F", x, born))
-        alive *= ((0.0 if m % 12 == 11 else 1.0) if q >= 1.0
-                  else (1.0 - q) ** (1.0 / 12.0))
-        n += 1
+        value += (cycle / 12.0 * (1.0 + esc) ** (k * cycle // 12)
+                  * (1.0 + rate) ** (-at / 12.0) * weight)
+        k += 1
     return value
 
 
@@ -253,7 +275,8 @@ def test_the_annuity_is_the_capital_annuitised_times_the_factor(point_id, produc
         return
     assert item.rf_form() == "guar_max" and item.annuity_freq() == "monthly"
     assert item.annuity_timing() == "advance" and item.annuity_term_m() == 0
-    guaranteed = float(tariff_items()["rentenfaktor_guar"])
+    assert item.ret_start_mth() == 12 * (item.ret_age() - item.issue_age())
+    guaranteed = stated_factor(point_id)
     assert item.rf_guar() == guaranteed
     current = 10000.0 / (12.0 * annuity_value(model, item, generation_rate(item), start,
                                               item.guarantee_period_m()))
@@ -284,12 +307,22 @@ def options_copy(tmp_path_factory):
 
 def test_a_zeitrente_in_arrears_with_guarantee_and_refund_pays_by_the_form(options_copy):
     """Point 21 of the copy states a quarterly *Zeitrente* in arrears rising by 1 %, a
-    guarantee of 60 months, ``capital_less_annuity`` and ``guar_only``."""
+    guarantee of 60 months, ``capital_less_annuity`` and ``guar_only``, and a start twelve
+    months before the agreed *Rentenbeginn*."""
     item = options_copy.Projection[21]
     start = item.payout_t()
     assert item.annuity_cycle() == 3 and item.guarantee_period_m() == 60
     monthly = item.mat_pp(item.acc_len_y() - 1) * item.rf_guar() / 10000.0
-    assert item.rf_applied() == item.rf_guar() == float(tariff_items()["rentenfaktor_guar"])
+    # the contract's factor is promised for the agreed Rentenbeginn and restated at the moved
+    # one by the ratio of the Rentenbarwerte on the contract's bases
+    agreed = 12 * (int(column(21, "ret_age")) - int(column(21, "issue_age")))
+    assert start == agreed - 12
+    form = dict(guarantee=60, cycle=3, timing="arrears", term=item.annuity_term_m(), esc=0.01)
+    rate = item.rechnungszins()
+    restated = (stated_factor(21) * annuity_value(options_copy, item, rate, agreed, **form)
+                / annuity_value(options_copy, item, rate, start, **form))
+    assert restated < stated_factor(21)
+    assert item.rf_applied() == item.rf_guar() == pytest.approx(restated, rel=1e-9)
     assert item.payout_guar_inst_pp(start) == 0.0
     assert item.payout_guar_inst_pp(start + 2) == pytest.approx(3 * monthly, rel=1e-12)
     assert item.payout_guar_inst_pp(start + 14) == pytest.approx(3 * monthly * 1.01, rel=1e-12)

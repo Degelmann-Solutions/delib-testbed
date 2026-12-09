@@ -24,10 +24,15 @@ follows the core's symlinks), run against run, never against a stored number:
   model, the column ``transfer_in`` is ``column_payment(t, "transfer_in")`` in every month,
   above 0 in the month of the movement, and ``check_net_cf`` and ``check_av_roll_fwd`` are
   true;
-- *without a fixture* both columns are 0.0 in every month of every shipped point, and a copy
-  whose ``result_cf_columns()`` names neither pair, the frame before the columns, writes the
-  file of the run as shipped without the two columns, every other column the same text (in
-  the Riester-Rente a copy without the pair of ``transfer_out``, the file without it).
+- *without a fixture* both columns are 0.0 in every month of every shipped point that agrees
+  no movement paying into them; a shipped point with an agreed transfer in (``transfer_in_m``
+  and ``transfer_in_amount``) carries its payment ``column_payment(t, "transfer_in")`` in
+  ``transfer_in``, above 0 in its month, and a point that agrees no movement at all pays into
+  no column. A copy whose ``result_cf_columns()`` names neither pair, the frame before the
+  columns, writes the file of the run as shipped without the two columns, every other column
+  the same text (in the klassische RV, whose ``check_net_cf`` reads the agreed transfer in
+  from the frame, and in the Riester-Rente a copy without the pair of ``transfer_out``, the
+  file without it).
 
 The amounts of the fixtures are settings of this test; the copies change no shipped point.
 """
@@ -73,6 +78,21 @@ def fixture_exit_payment(t):
 
 MOVE_ENTRY = '("moved", fixture_moved_pp, "av", "start", "transfer_in", False)'
 EXIT_ENTRY = '("exit", fixture_exit_rate, fixture_exit_payment, "transfer_out")'
+
+# The agreed movements of an account a shipped point may state: the cells of the event's month
+# and amount; the movement acts where the month acts and the amount is above 0.0 (the
+# technical notes of the products, "The agreed Zuzahlung", "The agreed withdrawal", "The
+# agreed transfer in" and Riester's "The agreed repayment of withdrawn capital").
+AGREED = (("topup_m", "topup_amount"), ("wd_m", "wd_amount"),
+          ("transfer_in_m", "transfer_in_amount"), ("wd_repay_m", "wd_repay_amount"))
+
+
+def agreed_moves(item) -> tuple:
+    """The month cells of the agreed movements the point states and that act."""
+    return tuple(month for month, amount in AGREED
+                 if month in item.cells and item.event_acts(item.cells[month]())
+                 and item.cells[amount]() > 0.0)
+
 
 # The entries a product names as shipped, kept in front of the fixture's: the core's pot and
 # subsidy entries and RV's administration charge on the Ansammlungsguthaben.
@@ -121,7 +141,9 @@ RUN_CASES = {
     "rv-exit-modelx": (RV, AMOUNTS + EXITS, ["--engine", "modelx"], "changed"),
     "rv-move": (RV, AMOUNTS + moves(RV), [], "changed"),
     "rv-move-modelx": (RV, AMOUNTS + moves(RV), ["--engine", "modelx"], "changed"),
-    "rv-without": (RV, COLUMNS, [], "without"),
+    # RV's check_net_cf reads the agreed transfer in of a shipped point from the frame, so
+    # its frame keeps transfer_in.
+    "rv-without": (RV, ("transfer_out",), [], "without"),
     "index-exit": (INDEX, AMOUNTS + EXITS, [], "changed"),
     "index-exit-modelx": (INDEX, AMOUNTS + EXITS, ["--engine", "modelx"], "changed"),
     "index-move": (INDEX, AMOUNTS + moves(INDEX), [], "changed"),
@@ -189,7 +211,7 @@ def without(data: bytes, columns) -> bytes:
 
 
 @pytest.mark.parametrize("case", sorted(RUN_CASES))
-def test_a_copy_runs_as_its_case_says(runs, case_runs, case):
+def test_a_copy_runs_as_its_case_says(runs, case_runs, product_models, case):
     product, text, _args, what = RUN_CASES[case]
     code, output, stderr, path = case_runs[case]
     shipped_code, shipped_output, shipped_stderr, shipped_path = runs[product]
@@ -204,8 +226,20 @@ def test_a_copy_runs_as_its_case_says(runs, case_runs, case):
         assert path.read_bytes() == without(shipped, text)
         lines = shipped.decode("ascii").split("\n")
         header = lines[0].split(",")
-        for column in text:
-            assert {line.split(",")[header.index(column)] for line in lines[1:-1]} == {"0.0"}
+        space = product_models(product).Projection
+        for column in COLUMNS:
+            paying = {str(point_id) for point_id in read_points(ROOT / "products" / product)[1]
+                      if column in space[point_id].payment_columns()}
+            seen = {}
+            for line in lines[1:-1]:
+                fields = line.split(",")
+                seen.setdefault(fields[0], set()).add(fields[header.index(column)])
+            assert paying <= set(seen), column
+            for point_id, values in seen.items():
+                if point_id in paying:
+                    assert values != {"0.0"}, (point_id, column)
+                else:
+                    assert values == {"0.0"}, (point_id, column)
 
 
 @pytest.mark.parametrize("product", sorted({product for product, _what in MODEL_CASES}))
@@ -214,10 +248,19 @@ def test_the_frame_carries_both_columns_at_zero_without_an_entry(product_models,
     for point_id in read_points(ROOT / "products" / product)[1]:
         item = space[point_id]
         frame = item.result_cf_dict()
-        assert item.payment_columns() == ()
+        paid = item.payment_columns()
+        agreed = agreed_moves(item)
+        if not agreed:
+            assert paid == (), point_id
+        assert ("transfer_in" in paid) == ("transfer_in_m" in agreed), point_id
         for column in COLUMNS:
             assert list(frame[column]) == list(range(item.t_start(), item.proj_len()))
-            assert set(frame[column].values()) == {0.0}, (point_id, column)
+            if column in paid:
+                for t, value in frame[column].items():
+                    assert value == item.column_payment(t, column), (point_id, column, t)
+                assert any(value > 0.0 for value in frame[column].values()), (point_id, column)
+            else:
+                assert set(frame[column].values()) == {0.0}, (point_id, column)
 
 
 def read_with(product, name, source):
@@ -240,14 +283,20 @@ def check_cells(item):
 
 
 @pytest.mark.parametrize("product, what", sorted(MODEL_CASES))
-def test_the_column_of_the_frame_is_the_payment_of_the_entry(product, what):
+def test_the_column_of_the_frame_is_the_payment_of_the_entry(product_models, product, what):
     source, column, checks = MODEL_CASES[product, what]
     model = read_with(product, f"Transfer{what.title()}{len(product)}", source)
     try:
         space = model.Projection
         for point_id in read_points(ROOT / "products" / product)[1]:
             item = space[point_id]
-            assert item.payment_columns() == (column,)
+            if what == "exit":
+                # The fixture's exit pays behind the agreed movements of the point, which the
+                # copy keeps; the fixture's movement replaces the product's list.
+                shipped = product_models(product).Projection[point_id].payment_columns()
+                assert item.payment_columns() == shipped + (column,), point_id
+            else:
+                assert item.payment_columns() == (column,)
             frame = item.result_cf_dict()
             for t, value in frame[column].items():
                 assert value == item.column_payment(t, column), (point_id, t)
@@ -267,7 +316,11 @@ def test_the_column_of_the_frame_is_the_payment_of_the_entry(product, what):
                 count = item.account_move_pols(item.k_start() + 1, "start")
                 assert frame[column][t] == pytest.approx(MOVED * count, rel=1e-12)
             other, = set(COLUMNS) - {column}
-            assert set(frame[other].values()) == {0.0}, point_id
+            if other in item.payment_columns():
+                for t, value in frame[other].items():
+                    assert value == item.column_payment(t, other), (point_id, t)
+            else:
+                assert set(frame[other].values()) == {0.0}, point_id
             names = check_cells(item)
             assert set(checks) <= set(names)
             for check in names:

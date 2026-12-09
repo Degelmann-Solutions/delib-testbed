@@ -324,7 +324,14 @@ def test_riester_books_the_core_s_rider_beside_the_contribution(product_models):
                 for kind in item.claim_kinds():
                     out = out - item.claims(t, kind)
                 out = out - item.annuity_outgo(t) - item.expenses(t) - item.commissions(t)
-                assert item.net_cf(t) == minus(out, benefit)
+                out = minus(out, benefit)
+                # Behind the rider's benefit the payments of the point's agreed movements,
+                # each column but premiums, which carries its own (docs/core.md, "The
+                # account movements and the further exits").
+                for column in item.payment_columns():
+                    if column != "premiums":
+                        out = out + item.payment_cf(t, column)
+                assert item.net_cf(t) == out
             for k in range(item.proj_len_y()):
                 assert item.av_total_pp(k) == as_shipped.av_total_pp(k)
                 assert item.guar_pp(k) == as_shipped.guar_pp(k)

@@ -51,6 +51,24 @@ RECLAIM_ON = ("def zulage_reclaim_on():\n"
               "    return True\n")
 RECLAIM_PP = ("def zulage_reclaim_pp(k):\n"
               f"    return {RECLAIM!r} if k == {RECLAIM_YEAR} else 0.0\n")
+# The agreed movements of Riester's account a shipped point may state, in the order of the
+# product's account_move_columns(): the cells of the event's month and amount and the names of
+# the entries the product books where the event acts (Riester's technical-notes.md, "The agreed
+# transfer in", "The agreed withdrawal of capital", "The agreed repayment of withdrawn
+# capital", "The agreed Zuzahlung").
+AGREED = (("transfer_in_m", "transfer_in_amount", ("transfer_in", "transfer_in_pool")),
+          ("wd_m", "wd_amount", ("withdrawal", "withdrawal_pool")),
+          ("wd_repay_m", "wd_repay_amount", ("wd_repay", "wd_repay_pool")),
+          ("topup_m", "topup_amount", ("topup", "topup_pool", "topup_cost")))
+
+
+def agreed_entries(item) -> tuple:
+    """The names of the entries of the agreed movements the point states and that act."""
+    names = ()
+    for month, amount, entries in AGREED:
+        if item.event_acts(item.cells[month]()) and item.cells[amount]() > 0.0:
+            names = names + entries
+    return names
 
 
 def set_eligibility(folder, rows: dict) -> None:
@@ -133,7 +151,13 @@ def test_without_a_fixture_the_zulage_flows_in_the_first_month_of_the_next_year(
         if item.is_accum_y(k):
             assert item.zulage_eligibility(k) == "unmittelbar" and item.zulage_eligible(k)
     assert not item.zulage_reclaim_on() and item.subsidy_move_columns() == ()
-    assert item.account_move_columns() == () and item.payment_columns() == ()
+    # The account moves by the agreed movements of the point alone, none of them a reclaim;
+    # a point that agrees none moves by no entry and pays into no column.
+    names = agreed_entries(item)
+    assert tuple(entry[0] for entry in item.account_move_columns()) == names
+    assert "zulagen_reclaimed" not in item.payment_columns()
+    if not names:
+        assert item.payment_columns() == ()
     assert item.zulagen_reclaimed(0) == 0.0
 
 
@@ -200,7 +224,9 @@ def test_a_reclaim_lowers_account_and_guarantee_by_exactly_its_amount(
         reclaimed, shipped, point_id):
     item, origin = reclaimed[point_id], shipped[point_id]
     k = RECLAIM_YEAR
-    assert item.payment_columns() == ("zulagen_reclaimed",)
+    # The reclaim, the core's subsidy entry, comes first; the agreed movements of the point
+    # pay into their columns behind it.
+    assert item.payment_columns() == ("zulagen_reclaimed",) + origin.payment_columns()
     if not item.accounts_open(k):
         assert item.account_move_pp(k, "dk", "end") == 0.0
         assert item.zulagen_reclaimed(12 * k + 11) == 0.0

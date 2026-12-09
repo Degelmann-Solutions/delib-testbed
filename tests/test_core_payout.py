@@ -74,6 +74,19 @@ def months(item) -> range:
     return range(item.t_start(), item.proj_len())
 
 
+def extended_start(item, start: int) -> int:
+    """The agreed start ``start``, in completed policy months, lengthened by an agreed
+    extension of the deferment, from the columns: ``extend_term_m`` months where the
+    extension of ``extend_m`` acts (after the valuation date) and holds from a month before
+    that start, ``extend_m - 1 < start`` (the rules of RV, Basis, FRV and Riester on the
+    core's ``deferment_extension_m``)."""
+    fields = item.model_point()
+    months_, m = int(fields["extend_term_m"]), int(fields["extend_m"])
+    if months_ > 0 and m > int(fields["duration_m_init"]) and m - 1 < start:
+        return start + months_
+    return start
+
+
 CALL_HOOK = '''
 
 def payout_call_mth():

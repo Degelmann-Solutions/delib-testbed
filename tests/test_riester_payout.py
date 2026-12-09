@@ -2,7 +2,9 @@
 payout of the core").
 
 - *The phase:* on every shipped point *Rentenbeginn* is the core's ``ret_start_mth``, the
-  policy months ``12 (ret_age - issue_age)``; the phase ``claim_status_mth`` turns
+  policy months ``12 (ret_age - issue_age)``, lengthened by an agreed extension of the
+  deferment (``extend_term_m`` months from ``extend_m``, where it acts before that start);
+  the phase ``claim_status_mth`` turns
   ``annuity`` there, and the accumulation (``is_accum``), the contribution and the Zulage
   fall before it alone. Schema point 19, in the call phase at the valuation date,
   accumulates up to *Rentenbeginn* as point 6 does.
@@ -45,6 +47,7 @@ import pytest
 
 from helpers import (MODELS, OLD_POINTS, PRODUCTS_DIR, RIESTER_PAYOUT_POINTS, edit_point,
                      product_copy, read_points, set_points)
+from test_core_payout import extended_start
 
 RIESTER = "riester_rente"
 
@@ -60,7 +63,7 @@ POINTS = sorted(read_points(PRODUCTS_DIR / RIESTER)[1])
 def test_the_phase_turns_annuity_at_the_core_s_rentenbeginn(point_id, product_models):
     item = product_models(RIESTER).Projection[point_id]
     assert item.claim_status() in ("none", "call_phase")
-    start = 12 * (item.ret_age() - item.issue_age())
+    start = extended_start(item, 12 * (item.ret_age() - item.issue_age()))
     assert item.annuity_start_mth() == item.ret_start_mth() == start
     t_conv = start - item.clock_offset_mth()
     assert item.t_conv() == t_conv == 12 * item.k_conv() and 0 < t_conv < item.proj_len()

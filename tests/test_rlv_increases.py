@@ -19,7 +19,9 @@ against run, never against a stored number:
   the technical start on another): the window of the base cover starts there.
 - *Without a fixture nothing:* on every shipped point the sum of a month is the schedule's
   multiplier of its policy year, the base cover's clock starts at issue and the increases are
-  the steps of the schedule.
+  the steps of the schedule; where a point agrees a *Nachversicherung* (``nv_m``, ``nv_sum``),
+  its pair ``(nv_m, nv_sum / sum_assured)`` stands behind the steps and the sum of a month adds
+  its share from its month on.
 
 The tests read working copies; no file of the repository is written.
 """
@@ -103,18 +105,37 @@ def test_the_clock_of_the_base_cover_starts_at_its_month_or_at_the_contract_date
         assert all(getattr(item, check)() for check in CHECKS), point_id
 
 
+def agreed_increase(item):
+    """The pair of the agreed *Nachversicherung* of ``nv_m`` and ``nv_sum``, its share of the
+    sum of the base cover; ``()`` where the point agrees none."""
+    if item.nv_m() > 0 and item.nv_sum() > 0.0 and item.sum_assured() > 0.0:
+        return ((item.nv_m(), item.nv_sum() / item.sum_assured()),)
+    return ()
+
+
 def test_without_a_fixture_the_increases_are_the_steps_of_the_schedule(shipped):
     _columns, rows = read_points(PRODUCTS_DIR / RLV)
+    increased = 0
     for point_id in rows:
         item = shipped[point_id]
         assert item.suicide_clock_start_m() == 0 and item.contract_date_offset_m() == 0
         assert item.suicide_clock_base_mth() == 0, point_id
+        agreed = agreed_increase(item)
+        assert item.sum_increases()[len(item.sum_increases()) - len(agreed):] == agreed
+        # the Nachversicherung adds its share from its month on, on the schedule's multiplier
+        start = item.event_t(agreed[0][0]) if agreed else item.proj_len()
+        increased += start < item.proj_len()
         for t in range(item.t_start(), item.proj_len()):
-            assert item.sum_uplift(t) == item.sum_uplift_y(item.duration(t)), (point_id, t)
+            expected = item.sum_uplift_y(item.duration(t))
+            if t >= start:
+                assert not item.is_prem_free(t), (point_id, t)
+                expected = expected + agreed[0][1]
+            assert item.sum_uplift(t) == expected, (point_id, t)
+    assert increased
     item = shipped[NVG]
     assert [m for m, _share in item.sum_increases()] == [61, 133]
     assert [share for _m, share in item.sum_increases()] == [
         item.sum_uplift_y(5) - item.sum_uplift_y(4), item.sum_uplift_y(11) - item.sum_uplift_y(10)]
     assert item.increase_tranches(131) == ((60, item.sum_uplift_y(5) - item.sum_uplift_y(4)),)
-    assert all(shipped[point_id].sum_increases() == () for point_id in rows
-               if shipped[point_id].nvg_schedule_id() == "keine")
+    assert all(shipped[point_id].sum_increases() == agreed_increase(shipped[point_id])
+               for point_id in rows if shipped[point_id].nvg_schedule_id() == "keine")

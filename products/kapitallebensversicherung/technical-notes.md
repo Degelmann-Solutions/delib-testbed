@@ -3401,6 +3401,7 @@ rule acts only where `topup_m` > 0, `topup_amount` > 0 and the effect is `term`.
   issued terms `policy_term_m_issued()` and `prem_term_m_issued()`). `topup_term_check()` is `ValueError` where the contract carries a
   *Beitragsfreistellung* election (`bfz_year() > 0`), a reinstatement (`reinstate_m() > 0`), a paid-up start (`paid_up_at_valuation()`)
   or a premium pause (`pause_m_left() > 0`); it is read where the top-up is paid, not in the term, since `bfz_year()` reads the term.
+  Otherwise it returns `True`, so that the cell has a value where `topup_pp` reads it.
   A top-up before the valuation date is no top-up (`event_acts` false).
 - **The shortening.** `topup_term_cut_m()` is `12 N` months, with `N` the full annual premiums the amount holds, rounded down,
 
@@ -3425,13 +3426,13 @@ rule acts only where `topup_m` > 0, `topup_amount` > 0 and the effect is `term`.
 - **Closing reserve.** `topup_close_pp(k)` adds `topup_amount` at `k = k_T - 1`, so `res_pp_at(k, "AFT_INT")` closes at the junction,
   and `res_pp(k_T)` already holds it. `check_res_roll_fwd` closes as for `prem_buyout` and `benefit`.
 - **Month grid.** `topup_res_month_pp(t)` is, for `term`, `topup_pp(t)`, the full amount in the top-up's month. The rule of the
-  other two effects (`res_prem_pp` does not carry it, `res_survival_pp(t - 1)` does) acts on it by the same cell, but the run of a
-  `term` top-up stops in `premiums`, because `topup_pp` calls `topup_term_check`, a cell that returns no value; whether the core's
-  reserve and `res_pp` agree for `term` is open and not recomputed.
+  other two effects (`res_prem_pp` does not carry it, `res_survival_pp(t - 1)` does) acts on it by the same cell, and the run of a
+  `term` top-up is computed. The core reserve `res_tariff_pp` and `res_pp` do not agree in any year on such a point, because the fund
+  `topup_term_res_pp` is in no flow of the reserve; that agreement is open (F-klv-6) and not changed here.
 - **Cash.** `topup_pp(t)` is `topup_amount` in the month `event_falls(topup_m(), t)`, collected with the premium and counted in the
   *aufgelaufene Beitragssumme*; no renewal commission, no acquisition cost on it.
 - **Shipped points.** None carries a top-up with `topup_amount` above 0, the model point table is not changed, and no check cell is
-  changed. Nothing was executed, because there is no shell.
+  changed. The effect is computed (a point with a stated premium and a top-up runs); the agreement of the core reserve stays open.
 
 ### The Entnahme (`wd_m`, `wd_amount`)
 

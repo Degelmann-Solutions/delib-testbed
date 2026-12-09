@@ -2815,11 +2815,14 @@ def topup_term_check():
     """The contract a ``term`` top-up shortens must be premium-paying: no *Beitragsfreistellung* election, no
     reinstatement, no paid-up state at the valuation and no premium pause (``ValueError``; these combinations
     are not built, as for :func:`topup_buyout_year`). Read where the top-up is paid (:func:`topup_pp`), not in
-    the term itself, since the election reads the term."""
+    the term itself, since the election reads the term.
+
+    Returns ``True`` where the contract passes the check, so that the cell has a value for :func:`topup_pp`."""
     if (bfz_year() > 0 or reinstate_m() > 0                          # noqa: F821
             or paid_up_at_valuation() or pause_m_left() > 0):        # noqa: F821
         raise ValueError("term top-up is not built beside a Beitragsfreistellung, a reinstatement, "
                          "a paid-up state or a premium pause")
+    return True
 
 
 def topup_term_cut_m():

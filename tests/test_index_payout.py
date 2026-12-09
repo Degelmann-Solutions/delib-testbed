@@ -33,7 +33,8 @@ of the core").
   (``helpers.INDEX_PAYOUT_POINTS``), the factor the contract states restated at the
   *Rentenbeginn* twelve months early by the ratio of the *Rentenbarwerte* of its annuity at
   the agreed and at the actual start on the contract's *Rechnungszins*, point 22 a *Rentengarantiezeit* that runs on after a
-  death, and point 3 a second life with a survivor's share; each pays by the core's form.
+  death, and point 3 a second life with a survivor's share, who lives on the Rententafel at
+  its own year of birth; each pays by the core's form.
 - *The reserve:* in the accumulation the reserve per policy is the account ``av_pp`` and
   ``zzr`` is 0; at *Rentenbeginn* the reserve per policy is the value of the guaranteed
   instalments of the reserve, the guaranteed capital at the guaranteed factor
@@ -298,8 +299,9 @@ def options_copy(tmp_path_factory):
     folder = product_copy(tmp_path_factory.mktemp("index-options"), INDEX)
     set_points(folder, {21: INDEX_PAYOUT_POINTS[21]})
     edit_point(folder, 22, guarantee_period_m="60", annuity_death_form="guarantee_period")
+    # the second life of point 3, issued in 2027, is 43 then, born in 1984
     edit_point(folder, 3, lives="2", survivor_share="0.6",
-               issue_age2="43", sex2="M")
+               issue_age2="43", birth_year2="1984", sex2="M")
     model = mx.read_model(folder / MODELS[INDEX], name="IndexOptionsProbe")
     yield model
     model.close()
@@ -357,13 +359,24 @@ def test_the_guarantee_runs_on_after_a_death_inside_it(options_copy):
 
 
 def test_a_survivor_s_annuity_follows_the_death_of_the_annuitant(options_copy):
-    """Point 3 of the copy states a second life alive and a survivor's share of 0.6."""
+    """Point 3 of the copy states a second life alive and a survivor's share of 0.6; the
+    second life stands on the Rententafel, at its own sex, its year of birth and its age, times
+    ``annuity_mort_be_factor``, computed a second time from the table factory."""
     item = options_copy.Projection[3]
     start = item.payout_t()
     assert item.has_survivor()
+    items = tariff_items()
+    table = items.get("annuity_mort_table", items["mort_table"])
+    factor = float(items["annuity_mort_be_factor"])
+    alive, living = 1.0, {}
+    for t in range(item.t_start(), start + 121):
+        living[t] = alive
+        q = min(1.0, table_q(options_copy, table, "M", 43 + t // 12, 1984) * factor)
+        alive *= 1.0 - ((1.0 if t % 12 == 11 else 0.0) if q >= 1.0
+                        else 1.0 - (1.0 - q) ** (1.0 / 12.0))
     for t in (start, start + 1, start + 120):
-        alive2 = item.prob_alive2(t)
-        assert item.prob_alive2_annuity(t) == pytest.approx(alive2, rel=1e-12), t
+        alive2 = living[t]
+        assert item.prob_alive2_annuity(t) == pytest.approx(alive2, rel=1e-9), t
         expected = 0.6 * item.payout_guar_inst_pp(t) * item.pols_payout_died(t) * alive2
         assert item.claims_survivor(t) == pytest.approx(expected, rel=1e-9, abs=1e-12), t
         assert item.annuity_outgo(t) == pytest.approx(

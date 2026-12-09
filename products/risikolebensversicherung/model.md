@@ -201,6 +201,8 @@ construction on the monthly grid, so every figure here is unmoved by the convers
 `res_pp_at(0) = 0` by the equivalence and `res_pp_at(n) = 0` by exhaustion; building on
 "no *Sparanteil*, therefore no reserve" fails it.
 
+Before an agreed *Beitragsfreistellung* (`pup_m` in the future, or `arrears`) the reserve on the month grid, `res_tariff_pp(t)`, is that of the paying contract; the deduction of the tariff acts from the month of the *Beitragsfreistellung* on (`technical-notes.md`, "The paid-up contract").
+
 **What the reserve is not.** It is a **pricing diagnostic**: net, not *gezillmert*, not
 floored, entering no cash flow, and not a *Deckungsrückstellung* under HGB § 341f — which
 requires the prospective method and says nothing about prudent margins, those being DeckRV

@@ -154,8 +154,9 @@ def test_an_agreed_beitragsfreistellung_holds_from_its_month_on(paid_up, shipped
     assert any(before.premiums(t) > 0.0 for t in range(s, item.proj_len()))
     assert all(item.premiums(t) == 0.0 for t in range(s, item.proj_len()))
     pup = item.pup_sum_pp()
-    assert pup == pytest.approx(before.res_tariff_pp(s) / unit_value(item, s), rel=1e-9)
-    assert item.res_tariff_pp(s) == pytest.approx(before.res_tariff_pp(s), rel=1e-9)
+    kept = 1.0 - item.param("charge_surr_av_once")
+    assert pup == pytest.approx(kept * before.res_tariff_pp(s) / unit_value(item, s), rel=1e-9)
+    assert item.res_tariff_pp(s) == pytest.approx(kept * before.res_tariff_pp(s), rel=1e-9)
     factors = plan_factors()
     for t in range(s, item.proj_len()):
         assert item.benefit_pp(t) == pytest.approx(

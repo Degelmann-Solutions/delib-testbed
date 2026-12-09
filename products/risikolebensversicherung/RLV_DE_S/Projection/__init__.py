@@ -2215,6 +2215,30 @@ def res_death_pp(t):
     return benefit_paying_pp(12 * duration(t))                       # noqa: F821
 
 
+def res_survival_pp(t):
+    """The amount the reserve carries at the end of the month before an agreed
+    *Beitragsfreistellung*, per policy that stays in force: the deduction.
+
+    In month ``pup_start_t() - 1``, :func:`pup_reserve_pp` less :func:`pup_sum_pp` times
+    :func:`pup_unit_value`, the reserve the paid-up contract lacks against the paying one in
+    its first month (the share ``charge_surr_av_once``, the amount and the arrears set off;
+    where the sum is 0.0 the whole reserve of the paying contract); 0.0 in every other month,
+    and wherever :func:`pup_start_t` is not after ``t_start()`` or not before ``proj_len()``:
+    on a point without a *Beitragsfreistellung* and on one ``paid_up`` at the valuation date.
+    It is no payment: it stands only in the flows of the reserve, so that the reserve before
+    the month of the *Beitragsfreistellung* is that of the paying contract and the deduction
+    acts from that month on.
+
+    Override reason: the reserve of the paying contract runs up to the month of the
+    *Beitragsfreistellung* and drops by the deduction there,
+    products/risikolebensversicherung/technical-notes.md, section "The paid-up contract"
+    """
+    start = pup_start_t()
+    if start <= t_start() or start >= proj_len() or t != start - 1:  # noqa: F821
+        return 0.0
+    return pup_reserve_pp() - pup_sum_pp() * pup_unit_value()
+
+
 # ==========================================================================
 # The paid-up contract
 

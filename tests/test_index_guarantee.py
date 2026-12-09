@@ -19,7 +19,11 @@ and the product, run against run, never against a stored number:
 - *A fixture shadow account:* point 13 states a shadow account above its account; the floor
   of the surrender value opens on it and binds.
 - *Without a fixture nothing:* on every shipped point the guaranteed capital is the
-  *Beitragsgarantie* and the ledger and the shadow account opens at the account.
+  *Beitragsgarantie* and the ledger, and the shadow account opens at the account; where an
+  agreed event of the point acts, the guaranteed capital moves from the year after its entry
+  by the amount the point states: the guaranteed part ``guar_level`` of a *Zuzahlung*
+  (``topup_amount``) and of a transfer in (``transfer_in_amount``) raises it, a partial
+  withdrawal (``wd_amount``) lowers it.
 
 The values of the fixtures are settings of this test; the tests read shipped points and
 change a working copy only.
@@ -32,7 +36,25 @@ import pytest
 from helpers import MODELS, PRODUCTS_DIR, edit_point, product_copy, read_points
 
 INDEX = "indexpolice"
-POINTS = sorted(read_points(PRODUCTS_DIR / INDEX)[1])
+COLUMNS, ROWS = read_points(PRODUCTS_DIR / INDEX)
+POINTS = sorted(ROWS)
+
+
+def agreed_moves(item, point_id: int) -> dict[int, float]:
+    """The years and amounts by which the agreed events of a shipped point move its
+    guaranteed capital, from the point's columns: the guaranteed part ``guar_level`` of the
+    *Zuzahlung* in ``topup_year()`` and of the transfer in in ``transfer_in_year()``, less the
+    withdrawal in ``wd_year()``; a year of -1 is an event that does not act."""
+    def field(name: str) -> float:
+        return float(ROWS[point_id][COLUMNS.index(name)])
+    level = field("guar_level")
+    moves: dict[int, float] = {}
+    for year, amount in ((item.topup_year(), level * field("topup_amount")),
+                         (item.transfer_in_year(), level * field("transfer_in_amount")),
+                         (item.wd_year(), -field("wd_amount"))):
+        if year >= 0:
+            moves[year] = moves.get(year, 0.0) + amount
+    return moves
 CHECKS = ("check_av_roll_fwd", "check_index_credit", "check_lock_in", "check_net_cf",
           "check_pols_roll_fwd", "check_surplus_alloc")
 # The points with the stated capital, the one that withdraws, the year of the withdrawal after
@@ -72,8 +94,16 @@ def test_without_a_fixture_the_guarantee_is_the_beitragsgarantie_and_the_ledger(
     item = shipped[point_id]
     assert item.guar_capital_pp() == 0.0 and item.av_min_pp_init() == 0.0
     assert item.av_min_pp(item.k_start()) == item.av_pp_init()
+    moves = agreed_moves(item, point_id)
+    moved = 0.0
     for k in range(item.k_start(), item.acc_len_y() + 1):
-        assert item.guar_cap_pp(k) == item.guar_floor_pp(k) + item.credit_cum_pp(k)
+        assert item.account_move_guar_pp(k) == pytest.approx(moves.get(k, 0.0), rel=1e-12), k
+        expected = item.guar_floor_pp(k) + item.credit_cum_pp(k)
+        if moves:
+            assert item.guar_cap_pp(k) == pytest.approx(expected + moved, rel=1e-12), k
+        else:
+            assert item.guar_cap_pp(k) == expected, k
+        moved += moves.get(k, 0.0)
     assert item.guar_maturity_pp() == (item.guar_floor_pp(item.acc_len_y())
                                        + item.credit_cum_pp(item.k_start()))
 

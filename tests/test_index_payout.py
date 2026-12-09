@@ -16,15 +16,16 @@ of the core").
   for ``cash``, whatever the column ``annuitize_share`` states.
 - *The annuitants:* in the payout the count in force is the policies converting times the
   probability of living, computed a second time from the rates of the table of the annuity
-  role read straight off the table factory, times ``annuity_mort_be_factor`` of
+  role read straight off the table factory, the Rententafel ``annuity_mort_table`` read at the
+  point's ``birth_year`` as a generational table is, times ``annuity_mort_be_factor`` of
   ``param_tariff_type.csv``, split geometrically; at the end of the frame nobody lives.
 - *The annuity* (oracle 2): on every shipped point the instalment at *Rentenbeginn* is
   computed a second time from the capital ``mat_pp``, the share and the greater (``rf_form``
   ``guar_max``) of the guaranteed factor, the tariff item ``rentenfaktor_guar``, and the
   current factor, itself computed a second time from the unisex blend of the table of the
-  annuity role read straight off the table factory and the interest of the generation of
-  ``generation_table.csv``; ``claims_annuity`` is the instalment on the annuitants alive and
-  ``net_cf`` pays it and the expenses. A point with ``ann_option`` ``cash`` pays the capital
+  annuity role read straight off the table factory at the year of birth and the interest of
+  the generation of ``generation_table.csv``; ``claims_annuity`` is the instalment on the
+  annuitants alive and ``net_cf`` pays it and the expenses. A point with ``ann_option`` ``cash`` pays the capital
   and no annuity (oracle 3).
 - *The options of the form:* a scratch copy gives point 21 a quarterly *Zeitrente* in
   arrears rising by 1 %, a refund ``capital_less_annuity`` and the guaranteed factor alone
@@ -34,7 +35,8 @@ of the core").
   ``zzr`` is 0; at *Rentenbeginn* the reserve per policy is the value of the guaranteed
   instalments of the reserve, the guaranteed capital at the guaranteed factor
   (``res_guar_inst_pp``), on the first-order unisex
-  blend of the table of the annuity role at the contract's *Rechnungszins*, below the
+  blend of the table of the annuity role at the year of birth and at the contract's
+  *Rechnungszins*, below the
   *Referenzzins*, so the *Zinszusatzreserve* is 0.
 - *The shift:* a scratch copy gives point 21 the values of ``helpers.INDEX_PAYOUT_POINTS``, a
   start twelve months early inside its window: the payout starts a year earlier; a start
@@ -54,7 +56,21 @@ from helpers import (INDEX_PAYOUT_POINTS, MODELS, PRODUCTS_DIR, edit_point, prod
                      read_points, set_points)
 
 INDEX = "indexpolice"
-POINTS = sorted(read_points(PRODUCTS_DIR / INDEX)[1])
+COLUMNS, ROWS = read_points(PRODUCTS_DIR / INDEX)
+POINTS = sorted(ROWS)
+
+
+def column(point_id: int, name: str) -> str:
+    """The field ``name`` of the shipped point ``point_id``, read straight off the file."""
+    return ROWS[point_id][COLUMNS.index(name)]
+
+
+def table_q(model, table: str, sex: str, x: int, birth_year: int) -> float:
+    """The annual rate of the factory's ``table`` at ``sex`` and attained age ``x``, read at
+    ``birth_year`` where the table is generational (its trend is not ``None``) and without a
+    year of birth where it is a period table."""
+    generational = model.CoreTables.definition(table)[1] is not None
+    return model.CoreTables.q(table, sex, x, birth_year if generational else None)
 
 
 def tariff_items() -> dict[str, str]:
@@ -119,7 +135,8 @@ def test_the_annuitants_die_on_the_table_of_the_annuity_role(point_id, product_m
     for t in range(item.payout_t(), item.proj_len()):
         assert item.pols_if(t) == pytest.approx(alive, rel=1e-9, abs=1e-15), t
         age = item.issue_age() + t // 12
-        q = min(1.0, model.CoreTables.q(table, item.sex(), age) * factor)
+        q = min(1.0, table_q(model, table, item.sex(), age,
+                             int(column(point_id, "birth_year"))) * factor)
         rate = (1.0 if t % 12 == 11 else 0.0) if q >= 1.0 else 1.0 - (1.0 - q) ** (1.0 / 12)
         assert item.mort_rate_mth(t) == pytest.approx(rate, rel=1e-12), t
         alive = alive * (1.0 - rate)
@@ -193,10 +210,13 @@ def generation_rate(item) -> float:
 def annuity_value(model, item, rate: float, start: int, guarantee: int) -> float:
     """The value at ``start`` of 1 euro a year paid monthly in advance, the first
     ``guarantee`` months certain, on the unisex blend of the table of the annuity role read
-    straight off the table factory, discounted at ``rate`` on the month grid."""
+    straight off the table factory at the insured's year of birth (the read cell of the
+    point's column ``birth_year``, so that a scratch copy is read at its own), discounted at
+    ``rate`` on the month grid."""
     items = tariff_items()
     table = items.get("annuity_mort_table", items["mort_table"])
     w = float(items["unisex_mix_male"])
+    born = item.birth_year()
     value, alive, n = 0.0, 1.0, 0
     while True:
         weight = 1.0 if n < guarantee else alive
@@ -205,8 +225,8 @@ def annuity_value(model, item, rate: float, start: int, guarantee: int) -> float
         value += weight * (1.0 + rate) ** (-n / 12.0) / 12.0
         m = start + n
         x = item.issue_age() + m // 12
-        q = min(1.0, w * model.CoreTables.q(table, "M", x)
-                + (1.0 - w) * model.CoreTables.q(table, "F", x))
+        q = min(1.0, w * table_q(model, table, "M", x, born)
+                + (1.0 - w) * table_q(model, table, "F", x, born))
         alive *= ((0.0 if m % 12 == 11 else 1.0) if q >= 1.0
                   else (1.0 - q) ** (1.0 / 12.0))
         n += 1

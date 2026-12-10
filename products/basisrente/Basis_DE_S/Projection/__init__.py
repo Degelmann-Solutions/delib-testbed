@@ -2248,9 +2248,18 @@ def ann_pp(k):
     though the paying and premium-free cohorts arrive with different per-policy reserves —
     the allotted *Bonusrente* of the model point, a euro amount a year, is added to it from
     the allotment on (:func:`ann_conv_pp`), and thereafter ``ann_pp(k) = ann_pp(k - 1) x (1 + ann_bonus_rate(k - 1))``.
+    On ``teildynamisch`` the conversion year is the mixed form's start, ``ann_conv_pp()`` times
+    ``1 + sur_ann_theta x sur_ann_rate``, and the formula above is multiplied by that factor there.
 
     That is the rule of ``teildynamisch``, the neutral *Überschussverwendung*
-    (``surplus_use_payout()``).  On every other use the annuity is the sum of its two parts:
+    (``surplus_use_payout()``), a *mixed* form. In the year of the conversion the annuity is
+    ``ann_conv_pp() x (1 + sur_ann_theta x sur_ann_rate)``: the share ``sur_ann_theta`` of the
+    expected future surpluses (``sur_ann_rate`` of the guaranteed annuity) is paid at once as a
+    non-guaranteed extra annuity from *Rentenbeginn*, so the surplus part of the annuity is
+    ``sur_ann_theta x sur_ann_rate x ann_guar_pp()``, 6 % of the guaranteed annuity on the
+    Setzungen. The rest of the expected surplus finances the rise of the whole annuity, from the
+    year after the conversion on ``ann_pp(k) = ann_pp(k - 1) x (1 + ann_bonus_rate(k - 1))``, which
+    lifts the surplus part too. On every other use the annuity is the sum of its two parts:
     in the year of the conversion ``ann_conv_pp() + ann_sur_pp(k)`` and after it
     ``ann_guar_pp() + ann_sur_pp(k)``, so that for ``volldynamisch`` the whole annuity rises by
     ``sur_ann_growth`` a year; ``konstant`` pays a constant surplus annuity and ``fallend``
@@ -2293,7 +2302,7 @@ def ann_pp(k):
             return annuity_pp_init() + annuity_sur_pp_init()          # noqa: F821
         if pols_if(max(0, t_conv())) <= 0.0:
             return 0.0
-        return ann_conv_pp()                                         # noqa: F821
+        return ann_conv_pp() * (1.0 + param("sur_ann_theta") * param("sur_ann_rate"))  # noqa: F821
     return ann_pp(k - 1) * (1.0 + ann_bonus_rate(k - 1))
 
 
@@ -2326,7 +2335,9 @@ def ann_sur_pp(k):
     *Überschussverwendung* of the payout, the core's :func:`surplus_use_payout`.
 
     0.0 before *Rentenbeginn* and outside the frame.  ``teildynamisch``:
-    ``ann_pp(k) - ann_guar_pp()``.  ``volldynamisch``: there is no extra annuity at
+    ``ann_pp(k) - ann_guar_pp()``, which from the first payout year on is the mixed form's
+    extra annuity ``sur_ann_theta x sur_ann_rate x ann_guar_pp()`` and then grows with the
+    annuity at ``ann_bonus_rate``.  ``volldynamisch``: there is no extra annuity at
     *Rentenbeginn* and the whole annuity rises by ``sur_ann_growth`` a year,
     ``(ann_guar_pp() + u0) x (1 + sur_ann_growth) ** j - ann_guar_pp()`` with j the years
     since *Rentenbeginn* and ``u0`` the stated *Überschussrente* of a point in payment, else 0.
@@ -2446,11 +2457,11 @@ def payout_sur_pp_mth(t):
 
     ``volldynamisch``: :func:`ann_sur_pp` per month, ``ann_sur_pp(proj_year(t)) / ann_freq``,
     the whole annuity rising by ``sur_ann_growth`` a year over the guaranteed one.
-    ``teildynamisch``, the neutral value: the rise of the annuity by
-    :func:`ann_bonus_rate`, compounding once a year on the payout anniversary, over the
-    guaranteed annuity, ``(ann_pp(proj_year(t)) - ann_guar_pp()) / ann_freq``; nil in the
-    first payout year ahead of the annuity, the stated *Überschussrente* rising with the
-    rest on a point in payment.  ``konstant`` pays the constant surplus annuity of
+    ``teildynamisch``, the neutral value: the surplus part of the annuity over the guaranteed
+    one, ``(ann_pp(proj_year(t)) - ann_guar_pp()) / ann_freq``, which is the mixed form's extra
+    annuity ``sur_ann_theta x sur_ann_rate x ann_guar_pp()`` from the first payout year on and
+    grows with the rise of the annuity by :func:`ann_bonus_rate`, compounding once a year on the
+    payout anniversary; the stated *Überschussrente* rising with the rest on a point in payment.  ``konstant`` pays the constant surplus annuity of
     :func:`ann_sur_pp`, and ``fallend`` the falling surplus annuity of the same function.
     0.0 before *Rentenbeginn* and outside the frame.
 

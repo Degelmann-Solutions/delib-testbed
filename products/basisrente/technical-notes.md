@@ -1012,7 +1012,8 @@ rentenfaktor_applied()  = max( rf_guar_pp , rf_curr(ret_age) ) × rf_option_fact
 rf_option_factor()      = factor("guarantee_period", G) × factor("survivor", s)
 ann_conv_pp()           = fund_at_conv() / l(12T) / rf_unit * rentenfaktor_applied() * ann_freq
                           + bonus_annuity_pp_init                        allotted bonus annuity, 0 on the neutral value
-ann_pp(T)               = ann_conv_pp()
+ann_pp(T)               = ann_conv_pp()                               on the uses other than teildynamisch
+ann_pp(T)               = ann_conv_pp() × (1 + sur_ann_theta × sur_ann_rate)   teildynamisch, the mixed form
 ann_mth_pp(t)           = ann_pp(k) / ann_freq                        the instalment actually paid
 ```
 
@@ -1271,13 +1272,21 @@ tax conditions of the transfer are not asserted here; they remain the open point
 
 ```
 ann_pp(k)     = annuity_pp_init                             if k = 0 and T < 0
-              = ann_conv_pp()                               if k = T >= 0 (incl. the allotted bonus annuity)
+              = ann_conv_pp() × (1 + sur_ann_theta × sur_ann_rate)
+                                                            if k = T >= 0 (incl. the allotted bonus annuity)
               = ann_pp(k − 1) × ( 1 + b(k − 1) )        if k > max(0, T)
               = 0                                       otherwise
 ann_mth_pp(t) = ann_pp(proj_year(t)) / ann_freq         for t ≥ max(0, 12T), else 0
 ```
 
-The rule above is the use `teildynamisch` of `surplus_use_payout`, the neutral value. On `volldynamisch`
+The rule above is the use `teildynamisch` of `surplus_use_payout`, the neutral value, and it is a **mixed form**.
+In the year of the conversion part of the expected future surpluses is paid at once as a non-guaranteed extra
+annuity: the item `sur_ann_theta` (`0.5`, a Setzung, decision of the owner, 2026-12-08) times `sur_ann_rate`
+(`0.12`) of the guaranteed annuity, so the surplus part is `sur_ann_theta × sur_ann_rate × G`, 6 % of `G` on the
+Setzungen, paid from *Rentenbeginn* on. The rest of the expected surplus finances the yearly rise of the
+whole annuity by `b(k)` from the year after the conversion, and that rise lifts the extra annuity too. On a
+contract in payment at the valuation date (`T < 0`) the first line is `annuity_pp_init`, the stated annuity, and
+the rise by `b(k)` follows as before. On `volldynamisch`
 there is no extra annuity at *Rentenbeginn* and the whole annuity rises by the item `sur_ann_growth`
 (`0.015`, a Setzung, decision of the owner, 2026-12-08) a year. The guaranteed annuity is
 `ann_guar_pp() = ann_conv_pp()`, the annuity the conversion strikes (0.0 outside the frame or with nobody

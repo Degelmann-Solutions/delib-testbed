@@ -345,6 +345,9 @@ fund_at_conv()         = av_at(k_conv(), "BEF_PREM") x (1 + terminal_bonus_rate)
 rentenfaktor_applied() = max(rf_guar_pp, rentenfaktor_curr()) x rf_option_factor()
 ann_pp(k_conv())        = fund_at_conv() / pols_if(t_conv()) / rf_unit
                          x rentenfaktor_applied() x ann_freq + bonus_annuity_pp_init
+ann_pp(k_conv()) on teildynamisch = ann_conv_pp() x (1 + sur_ann_theta x sur_ann_rate)
+                         the mixed form: the first payout year carries a non-guaranteed extra annuity of
+                         sur_ann_theta x sur_ann_rate (0.5 x 0.12 = 6 %) of the guaranteed annuity
 ann_mth_pp(t)          = ann_pp(proj_year(t)) / ann_freq
 ```
 

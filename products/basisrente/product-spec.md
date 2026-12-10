@@ -245,7 +245,7 @@ Footnotes to **[std]** rows:
 | Permitted survivors | The **spouse or registered partner**, and **children while *Kindergeld* or the *Kinderfreibetrag* runs**. Nobody else — not a cohabiting partner, not a parent, not a sibling, not the estate | [R1] [REG-R39] |
 | Lump sums | **None, to anyone, at any time.** No *Kapitalwahlrecht*, no *Teilkapitalauszahlung*, no death lump sum, no commutation | [R1] [R23] [REG-R39] |
 | Disability benefit | Only through a BUZ written inside the same contract, subject to the 50 % rule. **Its cash flows belong to delib product 9** | [R1] [REG-R29] |
-| Surplus in payment | The declared *Überschussrente*, in one of *konstante*, *teildynamische* or *volldynamische Rente*. Representative: **teildynamisch**, a compounding annual uplift | [R15] [REG-R18]; system and level **[std]** (12) |
+| Surplus in payment | The declared *Überschussrente*, in one of *konstante*, *teildynamische* or *volldynamische Rente*. Representative: **teildynamisch**, a mixed form: a non-guaranteed extra annuity of `sur_ann_theta` × `sur_ann_rate` (0.5 × 0.12 = 6 % of the guaranteed annuity) from *Rentenbeginn*, and a compounding annual uplift of the whole annuity | [R15] [REG-R18]; system and level **[std]** (12); the mix `sur_ann_theta` is a Setzung, decision of the owner, 2026-12-08 |
 
 11. **No *Rentenfaktor* level, range or time series was established anywhere in the delib corpus**
     (gap 4). The argued plausible band for a *klassisch* tariff converting at 67 is **24 € to 34 €**

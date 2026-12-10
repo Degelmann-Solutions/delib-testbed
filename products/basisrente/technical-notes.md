@@ -260,7 +260,7 @@ basis and provenance.
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity, in euro per policy. Guaranteed from the allotment on, paid from *Rentenbeginn* with the annuity and itself entitled to surplus; added in `ann_conv_pp()`, and it is not read on a point in payment. Neutral value `0.0` on every point | `ann_conv_pp()`, `check_conversion_resid()` |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
-| `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
+| `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, a stated minimum allotted at *Rentenbeginn* and converted into the annuity with the fund. Above 0 on a contract before *Rentenbeginn*, `bwr_at_conv()` adds `sockel_pp_init` times the in-force count there to `fund_at_conv()`. Neutral value `0.0` on every point | `bwr_at_conv()`, `fund_at_conv()` |
 | `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status, read by `prem_status`, `paid_up` where `paidup_at_init = 1`, and carried over the frame by the core's `prem_status_mth`, the state of a month, which the cohorts and the *Zillmerung* ask at the valuation month, the *Zuzahlung* at the first month of a year and the premium `prem_pp` through the core's `prem_flow_share_y(k)`, the share of the year's instalments due in a month in which the premium flows (`docs/core.md`, "The status and the phases"). Here `paying`, `complete` on the point with `prem_form = single` and `paid_up` on the points with `paidup_at_init = 1` | all, derived |
 | `claim_status` | enum {none, call_phase, annuity, guarantee_runoff, survivor_annuity, di_claim} | The benefit side of the contract's status, the phases included. Here `none`, and `annuity` on the point in payment | all, derived |
 | `res_tariff_pp_init` | number | The reserve on the tariff basis per policy at the valuation date; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
@@ -1043,6 +1043,23 @@ fund_at_conv = F + max( σ × F , term_bonus_pp_init × l(12T) )
 No posting is made and no other cell changes: the annuity and `check_conversion_resid` read `fund_at_conv()`,
 so the conversion identity still holds. On `term_bonus_pp_init = 0` the result is `F × (1 + σ)` as before,
 and a point in payment does not read the column.
+
+Participation in the valuation reserves, base amount. The model point may state a base amount of the
+participation in the valuation reserves, `sockel_pp_init` (EUR per policy at the valuation date). It is a
+minimum the contract states: at the end of the accumulation phase it is allotted and converted into the
+annuity together with the fund. On a contract before Rentenbeginn with `sockel_pp_init > 0`:
+
+```
+bwr_at_conv()  = sockel_pp_init x l(12T)            0 where k_conv() < 0 or sockel_pp_init = 0
+fund_at_conv() = (the terminal bonus rule above, on F) + bwr_at_conv()
+```
+
+The base amount is struck on the in-force count at Rentenbeginn, the count `ann_pp` divides the fund by,
+and it is added on every branch of `fund_at_conv()`. It is not carried forward through the account and is
+neither credited with interest nor increased after the allotment: it is a single amount, converted with the
+fund. Because `ann_conv_pp` and `check_conversion_resid` both read `fund_at_conv()`, the conversion identity
+still holds without any change to the check. On `sockel_pp_init = 0`, which is every shipped point, nothing
+changes and no error is raised; a point in payment does not read the column.
 
 `check_conversion()` inverts the identity on the guaranteed monthly amount, which includes the bonus, so the
 bonus is first taken out of it before it is set against the fund (`bonus_mth`, zero on a point in payment):

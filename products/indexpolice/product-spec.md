@@ -753,6 +753,19 @@ what the up-months could give and at no point negative. In an *Indexjahr* begun 
 return so far is added to the sum as it stands. The form is a variant beside the designs above, not a
 replacement of them.
 
+### The *Partizipationsquote* mit Mindestrendite (`quote_min_return`)
+
+A further form gives a floor the designs above do not have: in every *Indexjahr* the contract credits at least a fixed
+minimum return, and for that minimum it takes only a reduced *Partizipationsquote* of the year's return. The larger of
+the two is credited:
+`Indexrendite = max( f × q × Y, r_min )`, with `Y` the compounded return of the year, `r_min` = 0,5 % and `f` = 0,5.
+So the policyholder's credit is at least 0,5 % in every year, and in a year with a good index return it is half the
+satz `q` of the index's row in the index's parameter table. The bound the form is tested against is the same with the
+year's return floored at zero, `max( f × q × max(Y, 0), r_min )`. The minimum and the factor are two items of the
+product's tariff parameters, `quote_min_return_rate` and `quote_min_return_factor`, a Setzung of the owner
+(decision of 2026-12-08); the other forms read neither. The form is a variant beside the designs above, not a
+replacement of them.
+
 ### The *Cap-Festlegung* — who sets it, when, and on what
 
 The Cap is fixed **by the insurer, for one *Indexjahr* at a time, before that *Indexjahr* begins**, and

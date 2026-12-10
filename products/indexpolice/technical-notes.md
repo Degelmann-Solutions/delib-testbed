@@ -179,7 +179,7 @@ from its base value, so that no column is carried without being tested.
 | `prem_cum_pp_init` | EUR | premiums already paid, on the annual-mode basis, before the *Ratenzahlungszuschlag*; the base of the *Beitragsgarantie* so far | 8, 13 |
 | `guar_level` | float | *Garantieniveau*: the *Beitragsgarantie* as a fraction of the *Beitragssumme* | 6, 9, 12 |
 | `rechnungszins` | float | the contract's *Rechnungszins*; a **cohort** fact, not today's rate [REG-R15] | 8, 13 |
-| `payoff_form` | enum {cap, quote, cap_quote, quote_mth_pos} | Cap design or *Partizipationsquote*; `cap_quote` the *Partizipationsquote* of the capped sum (paragraph "The `cap_quote` form"); `quote_mth_pos` the *Partizipationsquote* on the positive monthly returns (paragraph "The `quote_mth_pos` form") | 2, 3 |
+| `payoff_form` | enum {cap, quote, cap_quote, quote_mth_pos, quote_min_return} | Cap design or *Partizipationsquote*; `cap_quote` the *Partizipationsquote* of the capped sum (paragraph "The `cap_quote` form"); `quote_mth_pos` the *Partizipationsquote* on the positive monthly returns (paragraph "The `quote_mth_pos` form"); `quote_min_return` the *Partizipationsquote* with a minimum return (paragraph "The `quote_min_return` form") | 2, 3 |
 | `index_id` | str | key into `index_return_table.csv` **and** `index_param_table.csv` | 3, 9 |
 | `elect_id` | str | key into `election_table.csv`: the *Wahlrecht* path `w(t)` | 10, 11, 12 |
 | `death_min_rate` | float | *Mindesttodesfallschutz* floor on the death benefit, as a fraction of the *Beitragssumme* [REG-R45] | 13 |
@@ -751,7 +751,7 @@ points, and on every shipped point, nothing changes and no error is raised.
 | `min(r, C)` | `index_return_capped_mth(t)` | the month's capped return, on the frame |
 | `S(k)` | `index_sum(k)` | `Σ_{m=1..12} min(r(k,m), C(k))` |
 | `Y(k)` | `index_return_year(k)` | `Π_{m=1..12}(1 + r(k,m)) − 1`, the compounded raw year return |
-| `ρ(k)` | `index_credit_rate(k)` | the *Indexrendite*: `max(S(k), 0)` in the Cap form, `max(q(k)·Y(k), 0)` in the *Quote* form, converted by `fx_adjusted` where `fx_factor_on` = 1 |
+| `ρ(k)` | `index_credit_rate(k)` | the *Indexrendite*: `max(S(k), 0)` in the Cap form, `max(q(k)·Y(k), 0)` in the *Quote* form, `max(f·q(k)·Y(k), r_min)` in the `quote_min_return` form, converted by `fx_adjusted` where `fx_factor_on` = 1 |
 | `X(k)`, `U(k)` | `index_credit_pp(k)`, `surplus_credit_pp(k)` | the *Indexgutschrift* `ρ(k)·w(k)·G(k)`; the safe-arm credit `(1−w(k))·b(k)·G(k)` |
 | `B(k)` | `opt_budget_pp(k)` | the option budget, `w(k)·b(k)·G(k)` |
 | `K(k)` | `credit_cum_pp(k)` | the *Höchststandsicherung* ledger, `Σ_{u<k} (X(u) + U(u))` |
@@ -879,6 +879,7 @@ with the *Indexjahr* struck on the **opening** balance:
          = max( q(k) · Y(k), 0 )       if payoff_form == "quote"
          = max( q(k) · S(k), 0 )       if payoff_form == "cap_quote"
          = max( S⁺(k), 0 )             if payoff_form == "quote_mth_pos"
+         = max( f · q(k) · Y(k), r_min )  if payoff_form == "quote_min_return"
     X(k) = ρ(k) · w(k) · G(k)
 
 **The `cap_quote` form** takes the same monthly capped sum `S(k)` as the Cap design, and the contract
@@ -905,7 +906,26 @@ over the months of `index_months_open(k)` (`index_credit_upper_of`), and in the 
 valuation date `max(index_ytd_return_init(), 0)` is added to it unweighted, so that the bound holds the rate
 whatever the sign of the return so far. The quote is the column `quote` of the index's row in
 `index_param_table.csv`; the form adds no parameter and no item, and both the rate and the bound are converted
-by `fx_adjusted`. Of the list, only `quote_min_return` is computed nowhere yet; it raises.
+by `fx_adjusted`.
+
+**The `quote_min_return` form** (`payoff_form = "quote_min_return"`) gives the policyholder in every *Indexjahr* at
+least a fixed minimum return, and for it only a reduced *Partizipationsquote* of the year's compounded return; the
+larger of the two is credited:
+
+    ρ(k) = max( f · q(k) · Y(k), r_min )
+
+The minimum return `r_min` is the row `quote_min_return_rate` (0,005) and the factor `f` the row
+`quote_min_return_factor` (0,5) of `param_tariff_type.csv`, both a *Setzung* of the owner (decision of 2026-12-08);
+`q(k)` is the column `quote` of the index's row in `index_param_table.csv`, so the quote the contract credits is
+half the index's quote. The rate is `max(param("quote_min_return_factor") · index_quote_of(key, k) ·
+index_return_year_of(key, k), param("quote_min_return_rate"))` (`index_credit_rate_of`). The bound, which
+`check_index_credit_resid(k)` holds the rate to, is the same with the year's return floored at zero,
+`max( f · q(k) · max(Y(k), 0), r_min )` (`index_credit_upper_of`). Both are wrapped in `fx_adjusted`, as the other
+forms are: where `fx_factor_on` = 1 the minimum return too is converted into euro, so on such a point the
+converted minimum is `max( (1 + r_min) · fx_factor_ann − 1, 0 )`, not `r_min`; at `fx_factor_ann` = 0,98 that is 0,
+so the minimum does not hold on a point with `fx_factor_on` = 1 (an open point for the owner, not decided here).
+The two parameters are read in this
+form alone; `cap` and `quote` read neither and raise nothing.
 
 **The twelve months of that sum are now rows of the frame.** `index_year_month(t) = t mod 12 + 1` names
 which month of the *Indexjahr* month `t` is, `index_return_mth(t) = r(duration(t), index_year_month(t))` is
@@ -926,6 +946,7 @@ the factor applies, 0 otherwise), and the factor is the row `fx_factor_ann` of `
 
     ρ(k) = fx_adjusted( max( S(k), 0 ) )              the Cap form
     ρ(k) = fx_adjusted( max( q(k) · Y(k), 0 ) )       the Quote form
+    ρ(k) = fx_adjusted( max( f · q(k) · Y(k), r_min ) )  the quote_min_return form
     fx_adjusted(r) = max( (1 + r) · fx_factor_ann − 1, 0 )   where fx_factor_on = 1, else r
 
 `fx_factor_ann` = 0,98 is the ratio of the euro exchange rates at the end and at the start of the *Indexjahr*,
@@ -1128,7 +1149,7 @@ and `check_pols_roll_fwd()` carry `check_*_resid(t)` per month, and the four ann
 | `check_pols_roll_fwd()` | month | `pols_if(t+1) = pols_if(t) − pols_death(t) − pols_lapse(t) − pols_maturity(t)`, and the three exits plus nothing sum to `pols_if_init()` |
 | `check_surplus_alloc()` | **year** | `opt_budget_pp(k) + surplus_credit_pp(k) = surplus_rate(k) · index_base_pp(k)` |
 | `check_lock_in()` | **year** | `guar_cap_pp(k+1) ≥ guar_cap_pp(k)`, `index_credit_pp(k) ≥ 0` and `surplus_credit_pp(k) ≥ 0` |
-| `check_index_credit()` | **year** | `0 ≤ index_credit_rate(k) ≤ 12·index_cap(k)` in the Cap form and `≤ index_quote(k)·max(Y(k), 0)` in the *Quote* form; both bounds converted by `fx_adjusted` where `fx_factor_on` = 1 |
+| `check_index_credit()` | **year** | `0 ≤ index_credit_rate(k) ≤ 12·index_cap(k)` in the Cap form, `≤ index_quote(k)·max(Y(k), 0)` in the *Quote* form and `≤ max( quote_min_return_factor·index_quote(k)·max(Y(k), 0), quote_min_return_rate )` in the `quote_min_return` form; all bounds converted by `fx_adjusted` where `fx_factor_on` = 1 |
 
 A monthly residual for the account roll-forward would first have had to invent a monthly account, and
 one for the *Indexjahr* a monthly settlement; neither exists in this contract, and the two-clock split

@@ -224,6 +224,21 @@ measure. `q` is the column `quote` of the index's row in `index_param_table.csv`
 no item. The rate and the bound are both converted by `fx_adjusted`, and `check_index_credit()` holds `rho` to the
 bound.
 
+**The `quote_min_return` form (`payoff_form = "quote_min_return"`).** A *Partizipationsquote* with a minimum return:
+in every *Indexjahr* the contract credits the larger of a fixed minimum return and a reduced participation rate on the
+compounded year return:
+
+```
+rho(t) = max( f . q(t) . Y(t), r_min )     the rate; index_credit_rate_of
+bound  = max( f . q(t) . max(Y(t), 0), r_min )   index_credit_upper_of
+```
+
+`r_min` = 0,5 % is the row `quote_min_return_rate` and `f` = 0,5 the row `quote_min_return_factor` of
+`param_tariff_type.csv`, both a *Setzung* of the owner (decision of 2026-12-08); `q` is the column `quote` of the
+index's row in `index_param_table.csv`, so the contract credits half the index's quote. Both are converted by
+`fx_adjusted`, as the other forms are; on a point with `fx_factor_on` = 1 the minimum return is converted too, which at
+`fx_factor_ann` = 0,98 leaves 0. The two parameters are read in this form alone.
+
 **The currency factor on the index return (`fx_factor_on`, `fx_factor_ann`).** Where the index is quoted in a
 foreign currency, the *Indexrendite* of the year is converted into euro after its floor:
 
@@ -592,7 +607,7 @@ size of the credit — 9 168,50 € over the anchor's projection.
 | `check_pols_roll_fwd()` | `pols_if(t+1) = pols_if(t) − pols_death(t) − pols_lapse(t) − pols_maturity(t)` month by month, **and** the three exits summed equal `pols_if_init()` |
 | `check_surplus_alloc()` | `opt_budget_pp(k) + surplus_credit_pp(k) = surplus_rate(k) · index_base_pp(k)` |
 | `check_lock_in()` | `guar_cap_pp` monotone, `index_credit_pp ≥ 0`, `surplus_credit_pp ≥ 0` |
-| `check_index_credit()` | `0 ≤ index_credit_rate(k) ≤ 12 · index_cap(k)`, or `≤ index_quote(k) · max(Y(k), 0)`; both bounds converted by `fx_adjusted()` where `fx_factor_on` = 1 |
+| `check_index_credit()` | `0 ≤ index_credit_rate(k) ≤ 12 · index_cap(k)`, or `≤ index_quote(k) · max(Y(k), 0)`, or `≤ max(quote_min_return_factor · index_quote(k) · max(Y(k), 0), quote_min_return_rate)` in the `quote_min_return` form; all bounds converted by `fx_adjusted()` where `fx_factor_on` = 1 |
 
 Tolerance is `roll_fwd_tol()` = 1e-8, `check_tol` of the core file `param_core.csv`, relative to the balance being checked.
 

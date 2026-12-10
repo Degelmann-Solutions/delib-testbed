@@ -486,7 +486,7 @@ def annuity_timing():
 
 def surplus_use_payout():
     """The *Überschussverwendung*: ``none``, ``konstant``, ``teildynamisch``, ``volldynamisch``,
-    ``fallend`` or ``rentenerhoehung``.
+    ``fallend``, ``gewinnrente_dynamik`` or ``rentenerhoehung``.
 
     Elected once, at inception.  The constant form fixes the total annuity from a
     projection of surplus over the whole remaining lifetime and holds it level **in
@@ -502,6 +502,13 @@ def surplus_use_payout():
     cautious growth rate.  In the cash flow it runs as the volldynamic form does
     (:func:`surplus_on_total`).
 
+    The Gewinnrente with additional dynamics (``gewinnrente_dynamik``) pays a surplus annuity
+    from *Rentenbeginn* at an opening share of 12 % of the guaranteed annuity, which is
+    below the constant form's 20 %, and the whole annuity, guaranteed and surplus together,
+    rises by 0.5 % at each anniversary of *Rentenbeginn*. It is a surplus-on-total form
+    (:func:`surplus_on_total`), its growth is non-negative so the ratchet applies
+    (:func:`check_annuity_roll_fwd`).
+
     The falling form (``fallend``) opens with an additional annuity above the constant
     form's share and a negative growth rate: the *Überschussrente* is the guaranteed annuity
     times the opening share, falling at each anniversary of *Rentenbeginn* while the
@@ -510,11 +517,12 @@ def surplus_use_payout():
     (:func:`annuity_surp_pp`), and the ratchet does not apply to it
     (:func:`check_annuity_roll_fwd`).
 
-    Override reason: the read cell refuses a use outside the six forms the product
+    Override reason: the read cell refuses a use outside the seven forms the product
     computes, products/sofortrente/technical-notes.md:112
     """
     v = str(model_point()["surplus_use_payout"])
-    if v not in ("none", "konstant", "teildynamisch", "volldynamisch", "fallend", "rentenerhoehung"):
+    if v not in ("none", "konstant", "teildynamisch", "volldynamisch", "fallend",
+                 "gewinnrente_dynamik", "rentenerhoehung"):
         raise ValueError("invalid surplus_use_payout")
     return v
 
@@ -1247,13 +1255,15 @@ def annuity_guar_inst_pp(t):
 def surplus_on_total():
     """True for the forms of the *Ueberschussverwendung* whose increase acts on the whole annuity.
 
-    ``surplus_use_payout() in ("volldynamisch", "rentenerhoehung")``: the rising (fully
-    dynamic) form and the pure annual increase have no additional annuity at *Rentenbeginn*
-    and the whole annuity, the guaranteed one included, rises by psi at each anniversary of
-    *Rentenbeginn*.  False for ``none``, ``konstant`` and ``teildynamisch``, whose increase
-    acts on the additional annuity alone.
+    ``surplus_use_payout() in ("volldynamisch", "gewinnrente_dynamik", "rentenerhoehung")``:
+    the rising (fully dynamic) form, the Gewinnrente with additional dynamics and the pure
+    annual increase rise the whole annuity, the guaranteed one included, by psi at each
+    anniversary of *Rentenbeginn*.  The first and the last have no additional annuity at
+    *Rentenbeginn*; the Gewinnrente opens with the share ``surplus_init_pct``.  False for
+    ``none``, ``konstant``, ``teildynamisch`` and ``fallend``, whose increase acts on the
+    additional annuity alone.
     """
-    return surplus_use_payout() in ("volldynamisch", "rentenerhoehung")
+    return surplus_use_payout() in ("volldynamisch", "gewinnrente_dynamik", "rentenerhoehung")
 
 
 def annuity_surp_pp(t):
@@ -1278,8 +1288,9 @@ def annuity_surp_pp(t):
     warns about — and the notes' sensitivity section prices that downside rather than the
     base run reserving for it.
 
-    Where :func:`surplus_on_total` is true (``volldynamisch`` or ``rentenerhoehung``) the
-    increase acts on the whole annuity, not on an additional annuity: with ``R = annuity_guar_inst_pp(t)`` the
+    Where :func:`surplus_on_total` is true (``volldynamisch``, ``gewinnrente_dynamik`` or
+    ``rentenerhoehung``) the increase acts on the whole annuity, not on an additional annuity:
+    with ``R = annuity_guar_inst_pp(t)`` the
     instalment is ``R ((1 + u0) (1 + psi)^(annuity_months(t) // 12) - 1)``, so ``u0`` of 0
     gives no additional annuity at *Rentenbeginn* and ``R + U(t)`` is ``R`` times
     ``(1 + psi)^k``.  On a point in payment that states ``annuity_sur_pp_init()`` the stated
@@ -1941,8 +1952,8 @@ def check_annuity_roll_fwd_resid(t):
     (``annuity_months(t) % 12 == 0``).  It asserts that the increase falls at the
     anniversary and nowhere else: compounding the surplus monthly, which is the obvious
     wrong reading of an annual rate on a monthly grid, leaves a residual at every month
-    that is not one.  Where :func:`surplus_on_total` is true (``volldynamisch`` or
-    ``rentenerhoehung``) the step is
+    that is not one.  Where :func:`surplus_on_total` is true (``volldynamisch``,
+    ``gewinnrente_dynamik`` or ``rentenerhoehung``) the step is
     checked on the whole annuity: with ``r = annuity_guar_inst_pp(t)`` the residual is
     ``(r + U(t)) - (r + U(t - 1)) x step``.
     """

@@ -120,13 +120,13 @@ def surplus_scale_table():
 
     Indexed by ``surplus_use_payout``.  ``surplus_init_pct`` is the *Überschussrente* at outset
     as a fraction of the *garantierte Rente* and ``surplus_growth`` its annual increase,
-    for the five forms ``none`` / ``konstant`` / ``teildynamisch`` / ``volldynamisch`` /
-    ``rentenerhoehung``.
+    for the seven forms ``none`` / ``konstant`` / ``teildynamisch`` / ``volldynamisch`` /
+    ``fallend`` / ``gewinnrente_dynamik`` / ``rentenerhoehung``.
 
     Every figure is **[std]**.  No *Überschussanteilsatz* was established for this product
     at any carrier for any year; what the corpus establishes is the *shape* — the constant
     form highest at outset and flat in intention only, the volldynamic form lowest at
-    outset and rising with each declaration.  The five forms are **not** calibrated to
+    outset and rising with each declaration.  The seven forms are **not** calibrated to
     equal present value here, and a user who needs them to be must do that calibration.
     """
     return pd.read_csv(                                              # noqa: F821

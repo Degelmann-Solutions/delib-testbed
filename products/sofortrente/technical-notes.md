@@ -114,7 +114,7 @@ repeated in prose.
 | `annuity_freq` | enum {monthly, quarterly, half_yearly, annual}, a key of `ann_freq_table.csv` | Payment frequency of the annuity; its instalments per year, `m` = `ann_freq()`, 12, 4, 2 or 1, are the table's `instalments` | 7 (quarterly), 8 (annual), 11 (half_yearly) |
 | `annuity_timing` | enum {advance, arrears} | *vorschüssig* / *nachschüssig* **[std]** | 9 |
 | `rechnungszins` | float | The tariff *Rechnungszins* `i`, a column of its own that need not follow from the year of issue, up to 4 % whatever `issue_year` (decision of the owner, 2026-11-27; no cell checks it against the vintage cap) | 10, 13 |
-| `surplus_use_payout` | enum {none, konstant, teildynamisch, volldynamisch, fallend, rentenerhoehung} | *Überschussverwendung* | 5, 8, 11, 13 (konstant); 6, 12 (voll); 14 (none); `rentenerhoehung` on no shipped point (trigger value, see *The pure annual increase*) |
+| `surplus_use_payout` | enum {none, konstant, teildynamisch, volldynamisch, fallend, gewinnrente_dynamik, rentenerhoehung} | *Überschussverwendung* | 5, 8, 11, 13 (konstant); 6, 12 (voll); 14 (none); `gewinnrente_dynamik`, `fallend` and `rentenerhoehung` on no shipped point (trigger values, see *The Gewinnrente with additional dynamics*, *The falling surplus annuity* and *The pure annual increase*) |
 | `annuity_pp_init` | EUR a year | Guaranteed annuity of a year carried on an in-force point, its instalment times the instalments a year; **0 = derive by equivalence**. The model counts in the instalment, `annuity_inst_pp_init() = annuity_pp_init / ann_freq()` | 10 |
 | `duration_m_init` | int | Months already elapsed at the valuation date; the frame's first `t` | 10 |
 | `pols_if_init` | float | Policies the point represents | all |
@@ -457,8 +457,8 @@ reduce it — the *konstante Überschussrente* included, "Falls wir in einem Jah
 
 | Input | Snapshot value | Basis |
 |---|---|---|
-| `surplus_init_pct` — *Überschussrente* at outset, as a fraction of the *garantierte Rente* | `none` 0 %; `konstant` **20 %**; `teildynamisch` **10 %**; `volldynamisch` **0 %**; `fallend` **25 %**; `rentenerhoehung` **0 %** | **[std]** (b1) |
-| `surplus_growth` — annual increase in the *Überschussrente* | `none` 0 %; `konstant` **0 %**; `teildynamisch` **1,0 %**; `volldynamisch` **2,0 %**; `fallend` **-3,0 %**; `rentenerhoehung` **1,5 %** | **[std]** (b1) |
+| `surplus_init_pct` — *Überschussrente* at outset, as a fraction of the *garantierte Rente* | `none` 0 %; `konstant` **20 %**; `teildynamisch` **10 %**; `volldynamisch` **0 %**; `fallend` **25 %**; `gewinnrente_dynamik` **12 %**; `rentenerhoehung` **0 %** | **[std]** (b1) |
+| `surplus_growth` — annual increase in the *Überschussrente* | `none` 0 %; `konstant` **0 %**; `teildynamisch` **1,0 %**; `volldynamisch` **2,0 %**; `fallend` **-3,0 %**; `gewinnrente_dynamik` **0,5 %**; `rentenerhoehung` **1,5 %** | **[std]** (b1) |
 | Crediting mechanic | The *Bonusrente* ratchet on the rising forms: an increment, once bought, is not taken back, so `annuity_pp(t)` is non-decreasing — "Die jeweils erreichte Rentenhöhe kann nicht mehr sinken" [S4]. On `fallend` (negative growth) there is no ratchet: the total annuity falls at each anniversary | [S4]; levels **[std]** |
 | Increase date | The **policy anniversary**, not a calendar date: "erstmals zum Ende des ersten Versicherungsjahres" [S4], "am Ende des Versicherungsjahres" [S10], "jeweils für den Monat vor dem Jahrestag der Versicherung" for the *Bewertungsreserven* [S10] | [S4] [S6] [S10] [S15] |
 | *Bewertungsreserven* share | **Excluded**, explicitly — though at one carrier an immediate annuity receives no *Mindestbeteiligung* at all [S10] | [S3] [S10] [REG-R24]; see *Model scope* |
@@ -477,6 +477,8 @@ one retrieved declaration supports at 2,35 % for 2026 [S10] without validating t
 were not derived from it. **The three forms are not calibrated to equal present value in this
 implementation**, and a user who needs them to be must do that calibration; asserting equality is a
 wrong test, not a right one.
+
+**The Gewinnrente with additional dynamics (`gewinnrente_dynamik`).** A trigger value of `surplus_use_payout`, on no shipped point. From *Rentenbeginn* the annuity is paid at a surplus share of `surplus_init_pct = 0,12` of the guaranteed annuity, below the constant form's 20 %, and the whole annuity, the guaranteed one included, rises by `surplus_growth = 0,5 %` at each anniversary of *Rentenbeginn* (`ψ` = 0,005, [std], decision of the owner, 2026-12-08). The cash flow runs as the volldynamic form does: `surplus_on_total()` is true, so `annuity_surp_pp(t) = R ((1 + u₀)(1 + ψ)^k − 1)` with `u₀ = 0,12` and `k` the completed years since *Rentenbeginn*, and the step is checked on the whole annuity in `check_annuity_roll_fwd_resid`. Since `ψ` is not negative the ratchet is asserted as well, `A(t) ≥ A(t − 1)` at every `t`. The reserve still values the guaranteed annuity `R` alone.
 
 **The pure annual increase (`rentenerhoehung`).** A trigger value of `surplus_use_payout`, on no shipped
 point. Each declared surplus buys a further guaranteed annuity from then on, so there is no additional
@@ -937,7 +939,7 @@ those who die is forfeited to the survivors.
          = 0                                                        otherwise
     A(t) = R + U(t)
 
-with `u₀` and `ψ` read from `surplus_scale_table.csv` at `surplus_use_payout()`. **On `volldynamisch`** (`surplus_on_total()`) the increase acts on the whole annuity, not on an additional annuity: `U(t) = R · ((1 + u₀)(1 + ψ)^k − 1)` with `k` the completed years since *Rentenbeginn*, so with `u₀` of 0 there is no *Überschussrente* at *Rentenbeginn* and `A(t) = R (1 + ψ)^k`; the reserve still values the guaranteed annuity `R` alone. The forms `none`, `konstant` and `teildynamisch` compute the expression above unchanged. Two properties are
+with `u₀` and `ψ` read from `surplus_scale_table.csv` at `surplus_use_payout()`. **On `volldynamisch`, `gewinnrente_dynamik` and `rentenerhoehung`** (`surplus_on_total()`) the increase acts on the whole annuity, not on an additional annuity: `U(t) = R · ((1 + u₀)(1 + ψ)^k − 1)` with `k` the completed years since *Rentenbeginn*, so with `u₀` of 0 there is no *Überschussrente* at *Rentenbeginn* and `A(t) = R (1 + ψ)^k`; the reserve still values the guaranteed annuity `R` alone. The forms `none`, `konstant` and `teildynamisch` compute the expression above unchanged. Two properties are
 asserted. **It steps at the policy anniversary, not monthly**: `U(t)` is constant across each block of
 twelve months (pitfall 14). And on the rising forms (`surplus_growth ≥ 0`) **it ratchets**: `A(t) ≥ A(t − 1)`
 at every `t`, which is what the *Bonusrente* crediting mechanic means arithmetically — an increment bought
@@ -1027,7 +1029,7 @@ product's own roll-forward and pricing identities.
 |---|---|
 | `check_net_cf` | `net_cf(t) == premiums(t) − 1{payment month}·pols_if_init·A(t)·payment_factor(t) − claims(t,"REFUND") − expenses(t)`. The instalment term carries the payment-month indicator, because `payment_factor(t)` is defined at every `t` and only some `t` carry an instalment on a quarterly, half-yearly or annual point. **Not a restatement of the definition**: it rebuilds the annuity outgo through the `max()` payment factor rather than through the two published legs, so it asserts that the split into `annuity_payments` and `claims_guarantee` is exhaustive and non-overlapping; to `roll_fwd_tol()` times `max(prem_gross_level_pp() × pols_if_init(), 1)` |
 | `check_lives_roll_fwd` | `lives_if(t + 1, life) == lives_if(t, life)·(1 − mort_rate_mth(t, life))`, and `Σ_t lives_death(t, life) + lives_if(n, life) == lives_if(t₀, life)` for each life in scope |
-| `check_annuity_roll_fwd` | `annuity_surp_pp(t) == annuity_surp_pp(t − 1) · (1 + ψ)^{1 if t % 12 == 0 else 0}` (on `volldynamisch` and `rentenerhoehung`: `R + U(t) == (R + U(t − 1)) · (1 + ψ)^{…}`, the step on the whole annuity) inside the payment phase, and `annuity_pp(t) ≥ annuity_pp(t − 1)` at every `t` where `surplus_growth() ≥ 0` (not evaluated on `fallend`, where it is true) — the *Bonusrente* ratchet |
+| `check_annuity_roll_fwd` | `annuity_surp_pp(t) == annuity_surp_pp(t − 1) · (1 + ψ)^{1 if t % 12 == 0 else 0}` (on `volldynamisch`, `gewinnrente_dynamik` and `rentenerhoehung`: `R + U(t) == (R + U(t − 1)) · (1 + ψ)^{…}`, the step on the whole annuity) inside the payment phase, and `annuity_pp(t) ≥ annuity_pp(t − 1)` at every `t` where `surplus_growth() ≥ 0` (not evaluated on `fallend`, where it is true) — the *Bonusrente* ratchet |
 | `check_refund_run_off` | `refund_pp(t) == max(refund_pp(t − 1) − R·1{payment month}, 0)`, non-increasing and reaching zero at `⌈SP / R⌉` instalments; identically zero where `annuity_death_form == "none"` |
 | `check_payment_factor` | `annuity_payments(t) + claims(t,"GUARANTEE") == pols_if_init · A(t) · payment_factor(t)` at every payment month, and zero at every other |
 | `check_guarantee_certain` | `payment_factor(t) == 1.0` at every payment month with `t < guar_end_mth()`, whatever `δ` — the instalment is certain inside the *Rentengarantiezeit* [R23] |

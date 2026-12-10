@@ -190,6 +190,10 @@ wrong on a monthly grid:
   teildynamic forms may be reduced [S2] [S6] [R19], which the base run does not project. On the falling
   form `fallend` (`ψ = −3,0 %`) the ratchet is not evaluated: the surplus annuity steps down at each
   anniversary and the total annuity falls with it, a shape no ratchet describes.
+- **The Gewinnrente with additional dynamics** (`gewinnrente_dynamik`) opens below the constant form,
+  at a surplus share of 12 %, and the whole annuity, guaranteed and surplus together, rises by
+  `ψ = 0,5 %` at each anniversary. Its step is checked on the whole annuity and, since `ψ` is not
+  negative, the ratchet applies as on the volldynamic form.
 
 The *Überschussverwendung* forms are a **profile**, not separate mechanics: the constant
 form opens highest and is flat, the volldynamic form opens at nothing and rises with each

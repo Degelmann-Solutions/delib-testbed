@@ -1060,7 +1060,14 @@ def benefit_schedule_factor(schedule, year):
     the point with a ``ValueError`` that names the column ``benefit_schedule_id``, the plan
     and the year, where the lookup would raise a bare ``KeyError``: a policy term, or the
     rest of a term after a change of plan, that runs beyond the rows of its plan.
+
+    Where the model point's ``loan_repay_rate`` is above 0 the sum follows the repayment
+    plan of the loan, :func:`loan_plan_factor`, and the table is not read, so no plan of
+    ``benefit_schedule_id`` is looked up and no refusal is raised for it.  On the neutral
+    ``loan_repay_rate`` of 0 nothing changes.
     """
+    if loan_repay_rate() > 0.0:
+        return loan_plan_factor(year)
     if schedule == "linear_fallend":
         n = policy_term()                                            # noqa: F821
         if year > n or n < 1:
@@ -1166,22 +1173,53 @@ def loan_rate_agreed():
     """The agreed interest rate of the loan the sum follows, from the model point's
     ``loan_rate_agreed`` column; 0.0, none.
 
-    The read cell of the column, read by no formula: a rule that builds a plan from the loan
-    reads it with :func:`loan_repay_rate` and :func:`repay_free_m`.
+    The read cell of the column; :func:`loan_plan_factor` reads it where ``loan_repay_rate``
+    is above 0, the sum then following the annuity loan's repayment plan.
     """
     return float(model_point()["loan_rate_agreed"])                  # noqa: F821
 
 
 def loan_repay_rate():
     """The agreed rate of repayment of that loan, from the model point's ``loan_repay_rate``
-    column; 0.0, none.  The read cell of the column, read by no formula."""
+    column; 0.0, none.  Above 0 it switches the sum to the repayment plan of the loan,
+    :func:`benefit_schedule_factor`; read by :func:`loan_plan_factor`."""
     return float(model_point()["loan_repay_rate"])                   # noqa: F821
 
 
 def repay_free_m():
     """The months without repayment at the start of the loan, from the model point's
-    ``repay_free_m`` column; 0, none.  The read cell of the column, read by no formula."""
+    ``repay_free_m`` column; 0, none.  The read cell of the column, read by :func:`loan_plan_factor`
+    through :func:`benefit_schedule_factor` where ``loan_repay_rate`` is above 0."""
     return int(model_point()["repay_free_m"])                        # noqa: F821
+
+
+def loan_plan_factor(year):
+    """The outstanding balance of an annuity loan at the start of the 1-based policy year
+    ``year``, as a share of the loan sum: the factor of the sum where the loan is secured.
+
+    With ``i = loan_rate_agreed()`` the agreed interest rate, ``tau = loan_repay_rate()`` the
+    agreed initial rate of repayment and ``j = year - 1 - repay_free_m() // 12`` the number of
+    years of repayment completed before ``year``, the annual instalment is ``(i + tau)`` times
+    the loan sum and stays the same every year.  In the repayment-free years the balance
+    stands, ``j <= 0`` gives 1.0.  Afterwards, with ``i`` above 0 and ``g = (1 + i)^j``, the
+    balance is ``g - (i + tau) (g - 1) / i``; at ``i = 0.0`` it is ``1 - tau j``, the instalment
+    being the repayment alone.  The result is floored at 0.0: once the loan is repaid the sum
+    is 0, and the contract runs on to its end at that sum of 0.
+
+    Read only by :func:`benefit_schedule_factor` where ``loan_repay_rate`` is above 0, so
+    every product cell of the sum follows it there; on the neutral rate nothing reads it.
+    """
+    i = loan_rate_agreed()
+    tau = loan_repay_rate()
+    j = year - 1 - repay_free_m() // 12
+    if j <= 0:
+        return 1.0
+    if i == 0.0:
+        rest = 1.0 - tau * j
+    else:
+        g = (1.0 + i) ** j
+        rest = g - (i + tau) * (g - 1.0) / i
+    return max(rest, 0.0)
 
 
 def sum_uplift_y(y):

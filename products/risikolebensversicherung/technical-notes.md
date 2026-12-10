@@ -361,7 +361,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
 | `sum_current_init` | number ≥ 0 | The sum insured at the valuation date; 0 for the sum from the initial sum and the schedule. Neutral value `0.0` on every point | none |
 | `loan_rate_agreed` | number ≥ 0 | The agreed interest rate of the loan the sum insured follows. Neutral value `0.0` on every point | none |
-| `loan_repay_rate` | number ≥ 0 | The agreed rate of repayment of that loan. Neutral value `0.0` on every point | none |
+| `loan_repay_rate` | number ≥ 0 | The agreed rate of repayment of that loan. Above 0 the sum follows the loan's repayment plan, `loan_plan_factor`, in place of the table (see *The sum on its plan*). Neutral value `0.0` on every point | none |
 | `repay_free_m` | int, 0 to 60 | Months without repayment at the start of the loan. Neutral value `0` on every point | none |
 | `schedule_change_m` | int ≥ 0 | Policy month of a change of the repayment plan the sum follows; 0 for never. Neutral value `0` on every point | none |
 | `smoker_next` | enum {-, N, R, N10, NN}, or `-` for empty | Smoker status from the change month on; `-` for no change. Neutral value `-` on every point | none |
@@ -708,7 +708,7 @@ rather than buried.
 | `x(t)`, `x₂(t)` | attained ages, `issue_age + duration(t)` and `issue_age2 + duration(t)`; both step on the anniversary |
 | `k` | `prem_term`, the *Beitragszahlungsdauer* in years |
 | `S0` | `sum_assured` |
-| `f(t)` | `benefit_factor(t)`: the rows of `benefit_schedule.csv` read at `policy_year(t)` for `konstant` and `annuitaet_fallend_3pct`; for `linear_fallend` `(n − policy_year(t) + 1)/n` with `n = policy_term` |
+| `f(t)` | `benefit_factor(t)`: the rows of `benefit_schedule.csv` read at `policy_year(t)` for `konstant` and `annuitaet_fallend_3pct`; for `linear_fallend` `(n − policy_year(t) + 1)/n` with `n = policy_term`; where `loan_repay_rate > 0`, the loan's balance `loan_plan_factor(policy_year(t))` |
 | `u(y)` | `sum_uplift_y(y)` from `nvg_schedule.csv`, read at `policy_year = y + 1`; `u ≡ 1` for `nvg_schedule_id = keine`; defined on `y ≥ 0` only. `sum_uplift(t) = u(duration(t))` |
 | `B(t)` | `benefit_pp(t) = S0 · f(t) · u(t)` |
 | `q̃(x)` | `mort_rate_at_age(sex, smoker, x)` = `tables.q(mort_table_smoker(smoker), sex, x)`, the **first-order** rate of the life's smoker table |
@@ -1029,7 +1029,7 @@ run every month.
 
 1. Set `duration(t) = t // 12`, `policy_year(t) = duration(t) + 1` and
    `x(t) = issue_age + duration(t)` (and `x₂(t)` where `lives = 2`). If `t ≥ 12n`, stop.
-2. Read the schedules at `policy_year(t)`: `f(t)` from `benefit_schedule.csv` (or, for `linear_fallend`, as `(n − policy_year(t) + 1)/n`), `u(duration(t))` from
+2. Read the schedules at `policy_year(t)`: `f(t)` from `benefit_schedule.csv` (or, for `linear_fallend`, as `(n − policy_year(t) + 1)/n`, and, where `loan_repay_rate > 0`, as the loan's balance `loan_plan_factor(policy_year(t))`), `u(duration(t))` from
    `nvg_schedule.csv`; form `B(t) = S0·f(t)·u(duration(t))`. Both are flat across the policy year.
 3. Read the table rates for each life at its own attained age; combine to a first-death rate where
    `lives = 2`, **before** any loading; form the **annual** `q₂(t)` on the policy's own sex and
@@ -1599,7 +1599,13 @@ values decided in the values package of epic-table-factory on 2026-11-18. What c
 
 ## The sum on its plan
 
-The sum of a month is one cell, `plan_sum_pp(t)`: the level `sum_level_mth(t)` times the factor of the plan of the month, `benefit_factor(t)`; `benefit_pp(t)` adds the *Nachversicherungsgarantie*, `benefit_paid_pp(t)` the § 161 tranches. The plan is the point's `benefit_schedule_id`, which leads over `tariff_id`, and from the agreed change `schedule_change_m` on the plan of the hook `benefit_schedule_next()`, the point's own plan until a rule names another. The level is `sum_assured` (with the core's changes) where `sum_current_init` is 0; above 0 it is the level that gives the stated sum at the valuation date. A policy year without a row of its plan refuses the point with a `ValueError` naming `benefit_schedule_id`, the plan and the year. The loan columns `loan_rate_agreed`, `loan_repay_rate` and `repay_free_m` have read cells and no reader: a plan built from them is a later rule, which writes its rows into `benefit_schedule.csv` (`docs/core.md`, "The sum on a plan and the paid-up term assurance").
+The sum of a month is one cell, `plan_sum_pp(t)`: the level `sum_level_mth(t)` times the factor of the plan of the month, `benefit_factor(t)`; `benefit_pp(t)` adds the *Nachversicherungsgarantie*, `benefit_paid_pp(t)` the § 161 tranches. The plan is the point's `benefit_schedule_id`, which leads over `tariff_id`, and from the agreed change `schedule_change_m` on the plan of the hook `benefit_schedule_next()`, the point's own plan until a rule names another. The level is `sum_assured` (with the core's changes) where `sum_current_init` is 0; above 0 it is the level that gives the stated sum at the valuation date. A policy year without a row of its plan refuses the point with a `ValueError` naming `benefit_schedule_id`, the plan and the year. **The loan.** Where the model point's `loan_repay_rate` is above 0, the sum follows the repayment plan of an annuity loan instead of the table: `benefit_schedule_factor(schedule, year)` returns `loan_plan_factor(year)` as its first step, and reads no row of `benefit_schedule.csv`, so the point's `benefit_schedule_id` is not looked up and raises no refusal. With `i = loan_rate_agreed()` the agreed interest rate, `τ = loan_repay_rate()` the agreed rate of repayment, and `j = year − 1 − repay_free_m() // 12` the years of repayment completed before policy year `year`, the balance at the start of the year, as a share of the loan sum, is
+
+    j ≤ 0:  1
+    i = 0:  1 − τ j
+    i > 0:  g − (i + τ)(g − 1)/i,  g = (1 + i)^j
+
+floored at 0 (`max(·, 0.0)`). The annual instalment `(i + τ)` times the loan sum stays the same every year; in the repayment-free years the balance stands, and afterwards it falls each year by the instalment less the interest on the balance. Once the loan is repaid the sum is 0 and the contract runs on to its end at that sum. The factor is flat across the policy year, as every plan's is. Where `loan_repay_rate` is 0, which is every shipped point, the plan is read as before. The plan's factor enters `benefit_factor(t)` and so the benefit, the premium, the equivalence, the reserve and the paid-up sum, which read `benefit_schedule_factor` alike (`docs/core.md`, "The sum on a plan and the paid-up term assurance").
 
 ## The paid-up contract
 

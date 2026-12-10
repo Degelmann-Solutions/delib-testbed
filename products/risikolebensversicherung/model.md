@@ -267,11 +267,19 @@ construction — an amortisation shape is agreed at issue for a stated term. The
 is no longer read from its twenty rows: its factor is `(n − policy_year + 1)/n` on the agreed
 term `n`, so it falls by `1/n` a year and reaches `1/n` in the last year for any term, and the
 annuity shape falls **slowly then fast**: on point 5 the first year's fall is 8 407,70 €
-annuity shape falls **slowly then fast**: on point 5 the first year's fall is 8 407,70 €
 against 19 236,22 € in the last, the property a linear schedule gets backwards. The
 nominal rate is a schedule parameter fixed at issue and does not follow a borrower's loan;
 no German rate was established, so 3,00 % is **[std]** (gap 15). *Dynamik* — a rising
 shape — is a different mechanic and is **not modelled**.
+
+Where the model point's `loan_repay_rate` is above 0, the sum follows the repayment plan of
+the loan it secures instead of the table: the annual instalment is the agreed interest rate
+plus the initial rate of repayment, times the loan sum, and it stays the same every year. In
+the repayment-free months the balance stands; afterwards it falls each year by the instalment
+less the interest on the balance, and at zero it is repaid, the sum is 0, and the contract
+runs on to its end. The plan is computed from the loan's columns, `loan_rate_agreed`,
+`loan_repay_rate` and `repay_free_m`, and not read from `benefit_schedule.csv`; on the neutral
+rate of 0 nothing changes. The formula is in *The sum on its plan* of the technical notes.
 
 ## Two lives, one benefit, combined before loading
 

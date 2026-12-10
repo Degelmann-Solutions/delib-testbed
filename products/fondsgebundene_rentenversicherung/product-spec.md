@@ -254,6 +254,10 @@ Footnotes to **[std]** rows:
    the weighted return, so the composite carries **one fund** and represents *Fondswechsel* and
    *Ablaufmanagement* as changes to the assumed return rather than as reallocations. The
    consequence — the model cannot show dispersion between funds — is a listed model risk.
+   **Two funds are now carried with their own figures** (decision of the owner, 2026-12-08):
+   `fonds_a`, an actively managed equity fund with 7.0 % gross return and 1.5 % running costs a
+   year, and `fonds_b`, a defensive bond fund with 3.0 % gross return and 0.6 % running costs a
+   year, each by policy year in `fund_table.csv`. The composite fund keeps the scenario's values.
 7. **Both conventions are now confirmed at one carrier.** Units are bought at the *Rücknahmepreis*
    — § 14 Abs. 1 AVB — and the *Verbraucherinformation* says outright *"Ausgabeaufschläge und
    Depotkosten fallen nicht an"* [S2]. The *Bewertungsstichtag* convention is more elaborate than

@@ -95,7 +95,9 @@ charge rate and not one *Rentenfaktor* was established at any carrier.
 - **One fund.** The composite carries a single composite fund; with a deterministic return a
   multi-fund split is arithmetically identical to one fund at the weighted return. *Fondswechsel*
   and *Ablaufmanagement* are therefore represented as changes to the assumed return, not as
-  reallocations, and the model cannot show dispersion between funds.
+  reallocations, and the model cannot show dispersion between funds. The two funds `fonds_a` and
+  `fonds_b` of `fund_table.csv` carry their own return and TER, but no allocation over them
+  exists, so a contract holds one of them alone.
 - **Currency and precision.** EUR throughout. Unit counts are carried at full precision and
   reported to six decimals, money to the cent **[std]**. `pols_if` to six decimals.
 - **Out of scope, and said so rather than left to be discovered.** No *Überschussbeteiligung*
@@ -697,6 +699,15 @@ annual rate; the **charges** are divided by twelve because a German tariff quote
 monthly rate — an asymmetry that is deliberate and is a listed pitfall. This is a scenario, not a
 forecast, and **nothing in delib produces a distribution, so nothing in delib may be compared
 with a PRIIPs performance scenario**.
+
+**Two funds with their own return and running costs.** `fund_table.csv` now holds rows for two
+funds, one per `policy_year` 1 to 50, each with its own gross return and TER, set by decision of
+the owner, 2026-12-08 (**[std]**, not forecasts): `fonds_a`, an actively managed equity fund at
+7.0 % gross and 1.5 % TER p.a., and `fonds_b`, a defensive bond fund at 3.0 % gross and 0.6 % TER
+p.a. A contract on one of them reads its row of the table, `fund_table_value(t, fund, column)`,
+and **no longer follows `scenario_id`**: the scenario still drives the neutral fund `composite`,
+which has no rows and computes as before, without error. The *Ablaufmanagement* ramp still acts on
+the gross return of the fund, as before. Only the data rows were added; no formula changed.
 
 **Expenses and commission (all levels [std]; no German commission scale was established).**
 
@@ -1741,7 +1752,7 @@ Beside the *Fondsguthaben* `av` stand two pots, `av_conv`, the conventional pot,
 
 ## The funds of the Fondsguthaben
 
-The core's `fund_alloc_shares()` gives the funds of the account and their shares of the new money, `((fund_id, 1.0),)` for the allocation `single` (phase B, block 44; `docs/core.md`, "The assets of an account: funds and indices"). A fund that `fund_table.csv` names earns the gross return and the TER of its rows, `(fund_id, policy_year)`, every other fund those of the scenario, `fund_table_value(t, fund, column)`; the shipped table holds the header alone, so every point earns the scenario's values of today. Where the allocation names more than one fund (`fund_multi()`), each fund `f` holds its units `u_f(t)` at its price `p_f(t)`, which opens at `unit_price_init` and grows by the fund's net return; the new money buys `s_f A(t) / p_f,open(t)` units of it; the *Fondsguthaben* is the sum of the funds, `F(t) = sum_f u_f(t) p_f,open(t)`, and after the month's return the charges, the *Teilentnahme*, the *Risikobeitrag* and the surplus credit fall on the funds by their share of the balance. `check_av_roll_fwd` rolls the account with the return of each fund, `check_units_roll_fwd` the units of each fund. On one fund nothing of this is read.
+The core's `fund_alloc_shares()` gives the funds of the account and their shares of the new money, `((fund_id, 1.0),)` for the allocation `single` (phase B, block 44; `docs/core.md`, "The assets of an account: funds and indices"). A fund that `fund_table.csv` names earns the gross return and the TER of its rows, `(fund_id, policy_year)`, every other fund those of the scenario, `fund_table_value(t, fund, column)`. The table now holds `fonds_a` (7.0 % gross, 1.5 % TER p.a.) and `fonds_b` (3.0 % gross, 0.6 % TER p.a.), one row per policy year 1 to 50, so these two funds no longer follow `scenario_id`; the neutral `composite` has no rows and earns the scenario's values of today. The one shipped point on a table fund, point 22 (`fonds_a`), therefore earns the table's return and TER rather than the scenario's. Where the allocation names more than one fund (`fund_multi()`), each fund `f` holds its units `u_f(t)` at its price `p_f(t)`, which opens at `unit_price_init` and grows by the fund's net return; the new money buys `s_f A(t) / p_f,open(t)` units of it; the *Fondsguthaben* is the sum of the funds, `F(t) = sum_f u_f(t) p_f,open(t)`, and after the month's return the charges, the *Teilentnahme*, the *Risikobeitrag* and the surplus credit fall on the funds by their share of the balance. `check_av_roll_fwd` rolls the account with the return of each fund, `check_units_roll_fwd` the units of each fund. On one fund nothing of this is read.
 
 ## Valuation and reserve pointers
 
@@ -1845,7 +1856,7 @@ In rough order of leverage for a German unit-linked block:
    the anchor cell, and it is far larger on model point 7, where a fixed *Mindesttodesfallleistung*
    on a decaying fund makes the risk charge grow without limit.
 6. **The one-fund simplification.** *Fondswechsel*, multi-fund splits and *Ablaufmanagement* all
-   collapse into a single return path, so the model cannot show dispersion between funds and
+   collapse into a single return path per fund, so the model cannot show dispersion between funds in one account and
    cannot represent a *Wertsicherungsfonds* at all. That is also why the hybrid designs are named
    and not implemented: their whole content is what they do on paths this projection does not
    generate.

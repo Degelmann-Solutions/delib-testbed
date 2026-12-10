@@ -252,7 +252,9 @@ def test_the_annuity_is_the_capital_annuitised_times_the_factor(point_id, produc
     current = current_factor(model, item)
     assert item.rf_curr() == pytest.approx(current, rel=1e-9)
     capital = item.av_pp_at(start - 1, "BEF_DECR")
-    instalment = capital * share * max(guaranteed, current) / 10000.0
+    # a final surplus allotment (term_bonus_pp_init above 0) raises the capital converted
+    allotment = max(float(item.model_point()["term_bonus_pp_init"]), 0.0)
+    instalment = (capital + allotment) * share * max(guaranteed, current) / 10000.0
     assert item.payout_guar_inst_pp(start) == pytest.approx(instalment, rel=1e-9)
     assert item.annuity_mth_pp() == pytest.approx(instalment, rel=1e-9)
     assert item.premiums(start) == pytest.approx(capital * share * item.pols_if(start),

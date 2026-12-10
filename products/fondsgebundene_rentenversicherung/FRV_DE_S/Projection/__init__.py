@@ -2326,21 +2326,34 @@ def payout_guar_pp():
     factor over 10 000, :func:`annuity_mth_pp`.  The whole annuity struck at *Rentenbeginn*
     is guaranteed from then on: a conventional annuity, no *Überschussrente*.
 
+    Where the point states a final surplus entitlement (``term_bonus_pp_init`` above 0) the
+    capital converted is the *Fondsguthaben* plus the allotment of :func:`ret_alloc_pp`,
+    ``(av_maturity_pp() + ret_alloc_pp())``; otherwise the *Fondsguthaben* alone.
+
     Override reason: FRV converts its Fondsguthaben at Rentenbeginn into a conventional
     annuity at the applied Rentenfaktor (docs/core.md, "The FRV on the payout of the core")
     """
     if annuitised_share() == 0.0:
         return 0.0
+    alloc = ret_alloc_pp()
+    if alloc != 0.0:
+        return ((av_maturity_pp() + alloc) * rentenfaktor_applied()  # noqa: F821
+                / param("rf_unit"))                                  # noqa: F821
     return av_maturity_pp() * rentenfaktor_applied() / param("rf_unit")  # noqa: F821
 
 
 def payout_capital_pp():
     """The capital annuitised per policy at *Rentenbeginn*, ``av_maturity_pp() x
-    annuitised_share()``, the base of the refund ``capital_less_annuity``.
+    annuitised_share()``, the base of the refund ``capital_less_annuity``.  With a final
+    surplus allotment (:func:`ret_alloc_pp` not 0) the capital is ``(av_maturity_pp() +
+    ret_alloc_pp())``.
 
     Override reason: FRV converts the share of its Fondsguthaben at Rentenbeginn
     (docs/core.md, "The FRV on the payout of the core")
     """
+    alloc = ret_alloc_pp()
+    if alloc != 0.0:
+        return (av_maturity_pp() + alloc) * annuitised_share()
     return av_maturity_pp() * annuitised_share()
 
 
@@ -2705,7 +2718,8 @@ def claims(t, kind):
     ``"MATURITY"``
         the capital paid at *Rentenbeginn*: the part of the *Fondsguthaben* released that is
         not annuitised, ``1 - annuitised_share()`` of it; the share annuitised is
-        :func:`av_annuitised`, which buys the annuity.
+        :func:`av_annuitised`, which buys the annuity.  A final surplus allotment adds
+        :func:`ret_alloc_strain` where it is not 0, paid by the insurer.
 
     In the payout, from :func:`payout_t` on, ``"DEATH"`` is the refund on death in payment
     of the form ``annuity_death_form``, the core's ``payout_refund(t)``, which the insurer
@@ -2727,7 +2741,11 @@ def claims(t, kind):
     elif kind == "LAPSE":
         return pols_lapse(t) * av_release_pp(t) * (1.0 - stornoabzug_rate())
     elif kind == "MATURITY":
-        return pols_maturity(t) * av_release_pp(t) * (1.0 - annuitised_share())
+        paid = pols_maturity(t) * av_release_pp(t) * (1.0 - annuitised_share())
+        strain = ret_alloc_strain(t)
+        if strain != 0.0:
+            paid = paid + strain
+        return paid
     else:
         raise ValueError("invalid kind")
 
@@ -3035,6 +3053,10 @@ def net_cf(t):
     :func:`exit_other_strain`, the payment beyond the fund released, is subtracted; the
     payments of the account movements pass through the fund and are no part of it.
 
+    The capital paid from the final surplus allotment at *Rentenbeginn*,
+    :func:`ret_alloc_strain`, is the insurer's cost like the death strain and is subtracted
+    beside it where it is not 0.
+
     In the payout, from :func:`payout_t` on, the conventional annuity is the insurer's: the
     *Fondsguthaben* annuitised comes in as :func:`payout_premium` and the annuity and the
     refund on death go out, :func:`payout_outgo`.
@@ -3047,6 +3069,9 @@ def net_cf(t):
     out = (charge_acq(t) + charge_admin_prem(t) + charge_admin_fund(t)
            + charge_policy_fee(t) + charge_risk(t) + stornoabzug(t)
            - expenses(t) - commissions(t) - death_strain(t))
+    alloc = ret_alloc_strain(t)
+    if alloc != 0.0:
+        out = out - alloc
     if t >= payout_t():
         out = out + payout_premium(t) - payout_outgo(t)
     rider = rider_premiums(t)                                        # noqa: F821
@@ -3162,17 +3187,50 @@ def av_maturity_pp():
     return av_release_pp(payout_t() - 1)
 
 
+def ret_alloc_pp():
+    """The final surplus allotted at *Rentenbeginn*, per policy: the entitlement the point
+    states, ``term_bonus_pp_init``, when it is above 0, else 0.0.
+
+    The entitlement to the revocable *Schlussueberschuss* (cost surplus, for example) is not
+    in the *Fondsguthaben*; at *Rentenbeginn* the insurer pays it from its own means and it
+    raises the capital annuitised or paid, :func:`payout_guar_pp`, :func:`payout_capital_pp`,
+    :func:`annuity_mth_pp`, :func:`ret_alloc_strain`.  On a death or a surrender before
+    *Rentenbeginn* it lapses in this rule.  It is not carried forward and earns no interest.
+    """
+    stated = float(model_point()["term_bonus_pp_init"])              # noqa: F821
+    if stated <= 0.0:
+        return 0.0
+    return stated
+
+
+def ret_alloc_strain(t):
+    """The part of the final surplus allotment paid as capital in month t, the insurer's cost:
+    ``pols_maturity(t) x ret_alloc_pp() x (1 - annuitised_share())``; 0.0 where nothing is
+    allotted.  The annuitised part has no stream of its own: it raises the annuity the
+    insurer pays, :func:`payout_outgo`.
+    """
+    alloc = ret_alloc_pp()
+    if alloc == 0.0:
+        return 0.0
+    return pols_maturity(t) * alloc * (1.0 - annuitised_share())
+
+
 def annuity_mth_pp():
     """The monthly annuity the *Fondsguthaben* buys at *Rentenbeginn*, per policy.
 
     The capital annuitised times the factor per ``rf_unit``: ``av_maturity_pp() x
     annuitised_share() x rentenfaktor_applied() / rf_unit``, the *Rentenfaktor* quoted per
     ``rf_unit`` = 10 000 € of fund, a row of *param_tariff_type.csv*; 0.0 where nothing is
-    annuitised, without reading a factor.
+    annuitised, without reading a factor.  With a final surplus allotment
+    (:func:`ret_alloc_pp` not 0) the capital is ``(av_maturity_pp() + ret_alloc_pp())``.
     """
     share = annuitised_share()
     if share == 0.0:
         return 0.0
+    alloc = ret_alloc_pp()
+    if alloc != 0.0:
+        return ((av_maturity_pp() + alloc) * share * rentenfaktor_applied()  # noqa: F821
+                / param("rf_unit"))                                  # noqa: F821
     return (av_maturity_pp() * share * rentenfaktor_applied()        # noqa: F821
             / param("rf_unit"))                                      # noqa: F821
 
@@ -3268,7 +3326,9 @@ def check_net_cf_resid(t):
     names one.
 
     In the payout the columns ``claims_annuity`` and ``claims_death``, the annuity and the
-    refund, are subtracted; ``premiums`` carries the capital annuitised.
+    refund, are subtracted; ``premiums`` carries the capital annuitised.  The capital paid
+    from a final surplus allotment, :func:`ret_alloc_strain`, is subtracted beside the death
+    strain where it is not 0.
 
     Override reason: the first two charges are rebuilt by another route, premiums less the
     premium to the unit fund, products/fondsgebundene_rentenversicherung/model.md:139
@@ -3277,6 +3337,9 @@ def check_net_cf_resid(t):
                + charge_admin_fund(t) + charge_policy_fee(t)
                + charge_risk(t) + stornoabzug(t)
                - expenses(t) - commissions(t) - death_strain(t))
+    alloc = ret_alloc_strain(t)
+    if alloc != 0.0:
+        rebuilt = rebuilt - alloc
     benefit = claims_rider(t)                                        # noqa: F821
     if benefit != 0.0:
         rebuilt = rebuilt - benefit
@@ -3458,7 +3521,9 @@ def check_benefit_funding_resid(t):
     insurer's :func:`exit_other_strain`.
 
     At *Rentenbeginn* the fund released pays the capital, :func:`claims` ``"MATURITY"``, and
-    the *Fondsguthaben* annuitised, :func:`av_annuitised`, both counted here; in the payout
+    the *Fondsguthaben* annuitised, :func:`av_annuitised`, both counted here; the capital
+    paid from a final surplus allotment, :func:`ret_alloc_strain`, stands in ``claims``
+    ``"MATURITY"`` and is added to ``funded`` where it is not 0; in the payout
     the annuity and the refund (``claims_annuity``, ``claims_death``) are funded by the
     insurer out of the capital annuitised, :func:`payout_outgo`.
     """
@@ -3470,6 +3535,9 @@ def check_benefit_funding_resid(t):
         paid = (claims(t, "DEATH") + claims(t, "LAPSE") + claims(t, "MATURITY")
                 + withdrawals(t) + stornoabzug(t))
         funded = av_releases(t) + death_strain(t)
+    alloc = ret_alloc_strain(t)
+    if alloc != 0.0:
+        funded = funded + alloc
     annuitised = av_annuitised(t)
     if annuitised != 0.0:
         paid = paid + annuitised

@@ -1101,6 +1101,26 @@ guaranteed annuity of 0.0 and so no rise. Where the extra annuity is 0.0 the col
 `claims_annuity` is the sum it was before. Simplest choice: the rise is on the guaranteed annuity
 struck at *Rentenbeginn* and does not follow the escalation `annuity_esc_rate`.
 
+### The final surplus allotment at Rentenbeginn
+
+The revocable final surplus (*Schlussueberschuss*, from cost surplus for example) is not in the
+*Fondsguthaben*. Where the point states an entitlement, `term_bonus_pp_init` above 0, the cell
+`ret_alloc_pp()` is that amount, else 0.0; it is the allotment per policy at *Rentenbeginn*, paid
+from the insurer's own means. It raises the capital that is annuitised or paid: `payout_guar_pp()`,
+`payout_capital_pp()` and `annuity_mth_pp()` take `(av_maturity_pp() + ret_alloc_pp())` in place of
+`av_maturity_pp()`, only where `ret_alloc_pp()` is not 0.0 (so the annuity rises in the ratio
+`(av_maturity_pp() + allotment) / av_maturity_pp()`, and a surplus annuity that is a share of
+`payout_guar_pp()` follows). The part not annuitised is paid as capital:
+`ret_alloc_strain(t) = pols_maturity(t) x ret_alloc_pp() x (1 - annuitised_share())`, added to
+`claims(t, "MATURITY")`, subtracted beside `death_strain(t)` in `net_cf(t)` and
+`check_net_cf_resid(t)`, and added to `funded` in `check_benefit_funding_resid(t)` (the payment is
+already in `paid` through `claims`). The annuitised part has no stream of its own: it raises the
+annuity the insurer pays, `payout_outgo(t)`, and not `payout_premium(t)`. On a death or a surrender
+before *Rentenbeginn* the entitlement lapses in this rule. It is not carried forward and not
+credited with interest. On `term_bonus_pp_init` 0 (the neutral value) every cell keeps its old
+expression. Simplest choice: the allotment is the stated amount as it stands, with no discounting
+and no survival or lapse weighting beyond `pols_maturity(t)`.
+
 ### Reduction in yield
 
 The product's defining metric, and the reason the library publishes it: on a contract with no

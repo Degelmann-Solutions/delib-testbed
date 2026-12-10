@@ -1719,6 +1719,24 @@ Pflege gives the core's three surplus streams their bases by projection month (`
 
 **Choices.** The schema of the model points refuses a point with a share above 1.0 before the cell is reached, with a `ValueError` that names the column; the guard of `benefit_pct_stated(g)` is the second line behind it. The steps and the monotonicity are not checked, the model takes the shares as agreed (simplest solution). The grades are decided one by one, so a contract may agree grade 3 and leave the others to the schedule. Point 24, which sets the five columns, is therefore no longer computed as point 10.
 
+## The home-care share of the annuity
+
+**The rule.** Older tariffs pay the full annuity of a grade only where care is given in a *Pflegeheim*; at home they pay the agreed share. The model point's column `home_care_pct`, 0 to 1, is that share (neutral 1.0, read by the cell `home_care_pct()`, which rejects a value below 0.0 or above 1.0 with a `ValueError` naming the column). The model does not hold the place of care as a state, so the rule is a **mixing factor** on the percentage of every grade: with the share of care cases given at home, `home_care_share` = 0.70 **[Setzung]** of `param_tariff_type.csv`, decision of the owner, 2026-12-08,
+
+    care_place_factor() = 1.0                                   if home_care_pct() = 1.0, the item is not read
+                        = s x home_care_pct() + (1 - s)          otherwise, s = home_care_share
+
+so that 70 % of the cases are paid at `home_care_pct()` and 30 % in full; at `home_care_pct()` = 0.5 the factor is 0.65. The percentage of grade `g` is then
+
+    benefit_pct(g) = pct                       if care_place_factor() = 1.0
+                   = pct x care_place_factor()  otherwise, pct the agreed or scheduled percentage of the grade
+
+**Where it acts.** The cell `benefit_pct(g)` is the only place the factor enters, and every cell that reads it reads the mixed share: the annuity, the waiver `waiver_flag(g)` (a grade that pays stays a paying grade, since the factor is never below 0.30), the premium equivalence (`tariff_benefit_pv`, `premium_mth_pp`, `check_prem_equiv_resid`) and the reserve. The factor is the same in the best estimate and in the first order. A grade with a percentage of 0 stays at 0. No check cell is changed.
+
+**Where the rule has no effect.** With `home_care_pct` 1.0, the neutral value, `benefit_pct(g)` returns the percentage it returned before, no item is read and no error is raised.
+
+**Choices.** The 70 % is a setting of the owner and not an observation; the factor is linear in the share and treats the home share as paying `home_care_pct()` of the whole annuity in every grade, the grades carrying no separate home-care share. The model does not track the place of care through the states, so the mix is a fixed weight rather than a stock, and no per-grade home-care share is modelled.
+
 <!-- BEGIN generated citation links -- regenerate with tools/gen_citation_links.py -->
 [R11]: #delib-pflegerentenversicherung-r11
 [R12]: #delib-pflegerentenversicherung-r12

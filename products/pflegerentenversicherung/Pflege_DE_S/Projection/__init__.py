@@ -538,9 +538,11 @@ def benefit_pct(g):
     100 %; ``bahr`` is the statutory 10 / 20 / 30 / 40 / 100 % minimum grid of § 127 SGB XI.
     The difference is not only a level: on ``bahr`` *Pflegegrad* 1 is insured, so a grade-1
     life is **waived** there and **pays** on ``delib_std``.  The annuity paid
-    at grade ``g`` is ``benefit_pct(g) x rente_mth()``, irrespective of the care setting:
-    the same amount is payable at home and in a *Pflegeheim*, which is what makes the
-    product a *Summenversicherung* and removes any need to prove where care is given.
+    at grade ``g`` is ``benefit_pct(g) x rente_mth()``, irrespective of the care setting on
+    the neutral ``home_care_pct`` 1.0: the same amount is payable at home and in a
+    *Pflegeheim*, which is what makes the product a *Summenversicherung* and removes any need
+    to prove where care is given. Where ``home_care_pct`` is below 1.0 the percentage of the
+    grade carries the home-care mix of :func:`care_place_factor`.
 
     The middle steps carry the cost.  Time spent at each grade is very unequal — a person
     entering at grade 2 and deteriorating spends most of the spell at grades 2 and 3 and
@@ -560,11 +562,48 @@ def benefit_pct(g):
     """
     stated = benefit_pct_stated(g)
     if stated >= 0.0:
-        return stated
-    table = data.benefit_scale_table_dict_of(                        # noqa: F821
-        table_generation(data.benefit_scale_table_generations()))    # noqa: F821
-    return float(table["benefit_pct"][
-        (benefit_scale_id(), g)])
+        pct = stated
+    else:
+        table = data.benefit_scale_table_dict_of(                    # noqa: F821
+            table_generation(data.benefit_scale_table_generations())) # noqa: F821
+        pct = float(table["benefit_pct"][
+            (benefit_scale_id(), g)])
+    factor = care_place_factor()                                     # noqa: F821
+    if factor == 1.0:
+        return pct
+    return pct * factor
+
+
+def home_care_pct():
+    """The share of the annuity paid for care at home: ``float(model_point()["home_care_pct"])``.
+
+    The neutral value 1.0 leaves every grade at its percentage, :func:`benefit_pct`; a value
+    below 1.0 turns the annuity down to the home-care mix of :func:`care_place_factor`. A value
+    below 0.0 or above 1.0 is rejected with a ``ValueError`` that names the column.
+    """
+    column = "home_care_pct"
+    value = float(model_point()[column])                             # noqa: F821
+    if value < 0.0 or value > 1.0:
+        raise ValueError("%s is %s: a share of the annuity is 0.0 to 1.0" % (column, value))
+    return value
+
+
+def care_place_factor():
+    """The factor on the percentage of every grade for the place of care: 1.0 where the whole
+    annuity is paid for care wherever it is given, else the mix of the two settings.
+
+    Where :func:`home_care_pct` is 1.0 the factor is 1.0 and the share of home care
+    ``home_care_share`` of *param_tariff_type.csv* is not read. Otherwise, with
+    ``s = home_care_share`` (0.70 **[Setzung]**: 70 % of the care cases are given at home),
+    the factor is ``s x home_care_pct() + (1 - s)``: the home share pays ``home_care_pct()``, the
+    rest of the cases pay in full. It is applied to every grade in the best estimate and in the
+    first order alike, so the benefit, the premium, the equivalence and the reserve all read it
+    through :func:`benefit_pct`.
+    """
+    if home_care_pct() == 1.0:
+        return 1.0
+    s = float(param("home_care_share"))                              # noqa: F821
+    return s * home_care_pct() + (1.0 - s)
 
 
 def waiver_from_grade():

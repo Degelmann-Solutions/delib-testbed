@@ -526,6 +526,10 @@ python -m pytest lifelib/libraries/delib/tests/test_model_conventions_de.py -q -
 
 The five columns `benefit_pct_pg1` to `benefit_pct_pg5` of the model point carry the shares of the annuity agreed in the contract. A value from 0.0 to 1.0 goes before the share of the tariff schedule `benefit_scale_id` for that grade, `benefit_pct_stated(g)` reads it (above 1.0: `ValueError` naming the column) and `benefit_pct(g)` returns it without reading the table; -1.0 leaves the grade to the schedule and changes nothing. The annuity, the waiver, the premium from the equivalence, `check_prem_equiv_resid` and the reserve read `benefit_pct(g)` and so follow it. See `technical-notes.md`, "The Leistungsstaffel agreed in the contract".
 
+## The home-care share of the annuity
+
+The column `home_care_pct` of the model point (0 to 1, neutral 1.0) is the share of the annuity paid for care at home; the cell `home_care_pct()` reads it and rejects a value outside 0.0 to 1.0 with a `ValueError` that names the column. The place of care is not a state of the model, so the share enters as a mixing factor: `care_place_factor()` is 1.0 at the neutral `home_care_pct` 1.0 and otherwise `home_care_share x home_care_pct() + (1 - home_care_share)`, with `home_care_share` = 0.70 of `param_tariff_type.csv` (**[Setzung]**, decision of the owner, 2026-12-08), that is 70 % of the cases at home and 30 % in full. The extended cell `benefit_pct(g)` multiplies the percentage of every grade by this factor, so the annuity, the waiver, the premium equivalence and the reserve all follow it, in the best estimate and in the first order alike. No check cell is changed. See `technical-notes.md`, "The home-care share of the annuity".
+
 <!-- BEGIN generated citation links -- regenerate with tools/gen_citation_links.py -->
 [R11]: #delib-pflegerentenversicherung-r11
 [R13]: #delib-pflegerentenversicherung-r13

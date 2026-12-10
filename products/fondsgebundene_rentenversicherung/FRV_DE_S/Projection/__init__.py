@@ -1503,6 +1503,33 @@ def fund_switch_scope():
     return v
 
 
+def rebalancing():
+    """The switch of the annual rebalancing: 1 where the funds are brought back to the
+    allocation on every policy anniversary, 0 otherwise, from the model point's
+    ``rebalancing`` column; 0, the neutral value, on every point.  Read only by
+    :func:`is_rebalance_mth`, and there only with more than one fund."""
+    return int(model_point()["rebalancing"])                         # noqa: F821
+
+
+def is_rebalance_mth(t):
+    """Whether the funds of the account are rebalanced to the allocation at the start of
+    month t.
+
+    True where :func:`rebalancing` is 1, the account is held in more than one fund
+    (:func:`fund_multi`), t lies after the first projected month and before
+    :func:`payout_t`, and t is the first month of a *Versicherungsjahr*:
+    ``duration_mth(t) % 12 == 0``.  On a single fund, or with the switch at 0, it is False in
+    every month and nothing changes.  The rebalancing moves no euro: the *Fondsguthaben* of
+    the month before is divided again over the funds by :func:`fund_share_mth`, the total
+    stays as it is and no charge is taken.
+    """
+    if rebalancing() != 1:                                           # noqa: F821
+        return False
+    if not fund_multi():                                             # noqa: F821
+        return False
+    return t_start() < t < payout_t() and duration_mth(t) % 12 == 0  # noqa: F821
+
+
 def unit_price_open_of(t, fund):
     """The *Anteilspreis* of ``fund`` at the start of month t: ``unit_price_init()`` in the
     frame's first month, every fund opening at the price the point states, else
@@ -1524,11 +1551,18 @@ def units_of_pp(t, fund):
     In the frame's first month the core's ``fund_units_init()`` times :func:`fund_share`,
     the units the point states split by the allocation; then the closing value of the fund
     in the month before over its closing price, 0.0 after :func:`payout_t`.
+
+    In a rebalancing month, :func:`is_rebalance_mth`, the whole closing *Fondsguthaben* of the
+    month before is divided over the funds by the share :func:`fund_share_mth` of the month,
+    the allocation of the new money in force, and over the closing price of the fund.
     """
     if t <= t_start():                                               # noqa: F821
         return fund_units_init() * fund_share(fund)                  # noqa: F821
     if t > payout_t():
         return 0.0
+    if is_rebalance_mth(t):                                          # noqa: F821
+        return (av_pp_at(t - 1, "BEF_DECR") * fund_share_mth(t, fund)  # noqa: F821
+                / unit_price_of(t - 1, fund))                        # noqa: F821
     return fund_value_pp_at(t - 1, fund, "BEF_DECR") / unit_price_of(t - 1, fund)
 
 
@@ -3660,7 +3694,16 @@ def units_roll_fwd_resid_of(t, fund):
     money buys at the opening price and those cancelled at the closing price for its
     :func:`fund_weight` of what the month takes out of the account in euro (the charges,
     the *Teilentnahme* and the *Risikobeitrag*, less the movements at ``end`` and the surplus
-    credit)."""
+    credit).
+
+    Where :func:`is_rebalance_mth` holds at t + 1, the residual is measured against the units
+    the rebalancing sets: the closing *Fondsguthaben* of month t over the share of month t + 1
+    at the closing price of month t.  The check thereby holds the target share in the month of
+    the rebalancing."""
+    if is_rebalance_mth(t + 1):                                      # noqa: F821
+        return (units_of_pp(t + 1, fund)                             # noqa: F821
+                - av_pp_at(t, "BEF_DECR") * fund_share_mth(t + 1, fund)  # noqa: F821
+                / unit_price_of(t, fund))                            # noqa: F821
     out = (charge_admin_fund_pp(t) + charge_policy_fee_pp(t) + withdrawals_pp(t)
            + charge_risk_pp(t) - surplus_credit_pp(t))
     if account_move_columns():                                       # noqa: F821

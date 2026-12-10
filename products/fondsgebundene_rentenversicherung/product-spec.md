@@ -261,6 +261,10 @@ Footnotes to **[std]** rows:
    The customer can place the premiums in both funds: the allocation `mix_a` puts 70 % in
    `fonds_a` and 30 % in `fonds_b`, `mix_b` 30 % and 70 % (decision of the owner, 2026-12-08);
    each fund keeps its own units, price and return, and the *Fondsguthaben* is their sum.
+   With the model point's `rebalancing` at 1 the funds are brought back to the agreed split at
+   each policy anniversary: the *Fondsguthaben* is divided again over the funds by the share of
+   the allocation in force, the total does not change and no fee is charged. The rebalancing
+   moves no euro between the policyholder and the insurer; it fixes the mix of the units only.
 7. **Both conventions are now confirmed at one carrier.** Units are bought at the *Rücknahmepreis*
    — § 14 Abs. 1 AVB — and the *Verbraucherinformation* says outright *"Ausgabeaufschläge und
    Depotkosten fallen nicht an"* [S2]. The *Bewertungsstichtag* convention is more elaborate than

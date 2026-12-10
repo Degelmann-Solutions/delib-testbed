@@ -119,6 +119,16 @@ inside the *Anteilspreis*, it never appears in a policy ledger, so
 `fund_return_net_ann(t) = gross − ter` nets it off the assumed return instead. Charging it
 explicitly double-counts; ignoring it overstates the policyholder's return.
 
+With more than one fund the units of each fund are a state variable of their own, and the
+funds can drift apart with their returns. Where the model point's `rebalancing` is 1, the
+account is brought back to the agreed split on every policy anniversary, `is_rebalance_mth(t)`
+(`duration_mth(t) % 12 == 0`, strictly inside the *Aufschubzeit*): the whole *Fondsguthaben* of
+the month before is divided over the funds by `fund_share_mth(t, fund)`, the units of each fund
+are set to `av_pp_at(t - 1, "BEF_DECR") x share / unit_price_of(t - 1, fund)`, and the total
+does not change, since no charge is taken. The rebalancing is the target the unit identity is
+held to in the month before it, `units_roll_fwd_resid_of`. With `rebalancing` 0, or on one
+fund, nothing changes.
+
 ## `net_cf` is the non-unit stream
 
 Every benefit paid before *Rentenbeginn* — the death benefit up to the fund, the

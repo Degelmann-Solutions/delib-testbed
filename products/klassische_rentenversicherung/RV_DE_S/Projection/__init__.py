@@ -2540,10 +2540,31 @@ def annuity_sur_mth_pp(k):
     fifth, ``zusatzdynamik``, is a rule of this product with its two parameters **[std]** too.
 
     On a point in payment at the valuation date the *Überschussrente* it states,
-    ``annuity_sur_pp_init() / 12``, level in every year.
+    ``annuity_sur_pp_init() / 12``, is the starting level of every year, and the use
+    ``surplus_use_payout()`` then sets how it moves from there. Rule, stated in English:
+    for a contract in payment at the valuation date (``is_payout_init()``) let
+    ``u0 = annuity_sur_pp_init() / 12`` and ``s = max(0, k - duration_m_init() // 12)``, the
+    completed policy years since the valuation date. If ``s == 0`` the result is ``u0``, so
+    the policy year of the valuation date pays exactly the stated surplus annuity. For
+    ``volldynamisch`` the result is ``(g0 + u0) * (1 + sur_ann_growth) ** s - g0``; for
+    ``teildynamisch`` it is ``u0 + g0 * ((1 + sur_ann_theta * sur_ann_growth) ** s - 1)``,
+    where ``g0 = annuity_guar_mth_pp()`` is the guaranteed monthly annuity. For ``konstant``,
+    ``fallend`` and ``zusatzdynamik`` the result is ``u0``, level, as before. Nothing changes
+    for a contract before *Rentenbeginn*, and no error is raised for any use.
     """
     if is_payout_init():                                             # noqa: F821
-        return annuity_sur_pp_init() / 12.0                          # noqa: F821
+        u0 = annuity_sur_pp_init() / 12.0                            # noqa: F821
+        s = max(0, k - duration_m_init() // 12)                      # noqa: F821
+        if s == 0:
+            return u0
+        use = surplus_use_payout()                                   # noqa: F821
+        g0 = annuity_guar_mth_pp()                                   # noqa: F821
+        if use == "volldynamisch":
+            return (g0 + u0) * (1.0 + param("sur_ann_growth")) ** s - g0  # noqa: F821
+        if use == "teildynamisch":
+            return (u0 + g0 * ((1.0 + param("sur_ann_theta") * param("sur_ann_growth")) ** s
+                               - 1.0))                               # noqa: F821
+        return u0
     mp = model_point()
     n = aufschub_y()
     if k < n:

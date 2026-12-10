@@ -1316,6 +1316,23 @@ year, guaranteed and surplus parts together. The two parameters are read only on
 are unchanged. The rule applies only on a contract before the *Rentenbeginn* whose `surplus_use_payout` is
 `zusatzdynamik`; on the other values of the column nothing changes and no error is raised.
 
+**Surplus annuity of a pensioner at the valuation date (rule of the product, [std]).** For a contract in
+payment at the valuation date (`claim_status` `annuity`, `guarantee_runoff`, `survivor_annuity` or
+`payout_suspended`, that is `is_payout_init()`) the surplus annuity follows the use of the surplus for the
+whole payout period. Let `u0 = annuity_sur_pp_init / 12` be the stated monthly surplus annuity, `g0` the
+guaranteed monthly annuity `annuity_guar_mth_pp()`, and `s = max(0, k - duration_m_init() // 12)` the
+completed policy years since the valuation date. The policy year of the valuation date pays exactly `u0`
+(`s = 0`). Then:
+
+    U(k) = (g0 + u0) x (1 + sur_ann_growth)^s - g0                  volldynamisch
+         = u0 + g0 x ( (1 + sur_ann_theta x sur_ann_growth)^s - 1 ) teildynamisch
+         = u0                                                       konstant, fallend, zusatzdynamik
+
+The stated surplus annuity is the level reached at the valuation date and the dynamic forms rise from it;
+the constant form stays on its level. The rule is read by `annuity_sur_mth_pp(k)` on its first branch only,
+reads `surplus_use_payout()` and `annuity_guar_mth_pp()`, and changes no other cell. On a contract before the
+*Rentenbeginn* nothing changes, and no error is raised for any value of the column. No check cell is changed.
+
 `a(t)` is the mechanic the *Rentengarantiezeit* consists of: inside the guarantee window the
 instalment is due whether or not the annuitant is alive, so it is weighted by the **annuitised**
 count and not by survivors [R17] [R24], and the window is `12m` **instalments**. Because

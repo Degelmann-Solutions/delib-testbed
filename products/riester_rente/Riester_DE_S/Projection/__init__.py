@@ -1102,9 +1102,16 @@ def mindesteigenbeitrag_pp(k):
     incomes: on model point 4, 60,00 € of own money draws 775,00 € of Zulagen.  Zero once
     contributions have ceased, which is also the guard that keeps
     :func:`zulage_granted_pp` from dividing by zero.
+
+    A year of ``mittelbar`` eligibility (§ 79 Satz 2 EStG) has no income-dependent minimum:
+    the cell gives the 60 € *Sockelbeitrag* alone, not struck on the earnings and not less the
+    entitlement, because the indirectly eligible spouse pays the flat minimum on the contract.
+    Every other year, ``unmittelbar`` or ``none``, is struck as above.
     """
     if not prem_due(12 * k):
         return 0.0
+    if is_accum_y(k) and zulage_eligibility(k) == "mittelbar":
+        return param("sockelbeitrag")                                # noqa: F821
     return max(param("sockelbeitrag"),                               # noqa: F821
                min(param("mindesteigenbeitrag_rate") * income_ref(k),       # noqa: F821
                    param("foerder_ceiling"))                         # noqa: F821
@@ -1240,7 +1247,8 @@ def zulage_eligibility(k):
 
     ``unmittelbar`` (directly eligible, § 10a Abs. 1 EStG), ``mittelbar`` (indirectly
     eligible through the spouse, § 79 Satz 2 EStG) or ``none`` (no Zulage for the year);
-    every shipped row is ``unmittelbar``.  Another value raises ``ValueError`` naming it.
+    the paths of the shipped schedule are ``unmittelbar``, except the path ``mittelbar``, which
+    is ``mittelbar`` in every year.  Another value raises ``ValueError`` naming it.
     """
     value = data.zulage_schedule_dict()["eligibility"][(zulage_id(), k)]  # noqa: F821
     if value not in ("none", "unmittelbar", "mittelbar"):

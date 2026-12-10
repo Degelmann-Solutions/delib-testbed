@@ -211,7 +211,7 @@ reach to draw the subsidy, computed from the saver's own income and reduced by t
 
 | Parameter | Representative value | Basis |
 |---|---|---|
-| *Mindesteigenbeitrag* | `min(4 % × previous calendar year's beitragspflichtige Einnahmen, 2 100 €) − Zulagenanspruch`, floored at the *Sockelbeitrag*. § 86 Abs. 1 Satz 2 sets it out in that order — 4 % of the prior year's contribution-liable earnings, "jedoch nicht mehr als der in § 10a Absatz 1 Satz 1 genannte Höchstbetrag, vermindert um die Zulage nach den §§ 84 und 85" | [R10] [REG-R42] |
+| *Mindesteigenbeitrag* | `min(4 % × previous calendar year's beitragspflichtige Einnahmen, 2 100 €) − Zulagenanspruch`, floored at the *Sockelbeitrag*. § 86 Abs. 1 Satz 2 sets it out in that order — 4 % of the prior year's contribution-liable earnings, "jedoch nicht mehr als der in § 10a Absatz 1 Satz 1 genannte Höchstbetrag, vermindert um die Zulage nach den §§ 84 und 85" | [R10] [REG-R42]. For a year of *mittelbar* eligibility (§ 79 Satz 2 EStG) the minimum is the 60 € *Sockelbeitrag* alone, not struck on the earnings and not less the entitlement (decision of the owner, 2026-12-08) |
 | Percentage | **4 %** (§ 86 Abs. 1 Satz 2). The phase-in at 1 % (2002–03), 2 % (2004–05), 3 % (2006–07) and the 2008 arrival at 4 % are **historic and not in the consolidated text** | [R10]; rate confirmed, history [R17] `[unverified]` |
 | Cap on the base; floor on the result | **2 100 €**, the § 10a Abs. 1 Satz 1 ceiling itself — § 86 cross-refers to it rather than restating it, so the two can never diverge. **Where one spouse is only *mittelbar* eligible the ceiling rises by 60 € to 2 160 €** for the deducting spouse (§ 10a Abs. 3 Satz 3). *Sockelbeitrag* **60 €** a year "ab dem Jahr 2005" (§ 86 Abs. 1 Satz 4). That the 2 100 € has **not been raised since 2008** is a historical claim the consolidated text cannot support | [R6] [R10] [REG-R42]; the "since 2008" claim `[unverified]` |
 | Reference income; under-payment | The base is the **previous** calendar year's income, so the entitlement for contribution year `t` is a function of income in `t − 1`; and under-payment is **proportional, not a cliff** — § 86 Abs. 1 Satz 6: "Die Kürzung der Zulage ermittelt sich nach dem Verhältnis der Altersvorsorgebeiträge zum Mindesteigenbeitrag." Pay half the minimum, receive half the Zulagen | [R10] [REG-R42] |
@@ -567,7 +567,7 @@ second tax pool [R12]. The rule that decides the whole subsidy stream is therefo
 **person**, not of the contract, and one the insurer does not itself observe — the ZfA does [R11].
 The reference implementation carries it as a per-period flag on an external schedule, **[std]**
 default "*unmittelbar* eligible throughout", with a dedicated model point exercising a mid-term
-lapse.
+lapse. The path `mittelbar` of `zulage_schedule.csv` (the spouse of an *unmittelbar* eligible saver, § 79 Satz 2 EStG) carries `eligibility` = `mittelbar` in every year 0–59 and the Grundzulage alone; in such a year the *Mindesteigenbeitrag* is the 60 € *Sockelbeitrag* alone, the minimum contribution a *mittelbar* eligible spouse pays (decision of the owner, 2026-12-08). Every other year, and every other path, is unchanged.
 
 The contribution rule [R10] [REG-R42], written as the model implements it:
 

@@ -42,8 +42,8 @@ charge rate and not one *Rentenfaktor* was established at any carrier.
   Every benefit this contract pays before *Rentenbeginn* — the death benefit up to the fund, the
   *Rückkaufswert*, the *Teilentnahme*, the capital released at *Rentenbeginn* — is funded by
   cancelling the policyholder's own units, so a gross presentation would count the same money
-  twice. `net_cf(t)` is therefore **charges collected, less insurer expenses, less commission,
-  less the death strain**. `expenses` **excludes** commission, which is published as its own
+  twice. `net_cf(t)` is therefore **charges collected, plus the fund companies' refunds, less
+  insurer expenses, less commission, less the death strain**. `expenses` **excludes** commission, which is published as its own
   `commissions` cells and column — the delib convention, stated the same way on `KLV_DE_S`,
   `Basis_DE_S`, `Riester_DE_S` and `RLV_DE_S`, and the opposite of the frlib chassis. The
   gross flows are still published — `premiums`, `prem_to_av`, `claims_death`,
@@ -454,7 +454,7 @@ declared rate.
 |---|---|---|
 | Charge scale (`charge_table.csv`) | `std_gross`: α 2.50 %, spread 5 years, β 4.00 %, γ 0.30 % p.a., *Stückkosten* 3.00 EUR/month, *Zuzahlungskosten* 2.50 %, *Stornoabzug* 0.00 % | levels **[std]** (1) |
 | Charge variants | `std_netto` (α 0, β 1.00 %, γ 0.20 %, fee 2.00); `std_high` (β 10.00 %, γ 1.20 %, fee 5.00, *Stornoabzug* 2.00 %); `std_low` (α 1.00 %, β 2.00 %, γ 0.10 %, fee 0.00) | **[std]** (1) |
-| *Kickback* credited back | **0.00 % p.a.** — the composite's fund is passive and pays no trail | **[std]** (2) |
+| *Kickback* credited back | **0.00 % p.a.** on the composite, whose fund is passive and pays no trail; **0.30 % p.a.** of the *Fondsguthaben* on the funds `fonds_a` and `fonds_b` (`kickback_ann`), kept by the insurer and not credited to the policyholder | **[std]** (2); the 0.30 % a **Setzung**, decision of the owner, 2026-12-08 |
 | Current *Rentenfaktor* | `std_2026`: equal to the guaranteed factor, so the `max()` is exercised without injecting an unsourced uplift. `rich_current`: 12 % above it | **[std]** (3) |
 | *Ablaufmanagement* | A linear glide of the **gross** return from the scenario's rate to `mmkt_return_ann` = 1.50 % p.a. over the last 60 months; off unless the policy's `glide_rule_id` names a rule that glides, `standard` | **[std]** (4) |
 | *Überschuss* credit | **None.** Omitting it biases the projected *Fondsguthaben* **downward** | [R5] [R14]; omission **[std]** |
@@ -488,6 +488,10 @@ declared rate.
    about 52 % is returned on average, with a further 19 % of business carrying rebates paid
    directly to the intermediary at about 0,50 % [R11]. So `0.00 %` models the cheap end of a real
    and material flow, and the composite's argued 0 %–0,50 % range understates the observed one.
+   The funds `fonds_a` and `fonds_b` carry a refund of 0,30 % p.a. of their *Fondsguthaben*,
+   set by decision of the owner, 2026-12-08, which the insurer keeps whole: it is the insurer's
+   income in `net_cf`, and no share is passed on to the policyholder, which would be a rule of
+   the *Überschussbeteiligung* this model does not have.
    How a credited rebate enters the PRIIPs cost calculation is the one limb still open [R7] [R8]
    [REG-R32].
 3. Setting the current factor equal to the guaranteed one keeps the base run reproducible from
@@ -920,7 +924,7 @@ composite it is the *Fondsguthaben* exactly, and `claims_lapse` is then the whol
     is_netto_cost_group(); the direkt rates apply where is_direkt_channel())
 
     net_cf(t) = charge_acq(t) + charge_admin_prem(t) + charge_admin_fund(t)
-                + charge_policy_fee(t) + charge_risk(t) + stornoabzug(t)
+                + charge_policy_fee(t) + charge_risk(t) + stornoabzug(t) + kickback_cf(t)
                 − expenses(t) − commissions(t) − death_strain(t)
 
     liability_cf(t) = − net_cf(t)
@@ -1255,7 +1259,7 @@ end-of-month count is `pols_if_at(t, "AFT_DECR")`, and the closing fund of the s
 | `guar_value` | The level of the guarantee (*Garantiestand*) at month t |
 | `guar_shortfall` | The amount by which the account lies below the present value of the guarantee at month t |
 | `surplus_credit` | The surplus credited to the account in month t |
-| `kickback_cf` | The refunds of the fund companies (*Rückvergütung*) of month t, a stream of its own of which a share per fund is passed on |
+| `kickback_cf` | The refunds of the fund companies (*Rückvergütung*) of month t: `kickback_pp(t) · pols_if(t)`, with `kickback_pp(t) = kickback_ann / 12 · B(t)`, `B(t)` the *Fondsguthaben* at `BEF_CHARGE` of the funds with rows in `fund_table.csv`; 0 on the neutral `composite`. It is income of `net_cf` and is kept whole by the insurer |
 | `guarantee_fee` | The guarantee fee charged in month t on the in-force book, `G(t) · pols_if(t)`; part of `charge_admin_fund`, not a sum term |
 | `annuity_guar_pp` | The annuity per policy by the guaranteed annuity factor at month t, a state of the conversion |
 | `annuity_curr_pp` | The annuity per policy by the current annuity factor at month t, a state of the conversion |
@@ -1265,7 +1269,7 @@ Seven `check_*()` cells are published, each a `bool` over all `t` with a per-`t`
 
 | Check | Identity |
 |---|---|
-| `check_net_cf()` | **delib ruling 1.** `net_cf = charge_acq + charge_admin_prem + charge_admin_fund + charge_policy_fee + charge_risk + stornoabzug − expenses − commissions − death_strain`, to `check_tol` times the larger of 1 and the month's `abs(net_cf(t))` |
+| `check_net_cf()` | **delib ruling 1.** `net_cf = charge_acq + charge_admin_prem + charge_admin_fund + charge_policy_fee + charge_risk + stornoabzug + kickback_cf − expenses − commissions − death_strain`, to `check_tol` times the larger of 1 and the month's `abs(net_cf(t))` |
 | `check_prem_split()` | `premiums = prem_to_av + charge_acq + charge_admin_prem` — the *Beitragsverrechnung* closes |
 | `check_units_roll_fwd()` | `units_pp(t+1) = units_pp(t) + units_bought_pp(t) − units_cancelled_pp(t)` — no price term |
 | `check_av_roll_fwd()` | `F_BEF_DECR(t) = (F(t) + A(t))·(1 + i(t)) − charges − W(t)` — the price term, once |

@@ -148,11 +148,13 @@ here is one line:
 
 ```
 net_cf = charge_acq + charge_admin_prem + charge_admin_fund + charge_policy_fee
-         + charge_risk + stornoabzug − expenses − commissions − death_strain
+         + charge_risk + stornoabzug + kickback_cf − expenses − commissions − death_strain
 ```
 
-Charges in, the insurer's own expenses, its commission and the death strain out, and nothing
-else. `expenses` **excludes** commission and `commissions` is its own cells and its own
+Charges and the fund companies' refunds in, the insurer's own expenses, its commission and the
+death strain out, and nothing else. The refund, `kickback_cf`, is the *Rückvergütung* of the
+fund companies, a yearly rate of the *Fondsguthaben* of each fund that has rows in
+`fund_table.csv`; the insurer keeps it whole, and no units are cancelled for it. `expenses` **excludes** commission and `commissions` is its own cells and its own
 `result_cf()` column — the delib convention, stated the same way on `KLV_DE_S`, `Basis_DE_S`,
 `Riester_DE_S` and `RLV_DE_S`, and the opposite of the frlib chassis, where commission sits
 inside the expense total. Taking both conventions at once double-counts the commission.
@@ -455,6 +457,7 @@ being a *configuration* and not an assumption.
 | `fund_scenario_table.csv` | Gross return and TER by `(scenario_id, policy_year)`: `base`, `etf`, `zero`, `stress` | **[std]** deterministic paths. Not forecasts and **not PRIIPs scenarios** [R8] [R9] [REG-R32] — and note that on the profession's own standard a German Schicht-3 unit-linked annuity is a **PRIIP Kategorie 4** product whose scenarios come from a stochastic capital-market model, not from an underlying's own return history [R18] |
 | `fund_table.csv` | Gross return and TER by `(fund_id, policy_year)`, `policy_year` 1 to 50, for `fonds_a` (7.0 % gross, 1.5 % TER p.a., actively managed equity fund) and `fonds_b` (3.0 % gross, 0.6 % TER p.a., defensive bond fund); a fund with rows no longer follows `scenario_id`, the neutral `composite` has none and follows the scenario | **[std]**, set by decision of the owner, 2026-12-08; round assumptions, not forecasts and not PRIIPs scenarios |
 | `param_tariff_type.csv`, items `fund_alloc_mix_a_share_a` (0.7) and `fund_alloc_mix_b_share_a` (0.3) | Share of `fonds_a` in the allocation `mix_a` and `mix_b` of the premium to two funds, the rest is `fonds_b`; read by `fund_alloc_pairs(alloc)`, which the overridden hook `fund_alloc_shares()` returns for the point's `fund_alloc_id` | **Setzung**, decision of the owner, 2026-12-08 |
+| `param_tariff_type.csv`, item `kickback_ann` (0.003) | Yearly refund of the fund companies to the insurer, 0.30 % p.a. of the *Fondsguthaben* at `BEF_CHARGE` of each fund with rows in `fund_table.csv`, paid monthly as a twelfth; read by `kickback_pp(t)`, summed over the funds of `fund_alloc_shares()` where `fund_multi()`. The neutral `composite` has no rows and gets no refund. The insurer keeps the refund whole; no units are cancelled for it, and it is income of `net_cf` outside the unit fund | **Setzung**, decision of the owner, 2026-12-08 |
 | Model point columns `fund_alloc_next_id`, `fund_switch_m`, `fund_switch_scope` | The fund switch for future premiums: from policy month `fund_switch_m`, with scope `premium` or `both`, the new money (premiums, *Zuzahlungen*) is allocated by `fund_alloc_next_id` (`fund_share_mth`); the units held stay in their funds. The reallocation of the existing *Fondsguthaben* (*Umschichtung*, scope `capital`) is not computed. Neutral on `-` or 0 | this product, `fund_switch_acts()`, `fund_alloc_shares()` |
 | `rentenfaktor_table.csv` | Guaranteed and current factors by `(factor_id, annuity_age)`, ages 60–75 | **[std] and derived, not observed**: `10 000 / (12 · T_eff(x))` with `T_eff(x) = 100/3 − 0.75 (x − 67)` at a 0 % *Rechnungszins* — confirmed for a fondsgebundene tariff on DAV 2004 R [S2] [S10] [R16] [R22] [REG-R49] — giving exactly **25,00 at 67**. **Observed guaranteed factors at *Rentenbeginn* 67 are 25,22 / 24,12 / 22,91 / 21,83 € at deferments of 12 / 20 / 30 / 40 years** [S15], so the shipped table is about 9 % generous at the anchor cell and, being flat in the deferment, cannot reproduce the generational gradient. `std_2026` sets the current factor equal to the guaranteed one; `rich_current` 12 % higher |
 | `glide_rule_table.csv` | The rules of the *Ablaufmanagement* by `glide_rule_id`: `none`, and `standard`, the linear glide of the gross return; `glide` says whether a rule glides | **[std]**: no ramp length, destination or opt-in rule was established; length and target of the glide are `glide_months` and `mmkt_return_ann` of the parameter files |

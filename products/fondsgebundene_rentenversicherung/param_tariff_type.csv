@@ -30,3 +30,4 @@ sur_ann_rate,0.12,Setzung,"yearly bonus annuity expected from surplus under surp
 sur_ann_theta,0.5,Setzung,"share of the expected surplus under surplus_use_payout bonusrente that raises the annuity at once as a non-guaranteed bonus annuity; the same share times sur_ann_growth sets the yearly rise; decision of the owner, 2026-12-08"
 fund_alloc_mix_a_share_a,0.7,Setzung,"share of the fund fonds_a in the allocation mix_a of the premium to two funds, the rest is fonds_b; decision of the owner, 2026-12-08"
 fund_alloc_mix_b_share_a,0.3,Setzung,"share of the fund fonds_a in the allocation mix_b of the premium to two funds, the rest is fonds_b; decision of the owner, 2026-12-08"
+kickback_ann,0.003,Setzung,"yearly refund of the fund companies to the insurer as a share of the fund value of each fund in fund_table.csv, kept by the insurer and not passed on; decision of the owner, 2026-12-08"

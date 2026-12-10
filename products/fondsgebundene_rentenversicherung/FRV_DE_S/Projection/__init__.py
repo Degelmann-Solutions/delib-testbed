@@ -3227,10 +3227,11 @@ def comm_renew(t):
 def net_cf(t):
     """The **non-unit** net cash flow in month t, income positive.
 
-    ``charges collected + stornoabzug - expenses - commissions - death_strain``.  Every
-    benefit paid before *Rentenbeginn* is funded by cancelling the policyholder's own units
-    and is therefore absent from this line; what the insurer earns is the charge stack and
-    what it bears is its own expenses, its commission and the net amount at risk.
+    ``charges collected + stornoabzug + kickback_cf - expenses - commissions - death_strain``.
+    Every benefit paid before *Rentenbeginn* is funded by cancelling the policyholder's own
+    units and is therefore absent from this line; what the insurer earns is the charge stack
+    and the fund companies' refunds (:func:`kickback_cf`), and what it bears is its own
+    expenses, its commission and the net amount at risk.
 
     On the anchor cell the inception month ``t = 0`` is **-1 966,23 EUR** — the acquisition
     commission and the issue expense both fall there while the acquisition charge that
@@ -3265,6 +3266,9 @@ def net_cf(t):
     out = (charge_acq(t) + charge_admin_prem(t) + charge_admin_fund(t)
            + charge_policy_fee(t) + charge_risk(t) + stornoabzug(t)
            - expenses(t) - commissions(t) - death_strain(t))
+    refund = kickback_cf(t)
+    if refund != 0.0:
+        out = out + refund
     alloc = ret_alloc_strain(t)
     if alloc != 0.0:
         out = out - alloc
@@ -3604,6 +3608,8 @@ def check_net_cf_resid(t):
     and this residual rebuilds the first two terms **by a different route** — as
     ``premiums - prem_to_av``, which is what the *Beitragsverrechnung* leaves behind —
     so the check crosses the unit / non-unit boundary rather than restating the formula.
+    The fund companies' refunds, :func:`kickback_cf`, sit outside the unit fund and are
+    added where they are not 0.
     A charge added to the ledger and not to ``net_cf``, or an account-value benefit
     wrongly booked as an insurer outgo, fails here.  The riders' premiums are in ``premiums``
     and so in ``premiums - prem_to_av``; the riders' benefits, the column ``claims_rider``,
@@ -3629,6 +3635,9 @@ def check_net_cf_resid(t):
                + charge_admin_fund(t) + charge_policy_fee(t)
                + charge_risk(t) + stornoabzug(t)
                - expenses(t) - commissions(t) - death_strain(t))
+    refund = kickback_cf(t)
+    if refund != 0.0:
+        rebuilt = rebuilt + refund
     alloc = ret_alloc_strain(t)
     if alloc != 0.0:
         rebuilt = rebuilt - alloc
@@ -4006,13 +4015,51 @@ def surplus_credit(t):
     return 0.0
 
 
-def kickback_cf(t):
-    """The refunds of the fund companies (*Rückvergütung*) of month t, a stream of its own of which
-    a share per fund is passed on; 0.
+def kickback_pp(t):
+    """The refund of the fund companies (*Rückvergütung*) per policy in month t: the yearly
+    rate ``kickback_ann`` of the *Fondsguthaben* at ``"BEF_CHARGE"`` over twelve months, 0.0
+    from :func:`payout_t` on.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    The base is the balance of the funds that have rows in *fund_table.csv*, before the
+    month's charges. With :func:`fund_multi` it is the sum of :func:`fund_value_pp_at` over the
+    funds of :func:`fund_alloc_shares` where :func:`fund_has_table` holds; otherwise
+    :func:`av_pp_at` at the same point where the point's fund has rows. The neutral
+    ``composite`` has no rows, so its base is 0.0 and no refund is read there. The refund is
+    the insurer's own income: no units are cancelled for it, and the insurer keeps it whole;
+    passing it on to the policyholder would be a rule of the surplus participation, which
+    this model does not have.
+
+    Override reason: the fund companies refund part of the running costs of a fund to the
+    insurer, products/fondsgebundene_rentenversicherung/technical-notes.md
     """
+    if t >= payout_t():                                              # noqa: F821
+        return 0.0
+    if fund_multi():                                                 # noqa: F821
+        base = 0.0
+        for fund, _share in fund_alloc_shares():                     # noqa: F821
+            if fund_has_table(fund):                                 # noqa: F821
+                base = base + fund_value_pp_at(t, fund, "BEF_CHARGE")  # noqa: F821
+    elif fund_has_table(fund_id()):                                  # noqa: F821
+        base = av_pp_at(t, "BEF_CHARGE")                             # noqa: F821
+    else:
+        base = 0.0
+    if base == 0.0:
+        return 0.0
+    return float(param("kickback_ann")) / 12.0 * base                # noqa: F821
+
+
+def kickback_cf(t):
+    """The refunds of the fund companies (*Rückvergütung*) of month t: :func:`kickback_pp`
+    times the in-force policies ``pols_if(t)``; 0.0 where no refund is earned, the neutral
+    ``composite`` among them.
+
+    A result column of the schema of the result tables, of this product class alone. It is
+    an income of the insurer outside the unit fund, so :func:`net_cf` adds it where it is not
+    0.0, and :func:`check_net_cf_resid` rebuilds it in the same way.
+    """
+    rebate = kickback_pp(t)                                          # noqa: F821
+    if rebate != 0.0:
+        return rebate * pols_if(t)                                   # noqa: F821
     return 0.0
 
 
@@ -4076,11 +4123,12 @@ def result_cf_columns():
 
     Behind the statement stand the result columns of the schema build, ``res_tariff``, ``zzr``,
     ``claims_rider``, ``claims_annuity``, ``fees_event``, ``av_conv``, ``av_guard``,
-    ``guar_value``, ``guar_shortfall``, ``surplus_credit``, ``kickback_cf``,
-    ``annuity_guar_pp`` and ``annuity_curr_pp``: each is zero in every month, since no formula
-    computes it yet, and none enters ``net_cf`` or a check, but ``claims_rider``, the riders'
-    benefits, which ``net_cf`` and ``check_net_cf_resid`` subtract where it is not 0, and
-    ``surplus_credit``, which the use ``fonds`` computes.  ``guarantee_fee`` is the
+    ``guar_value``, ``guar_shortfall``, ``surplus_credit``, ``annuity_guar_pp`` and
+    ``annuity_curr_pp``: each is zero in every month, since no formula computes it yet, and
+    none enters ``net_cf`` or a check, but ``claims_rider``, the riders' benefits, which
+    ``net_cf`` and ``check_net_cf_resid`` subtract where it is not 0, and ``surplus_credit``,
+    which the use ``fonds`` computes. ``kickback_cf``, the fund companies' refunds, is computed
+    by :func:`kickback_pp` where the fund has rows in *fund_table.csv*, and ``net_cf`` adds it.  ``guarantee_fee`` is the
     *Garantiegebühr* of the month on the in-force book where :func:`guarantee_fee_ann` is
     above 0; it is already taken inside ``charge_admin_fund``, which enters ``net_cf``, and
     it enters no sum of its own.

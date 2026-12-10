@@ -227,7 +227,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `surplus_switch_m` | int ≥ 0 | Policy month from which the use of surplus changes; 0 for never. Neutral value `0` on every point | none |
 | `bonus_si_init` | number ≥ 0 | The bonus sum already allotted at the valuation date. Neutral value `0.0` on every point | none |
 | `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date, carried at the declared rate to the Rentenbeginn and added to the conversion capital (`term_bonus_ret_pp`, `capital_conv_pp`); on death or surrender before the Rentenbeginn its pro rata share is paid (`term_bonus_exit_pp`). Neutral value `0.0` on every point | `term_bonus_ret_pp()`, `capital_conv_pp()`, `term_bonus_exit_pp()`, `benefit_death_pp()`, `benefit_lapse_pp()` |
-| `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point; paid in full on a death or surrender before the Rentenbeginn where `bonus_annuity_pp_init` is above 0 (`bonus_capital_exit_pp`) | `bonus_capital_ret_pp()`, `bonus_capital_exit_pp()`, `benefit_death_pp()`, `benefit_lapse_pp()` |
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
@@ -1265,6 +1265,26 @@ themselves, `db_pp(k)` and `cv_pp(k)`, stay without the term, and so do the surr
 the reserve that `db_pp(k)` reads. Zero where the column is 0, and where the contract is in payment, so
 nothing changes there and no error is raised. The entitlement at the Rentenbeginn is unchanged from the
 rule above.
+
+**Bonus reserve paid on death and surrender before the Rentenbeginn [std].** Rule: where
+`bonus_annuity_pp_init` is above 0 on a contract not yet in payment, a death or a surrender in policy year
+`k < n` before the Rentenbeginn pays the whole bonus reserve of the allotted bonus annuity, `bonus_capital_exit_pp(k)`,
+not a pro rata share. It is the reserve at the end of policy year `k`:
+
+    bonus_capital_exit(k) = bonus_res_pp_init * product of (1 + decl_rate(j)) for j = k_start .. k
+                            where bonus_res_pp_init > 0
+                          = bonus_capital_ret                              otherwise, for k < n
+                          = 0                                              for k >= n, or where bonus_annuity_pp_init is 0
+
+The reserve is `bonus_res_pp_init` carried at the declared rate through the end of policy year `k`, the same
+accumulation as `term_bonus_exit_pp(k)` without its pro rata weight. Where the column is 0 it is the value of the
+bonus annuity at the applied *Rentenfaktor*, the reserve `bonus_capital_ret_pp()` that the commuters receive. No
+*Stornoabzug* is taken on it [std]. The amount is added to the death benefit, `benefit_death_pp(t) = db_pp(k) +
+term_bonus_exit_pp(k) + bonus_capital_exit_pp(k)`, and to the surrender value paid, `benefit_lapse_pp(t) = cv_pp(k) +
+term_bonus_exit_pp(k) + bonus_capital_exit_pp(k)`, in the month of the exit, through `claims(t, "DEATH")` and
+`claims(t, "LAPSE")` in `net_cf`. The death and surrender values `db_pp(k)` and `cv_pp(k)`, the reserves, the conversion
+capital `K` and the surrender-value and reserve checks stay without it, so no check cell is changed. With
+`bonus_annuity_pp_init` at 0 the amount is 0 and nothing changes; no error is raised.
 
 **Sockelbeteiligung (minimum participation in the Bewertungsreserven) [std].** Rule: where the model
 point states `sockel_pp_init` above 0 on a contract not yet in payment, the participation in the

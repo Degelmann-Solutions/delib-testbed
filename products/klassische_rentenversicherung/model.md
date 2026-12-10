@@ -556,7 +556,8 @@ ever stop being the same arithmetic — the failure it exists to catch.
 Not implemented at all, and named here rather than left to be discovered: no *Bonusrente*
 allotment before the *Rentenbeginn* (an allotted one is read from `bonus_annuity_pp_init`, paid
 from the *Rentenbeginn* beside the annuity, with the reserve `bonus_capital_ret_pp()` for the
-commuters; technical notes, "The Bonusrente of the deferment"); no *Zuzahlung* beyond the agreed top-up (gap 15); no survivor's-annuity or BU rider [S10]; no § 163 VVG
+commuters, and the same reserve `bonus_capital_exit_pp(k)` in full on a death or surrender before the
+*Rentenbeginn*; technical notes, "The Bonusrente of the deferment" and "Bonus reserve paid on death and surrender before the Rentenbeginn"); no *Zuzahlung* beyond the agreed top-up (gap 15); no survivor's-annuity or BU rider [S10]; no § 163 VVG
 adjustment of the guaranteed *Rentenfaktor*, recorded as a model risk instead [R3] [R17]; no
 dynamic surrender, because the surrenderer forfeits a guaranteed *Rentenfaktor* struck on old
 bases and a rate-gap formula does not capture that; no premium-default path, although § 166 VVG

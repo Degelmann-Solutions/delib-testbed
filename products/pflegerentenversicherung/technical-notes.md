@@ -372,7 +372,7 @@ nominal premiums on a death that is on average forty years away is worth about 0
 against a premium stream whose own present value is discounted *and* thinned by survival. Written
 with a lifelong *Beitragszahlungsdauer* the equivalence's denominator, `U (1 − β) − D1 − a1`, falls to
 7.0 of 313.5 units and the model point becomes a knife-edge: the premium is 2,702.18 € a month and a
-small change in any basis would send it negative. Point 9 therefore pays to 65, which is how the
+small change in any basis would send the denominator to 0 or below, where the model raises. Point 9 therefore pays to 65, which is how the
 German market writes a *Beitragsrückgewähr* tariff, and its premium is 628.11 € a month — still **9,7
 times** the anchor's, which is the honest measure of what a gross return of premiums costs on this
 basis rather than the "roughly doubles" the research file reasons to at a higher technical rate.
@@ -946,6 +946,12 @@ form:
     P = (A + G + C) / [ U * (1 - β) - D1 - a1 ]
     premium_mth_pp()    = rating_factor * P
     prem_net_level_pp() = A / U            the net level premium, benefits only
+
+The denominator must be above 0: where `U * (1 - β) - D1 - a1` is 0 or negative no premium closes
+the equivalence, a negative premium is not a premium, and the cell raises a `ValueError` beginning
+`no equivalence premium` (reachable only with a *Beitragsrückgewähr*, a long *Beitragszahlungsdauer*
+and a low *Rechnungszins*, or with the *Einmalbeitrag* at a low one). No threshold is set for a
+denominator just above 0.
 
 For the *Einmalbeitrag*, `U = 1` and the same expression gives the *Einmalbeitrag* directly. The
 *Risikozuschlag* multiplies the **gross** premium, never the benefit.

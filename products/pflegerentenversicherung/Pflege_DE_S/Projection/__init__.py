@@ -2847,6 +2847,9 @@ def premium_mth_pp():
 
     The equivalence reads the costs of the premium's set, ``param_basis("prem", ...)``,
     and discounts at its interest.
+
+    Where the denominator is not above 0 no premium closes the equivalence and the cell raises
+    a ``ValueError``.
     """
     if premium_mth() > 0.0:
         return premium_mth()
@@ -2864,6 +2867,10 @@ def premium_mth_pp():
             d1 += disc_factor_mth(t, "prem") * prem_units_at(t) * tar_pols_death(t)
     numerator = tariff_benefit_pv("prem") + epv_admin() + epv_claim_expense()
     denominator = tariff_annuity("prem") * (1.0 - admin_pct) - d1 - a1
+    if denominator <= 0.0:
+        raise ValueError(
+            "no equivalence premium: the premium annuity net of the loadings and of the refund "
+            "of premiums on death is %.6g units, not above 0" % denominator)
     return rating_factor() * numerator / denominator
 
 

@@ -218,6 +218,11 @@ P·U = A + P·D1 + P·a1 + β·P·U + G + C   →   P = (A + G + C) / [U(1 − �
     = 18,918.100069 / 292.095480 = 64.766836 EUR a month
 ```
 
+The denominator must be above 0. Where it is 0 or negative (a *Beitragsrückgewähr* on a long
+*Beitragszahlungsdauer* at a low *Rechnungszins*) no premium closes the equivalence, and
+`premium_mth_pp()` raises a `ValueError` beginning `no equivalence premium` instead of returning a
+negative premium; no shipped point comes near it.
+
 `prem_net_level_pp() = A / U = 56.955788`, so the whole expense loading is **13,71 %**, of which
 the *Zillmerung* allowance `a1 = 0.025 × 12 × (85 − 45) = 12.000000` units of `P` alone is 2,56 € a
 month: strike `a1` out of the denominator and the premium falls to 61,665 €. `U` is **26,13 years'**

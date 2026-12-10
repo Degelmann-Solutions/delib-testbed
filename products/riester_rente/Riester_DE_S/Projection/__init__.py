@@ -1000,7 +1000,7 @@ def payout_sur_pp_mth(t):
     """The annuity from surplus a month in month t before escalation: the core's amount
     (:func:`payout_sur_pp` changed by :func:`payout_sur_pp_changes`), and on a contract
     before *Rentenbeginn* with ``surplus_use_payout`` ``rentenzuwachs`` the *Rentenzuwachs*,
-    or with ``konstant`` the constant surplus annuity.
+    with ``konstant`` the constant surplus annuity, or with ``bonusrente`` the mixed form.
 
     The interest and risk surplus of the payout phase raises the annuity each year on the
     anniversary of *Rentenbeginn*: the guaranteed annuity :func:`payout_guar_pp` times
@@ -1014,8 +1014,15 @@ def payout_sur_pp_mth(t):
     ``sur_ann_rate``, a row of ``param_tariff_type.csv``, added to the core's amount with no
     escalation.
 
+    Under ``bonusrente`` the expected future surplus is split: the share ``sur_ann_theta``
+    of it raises the annuity at once, in every month from *Rentenbeginn* on, by the
+    guaranteed annuity times ``theta * sur_ann_rate``; the rest finances the annual rise,
+    the guaranteed annuity times ``(1 + theta * sur_ann_growth) ** j - 1``.  The benefit
+    therefore starts lower than under ``konstant`` and rises more slowly than under
+    ``rentenzuwachs``.  ``sur_ann_theta`` is 0.5, a row of ``param_tariff_type.csv``.
+
     The core's amount stands on every other path: a point in payment at the valuation date,
-    any other use (``none``, ``bonusrente``, ``bar`` act on nothing here), a month before
+    any other use (``none`` and ``bar`` act on nothing here), a month before
     *Rentenbeginn*, and a contract without an annuity (the guaranteed annuity is 0.0).  The
     reserve rates the guaranteed annuity alone.
 
@@ -1039,6 +1046,10 @@ def payout_sur_pp_mth(t):
         return base + guar * ((1.0 + param("sur_ann_growth")) ** j - 1.0)  # noqa: F821
     if use == "konstant":
         return base + param("sur_ann_rate") * guar                   # noqa: F821
+    if use == "bonusrente":
+        theta = param("sur_ann_theta")                               # noqa: F821
+        return (base + theta * param("sur_ann_rate") * guar          # noqa: F821
+                + guar * ((1.0 + theta * param("sur_ann_growth")) ** j - 1.0))  # noqa: F821
     return base
 
 

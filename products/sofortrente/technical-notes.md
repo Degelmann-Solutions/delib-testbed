@@ -501,6 +501,20 @@ evaluates `annuity_pp(t) ≥ annuity_pp(t − 1)` only where `surplus_growth() �
 true by construction. The reserve still values the guaranteed annuity `R` alone, so the falling form
 changes the projected cash flow and no reserve figure.
 
+**The teildynamic mixed form (`teildynamisch`).** The mixed form pays an immediate additional annuity
+and, beside it, a yearly increase of the whole annuity. From *Rentenbeginn* the instalment carries an
+additional annuity of `surplus_init_pct = 0,10` of the guaranteed annuity `R`, as before, and the whole
+annuity, the guaranteed one included, rises by `surplus_growth = 1,0 %` at each anniversary of
+*Rentenbeginn* (`ψ` = 0,010, [std]). The form is a surplus-on-total form: `surplus_on_total()` is true,
+so `annuity_surp_pp(t) = R ((1 + u₀)(1 + ψ)^k − 1)` with `u₀ = 0,10` and `k` the completed years since
+*Rentenbeginn*, and `R + U(t)` is `R (1,10)(1,01)^k`. In the first policy year the additional annuity is
+`0,10 R`, the same amount as the earlier form gave. The step is checked on the whole annuity in
+`check_annuity_roll_fwd_resid`, and since `ψ` is not negative the ratchet is asserted as well. On a point
+in payment that states its surplus annuity, the stated amount is added to `R` and the sum rises by `ψ` at
+each anniversary after the valuation date. The reserve still values `R` alone. The earlier rule, which
+raised only the additional annuity by `ψ`, moved the whole annuity by about 0,1 % a year; that rule is
+withdrawn.
+
 ### (c) Behavioural / experience assumptions (modeller's view)
 
 **The behavioural set is empty, and that is the product.** There is no lapse rate, no paid-up rate,
@@ -1236,7 +1250,8 @@ best estimate the own sex's rate times `mort_be_factor = 1.2` and the trend term
 on the **first-order unisex** path and the projection decrements on the **second-order male** path
 [REG-R34] [REG-R47]. *Surplus.* `surplus_use_payout = teildynamisch` gives `surplus_init_pct = 10 %` and
 `surplus_growth = 1,0 %` p.a. **[std]**, so the *Überschussrente* opens at a tenth of the *garantierte
-Rente* and steps up 1 % at each policy anniversary, ratcheting under the *Bonusrente* mechanic [R23].
+Rente* and the whole annuity, guaranteed and surplus together, rises 1 % at each policy anniversary,
+ratcheting under the *Bonusrente* mechanic [R23].
 *Expenses.* Acquisition `2,0 % of prem_gross_level_pp + 200 € = 2,200.00 €` at `t = 0` **[std]**; maintenance
 `60 €` a year accrued monthly on `pols_if(t)` **[std]** from *Rentenbeginn* on, `24 €` a year in an *Aufschubzeit* (the rows of the table above; the anchor point has none); `1,50 €` per instalment paid **[std]**; all
 three inflating at `expense_infl = 2,0 %` p.a., stepping at the policy anniversary.
@@ -1502,6 +1517,12 @@ basis this model does not reproduce.
 
 ### And the cell with the *Überschussrente* switched off
 
+**Stale figures.** The amounts in this section and in the next were struck under the earlier rule for
+`teildynamisch`, which raised only the additional annuity by `ψ`. Under the mixed form the whole annuity
+rises, so the anchor's surplus total, the `annuity_payments` and `net_cf` of point 1, and the difference
+below are no longer those printed here. They are not recomputed in these notes and must be struck again
+from a run of the model before they are quoted.
+
 Model point 14 is the anchor with `surplus_use_payout = none`. It derives the **identical** guaranteed
 instalment — 318.7867332531 € — which is the arithmetic statement that `ä` does not depend on
 `surplus_use_payout`, the *Überschussrente* being financed out of surplus actually earned rather than
@@ -1642,8 +1663,8 @@ In rough order of leverage for a German payout-annuity block:
    a trend 25 % weaker lowers them by 3,8 % and 6,8 %. The trend compounds with the distance from the
    base year 2005, so it weighs more on later cohorts: born 1990, the same two changes lower `ä` by
    4,3 % and 5,0 %. A user substituting a real table must replace the **surface**, not the level.
-2. **The *Überschussrente* assumption.** On the anchor cell the *Überschussrente* opens at 10 % of the
-   guaranteed annuity and grows 1 % a year, so by the twentieth policy year it is running at
+2. **The *Überschussrente* assumption.** On the anchor cell the whole annuity opens with an additional
+   *Überschussrente* of 10 % of the guaranteed annuity and rises 1 % a year, so by the twentieth policy year the additional part is running at
    materially more than a tenth of the payment — and **none of it is guaranteed** [R21]. Two stresses
    matter and neither is in the base run: the constant form being reduced, which the consumer
    literature says happens when the insurer earns less than projected [R21]; and the ZZR release

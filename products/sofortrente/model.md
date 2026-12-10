@@ -194,6 +194,10 @@ wrong on a monthly grid:
   at a surplus share of 12 %, and the whole annuity, guaranteed and surplus together, rises by
   `ψ = 0,5 %` at each anniversary. Its step is checked on the whole annuity and, since `ψ` is not
   negative, the ratchet applies as on the volldynamic form.
+- **The teildynamic mixed form** (`teildynamisch`) pays an immediate additional annuity of 10 % of the
+  guaranteed annuity and, beside it, raises the whole annuity, guaranteed and surplus together, by
+  `ψ = 1,0 %` at each anniversary. Its step is checked on the whole annuity and the ratchet applies as
+  on the rising forms; the first policy year is unchanged from the earlier, additional-only rule.
 
 The *Überschussverwendung* forms are a **profile**, not separate mechanics: the constant
 form opens highest and is flat, the volldynamic form opens at nothing and rises with each
@@ -205,7 +209,9 @@ asserting equality would be a wrong test rather than a right one. Nor does the b
 to the *konstante* form when the insurer earns less than projected [R21] — the notes'
 sensitivity section prices that downside instead.
 
-On the anchor cell the whole modelled *Überschussrente* is **10 885,73 €** undiscounted over
+On the anchor cell the figures below were struck under the earlier additional-only rule for
+`teildynamisch`; the whole annuity now rises, so they are stale until the cell is run again and are
+not recomputed here. The modelled *Überschussrente* was **10 885,73 €** undiscounted over
 fifty-six years, against a guaranteed stream of 93 442,02 €. It is also what turns the sign
 of the undiscounted total: model point 14 is the anchor with the surplus switched off and
 collects 318,38 € more than it pays, where the anchor pays out 10 567,35 € more than it

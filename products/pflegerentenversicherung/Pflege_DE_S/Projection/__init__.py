@@ -2425,6 +2425,45 @@ def claim_expenses(t):
     return per_payment * inflation_factor(t) * total
 
 
+def lump_sum_m():
+    """The lump sum on the first care case as a number of monthly annuities:
+    ``int(model_point()["lump_sum_m"])``.
+
+    The neutral value 0 means no lump sum; :func:`claims_lump_sum` reads it.
+    """
+    return int(model_point()["lump_sum_m"])                          # noqa: F821
+
+
+def lump_sum_paid_init():
+    """Whether the lump sum was paid at the valuation date: ``int(model_point()["lump_sum_paid_init"])``.
+
+    1 where it was, 0 otherwise; :func:`claims_lump_sum` reads it.
+    """
+    return int(model_point()["lump_sum_paid_init"])                  # noqa: F821
+
+
+def claims_lump_sum(t):
+    """The one-off benefit of month ``t`` on the first care case.
+
+    ``lump_sum_m()`` monthly annuities, :func:`rente_mth`, for each life that enters a
+    *Pflegegrad* from 2 up in the month, the sum of :func:`pols_entry` over the grades 2 to
+    ``data.pflegegrad_count()``.  With ``lump_sum_m()`` at 0 or ``lump_sum_paid_init()`` at 1
+    it is 0.0 and reads no ledger.
+
+    The benefit is paid at every entry of an active life into a grade from 2 (the model does
+    not track whether a reactivated life had it already); a step up from grade 1 does not
+    trigger it.  Premium and reserve do not carry it.
+
+    Override reason: the core publishes the column as 0.0, the first care case pays here,
+    products/pflegerentenversicherung/technical-notes.md (the lump sum on the first care case)
+    """
+    if lump_sum_m() == 0 or lump_sum_paid_init() == 1:
+        return 0.0
+    n = data.pflegegrad_count()                                      # noqa: F821
+    entries = sum(pols_entry(t, g) for g in range(2, n + 1))         # noqa: F821
+    return lump_sum_m() * rente_mth() * entries                      # noqa: F821
+
+
 def net_cf(t):
     """The net liability cash flow of month ``t``, **income positive**.
 
@@ -2441,7 +2480,8 @@ def net_cf(t):
     reserve carried on a life-assurance chassis.
 
     The riders' premiums are in ``premiums``; their benefits, the result column
-    ``claims_rider(t)``, are subtracted last, where they are not 0.
+    ``claims_rider(t)``, are subtracted last, where they are not 0, and so is the lump sum
+    on the first care case, ``claims_lump_sum(t)``.
 
     Override reason: the claim total is subtracted at once and the claims-handling cost
     after the expenses, products/pflegerentenversicherung/technical-notes.md:821; a rider's
@@ -2451,6 +2491,9 @@ def net_cf(t):
     benefit = claims_rider(t)                                        # noqa: F821
     if benefit != 0.0:
         out = out - benefit
+    lump = claims_lump_sum(t)                                        # noqa: F821
+    if lump != 0.0:
+        out = out - lump
     return out
 
 
@@ -3039,7 +3082,7 @@ def check_net_cf_resid(t):
 
     The riders' premiums are in ``premiums``, the back payment of a deferral, the column
     ``prem_deferred_cf``, is added beside them, and their benefits, the column ``claims_rider``,
-    are subtracted where they are not 0.
+    are subtracted where they are not 0, and so is the column ``claims_lump_sum``.
 
     Override reason: rebuilt from the cells of the three claim kinds and the claims-handling
     cost, products/pflegerentenversicherung/model.md:292
@@ -3053,6 +3096,9 @@ def check_net_cf_resid(t):
     benefit = claims_rider(t)                                        # noqa: F821
     if benefit != 0.0:
         rebuilt = rebuilt - benefit
+    lump = claims_lump_sum(t)                                        # noqa: F821
+    if lump != 0.0:
+        rebuilt = rebuilt - lump
     return net_cf(t) - rebuilt
 
 

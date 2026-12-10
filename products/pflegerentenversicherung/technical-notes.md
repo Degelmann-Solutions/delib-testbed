@@ -1692,6 +1692,19 @@ Pflege gives the core's three surplus streams their bases by projection month (`
 
 **Stated consequence.** The bonus is a discretionary increase of the benefit, a setting of the owner (`Setzung`) and not a sourced level. Because the reserve does not carry it, a contract with the use `risikobonus` shows a larger outgo than its reserve funds, which the surplus of the risk business is meant to finance.
 
+## The lump sum on the first care case
+
+**The rule.** The columns `lump_sum_m` and `lump_sum_paid_init` of the model point (read by the cells `lump_sum_m()` and `lump_sum_paid_init()`) agree a one-off benefit: on the first care case from *Pflegegrad* 2 the insurer pays `lump_sum_m` monthly annuities of the highest grade, `rente_mth()`, once, even where the schedule pays little or nothing in the grade reached. The product overrides the core cell `claims_lump_sum(t)`:
+
+    claims_lump_sum(t) = 0.0                                                      if lump_sum_m() = 0 or lump_sum_paid_init() = 1, the ledger is not read
+                       = lump_sum_m() * rente_mth() * sum_{g=2..n} pols_entry(t, g)   otherwise
+
+`net_cf(t)` subtracts the value where it is not 0.0, as it does `claims_rider(t)`, and `check_net_cf_resid(t)` subtracts it from `rebuilt` the same way. `claims(t)` and its three kinds are unchanged; the column `claims_lump_sum` of `result_cf()` is the cell.
+
+**Settings of this rule.** The benefit is paid at every entry of an active life into a grade from 2 (the model does not track whether a reactivated life had it already, so the "once per contract" is met only up to that); a step up from grade 1 does not trigger it; a contract with `lump_sum_paid_init` = 1 at the valuation date does not get it again. **Premium and reserve do not carry it:** the premium from the equivalence does not price the lump sum, and the reserve cells do not hold it.
+
+**Where the rule has no effect.** With `lump_sum_m` = 0, the neutral value, or `lump_sum_paid_init` = 1 the cell is 0.0 as in the core, nothing changes and no error is raised.
+
 ## The Leistungsstaffel agreed in the contract
 
 **The rule.** The annuity per *Pflegegrad* can be agreed freely for one contract: the columns `benefit_pct_pg1` to `benefit_pct_pg5` of the model point hold the share of the annuity paid in grade 1 to 5, in steps, not falling with the grade, grade 1 may pay 10 or 20 %. A value from 0.0 to 1.0 is the agreed share and goes before the share of the tariff schedule, grade by grade; the neutral value -1.0 leaves the grade to the schedule `benefit_scale_id` of `benefit_scale_table.csv`.

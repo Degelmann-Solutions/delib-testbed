@@ -1072,8 +1072,22 @@ The extra annuity is not guaranteed: it is the core's `claims_annuity_bonus(t)`,
 the guarantee's run-off, so `payout_outgo(t)`, `net_cf(t)`, `check_net_cf_resid(t)` and
 `check_benefit_funding_resid(t)` carry it. The reserve still values the guaranteed annuity alone.
 
-On `none`, the neutral value, nothing changes and nothing is raised; the uses `bonusrente` and
-`bonusrente_steigend` pay no surplus annuity. A contract with a full capital choice has a
+Under `surplus_use_payout` `bonusrente` the surplus is the partly dynamic form (teildynamische
+Form): a share `theta` = `sur_ann_theta` (0.5, a row of `param_tariff_type.csv`) of the expected
+surplus raises the annuity at once as a non-guaranteed bonus annuity, and the same share times
+`sur_ann_growth` sets the yearly rise. With
+`sur_ann_rate` = 0.12 of the guaranteed annuity struck at *Rentenbeginn* (`payout_guar_pp()`), the core's
+`payout_sur_pp_mth(t)` in a month of payment is `payout_guar_pp() x ( theta x sur_ann_rate + ((1 + theta x
+sur_ann_growth) ** j - 1) )` with `j = annuity_months(t) // 12`, so the immediate bonus annuity is
+`theta x sur_ann_rate x payout_guar_pp()` from the first year of payment on, and the yearly rise is
+`payout_guar_pp() x ((1 + theta x sur_ann_growth) ** j - 1)`, with no rise in the first year. Like the
+rise above, the bonus annuity is not guaranteed: it stands in `claims_annuity` through `claims_annuity_bonus(t)`
+and the other outgo and cash-flow identities, and the reserve rates the guaranteed annuity alone. The
+sur_ann_rate, the theta and the growth are decisions of the owner (2026-12-08), not established
+market values.
+
+On `none`, the neutral value, nothing changes and nothing is raised; the use `bonusrente_steigend`
+pays no surplus annuity. A contract with a full capital choice has a
 guaranteed annuity of 0.0 and so no rise. Where the extra annuity is 0.0 the column
 `claims_annuity` is the sum it was before. Simplest choice: the rise is on the guaranteed annuity
 struck at *Rentenbeginn* and does not follow the escalation `annuity_esc_rate`.

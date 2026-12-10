@@ -2442,13 +2442,19 @@ def payout_sur_pp_mth(t):
     column ``claims_annuity`` through :func:`annuity_payments`; the reserve rates the guaranteed
     annuity alone.
 
+    Under ``surplus_use_payout`` ``bonusrente`` the surplus is the teildynamische form: with
+    ``theta = sur_ann_theta`` (0.5) the annuity rises at once by the non-guaranteed bonus
+    annuity ``theta x sur_ann_rate x payout_guar_pp()`` (``sur_ann_rate`` 0.12 of the guaranteed
+    annuity), and each year by ``payout_guar_pp() x ((1 + theta x sur_ann_growth) ** j - 1)``,
+    ``j`` the completed years of payment. The bonus annuity is not guaranteed and stands in the
+    column ``claims_annuity`` like the rise above; the reserve rates the guaranteed annuity alone.
+
     The core's amount stands on every other path: the use ``none`` (the neutral value), a month
     before *Rentenbeginn*, a contract without an annuity (the guaranteed annuity is 0.0, as on a
-    full capital choice) and the uses ``bonusrente`` and ``bonusrente_steigend``, which pay no
-    surplus annuity here.
+    full capital choice) and the use ``bonusrente_steigend``, which pays no surplus annuity here.
 
-    Override reason: the core's hook pays no surplus annuity, and the annual rise of the
-    rentenzuwachs form is a rule of the FRV's surplus use in payment.
+    Override reason: the core's hook pays no surplus annuity, and the rentenzuwachs and the
+    bonusrente forms of the FRV's surplus use in payment are rules of the product.
     """
     base = event_value(payout_sur_pp(), payout_sur_pp_changes(), t)  # noqa: F821
     use = surplus_use_payout()                                       # noqa: F821
@@ -2463,6 +2469,9 @@ def payout_sur_pp_mth(t):
     j = months // 12
     if use == "rentenzuwachs":
         return base + guar * ((1.0 + param("sur_ann_growth")) ** j - 1.0)  # noqa: F821
+    if use == "bonusrente":
+        theta = param("sur_ann_theta")                               # noqa: F821
+        return base + theta * param("sur_ann_rate") * guar + guar * ((1.0 + theta * param("sur_ann_growth")) ** j - 1.0)  # noqa: F821
     return base
 
 

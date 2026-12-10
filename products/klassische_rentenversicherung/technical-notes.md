@@ -1029,6 +1029,14 @@ A surrender in **any** month of policy year `k` is paid `R(k)`: § 169 Abs. 3 VV
 *zum Schluss der laufenden Versicherungsperiode* and not at the cancellation date [R1], and the
 *Beitrag* was payable in advance for that same period.
 
+An election whose paid-up year does not begin before the *Rentenbeginn*, `pup_year() − 1 ≥ aufschub_y()`
+(the cell `pup_before_payout()` is false), acts in no month, by decision of the owner of 2026-12-08: no
+reset of the account to `pup_value_pp()`, no `pup_uplift`, no cash-out. The premium ends at the *Rentenbeginn*
+anyway and the account is annuitised or commuted, so there is no account to reset and no § 165 VVG
+cash-out; it follows the rule that an agreed future event changes nothing before its month, and the rule of
+the top-up ("a top-up after the *Rentenbeginn* acts in no month"). `pup_converts()` and `pup_cashout()` are
+false there, and on a point whose election begins before the *Rentenbeginn* or that has no `pup_m` nothing changes.
+
 **The call phase takes no *Stornoabzug* [std].** A policy year that opens in the *Abrufphase*, its
 first month `12k` at `claim_status_mth(12k) = call_phase` (the agreed `call_from_m`, or the state
 stated at the valuation date), is paid the undeducted value `R̄(k) = av_pp_at + av_sur_pp_at`. The
@@ -1250,7 +1258,9 @@ restated to the call month by `rf_guar_pp()` ("The guaranteed factor at a moved 
 current factor `annuity_rate_curr()` reads the attained age at the call, which the minimum age keeps within
 the table of ages 60 to 75. Because `aufschub_y()` counts the years to the moved start, the whole deferment
 moves to the call month: the account, the premium term, the commutation take-up `kapitalwahl_rate`, the
-conversion capital and the annuity in payment all fall at the call.
+conversion capital and the annuity in payment all fall at the call. A call that moves the *Rentenbeginn* to
+or before the month of a *Beitragsfreistellung* election leaves the election without effect
+("Surrender, and the *Beitragsfreistellung* election").
 
 **Setzung [std]:** the call is taken at the first anniversary in the phase, not before the minimum age of 62
 years and not before `ret_age_earliest` where that is stated; no charge or discount for an early call is

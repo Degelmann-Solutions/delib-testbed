@@ -2124,9 +2124,24 @@ def pup_converts():
     An election, ``pup_year() > 0``, of a contract paying at the valuation date, not
     :func:`pup_at_valuation`, whose paid-up annuity reaches the *Mindestversicherungsleistung*,
     not :func:`pup_cashout`: the paid-up row ``k = pup_year - 1`` resets the *Deckungskapital*
-    to :func:`pup_value_pp`, and :func:`pup_uplift` is booked in the year before it.
+    to :func:`pup_value_pp`, and :func:`pup_uplift` is booked in the year before it.  An
+    election whose paid-up year does not begin before the *Rentenbeginn*,
+    :func:`pup_before_payout`, converts nothing: there is no account left to reset.
     """
-    return pup_year() > 0 and not pup_at_valuation() and not pup_cashout()
+    return pup_before_payout() and not pup_at_valuation() and not pup_cashout()
+
+
+def pup_before_payout():
+    """Whether the paid-up year of the election begins before the *Rentenbeginn*.
+
+    ``pup_year() > 0 and pup_year() - 1 < aufschub_y()``; False on a point without
+    ``pup_m``.  An election whose paid-up year begins with the *Rentenbeginn* or after it acts
+    in no month (decision of the owner, 2026-12-08): the premium ends at the *Rentenbeginn*
+    anyway and the account is annuitised or commuted, so there is no account to reset, no
+    uplift and no cash-out.  A call in the call phase or ``ret_shift_m`` that moves the
+    *Rentenbeginn* to or before the month of the election leaves it without effect.
+    """
+    return pup_year() > 0 and pup_year() - 1 < aufschub_y()
 
 
 def pup_value_pp():
@@ -2178,10 +2193,12 @@ def pup_cashout():
     point 8, whose paid-up value at duration 2 buys 5,45 € a month.  False on a contract
     paid-up at the valuation date, :func:`pup_at_valuation`: the cash-out of an election
     falls at the end of the year before the paid-up one, before the frame, and the point
-    states a contract in force.
+    states a contract in force.  False, too, where the paid-up year does not begin before the
+    *Rentenbeginn*, :func:`pup_before_payout`: that election acts in no month, so nothing is
+    cashed out.
     """
     pup = pup_year()
-    if pup <= 0 or pup_at_valuation():
+    if pup <= 0 or pup_at_valuation() or not pup_before_payout():
         return False
     threshold = param("min_annuity_mth")                             # noqa: F821
     return bool(pup_annuity_mth_pp() < threshold)
@@ -2199,7 +2216,8 @@ def pup_uplift(k):
 
     Booked in the row **before** the paid-up row ``k = pup_year - 1`` because that is the row
     whose roll-forward needs it; the technical notes describe the same amount from the
-    receiving row's point of view.
+    receiving row's point of view.  Zero where the election does not begin before the
+    *Rentenbeginn* (:func:`pup_before_payout`): it does not convert, so no account is credited.
     """
     pup = pup_year()
     if pup <= 0 or k != pup - 2 or not pup_converts():

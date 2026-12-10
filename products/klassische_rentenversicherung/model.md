@@ -371,6 +371,10 @@ and no source establishes a rate. Both § 165 VVG branches [R2] are implemented 
 `pols_if(12 (pup_year − 1))`, because that is the year whose roll-forward needs it; it is real money
 — 28,50 € on point 7 — and publishing it is what lets `check_av_roll_fwd()` close there.
 
+An election whose paid-up year does not begin before the *Rentenbeginn* (`pup_before_payout()` false)
+acts in no month: no reset, no uplift and no cash-out. That covers a `pup_m` behind the end of the deferment
+and an election that a call or `ret_shift_m` has overtaken by moving the *Rentenbeginn* to or before its month.
+
 A *Beitragsfreistellung* is **not** a lapse: the paid-up contract keeps its guarantee vintage
 and its guaranteed *Rentenfaktor* and pays a reduced benefit, while the surrendered one is
 gone for cash. On point 7 the conversion itself moves no policy — `lapse_rate` in policy year 9 is

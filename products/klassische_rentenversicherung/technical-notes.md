@@ -226,7 +226,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `surplus_use_next` | enum {ansammlung, bonusrente, beitragsverrechnung, bar, fonds, erlebensbonus}, or `-` for empty | The use of surplus from the switch month on. Neutral value `-` on every point | none |
 | `surplus_switch_m` | int ≥ 0 | Policy month from which the use of surplus changes; 0 for never. Neutral value `0` on every point | none |
 | `bonus_si_init` | number ≥ 0 | The bonus sum already allotted at the valuation date. Neutral value `0.0` on every point | none |
-| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date, carried at the declared rate to the Rentenbeginn and added to the conversion capital (`term_bonus_ret_pp`, `capital_conv_pp`). Neutral value `0.0` on every point | `term_bonus_ret_pp()`, `capital_conv_pp()` |
 | `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
@@ -361,7 +361,7 @@ the paid-up conversion that fails the *Mindestversicherungsleistung* and is cash
 commutation at *Rentenbeginn* (9), the guaranteed *Rentenfaktor* binding over a lower current one
 together with a binding `guar_capital_pp` (13), and a *Rentengarantiezeit* of zero (9).
 
-**The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from, except where a rule already reads one of its new values (point 15, `net_tariff`, "The net tariff"; point 20, `acq_open_pp_init`, "The open acquisition cost"; point 19, `bonus_annuity_pp_init`, "The Bonusrente of the deferment", which the point's deferred annuity now pays); the computation behind the other columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right. The table names, per point, the point it descends from, the group and the columns set.
+**The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from, except where a rule already reads one of its new values (point 15, `net_tariff`, "The net tariff"; point 20, `acq_open_pp_init`, "The open acquisition cost"; point 19, `bonus_annuity_pp_init`, "The Bonusrente of the deferment", which the point's deferred annuity now pays, and `term_bonus_pp_init`, "Terminal bonus entitlement carried to the Rentenbeginn", which raises its conversion capital); the computation behind the other columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right. The table names, per point, the point it descends from, the group and the columns set.
 
 | # | Descends from | Group of the schema | Columns set, each with a value that is not neutral |
 |---|---|---|---|
@@ -1220,7 +1220,9 @@ policy year `k = n − 1` — on the survivors of that month's decrements:
 
     capital_gross_pp = av_pp_at(n−1,"AFT_INT") + av_sur_pp_at(n−1,"AFT_INT")
     val_reserve_pp   = bwr_rate × capital_gross_pp
-    K                = max( guar_capital_pp, capital_gross_pp + val_reserve_pp )
+    term_bonus_ret   = term_bonus_pp_init * product of (1 + decl_rate(k)) for k = k_start .. n-1
+                       (0 where term_bonus_pp_init is 0, or where the contract is in payment)
+    K                = max( guar_capital_pp, capital_gross_pp + val_reserve_pp + term_bonus_ret )
     f                = max( f_g, f_c )
     G                = K / rf_unit × f      rf_unit = 10 000, a row of param_tariff_type.csv
 
@@ -1232,8 +1234,20 @@ policy year `k = n − 1` — on the survivors of that month's decrements:
 
 `f_c` is read from `rentenfaktor_table.csv` at `(rf_scenario_id, issue_age + n)` — the annuitant's
 attained age at *Rentenbeginn*. The commuting policyholders receive `K`, the same capital the
-annuitants convert, *Bewertungsreserven* included [S9]: the corpus gives no basis for paying them
-less, and inventing one would be a charge no source supports.
+annuitants convert, *Bewertungsreserven* and the terminal bonus entitlement included [S9]: the corpus
+gives no basis for paying them less, and inventing one would be a charge no source supports.
+
+**Terminal bonus entitlement carried to the Rentenbeginn [std].** Rule: where the model point states
+`term_bonus_pp_init` above 0 on a contract not yet in payment, the terminal bonus (Schlussueberschuss)
+entitlement is an expectancy that falls due at the Rentenbeginn. It is carried forward from the
+valuation date at the declared rate of each policy year, `value = value * (1 + decl_rate(k))` for
+`k = k_start .. n-1`, and the result is added to the conversion capital `K` beside the
+*Bewertungsreserven*. The *Bewertungsreserven* `val_reserve_pp` stay on `capital_gross_pp` without
+the entitlement, so the reserve is unchanged. The entitlement raises the guaranteed annuity `G` and
+the Kapitalabfindung alike. It is not paid on death or on surrender before the Rentenbeginn. On a
+contract in payment at the valuation date, and on any point where the column is 0, the term is 0 and
+`K` is the capital above without it. No check cell changes: `check_annuity_conv_resid` reads
+`capital_conv_pp()`, which carries the term.
 
 ### The guaranteed factor at a moved *Rentenbeginn*
 

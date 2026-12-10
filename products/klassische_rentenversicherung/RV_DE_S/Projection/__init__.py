@@ -374,9 +374,17 @@ Everything happens at the end of the last accumulation month ``t = 12n - 1`` —
 end of policy year ``k = n - 1`` — on the survivors of that month's decrements::
 
     capital_gross_pp = av_pp_at(n - 1, "AFT_INT") + av_sur_pp_at(n - 1, "AFT_INT")
-    capital_conv_pp  = max(guar_capital_pp, capital_gross_pp + val_reserve_pp)
+    capital_conv_pp  = max(guar_capital_pp, capital_gross_pp + val_reserve_pp + term_bonus_ret_pp)
     annuity_rate_appl = max(rf_guar_pp, annuity_rate_curr)
     annuity_guar_mth_pp = capital_conv_pp / 10 000 * annuity_rate_appl
+
+The terminal bonus entitlement ``term_bonus_ret_pp`` is the stated ``term_bonus_pp_init`` of the
+model point, accumulated at the declared rate of each policy year up to the *Rentenbeginn*
+(``value x (1 + decl_rate(k))`` for ``k = k_start() .. n - 1``). It is an expectancy that falls
+due at the *Rentenbeginn* and is added to the conversion capital, so it raises the annuity and the
+*Kapitalabfindung* alike. It is zero where the column is 0 and where the contract is already in
+payment, and it is not paid on death or surrender before the *Rentenbeginn*. The *Bewertungsreserven*
+``val_reserve_pp`` stay on ``capital_gross_pp`` without it.
 
 ``val_reserve_pp`` is the *Bewertungsreserven* crystallisation, which § 153 Abs. 3 VVG makes
 *hälftig* and which the transition to annuity payment is a key point for; the **rate** is a
@@ -2423,20 +2431,49 @@ def val_reserve_pp():
             * capital_gross_pp())
 
 
+def term_bonus_ret_pp():
+    """The terminal bonus entitlement per policy at the *Rentenbeginn*, added to the conversion
+    capital: 0.0 where the entitlement is not stated or the contract is already in payment.
+
+    Terminal bonus, Schlussueberschuss: the entitlement is an expectancy that falls due at the
+    *Rentenbeginn*, not a benefit on death or on surrender before it. Where the column
+    ``term_bonus_pp_init`` is above 0 and the contract is not in payment at the valuation date,
+    the stated amount is accumulated at the declared rate of each policy year from ``k_start()``
+    up to the *Rentenbeginn*, ``value x (1 + decl_rate(k))`` for each ``k`` in
+    ``k_start() .. aufschub_y() - 1``, and the result is the amount added to the conversion
+    capital :func:`capital_conv_pp`. Death and surrender before the *Rentenbeginn* do not pay it
+    in this rule. Zero on the neutral value of the column, so nothing changes there, and no error
+    is raised.
+    """
+    stated = float(model_point()["term_bonus_pp_init"])              # noqa: F821
+    if stated <= 0.0 or is_payout_init():                            # noqa: F821
+        return 0.0
+    value = stated
+    for k in range(k_start(), aufschub_y()):                         # noqa: F821
+        value = value * (1.0 + decl_rate(k))                         # noqa: F821
+    return value
+
+
 def capital_conv_pp():
-    """K: the conversion capital per policy, ``max(guar_capital_pp, capital_gross + val_reserve)``.
+    """K: the conversion capital per policy, ``max(guar_capital_pp, capital_gross + val_reserve + term_bonus)``.
 
     The contract value used for annuitisation, including *Überschussbeteiligung* and
     *Bewertungsreserven*, **subject to a minimum guaranteed contract value** stated in the
     general contract data.  The floor is inoperative on the anchor cell, whose
-    ``guar_capital_pp`` is nil, and binds on point 13.
+    ``guar_capital_pp`` is nil, and binds on point 13. The terminal bonus entitlement
+    :func:`term_bonus_ret_pp` is part of the capital where it is stated, and is zero otherwise,
+    in which case the capital is the one without it.
 
     The commuting policyholders receive this same amount: the corpus gives no basis for paying
     them less than the annuitants convert, and inventing one would be a charge no source
     supports.
     """
+    extra = term_bonus_ret_pp()                                      # noqa: F821
+    if extra == 0.0:
+        return max(guar_capital_pp(),                                # noqa: F821
+                   capital_gross_pp() + val_reserve_pp())
     return max(guar_capital_pp(),                                    # noqa: F821
-               capital_gross_pp() + val_reserve_pp())
+               capital_gross_pp() + val_reserve_pp() + extra)
 
 
 def annuity_rate_curr():

@@ -329,7 +329,7 @@ German ones, and each now carries a document that was read.
 | `au_m_used_init` | int, 0 to 36 | Months of the payment on incapacity for work used up to the valuation date. Neutral value `0` on every point | none |
 | `ci_benefit_m` | int, 0 to 18 | The number of monthly annuities paid on a critical illness; 0 for none. Neutral value `0` on every point | none |
 | `benefit_index_type` | enum {fixed, index} | Whether the annuity in payment rises by a fixed rate or with an index. Neutral value `fixed` on every point | none |
-| `rating_inc_factor` | number ≥ 1 | The factor of a substandard risk on the incidence; 1 at standard rates. Neutral value `1.0` on every point | none |
+| `rating_inc_factor` | number ≥ 1 | The factor of a substandard risk on the incidence; 1 at standard rates. Read by `rating_inc_factor()` (a value below 1 raises `ValueError` naming the column); it multiplies the best-estimate `inc_rate(t)` through `inc_contract_factor()` and acts in the second order only, `inc_rate_first(s)` and the premium untouched (the premium carries `rating_factor`). Neutral value `1.0` on every point, where nothing changes and no error is raised | none |
 | `job_change_option` | int, 0 to 1 | 1 where the occupation class may be reviewed on a change of occupation, 0 otherwise. Neutral value `0` on every point | none |
 | `extension_option` | int, 0 to 1 | 1 where the cover may be extended, 0 otherwise. Neutral value `0` on every point | none |
 | `claim_ack_m_left` | int ≥ 0 | Months a limited acknowledgement of the claim still runs; 0 for none. Neutral value `0` on every point. Read by `seed_ack_m_left()` on a `claim_limited` point alone | none |
@@ -782,7 +782,8 @@ strictly below the annual one wherever the annual one is positive.
 the model's published definition of `inc_rate(t)`. `ρ` (`rating_factor`) is **not** among them: it
 loads the premium and nothing else. The additive rise of the rating, `rating_add_permille / 1000`
 (`ε`), comes **after** these multipliers and the core's contract factor, on the annual rate, capped
-at 1: `inc_rate(t) = min(1, i(x(t)) κ α υ × inc_contract_factor() + ε)`, and the monthly rate
+at 1: `inc_rate(t) = min(1, i(x(t)) κ α υ × inc_contract_factor() + ε)`
+(`inc_contract_factor()` is `rating_inc_factor() × inc_terms_factor()`: the medical factor `rating_inc_factor` multiplies the second order only, by this Setzung, so that the first order and the premium do not carry it; `inc_terms_factor()`, 1.0, is the cell where a rule multiplies in a factor of the terms of the contract, in both orders: `inc_contract_factor_first()` returns it. `recov_terms_factor()`, 1.0, is the same place for the reactivation in the best estimate, `recov_contract_factor()` returns it; `recov_contract_factor_first()` stays the core's hook), and the monthly rate
 `i_m(t)` follows from it as above. On the neutral point `ε = 0` and the composition is unchanged.
 The first order `inc_rate_first(s)` takes the same `ε` after its own loads.
 

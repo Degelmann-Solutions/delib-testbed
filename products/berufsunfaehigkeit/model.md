@@ -241,6 +241,14 @@ internally consistent, acyclic, and understating what the market would charge.
   the reserve through the first order and the projected claims through the second. Death,
   reactivation and the benefit are untouched. On the neutral point (0 on every shipped point)
   nothing changes and no error is raised.
+- **`rating_inc_factor`** is the medical factor on the onset of a claim. Above 1.0 it multiplies the
+  best-estimate `inc_rate(t)` (through `inc_contract_factor()`, which is `rating_inc_factor() x
+  inc_terms_factor()`), so that the expected benefits rise; by the setting of this rule it acts in the
+  second order only, `inc_rate_first(s)`, the premium equivalence and the reserve do not carry it, and
+  the premium is loaded by `rating_factor` instead. A value below 1.0 raises `ValueError`; on 1.0 (every
+  shipped point but schema point 23, which carries 1.2) nothing changes. `inc_terms_factor()` (both
+  orders) and `recov_terms_factor()` (reactivation, best estimate) are 1.0 and are the cells where later
+  rules multiply in factors of the terms of the contract.
 - **`rating_factor`** (ρ) loads the ***Bruttobeitrag* alone**. Model point 11 carries 1,50: its
   premium and surplus credit scale by exactly 1,50 while every decrement, claim and claim
   expense is bit-for-bit what it would be at 1,00. A *Risikozuschlag* prices an individually

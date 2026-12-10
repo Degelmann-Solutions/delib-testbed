@@ -95,11 +95,14 @@ HOOKS = {
        for case, cell, column in (("lump-inception", "inception_lump_pp", "claims_lump_sum"),
                                   ("lump-end", "benefit_end_lump_pp", "claims_assist"),
                                   ("lump-reactivation", "reactivation_lump_pp", "prem_refund"))},
-    **{case: {"CoreProjection": {cell: f"def {cell}():\n    return 1.2\n"}}
-       for case, cell in (("inc-be", "inc_contract_factor"),
-                          ("inc-first", "inc_contract_factor_first"),
-                          ("recov-be", "recov_contract_factor"),
-                          ("recov-first", "recov_contract_factor_first"))},
+    # The product overrides three of the core's hooks (the medical factor and the terms of the
+    # contract), so a copy replaces those three in the product; the fourth stays the core's.
+    **{case: {space: {cell: f"def {cell}():\n    return 1.2\n"}}
+       for case, space, cell in (("inc-be", "Projection", "inc_contract_factor"),
+                                 ("inc-first", "Projection", "inc_contract_factor_first"),
+                                 ("recov-be", "Projection", "recov_contract_factor"),
+                                 ("recov-first", "CoreProjection",
+                                  "recov_contract_factor_first"))},
 }
 RUN_CASES = {
     **{case: (hooks, []) for case, hooks in HOOKS.items()},

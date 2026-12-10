@@ -1336,6 +1336,69 @@ def rating_add_rate():
     return v / 1000.0
 
 
+def rating_inc_factor():
+    """The medical factor on the onset of a claim, the model point's ``rating_inc_factor``.
+
+    A float; 1.0 on the neutral point, where no rule applies and no error is raised.  A
+    value below 1.0 is not a loading and raises ``ValueError`` naming the column.  It acts
+    in the second order only (:func:`inc_contract_factor`); the premium carries
+    ``rating_factor`` instead.
+    """
+    v = float(model_point()["rating_inc_factor"])                    # noqa: F821
+    if v < 1.0:
+        raise ValueError("invalid rating_inc_factor")
+    return v
+
+
+def inc_terms_factor():
+    """The factor of the terms of the contract on the onset of a claim, in both orders; 1.0.
+
+    The place where a rule hangs in its factor from the terms of the contract: it multiplies
+    its factor into this cell, which :func:`inc_contract_factor_first` returns and
+    :func:`inc_contract_factor` takes after the medical factor.  1.0 is the neutral value.
+    """
+    return 1.0
+
+
+def recov_terms_factor():
+    """The factor of the terms of the contract and of the claim on the reactivation in the
+    best estimate; 1.0.
+
+    The place where a rule hangs in its factor on the end of a claim by recovery:
+    :func:`recov_contract_factor` returns it.  1.0 is the neutral value.
+    """
+    return 1.0
+
+
+def inc_contract_factor():
+    """The factor of the contract on the best-estimate inception rate.
+
+    ``rating_inc_factor() x inc_terms_factor()``.  Override reason: the core's hook is 1.0;
+    the product loads the best-estimate onset of a claim with the medical factor and with the
+    factor of the terms of the contract.
+    """
+    return rating_inc_factor() * inc_terms_factor()
+
+
+def inc_contract_factor_first():
+    """The factor of the contract on the first-order inception rate.
+
+    ``inc_terms_factor()``.  Override reason: the first order carries the factor of the terms
+    of the contract but not the medical factor, which the premium takes through
+    ``rating_factor``.
+    """
+    return inc_terms_factor()
+
+
+def recov_contract_factor():
+    """The factor of the contract on the best-estimate reactivation rate.
+
+    ``recov_terms_factor()``.  Override reason: the core's hook is 1.0; the product takes the
+    factor of the terms and of the claim from the cell where a rule hangs it in.
+    """
+    return recov_terms_factor()
+
+
 def inc_rate_rated(rate):
     """``rate`` with the additive rise of :func:`rating_add_rate` added, capped at 1.
 

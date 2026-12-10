@@ -231,7 +231,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
-| `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
+| `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | `val_reserve_pp()` (the Sockelbetrag as minimum of the reserve credited at the Rentenbeginn, "Sockelbeteiligung") |
 | `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which `paid_up` asks at the first month of a year and `prem_pp` through the core's `prem_flow_share_y(k)`, the share of the year's instalments due in a month in which the premium flows (`docs/core.md`, "The status and the phases"). Here `paying`, and `complete` on the point with `prem_form = single` | all, derived |
 | `claim_status` | enum {none, call_phase, extension_phase, annuity, guarantee_runoff, survivor_annuity} | The benefit side of the contract's status, the phases included. Neutral value `none` on every point | none |
 | `res_tariff_pp_init` | number | The reserve on the tariff basis per policy at the valuation date; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
@@ -1219,7 +1219,8 @@ All of it happens at the end of the last accumulation **month** `t = 12n − 1` 
 policy year `k = n − 1` — on the survivors of that month's decrements:
 
     capital_gross_pp = av_pp_at(n−1,"AFT_INT") + av_sur_pp_at(n−1,"AFT_INT")
-    val_reserve_pp   = bwr_rate × capital_gross_pp
+    val_reserve_pp   = max( bwr_rate x capital_gross_pp, sockel_pp_init )
+                       (the Sockel applies only where sockel_pp_init > 0; else bwr_rate x capital_gross_pp)
     term_bonus_ret   = term_bonus_pp_init * product of (1 + decl_rate(k)) for k = k_start .. n-1
                        (0 where term_bonus_pp_init is 0, or where the contract is in payment)
     K                = max( guar_capital_pp, capital_gross_pp + val_reserve_pp + term_bonus_ret )
@@ -1248,6 +1249,18 @@ the Kapitalabfindung alike. It is not paid on death or on surrender before the R
 contract in payment at the valuation date, and on any point where the column is 0, the term is 0 and
 `K` is the capital above without it. No check cell changes: `check_annuity_conv_resid` reads
 `capital_conv_pp()`, which carries the term.
+
+**Sockelbeteiligung (minimum participation in the Bewertungsreserven) [std].** Rule: where the model
+point states `sockel_pp_init` above 0 on a contract not yet in payment, the participation in the
+*Bewertungsreserven* carries a stated minimum amount, the Sockelbetrag, which is paid whatever the level
+of the reserves. The reserve credited at the *Rentenbeginn* is therefore the larger of the two amounts,
+`val_reserve_pp = max(bwr_rate x capital_gross_pp, sockel_pp_init)`, and it enters `K` exactly as before.
+The Sockelbetrag is not a separate posting: no account and no cash flow is created for it, it is not
+carried forward from the valuation date and not credited with interest, and it is not paid on death or
+surrender before the *Rentenbeginn*. Where `sockel_pp_init` is 0, which is the neutral value on every
+point, the rule does not act and `val_reserve_pp` is `bwr_rate x capital_gross_pp` as before; no error
+is raised. The check cells are unchanged, since `check_annuity_conv_resid` and the other checks read
+`capital_conv_pp()` and its inputs, which carry the rule.
 
 ### The guaranteed factor at a moved *Rentenbeginn*
 

@@ -2420,15 +2420,23 @@ def capital_gross_pp():
 def val_reserve_pp():
     """The *Bewertungsreserven* crystallised at the *Rentenbeginn*, per policy.
 
-    ``bwr_rate x capital_gross_pp()``, 1,5 % **[std]**.  The mechanic is cited twice
+    ``bwr_rate x capital_gross_pp()``, 1,5 % **[std]**, but not less than the stated Sockelbetrag
+    ``sockel_pp_init`` of the model point where that column is above 0: the participation carries
+    a stated minimum amount, paid whatever the level of the reserves, and the larger of the two is
+    credited at the *Rentenbeginn*. The Sockelbetrag is not carried forward and not credited with
+    interest. Where the column is 0 the rule does not act and the rate alone stands, so no error
+    is raised on the neutral value. The mechanic is cited twice
     over — participation in the *Bewertungsreserven* is *hälftig* under § 153 Abs. 3 VVG and
     the transition to annuity payment is a key point for it — and **no amount, ratio or
     reserve level was established anywhere**, so the rate is a placeholder sized to be visible
     without dominating.  Policyholders also participate during the payout phase; that
     continuing participation is not modelled.
     """
-    return (param("bwr_rate")                                        # noqa: F821
-            * capital_gross_pp())
+    rate_part = param("bwr_rate") * capital_gross_pp()               # noqa: F821
+    sockel = float(model_point()["sockel_pp_init"])                  # noqa: F821
+    if sockel <= 0.0:
+        return rate_part
+    return max(rate_part, sockel)
 
 
 def term_bonus_ret_pp():

@@ -444,7 +444,7 @@ def nvg_schedule_id():
 
 
 def surplus_use():
-    """``beitragsverrechnung`` or ``none``.
+    """``beitragsverrechnung``, ``none`` or ``todesfallbonus``.
 
     ``beitragsverrechnung`` is the market form and the base design: the declared surplus
     is netted against the *Bruttobeitrag* before billing.  ``none`` is the § 153-excluded
@@ -452,13 +452,17 @@ def surplus_use():
     agreement, and not the market form; none was located.  It sets
     :func:`beitragsverrechnung_rate` to zero, so the billed premium *is* the guaranteed
     one, which is model point 12 and the cleanest available control on the whole surplus
-    mechanic.
+    mechanic.  ``todesfallbonus`` is the third use: the surplus is not netted against the
+    premium, so the customer pays the full *Bruttobeitrag* (the rate is zero as for
+    ``none``), and a death pays the sum insured raised by the declared share
+    ``risk_bonus_pct`` (:func:`death_bonus_share`).  The bonus is not guaranteed and is in
+    no reserve.
 
     Override reason: the product computes two uses of the class's list and refuses
     another, products/risikolebensversicherung/technical-notes.md:170
     """
     v = model_point()["surplus_use"]
-    if v not in ("beitragsverrechnung", "none"):
+    if v not in ("beitragsverrechnung", "none", "todesfallbonus"):
         raise ValueError("invalid surplus_use")
     return v
 
@@ -1758,9 +1762,11 @@ def beitragsverrechnung_rate():
     shipped model points; it exists so that an extreme margin cannot drive the billed
     premium negative and so that :func:`check_prem_split` has a stated domain.
 
-    Zero where ``surplus_use = none``, the § 153-excluded non-participating tariff.
+    Zero where ``surplus_use = none``, the § 153-excluded non-participating tariff, and
+    where ``surplus_use = todesfallbonus``: the surplus is paid as a death bonus, so the
+    billed premium is the gross premium.
     """
-    if surplus_use() == "none":
+    if surplus_use() in ("none", "todesfallbonus"):
         return 0.0
     raw = (param("decl_scale") * param("surplus_share")              # noqa: F821
            * (1.0 - mort_be_factor())
@@ -2723,10 +2729,31 @@ def benefit_death_pp(t):
     zeros are published as columns rather than dropped, and :func:`check_no_cash_value`
     asserts them on every model point.
 
+    Where ``surplus_use = todesfallbonus`` the sum is raised by the share
+    :func:`death_bonus_share`: ``benefit_paid_pp(t) (1 + share)``.  The bonus is not
+    guaranteed; ``benefit_pp``, the premium, the reserve and the paid-up sum read the sum
+    without it.  Everywhere else, and at a share of 0, it is ``benefit_paid_pp(t)``.
+
     Override reason: a death pays the sum insured after the § 161 switch,
     products/risikolebensversicherung/technical-notes.md:442
     """
-    return benefit_paid_pp(t)
+    share = death_bonus_share()
+    if share == 0.0:
+        return benefit_paid_pp(t)
+    return benefit_paid_pp(t) * (1.0 + share)
+
+
+def death_bonus_share():
+    """The declared *Todesfallbonus* as a share of the sum insured.
+
+    ``0.0`` unless ``surplus_use = todesfallbonus``; then ``max(0, risk_bonus_pct)``,
+    where the column holds the share and not a percentage: 0.5 is 50 %.  Simplest reading
+    of the column, decision of the owner of 2026-12-08, although its documentation says
+    "in per cent".
+    """
+    if surplus_use() != "todesfallbonus":
+        return 0.0
+    return max(0.0, float(model_point()["risk_bonus_pct"]))
 
 
 def acq_cost_pp():
@@ -3181,12 +3208,18 @@ def prem_guaranteed(t):
 
 
 def surplus_death_bonus(t):
-    """The *Todesfallbonus* paid from surplus in month t; 0.
+    """The *Todesfallbonus* paid from surplus in month t.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    The bonus part of the death benefit of the month, ``benefit_paid_pp(t)
+    death_bonus_share() pols_death(t)``; 0 where ``death_bonus_share() == 0``.  A
+    result column of the schema of the result tables, of this product class alone, and an
+    of-which figure: ``claims(t, "DEATH")`` already holds it, so ``net_cf`` does not take
+    it again.
     """
-    return 0.0
+    share = death_bonus_share()
+    if share == 0.0:
+        return 0.0
+    return benefit_paid_pp(t) * share * pols_death(t)
 
 
 def result_cf_added_columns():
@@ -3195,7 +3228,8 @@ def result_cf_added_columns():
     ``res_tariff``, ``zzr``, ``claims_rider`` and ``prem_deferred_cf``, each the core's cell of
     its name, and ``claims_advance``, ``claims_surrender``, ``prem_guaranteed`` and
     ``surplus_death_bonus``, cells of this tariff alone.  On the shipped points every column
-    is zero in every month; ``claims_surrender`` pays the further exit of a missed paid-up
+    is zero in every month, ``surplus_death_bonus`` excepted where the use is
+    ``todesfallbonus``; ``claims_surrender`` pays the further exit of a missed paid-up
     minimum and ``claims_advance`` the advance benefits, which ``net_cf`` and the check of
     the statement read.
 

@@ -107,3 +107,27 @@ def test_on_0_every_cell_keeps_the_old_expression(runs):
                           item.net_cf(u), item.check_net_cf_resid(u),
                           item.check_benefit_funding_resid(u)):
                 assert value is not None
+
+
+def test_exit_pays_the_entitlement_pro_rata_on_death_and_surrender(runs):
+    item, base = runs["full"], runs["full0"]
+    s = item.payout_t()
+    total = item.ret_start_mth()
+    assert total > 0
+    for t in range(0, s):
+        frac = min(1.0, (item.duration_mth(t) + 1) / total)
+        amount = ALLOC * frac
+        assert item.ret_alloc_exit_pp(t) == pytest.approx(amount, rel=1e-12)
+        assert item.claims(t, "DEATH") - base.claims(t, "DEATH") == pytest.approx(
+            item.pols_death(t) * amount, rel=1e-9, abs=1e-9)
+        assert item.claims(t, "LAPSE") - base.claims(t, "LAPSE") == pytest.approx(
+            item.pols_lapse(t) * amount, rel=1e-9, abs=1e-9)
+        extra = (item.pols_death(t) + item.pols_lapse(t)) * amount
+        assert item.ret_alloc_exit_strain(t) == pytest.approx(extra, rel=1e-9, abs=1e-12)
+        assert item.net_cf(t) - base.net_cf(t) == pytest.approx(-extra, rel=1e-9, abs=1e-9)
+        assert item.check_net_cf_resid(t) == pytest.approx(0.0, abs=1e-6)
+        assert item.check_benefit_funding_resid(t) == pytest.approx(0.0, abs=1e-6)
+        assert base.ret_alloc_exit_pp(t) == 0.0
+        assert base.ret_alloc_exit_strain(t) == 0.0
+    assert item.ret_alloc_exit_pp(s) == 0.0
+    assert item.check_net_cf() and item.check_benefit_funding()

@@ -1118,10 +1118,26 @@ bonus annuity at Rentenbeginn" below), added to
 `check_net_cf_resid(t)`, and added to `funded` in `check_benefit_funding_resid(t)` (the payment is
 already in `paid` through `claims`). The annuitised part has no stream of its own: it raises the
 annuity the insurer pays, `payout_outgo(t)`, and not `payout_premium(t)`. On a death or a surrender
-before *Rentenbeginn* the entitlement lapses in this rule. It is not carried forward and not
-credited with interest. On `term_bonus_pp_init` 0 (the neutral value) every cell keeps its old
+before *Rentenbeginn* the entitlement is paid pro rata, see "The final surplus entitlement on death
+and surrender" below. It is not carried forward and not credited with interest. On `term_bonus_pp_init` 0 (the neutral value) every cell keeps its old
 expression. Simplest choice: the allotment is the stated amount as it stands, with no discounting
 and no survival or lapse weighting beyond `pols_maturity(t)`.
+
+### The final surplus entitlement on death and surrender
+
+Where `term_bonus_pp_init` is above 0 (the trigger), a contract that ends before *Rentenbeginn* by
+death or surrender is paid the entitlement pro rata. `ret_alloc_exit_pp(t)` is, for an exit in month
+t, `ret_alloc_pp() x min(1, (duration_mth(t) + 1) / ret_start_mth())`; 0.0 where `ret_alloc_pp()` is
+0.0, from `payout_t()` on, and where `ret_start_mth()` is not above 0. `ret_alloc_exit_strain(t) =
+(pols_death(t) + pols_lapse(t)) x ret_alloc_exit_pp(t)`, 0.0 where that amount is 0.0. The payment is
+not from the fund and is the insurer's cost: `claims(t, "DEATH")` adds `pols_death(t) x
+ret_alloc_exit_pp(t)` before *Rentenbeginn* and `claims(t, "LAPSE")` adds `pols_lapse(t) x
+ret_alloc_exit_pp(t)` (no *Stornoabzug* on it), each only where the amount is not 0.0.
+`ret_alloc_exit_strain(t)`, where not 0.0, is subtracted in `net_cf(t)` and `check_net_cf_resid(t)`
+beside `death_strain(t)` and added to `funded` in `check_benefit_funding_resid(t)` (the payment is in
+`paid` through `claims`). `ret_alloc_strain(t)` is unchanged and stays the capital paid at
+*Rentenbeginn*. On `term_bonus_pp_init` 0 every cell keeps its old expression. Simplest choice: the
+stated amount, no discounting, no interest, the full amount paid in the last month of the deferment.
 
 ### The allotted bonus annuity at Rentenbeginn
 

@@ -1000,12 +1000,14 @@ def beitragsverrechnung():
     by more than 40 % either way.
 
     The *Beitragsverrechnung* is one of several uses of the same surplus share.  Where the use
-    ``surplus_use()`` is one of ``("bar",)`` the cell returns 1.0: the customer pays the full
-    *Bruttobeitrag* and the share the column states is paid out instead, as
-    :func:`surplus_share_inst_pp` and :func:`surplus_payout` say.  On every other use,
+    ``surplus_use()`` is one of ``("bar", "bonusrente")`` the cell returns 1.0: the customer
+    pays the full *Bruttobeitrag*. Under ``bar`` the share the column states is paid out
+    instead, as :func:`surplus_share_inst_pp` and :func:`surplus_payout` say; under
+    ``bonusrente`` the same share raises the insured *BU-Rente* instead, as
+    :func:`bonus_rente_share` and :func:`rente_inception_pp` say.  On every other use,
     ``beitragsverrechnung`` among them, the column is read unchanged.
     """
-    if surplus_use() in ("bar",):                                    # noqa: F821
+    if surplus_use() in ("bar", "bonusrente"):                       # noqa: F821
         return 1.0
     return float(model_point()["beitragsverrechnung"])
 
@@ -1754,6 +1756,25 @@ def bu_rente_pp_first(s):
     return bu_rente_mth() * dyn_factor_first(s)
 
 
+def bonus_rente_share():
+    """The share by which the surplus raises the *BU-Rente* under the use ``bonusrente``.
+
+    Zero unless ``surplus_use()`` is ``bonusrente``. Under that use the customer pays the
+    full *Bruttobeitrag*, and the surplus raises the insured annuity in the ratio 1 to
+    theta, with theta the model point's ``beitragsverrechnung`` as stated: the bonus is
+    (1 - theta) / theta of the insured *BU-Rente*. Zero where theta is not strictly between
+    0 and 1. The bonus is not guaranteed before the onset of the claim and is not part of
+    the reserve of the expectancy: the first-order cells :func:`rente_inception_pp_first`
+    and the reserve never read it.
+    """
+    if surplus_use() != "bonusrente":                                # noqa: F821
+        return 0.0
+    theta = float(model_point()["beitragsverrechnung"])              # noqa: F821
+    if theta <= 0.0 or theta >= 1.0:
+        return 0.0
+    return (1.0 - theta) / theta
+
+
 def rente_inception_pp(t):
     """The monthly *BU-Rente* a claim that begins at the end of month t comes into payment on.
 
@@ -1765,8 +1786,16 @@ def rente_inception_pp(t):
     on the amount in payment moves at :func:`leistungsdyn_factor`.  A rule of the amount a
     claim is paid (a degree, a *Staffel*, a waiver alone) overrides the core's
     ``benefit_share()``; a rule of the agreed annuity writes :func:`bu_rente_changes`.
+
+    Under the use ``bonusrente`` the amount is raised by the factor ``1 + bonus_rente_share()``,
+    the surplus bonus on the insured annuity, funded by the surplus and not by a premium
+    rebate, since the full *Bruttobeitrag* is billed. Under every other use the factor is
+    not applied.
     """
-    return bu_rente_pp(t) * benefit_share()                          # noqa: F821
+    share = bonus_rente_share()
+    if share == 0.0:
+        return bu_rente_pp(t) * benefit_share()                      # noqa: F821
+    return bu_rente_pp(t) * benefit_share() * (1.0 + share)          # noqa: F821
 
 
 def rente_inception_pp_first(s):
@@ -2154,7 +2183,8 @@ def surplus_share_inst_pp(t):
     off the premium (:func:`prem_rebate_inst_pp`); else ``(1 - theta) x P_b(t)`` with theta the
     column ``beitragsverrechnung`` of the point as stated, :func:`prem_charged_inst_pp`
     the *Bruttobeitrag* instalment.  It is the share a use other than the premium offset
-    receives; :func:`surplus_payout` pays it out under the use ``bar``.  Zero in a month
+    receives; :func:`surplus_payout` pays it out under the use ``bar``; under ``bonusrente`` it is
+    not paid out and not netted, and the bonus on the *BU-Rente* is :func:`bonus_rente_share`.  Zero in a month
     that is not a payment month, so no share arises in a premium-free month.
     """
     if surplus_use() == "beitragsverrechnung":                       # noqa: F821

@@ -142,6 +142,12 @@ rather than a simplification: *Beitragsverrechnung* applies the surplus immediat
 accumulating it. Holding the ratio constant is the model's largest discretionary assumption and
 the one the product's own consumer literature warns about [S13] [S16].
 
+Under the use `surplus_use` = `bonusrente` the customer pays the full *Bruttobeitrag* and the
+same share raises the insured *BU-Rente* of a claim that begins, by `(1 - theta) / theta`
+(`bonus_rente_share()`, `rente_inception_pp()`): with theta 0,70 a claim is paid 1,4286 times the
+policy's *BU-Rente*. The bonus is not guaranteed before the claim, is not in the first-order
+premium and does not enter the reserve of the active lives.
+
 ## The *Bruttobeitrag* is derived, not read
 
 The `*_first` cells are a **second projection**, not a variant of the first: the same

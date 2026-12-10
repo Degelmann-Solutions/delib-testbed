@@ -565,7 +565,9 @@ is not established** and is a named gap.
 
 Alternative *Überschussverwendungen* appear in some tariffs — a *Bonusrente* in which surplus buys
 additional *BU-Rente*, *verzinsliche Ansammlung*, and an *Überschussrente im Leistungsfall* — with
-market shares `[unverified]`. *Beitragsverrechnung* is dominant and is what the composite models,
+market shares `[unverified]`. The *Bonusrente* is modelled as the use `bonusrente` (the full
+*Bruttobeitrag* billed, the surplus share raising the insured *BU-Rente* at the onset by
+`(1 - theta) / theta`, not guaranteed before the claim; see `technical-notes.md`, "The bonus rente"). *Beitragsverrechnung* is dominant and is what the composite models,
 and two retrieved AVB describe it directly: surplus shares assigned as a percentage of the tariff
 premium and set off against it, so that "nicht der volle Tarifbeitrag (Bruttobeitrag), sondern nur
 der entsprechend ermäßigte Nettobeitrag gezahlt werden muss" [S6], and "Die laufenden
@@ -665,7 +667,7 @@ reason not to offer an accident-only variant.
   **and** an anti-selection loading on the incremental cover, and neither is sourceable — so it is
   specified and named as unmodelled, which is the honest treatment.
 - The ***Infektionsklausel***; ***Umorganisationshilfe***, ***Reha-Hilfe***, ***Soforthilfe*** and
-  *Pflege* add-ons; ***Bonusrente***, ***verzinsliche Ansammlung*** and the ***Überschussrente im
+  *Pflege* add-ons; ***verzinsliche Ansammlung*** and the ***Überschussrente im
   Leistungsfall***; ***Anwartschaft***; and a ***Staffelregelung*** or "Teil-BU"
   paying a partial *BU-Rente* between 25 % and 50 % `[unverified]`, against which the composite
   models the all-or-nothing form.

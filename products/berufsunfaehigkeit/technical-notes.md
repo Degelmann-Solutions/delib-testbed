@@ -337,7 +337,7 @@ German ones, and each now carries a document that was read.
 | `recovery_m_init` | int ≥ 0 | Months since the reactivation at the valuation date; 0 for none. Neutral value `0` on every point | none |
 | `assist_count_init` | int ≥ 0 | The number of assistance benefits paid up to the valuation date. Neutral value `0` on every point | none |
 | `assist_paid_pp_init` | number ≥ 0 | The amount of assistance benefits paid up to the valuation date, per policy. Neutral value `0.0` on every point | none |
-| `claim_cause` | enum {unknown, psyche, bewegungsapparat, krebs, herz_kreislauf, unfall, sonstige} | The cause of the claim; unknown where it is not recorded. Neutral value `unknown` on every point | none |
+| `claim_cause` | enum {unknown, psyche, bewegungsapparat, krebs, herz_kreislauf, unfall, sonstige} | The cause of the claim; unknown where it is not recorded. Read by `claim_cause()`. Where it is not `unknown`, `recov_terms_factor()` (best estimate, reactivation) multiplies by `recov_factor_<cause>`: psyche 0.80, bewegungsapparat 1.20, krebs 0.60, herz_kreislauf 0.90, unfall 1.30, sonstige 1.00, all items of `param_tariff_type.csv`, Setzung, decision of the owner, 2026-12-08; where it is `unknown` the cell keeps its value and reads no item. Neutral value `unknown` on every point, where nothing changes and no error is raised | none |
 
 The rows after the tariff's own columns are the common columns of the schema of the model points (`docs/vorbau.md`; `docs/core.md`, "The schema of the model points"): each of the ten model point tables carries them, the core checks every value against the schema when the table is read, and no formula reads them yet. A row gives the allowed range and the neutral value every shipped point carries, or how the value is derived for the point. The tariff's own columns above them are described in the same form in `schema_columns.csv` of this folder, and the table carries exactly the columns the two descriptions name. The last twenty-seven rows are the columns of the class that the schema build added beside the tariff's own: each stands at the end of `model_point_table.csv` with its neutral value on every point, is described in `schema_columns.csv` of this folder, is checked on reading and is read by no formula yet. `beitragsdyn_rate`, where these notes name it, is no column: it is the cell that gives the column `dyn_rate` as the effective rate, 0 on the `level` form (its row above).
 
@@ -567,6 +567,16 @@ rather than hidden: it carries **no age-at-disablement dimension**, which DAV 19
 and it does **not** separate recovery from *konkrete Verweisung*, because no public data separates
 them and both end the benefit through the same *Nachprüfung* with the same run-off [R3] [R29].
 
+**Reactivation by cause of the claim.** Where the model point's `claim_cause` is not `unknown`, the best
+estimate of r(z) is multiplied by one factor of the cause, `recov_factor_<cause>`, in `recov_terms_factor()`:
+psyche 0.80, bewegungsapparat 1.20, krebs 0.60, herz_kreislauf 0.90, unfall 1.30 and sonstige 1.00. Musculoskeletal
+disorders and accidents recover more often; cancer and mental illness less often, so they return to the
+occupation less often. The factor is a Setzung, decision of the owner, 2026-12-08, one item of
+`param_tariff_type.csv` per cause. It applies to every claim of the contract, the later claim after a
+reactivation included, since the claim's cause is a column of the contract. It acts on the best estimate
+only: the first order, `recov_rate_first(z)`, and the premium do not carry it. With `claim_cause` `unknown`,
+the neutral value, the rate is the table's rate and no cause item is read; no error is raised.
+
 **Generation `1994`: Verbandstafel 1990 instead of DAV 1997 RI.** The rows of `claim_duration_table.csv`
 with `tariff_generation` `1994`, decision of the owner, 2026-11-30, replace the rows of every generation
 (`-`) for the points of that generation, claim year by claim year. The generation's rates are the shipped
@@ -783,7 +793,7 @@ the model's published definition of `inc_rate(t)`. `ρ` (`rating_factor`) is **n
 loads the premium and nothing else. The additive rise of the rating, `rating_add_permille / 1000`
 (`ε`), comes **after** these multipliers and the core's contract factor, on the annual rate, capped
 at 1: `inc_rate(t) = min(1, i(x(t)) κ α υ × inc_contract_factor() + ε)`
-(`inc_contract_factor()` is `rating_inc_factor() × inc_terms_factor()`: the medical factor `rating_inc_factor` multiplies the second order only, by this Setzung, so that the first order and the premium do not carry it; `inc_terms_factor()`, 1.0, is the cell where a rule multiplies in a factor of the terms of the contract, in both orders: `inc_contract_factor_first()` returns it. `recov_terms_factor()`, 1.0, is the same place for the reactivation in the best estimate, `recov_contract_factor()` returns it; `recov_contract_factor_first()` stays the core's hook), and the monthly rate
+(`inc_contract_factor()` is `rating_inc_factor() × inc_terms_factor()`: the medical factor `rating_inc_factor` multiplies the second order only, by this Setzung, so that the first order and the premium do not carry it; `inc_terms_factor()`, 1.0, is the cell where a rule multiplies in a factor of the terms of the contract, in both orders: `inc_contract_factor_first()` returns it. `recov_terms_factor()`, 1.0 on the neutral point, is the same place for the reactivation in the best estimate, `recov_contract_factor()` returns it, and it carries the abstract-referral factor and the factor of the claim cause; `recov_contract_factor_first()` stays the core's hook), and the monthly rate
 `i_m(t)` follows from it as above. On the neutral point `ε = 0` and the composition is unchanged.
 The first order `inc_rate_first(s)` takes the same `ε` after its own loads.
 

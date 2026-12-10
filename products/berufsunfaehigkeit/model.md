@@ -117,7 +117,8 @@ and `runoff_val(t, k)`.
 Two things this deliberately does **not** do. It does not separate recovery from *konkrete
 Verweisung* — both end the benefit through the same *Nachprüfung* with the same run-off and no
 public data separates them [R3] [R29], so `recov_rate(z)` is exactly one
-claim-termination-other-than-death rate — and it carries **no age-at-disablement dimension** on
+claim-termination-other-than-death rate per claim year (in the best estimate multiplied by the factor of
+the claim's cause, see the terms below) — and it carries **no age-at-disablement dimension** on
 reactivation, which DAV 1997 RI does [R16].
 
 ## The premium is two numbers, and both are published
@@ -259,6 +260,14 @@ internally consistent, acyclic, and understating what the market would charge.
   where it is 0 by `inc_factor_prognosis_lasting` (0,80, a lasting disability), in both orders, the factors
   multiplying with the abstract-referral factor. Both items are a Setzung, decision of the owner, 2026-12-08.
   Where `prognosis_m` is 6, the neutral value, the cell keeps its value and reads neither item.
+  The cause of the claim is the third such rule: `claim_cause()` reads the column `claim_cause`
+  (`unknown`, `psyche`, `bewegungsapparat`, `krebs`, `herz_kreislauf`, `unfall`, `sonstige`). Where it is not
+  `unknown`, `recov_terms_factor()` (reactivation, best estimate) multiplies by `recov_factor_<cause>`: psyche
+  0,80, bewegungsapparat 1,20, krebs 0,60, herz_kreislauf 0,90, unfall 1,30, sonstige 1,00. Each is an item of
+  `param_tariff_type.csv`, a Setzung, decision of the owner, 2026-12-08. The factor applies to every claim of the
+  contract, a later one after a reactivation included; the first order and the premium do not carry it. Where
+  `claim_cause` is `unknown`, the neutral value, the cell keeps its value and reads no cause item, so nothing
+  changes and no error is raised.
 - **`rating_factor`** (ρ) loads the ***Bruttobeitrag* alone**. Model point 11 carries 1,50: its
   premium and surplus credit scale by exactly 1,50 while every decrement, claim and claim
   expense is bit-for-bit what it would be at 1,00. A *Risikozuschlag* prices an individually

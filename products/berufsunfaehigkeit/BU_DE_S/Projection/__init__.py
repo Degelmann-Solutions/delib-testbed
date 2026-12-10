@@ -1372,6 +1372,16 @@ def prognosis_m():
     return v
 
 
+def claim_cause():
+    """The cause of the claim of the contract, the model point's ``claim_cause``, a class column.
+
+    ``unknown``, the neutral value, where the cause is not recorded; the six other values
+    are the causes that carry a factor of their own on the reactivation in the best
+    estimate, read by :func:`recov_terms_factor` and by that cell alone.
+    """
+    return str(model_point()["claim_cause"])
+
+
 def inc_terms_factor():
     """The factor of the terms of the contract on the onset of a claim, in both orders.
 
@@ -1400,12 +1410,19 @@ def recov_terms_factor():
 
     The place where a rule hangs in its factor on the end of a claim by recovery:
     :func:`recov_contract_factor` returns it.  Where :func:`abstract_referral` is 1 the factor
-    is ``param("recov_factor_abstract_referral")``, 1.10; elsewhere 1.0, the neutral value,
-    and the item is not read.
+    is ``param("recov_factor_abstract_referral")``, 1.10.  Where :func:`claim_cause` is not
+    ``unknown`` it multiplies in ``param("recov_factor_" + claim_cause())``, the item of the
+    cause: 0.80 for psyche, 1.20 for bewegungsapparat, 0.60 for krebs, 0.90 for
+    herz_kreislauf, 1.30 for unfall and 1.00 for sonstige.  Elsewhere the factor is 1.0, the
+    neutral value, and no item is read; with ``claim_cause`` ``unknown`` the cell keeps its
+    value from the abstract referral alone and reads no cause item.
     """
     factor = 1.0
     if abstract_referral() == 1:
         factor = factor * float(param("recov_factor_abstract_referral"))  # noqa: F821
+    cause = claim_cause()
+    if cause != "unknown":
+        factor = factor * float(param("recov_factor_" + cause))          # noqa: F821
     return factor
 
 

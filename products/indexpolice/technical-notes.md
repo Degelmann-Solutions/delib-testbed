@@ -1339,6 +1339,16 @@ On the neutral value 0 and on 1 the whole capital is annuitised, as before; no e
 
 The account, the *Indexjahr* and the charges are unchanged: the partial capital acts at *Rentenbeginn* only, on the capital the account and the guarantee already give. No check cell is changed.
 
+### The fixed surplus annuity in payment (`surplus_use_payout` konstant)
+
+Under `surplus_use_payout` = `konstant` on a contract that is annuitised (`ann_option` = `annuity`), the expected future surplus is paid out in advance as a fixed extra annuity beside the guaranteed one. From *Rentenbeginn* on, every month of payment carries
+
+    payout_sur_pp_mth(t) = payout_sur_pp(t) + sur_ann_rate x payout_guar_pp()
+
+with `sur_ann_rate` = 0.12 (a row of `param_tariff_type.csv`, decision of the owner of 8 December 2026): the guaranteed monthly annuity times 0.12, the same height in every month of payment, from the first. It is not guaranteed; it stands in `claims_annuity_bonus` and the reserve rates the guaranteed annuity alone, as for the rise of `volldynamisch`. The rise of `volldynamisch` (`sur_ann_growth`) is the other form of the surplus annuity and is not changed.
+
+On `volldynamisch`, the neutral value, and on `teildynamisch`, `bonusrente` and `bar`, the rule changes nothing, and no error is raised. A contract without an annuity (`ann_option` `cash`, guaranteed annuity 0) is not changed either. No check cell is changed.
+
 ## Known modeling pitfalls
 
 These are the specific ways an implementation of *this* product looks right and is wrong. **Each one is

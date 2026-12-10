@@ -899,6 +899,12 @@ the remaining `(1 − share)` of the capital is paid at *Rentenbeginn* as a *Kap
 as before; on the *Kapitalabfindung* (`ann_option = cash`) the whole capital is paid. Model:
 `technical-notes.md`, "The partial capital at *Rentenbeginn*".
 
+***Konstante Überschussrente.*** Where the surplus of the payout phase is used as `konstant` (`surplus_use_payout`) on an
+annuitised contract, the expected future surplus is paid out in advance: from *Rentenbeginn* on, a fixed extra
+annuity of 12 % of the guaranteed annuity (`sur_ann_rate` = 0,12) is paid beside the guaranteed annuity, at the same
+height in every month of payment. It is not guaranteed. The annual rise of `volldynamisch`, the neutral value, is
+unchanged. Model: `technical-notes.md`, "The fixed surplus annuity in payment".
+
 ***Verlängerung der Aufschubzeit.*** The contract may be agreed to lengthen the deferment from a policy month
 on (`extend_m`, counted from 1, 0 = never; `extend_term_m` the months, 0 for none). From that month the
 *Rentenbeginn* moves `extend_term_m` months later, provided the month lies before the agreed start. The

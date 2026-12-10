@@ -24,3 +24,4 @@ arrears_m_to_paid_up,2,Setzung,"Months from the valuation date until a contract 
 charge_acq_sp_once,0.025,Setzung,"Acquisition charge on an agreed top-up (Zuzahlung), 2.5 % of the amount paid in, deducted from the account, not on a net tariff; decision of the owner, 2026-12-01"
 annuity_mort_table,dav2004r_proxy,Setzung,"annuitant table of the payout phase, the first-order proxy of DAV 2004 R, a generational table read at the year of birth; decision of the owner, 2026-12-01"
 sur_ann_growth,0.015,Setzung,"annual rise of the annuity from surplus at each anniversary of Rentenbeginn under surplus_use_payout volldynamisch, as a share of the guaranteed annuity; decision of the owner, 2026-12-08"
+sur_ann_rate,0.12,Setzung,"share of the guaranteed annuity paid as a fixed extra annuity from surplus from Rentenbeginn under surplus_use_payout konstant, the expected future surplus converted in advance; decision of the owner, 2026-12-08"

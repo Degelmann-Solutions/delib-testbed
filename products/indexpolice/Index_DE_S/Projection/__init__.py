@@ -3042,8 +3042,8 @@ def payout_guar_pp():
     the rhythm ``annuity_freq`` and ``annuity_timing``, the *Zeitrente* and the escalation,
     so that the monthly annuity at *Rentenbeginn* is the capital annuitised times the factor
     over 10 000.  The annuity struck is guaranteed; the *Überschussrente* is the core's
-    hook ``payout_sur_pp()``, 0, and the rise of the volldynamisch form is
-    :func:`payout_sur_pp_mth`.
+    hook ``payout_sur_pp()``, 0, and the rise of the volldynamisch form and the fixed extra
+    annuity of the konstant form are :func:`payout_sur_pp_mth`.
 
     Override reason: the Indexpolice converts its capital at Rentenbeginn into a conventional
     annuity at the applied Rentenfaktor (docs/core.md, "The Indexpolice on the payout of the
@@ -3066,13 +3066,20 @@ def payout_sur_pp_mth(t):
     ``param_tariff_type.csv``.  The rise is not guaranteed and stands in the column
     ``claims_annuity_bonus``; the reserve rates the guaranteed annuity alone.
 
+    Under ``konstant`` the annuity from surplus is a fixed extra annuity from *Rentenbeginn*
+    on: the guaranteed annuity times ``sur_ann_rate`` (0.12, a row of ``param_tariff_type.csv``),
+    paid in every month of payment at the same height beside the guaranteed annuity. The
+    expected future surplus is converted into it in advance, so it is not guaranteed and
+    stands in the column ``claims_annuity_bonus``, as the rise does.
+
     The core's amount stands on every other path: a month before *Rentenbeginn*, a contract
     without an annuity (the guaranteed annuity is 0.0, as on ``ann_option`` ``cash``) and
-    every other use (``teildynamisch``, ``konstant``, ``bonusrente`` and ``bar`` pay no
-    surplus annuity here).
+    every other use (``teildynamisch``, ``bonusrente`` and ``bar`` pay no surplus annuity
+    here).
 
     Override reason: the core's hook pays no surplus annuity, and the annual rise of the
-    volldynamisch form is a rule of the Indexpolice's surplus use in payment.
+    volldynamisch form and the fixed extra annuity of the konstant form are rules of the
+    Indexpolice's surplus use in payment.
     """
     base = event_value(payout_sur_pp(), payout_sur_pp_changes(), t)  # noqa: F821
     months = annuity_months(t)                                       # noqa: F821
@@ -3085,6 +3092,8 @@ def payout_sur_pp_mth(t):
     j = months // 12
     if use == "volldynamisch":
         return base + guar * ((1.0 + param("sur_ann_growth")) ** j - 1.0)  # noqa: F821
+    if use == "konstant":
+        return base + param("sur_ann_rate") * guar                   # noqa: F821
     return base
 
 

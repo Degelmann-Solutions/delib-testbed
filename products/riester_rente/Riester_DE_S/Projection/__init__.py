@@ -2347,30 +2347,71 @@ def claim_kinds():
     return ("DEATH", "LAPSE", "TRANSFER", "LUMPSUM", "COMMUTATION", "ANNUITY")
 
 
+def term_bonus_exit_pp(k):
+    """The pro-rata *Schlussueberschuss* entitlement paid on an exit before *Rentenbeginn*,
+    per policy, in projection year k.
+
+    The stated terminal bonus ``term_bonus_pp_init`` times the share of the contract
+    months from issue to *Rentenbeginn*, ``ret_start_mth()``, that are completed at the end
+    of year k, ``12 x (duration_m_init() // 12 + k + 1)``, capped at 1. A death or a
+    surrender in the year therefore releases the entitlement reached at that date. No
+    *Stornoabzug* is taken on it. It is zero where the stated bonus is 0, where the year is
+    not an accumulation year (:func:`is_accum_y`), and where ``ret_start_mth()`` is not
+    positive; on the neutral value no cell is read beyond the model point and no error is
+    raised. :func:`db_pp`, :func:`cv_pp`, the transfer value and the account do not carry
+    it: it is paid on top of them through :func:`benefit_death_pp` and
+    :func:`benefit_lapse_pp`.
+
+    Override reason: an exit before Rentenbeginn pays the pro-rata share of the stated
+    terminal bonus, products/riester_rente/technical-notes.md, "The pro-rata terminal bonus
+    on an exit"
+    """
+    stated = float(model_point()["term_bonus_pp_init"])
+    if stated <= 0.0 or not is_accum_y(k):
+        return 0.0
+    total = ret_start_mth()                                          # noqa: F821
+    if total <= 0:
+        return 0.0
+    elapsed = 12 * (duration_m_init() // 12 + k + 1)                 # noqa: F821
+    return stated * min(1.0, elapsed / total)
+
+
 def benefit_death_pp(t):
     """The benefit paid at the end of the month of death: in accumulation the account value
-    ``db_pp(proj_year(t))``, gross of the *Rückzahlungsbetrag*; in payout the core's refund
-    :func:`annuity_refund_pp` by ``annuity_death_form``, 0 for ``guarantee_period`` and
-    ``none``, whose guarantee runs on in :func:`pols_annuity_pay` instead.
+    ``db_pp(proj_year(t))``, plus the pro-rata terminal bonus :func:`term_bonus_exit_pp` of
+    the year where that is above 0; gross of the Rueckzahlungsbetrag. In payout the core's
+    refund :func:`annuity_refund_pp` by ``annuity_death_form``, 0 for ``guarantee_period``
+    and ``none``, whose guarantee runs on in :func:`pols_annuity_pay` instead.
 
     Override reason: a death pays the contract year's ``db_pp(k)``,
-    products/riester_rente/technical-notes.md:877, and in payment the refund of the core's
-    form, docs/core.md ("The benefits after a death in payment")
+    products/riester_rente/technical-notes.md:877, plus the pro-rata terminal bonus of the
+    exit, products/riester_rente/technical-notes.md, "The pro-rata terminal bonus on an exit",
+    and in payment the refund of the core's form, docs/core.md ("The benefits after a death
+    in payment")
     """
     if is_accum(t):
-        return db_pp(proj_year(t))
+        extra = term_bonus_exit_pp(proj_year(t))                     # noqa: F821
+        if extra == 0.0:
+            return db_pp(proj_year(t))
+        return db_pp(proj_year(t)) + extra
     return annuity_refund_pp(t)                                      # noqa: F821
 
 
 def benefit_lapse_pp(t):
-    """The *Rückkaufswert* on a *Kündigung*, ``cv_pp(proj_year(t))``.
+    """The surrender value on a cancellation, ``cv_pp(proj_year(t))``, plus the pro-rata
+    terminal bonus :func:`term_bonus_exit_pp` of the year where that is above 0.
 
-    Net of the *Stornoabzug* and gross of the *Rückzahlungsbetrag*.
+    Net of the *Stornoabzug* and gross of the Rueckzahlungsbetrag. The pro-rata terminal
+    bonus takes no *Stornoabzug*.
 
     Override reason: a surrender pays the contract year's ``cv_pp(k)``,
-    products/riester_rente/technical-notes.md:878
+    products/riester_rente/technical-notes.md:878, plus the pro-rata terminal bonus of the
+    exit, products/riester_rente/technical-notes.md, "The pro-rata terminal bonus on an exit"
     """
-    return cv_pp(proj_year(t))
+    extra = term_bonus_exit_pp(proj_year(t))                         # noqa: F821
+    if extra == 0.0:
+        return cv_pp(proj_year(t))
+    return cv_pp(proj_year(t)) + extra
 
 
 def claims_other(t, kind):
@@ -2848,7 +2889,10 @@ def check_av_roll_fwd_resid(k):
 
     It closes **whatever the split** of the year's exits between death, surrender and
     transfer, because all three release the same annual end-of-year account value; that is
-    what lets the monthly grid move the split without touching the account.
+    what lets the monthly grid move the split without touching the account. The pro-rata
+    terminal bonus that :func:`term_bonus_exit_pp` adds to a death or a surrender is paid
+    from outside the account, so it is deducted from the releases before the identity is
+    formed.
 
     From ``k_conv()`` the identity becomes the assertion that the account is **gone**: the
     residual is ``av_total_pp(k + 1)``, which is zero because conversion extinguishes it.
@@ -2864,6 +2908,10 @@ def check_av_roll_fwd_resid(k):
     months = range(12 * k, 12 * k + 12)
     out = sum(claims(t, "DEATH") + claims(t, "LAPSE") + claims(t, "TRANSFER")
               + exit_charge_pp(t) for t in months)
+    # the pro-rata terminal bonus of an exit is paid on top of the account, not out of it,
+    # so it is taken out of the account's releases here
+    out = out - term_bonus_exit_pp(k) * sum(pols_death(t) + pols_lapse(t)
+                                            for t in months)
     inflow = prem_to_av_pp(k) * pols_if(12 * k)
     if account_move_columns():                                       # noqa: F821
         inflow = inflow + (account_moved_pp(k, "dk")

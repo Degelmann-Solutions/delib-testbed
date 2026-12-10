@@ -307,7 +307,7 @@ value; the points are described under *Worked example*.
 | `surplus_switch_m` | int ≥ 0 | Policy month from which the use of surplus changes; 0 for never. Neutral value `0` on every point | none |
 | `surplus_use_payout` | enum {none, bonusrente, rentenzuwachs, konstant, bar} | How the surplus is used while a benefit is paid. Neutral value `none` on every point | none |
 | `bonus_si_init` | number ≥ 0 | The bonus sum already allotted at the valuation date. Neutral value `0.0` on every point | none |
-| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point | none; the stated entitlement of the *Schlussüberschussanteil* in `slueb_pp()` (section "Conversion at *Rentenbeginn*") |
+| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point | the stated entitlement of the *Schlussüberschussanteil* in `slueb_pp()` (section "Conversion at *Rentenbeginn*"), and the pro-rata share paid on a death or surrender before *Rentenbeginn* in `term_bonus_exit_pp()` (section "The pro-rata terminal bonus on an exit") |
 | `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | 18 (section "The allotted bonus annuity") |
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | 18 (section "The allotted bonus annuity") |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
@@ -512,7 +512,7 @@ contract carries, an at-issue point beside the in-force ones, and four boundary 
 | `capital_conv_pp()`, `garantieluecke_conv_pp()` | Conversion capital and the *Garantielücke* the insurer funds at *Rentenbeginn* — the product's signature output | once, at `t_conv()` |
 | `ann_factor()`, `rentenfaktor_curr()`, `rentenfaktor_applied()` | `ä⁽¹²⁾` on the **first-order** annuity basis; the current factor derived from it; the higher of it and `rf_guar_pp` | once |
 | `is_kleinbetrag()`, `teilkapital_pp()`, `annuity_capital_pp()`, `annuity_pp(k)`, `annuity_month_pp()` | The commutation test and its consequences | once |
-| `db_pp(k)`, `cv_pp(k)`, `transfer_value_pp(k)`, `exit_charge_pp(t)` | Death benefit, *Rückkaufswert*, *Anbieterwechsel* transfer value, and the *Stornoabzug* plus transfer charge the insurer retains | annual |
+| `db_pp(k)`, `cv_pp(k)`, `transfer_value_pp(k)`, `exit_charge_pp(t)` | Death benefit, *Rückkaufswert*, *Anbieterwechsel* transfer value, and the *Stornoabzug* plus transfer charge the insurer retains. The pro-rata terminal bonus `term_bonus_exit_pp(k)` is added to the death and surrender benefits, not to these | annual |
 
 ---
 
@@ -645,7 +645,7 @@ expenses (`expense_acq_pp_once`, `expense_acq_bsum_once`). A *Nettotarif* keeps 
 | *Laufende Verzinsung* `decl_rate(t)` | Scenario path in `surplus_scenario.csv`: `base` **2,30 %** level, `low` **0,50 %** level | **[std]** (4) |
 | Surplus system in accumulation | *Verzinsliche Ansammlung*: declared surplus accrues in a **second account** beside the *Deckungskapital* and bears the declared rate | market practice; level **[std]** (4) |
 | *Risikoüberschuss* and *Kostenüberschuss* | **Zero** in the base run | **[std]** (5) |
-| *Schlussüberschussanteil* | **2,0 %** (`slueb_rate`, a row of `param_tariff_type.csv`) of contributions credited, declared at *Rentenbeginn*, and **counted toward the guarantee**; on a contract before *Rentenbeginn* with `term_bonus_pp_init` above 0 the entitlement already reached is taken as stated and the rate applies only to the contributions after the valuation date (section "Conversion at *Rentenbeginn*") | **[std]** (6), gap 9 |
+| *Schlussüberschussanteil* | **2,0 %** (`slueb_rate`, a row of `param_tariff_type.csv`) of contributions credited, declared at *Rentenbeginn*, and **counted toward the guarantee**; on a contract before *Rentenbeginn* with `term_bonus_pp_init` above 0 the entitlement already reached is taken as stated and the rate applies only to the contributions after the valuation date (section "Conversion at *Rentenbeginn*"); on a death or surrender before *Rentenbeginn* the stated entitlement is paid pro rata to the contract months elapsed (section "The pro-rata terminal bonus on an exit") | **[std]** (6), gap 9 |
 | *Bewertungsreserven* share | **1,0 %** (`bwr_rate`, a row of `param_tariff_type.csv`) of the account at *Rentenbeginn*, the *hälftige* participation of § 153 Abs. 3 VVG; on a contract before *Rentenbeginn* with `sockel_pp_init` above 0 the share is not less than that base amount, the larger of the two being allotted (section "The base amount of the participation in the reserves") | [REG-R24]; level **[std]** (6) |
 | Acquisition charge | **2,5 %** (`charge_acq_bsum_once`, a row of `param_tariff_type.csv`) of `beitragssumme` for the generations `2015`, `2017` and `2022`, and **4,0 %** (`charge_acq_bsum_once`, a row of `param_keyed.csv` per generation) for the generations `2002`, `2004`, `2005`, `2006`, `2007` and `2012`, in five equal instalments in contract years 1 to 5, **whether or not contributions are paid** | [R1] [REG-R16]; level **[std]** (7) — against **1,0 % of the *Eigenbeiträge*** at the one carrier now in hand [S4]. The 4,0 % of the older generations lies **above** the 2,5 % *Höchstzillmersatz* and is the owner's decision (2026-11-30), not a cap the model applies |
 | Administration charge | **4,0 %** of each contribution credited, Zulagen **included**, plus a fixed **12,00** per year (`charge_admin_prem_inst`, `charge_admin_pp_ann`, rows of `param_tariff_type.csv`); on the *Vertriebsweg* **direkt** that is not a *Nettotarif*, **6,5 %** (the 4,0 % plus `acq_run_prem_direkt` = 2,5 points) | Charging the Zulagen is **confirmed** [S2] [S4] [S6] [S9], gap 14 closed; the **rate** is contradicted — 2,1 % on contributions against **6,0 % on Zulagen** at [S4] — and the levels stay **[std]** (7) |
@@ -1315,6 +1315,27 @@ account is struck; the cash flows that pay them are **monthly**, with `k = proj_
                     − claims_lumpsum(t) − claims_commutation(t) − claims_annuity(t)
                     − expenses(t) − commissions(t)
     liability_cf(t) = − net_cf(t)
+
+**The pro-rata terminal bonus on an exit (`term_bonus_pp_init`).** A death or a surrender before
+*Rentenbeginn* also releases the share of the *Schlussüberschuss* the contract has reached by the end of
+the year of the exit. With `s = term_bonus_pp_init`, `total = ret_start_mth()` the contract months from
+issue to *Rentenbeginn* and `elapsed(k) = 12 · (duration_init + k + 1)` the contract months completed at
+the end of projection year `k`:
+
+    term_bonus_exit_pp(k) = s · min( 1 , elapsed(k) / total )     where s > 0, is_accum_y(k), total > 0
+                          = 0                                      otherwise
+
+    benefit_death_pp(t)   = db_pp(k) + term_bonus_exit_pp(k)       in accumulation, k = proj_year(t)
+    benefit_lapse_pp(t)   = cv_pp(k) + term_bonus_exit_pp(k)       k = proj_year(t)
+
+The share is not subject to the *Stornoabzug*. `db_pp`, `cv_pp`, `transfer_value_pp` and the account carry
+no part of it, and an *Anbieterwechsel* does not pay it. Only the stated stock `term_bonus_pp_init` is
+paid on an exit: the part of the entitlement that `slueb_rate` earns on the contributions credited after
+the valuation date is not, because the rule of this section does not reach it. The rule is zero on the
+neutral value `0.0`, on a contract in payment and where the start lies before the valuation date, so it
+raises no error on the neutral values.
+`check_av_roll_fwd_resid(k)` deducts the bonus paid on the year's deaths and surrenders from the releases,
+because it is not released from the account. No other check cell changes.
 
 **Death and surrender benefits are published gross of the *Rückzahlungsbetrag***: the provider
 withholds all Zulagen and all § 10a relief and remits them to the ZfA [R14], but that is a **tax

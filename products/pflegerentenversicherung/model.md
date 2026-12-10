@@ -365,8 +365,10 @@ overstates the death benefit, and that is stated rather than hidden.
 
 Four constructions the notes describe are **not** implemented, each for a stated reason. No
 ***Überschussbeteiligung*** in any application form — the surplus chassis belongs to
-`products/kapitallebensversicherung/`, and a *Beitragsverrechnung* here would need a declared-rate
-assumption this corpus supplies nothing for [R11] [REG-R24]. No ***Beitragsdynamik***, whose
+`products/kapitallebensversicherung/`, and a *Beitragsverrechnung* beyond the rebate below would need a
+declared-rate assumption this corpus supplies nothing for [R11] [REG-R24]. The use `surplus_use` =
+`beitragsverrechnung` is the one a cell reads: `prem_inst_pp` bills the *Zahlbeitrag*, the *Bruttobeitrag*
+less `surplus_rebate_rate` = 0.20 (owner's setting, 2026-12-08); every other use leaves the premium unchanged. No ***Beitragsdynamik***, whose
 acceptance rate on each offer is a behavioural assumption with nothing behind it. No
 ***Beitragsfreistellung*** [R11] [REG-R28], so every voluntary exit is a surrender. And no endogenous **§ 163
 VVG re-rating** [REG-R27], a management action conditional on emerging experience rather than a

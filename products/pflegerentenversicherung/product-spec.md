@@ -656,7 +656,8 @@ permanently sufficient under § 138 VAG [REG-R8], which bites hardest on the
 withdrawable **without invoking § 163 at all** [REG-R27] [REG-R53] — so a level *Zahlbeitrag* is not
 the same promise as a level *Bruttobeitrag*. **Whether the *Pflegerente* market quotes the pair as
 the *Berufsunfähigkeit* market does was not established** (gap 18); the composite models the
-*Bruttobeitrag* and no rebate.
+*Bruttobeitrag* and no rebate on the neutral use; under the use `beitragsverrechnung` the customer pays the
+*Zahlbeitrag*, the *Bruttobeitrag* less a rebate of 20 % (owner's setting, 2026-12-08), and the tariff premium stays the *Bruttobeitrag*.
 
 ### The *Deckungskapital* as an ageing reserve
 
@@ -720,7 +721,9 @@ biometric-risk products; *verzinsliche Ansammlung*; and a *Bonus* form raising t
 Rente*. **The base run carries no *Überschussbeteiligung* at all**, deliberately: delib publishes
 gross undiscounted cash flows, the surplus chassis is demonstrated by
 `products/kapitallebensversicherung/`, and a discretionary *Beitragsverrechnung* would need a
-declared-rate assumption this corpus cannot supply.
+declared-rate assumption this corpus cannot supply. The one use a rule books is `beitragsverrechnung`, which
+bills the *Zahlbeitrag* at the rebate of 20 % of the *Bruttobeitrag* (owner's setting, 2026-12-08); the surplus
+streams themselves are not booked under any use.
 
 ---
 

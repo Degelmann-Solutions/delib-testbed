@@ -172,7 +172,7 @@ German terms of art keep their German form in prose.
 | `ci_share` | number, 0 to 1 | The share of the sum paid early on a critical illness. Neutral value `0.0` on every point | none |
 | `care_rider_annuity` | number ≥ 0 | The annual annuity of a long-term care rider. Neutral value `0.0` on every point | none |
 | `survivor_rider_annuity` | number ≥ 0 | The annual annuity of a survivors' rider. Neutral value `0.0` on every point | none |
-| `surplus_use` | enum {none, bonusrente, risikobonus, beitragsverrechnung, ansammlung, konto} | How the surplus is used before a benefit phase; the surplus streams reach `surplus_credit_pp`, which no use books yet ("The surplus on the reserve"), and no cell reads the column. Neutral value `none` on every point | none |
+| `surplus_use` | enum {none, bonusrente, risikobonus, beitragsverrechnung, ansammlung, konto} | How the surplus is used before a benefit phase; the surplus streams reach `surplus_credit_pp`, which no use books yet ("The surplus on the reserve"). The one use a cell reads is `beitragsverrechnung`, which bills the *Zahlbeitrag* in `prem_inst_pp` ("The surplus rebate"); no other value is read. Neutral value `none` on every point | none |
 | `surplus_use_next` | enum {none, bonusrente, risikobonus, beitragsverrechnung, ansammlung, konto}, or `-` for empty | The use of surplus from the switch month on. Neutral value `-` on every point | none |
 | `surplus_switch_m` | int ≥ 0 | Policy month from which the use of surplus changes; 0 for never. Neutral value `0` on every point | none |
 | `surplus_use_payout` | enum {none} | How the surplus is used while a benefit is paid. Neutral value `none` on every point | none |
@@ -511,7 +511,7 @@ rebate** [REG-R27]. There is no bonus rate, no crediting rate and no charge scal
 | Input | Snapshot value | Basis |
 |---|---|---|
 | *Überschussbeteiligung* in any application form | **None** — no *Beitragsverrechnung*, no *verzinsliche Ansammlung*, no *Bonus* uplift of the *vereinbarte Rente* | mechanic [R11] [R12] [REG-R24]; omission **[std]** (1) |
-| The *Bruttobeitrag* / *Zahlbeitrag* spread | **Zero.** The model projects the *Bruttobeitrag* | [REG-R27] [REG-R53]; **[std]** (1) |
+| The *Bruttobeitrag* / *Zahlbeitrag* spread | **Zero** on every use but `beitragsverrechnung`; under that use the rebate `surplus_rebate_rate` = 0.20 of the *Bruttobeitrag* opens it ("The surplus rebate") | [REG-R27] [REG-R53]; **[std]** (1); owner's decision, 2026-12-08 |
 | § 163 VVG re-rating / tariff drift | **Never invoked**; the premium is struck once, at issue, on the bases shipped | [REG-R27]; **[std]** (2) |
 | *Nachprüfung* intensity | **Not modelled** as a separate decrement: recovery and downgrade are biometric transitions, not claims-management outcomes | [R6] [S4]; **[std]** (3) |
 
@@ -521,7 +521,8 @@ rebate** [REG-R27]. There is no bonus rate, no crediting rate and no charge scal
    a discretionary quantity — precisely what the product's proposition says it is not. The
    *Zahlbeitrag* is nevertheless what a customer pays, so a reader comparing this model's premium with
    a market quotation is comparing a *Bruttobeitrag* with a *Zahlbeitrag* and should expect the model
-   to sit **above** the quotation.
+   to sit **above** the quotation. Where the use is `beitragsverrechnung`, the cash flows bill the
+   *Zahlbeitrag* by the rule of "The surplus rebate"; the tariff premium stays the *Bruttobeitrag*.
 2. § 163 is a management action conditional on emerging experience, not a projected assumption; a
    model that built one in would be asserting that the guarantee it demonstrates does not hold.
 3. On a *Berufsunfähigkeitsrente* the insurer runs its own *Nachprüfung* and claims-management
@@ -852,7 +853,11 @@ The instalment is charged only on due months:
 
     prem_due(t)             = (m > 0) and (t % m == 0) and (x(t) < prem_end_age)
     prem_charged_inst_pp(t) = P * m           if prem_due(t) else 0
-    premiums(t)             = prem_charged_inst_pp(t) * pols_prem(t)
+    prem_inst_pp(t)         = prem_charged_inst_pp(t) * (1 − surplus_rebate_rate)
+                              if surplus_use = beitragsverrechnung, else prem_charged_inst_pp(t)
+    premiums(t)             = prem_inst_pp(t) * pols_prem(t)
+
+The rebate is the one place the paid instalment differs from the charged one; see "The surplus rebate".
 
 For the *Einmalbeitrag* (`m = 0`), `prem_charged_inst_pp(0) = P_single` and zero thereafter. A waiver that
 begins between two due dates therefore takes effect **at the next due date**, which is the German
@@ -1175,8 +1180,9 @@ for any of them exists in this corpus** (research gap 20).
 - **Premium-shock lapse [std], optional, off.** The *Beitrag* is level and guaranteed, so the
   affordability shock frlib's `temporaire_deces` models has no counterpart here. What could replace
   it is a *Zahlbeitrag* shock — a withdrawal of the surplus rebate raises the amount actually called
-  without invoking § 163 [REG-R27] [REG-R53] — and the model carries no rebate, so the module is
-  empty and is named only so that a user who adds a rebate knows what to add with it.
+  without invoking § 163 [REG-R27] [REG-R53] — and the model carries a rebate only under the use
+  `beitragsverrechnung` ("The surplus rebate"), on which the module is still not built, so the module is
+  empty and is named only so that a user who adds a further rebate knows what to add with it.
 - **Selective lapsation [std], optional, off.** Lapsers are healthier, so persisters' incidence
   should be loaded: `inc_rate_eff(t) = inc_rate(t) × [1 + λ × max(0, w_cum(t) - w_ref)]` with
   `w_ref = 0.30`, `λ = 0.25` and base run `λ = 0`. The effect is **smaller** here than on a term
@@ -1629,6 +1635,21 @@ The trigger is `nv_acts()`: `nv_m()` above 0, `nv_sum()` above 0.0, `prem_form()
 ## The surplus on the reserve
 
 Pflege gives the core's three surplus streams their bases by projection month (`docs/core.md`, "The surplus streams"): the interest surplus on the *Deckungskapital*, `res_tariff(t)` per policy in force; the risk surplus on the first-order risk premium of the active lives, `res_risk_prem_pp(t)` (the month's reserve premium plus the reserve less the discounted reserve of the next month, the sum at risk of the entry into care times its probability less the reserve times the probability of death), times `pols_act(t)` per policy; the cost surplus on the *Beitrag* instalment of the units that pay, per policy. The rates are the core's, 0. The use `surplus_credit_pp(t)` is `surplus_total_pp(t)` where it is not 0.0; no cash flow reads it. **How a rule uses it:** a rate is an override of `surplus_int_rate`, `surplus_risk_rate` or `surplus_cost_rate` reading `param("<item>")`, an item of `param_tariff_type.csv`, the rate of the month; a use (a *Bonusrente* into `rente_mth_changes`, a *Beitragsverrechnung*) reads `surplus_credit_pp(t)` and `surplus_use()`.
+
+## The surplus rebate
+
+**The rule.** Under the use `surplus_use` = `beitragsverrechnung` the declared surplus is set against the premium at once: the customer pays the *Zahlbeitrag*, the *Bruttobeitrag* instalment less the share `surplus_rebate_rate` of it. The share is an item of `param_tariff_type.csv`, 0.20 (*Setzung*, owner's decision of 2026-12-08), and is read only on that branch. Every other use, and the neutral `none`, leaves the instalment at the *Bruttobeitrag*; no value raises an error, and the rule does nothing on the neutral value of the column.
+
+    prem_inst_pp(t) = prem_charged_inst_pp(t) × (1 − surplus_rebate_rate)   if surplus_use() = beitragsverrechnung
+                    = prem_charged_inst_pp(t)                                otherwise
+
+**What reads the paid instalment.** `premiums(t)` and the expense percentage of `expenses(t)` (`load_admin_prem_inst` on the premium collected) read `prem_inst_pp(t)`, so the cash flows and the expense on the premium are on the *Zahlbeitrag*.
+
+**What stays on the gross instalment.** The tariff premium `P` of the equivalence, `check_prem_equiv()` included, the reserve, the base of the *Rückkaufswert* and of the *Beitragsrückgewähr* (`prem_cum_max_pp(t)`), and the bases of the three surplus streams (`prem_charged_inst_pp(t)` in `surplus_cost_base_pp`) are not changed by the rule.
+
+**Where the rule has no effect.** A contract without a future instalment, a single premium paid at the valuation date or a contract past its premium term, has a charged instalment of 0, so the rebate is 0 on it too. The check `check_net_cf()` reconciles the statement with `premiums(t)`, which is built on `prem_inst_pp(t)`, so it stays closed.
+
+**Stated consequence.** The rebate is a discretionary reduction of the premium the customer pays, a setting of the owner (`Setzung`) and not a sourced level; the *Bruttobeitrag* stays the premium of the tariff, so the first-order equivalence is not struck on the *Zahlbeitrag*.
 
 <!-- BEGIN generated citation links -- regenerate with tools/gen_citation_links.py -->
 [R11]: #delib-pflegerentenversicherung-r11

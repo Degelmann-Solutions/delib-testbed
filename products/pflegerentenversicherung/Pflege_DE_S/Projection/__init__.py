@@ -1985,15 +1985,27 @@ def prem_cum_max_pp(t):
 
 
 def prem_inst_pp(t):
-    """The *Beitrag* per paying unit in month ``t``, :func:`prem_charged_inst_pp`.
+    """The *Zahlbeitrag* per paying unit in month ``t``: :func:`prem_charged_inst_pp`, the
+    *Bruttobeitrag* instalment, less the surplus rebate where the use is ``beitragsverrechnung``.
 
     Collected **in advance**, at the start of the month; the core's :func:`premiums`
     weights it by :func:`pols_prem`, the lives then inside the term and not waived.
     Income-positive, like every other term of :func:`net_cf`.
 
+    Under the use ``surplus_use()`` ``beitragsverrechnung`` the declared surplus is set
+    against the premium at once, so the customer pays the *Zahlbeitrag*: the gross instalment
+    times ``1 - surplus_rebate_rate``, the rate of ``param_tariff_type.csv`` (0.20 of the
+    *Bruttobeitrag*), read on that branch only.  Every other use, and the neutral ``none``,
+    returns the gross instalment unchanged.  The expense percentage of :func:`expenses` and
+    :func:`premiums` read this cell and so bill the *Zahlbeitrag*; the tariff premium, the
+    reserve and the bases of the surplus streams stay on :func:`prem_charged_inst_pp`.
+
     Override reason: the premium is ``prem_charged_inst_pp(t)``, the monthly *Beitrag* in a
-    month it is due, products/pflegerentenversicherung/technical-notes.md:775
+    month it is due, less the rebate of the use ``beitragsverrechnung``,
+    products/pflegerentenversicherung/technical-notes.md, "The surplus rebate"
     """
+    if surplus_use() == "beitragsverrechnung":                       # noqa: F821
+        return prem_charged_inst_pp(t) * (1.0 - param("surplus_rebate_rate"))  # noqa: F821
     return prem_charged_inst_pp(t)
 
 

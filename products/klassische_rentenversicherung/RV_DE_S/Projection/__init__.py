@@ -2517,8 +2517,16 @@ def annuity_sur_mth_pp(k):
         ``theta sur_ann_rate G + G ((1 + theta sur_ann_growth)^j - 1)``: a stated combination
         of the two, half of each at ``theta = 0.5``.
 
+    ``fallend``
+        Falling surplus annuity, a rule of the product: ``sur_ann_fall_rate x G x
+        (1 - sur_ann_fall_decay)^j`` with ``j = k - n`` the completed payout years. The first
+        payout year carries ``sur_ann_fall_rate`` of the guaranteed annuity and each later year
+        lower by the factor ``1 - sur_ann_fall_decay``, so the surplus annuity starts highest
+        and falls year by year while the guaranteed annuity stays level.
+
     The three systems and their *directions* are established; **no level, rate or split was
-    established for any of them**, so all three parameters are **[std]**.
+    established for any of them**, so all three parameters are **[std]**. The fourth system,
+    ``fallend``, is a rule of this product with its two parameters **[std]** as well.
 
     On a point in payment at the valuation date the *Überschussrente* it states,
     ``annuity_sur_pp_init() / 12``, level in every year.
@@ -2542,6 +2550,10 @@ def annuity_sur_mth_pp(k):
     if system == "teildynamisch":
         return (theta * rate * guar
                 + guar * ((1.0 + theta * growth) ** j - 1.0))
+    if system == "fallend":
+        fall_rate = param("sur_ann_fall_rate")                       # noqa: F821
+        fall_decay = param("sur_ann_fall_decay")                     # noqa: F821
+        return fall_rate * guar * (1.0 - fall_decay) ** j
     raise ValueError("invalid surplus_use_payout")
 
 

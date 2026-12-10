@@ -161,7 +161,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `kapitalwahl_rate` | float | Fraction electing the *Kapitalwahlrecht* at *Rentenbeginn* [S12] [R6] [R21] | 9 (1.00), 2/10 (0.00), 5 (0.20) |
 | `pup_m` | int | The **first paid-up policy month** of the *Beitragsfreistellung*, counted from 1; 0 = never [R2]. The model counts the election as the **contractual policy year**, 1-based, `pup_year = (pup_m − 1) // 12 + 1`, 0 for 0: the contract is paid up from policy year `k = pup_year − 1`; a month inside a policy year is rounded down to the start of that year | 7 (109, year 10), 8 (25, year 3, trips the minimum) |
 | `dyn_rate` | rate | *Dynamik* annual premium increase [S4]; 0 = option off | 12 (5 %) |
-| `surplus_use_payout` | enum {konstant, teildynamisch, volldynamisch} | *Überschussverwendung* in payment [R19] [R20] [R24] | 4, 11 (`teildynamisch`); 5, 10 (`volldynamisch`) |
+| `surplus_use_payout` | enum {konstant, teildynamisch, volldynamisch, fallend} | *Überschussverwendung* in payment [R19] [R20] [R24] | 4, 11 (`teildynamisch`); 5, 10 (`volldynamisch`) |
 | `av_pp_init` | EUR | Opening *Deckungskapital* before the premium arrears are set off and the manual correction is added; the account opens at `av_open_pp()` = `av_pp_init` less `arrears_pp_init` plus `manual_adj_pp_init`, floored at 0 | 6, 14, 20 |
 | `av_sur_pp_init` | EUR | Opening *Ansammlungsguthaben* | 6, 14 |
 | `prem_cum_pp_init` | EUR | Premiums paid before the valuation date — the *Beitragsrückgewähr* base | 6, 14 |
@@ -512,6 +512,8 @@ so the total interest credited is 3,00 % for 2026. **The values below are unchan
 | *Überschussrente* rate `sur_ann_rate` (`konstant`) | **12 %** of the *garantierte Rente*, level | mechanic [R20]; level **[std]** (v) |
 | *Überschussrente* growth `sur_ann_growth` (`volldynamisch`) | **1,5 % p.a.** compound on the *garantierte Rente* | mechanic [R20] [R24]; level **[std]** (v) |
 | `teildynamisch` split `sur_ann_theta` | **0,5** — half the constant increment plus half the growth rate | mechanic [R20] [R24]; **[std]** (v) |
+| *Überschussrente* first-year share `sur_ann_fall_rate` (`fallend`) | **18 %** of the *garantierte Rente* in the first payout year | product rule, decision of the owner, 2026-12-08; level **[std]** (vi) |
+| *Überschussrente* yearly decline `sur_ann_fall_decay` (`fallend`) | **4 %** less each payout year than the year before | product rule, decision of the owner, 2026-12-08; level **[std]** (vi) |
 
 (i) Anchored on the only public *market averages* the library has: the average *laufende Verzinsung*
 for 2025 was **2,53 % Klassik / 2,58 % Neue Klassik**, and for 2026 the sources give 2,6–2,7 %, 2,87 %
@@ -549,6 +551,11 @@ two [R20] [R24] — and two carriers now name them in their own AVB: *Garantie-P
 *"Die jeweils erreichte Rentenhöhe kann nicht mehr sinken"* [S9] — while the level form is confirmed
 not to be guaranteed, the RfB-financed part being promised *"jeweils nur für ein Versicherungsjahr"*
 [S4]. **No level, rate or split is established for any of them.**
+
+(vi) The fourth system, `fallend`, is a rule of this product and not a carrier's form. It is set by the
+owner's decision of 2026-12-08: the surplus annuity of the first payout year is `sur_ann_fall_rate` (18 %)
+of the guaranteed annuity, and it falls by `sur_ann_fall_decay` (4 %) in each later payout year. Both
+parameters are **[std]**; no source establishes their level.
 
 ### (c) Behavioural and experience assumptions (the modeller's view)
 
@@ -1272,6 +1279,7 @@ and nothing changes.
     U(k) = sur_ann_rate × G                                                  konstant
          = G × ( (1 + sur_ann_growth)^(k − n) − 1 )                          volldynamisch
          = θ·sur_ann_rate·G + G × ( (1 + θ·sur_ann_growth)^(k−n) − 1 )       teildynamisch, θ = 0.5
+         = sur_ann_fall_rate x G x (1 - sur_ann_fall_decay)^(k - n)          fallend
 
     annuity_pp(t)   = G + U(duration(t))         one instalment, paid in advance
     a(t)            = 0                            for t < 12n
@@ -1284,6 +1292,13 @@ established — *"Wir zahlen die Rente monatlich, jeweils zum Monatsersten"* [S9
 annual grid these notes were first written for could only compress twelve of them into one
 start-of-year payment, a **[std]** that is now gone. `U` steps once a year, on the anniversary,
 because an *Überschussrente* is redeclared annually.
+
+The `fallend` system is the fourth payout system. Its first payout year carries `sur_ann_fall_rate`
+times the guaranteed annuity and each later payout year carries the year before times
+`1 - sur_ann_fall_decay`, so the surplus annuity starts highest and falls year by year, while the
+guaranteed annuity G stays level. The rule is read by `annuity_sur_mth_pp(k)` only, and the two
+parameters are read only on that branch; the payout cells take the result unchanged, so the
+instalment and the claims run as for the other systems. The three existing systems are unchanged.
 
 `a(t)` is the mechanic the *Rentengarantiezeit* consists of: inside the guarantee window the
 instalment is due whether or not the annuitant is alive, so it is weighted by the **annuitised**

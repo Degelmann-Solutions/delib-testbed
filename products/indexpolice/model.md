@@ -195,6 +195,19 @@ Cap design credits nothing and the *Quote* design credits 3,8641 % of `G`, and a
 ranking reverses. `check_index_credit()` guards the arithmetic from the outside:
 `0 ≤ rho(t) ≤ 12 . C(t)` in the Cap form, `0 ≤ rho(t) ≤ q(t) . max(Y(t), 0)` in the *Quote* form.
 
+**The `cap_quote` form (`payoff_form = "cap_quote"`).** A Cap and a *Partizipationsquote* together: the
+monthly returns are capped above and summed as in the Cap design, and the contract credits the
+participation rate of that sum alone, never below zero:
+
+```
+rho(t) = max( q(t) . S(t), 0 )          the rate; S as above, from index_sum_of
+bound  = max( q(t) . 12 . C(t), 0 )     index_credit_upper_of, the Cap sum of the year
+```
+
+`C` and `q` are the columns `cap` and `quote` of the index's row in `index_param_table.csv`; the form adds
+no parameter and no item. `check_index_credit()` holds `rho` to the bound, which is the arithmetic guard
+on the form, in the *Indexjahr* begun at the valuation date and off the policy year as the Cap design.
+
 **The currency factor on the index return (`fx_factor_on`, `fx_factor_ann`).** Where the index is quoted in a
 foreign currency, the *Indexrendite* of the year is converted into euro after its floor:
 
@@ -700,11 +713,12 @@ with it.
    `check_surplus_alloc()` asserts `opt_budget_pp(k) + surplus_credit_pp(k) = surplus_rate(k) ·
    index_base_pp(k)`, which is the model's own identity and stays true; it is the *mapping* to
    the contractual budget that is incomplete.
-3. **The Cap form cannot express the Allianz tariff.** Allianz applies a monthly Cap **and** a
+3. **The two shipped forms cannot express the Allianz tariff.** Allianz applies a monthly Cap **and** a
    *Partizipationssatz* to the capped sum — `X = q · max(S, 0) · G` [S2] Ziffer 3.3 Absatz 2 —
    while `payoff_form = "cap"` has no `q` (its `w` is the election share) and
-   `payoff_form = "quote"` has no cap. A `cap` arm with a participation factor would be a small
-   change to `index_credit_rate` and a large change to every printed row.
+   `payoff_form = "quote"` has no cap. The form `payoff_form = "cap_quote"` (section "The payoff is a
+   sum of capped monthly returns") carries that shape; the two shipped forms and their printed rows are
+   unchanged.
 
 None of these is a defect in the arithmetic the tests assert; each is a statement about what
 the shipped parameters and the shipped payoff form represent.

@@ -179,7 +179,7 @@ from its base value, so that no column is carried without being tested.
 | `prem_cum_pp_init` | EUR | premiums already paid, on the annual-mode basis, before the *Ratenzahlungszuschlag*; the base of the *Beitragsgarantie* so far | 8, 13 |
 | `guar_level` | float | *Garantieniveau*: the *Beitragsgarantie* as a fraction of the *Beitragssumme* | 6, 9, 12 |
 | `rechnungszins` | float | the contract's *Rechnungszins*; a **cohort** fact, not today's rate [REG-R15] | 8, 13 |
-| `payoff_form` | enum {cap, quote} | Cap design or *Partizipationsquote* | 2, 3 |
+| `payoff_form` | enum {cap, quote, cap_quote} | Cap design or *Partizipationsquote*; `cap_quote` the *Partizipationsquote* of the capped sum (paragraph "The `cap_quote` form") | 2, 3 |
 | `index_id` | str | key into `index_return_table.csv` **and** `index_param_table.csv` | 3, 9 |
 | `elect_id` | str | key into `election_table.csv`: the *Wahlrecht* path `w(t)` | 10, 11, 12 |
 | `death_min_rate` | float | *Mindesttodesfallschutz* floor on the death benefit, as a fraction of the *Beitragssumme* [REG-R45] | 13 |
@@ -877,7 +877,19 @@ with the *Indexjahr* struck on the **opening** balance:
     Y(k) = Π_{m=1..12} ( 1 + r(k,m) ) − 1
     ρ(k) = max( S(k), 0 )              if payoff_form == "cap"
          = max( q(k) · Y(k), 0 )       if payoff_form == "quote"
+         = max( q(k) · S(k), 0 )       if payoff_form == "cap_quote"
     X(k) = ρ(k) · w(k) · G(k)
+
+**The `cap_quote` form** takes the same monthly capped sum `S(k)` as the Cap design, and the contract
+credits the *Partizipationsquote* `q(k)` of that sum alone, never below zero. Its cap and quote are the
+columns `cap` and `quote` of the index's row in `index_param_table.csv`; the form adds no parameter and no
+item. Its bound, the one `check_index_credit_resid(k)` holds the rate to, is `0 ≤ ρ(k) ≤ q(k) · 12 C(k)`
+on the policy year, the Cap sum being twelve Caps (`index_credit_upper_of`): `q(k) · (y + Σ C)` in the
+*Indexjahr* begun at the valuation date, with `y` the return so far and one Cap for each open month, and
+off the policy year a Cap for each month of `index_months_open(k)`, as in the Cap design. The rate is
+`max(q(k) · index_sum_of(key, k), 0)` and the bound `max(q(k) · cap_sum, 0)`, both converted by
+`fx_adjusted`. Of the other two forms of the list, `quote_mth_pos` and `quote_min_return`, nothing is
+computed yet; they raise.
 
 **The twelve months of that sum are now rows of the frame.** `index_year_month(t) = t mod 12 + 1` names
 which month of the *Indexjahr* month `t` is, `index_return_mth(t) = r(duration(t), index_year_month(t))` is
@@ -1485,9 +1497,9 @@ research file's constructed Examples A and B.
 **One structural gap the same document exposes.** Allianz applies a monthly Cap **and** a
 *Partizipationssatz* to the capped sum; delib's `cap` payoff form has no participation factor (`w` is
 the election share) and its `quote` form has no cap, so `X(t) = q · max(S(t), 0) · G(t)` — the actual
-Allianz payoff — **is not expressible in the shipped model**. Adding a `quote` multiplier to the `cap`
-arm would move the worked example and its golden tests, so it is recorded here as a model change to
-take deliberately and is not made in a provenance pass.
+Allianz payoff — is not expressible by those two forms. The form `cap_quote` (paragraph "The `cap_quote`
+form") expresses it on the capped sum: the rate is `max(q · S(k), 0)`, and the two shipped forms keep their
+values, so the worked example does not move.
 
 1. **Treating the contract as unit-linked.** There is no *Anlagestock*, no unit price and no fund value:
    the capital is in the *Sicherungsvermögen* and the surrender value is a reserve [R15] [REG-R7]

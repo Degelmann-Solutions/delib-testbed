@@ -693,9 +693,9 @@ STOXX 50® ergibt sich aus der Differenz der Kurse zu Beginn und zum Ende des Be
 *Partizipationssatz* to the capped sum — "Die →Indexpartizipation ermitteln wir, indem wir die
 maßgebliche Jahresrendite … mit dem →Partizipationssatz … multiplizieren" [S2] Ziffer 3.3 Absatz 2.
 delib's `cap` payoff form has no participation rate (its `w` is the election share, not a
-*Partizipationssatz*) and its `quote` form has no cap, so an Allianz-shaped tariff is **not directly
-representable** in the reference implementation. That is a model matter, recorded here and in
-`model.md`, and deliberately not acted on in a provenance pass.
+*Partizipationssatz*) and its `quote` form has no cap, so an Allianz-shaped tariff is not representable
+by those two forms. The form `cap_quote` (section "The *Cap-Partizipationssatz* variant") is the Cap
+sum with the *Partizipationssatz* on it, and carries that shape; the two forms above keep their meaning.
 
 ### The floor and the *Höchststandsicherung*
 
@@ -728,6 +728,17 @@ by volatility even when the year ends well; the *Quote* design gives away a cons
 state. On the research file's Example A the Cap variant credited **more** (8,90 % against 60 % of a
 compounded 13,4548 %); on Example B it credited **nothing** while the *Quote* variant credited 60 % of
 6,4402 % — the cleanest possible demonstration that the two are not interchangeable.
+
+### The *Cap-Partizipationssatz* variant (`cap_quote`)
+
+A third form takes the Cap design's monthly moves and gives the policyholder only a fraction of them in
+sum: each month's return is capped above at `C` and not floored below, the twelve capped returns are
+summed, and the contract credits the *Partizipationssatz* `q` of that sum, never less than zero:
+`Indexrendite = max( q × S, 0 )`. The cap `C` and the satz `q` are the Cap design's and the
+*Partizipationsquote*'s, the `cap` and `quote` of the index's row in the index's parameter table; no item
+is added for the form. The bound the form is tested against is `q × 12 × C` (the Cap sum of the year, the
+twelve capped months at their most), so the policyholder's credit is at most the satz of the Cap's
+maximum and at no point negative. The form is a variant beside the two designs above, not a replacement of them.
 
 ### The *Cap-Festlegung* — who sets it, when, and on what
 

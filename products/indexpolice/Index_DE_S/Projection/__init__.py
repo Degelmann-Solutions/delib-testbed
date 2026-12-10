@@ -291,8 +291,9 @@ def guar_level():
 
 
 def payoff_form():
-    """``"cap"`` (the monthly Cap design), ``"quote"`` (the *Partizipationsquote*) or
-    ``"cap_quote"`` (a Cap and a *Partizipationsquote* together).
+    """``"cap"`` (the monthly Cap design), ``"quote"`` (the *Partizipationsquote*),
+    ``"cap_quote"`` (a Cap and a *Partizipationsquote* together) or ``"quote_mth_pos"`` (a
+    *Partizipationsquote* on the positive monthly returns).
 
     The two designs are **not** interchangeable and fail differently: the Cap gives away
     the large monthly moves and is hurt by volatility even in a year that ends well, while
@@ -306,19 +307,25 @@ def payoff_form():
     columns ``cap`` and ``quote`` of the index's row in *index_param_table.csv*; the form
     adds no parameter and no item.
 
-    The value list ``payoff_form`` of the class holds two further forms, ``quote_mth_pos``
-    (a *Partizipationsquote* on the positive monthly returns) and ``quote_min_return`` (a
-    *Partizipationsquote* with a minimum return); the schema check accepts them, and no
-    formula computes their payoff: this cell, which every formula of the payoff reads,
+    In ``quote_mth_pos`` every positive monthly return of the *Indexjahr* counts with the
+    *Partizipationsquote* and every negative one in full; the sum of the twelve so weighted
+    is the *Indexrendite*, never below zero: ``max(S+(k), 0)`` in
+    :func:`index_credit_rate_of`, with ``S+(k)`` of :func:`index_sum_pos_of`, bounded by
+    ``q(k) max(r, 0)`` summed over the months in :func:`index_credit_upper_of`.  The quote is
+    the same column ``quote``; the form adds no parameter and no item.
+
+    The value list ``payoff_form`` of the class holds one further form, ``quote_min_return``
+    (a *Partizipationsquote* with a minimum return); the schema check accepts it, and no
+    formula computes its payoff: this cell, which every formula of the payoff reads,
     raises ``ValueError`` naming the column and the value.  A rule of such a form computes
     its rate in :func:`index_credit_rate_of` and its bound in :func:`index_credit_upper_of`
     and lets this cell return the value.
     """
     v = model_point()["payoff_form"]
-    if v in ("quote_mth_pos", "quote_min_return"):
+    if v == "quote_min_return":
         raise ValueError("payoff_form " + repr(v) + " is a value of the schema whose payoff"
                          " no formula computes yet")
-    if v not in ("cap", "quote", "cap_quote"):
+    if v not in ("cap", "quote", "cap_quote", "quote_mth_pos"):
         raise ValueError("invalid payoff_form")
     return v
 
@@ -1591,6 +1598,28 @@ def index_sum_of(key, k):
     return sum(index_return_capped_of(key, k, m) for m in range(1, 13))
 
 
+def index_sum_pos_of(key, k):
+    """``S+(k)`` of the index ``key``, the sum that the *Partizipationsquote* on the positive
+    monthly returns (``quote_mth_pos``) credits: each month m of :func:`index_months_open`
+    contributes ``q(k) r`` where its return ``r`` is above 0.0, and ``r`` itself otherwise,
+    so a negative month counts in full.
+
+    In the *Indexjahr* begun at the valuation date :func:`index_ytd_return_init` is added;
+    it is the return so far in the measure of this form and is taken as it stands.
+    """
+    quote = index_quote_of(key, k)
+    total = 0.0
+    if index_year_begun(k):
+        total = index_ytd_return_init()
+    for m in index_months_open(k):
+        r = index_return_of(key, k, m)
+        if r > 0.0:
+            total = total + quote * r
+        else:
+            total = total + r
+    return total
+
+
 def index_return_year(k):
     """``Y(k)``: the compounded **raw** index return of the year, ``prod(1 + r) - 1``.
 
@@ -1668,13 +1697,16 @@ def fx_adjusted(rate):
 
 def index_credit_rate_of(key, k):
     """``rho(k)`` of the index ``key``: ``max(S(k), 0)`` in the Cap design,
-    ``max(q(k) Y(k), 0)`` in the *Partizipationsquote* design and ``max(q(k) S(k), 0)`` in
-    the ``cap_quote`` design, each of that index; the floor is on the year of each index,
-    and the currency factor :func:`fx_adjusted` is applied last."""
+    ``max(q(k) Y(k), 0)`` in the *Partizipationsquote* design, ``max(q(k) S(k), 0)`` in
+    the ``cap_quote`` design and ``max(S+(k), 0)`` in the ``quote_mth_pos`` design, each of
+    that index; the floor is on the year of each index, and the currency factor
+    :func:`fx_adjusted` is applied last."""
     if payoff_form() == "quote":
         return fx_adjusted(max(index_quote_of(key, k) * index_return_year_of(key, k), 0.0))
     if payoff_form() == "cap_quote":
         return fx_adjusted(max(index_quote_of(key, k) * index_sum_of(key, k), 0.0))
+    if payoff_form() == "quote_mth_pos":
+        return fx_adjusted(max(index_sum_pos_of(key, k), 0.0))
     return fx_adjusted(max(index_sum_of(key, k), 0.0))
 
 
@@ -4013,8 +4045,9 @@ def check_index_credit_resid(k):
     ``0 <= rho(k) <= 12 C(k)`` in the Cap design — the year cannot credit less than nothing
     and cannot credit more than twelve capped months — and ``0 <= rho(k) <= q(k) max(Y(k),
     0)`` in the *Partizipationsquote* design, and ``0 <= rho(k) <= q(k) S_cap(k)`` in the
-    ``cap_quote`` design, where ``S_cap(k)`` is the Cap sum of :func:`index_credit_upper_of`.
-    Returns the sum of the two one-sided breaches, so it is zero when both hold and negative
+    ``cap_quote`` design, where ``S_cap(k)`` is the Cap sum of :func:`index_credit_upper_of`,
+    and ``0 <= rho(k) <= q(k) sum max(r, 0)`` in the ``quote_mth_pos`` design, the bound of
+    :func:`index_credit_upper_of`. Returns the sum of the two one-sided breaches, so it is zero when both hold and negative
     otherwise.
 
     It is the arithmetic guard on the payoff formula itself.  An implementation that floors
@@ -4051,7 +4084,12 @@ def index_credit_upper_of(key, k):
     In the ``cap_quote`` design it is ``max(q(k) x cap_sum, 0)``, the Cap sum of the Cap
     design: twelve Caps, ``12 C(k)``, on the policy year; in the *Indexjahr* begun at the
     valuation date the return so far plus a Cap for each open month; off the policy year a
-    Cap for each month of :func:`index_months_open`, as in the Cap design."""
+    Cap for each month of :func:`index_months_open`, as in the Cap design.
+
+    In the ``quote_mth_pos`` design it is ``q(k)`` times the sum of ``max(r, 0)`` over the
+    months of :func:`index_months_open`, plus, in the *Indexjahr* begun at the valuation
+    date, ``max(index_ytd_return_init(), 0)`` as it stands: :func:`index_sum_pos_of` takes
+    that return unweighted, so the bound is the bound of the rate it holds to."""
     if payoff_form() == "quote":
         return fx_adjusted(index_quote_of(key, k) * max(index_return_year_of(key, k), 0.0))
     if payoff_form() == "cap_quote":
@@ -4059,6 +4097,12 @@ def index_credit_upper_of(key, k):
         if index_year_begun(k):
             caps = index_ytd_return_init() + caps
         return fx_adjusted(max(index_quote_of(key, k) * caps, 0.0))
+    if payoff_form() == "quote_mth_pos":
+        upper = index_quote_of(key, k) * sum(max(index_return_of(key, k, m), 0.0)
+                                             for m in index_months_open(k))
+        if index_year_begun(k):
+            upper = upper + max(index_ytd_return_init(), 0.0)
+        return fx_adjusted(upper)
     if index_year_offset_m() != 0:
         caps = len(index_months_open(k)) * index_cap_of(key, k)
         if index_year_begun(k):

@@ -179,7 +179,7 @@ from its base value, so that no column is carried without being tested.
 | `prem_cum_pp_init` | EUR | premiums already paid, on the annual-mode basis, before the *Ratenzahlungszuschlag*; the base of the *Beitragsgarantie* so far | 8, 13 |
 | `guar_level` | float | *Garantieniveau*: the *Beitragsgarantie* as a fraction of the *Beitragssumme* | 6, 9, 12 |
 | `rechnungszins` | float | the contract's *Rechnungszins*; a **cohort** fact, not today's rate [REG-R15] | 8, 13 |
-| `payoff_form` | enum {cap, quote, cap_quote} | Cap design or *Partizipationsquote*; `cap_quote` the *Partizipationsquote* of the capped sum (paragraph "The `cap_quote` form") | 2, 3 |
+| `payoff_form` | enum {cap, quote, cap_quote, quote_mth_pos} | Cap design or *Partizipationsquote*; `cap_quote` the *Partizipationsquote* of the capped sum (paragraph "The `cap_quote` form"); `quote_mth_pos` the *Partizipationsquote* on the positive monthly returns (paragraph "The `quote_mth_pos` form") | 2, 3 |
 | `index_id` | str | key into `index_return_table.csv` **and** `index_param_table.csv` | 3, 9 |
 | `elect_id` | str | key into `election_table.csv`: the *Wahlrecht* path `w(t)` | 10, 11, 12 |
 | `death_min_rate` | float | *Mindesttodesfallschutz* floor on the death benefit, as a fraction of the *Beitragssumme* [REG-R45] | 13 |
@@ -878,6 +878,7 @@ with the *Indexjahr* struck on the **opening** balance:
     ρ(k) = max( S(k), 0 )              if payoff_form == "cap"
          = max( q(k) · Y(k), 0 )       if payoff_form == "quote"
          = max( q(k) · S(k), 0 )       if payoff_form == "cap_quote"
+         = max( S⁺(k), 0 )             if payoff_form == "quote_mth_pos"
     X(k) = ρ(k) · w(k) · G(k)
 
 **The `cap_quote` form** takes the same monthly capped sum `S(k)` as the Cap design, and the contract
@@ -888,8 +889,23 @@ on the policy year, the Cap sum being twelve Caps (`index_credit_upper_of`): `q(
 *Indexjahr* begun at the valuation date, with `y` the return so far and one Cap for each open month, and
 off the policy year a Cap for each month of `index_months_open(k)`, as in the Cap design. The rate is
 `max(q(k) · index_sum_of(key, k), 0)` and the bound `max(q(k) · cap_sum, 0)`, both converted by
-`fx_adjusted`. Of the other two forms of the list, `quote_mth_pos` and `quote_min_return`, nothing is
-computed yet; they raise.
+`fx_adjusted`.
+
+**The `quote_mth_pos` form** (`payoff_form = "quote_mth_pos"`) weights each positive monthly return of the
+*Indexjahr* with the *Partizipationsquote* and counts each negative one in full; the sum of the twelve so
+weighted is the *Indexrendite*, never below zero:
+
+    S⁺(k) = Σ_{m ∈ index_months_open(k)} ( q(k) · r(k,m)  if r(k,m) > 0,  r(k,m)  otherwise )
+    ρ(k)  = max( S⁺(k), 0 )
+
+The rate is `max(index_sum_pos_of(key, k), 0)` (`index_sum_pos_of`). In the *Indexjahr* begun at the valuation
+date the return so far, `index_ytd_return_init()`, is added to the sum as it stands, being already in this
+measure. The bound, which `check_index_credit_resid(k)` holds the rate to, is `0 ≤ ρ(k) ≤ q(k) · Σ max(r(k,m), 0)`
+over the months of `index_months_open(k)` (`index_credit_upper_of`), and in the *Indexjahr* begun at the
+valuation date `max(index_ytd_return_init(), 0)` is added to it unweighted, so that the bound holds the rate
+whatever the sign of the return so far. The quote is the column `quote` of the index's row in
+`index_param_table.csv`; the form adds no parameter and no item, and both the rate and the bound are converted
+by `fx_adjusted`. Of the list, only `quote_min_return` is computed nowhere yet; it raises.
 
 **The twelve months of that sum are now rows of the frame.** `index_year_month(t) = t mod 12 + 1` names
 which month of the *Indexjahr* month `t` is, `index_return_mth(t) = r(duration(t), index_year_month(t))` is
@@ -1205,7 +1221,7 @@ Where the contract states its guaranteed capital as an amount, the core's `guar_
 
 The account of *Indexjahr* `k` follows the indices of `index_parts(k)` (phase B, block 44; `docs/core.md`, "The assets of an account: funds and indices"): the first index `index_id_year(k)`, which is `index_id` or, from the index date of an agreed switch `index_switch_m` on, `index_id_next`, and where `index_id2` names a second index with `index_share2 = s > 0`, that index with share `s` and the first with `1 - s`. Each part is its share of the base, `G_i(k) = s_i G(k)`, and is credited at the rate of its own index, `X_i(k) = rho_i(k) w(k) G_i(k)`, with its own Cap or *Partizipationsquote* and its own floor; the credit is `X(k) = X_1(k) + X_2(k)`, and the account rolls forward with it as with one index. The shares split the account anew at every index date. A switch inside an *Indexjahr* and two indices in an *Indexjahr* begun raise `ValueError`.
 
-The election `w(k)` of the first projected year of a point in force is `elect_w_init`, the share of the running *Indexjahr*; the path `elect_id` gives the other years. Where `elect_step` is above 0 a share that is no multiple of it raises `ValueError`. The list `payoff_form` holds `cap_quote`, `quote_mth_pos` and `quote_min_return` beside `cap` and `quote`; `payoff_form()` raises `ValueError` naming the value for each of the three, which no formula computes. On every shipped point the account follows one index with the whole account, switches nothing and elects its path.
+The election `w(k)` of the first projected year of a point in force is `elect_w_init`, the share of the running *Indexjahr*; the path `elect_id` gives the other years. Where `elect_step` is above 0 a share that is no multiple of it raises `ValueError`. The list `payoff_form` holds `cap_quote`, `quote_mth_pos` and `quote_min_return` beside `cap` and `quote`; `payoff_form()` raises `ValueError` naming the value `quote_min_return`, which no formula computes, and reads the other four. On every shipped point the account follows one index with the whole account, switches nothing and elects its path.
 
 ### An agreed extension of the deferment (`extend_m`, `extend_term_m`)
 

@@ -208,6 +208,22 @@ bound  = max( q(t) . 12 . C(t), 0 )     index_credit_upper_of, the Cap sum of th
 no parameter and no item. `check_index_credit()` holds `rho` to the bound, which is the arithmetic guard
 on the form, in the *Indexjahr* begun at the valuation date and off the policy year as the Cap design.
 
+**The `quote_mth_pos` form (`payoff_form = "quote_mth_pos"`).** A *Partizipationsquote* on the positive monthly
+returns: each month of the *Indexjahr* with a positive return counts with the participation rate, each month
+with a negative return in full, and the sum of the twelve is the *Indexrendite*, never below zero:
+
+```
+S+(t) = sum over the months m of index_months_open of ( q . r(m) if r(m) > 0, else r(m) )
+rho   = max( S+, 0 )                     the rate, index_sum_pos_of, then index_credit_rate_of
+bound = q . sum of max(r(m), 0)           index_credit_upper_of; in the Indexjahr begun at the valuation date
+                                          max(index_ytd_return_init(), 0) is added unweighted
+```
+
+The return so far of the year begun, `index_ytd_return_init()`, enters `S+` as it stands, being already in this
+measure. `q` is the column `quote` of the index's row in `index_param_table.csv`; the form adds no parameter and
+no item. The rate and the bound are both converted by `fx_adjusted`, and `check_index_credit()` holds `rho` to the
+bound.
+
 **The currency factor on the index return (`fx_factor_on`, `fx_factor_ann`).** Where the index is quoted in a
 foreign currency, the *Indexrendite* of the year is converted into euro after its floor:
 

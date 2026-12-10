@@ -740,6 +740,19 @@ is added for the form. The bound the form is tested against is `q × 12 × C` (t
 twelve capped months at their most), so the policyholder's credit is at most the satz of the Cap's
 maximum and at no point negative. The form is a variant beside the two designs above, not a replacement of them.
 
+### The *Partizipationsquote* on the positive months (`quote_mth_pos`)
+
+A further form weights the months rather than their sum: each monthly return of the *Indexjahr* that is
+positive counts with the *Partizipationsquote* `q`, each that is negative counts in full, and the twelve
+weighted returns add up to the *Indexrendite*, which is never less than zero:
+`Indexrendite = max( Σ_m w_m, 0 )` with `w_m = q × r_m` where `r_m > 0` and `w_m = r_m` otherwise. The
+policyholder thus keeps a fraction of the up-months and bears the down-months whole. The satz `q` is the
+`quote` of the index's row in the index's parameter table; no item is added for the form. The bound the form
+is tested against is `q` times the sum of the positive monthly returns, so the credit is at most the satz of
+what the up-months could give and at no point negative. In an *Indexjahr* begun at the valuation date the
+return so far is added to the sum as it stands. The form is a variant beside the designs above, not a
+replacement of them.
+
 ### The *Cap-Festlegung* — who sets it, when, and on what
 
 The Cap is fixed **by the insurer, for one *Indexjahr* at a time, before that *Indexjahr* begins**, and

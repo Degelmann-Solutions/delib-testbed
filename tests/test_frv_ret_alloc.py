@@ -131,3 +131,42 @@ def test_exit_pays_the_entitlement_pro_rata_on_death_and_surrender(runs):
         assert base.ret_alloc_exit_strain(t) == 0.0
     assert item.ret_alloc_exit_pp(s) == 0.0
     assert item.check_net_cf() and item.check_benefit_funding()
+
+
+def test_exit_pays_the_bonus_reserve_in_full_before_rentenbeginn(tmp_path_factory):
+    """Point 18 ships with a bonus annuity and a bonus reserve; against the same point with
+    ``bonus_annuity_pp_init`` 0, each month before Rentenbeginn pays the reserve on every exit."""
+    base_dir = tmp_path_factory.mktemp("frv_bonus_exit")
+    models, items = [], {}
+    for name, changes in (("on", {}), ("off", {"bonus_annuity_pp_init": "0.0"})):
+        folder = product_copy(base_dir, FRV, name)
+        if changes:
+            edit_point(folder, POINT, **changes)
+        model = mx.read_model(folder / MODELS[FRV], name="FrvBonusExit_" + name)
+        models.append(model)
+        items[name] = model.Projection[POINT]
+    try:
+        item, base = items["on"], items["off"]
+        assert float(item.model_point()["bonus_res_pp_init"]) > 0.0
+        reserve = float(item.model_point()["bonus_res_pp_init"])
+        s = item.payout_t()
+        for t in range(0, s):
+            assert item.bonus_capital_exit_pp(t) == reserve
+            assert item.claims(t, "DEATH") - base.claims(t, "DEATH") == pytest.approx(
+                item.pols_death(t) * reserve, rel=1e-9, abs=1e-9)
+            assert item.claims(t, "LAPSE") - base.claims(t, "LAPSE") == pytest.approx(
+                item.pols_lapse(t) * reserve, rel=1e-9, abs=1e-9)
+            extra = (item.pols_death(t) + item.pols_lapse(t)) * reserve
+            assert item.bonus_capital_exit_strain(t) == pytest.approx(extra, rel=1e-9, abs=1e-12)
+            assert item.net_cf(t) - base.net_cf(t) == pytest.approx(-extra, rel=1e-9, abs=1e-9)
+            assert item.check_net_cf_resid(t) == pytest.approx(0.0, abs=1e-6)
+            assert item.check_benefit_funding_resid(t) == pytest.approx(0.0, abs=1e-6)
+            assert base.bonus_capital_exit_pp(t) == 0.0
+            assert base.bonus_capital_exit_strain(t) == 0.0
+        assert item.bonus_capital_exit_pp(s) == 0.0
+        assert item.bonus_capital_exit_strain(s) == 0.0
+        assert item.check_net_cf() and item.check_benefit_funding()
+        assert base.check_net_cf() and base.check_benefit_funding()
+    finally:
+        for model in models:
+            model.close()

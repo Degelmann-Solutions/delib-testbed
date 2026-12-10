@@ -1139,6 +1139,21 @@ beside `death_strain(t)` and added to `funded` in `check_benefit_funding_resid(t
 *Rentenbeginn*. On `term_bonus_pp_init` 0 every cell keeps its old expression. Simplest choice: the
 stated amount, no discounting, no interest, the full amount paid in the last month of the deferment.
 
+### The bonus reserve on death and surrender
+
+Where `bonus_annuity_pp_init` is above 0 (the trigger), the bonus reserve is the customer's cover
+outside the fund and a contract that ends before *Rentenbeginn* by death or surrender pays it in
+full. `bonus_capital_exit_pp(t)` is 0.0 from `payout_t()` on, else `bonus_capital_ret_pp()` (the
+stated `bonus_res_pp_init`, unaccumulated, or the value of the bonus annuity at the applied
+*Rentenfaktor* where that is 0). `bonus_capital_exit_strain(t) = (pols_death(t) + pols_lapse(t)) x
+bonus_capital_exit_pp(t)`, 0.0 where that amount is 0.0. `claims(t, "DEATH")` adds `pols_death(t) x
+bonus_capital_exit_pp(t)` and `claims(t, "LAPSE")` adds `pols_lapse(t) x bonus_capital_exit_pp(t)`
+(no *Stornoabzug*), each only where the amount is not 0.0, beside the final surplus entitlement.
+`bonus_capital_exit_strain(t)`, where not 0.0, is subtracted in `net_cf(t)` and
+`check_net_cf_resid(t)` beside `death_strain(t)` and added to `funded` in
+`check_benefit_funding_resid(t)`. On `bonus_annuity_pp_init` 0 every cell keeps its old expression.
+Simplest choice: the stated amount, no interest and no pro rata.
+
 ### The allotted bonus annuity at Rentenbeginn
 
 A bonus annuity already allotted from surplus while the contract is still deferred is guaranteed

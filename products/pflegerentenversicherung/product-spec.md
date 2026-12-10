@@ -721,8 +721,10 @@ biometric-risk products; *verzinsliche Ansammlung*; and a *Bonus* form raising t
 Rente*. **The base run carries no *Überschussbeteiligung* at all**, deliberately: delib publishes
 gross undiscounted cash flows, the surplus chassis is demonstrated by
 `products/kapitallebensversicherung/`, and a discretionary *Beitragsverrechnung* would need a
-declared-rate assumption this corpus cannot supply. The one use a rule books is `beitragsverrechnung`, which
-bills the *Zahlbeitrag* at the rebate of 20 % of the *Bruttobeitrag* (owner's setting, 2026-12-08); the surplus
+declared-rate assumption this corpus cannot supply. The uses a rule books are `beitragsverrechnung`, which
+bills the *Zahlbeitrag* at the rebate of 20 % of the *Bruttobeitrag* (owner's setting, 2026-12-08), and
+`risikobonus`, which raises every *Pflegerente* of the contract by a risk bonus of 25 % of the insured
+annuity (owner's setting, 2026-12-08; the reserve and the premium do not carry it); the surplus
 streams themselves are not booked under any use.
 
 ---

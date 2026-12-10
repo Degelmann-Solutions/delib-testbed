@@ -254,7 +254,8 @@ structurally zero) and the *Stornoabzug* (``stornoabzug_rate = 0``). Model point
 10 switch them on one at a time.
 
 Three further constructions are described in the technical notes and **not** implemented,
-each for a stated reason: no *Überschussbeteiligung* in any application form, the surplus
+each for a stated reason: no *Überschussbeteiligung* in any application form beyond the rebate
+of :func:`prem_inst_pp` and the risk bonus of :func:`risk_bonus_factor`, the surplus
 chassis belonging to ``products/kapitallebensversicherung/`` (phase B gives the core's three
 streams bases on the *Deckungskapital*, :func:`surplus_int_base_pp`, at the rates 0); no *Beitragsdynamik*, whose
 acceptance rate is a behavioural assumption with nothing behind it (phase B gives a change of
@@ -2122,6 +2123,28 @@ def brg_pp(t):
     return prem_cum_max_pp(t)
 
 
+def risk_bonus_factor():
+    """The factor on the *Pflegerente* of the risk bonus: ``1 + pct`` under the use
+    ``risikobonus``, else ``1.0``.
+
+    ``pct`` is the model point's ``risk_bonus_pct`` read as a share of the insured annuity,
+    so 0.25 is 25 % (decision of the owner, 2026-12-08, although the column's catalogue says
+    "in per cent"). Where the point gives 0.0, the tariff's rate ``risikobonus_pct`` of
+    ``param_tariff_type.csv`` applies. The bonus is financed from the risk surplus, is not
+    guaranteed before the onset of care and stands in no reserve. :func:`claims` reads this
+    factor on the ``ANNUITY`` kind alone, so every *Pflegerente* of the contract carries it,
+    one already in payment at the valuation date included; the reserve, the tariff premium,
+    the surrender value and the *Beitragsrueckgewaehr* do not read it. On the neutral use
+    the factor is 1.0, nothing else is read, and no error is raised.
+    """
+    if surplus_use() != "risikobonus":                               # noqa: F821
+        return 1.0
+    pct = float(model_point()["risk_bonus_pct"])                     # noqa: F821
+    if pct <= 0.0:
+        pct = param("risikobonus_pct")                               # noqa: F821
+    return 1.0 + pct
+
+
 def claims(t, kind=None):
     """Benefit outgo in month ``t`` by ``kind``; the total when ``kind`` is omitted.
 
@@ -2134,10 +2157,11 @@ def claims(t, kind=None):
     curve: grade and mortality are correlated, so the highest-paying state is the
     shortest-lived and the two are not interchangeable.  The *Karenz* ledger contributes
     nothing — a life inside its deferred period is in care, is counted in force, pays its
-    premium and receives no annuity.
+    premium and receives no annuity.  Under the use ``risikobonus`` the annuity is raised by
+    :func:`risk_bonus_factor`; on every other use that factor is 1.0 and the annuity is unchanged.
 
     ``"LAPSE"`` is the *Rückkaufswert* and ``"DEATH"`` the *Beitragsrückgewähr*, both at the
-    **end** of the month on the lives that left during it.
+    **end** of the month on the lives that left during it.  Neither carries the risk bonus.
 
     Override reason: the total adds the three kinds left to right, ``A + L + D``, where the
     core's ``sum`` over the kinds rounds otherwise (compensated summation),
@@ -2153,7 +2177,10 @@ def claims(t, kind=None):
             pct = benefit_pct(g)
             if pct > 0.0:
                 total += pct * rente_ledger(t)[2][g - 1]
-        return rente_mth() * total
+        factor = risk_bonus_factor()
+        if factor == 1.0:
+            return rente_mth() * total
+        return rente_mth() * total * factor
     elif kind == "LAPSE":
         return rkw_pp(t) * pols_lapse(t)
     elif kind == "DEATH":

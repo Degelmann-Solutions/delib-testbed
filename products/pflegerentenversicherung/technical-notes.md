@@ -172,7 +172,7 @@ German terms of art keep their German form in prose.
 | `ci_share` | number, 0 to 1 | The share of the sum paid early on a critical illness. Neutral value `0.0` on every point | none |
 | `care_rider_annuity` | number ≥ 0 | The annual annuity of a long-term care rider. Neutral value `0.0` on every point | none |
 | `survivor_rider_annuity` | number ≥ 0 | The annual annuity of a survivors' rider. Neutral value `0.0` on every point | none |
-| `surplus_use` | enum {none, bonusrente, risikobonus, beitragsverrechnung, ansammlung, konto} | How the surplus is used before a benefit phase; the surplus streams reach `surplus_credit_pp`, which no use books yet ("The surplus on the reserve"). The one use a cell reads is `beitragsverrechnung`, which bills the *Zahlbeitrag* in `prem_inst_pp` ("The surplus rebate"); no other value is read. Neutral value `none` on every point | none |
+| `surplus_use` | enum {none, bonusrente, risikobonus, beitragsverrechnung, ansammlung, konto} | How the surplus is used before a benefit phase; the surplus streams reach `surplus_credit_pp`, which no use books yet ("The surplus on the reserve"). The uses a cell reads are `beitragsverrechnung`, which bills the *Zahlbeitrag* in `prem_inst_pp` ("The surplus rebate"), and `risikobonus`, which raises the *Pflegerente* by `risk_bonus_factor()` ("The risk bonus"); no other value is read. Neutral value `none` on every point | none |
 | `surplus_use_next` | enum {none, bonusrente, risikobonus, beitragsverrechnung, ansammlung, konto}, or `-` for empty | The use of surplus from the switch month on. Neutral value `-` on every point | none |
 | `surplus_switch_m` | int ≥ 0 | Policy month from which the use of surplus changes; 0 for never. Neutral value `0` on every point | none |
 | `surplus_use_payout` | enum {none} | How the surplus is used while a benefit is paid. Neutral value `none` on every point | none |
@@ -181,7 +181,7 @@ German terms of art keep their German form in prose.
 | `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
-| `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
+| `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit as a **share** of the insured *Pflegerente*, read under `surplus_use` = `risikobonus` ("The risk bonus"): 0.25 is 25 % (decision of the owner, 2026-12-08, although the catalogue says "in per cent"). Where it is 0.0 the tariff's `risikobonus_pct` applies. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
 | `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
 | `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver, dormant} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which `prem_due` asks through `prem_flows`; the state `waiver` lets the premium of the units not waived flow, the *Beitragsbefreiung* being the count `pols_prem` (`docs/core.md`, "The status and the phases"). `paid_up` and `dormant` are computed as the paid-up contract ("The paid-up contract"). Here `paying`, `complete` on the point with `prem_form = single` and `waiver` on the point in claim | all, derived |
@@ -510,7 +510,7 @@ rebate** [REG-R27]. There is no bonus rate, no crediting rate and no charge scal
 
 | Input | Snapshot value | Basis |
 |---|---|---|
-| *Überschussbeteiligung* in any application form | **None** — no *Beitragsverrechnung*, no *verzinsliche Ansammlung*, no *Bonus* uplift of the *vereinbarte Rente* | mechanic [R11] [R12] [REG-R24]; omission **[std]** (1) |
+| *Überschussbeteiligung* in any application form | **None** beyond the rebate of the next row and the risk bonus ("The risk bonus") — no *verzinsliche Ansammlung*, no *Bonus* uplift of the *vereinbarte Rente* other than the risk bonus | mechanic [R11] [R12] [REG-R24]; omission **[std]** (1) |
 | The *Bruttobeitrag* / *Zahlbeitrag* spread | **Zero** on every use but `beitragsverrechnung`; under that use the rebate `surplus_rebate_rate` = 0.20 of the *Bruttobeitrag* opens it ("The surplus rebate") | [REG-R27] [REG-R53]; **[std]** (1); owner's decision, 2026-12-08 |
 | § 163 VVG re-rating / tariff drift | **Never invoked**; the premium is struck once, at issue, on the bases shipped | [REG-R27]; **[std]** (2) |
 | *Nachprüfung* intensity | **Not modelled** as a separate decrement: recovery and downgrade are biometric transitions, not claims-management outcomes | [R6] [S4]; **[std]** (3) |
@@ -1650,6 +1650,21 @@ Pflege gives the core's three surplus streams their bases by projection month (`
 **Where the rule has no effect.** A contract without a future instalment, a single premium paid at the valuation date or a contract past its premium term, has a charged instalment of 0, so the rebate is 0 on it too. The check `check_net_cf()` reconciles the statement with `premiums(t)`, which is built on `prem_inst_pp(t)`, so it stays closed.
 
 **Stated consequence.** The rebate is a discretionary reduction of the premium the customer pays, a setting of the owner (`Setzung`) and not a sourced level; the *Bruttobeitrag* stays the premium of the tariff, so the first-order equivalence is not struck on the *Zahlbeitrag*.
+
+## The risk bonus
+
+**The rule.** Under the use `surplus_use` = `risikobonus` the contract pays a risk bonus: an additional *Pflegerente*, a share of the insured *Pflegerente*, paid only where the care case occurs. It is financed from the risk surplus, is not guaranteed before the onset of care and is not part of the reserve. The share is `pct` = `risk_bonus_pct` of the model point, read as a fraction (0.25 is 25 %; decision of the owner, 2026-12-08). Where the point gives 0.0, the share is the item `risikobonus_pct` of `param_tariff_type.csv`, 0.25 (*Setzung*, owner's decision of 2026-12-08). The factor is read only on that use.
+
+    risk_bonus_factor() = 1 + pct   if surplus_use() = risikobonus and pct > 0 (pct = risk_bonus_pct, else risikobonus_pct)
+                        = 1.0       otherwise
+
+**Where it acts.** `claims(t, "ANNUITY")` is the *Pflegerente* `R sum_g pi_g E_g(t)` times `risk_bonus_factor()`. Every *Pflegerente* of the contract carries the bonus, including one already in payment at the valuation date, since the factor is one value per contract. `claims(t)`, `net_cf(t)` and the check `check_net_cf()` read the annuity through `claims(t, "ANNUITY")`, so they stay closed.
+
+**What stays without the bonus.** The reserve (`res_rente_values` and the tariff ledgers), the tariff premium `P` of the equivalence and `check_prem_equiv()`, the *Rückkaufswert* `rkw_pp(t)` and the *Beitragsrückgewähr* `brg_pp(t)`. The rule does not touch any of them, so the bonus is a cash outgo the reserve does not yet provide for.
+
+**Where the rule has no effect.** On the neutral value `none` and on every other use the factor is 1.0 and the annuity is unchanged; no value raises an error, and the rule does nothing on the neutral value of the column. No shipped point carries `risikobonus`.
+
+**Stated consequence.** The bonus is a discretionary increase of the benefit, a setting of the owner (`Setzung`) and not a sourced level. Because the reserve does not carry it, a contract with the use `risikobonus` shows a larger outgo than its reserve funds, which the surplus of the risk business is meant to finance.
 
 <!-- BEGIN generated citation links -- regenerate with tools/gen_citation_links.py -->
 [R11]: #delib-pflegerentenversicherung-r11

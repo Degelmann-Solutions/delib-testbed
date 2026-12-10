@@ -840,8 +840,18 @@ decrements sum to `pols_if_init()` exactly
 ### Premium, waiver and the premium-paying population
 
     pols_in_term(t) = pols_if(t)                      if x(t) < prem_end_age else 0
-    pols_waived(t)  = Σ_{g : π_g > 0} ℓ_g(t)          restricted to the in-term population
+    pols_waived(t)  = Σ_{g : waiver_flag(g)} ℓ_g(t)  restricted to the in-term population
     pols_prem(t)    = pols_in_term(t) - pols_waived(t)
+
+    waiver_flag(g)  = (g >= waiver_from_grade)       if waiver_from_grade > 0
+                    = (π_g > 0)                      if waiver_from_grade = 0 (neutral)
+
+The model point's column `waiver_from_grade` (int, 0 to 5) sets the grade from which the premium is
+waived when that grade is agreed apart from the *Leistungsstaffel*: a contract may pay its annuity from
+grade 2 and waive the premium only from grade 3. Neutral `0` keeps the one trigger of the annuity, as
+above; any other value is read by `waiver_flag(g)` alone, and the value outside 0 to 5 raises a
+`ValueError` naming the column. Nothing else changes with it: `check_waiver` and `pols_prem` read the
+same `waiver_flag`, and the reserve's paying grades read it too, so the split still closes.
 
 Three consequences follow directly from the *Leistungsstaffel*, and each is a test. A life in a
 *Karenz* ledger **pays**, because no annuity is yet payable and the waiver runs with the annuity. A
@@ -913,8 +923,10 @@ frame opens at `t = duration_m_init > 0`. That is correct (the cost was incurred
 valuation date) and it is worth knowing before comparing an in-force point's first row with a
 new-business point's.
 
-`claim_expenses` is per **annuity payment made**, so it is weighted on the paying grades only and a
-*Pflegegrad* 1 life on the `delib_std` grid generates none. It is published as its own `result_cf()`
+`claim_expenses` is per **annuity payment made**, so it is weighted on the paying grades only (`π_g > 0`,
+not `waiver_flag(g)`) and a *Pflegegrad* 1 life on the `delib_std` grid generates none. This holds
+whatever `waiver_from_grade` says: a grade that is waived but pays nothing carries no annuity payment
+and no claims cost, and a grade that pays and is not yet waived carries the cost of its payment. It is published as its own `result_cf()`
 column because it is a per-event cost rather than a per-policy one.
 
 **The per-policy administration expense falls once per contract, on the *Stammscheibe*.** The

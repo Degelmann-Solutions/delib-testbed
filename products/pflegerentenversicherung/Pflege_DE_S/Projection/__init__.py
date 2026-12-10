@@ -70,7 +70,7 @@ y(t) = t // 12 + 1          policy_year(t)                  Versicherungsjahr
 x(t)                        age(t)                          Attained age in month t
 R                           rente_mth()                     Vereinbarte Pflegerente, PG5
 pi_g                        benefit_pct(g)                  Leistungsstaffel percentage
-(none)                      waiver_flag(g)                  Is an annuity payable at g?
+(none)                      waiver_flag(g)                  Is the premium waived at g?
 P                           premium_mth_pp()                Level monthly gross Beitrag
 (none)                      prem_net_level_pp()             Net level premium, A / U
 m                           prem_cycle()                    1, 3, 6, 12; prem_form single
@@ -567,19 +567,41 @@ def benefit_pct(g):
         (benefit_scale_id(), g)])
 
 
-def waiver_flag(g):
-    """True when an annuity is payable at *Pflegegrad* ``g``, and so the *Beitrag* waived.
+def waiver_from_grade():
+    """The *Pflegegrad* from which the *Beitrag* is waived, from the model point: 0 to 5.
 
-    Waiver and benefit run on **one** trigger: the premium is waived from the first month
-    in which any annuity is payable and revives on exit from the paying grades.  That is
-    the market-standard design, and it is what lets :func:`check_waiver` reconcile the
-    premium stream and the benefit stream against a single ledger.
+    ``int(model_point()["waiver_from_grade"])``.  The neutral value ``0`` leaves the waiver
+    on the annuity: :func:`waiver_flag` then holds in every grade that pays.  A value above 0
+    is an agreed grade of its own, separate from the *Leistungsstaffel*, so a contract may
+    pay its annuity from grade 2 and waive the premium only from grade 3.  A value below 0
+    or above 5 is rejected with a ``ValueError`` that names the column.
+    """
+    column = "waiver_from_grade"
+    value = int(model_point()[column])                               # noqa: F821
+    if value < 0 or value > 5:
+        raise ValueError("%s is %s: the waiver grade is 0 to 5" % (column, value))
+    return value
+
+
+def waiver_flag(g):
+    """True when the *Beitrag* is waived at *Pflegegrad* ``g``.
+
+    On the neutral ``waiver_from_grade() == 0`` the waiver runs with the annuity: it holds
+    where ``benefit_pct(g) > 0``, the premium waived from the first month in which any
+    annuity is payable and revived on exit from the paying grades.  That is the
+    market-standard design, and it is what lets :func:`check_waiver` reconcile the premium
+    stream and the benefit stream against a single ledger.  Where ``waiver_from_grade()`` is
+    above 0 the waiver holds from that grade up, ``g >= waiver_from_grade()``, whether or not
+    the grade pays.
 
     The grade-1 case is the whole point of publishing this as its own cells.  On
     ``delib_std`` ``benefit_pct(1)`` is zero, so a grade-1 life is in care, is counted in
     :func:`pols_if`, generates no annuity and **keeps paying**; on ``bahr`` the same life
     is waived.  Wiring the waiver to membership of the care ledger instead gets both wrong.
     """
+    start = waiver_from_grade()                                      # noqa: F821
+    if start > 0:
+        return g >= start
     return benefit_pct(g) > 0.0
 
 
@@ -2334,9 +2356,11 @@ def expenses(t):
 def claim_expenses(t):
     """The claims-handling cost of month ``t``, per **annuity payment made**.
 
-    ``load_claim_pp_inst x inflation_factor(t) x sum_{g : waiver_flag(g)} pols_pg(t, g)``,
-    so it is weighted on the paying grades only: a *Pflegegrad* 1 life on ``delib_std``
-    generates none, and neither does a life inside its *Karenzzeit*.
+    ``load_claim_pp_inst x inflation_factor(t) x sum_{g : benefit_pct(g) > 0} pols_pg(t, g)``,
+    so it is weighted on the grades that pay a *Pflegerente*, not on the grades that are
+    waived: a *Pflegegrad* 1 life on ``delib_std`` generates none, and neither does a life
+    inside its *Karenzzeit*.  The grades are those of the *Leistungsstaffel* whatever
+    :func:`waiver_from_grade` says, because an annuity is paid where ``benefit_pct(g) > 0``.
 
     The level is set low, and that is a product fact rather than an optimistic assumption:
     the *Pflegegrad* is determined by the *Medizinischer Dienst* or by MEDICPROOF and not
@@ -2350,7 +2374,7 @@ def claim_expenses(t):
     per_payment = param_basis("prem", "load_claim_pp_inst")          # noqa: F821
     total = 0.0
     for g in range(1, n + 1):
-        if waiver_flag(g):
+        if benefit_pct(g) > 0.0:
             total += pols_ledger(t)[1][g - 1]
     return per_payment * inflation_factor(t) * total
 
@@ -2871,7 +2895,7 @@ def epv_claim_expense():
     for t in range(proj_len()):
         row = 0.0
         for g in range(1, n + 1):
-            if waiver_flag(g):
+            if benefit_pct(g) > 0.0:
                 row += tar_ledger(t)[1][g - 1]
         if row:
             total += disc_factor_mth(t, "prem") * per_payment * inflation_factor(t) * row

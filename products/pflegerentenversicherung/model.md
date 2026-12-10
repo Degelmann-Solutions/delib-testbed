@@ -158,8 +158,13 @@ how much a *Karenzzeit* removes**, and point 7's reduction is a floor rather tha
 
 `pols_waived(t)` is the *Beitragsbefreiung* population and it is **not** everyone in care: it is
 `Σ_{g : waiver_flag(g)} pols_pg(t, g)`, restricted to the premium term, with `waiver_flag(g)` being
-`benefit_pct(g) > 0`. Three consequences fall out of the benefit schedule, each a distinct way to
-get the premium stream wrong:
+`benefit_pct(g) > 0` on the neutral `waiver_from_grade = 0`. The model point's column
+`waiver_from_grade`, 0 to 5, can set the waiver grade apart from the schedule: above 0 the premium is
+waived from that grade up, `g >= waiver_from_grade`, whether or not the grade pays, so a contract may
+pay its annuity from grade 2 and waive the premium only from grade 3. The cost per annuity payment,
+`claim_expenses` and its EPV, stays on the paying grades (`benefit_pct(g) > 0`) in either case, because
+the claims-handling cost follows the annuity and not the waiver. Three consequences fall out of the
+benefit schedule, each a distinct way to get the premium stream wrong:
 
 - a life inside its *Karenzzeit* is **not** waived, because no annuity is yet payable;
 - a *Pflegegrad* 1 life is **not** waived on `delib_std`, where `π_1 = 0`, and **is** waived on

@@ -875,6 +875,12 @@ mid-*Indexjahr* attracts **no credit in the year of exit**, as for surrender —
 *Policenwert* "zum Ende des Monats, in dem der Todestag … liegt" with no index element for the
 incomplete year [S7] § 1 Ziffer 5.
 
+Where a terminal bonus entitlement is set (`term_bonus_pp_init` above 0), a death before *Rentenbeginn*
+pays the share of it earned by the policy years elapsed, `term_bonus_exit_pp(k)`: the entitlement times
+`min(1, (k + 1) / n)` with `n` the years of the accumulation, added to the death benefit without a
+*Stornoabzug*. On the neutral value 0 nothing is added. The same pro-rata share is added to the surrender
+value (`benefit_lapse_pp`), beside the *Rückkaufswert* of the next section.
+
 ### *Rückkaufswert* and *Beitragsfreistellung*
 
 Surrender delivers the *Rückkaufswert* under § 169 VVG: the *Deckungskapital* computed by recognised

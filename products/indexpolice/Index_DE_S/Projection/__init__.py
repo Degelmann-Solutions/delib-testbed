@@ -191,8 +191,8 @@ V(k)                       cv_pp(k)                        Surrender value
 (169 Abs. 3)               min_surr_pp(k)                  Minimum surrender value
 (Stornoabzug)              surr_charge_pp(k)               Surrender charge
 M(n-1)                     mat_pp(k)                       Benefit at Rentenbeginn
-D(k)                       benefit_death_pp(t)             db_pp(duration(t))
-V(k)                       benefit_lapse_pp(t)             cv_pp(duration(t))
+D(k)                       benefit_death_pp(t)             db_pp(duration(t)) + term_bonus_exit_pp(duration(t))
+V(k)                       benefit_lapse_pp(t)             cv_pp(duration(t)) + term_bonus_exit_pp(duration(t))
 M(k)                       benefit_maturity_pp(t)          mat_pp(duration(t))
 claims_death, ...          claims(t, kind)                 Benefit outgo by kind
 (released)                 av_released(k)                  Account taken out by the exits
@@ -253,7 +253,7 @@ and the surrender value is a reserve. No *Beitragsfreistellung* sub-population: 
 lapse is a three-way decrement and this model carries surrender only. No *Dynamik*, no
 *Zuzahlungen* beyond the one agreed payment of ``topup_m`` (:func:`topup_year`, read as an
 account movement, ``technical-notes.md``, "The agreed Zuzahlung"), no *Rentengarantiezeit*, no
-*Schlussüberschussanteil* beyond the terminal bonus entitlement of ``term_bonus_pp_init`` (:func:`mat_pp`), and the *Bewertungsreserven* share is the one share ``bwr_rate`` of the account at *Rentenbeginn*, the larger of it and the base amount ``sockel_pp_init`` (:func:`bwr_ret_pp`), with no further accrual. No dynamic surrender: on this contract the account cannot
+*Schlussüberschussanteil* beyond the terminal bonus entitlement of ``term_bonus_pp_init`` (:func:`mat_pp`, and pro rata to the years elapsed on a death or a surrender before it, :func:`term_bonus_exit_pp`), and the *Bewertungsreserven* share is the one share ``bwr_rate`` of the account at *Rentenbeginn*, the larger of it and the base amount ``sockel_pp_init`` (:func:`bwr_ret_pp`), with no further accrual. No dynamic surrender: on this contract the account cannot
 fall from the index, so the usual driver is absent, and the driver that *is* present — a
 run of zero *Indexjahre* — has no published calibration, so inventing one would put a
 large unevidenced number at the centre of the result. No discounting, no
@@ -2928,7 +2928,8 @@ def mat_pp(k):
     account before the floor: ``max(av_pp(n) + extra, guar_cap_pp(n))``, with ``extra`` the
     column. The entitlement is not accrued further and not credited with interest; the
     account and the reserve of the accumulation do not contain it; a death or a surrender
-    before *Rentenbeginn* does not pay it. The guarantee counts it, so the floor binds only
+    before *Rentenbeginn* pays only its pro-rata share, :func:`term_bonus_exit_pp`, not this
+    entitlement. The guarantee counts it, so the floor binds only
     where the account plus the entitlement lies below it. Where the column is 0, the value
     is the one above, as before, and no error is raised.
 
@@ -2959,8 +2960,37 @@ def mat_pp(k):
     return max(av_pp(acc_len_y()) + extra + bwr, guar_cap_pp(acc_len_y()))
 
 
+def term_bonus_exit_pp(k):
+    """The pro-rata terminal bonus entitlement per policy paid on an exit in policy year k
+    before *Rentenbeginn*: ``term_bonus_pp_init`` x min(1, (k + 1) / n), where n is
+    :func:`acc_len_y`; 0.0 otherwise.
+
+    The entitlement :func:`mat_pp` pays at *Rentenbeginn* is earned over the accumulation, so
+    a death or a surrender before it takes the share of the policy years elapsed: the year k
+    counts as ``k + 1`` completed years of the n of the accumulation, and the share is capped
+    at the whole entitlement. The trigger is the model point's column ``term_bonus_pp_init``
+    (per policy, at the valuation date): where it is 0.0, or not above 0, the value is 0.0
+    and no error is raised. From the policy year :func:`acc_len_y` on, the accumulation is
+    over and the entitlement is paid whole by :func:`mat_pp`, so the value is 0.0 there.
+
+    The share is not reduced by the *Stornoabzug* and is not credited with interest. It is
+    read only by :func:`benefit_death_pp` and :func:`benefit_lapse_pp`, which add it to the
+    death benefit and the surrender value of the year; the account, the reserve and the
+    *Hoechststandsicherung* ledger do not contain it.
+
+    Override reason: the terminal bonus entitlement of a policy that leaves before
+    *Rentenbeginn* is paid pro rata to the years elapsed
+    (products/indexpolice/technical-notes.md, "The terminal bonus entitlement")
+    """
+    stated = float(model_point()["term_bonus_pp_init"])              # noqa: F821
+    if stated <= 0.0 or k >= acc_len_y():                            # noqa: F821
+        return 0.0
+    return stated * min(1.0, (k + 1) / acc_len_y())                  # noqa: F821
+
+
 def benefit_death_pp(t):
-    """D(k): what a death in **month** t pays, ``db_pp(duration(t))``.
+    """D(k): what a death in **month** t pays, ``db_pp(duration(t))``, plus the pro-rata
+    terminal bonus entitlement :func:`term_bonus_exit_pp` of the policy year where it is set.
 
     The **counts are monthly and the amounts are annual**, which is the shape of this
     conversion: a claim is recognised in the month it happens, and what it is paid is the
@@ -2971,35 +3001,54 @@ def benefit_death_pp(t):
     maturity includes the year's *Indexjahr* and the other two do not — and that is the
     product's own rule.
 
+    The terminal bonus entitlement, where ``term_bonus_pp_init`` is above 0, is paid on a
+    death before *Rentenbeginn* pro rata to the policy years elapsed, without a *Stornoabzug*:
+    the death benefit is ``db_pp(duration(t)) + term_bonus_exit_pp(duration(t))``. On the
+    neutral value the death benefit is ``db_pp(duration(t))`` alone, as before, and no error
+    is raised.
+
     In the payout, from :func:`payout_t` on, the account is converted and nothing of it is
     read: the core's refund ``annuity_refund_pp(t)`` by ``annuity_death_form``, 0.0 for
     ``none`` and ``guarantee_period``, so that the deaths of the month, the deaths in
     payment, pay the core's ``payout_refund(t)``.
 
     Override reason: the death benefit is the policy year's account with the death floor,
-    products/indexpolice/technical-notes.md:800, and in payment the refund of the payout
-    (docs/core.md, "The Indexpolice on the payout of the core")
+    products/indexpolice/technical-notes.md:800, plus the pro-rata terminal bonus entitlement
+    (products/indexpolice/technical-notes.md, "The terminal bonus entitlement"), and in payment
+    the refund of the payout (docs/core.md, "The Indexpolice on the payout of the core")
     """
     if t >= payout_t():
         return annuity_refund_pp(t)                                  # noqa: F821
-    return db_pp(duration(t))
+    extra = term_bonus_exit_pp(duration(t))
+    if extra == 0.0:
+        return db_pp(duration(t))
+    return db_pp(duration(t)) + extra
 
 
 def benefit_lapse_pp(t):
-    """V(k): what a surrender in **month** t pays, ``cv_pp(duration(t))``.
+    """V(k): what a surrender in **month** t pays, ``cv_pp(duration(t))``, plus the pro-rata
+    terminal bonus entitlement :func:`term_bonus_exit_pp` of the policy year where it is set.
 
     The § 169 Abs. 3-floored reserve less the *Stornoabzug*; the lapses are zero through the
-    final policy year by construction.
+    final policy year by construction. The terminal bonus entitlement, where
+    ``term_bonus_pp_init`` is above 0, is paid on a surrender before *Rentenbeginn* pro rata
+    to the policy years elapsed, and no *Stornoabzug* is taken from it: the surrender benefit
+    is ``cv_pp(duration(t)) + term_bonus_exit_pp(duration(t))``. On the neutral value it is
+    ``cv_pp(duration(t))`` alone, as before, and no error is raised.
 
     0.0 in the payout, from :func:`payout_t` on: an annuitant does not surrender, and no
     account of a year of the payout is read.
 
     Override reason: the surrender value is the policy year's floored reserve less the
-    *Stornoabzug*, products/indexpolice/technical-notes.md:801
+    *Stornoabzug*, products/indexpolice/technical-notes.md:801, plus the pro-rata terminal
+    bonus entitlement (products/indexpolice/technical-notes.md, "The terminal bonus entitlement")
     """
     if t >= payout_t():
         return 0.0
-    return cv_pp(duration(t))
+    extra = term_bonus_exit_pp(duration(t))
+    if extra == 0.0:
+        return cv_pp(duration(t))
+    return cv_pp(duration(t)) + extra
 
 
 def benefit_maturity_pp(t):

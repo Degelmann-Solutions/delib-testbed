@@ -248,7 +248,7 @@ from its base value, so that no column is carried without being tested.
 | `surplus_use_payout` | enum {volldynamisch, teildynamisch, konstant, bonusrente, bar} | How the surplus is used while a benefit is paid. Neutral value `volldynamisch` on every point | none |
 | `av_sur_pp_init` | number ≥ 0 | The accumulated surplus balance per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_si_init` | number ≥ 0 | The bonus sum already allotted at the valuation date. Neutral value `0.0` on every point | none |
-| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point. Read by `mat_pp()` where above 0: the entitlement is added to the account at *Rentenbeginn*, before the guarantee floor (section "The terminal bonus entitlement") | `mat_pp(k)` |
+| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point. Read by `mat_pp()` where above 0: the entitlement is added to the account at *Rentenbeginn*, before the guarantee floor (section "The terminal bonus entitlement"). Read by `term_bonus_exit_pp()` where above 0: a death or a surrender before *Rentenbeginn* pays the share of it by the years elapsed (section "The pro-rata terminal bonus entitlement on an exit") | `mat_pp(k)`, `term_bonus_exit_pp(k)` |
 | `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
@@ -1382,7 +1382,7 @@ No check cell is changed.
 
 ### The terminal bonus entitlement (`term_bonus_pp_init`)
 
-A terminal bonus entitlement already earned from surplus at the valuation date is a promised amount, in euros per policy, that falls due at *Rentenbeginn* together with the account. The trigger is `term_bonus_pp_init` > 0; on the neutral value 0 the rule changes nothing, and no error is raised on any point. The column is read only by `mat_pp(k)`.
+A terminal bonus entitlement already earned from surplus at the valuation date is a promised amount, in euros per policy, that falls due at *Rentenbeginn* together with the account. The trigger is `term_bonus_pp_init` > 0; on the neutral value 0 the rule changes nothing, and no error is raised on any point. The column is read by `mat_pp(k)` at *Rentenbeginn* and, for an exit before it, by `term_bonus_exit_pp(k)` (section "The pro-rata terminal bonus entitlement on an exit").
 
 - **The amount.** Let X = `term_bonus_pp_init` and n = `acc_len_y()`. In the last policy year of the accumulation the benefit at *Rentenbeginn* is
 
@@ -1392,9 +1392,24 @@ A terminal bonus entitlement already earned from surplus at the valuation date i
   Every other policy year carries 0.0, as before.
 - **The guarantee.** The entitlement counts towards the *Beitragsgarantie*: the floor `guar_cap_pp(n)` binds only where the account plus the entitlement lies below it.
 - **Not accrued.** The entitlement is fixed at the valuation date. It is not accrued further and not credited with interest, and it is not part of the account `av_pp(k)`, the *Hoechststandsicherung* ledger or the reserve of the accumulation.
-- **Exits before Rentenbeginn.** A death or a surrender before *Rentenbeginn* does not pay it: `db_pp` and `cv_pp` are not changed.
+- **Exits before Rentenbeginn.** A death or a surrender before *Rentenbeginn* does not pay the whole entitlement; it pays the pro-rata share of it described in the next section ("The pro-rata terminal bonus entitlement on an exit"). `db_pp` and `cv_pp` themselves are not changed.
 - **The payment.** The entitlement is paid as part of `mat_pp`, and so it flows through `benefit_maturity_pp(t)` for the share not annuitised, through `capital_ret_pp()` for the share annuitised, which buys the annuity through `payout_guar_pp()`, and through `claims(12n-1, "MATURITY")`. The capital of the allotted bonus annuity, `bonus_capital_ret_pp()`, is added on top, as before.
-- **What is not changed.** `av_pp(k)`, `guar_cap_pp(k)`, the death and surrender benefits and every check cell are not changed.
+- **What is not changed.** `av_pp(k)`, `guar_cap_pp(k)`, `db_pp(k)` and `cv_pp(k)` and every check cell are not changed.
+
+### The pro-rata terminal bonus entitlement on an exit (`term_bonus_exit_pp`)
+
+A policy that dies or surrenders before *Rentenbeginn* receives the share of the terminal bonus entitlement that its policy years have earned. The trigger is again `term_bonus_pp_init` > 0; on the neutral value 0 the rule changes nothing, and no error is raised on any point.
+
+- **The share.** Let X = `term_bonus_pp_init` and n = `acc_len_y()`. An exit in policy year k (0-based, `k = duration(t)` of the month of the exit) carries the amount
+
+      term_bonus_exit(k) = X x min( 1, (k + 1) / n )        where X > 0 and k < n
+      term_bonus_exit(k) = 0.0                              where X = 0, or k >= n
+
+  Year k counts as k + 1 completed years of the n years of the accumulation, and the share is capped at the whole entitlement. From the policy year n on the accumulation is over and the whole entitlement is paid by `mat_pp`, so the share is 0.0 there.
+- **The death benefit.** `benefit_death_pp(t)` before *Rentenbeginn* is `db_pp(duration(t)) + term_bonus_exit(duration(t))`, where the second term is zero on the neutral value, so the benefit is `db_pp(duration(t))`, as before. The share is added to the death floored account; the *Mindesttodesfallschutz* floor applies to `db_pp` alone.
+- **The surrender benefit.** `benefit_lapse_pp(t)` before *Rentenbeginn* is `cv_pp(duration(t)) + term_bonus_exit(duration(t))`. No *Stornoabzug* is taken from the share.
+- **The payment.** The share is paid in the month of the exit, through `claims(t, "DEATH")` and `claims(t, "LAPSE")` and so through `net_cf(t)`. It is not part of the account: `av_released(k)` takes the account of the exits as before, so the account roll-forward is unchanged, and the difference between the paid share and the released account is insurer money, as with the death floor.
+- **What is not changed.** `av_pp(k)`, `db_pp(k)`, `cv_pp(k)`, the reserve, the *Hoechststandsicherung* ledger and every check cell are not changed. The entitlement at *Rentenbeginn* of `mat_pp` and the rule of the valuation reserves are not changed.
 
 ### The participation in the valuation reserves at Rentenbeginn (`bwr_rate`, `sockel_pp_init`)
 

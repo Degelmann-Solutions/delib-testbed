@@ -247,7 +247,9 @@ the model:
 
 - `guar_cap_pp(k)` enters **one** benefit, `mat_pp(n − 1) = max(av_pp(n) + bwr_ret_pp(), guar_cap_pp(n))`
   (with the terminal bonus entitlement added beside `bwr_ret_pp()` where it is set), and no other. A death
-  benefit and a surrender value are struck on the account.
+  benefit and a surrender value are struck on the account; where `term_bonus_pp_init` is set, each adds the
+  pro-rata share of the terminal bonus entitlement of the policy years elapsed, `term_bonus_exit_pp(k)`, and
+  no *Stornoabzug* is taken from it.
 - The participation in the valuation reserves is a **tariff rule** at *Rentenbeginn*: `bwr_ret_pp()` is the
   larger of `bwr_rate` (1 %, `param_tariff_type.csv`) times `av_pp(n)` and the base amount `sockel_pp_init`
   where that is above 0. It is allotted to every contract that reaches *Rentenbeginn*, with no model point

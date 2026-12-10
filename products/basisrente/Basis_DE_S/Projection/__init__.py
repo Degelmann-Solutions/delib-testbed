@@ -168,7 +168,7 @@ g(t)                       pols_gtd(t)                     Rentengarantiezeit co
 (options)                  rf_option_factor()              Option reduction on the factor
 R                          rentenfaktor_applied()          The factor actually applied
 F                          fund_at_conv()                  Fund converted at Rentenbeginn
-(none)                     bwr_at_conv()                   Sockel share added to F at Rentenbeginn
+(none)                     bwr_at_conv()                   Valuation reserve share added to F
 b(k)                       ann_bonus_rate(k)               Ueberschussrente uplift
 a(k)                       ann_pp(k)                       Annual annuity per annuitant
 a(k) / 12                  ann_mth_pp(t)                   The monthly Rente instalment
@@ -298,9 +298,10 @@ At the start of projection year ``T = k_conv()`` — equivalently at the end of 
     fund_at_conv()  = av_at(T, "BEF_PREM") x (1 + terminal_bonus_rate)
                       where term_bonus_pp_init is 0; with a stated entitlement above
                       0, F + max(terminal_bonus_rate x F, term_bonus_pp_init x pols_if(t_conv()))
-                      plus the stated base amount of the participation in the valuation
-                      reserves, bwr_at_conv() = sockel_pp_init x pols_if(t_conv()), where
-                      sockel_pp_init is above 0
+                      plus the participation in the valuation reserves, allotted by half at the
+                      end of the accumulation phase: bwr_at_conv() = max(bwr_rate x av_at(T,
+                      "BEF_PREM"), sockel_pp_init x pols_if(t_conv())), the second term only
+                      where sockel_pp_init is above 0
 
     ann_pp(T)     = fund_at_conv() / pols_if(t_conv()) / rf_unit
                       x rentenfaktor_applied() x ann_freq
@@ -2153,18 +2154,18 @@ def fund_at_conv():
     neutral value 0 the result is ``F x (1 + sigma)`` as before, and a point in payment does
     not read the column.
 
-    Where the model point states a base amount of the participation in the valuation
-    reserves, ``sockel_pp_init`` above 0 on a contract before *Rentenbeginn*, the stated
-    minimum share :func:`bwr_at_conv` is added to the fund converted, on every branch
-    above, so that it converts with the fund and is annuitised with it::
+    The participation in the valuation reserves is added to the fund converted on every branch
+    above, on a contract before *Rentenbeginn*: the share :func:`bwr_at_conv`, the rate
+    ``bwr_rate`` of the fund, or the stated base amount ``sockel_pp_init`` times the in-force
+    count where that is larger, so that it converts with the fund and is annuitised with it::
 
         fund_at_conv() = (F x (1 + sigma)  or  F + max(sigma x F, term_bonus_pp_init x pols_if(t_conv())))
                          + bwr_at_conv()
 
-    The base amount is not carried forward and not credited with interest: it is allotted
-    once, at the end of the accumulation phase, and the annuity is struck on the fund with it
-    in. The conversion residual :func:`check_conversion_resid` reads this cell, so it stays
-    exact. On the neutral value 0 of the column the result is unchanged.
+    The allotment is not carried forward and not credited with interest: it is allotted once, at
+    the end of the accumulation phase, and the annuity is struck on the fund with it in. The
+    conversion residual :func:`check_conversion_resid` reads this cell, so it stays exact. Every
+    contract before *Rentenbeginn* receives the allotment; a point in payment does not read it.
 
     Zero for a model point that opens in the *Rentenphase*, where no conversion occurs
     inside the projection.
@@ -2189,25 +2190,32 @@ def fund_at_conv():
 def bwr_at_conv():
     """The participation in the valuation reserves allotted at *Rentenbeginn*, on the fund level.
 
-    The base amount of the participation, ``sockel_pp_init`` of the model point in euro per
-    policy, a **minimum** the contract states: it is allotted at the end of the accumulation
-    phase and converted into the annuity with the fund (:func:`fund_at_conv`). Zero before
-    the conversion is inside the projection (``k_conv() < 0``), and zero on the neutral value
-    0 of the column::
+    At the end of the accumulation phase the contract takes part in the valuation reserves
+    (*Bewertungsreserven*) by half, the statutory half-share of section 153 VVG. The share is
+    the stated rate ``bwr_rate`` of the fund carried out of the last accumulation year, the
+    same fund the conversion grosses up, and it is allotted at *Rentenbeginn* and converted
+    into the annuity with the fund (:func:`fund_at_conv`). Zero before the conversion is inside
+    the projection (``k_conv() < 0``)::
 
-        bwr_at_conv() = sockel_pp_init x pols_if(t_conv())
+        share          = bwr_rate x av_at(k_conv(), "BEF_PREM")
+        bwr_at_conv()  = share                                          where sockel_pp_init = 0
+        bwr_at_conv()  = max(share, sockel_pp_init x pols_if(t_conv())) where sockel_pp_init > 0
 
-    The count is the in-force count at the first payout month, the same count the fund is
-    divided by in :func:`ann_pp`. The amount is a stock of the contract and is not fed
-    forward through the account, so it is neither increased nor credited with interest
-    after *Rentenbeginn*.
+    ``sockel_pp_init`` of the model point is a **minimum** the contract states, in euro per
+    policy: where it is above 0 on a contract before *Rentenbeginn*, the allotment is at least
+    the base amount, and the base amount is struck on the in-force count at the first payout
+    month, the same count the fund is divided by in :func:`ann_pp`. On a point in payment
+    (``k_conv() < 0``) the cell is zero, and a contract with no stated base amount receives the
+    rate share alone. The amount is a stock of the contract and is not fed forward through the
+    account, so it is neither increased nor credited with interest after *Rentenbeginn*.
     """
     if k_conv() < 0:
         return 0.0
+    share = param("bwr_rate") * av_at(k_conv(), "BEF_PREM")           # noqa: F821
     sockel = float(model_point()["sockel_pp_init"])                  # noqa: F821
     if sockel <= 0.0:
-        return 0.0
-    return sockel * pols_if(max(0, t_conv()))                        # noqa: F821
+        return share
+    return max(share, sockel * pols_if(max(0, t_conv())))            # noqa: F821
 
 
 def ann_bonus_rate(k):

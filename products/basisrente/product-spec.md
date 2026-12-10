@@ -238,6 +238,7 @@ Footnotes to **[std]** rows:
 | ***Garantierter Rentenfaktor*** | Fixed at inception on the *Rechnungsgrundlagen* then in force, with a deliberate prudential margin. One carrier's **Basisrente** wording computes it "*auf Grundlage einer anerkannten Sterbetafel (DAV 2004R) sowie des tariflichen Garantiesatzes (Rechnungszins) von 1,25 Prozent p. a.*" — the tariff's own rate, which moves with the guarantee vintage, **not an interest basis of 0 %**, which was a Schicht-3 observation and is withdrawn. One market level exists: **24,94 €** per month per 10 000 €, guaranteed, at 67 on a 2025 fund-linked contract. Representative here **28,00 €** at age 67 | mechanics [R17] [S1]; level **[std]** (11), above the one observed level [S13] |
 | ***Aktueller Rentenfaktor*** | The carrier's then-current immediate-annuity tariff at *Rentenbeginn*; the **higher of the two applies** — a guarantee with upside | [R17]; level **[std]** (11) |
 | ***Schlussüberschussanteil*** | Allocated **only at *Rentenbeginn***, because the contract has no surrender and therefore no early-exit trigger — a cleaner single-date cash flow than anywhere else in delib | [R15] [REG-R24]; level **[std]** |
+| ***Beteiligung an den Bewertungsreserven*** | Allotted **at the end of the *Aufschubphase***, by half under § 153 VVG, as a stated share of the fund (`bwr_rate`, 1,5 %) and at least a stated base amount where the contract states one; converted into the annuity with the fund, so it raises the *Rente* | [R15] [REG-R24] [S12]; share **[std]**, a *Setzung* of the owner, 2026-12-08 |
 | Death benefit, *Aufschubphase*, base design | **Nothing.** The reserve is released as a mortality profit | [R1] [REG-R39] |
 | Death benefit, *Aufschubphase*, with the rider | The *Deckungskapital* must **buy a survivor's annuity** for an eligible survivor; with no eligible survivor, **nothing is paid** | [R1] |
 | Death benefit, *Rentenphase* | The annuity ends. With a *Rentengarantiezeit*, remaining instalments continue **only to an eligible survivor** and are **not commutable** | [R1] |
@@ -547,8 +548,10 @@ payout phase is fixed; and the *Kapitalwahlrecht* is exercised or allowed to lap
 exist here** [R1]. That third absence is what makes the guaranteed factor load-bearing: **the
 policyholder bears conversion risk with no way out**, so it is this product's most valuable guarantee,
 and a specification that treats the conversion as the Schicht-3 one has missed the product. For the
-model the conversion is a **single-date event**: the whole fund, including the terminal bonus, leaves
-the *Deckungskapital* and becomes an annuity obligation, with no election switch, no take-up
+model the conversion is a **single-date event**: the whole fund, including the terminal bonus and the
+share of the valuation reserves allotted at the end of the *Aufschubphase* (half of the reserves under
+§ 153 VVG, at least a stated base amount where the contract states one), leaves the *Deckungskapital* and
+becomes an annuity obligation, with no election switch, no take-up
 assumption and no notice-period parameter — three simplifications that are consequences of the ban
 rather than modelling choices.
 

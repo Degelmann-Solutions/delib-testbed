@@ -337,9 +337,11 @@ fund_at_conv()         = av_at(k_conv(), "BEF_PREM") x (1 + terminal_bonus_rate)
                          before Rentenbeginn), F + max(terminal_bonus_rate x F, term_bonus_pp_init x pols_if(t_conv()))
                          with F = av_at(k_conv(), "BEF_PREM"): the terminal bonus at Rentenbeginn is at least the
                          entitlement the contract had at the valuation date, even where the rate gives less;
-                         plus bwr_at_conv() = sockel_pp_init x pols_if(t_conv()) on a contract before Rentenbeginn
-                         with sockel_pp_init above 0 (the stated base amount of the participation in the
-                         valuation reserves, allotted at Rentenbeginn and converted with the fund; 0 otherwise)
+                         plus bwr_at_conv() on a contract before Rentenbeginn: the participation in the
+                         valuation reserves, allotted by half at the end of the accumulation phase (§ 153 VVG),
+                         bwr_at_conv() = max(bwr_rate x av_at(k_conv(), "BEF_PREM"), sockel_pp_init x pols_if(t_conv()))
+                         with the second term only where sockel_pp_init is above 0 (the stated minimum base
+                         amount); converted with the fund; 0 on a point in payment
 rentenfaktor_applied() = max(rf_guar_pp, rentenfaktor_curr()) x rf_option_factor()
 ann_pp(k_conv())        = fund_at_conv() / pols_if(t_conv()) / rf_unit
                          x rentenfaktor_applied() x ann_freq + bonus_annuity_pp_init

@@ -303,7 +303,7 @@ German terms of art keep their German form in prose.
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
 | `trigger_def` | enum {sgb_pg, sgb_ps, adl, adl_or_sgb} | The definition of the care case: the care grades (`sgb_pg`) or the care levels (`sgb_ps`) of the social code, the activities of daily living (adl), or the activities or the code (`adl_or_sgb`). Neutral value `sgb_pg` on every point | `trigger_def()`, through `inc_trigger_factor()` |
 | `trigger_law_version` | str | The date of the version of the law the definition refers to, as year-month-day. Neutral value `2017-01-01` on every point | none |
-| `dementia_trigger` | int, 0 to 1 | 1 where dementia triggers the benefit by itself, 0 otherwise. Neutral value `0` on every point | none |
+| `dementia_trigger` | int, 0 to 1 | 1 where dementia triggers the benefit by itself, 0 otherwise. Neutral value `0` on every point | `dementia_trigger()`, through `inc_trigger_factor()` |
 | `dementia_rider_annuity` | number ≥ 0 | The insured annuity of the dementia rider, paid until the care annuity begins; 0 for none. Neutral value `0.0` on every point | none |
 | `benefit_pct_pg1` | number, -1 to 1 | The share of the annuity paid in care grade 1, 0 to 1; -1 for the share of `benefit_scale_id`. Neutral value `-1.0` on every point; a value from 0 goes before the schedule of `benefit_scale_id` for this grade ("The Leistungsstaffel agreed in the contract") | `benefit_pct(g)` |
 | `benefit_pct_pg2` | number, -1 to 1 | The share of the annuity paid in care grade 2, 0 to 1; -1 for the share of `benefit_scale_id`. Neutral value `-1.0` on every point; a value from 0 goes before the schedule of `benefit_scale_id` for this grade ("The Leistungsstaffel agreed in the contract") | `benefit_pct(g)` |
@@ -621,6 +621,8 @@ multiplied into `inc_table_factor()`, so it acts in the best estimate `inc_rate(
 social code does, and the Setzung puts its claims below the social code's; the combined definition has
 more claims than either procedure alone, the Setzung puts it above 1.0. Any
 other value of `trigger_def` is rejected with a `ValueError` that names the column.
+
+**Dementia as its own trigger [std].** Where the model point's `dementia_trigger` is `1`, a physician-certified dementia triggers the benefit by itself, without a care grade, so cases the grade alone does not yet recognise enter the claims. `inc_trigger_factor()` multiplies the factor of the care case by `inc_factor_dementia` = `1.10` (`param_tariff_type.csv`, decision of the owner, 2026-12-08). The factor enters `inc_table_factor()` and so acts in the best estimate `inc_rate(t)` and in the first order `tar_inc_rate(x)` alike; the distribution of the entries over the grades (`inc_share(g)`) stays unchanged. Where `dementia_trigger` is `0`, the neutral value, the item is not read and the factor is unchanged. The dementia rider annuity `dementia_rider_annuity` is not part of this factor.
 
 **The sex of the first-order basis by generation [std].** `mort_tariff_unisex` is the tariff's choice
 of its first-order rates, an item of `param_tariff_type.csv` read through `mort_tariff_unisex()`, `1`

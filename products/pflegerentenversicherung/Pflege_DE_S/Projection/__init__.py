@@ -770,6 +770,14 @@ def trigger_def():
     return str(model_point()["trigger_def"])                         # noqa: F821
 
 
+def dementia_trigger():
+    """Whether dementia triggers the benefit by itself: ``int(model_point()["dementia_trigger"])``.
+
+    The neutral value 0 leaves the incidence unchanged; :func:`inc_trigger_factor` reads it.
+    """
+    return int(model_point()["dementia_trigger"])                    # noqa: F821
+
+
 def inc_trigger_factor():
     """The factor on the incidence table rate for the care case of the model point.
 
@@ -778,16 +786,24 @@ def inc_trigger_factor():
     ``inc_factor_adl`` of *param_tariff_type.csv*, 0.90; ``adl_or_sgb`` (both, the higher
     grade counting) reads ``inc_factor_adl_or_sgb``, 1.10.  Any other value is rejected with
     a ``ValueError`` that names the column.
+
+    Where :func:`dementia_trigger` is 1, the factor so found is multiplied by
+    ``inc_factor_dementia`` of *param_tariff_type.csv*, 1.10; where it is 0 that item is not
+    read and the factor stays as it was.
     """
     value = trigger_def()
     if value in ("sgb_pg", "sgb_ps"):
-        return 1.0
-    if value == "adl":
-        return float(param("inc_factor_adl"))                        # noqa: F821
-    if value == "adl_or_sgb":
-        return float(param("inc_factor_adl_or_sgb"))                 # noqa: F821
-    raise ValueError("trigger_def is %r: the care case is sgb_pg, sgb_ps, adl or adl_or_sgb"
-                     % (value,))
+        factor = 1.0
+    elif value == "adl":
+        factor = float(param("inc_factor_adl"))                      # noqa: F821
+    elif value == "adl_or_sgb":
+        factor = float(param("inc_factor_adl_or_sgb"))               # noqa: F821
+    else:
+        raise ValueError("trigger_def is %r: the care case is sgb_pg, sgb_ps, adl or adl_or_sgb"
+                         % (value,))
+    if dementia_trigger() == 1:
+        factor = factor * float(param("inc_factor_dementia"))        # noqa: F821
+    return factor
 
 
 def inc_table_factor():

@@ -292,6 +292,8 @@ on or after `prem_adj_m`. The minimum `mindesteigenbeitrag_pp(k)` and the unsubs
 not adjusted; the minimum and the *Förderhöchstbetrag* are not checked. On `prem_adj_m` 0, or an event
 month before the valuation date, the factor is 1.0 and nothing changes.
 
+A Zulage that reaches the contract later than the ZfA lag, because it is applied for late, is the model point's column `zulage_delay_extra_m`, whole months. Only `zulage_lag_mth()` reads it: the lag becomes `zulage_lag_mth() = zulage_lag_m + zulage_delay_extra_m`, and `zulage_lag_y()`, `zulage_lag_mth_in_year()`, `zulage_pp(k)`, `zulagen(t)` and `check_zulage_lag_resid(k)` follow it. The Zulage owed at the valuation date (`zulage_init_pp`) is credited one projection year later for each whole year of delay, and a Zulage that would land after the conversion year is dropped, as a lag of two years or more already drops the last contribution year's (`docs/core.md`, "The Zulage of the Riester-Rente", rule 1). The annual account still credits the Zulage at the start of its projection year, so the months of delay carry no interest of their own. The neutral value `0` changes nothing and raises no error; a negative value raises `ValueError` naming the column. Schema point 23 states 12 and therefore carries the longer lag. No check cell is changed.
+
 ## Conversion: the *Rentenfaktor*, the lump sum and the *Kleinbetragsrente*
 
 ```

@@ -602,6 +602,16 @@ must be credited, counted in the guarantee and included in the conversion capita
 guarantee is tested. Stopping the Zulage stream with the contribution stream silently drops a full
 year's subsidy out of both.
 
+**A Zulage applied for late.** Where the application runs to the end of the second calendar year after
+the contribution year and the Zulage is paid later than the one-year ZfA lag, the model point's column
+`zulage_delay_extra_m` gives the further months, 0 to 24. The lag becomes `zulage_lag_m + zulage_delay_extra_m`
+months: the Zulage of contribution year `t` reaches the contract in the month that many months after the
+start of year `t`, and the Zulage owed at the valuation date comes a whole projection year later for each
+whole year of delay. A Zulage that would arrive after the conversion year is dropped, as the Zulage of the
+last contribution year is when the lag is two years or more, and the months of delay carry no interest of
+their own. The neutral value 0 changes
+nothing, and a negative value is refused.
+
 ### The § 10a *Sonderausgabenabzug* and the *Günstigerprüfung* — and why neither is a cash flow
 
 "Altersvorsorgebeiträge (§ 82) **zuzüglich der dafür nach Abschnitt XI zustehenden Zulage** jährlich

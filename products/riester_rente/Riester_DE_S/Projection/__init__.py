@@ -1276,19 +1276,34 @@ def zulage_granted_pp(k):
     return zulage_entitlement_pp(k) * min(1.0, eigenbeitrag_pp(k) / m)
 
 
+def zulage_delay_extra_m():
+    """The further months by which this point's Zulage arrives after the ZfA lag: the model
+    point's column ``zulage_delay_extra_m``, a contract datum, whole months 0 to 24.
+
+    The neutral value is 0, which changes nothing; schema point 23 states 12. Only
+    :func:`zulage_lag_mth` reads it, and it adds the value to the core item ``zulage_lag_m``.
+    A negative value is refused there with ``ValueError`` naming the column.
+    """
+    return int(model_point()["zulage_delay_extra_m"])
+
+
 def zulage_lag_mth():
     """The months from the start of a contribution year to the month its Zulage reaches the
     contract: the core item ``zulage_lag_m``, 12, the ZfA paying the provider in the following
-    year.
+    year, plus the point's further delay :func:`zulage_delay_extra_m`, 0 on the neutral value.
 
     The Zulage of contribution year j falls in month ``12 j + zulage_lag_mth()`` of the frame,
     so in projection year ``j + zulage_lag_y()`` and in its month ``zulage_lag_mth_in_year()``.
-    A negative lag raises ``ValueError``: the ZfA pays after the year it subsidises.
+    A negative lag raises ``ValueError``: the ZfA pays after the year it subsidises. A negative
+    column ``zulage_delay_extra_m`` raises it too, naming the column.
     """
     m = param("zulage_lag_m")                                        # noqa: F821
     if m < 0:
         raise ValueError("zulage_lag_m " + str(m) + " is negative")
-    return m
+    d = zulage_delay_extra_m()
+    if d < 0:
+        raise ValueError("zulage_delay_extra_m " + str(d) + " is negative")
+    return m + d
 
 
 def zulage_lag_y():

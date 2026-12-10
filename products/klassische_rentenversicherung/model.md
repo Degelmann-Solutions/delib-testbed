@@ -554,7 +554,9 @@ ever stop being the same arithmetic — the failure it exists to catch.
 | `annuity_due_factor()` | — | diagnostic only | The **monthly** annuity-due factor on the shipped proxy at the guarantee basis, 271,0003 on the anchor, so the *Rentenfaktor* the proxy would imply is `10 000 / 271,0003 = 36,90` against the shipped 32,00. **No cash flow reads it.** It exists because the [std] *Rentenfaktor* and the [std] annuity table are **not calibrated to each other**, and the *Rentenfaktor* is authoritative. Monthly is what the annuity is; the annual-step model needed a twelve in the denominator to say the same thing |
 
 Not implemented at all, and named here rather than left to be discovered: no *Bonusrente*
-ledger; no *Zuzahlung* beyond the agreed top-up (gap 15); no survivor's-annuity or BU rider [S10]; no § 163 VVG
+allotment before the *Rentenbeginn* (an allotted one is read from `bonus_annuity_pp_init`, paid
+from the *Rentenbeginn* beside the annuity, with the reserve `bonus_capital_ret_pp()` for the
+commuters; technical notes, "The Bonusrente of the deferment"); no *Zuzahlung* beyond the agreed top-up (gap 15); no survivor's-annuity or BU rider [S10]; no § 163 VVG
 adjustment of the guaranteed *Rentenfaktor*, recorded as a model risk instead [R3] [R17]; no
 dynamic surrender, because the surrenderer forfeits a guaranteed *Rentenfaktor* struck on old
 bases and a rate-gap formula does not capture that; no premium-default path, although § 166 VVG

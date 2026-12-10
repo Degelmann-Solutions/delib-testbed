@@ -420,7 +420,10 @@ monthly payments — and it is a thing the annual grid could only approximate.
   than hidden. **They are not calibrated to each other, and the *Rentenfaktor* is
   authoritative**: it fixes the benefit amount, while the mortality proxy fixes only how long
   that amount is paid. No cash flow reads it.
-- No *Bonusrente* ledger, no survivor's-annuity or BU rider, no § 163 VVG
+- No *Bonusrente* ledger that allots new bonus annuities before the *Rentenbeginn*; an allotted
+  one is read from ``bonus_annuity_pp_init`` and paid from the *Rentenbeginn* on, with its own
+  reserve for the commuters (:func:`bonus_annuity_mth_pp`, :func:`bonus_capital_ret_pp`). No
+  survivor's-annuity or BU rider, no § 163 VVG
   adjustment of the guaranteed *Rentenfaktor*, no dynamic surrender, no premium-default path
   and no tax. Each is named in the technical notes where it belongs.
 - **No death benefit after the *Rentenbeginn***. *Beitragsrückgewähr in der Rentenbezugsphase*
@@ -2623,27 +2626,90 @@ def payout_guar_pp():
 
 def payout_sur_pp():
     """The *Überschussrente* per policy and month at the *Rentenbeginn*: U of the first payout
-    year, ``annuity_sur_mth_pp(aufschub_y())``, before the share annuitised.
+    year, ``annuity_sur_mth_pp(aufschub_y())``, before the share annuitised, plus the bonus
+    annuity :func:`bonus_annuity_mth_pp` where that is above 0.
+
+    The bonus annuity is allotted from surplus before the *Rentenbeginn* and is paid beside the
+    annuity from the *Rentenbeginn* on, in the same rhythm (see :func:`bonus_annuity_mth_pp`).
+    Where it is 0 the result is the surplus annuity alone, as before.
 
     Override reason: the *Überschussrente* is struck by the *Überschussverwendung* of the
-    payout, products/klassische_rentenversicherung/technical-notes.md:85
+    payout, and an allotted *Bonusrente* is added to it, products/klassische_rentenversicherung/technical-notes.md:85
     """
-    return annuity_sur_mth_pp(aufschub_y())
+    base = annuity_sur_mth_pp(aufschub_y())
+    bonus = bonus_annuity_mth_pp()                                   # noqa: F821
+    if bonus == 0.0:
+        return base
+    return base + bonus
 
 
 def payout_sur_pp_mth(t):
     """The *Überschussrente* a month in month t before the share: U of the policy year,
-    ``annuity_sur_mth_pp(duration(t))``.
+    ``annuity_sur_mth_pp(duration(t))``, plus the bonus annuity :func:`bonus_annuity_mth_pp`
+    in every month from the *Rentenbeginn* on.
 
     ``konstant`` level, ``volldynamisch`` and ``teildynamisch`` rising at each anniversary of
     the *Rentenbeginn* (:func:`annuity_sur_mth_pp`); the core's instalment
     ``payout_sur_inst_pp`` takes it times the share annuitised, the escalation and the months
-    of the instalment.
+    of the instalment. The allotted bonus annuity is level, and it is not escalated by the
+    *Überschussverwendung*. Before the *Rentenbeginn*, and where the bonus annuity is 0, the
+    result is the surplus annuity alone.
 
     Override reason: the *Überschussrente* is redeclared once a payout year by the
-    *Überschussverwendung* of the payout, products/klassische_rentenversicherung/technical-notes.md:85
+    *Überschussverwendung* of the payout, and an allotted *Bonusrente* is paid beside it,
+    products/klassische_rentenversicherung/technical-notes.md:85
     """
-    return annuity_sur_mth_pp(duration(t))                           # noqa: F821
+    base = annuity_sur_mth_pp(duration(t))                           # noqa: F821
+    bonus = bonus_annuity_mth_pp()                                   # noqa: F821
+    if bonus == 0.0 or duration(t) < aufschub_y():                   # noqa: F821
+        return base
+    return base + bonus
+
+
+def bonus_annuity_mth_pp():
+    """The *Bonusrente* already allotted to a deferred annuity, monthly, per policy:
+    ``bonus_annuity_pp_init / 12``, the annual amount of the model point in euros.
+
+    A bonus annuity allotted from surplus is promised from the allotment on and stands on its own
+    bonus reserve (:func:`bonus_capital_ret_pp`). It is paid from the *Rentenbeginn* beside the
+    annuity, in the same pay months, to the policies that annuitise (:func:`payout_sur_pp_mth`),
+    and the policies that take the *Kapitalabfindung* receive the bonus reserve instead.
+    On a point in payment at the valuation date the cell is 0: the annuity it states already
+    contains any bonus annuity. Zero on the neutral value of the column, so nothing changes there.
+    """
+    if is_payout_init():                                             # noqa: F821
+        return 0.0
+    return float(model_point()["bonus_annuity_pp_init"]) / 12.0      # noqa: F821
+
+
+def bonus_capital_ret_pp():
+    """The bonus reserve per policy at the *Rentenbeginn*: the capital the *Kapitalabfindung*
+    pays for the allotted *Bonusrente*, zero where there is none.
+
+    Zero where :func:`bonus_annuity_mth_pp` is 0. Where the column ``bonus_res_pp_init`` is above
+    0 the reserve at the valuation date is accumulated at the declared rate of each policy year
+    up to the *Rentenbeginn*: ``bonus_res_pp_init`` times ``(1 + decl_rate(k))`` for each
+    ``k`` in ``k_start() .. aufschub_y() - 1``. Otherwise the reserve is the value of the
+    *Bonusrente* at the applied *Rentenfaktor*, the inverse of the conversion
+    :func:`annuity_guar_mth_pp`: ``bonus x rf_unit / annuity_rate_appl()``, and zero where that
+    factor is not above 0.
+
+    Read by :func:`claims_other` alone for the commuters; it is not part of the capital
+    :func:`capital_conv_pp` and not of the reserve.
+    """
+    bonus = bonus_annuity_mth_pp()                                   # noqa: F821
+    if bonus <= 0.0:
+        return 0.0
+    res = float(model_point()["bonus_res_pp_init"])                  # noqa: F821
+    if res > 0.0:
+        value = res
+        for k in range(k_start(), aufschub_y()):                     # noqa: F821
+            value = value * (1.0 + decl_rate(k))                     # noqa: F821
+        return value
+    f = annuity_rate_appl()                                          # noqa: F821
+    if f <= 0.0:
+        return 0.0
+    return bonus * param("rf_unit") / f                              # noqa: F821
 
 
 def pols_payout(t):
@@ -2842,17 +2908,24 @@ def benefit_lapse_pp(t):
 
 
 def claims_other(t, kind):
-    """The *Kapitalabfindung*, kind ``"COMMUTATION"``: ``capital_conv_pp() x pols_commutation(t)``.
+    """The *Kapitalabfindung*, kind ``"COMMUTATION"``: ``capital_conv_pp() x pols_commutation(t)``,
+    plus the bonus reserve :func:`bonus_capital_ret_pp` times ``pols_commutation(t)`` where an
+    allotted *Bonusrente* is in force at the *Rentenbeginn*.
 
     Paid under the *Kapitalwahlrecht* in the last accumulation month ``12n - 1`` and in no
     other.  The commuters receive the same capital the annuitants convert,
-    *Bewertungsreserven* included.  Raises ``ValueError`` for any other kind.
+    *Bewertungsreserven* included, and, on a deferred annuity with an allotted bonus annuity,
+    the bonus reserve beside it. Where that reserve is 0 the result is the conversion capital
+    alone, as before. Raises ``ValueError`` for any other kind.
 
     Override reason: the commuters receive the conversion capital ``K``,
     products/klassische_rentenversicherung/technical-notes.md:818
     """
     if kind == "COMMUTATION":
-        return capital_conv_pp() * pols_commutation(t)
+        extra = bonus_capital_ret_pp()                               # noqa: F821
+        if extra == 0.0:
+            return capital_conv_pp() * pols_commutation(t)
+        return capital_conv_pp() * pols_commutation(t) + extra * pols_commutation(t)
     raise ValueError("invalid kind")
 
 

@@ -44,7 +44,8 @@ citations do establish is the shape of each recursion, and that is what this fil
   arithmetic [REG-R18] [REG-R19]; the *Sicherungsbedarf* test [REG-R20]; the Solvency II best
   estimate, risk margin, SCR and MCR [REG-R6]; IFRS 17 [REG-R55]; and **all taxation** — every cash
   flow is gross of *Kapitalertragsteuer*, *Solidaritätszuschlag* and *Kirchensteuer* [REG-R38]. Also
-  not modeled, each for a stated reason: the *Bonusrente* surplus system [R24]; a *Zuzahlung* beyond the one
+  not modeled, each for a stated reason: the allotment of new *Bonusrente* in the accumulation phase [R24]
+  (an allotted one is modeled, "The Bonusrente of the deferment"); a *Zuzahlung* beyond the one
   the model point states, which no source names (gap 15; the agreed top-up is modelled, "The agreed top-up");
   the survivor's-annuity and BU riders [S10] [S4]; § 163 VVG adjustment of the
   guaranteed *Rentenfaktor* [R3] [R17] [REG-R27]; and § 169 Abs. 6 [R1].
@@ -360,7 +361,7 @@ the paid-up conversion that fails the *Mindestversicherungsleistung* and is cash
 commutation at *Rentenbeginn* (9), the guaranteed *Rentenfaktor* binding over a lower current one
 together with a binding `guar_capital_pp` (13), and a *Rentengarantiezeit* of zero (9).
 
-**The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from, except where a rule already reads one of its new values (point 15, `net_tariff`, "The net tariff"; point 20, `acq_open_pp_init`, "The open acquisition cost"); the computation behind the other columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right. The table names, per point, the point it descends from, the group and the columns set.
+**The points of the schema build.** Points 15 to 24 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from, except where a rule already reads one of its new values (point 15, `net_tariff`, "The net tariff"; point 20, `acq_open_pp_init`, "The open acquisition cost"; point 19, `bonus_annuity_pp_init`, "The Bonusrente of the deferment", which the point's deferred annuity now pays); the computation behind the other columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right. The table names, per point, the point it descends from, the group and the columns set.
 
 | # | Descends from | Group of the schema | Columns set, each with a value that is not neutral |
 |---|---|---|---|
@@ -1333,6 +1334,37 @@ the constant form stays on its level. The rule is read by `annuity_sur_mth_pp(k)
 reads `surplus_use_payout()` and `annuity_guar_mth_pp()`, and changes no other cell. On a contract before the
 *Rentenbeginn* nothing changes, and no error is raised for any value of the column. No check cell is changed.
 
+**The Bonusrente of the deferment (rule of the product, [std]).** A bonus annuity already allotted from surplus to a
+deferred annuity is promised from the allotment on. Let `B = bonus_annuity_pp_init / 12` be its monthly amount per
+policy, read by `bonus_annuity_mth_pp()`; it is 0 on a point in payment at the valuation date, whose stated annuity
+already contains it, and 0 on the neutral value of the column. Where `B > 0` on a contract before the *Rentenbeginn*:
+
+    payout_sur_pp()          = U(n) + B                             the first payout year, before the share
+    payout_sur_pp_mth(t)     = U(duration(t)) + B   for t >= 12n    the bonus level, not escalated
+                             = U(duration(t))       for t < 12n    nothing before the Rentenbeginn
+
+The bonus annuity is paid by the core's instalment `payout_sur_inst_pp(t)` in the pay months, beside the guaranteed
+and the surplus annuity, on the policies in payment: `claims_annuity_bonus(t)`, the *Bonusrente* column of the
+annuity. Like the guaranteed annuity it is paid on the annuitised count, so the total is `B x pols_if(t)` in every
+payout month. Inside a *Rentengarantiezeit* it is paid on the living annuitants only, as `claims_annuity_bonus`
+reads `pols_payout(t)` and not the run-off: the guaranteed instalments continue after a death and the bonus
+annuity does not. That is a choice of the rule, stated here rather than left to be found.
+
+The bonus reserve `BR` is the capital the *Kapitalabfindung* pays for it. Where `bonus_res_pp_init` is above 0,
+`BR` is that reserve at the valuation date accumulated at the declared rate of each policy year up to the
+*Rentenbeginn*: `BR = bonus_res_pp_init x (product of (1 + d(k)))` over `k = k_start() .. n - 1`. Otherwise `BR` is the
+value of `B` at the applied *Rentenfaktor*, the inverse of the conversion, `BR = B x rf_unit / f`, and 0 where
+`f <= 0`. The commutation claim of the policies taking the *Kapitalabfindung* in month `12n - 1` becomes
+
+    claims_other(t, "COMMUTATION") = (K + BR) x pols_commutation(t)
+
+so the bonus reserve is the column `claims_commutation`, and `net_cf` takes it through that column. The conversion
+capital `K = capital_conv_pp()`, the reserve `av_pp`, `av_sur_pp` and the *Bewertungsreserven* do not change, and
+no check cell is changed: `check_annuity_conv` reads `annuity_guar_mth_pp()` and `capital_conv_pp()`, which do not
+carry the bonus. With `bonus_annuity_pp_init` at 0 every cell gives the value it gave before, and no error is raised.
+Point 19 is the one shipped point that states a bonus annuity (60 EUR a year, with `bonus_res_pp_init` 400 EUR), so its payout and its commutation
+differ from those of point 5 by that bonus, as recorded in the table of the schema build above.
+
 `a(t)` is the mechanic the *Rentengarantiezeit* consists of: inside the guarantee window the
 instalment is due whether or not the annuitant is alive, so it is weighted by the **annuitised**
 count and not by survivors [R17] [R24], and the window is `12m` **instalments**. Because
@@ -2109,7 +2141,7 @@ In rough order of leverage on a German deferred-annuity block.
    on the anchor cell that compression was worth 388,36 €, 1,7 % of the payout phase, and the
    whole of it sat outside the *Rentengarantiezeit*, where the count is fixed and the two grids
    agree to the cent.
-8. **Everything the model does not do.** No *Bonusrente*, no *Zuzahlung* beyond the agreed top-up, no survivor's annuity, no
+8. **Everything the model does not do.** No *Bonusrente* allotment in the accumulation phase (an allotted one is read, "The Bonusrente of the deferment"), no *Zuzahlung* beyond the agreed top-up, no survivor's annuity, no
    § 163 VVG adjustment, no *Zinszusatzreserve*, no MindZV allocation, no *Sicherungsbedarf* test, no
    tax. Each is named where it belongs above; together they are the reason this is a mechanics
    demonstration and not a valuation.

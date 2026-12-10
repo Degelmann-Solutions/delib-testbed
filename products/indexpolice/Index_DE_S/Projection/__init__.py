@@ -191,8 +191,8 @@ V(k)                       cv_pp(k)                        Surrender value
 (169 Abs. 3)               min_surr_pp(k)                  Minimum surrender value
 (Stornoabzug)              surr_charge_pp(k)               Surrender charge
 M(n-1)                     mat_pp(k)                       Benefit at Rentenbeginn
-D(k)                       benefit_death_pp(t)             db_pp(duration(t)) + term_bonus_exit_pp(duration(t))
-V(k)                       benefit_lapse_pp(t)             cv_pp(duration(t)) + term_bonus_exit_pp(duration(t))
+D(k)                       benefit_death_pp(t)             db_pp(duration(t)) + term_bonus_exit_pp(duration(t)) + bonus_capital_exit_pp(duration(t))
+V(k)                       benefit_lapse_pp(t)             cv_pp(duration(t)) + term_bonus_exit_pp(duration(t)) + bonus_capital_exit_pp(duration(t))
 M(k)                       benefit_maturity_pp(t)          mat_pp(duration(t))
 claims_death, ...          claims(t, kind)                 Benefit outgo by kind
 (released)                 av_released(k)                  Account taken out by the exits
@@ -2990,7 +2990,8 @@ def term_bonus_exit_pp(k):
 
 def benefit_death_pp(t):
     """D(k): what a death in **month** t pays, ``db_pp(duration(t))``, plus the pro-rata
-    terminal bonus entitlement :func:`term_bonus_exit_pp` of the policy year where it is set.
+    terminal bonus entitlement :func:`term_bonus_exit_pp` of the policy year where it is set,
+    plus the bonus capital :func:`bonus_capital_exit_pp` where a bonus annuity is allotted.
 
     The **counts are monthly and the amounts are annual**, which is the shape of this
     conversion: a claim is recognised in the month it happens, and what it is paid is the
@@ -3007,6 +3008,12 @@ def benefit_death_pp(t):
     neutral value the death benefit is ``db_pp(duration(t))`` alone, as before, and no error
     is raised.
 
+    The bonus capital of an allotted bonus annuity, where ``bonus_annuity_pp_init`` is above 0,
+    is paid on a death before *Rentenbeginn* in full, unaccrued and without a *Stornoabzug*:
+    the last term is ``bonus_capital_exit_pp(duration(t))``, added to the benefit as it stands
+    after the terminal bonus share, and 0.0 on the neutral value, so the benefit is then
+    unchanged and no error is raised.
+
     In the payout, from :func:`payout_t` on, the account is converted and nothing of it is
     read: the core's refund ``annuity_refund_pp(t)`` by ``annuity_death_form``, 0.0 for
     ``none`` and ``guarantee_period``, so that the deaths of the month, the deaths in
@@ -3015,26 +3022,39 @@ def benefit_death_pp(t):
     Override reason: the death benefit is the policy year's account with the death floor,
     products/indexpolice/technical-notes.md:800, plus the pro-rata terminal bonus entitlement
     (products/indexpolice/technical-notes.md, "The terminal bonus entitlement"), and in payment
-    the refund of the payout (docs/core.md, "The Indexpolice on the payout of the core")
+    the refund of the payout (docs/core.md, "The Indexpolice on the payout of the core"), and
+    the Bonusdeckungskapital of an allotted bonus annuity before Rentenbeginn
+    (products/indexpolice/technical-notes.md, "The bonus capital on an exit before Rentenbeginn")
     """
     if t >= payout_t():
         return annuity_refund_pp(t)                                  # noqa: F821
     extra = term_bonus_exit_pp(duration(t))
     if extra == 0.0:
-        return db_pp(duration(t))
-    return db_pp(duration(t)) + extra
+        benefit = db_pp(duration(t))
+    else:
+        benefit = db_pp(duration(t)) + extra
+    cap = bonus_capital_exit_pp(duration(t))
+    if cap == 0.0:
+        return benefit
+    return benefit + cap
 
 
 def benefit_lapse_pp(t):
     """V(k): what a surrender in **month** t pays, ``cv_pp(duration(t))``, plus the pro-rata
-    terminal bonus entitlement :func:`term_bonus_exit_pp` of the policy year where it is set.
+    terminal bonus entitlement :func:`term_bonus_exit_pp` of the policy year where it is set,
+    plus the bonus capital :func:`bonus_capital_exit_pp` where a bonus annuity is allotted.
 
-    The § 169 Abs. 3-floored reserve less the *Stornoabzug*; the lapses are zero through the
+    The 169 VVG-floored reserve less the *Stornoabzug*; the lapses are zero through the
     final policy year by construction. The terminal bonus entitlement, where
     ``term_bonus_pp_init`` is above 0, is paid on a surrender before *Rentenbeginn* pro rata
     to the policy years elapsed, and no *Stornoabzug* is taken from it: the surrender benefit
     is ``cv_pp(duration(t)) + term_bonus_exit_pp(duration(t))``. On the neutral value it is
     ``cv_pp(duration(t))`` alone, as before, and no error is raised.
+
+    The bonus capital of an allotted bonus annuity, where ``bonus_annuity_pp_init`` is above 0,
+    is paid on a surrender before *Rentenbeginn* in full, and no *Stornoabzug* is taken from it
+    either: the last term is ``bonus_capital_exit_pp(duration(t))``, added without a deduction.
+    It is 0.0 on the neutral value, so the benefit is then unchanged.
 
     0.0 in the payout, from :func:`payout_t` on: an annuitant does not surrender, and no
     account of a year of the payout is read.
@@ -3042,13 +3062,20 @@ def benefit_lapse_pp(t):
     Override reason: the surrender value is the policy year's floored reserve less the
     *Stornoabzug*, products/indexpolice/technical-notes.md:801, plus the pro-rata terminal
     bonus entitlement (products/indexpolice/technical-notes.md, "The terminal bonus entitlement")
+    and the Bonusdeckungskapital of an allotted bonus annuity, without a *Stornoabzug*
+    (products/indexpolice/technical-notes.md, "The bonus capital on an exit before Rentenbeginn")
     """
     if t >= payout_t():
         return 0.0
     extra = term_bonus_exit_pp(duration(t))
     if extra == 0.0:
-        return cv_pp(duration(t))
-    return cv_pp(duration(t)) + extra
+        benefit = cv_pp(duration(t))
+    else:
+        benefit = cv_pp(duration(t)) + extra
+    cap = bonus_capital_exit_pp(duration(t))
+    if cap == 0.0:
+        return benefit
+    return benefit + cap
 
 
 def benefit_maturity_pp(t):
@@ -3227,6 +3254,33 @@ def bonus_capital_ret_pp():
     if f <= 0.0:
         return 0.0
     return bonus * param("rf_unit") / f                             # noqa: F821
+
+
+def bonus_capital_exit_pp(k):
+    """The *Bonusdeckungskapital* per policy paid on an exit in policy year k before
+    *Rentenbeginn*, by death or by surrender: :func:`bonus_capital_ret_pp` in full, and 0.0
+    from the policy year :func:`acc_len_y` on.
+
+    The bonus capital is the reserve of the allotted bonus annuity, and it belongs to the
+    policyholder. An exit before *Rentenbeginn* therefore pays it whole: the balance
+    ``bonus_res_pp_init`` where that is stated, otherwise the value of the bonus annuity at the
+    applied *Rentenfaktor*, unaccrued, without interest and without a *Stornoabzug*. The
+    trigger is the model point's column ``bonus_annuity_pp_init`` (per policy, at the valuation
+    date): where it is 0.0, :func:`bonus_capital_ret_pp` is 0.0, so this cell is 0.0 too and
+    no error is raised.
+
+    The amount is read only by :func:`benefit_death_pp` and :func:`benefit_lapse_pp`, which add
+    it to the death benefit and to the surrender benefit of the month. The death floor
+    :func:`db_pp`, the surrender value :func:`cv_pp`, the account, the guarantee and the reserve
+    do not contain it, and the maturity keeps reading :func:`bonus_capital_ret_pp` as before.
+
+    Override reason: the allotted bonus annuity carries its own reserve, the Bonusdeckungskapital,
+    which the policyholder receives on a death or a surrender before Rentenbeginn
+    (products/indexpolice/technical-notes.md, "The bonus capital on an exit before Rentenbeginn")
+    """
+    if k >= acc_len_y():                                             # noqa: F821
+        return 0.0
+    return bonus_capital_ret_pp()                                    # noqa: F821
 
 
 def payout_sur_pp_mth(t):

@@ -249,7 +249,9 @@ the model:
   (with the terminal bonus entitlement added beside `bwr_ret_pp()` where it is set), and no other. A death
   benefit and a surrender value are struck on the account; where `term_bonus_pp_init` is set, each adds the
   pro-rata share of the terminal bonus entitlement of the policy years elapsed, `term_bonus_exit_pp(k)`, and
-  no *Stornoabzug* is taken from it.
+  no *Stornoabzug* is taken from it. Where a bonus annuity is allotted (`bonus_annuity_pp_init` above 0), each
+  adds the bonus capital `bonus_capital_exit_pp(k)` in full, without a *Stornoabzug*, as the policy's own
+  reserve; it is not in the account, the guarantee or the reserve.
 - The participation in the valuation reserves is a **tariff rule** at *Rentenbeginn*: `bwr_ret_pp()` is the
   larger of `bwr_rate` (1 %, `param_tariff_type.csv`) times `av_pp(n)` and the base amount `sockel_pp_init`
   where that is above 0. It is allotted to every contract that reaches *Rentenbeginn*, with no model point

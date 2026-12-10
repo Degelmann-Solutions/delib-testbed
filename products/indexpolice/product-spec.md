@@ -879,7 +879,9 @@ Where a terminal bonus entitlement is set (`term_bonus_pp_init` above 0), a deat
 pays the share of it earned by the policy years elapsed, `term_bonus_exit_pp(k)`: the entitlement times
 `min(1, (k + 1) / n)` with `n` the years of the accumulation, added to the death benefit without a
 *Stornoabzug*. On the neutral value 0 nothing is added. The same pro-rata share is added to the surrender
-value (`benefit_lapse_pp`), beside the *Rückkaufswert* of the next section.
+value (`benefit_lapse_pp`), beside the *Rückkaufswert* of the next section. Where a bonus annuity is allotted
+(`bonus_annuity_pp_init` above 0), the bonus capital of the policy (see "Bonusrente aus zugeteilten Überschüssen")
+is added to both benefits in full, without a *Stornoabzug*. On the neutral value 0 nothing is added.
 
 ### *Rückkaufswert* and *Beitragsfreistellung*
 
@@ -929,8 +931,12 @@ payment".
 annuity from the capital, in the same payment rhythm and on the share annuitised. For the share taken as a
 *Kapitalabfindung* (`ann_option` `cash` or a *Teilkapital*) the bonus is paid instead as a *Bonusdeckungskapital* at
 *Rentenbeginn*: the balance `bonus_res_pp_init` where that is stated, otherwise the value of the bonus annuity at the
-applied *Rentenfaktor*, unaccrued. The bonus capital is not part of the guarantee or the reserve. On the neutral value 0
-nothing changes. Model: `technical-notes.md`, "The allotted bonus annuity".
+applied *Rentenfaktor*, unaccrued. The bonus capital is not part of the guarantee or the reserve. If the policy ends
+before *Rentenbeginn* by death or by surrender, the same bonus capital is paid in full, without a *Stornoabzug*, as
+the policy's own reserve, beside the death benefit or the surrender value (`bonus_capital_exit_pp(k)`); the balance
+`bonus_res_pp_init` where that is stated, otherwise the value of the bonus annuity at the applied *Rentenfaktor*. On
+the neutral value 0 nothing changes. Model: `technical-notes.md`, "The allotted bonus annuity" and "The bonus capital
+on an exit before Rentenbeginn".
 
 ***Verlängerung der Aufschubzeit.*** The contract may be agreed to lengthen the deferment from a policy month
 on (`extend_m`, counted from 1, 0 = never; `extend_term_m` the months, 0 for none). From that month the

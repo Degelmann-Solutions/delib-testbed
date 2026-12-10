@@ -1365,7 +1365,7 @@ On `volldynamisch`, `konstant` and `bar`, and on a contract without an annuity, 
 
 ### The allotted bonus annuity (`bonus_annuity_pp_init`)
 
-A bonus annuity already allotted from surplus before the valuation date is a promised amount, in euros a year per policy, on a deferred contract. It is paid from *Rentenbeginn* on, and the trigger is `bonus_annuity_pp_init` > 0; on the neutral value 0 every cell below returns its value as before, and no error is raised on any point. The column is read only by `payout_sur_pp()` and `bonus_capital_ret_pp()` (and through them `benefit_maturity_pp(t)`).
+A bonus annuity already allotted from surplus before the valuation date is a promised amount, in euros a year per policy, on a deferred contract. It is paid from *Rentenbeginn* on, and the trigger is `bonus_annuity_pp_init` > 0; on the neutral value 0 every cell below returns its value as before, and no error is raised on any point. The column is read only by `payout_sur_pp()` and `bonus_capital_ret_pp()` (and through them `benefit_maturity_pp(t)`, and before *Rentenbeginn* through `bonus_capital_exit_pp(k)`, section "The bonus capital on an exit before Rentenbeginn").
 
 - **The annuity.** The core's hook `payout_sur_pp()` carries the monthly bonus annuity, `bonus_annuity_pp_init` / 12, where `annuitised_share()` is not 0; on `ann_option` `cash` it is 0.0. The instalment is the core's `payout_sur_inst_pp(t)`: in the rhythm of the guaranteed annuity, with the share annuitised taken once, so the bonus annuity is paid beside the guaranteed annuity in the same way. It stands in `claims_annuity_bonus`, not guaranteed, and the reserve rates the guaranteed annuity alone. The surplus forms of `payout_sur_pp_mth(t)` (`volldynamisch`, `konstant`, `teildynamisch`, `bonusrente`) stand on top of this amount, as before, and are not changed.
 - **The bonus capital.** `bonus_capital_ret_pp()` is the *Bonusdeckungskapital* per policy at *Rentenbeginn*, with `b` = `bonus_annuity_pp_init` / 12 the monthly bonus annuity:
@@ -1376,9 +1376,25 @@ A bonus annuity already allotted from surplus before the valuation date is a pro
 
   The second line takes the column as it stands, without interest; the third is the value of the bonus annuity at the applied *Rentenfaktor*, the inverse of `payout_guar_pp()`.
 - **The maturity.** `benefit_maturity_pp(t)` pays the bonus capital for the share not annuitised, in the last policy year of the accumulation only (`duration(t) = acc_len_y() − 1`), so `claims(12n − 1, "MATURITY")` is `(M(n−1) + B) · (1 − s) · pols_maturity(t)`. Where `s` = 1 the value is 0, and where `B` = 0 it is the capital alone, as before. The capital is paid in the frame's last month of the accumulation, as the maturity is.
-- **What is not changed.** `mat_pp(k)`, the guarantee `guar_cap_pp(k)`, the reserve and the refund of the account are not changed: the bonus capital does not enter the account, the guarantee or the reserve. The rule is one of the payout, not of the accumulation.
+- **What is not changed.** `mat_pp(k)`, the guarantee `guar_cap_pp(k)`, the reserve and the refund of the account are not changed: the bonus capital does not enter the account, the guarantee or the reserve. The maturity rule is one of the payout; the one place it acts before *Rentenbeginn* is the exit rule of the next section.
 
 No check cell is changed.
+
+### The bonus capital on an exit before Rentenbeginn (`bonus_capital_exit_pp`)
+
+The bonus capital of an allotted bonus annuity belongs to the policyholder as its reserve. A death or a surrender before *Rentenbeginn* therefore pays it in full. The trigger is `bonus_annuity_pp_init` > 0; on the neutral value 0 the rule changes nothing, and no error is raised on any point.
+
+- **The amount.** Let n = `acc_len_y()` and B = `bonus_capital_ret_pp()` as in section "The allotted bonus annuity". An exit in policy year k (0-based, `k = duration(t)` of the month of the exit) carries the amount
+
+      bonus_capital_exit(k) = B      where k < n
+      bonus_capital_exit(k) = 0.0    where k >= n
+
+  B is `bonus_res_pp_init` where that is above 0, otherwise `b` x `rf_unit` / f. It is not accrued and not credited with interest, and no *Stornoabzug* is taken from it.
+- **The death benefit.** `benefit_death_pp(t)` before *Rentenbeginn* is `db_pp(duration(t)) + term_bonus_exit(duration(t)) + bonus_capital_exit(duration(t))`. The bonus capital is added on top of the death floored account and is not part of `db_pp`, which is not changed. On the neutral value the last term is 0.0 and the benefit is the one before, as before.
+- **The surrender benefit.** `benefit_lapse_pp(t)` before *Rentenbeginn* is `cv_pp(duration(t)) + term_bonus_exit(duration(t)) + bonus_capital_exit(duration(t))`. The bonus capital is added without a *Stornoabzug*, as the pro-rata terminal bonus share is.
+- **The payment.** The amount is paid in the month of the exit, through `claims(t, "DEATH")` and `claims(t, "LAPSE")` and so through `net_cf(t)`. In the payout, from `payout_t()` on, the rule does not act: the death benefit there is the refund of the core, and the surrender benefit is 0.0.
+- **No double payment.** The maturity pays the bonus capital only for the share not annuitised, to the survivors `pols_maturity(t)` in the last month of the accumulation (section "The allotted bonus annuity"). A policy that leaves before that month receives the bonus capital once, on its exit; a survivor receives it once, at the maturity.
+- **What is not changed.** `av_pp(k)`, `db_pp(k)`, `cv_pp(k)`, `mat_pp(k)`, the guarantee, the reserve, the *Hoechststandsicherung* ledger, `av_released(k)` and the account roll-forward are not changed, and so is every check cell. The paid amount is insurer money beside the account, as the pro-rata terminal bonus share is.
 
 ### The terminal bonus entitlement (`term_bonus_pp_init`)
 

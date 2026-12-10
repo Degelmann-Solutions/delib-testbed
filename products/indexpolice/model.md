@@ -316,6 +316,7 @@ the model:
   trigger, and it enters the maturity only; no cash flow before *Rentenbeginn* moves.
 - `av_pp(k) < guar_cap_pp(k)` at intermediate `k` is permitted and ordinary — on the anchor
   it holds at `k = 1 … 6`, while the *Zillmer* charge is still being recovered.
+- The base of the floor is the gross premiums, `prem_gross_cum_pp(k)`, on the neutral `guarantee_base` `gross`. On `savings` it is the savings parts of the premiums, `prem_sav_cum_pp(k)`: the premiums credited to the account after the acquisition and administration charges, and before the valuation date the premiums paid so far (`prem_cum_pp_init`). `guar_floor_pp(k)` reads the choice alone, and every cell that reads the floor moves with it (`technical-notes.md`, "The Beitragsgarantie on the savings parts").
 - The floor **binds nowhere on the anchor**: at `k = 27` the account stands at 73 511,39 €
   against a guaranteed capital of 63 171,44 €. Model point 9 exists so that it does bind — a
   100 % *Beitragsgarantie* against `zero_path` — because a model with no floor and one with a

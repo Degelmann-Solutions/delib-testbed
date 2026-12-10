@@ -159,6 +159,8 @@ alpha_5(k)                 prem_charge_acq_min_pp(k)       The same on the 5-yea
 beta P(k)                  prem_charge_adm_pp(k)           Premium administration charge
 P+(k)                      prem_to_av_pp(k)                Premium credited to the account
 Pi(k)                      prem_gross_cum_pp(k)            Cumulative annual-mode premium
+Pi_s(k)                    prem_sav_cum_pp(k)              Cumulative savings parts, the base
+                                                           where guarantee_base is savings
 A(k)                       av_pp(k)                        Deckungskapital at the start
 (within year)              av_pp_at(k, timing)             BEF_PREM / AFT_PREM /
                                                            AFT_CHARGE / AFT_GUAR /
@@ -1088,6 +1090,26 @@ def prem_gross_cum_pp(k):
     if k <= k_start():
         return prem_cum_pp_init()
     return prem_gross_cum_pp(k - 1) + prem_gross_paid_pp(k - 1)
+
+
+def prem_sav_cum_pp(k):
+    """``Pi_s(k)``: cumulative savings parts of the premiums to time k, the start of period k,
+    per policy: the base of the *Beitragsgarantie* where the guarantee refers to the savings
+    parts, ``guarantee_base()`` ``"savings"``, read by :func:`guar_floor_pp` alone.
+
+    The savings part of a premium is the part credited to the account, after the
+    acquisition and the administration charge: :func:`prem_to_av_pp`, ``P+(k)``. Before the
+    valuation date there is no stock of such parts, so the premiums paid so far,
+    :func:`prem_cum_pp_init`, stand for them; from ``k_start()`` on each year adds its
+    ``prem_to_av_pp(k - 1)``. Non-decreasing where ``prem_to_av_pp`` is not negative, as on
+    every shipped point.
+
+    Override reason: the guarantee refers to the savings parts of the premiums, not the gross
+    ones (products/indexpolice/technical-notes.md, "The Beitragsgarantie on the savings parts")
+    """
+    if k <= k_start():                                               # noqa: F821
+        return prem_cum_pp_init()                                    # noqa: F821
+    return prem_sav_cum_pp(k - 1) + prem_to_av_pp(k - 1)
 
 
 def prem_due(t):
@@ -2588,7 +2610,15 @@ def guar_floor_pp(k):
     far**, so it grows with the premium stream and is complete only once the last premium
     is in.  On the anchor it reaches ``0.90 x 64,800.00 = 58,320.00 EUR`` at
     ``k = acc_len_y()``.
+
+    Where ``guarantee_base()`` is ``"savings"`` the guarantee refers to the savings parts of
+    the premiums instead: ``guar_level() x prem_sav_cum_pp(k)``, the premiums after the
+    acquisition and administration charges that the account is credited with, and before
+    the valuation date the premiums paid so far (:func:`prem_sav_cum_pp`).  The neutral
+    value ``"gross"`` keeps the form above, which reads no savings part.
     """
+    if guarantee_base() == "savings":                                # noqa: F821
+        return guar_level() * prem_sav_cum_pp(k)
     return guar_level() * prem_gross_cum_pp(k)
 
 

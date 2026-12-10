@@ -1086,8 +1086,17 @@ and the other outgo and cash-flow identities, and the reserve rates the guarante
 sur_ann_rate, the theta and the growth are decisions of the owner (2026-12-08), not established
 market values.
 
-On `none`, the neutral value, nothing changes and nothing is raised; the use `bonusrente_steigend`
-pays no surplus annuity. A contract with a full capital choice has a
+Under `surplus_use_payout` `bonusrente_steigend` the surplus is a rising bonus annuity, not
+guaranteed, paid at once from *Rentenbeginn*: the core's `payout_sur_pp_mth(t)` in a month of
+payment is `payout_guar_pp() x ( sur_ann_rate x (1 + sur_ann_growth) ** j )` added to the core's
+amount, with `j = annuity_months(t) // 12` the completed years of payment, so the bonus annuity is
+`sur_ann_rate` (0.12) of the guaranteed annuity in the first year of payment, and it rises each year
+on the anniversary of *Rentenbeginn* by `sur_ann_growth` (0.015) of itself. The guaranteed annuity
+stays the same. Like the bonus annuity above, it stands in `claims_annuity` through
+`claims_annuity_bonus(t)` and the other outgo and cash-flow identities, and the reserve rates the
+guaranteed annuity alone.
+
+On `none`, the neutral value, nothing changes and nothing is raised. A contract with a full capital choice has a
 guaranteed annuity of 0.0 and so no rise. Where the extra annuity is 0.0 the column
 `claims_annuity` is the sum it was before. Simplest choice: the rise is on the guaranteed annuity
 struck at *Rentenbeginn* and does not follow the escalation `annuity_esc_rate`.

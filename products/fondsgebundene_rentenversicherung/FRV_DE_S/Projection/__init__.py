@@ -2449,12 +2449,22 @@ def payout_sur_pp_mth(t):
     ``j`` the completed years of payment. The bonus annuity is not guaranteed and stands in the
     column ``claims_annuity`` like the rise above; the reserve rates the guaranteed annuity alone.
 
-    The core's amount stands on every other path: the use ``none`` (the neutral value), a month
-    before *Rentenbeginn*, a contract without an annuity (the guaranteed annuity is 0.0, as on a
-    full capital choice) and the use ``bonusrente_steigend``, which pays no surplus annuity here.
+    Under ``surplus_use_payout`` ``bonusrente_steigend`` the surplus is a rising bonus annuity, not
+    guaranteed, paid from *Rentenbeginn* at once: ``sur_ann_rate`` (0.12, a row of
+    ``param_tariff_type.csv``) times the guaranteed annuity :func:`payout_guar_pp`, times
+    ``(1 + sur_ann_growth) ** j`` with ``sur_ann_growth`` (0.015) and ``j`` the completed years of
+    payment. So the bonus annuity is ``sur_ann_rate`` of the guaranteed annuity in the first year
+    of payment and rises each year on the anniversary of *Rentenbeginn*. The guaranteed annuity
+    stays the same. The bonus annuity stands in the column ``claims_annuity`` like the rises above;
+    the reserve rates the guaranteed annuity alone.
 
-    Override reason: the core's hook pays no surplus annuity, and the rentenzuwachs and the
-    bonusrente forms of the FRV's surplus use in payment are rules of the product.
+    The core's amount stands on every other path: the use ``none`` (the neutral value), a month
+    before *Rentenbeginn*, and a contract without an annuity (the guaranteed annuity is 0.0, as on a
+    full capital choice).
+
+    Override reason: the core's hook pays no surplus annuity, and the rentenzuwachs, the
+    bonusrente and the bonusrente_steigend forms of the FRV's surplus use in payment are rules of
+    the product.
     """
     base = event_value(payout_sur_pp(), payout_sur_pp_changes(), t)  # noqa: F821
     use = surplus_use_payout()                                       # noqa: F821
@@ -2472,6 +2482,8 @@ def payout_sur_pp_mth(t):
     if use == "bonusrente":
         theta = param("sur_ann_theta")                               # noqa: F821
         return base + theta * param("sur_ann_rate") * guar + guar * ((1.0 + theta * param("sur_ann_growth")) ** j - 1.0)  # noqa: F821
+    if use == "bonusrente_steigend":
+        return base + param("sur_ann_rate") * guar * (1.0 + param("sur_ann_growth")) ** j  # noqa: F821
     return base
 
 

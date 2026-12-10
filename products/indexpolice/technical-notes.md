@@ -367,7 +367,7 @@ from its base value, so that no column is carried without being tested.
 | `units_guard_init` | number ≥ 0 | The units of the guarantee fund per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `unit_price_guard_init` | number > 0 | The price of a unit of the guarantee fund at the valuation date. Neutral value `100.0` on every point | none |
 | `guarantee_base` | enum {gross, savings} | Whether the guarantee refers to the gross premiums or to the savings part. Neutral value `gross` on every point Read by the core's `guarantee_base()`, by `guar_floor_pp(k)` alone, which on `savings` takes the savings parts `prem_sav_cum_pp(k)` (section "The Beitragsgarantie on the savings parts"). | none |
-| `guarantee_scope` | enum {maturity, surrender, call_phase} | When the guarantee holds. Neutral value `maturity` on every point Read by the core's `guarantee_scope()`, by no formula of the tariff. | none |
+| `guarantee_scope` | enum {maturity, surrender, call_phase} | When the guarantee holds. Neutral value `maturity` on every point Read by the core's `guarantee_scope()`, which `guar_surr_floor_pp(k)` reads: the guaranteed capital is the floor of the surrender value on `surrender`, and in the call phase on `call_phase` (section "The guarantee before maturity on a surrender"). | none |
 | `guar_capital_pp` | number ≥ 0 | The guaranteed capital per policy; 0 for the capital from the guarantee level. Neutral value `0.0` on every point Read by the core's `guar_capital_pp()`: where above 0 the guaranteed capital at the valuation date, `guar_cap_stated_pp` (phase B, block 43). | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point Read by the core's `lockin_rule()`, by no formula of the tariff, whose credits are locked in yearly whatever it states. | none |
 | `index_month` | int, 1 to 12 | Month in which the index year begins; 1 for an index year that runs with the policy year. Neutral value `1` on every point Read by `index_month()`: a calendar month; with `issue_month` it gives `index_year_offset_m`, the months from the anniversary to the index date (phase B, block 43), at which the account splits each policy year where it is above 0 ("The Indexjahr and the year begun"). | none |
@@ -1029,6 +1029,7 @@ not modelled, no source establishing one.
 
     D(k) = max( av_pp_at(k, "AFT_GUAR"), death_min_rate · BS )
     V(k) = max( av_pp_at(k, "AFT_GUAR"), av_min_pp_at(k, "AFT_GUAR") ) · (1 − stornoabzug_rate · surr_charge_on)
+           floored at Γ(k) where guarantee_scope asks for it (section "The guarantee before maturity on a surrender")
     M(n−1) = max( A(n) + X + B, Γ(n) )     X = term_bonus_pp_init if above 0, else 0 (section "The terminal bonus entitlement")
                                            B = bwr_ret_pp() = max( bwr_rate · A(n), sockel_pp_init ) where sockel_pp_init > 0, else bwr_rate · A(n) (section "The participation in the valuation reserves at Rentenbeginn")
 
@@ -1242,6 +1243,27 @@ Where the contract states its guaranteed capital as an amount, the core's `guar_
 ### The Beitragsgarantie on the savings parts
 
 Where the contract refers the guarantee to the savings parts of the premiums, the core's `guarantee_base() = "savings"`, the *Beitragsgarantie* is `guar_floor_pp(k) = guar_level × Pi_s(k)` in place of `guar_level × Pi(k)`. The savings part of the premiums is what the account is credited with, after the acquisition and administration charges: `Pi_s(k) = prem_cum_pp_init` for `k ≤ k0`, and `Pi_s(k) = Pi_s(k − 1) + P+(k − 1)` from there on, with `P+(k)` = `prem_to_av_pp(k)`. Before the valuation date the contract's data carry no stock of the savings parts, so the premiums paid so far, `prem_cum_pp_init`, stand for it, and the savings part of each premium enters from the valuation date on. Because `P+(k)` is the premium less `alpha(k)` and `beta P(k)`, the floor on `savings` is below the one on `gross` by the charges taken, and it binds less often. `guar_cap_pp`, `guar_cap_stated_pp`, `guar_maturity_pp()` and `mat_pp(k)` read `guar_floor_pp` and move with it; no other cell changes, and no check cell is changed. On `gross` `prem_sav_cum_pp` is not read and nothing moves. The sum is non-decreasing where `P+(k)` is not negative, which holds on every shipped point, so `check_lock_in` keeps its meaning.
+
+### The guarantee before maturity on a surrender (`guarantee_scope`)
+
+The guarantee is owed at *Rentenbeginn* (section "The guaranteed capital and the shadow account at the valuation date"), and by the neutral `guarantee_scope` = `maturity` it stays there. Where the contract agrees that the guarantee holds earlier, the core's `guarantee_scope()` says when, and the floor of the surrender value `guar_surr_floor_pp(k)` gives the amount:
+
+    guar_surr_floor_pp(k) = Γ(k)     where guarantee_scope = surrender
+    guar_surr_floor_pp(k) = Γ(k)     where guarantee_scope = call_phase and claim_status_mth(period_open_mth(k)) = call_phase
+    guar_surr_floor_pp(k) = 0.0      otherwise, in particular on maturity, where Γ(k) is not read
+
+`Γ(k)` is `guar_cap_pp(k)`, the guaranteed capital the premiums and the credits give up to the period's start. `surrender` means the guarantee holds on a surrender in every year, so a surrender pays at least the guaranteed capital reached by then; `call_phase` means the guarantee holds only in the years that open in the call phase, the phase `claim_status_mth` reads from the agreed call phase `call_from_m`, so that a surrender before it stays on the reserve alone.
+
+The surrender value becomes
+
+    V(k) = max( out(k), guar_surr_floor_pp(k) )      where guar_surr_floor_pp(k) > 0
+    V(k) = out(k)                                    otherwise
+
+with `out(k)` the value of the section above, the account or the § 169 Abs. 3 floor less the *Stornoabzug*. The *Stornoabzug* does not reduce the guarantee: it is taken from `out(k)` before the floor is applied, so where the floor binds a surrender pays `Γ(k)` in full. `surr_charge_pp(k)` and `min_surr_pp(k)` are unchanged, and `benefit_lapse_pp(t)` reads `cv_pp(duration(t))` as before, with the terminal bonus and the bonus capital added as above. The excess of the floor over `out(k)` is paid out of the insurer's own money beside the account, as the pro-rata terminal bonus share is: `av_released(k)` still takes `av_pp_at(k, "AFT_GUAR")` of each exit, so the account roll-forward is unchanged.
+
+On the neutral value `maturity` the floor is 0.0, `guar_cap_pp` is not read by it, and `V(k)` is the value of the section above; no error is raised. The shipped points carry `maturity`, so every shipped surrender value is unchanged.
+
+**What is not changed.** The reserve `res_surr_pp(t)` stays on the guaranteed surrender value without this floor, so where the floor binds the reserve on a surrender can be below the amount paid. This is an open point: the reserve is not yet set on the same floor, and it is left to the owner whether the valuation reserve should follow the paid amount. The death benefit, the maturity benefit, the guaranteed capital, the account and every check cell are not changed.
 
 ### Two indices, the switch of the index and the election
 

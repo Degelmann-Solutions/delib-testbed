@@ -190,6 +190,8 @@ guar_level Pi(k)           guar_floor_pp(k)                The Beitragsgarantie
 Gamma(k)                   guar_cap_pp(k)                  Guaranteed capital
 D(k)                       db_pp(k)                        Death benefit
 V(k)                       cv_pp(k)                        Surrender value
+(guarantee_scope)          guar_surr_floor_pp(k)           Floor of V(k): Gamma(k) on surrender,
+                                                           or in the call phase; 0.0 on maturity
 (169 Abs. 3)               min_surr_pp(k)                  Minimum surrender value
 (Stornoabzug)              surr_charge_pp(k)               Surrender charge
 M(n-1)                     mat_pp(k)                       Benefit at Rentenbeginn
@@ -2963,11 +2965,41 @@ def surr_charge_pp(k):
             * max(av_pp_at(k, "AFT_GUAR"), min_surr_pp(k)))
 
 
+def guar_surr_floor_pp(k):
+    """The floor of the surrender value per policy in period k: the guaranteed capital where
+    the guarantee holds before maturity, else 0.0.
+
+    ``guarantee_scope()`` ``"surrender"``: the guarantee holds on every surrender, so the
+    floor is ``guar_cap_pp(k)``.  ``"call_phase"``: the floor is ``guar_cap_pp(k)`` where the
+    period opens in the call phase, ``claim_status_mth(period_open_mth(k))`` being
+    ``"call_phase"``, and 0.0 otherwise.  ``"maturity"``, the neutral value, gives 0.0 and does
+    not read ``guar_cap_pp`` at all, so the surrender value is then unchanged and no error is
+    raised.
+
+    The *Stornoabzug* does not reduce the floor: :func:`cv_pp` takes the larger of the floor
+    and the value after the charge, so the guarantee is paid in full.  The reserve
+    :func:`res_surr_pp` does not read this floor (products/indexpolice/technical-notes.md,
+    "The guarantee before maturity on a surrender").
+    """
+    scope = guarantee_scope()                                        # noqa: F821
+    if scope == "surrender":
+        return guar_cap_pp(k)
+    if scope == "call_phase":
+        if claim_status_mth(period_open_mth(k)) == "call_phase":    # noqa: F821
+            return guar_cap_pp(k)
+        return 0.0
+    return 0.0
+
+
 def cv_pp(k):
     """``V(k)``: the surrender value per policy in period k.
 
-    ``max(av_pp_at(k, "AFT_GUAR"), min_surr_pp(k)) - surr_charge_pp(k)``.  A
-    **general-account reserve**, not a unit value: locked-in index credits are inside it,
+    ``out = max(av_pp_at(k, "AFT_GUAR"), min_surr_pp(k)) - surr_charge_pp(k)``, returned as
+    it stands where :func:`guar_surr_floor_pp` is 0.0, and as ``max(out, guar_surr_floor_pp(k))``
+    where that floor is above 0.0, the guarantee paid on a surrender before maturity.  On the
+    neutral ``guarantee_scope`` ``"maturity"`` the floor is 0.0 and the value is ``out``.
+
+    A **general-account reserve**, not a unit value: locked-in index credits are inside it,
     because by then they are guaranteed capital, while the running *Indexjahr* is not,
     because its payoff is determined only at the year end.
 
@@ -2976,7 +3008,11 @@ def cv_pp(k):
     penalises surrendering just before one, and an annual grid with exits at the year end
     silently gives every surrender the favourable date.
     """
-    return max(av_pp_at(k, "AFT_GUAR"), min_surr_pp(k)) - surr_charge_pp(k)
+    out = max(av_pp_at(k, "AFT_GUAR"), min_surr_pp(k)) - surr_charge_pp(k)
+    floor = guar_surr_floor_pp(k)
+    if floor > 0.0:
+        return max(out, floor)
+    return out
 
 
 def bwr_ret_pp():
@@ -3140,8 +3176,9 @@ def benefit_lapse_pp(t):
     terminal bonus entitlement :func:`term_bonus_exit_pp` of the policy year where it is set,
     plus the bonus capital :func:`bonus_capital_exit_pp` where a bonus annuity is allotted.
 
-    The 169 VVG-floored reserve less the *Stornoabzug*; the lapses are zero through the
-    final policy year by construction. The terminal bonus entitlement, where
+    The 169 VVG-floored reserve less the *Stornoabzug*, floored at the guaranteed capital where
+    ``guarantee_scope()`` holds the guarantee on a surrender (:func:`cv_pp`); the lapses are
+    zero through the final policy year by construction. The terminal bonus entitlement, where
     ``term_bonus_pp_init`` is above 0, is paid on a surrender before *Rentenbeginn* pro rata
     to the policy years elapsed, and no *Stornoabzug* is taken from it: the surrender benefit
     is ``cv_pp(duration(t)) + term_bonus_exit_pp(duration(t))``. On the neutral value it is

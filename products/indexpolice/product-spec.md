@@ -931,6 +931,8 @@ by then. **The running *Indexjahr* is not**: a surrender in month 7 forfeits tha
 *Beitragsfreistellung* under § 165 VVG leaves the capital in place, continues the index participation on
 it, preserves the *Wahlrecht*, and gives a reduced guaranteed benefit on the same § 169 value [R3].
 
+Where the contract agrees that the guarantee holds on a surrender, or in the call phase (`guarantee_scope` `surrender` or `call_phase`), the surrender value is at least the guaranteed capital reached by then; in the call phase only in the years that open in it. The *Stornoabzug* does not reduce that floor. The shipped contract is `maturity` and pays the value above unchanged; the reserve is not yet set on the same floor (open point, `technical-notes.md`, "The guarantee before maturity on a surrender").
+
 ### *Rentenbeginn* — *Rentenfaktor* and *Kapitalwahlrecht*
 
 At *Rentenbeginn* the capital is converted at `monthly annuity = capital / 10 000 × Rentenfaktor`, and

@@ -310,6 +310,7 @@ the model:
   no *Stornoabzug* is taken from it. Where a bonus annuity is allotted (`bonus_annuity_pp_init` above 0), each
   adds the bonus capital `bonus_capital_exit_pp(k)` in full, without a *Stornoabzug*, as the policy's own
   reserve; it is not in the account, the guarantee or the reserve.
+- Where the contract agrees that the guarantee holds before maturity (`guarantee_scope` `surrender`, or `call_phase` in the call phase), the surrender value is floored at the guaranteed capital: `cv_pp(k) = max(out(k), guar_surr_floor_pp(k))` where that floor is above 0, with `guar_surr_floor_pp(k) = guar_cap_pp(k)` on `surrender` and in every year that opens in the call phase, else 0.0. The *Stornoabzug* is taken before the floor and does not reduce it. On the neutral `maturity` the floor is 0.0 and nothing changes. The reserve `res_surr_pp(t)` is not yet floored the same way: an open point (`technical-notes.md`, "The guarantee before maturity on a surrender").
 - The participation in the valuation reserves is a **tariff rule** at *Rentenbeginn*: `bwr_ret_pp()` is the
   larger of `bwr_rate` (1 %, `param_tariff_type.csv`) times `av_pp(n)` and the base amount `sockel_pp_init`
   where that is above 0. It is allotted to every contract that reaches *Rentenbeginn*, with no model point

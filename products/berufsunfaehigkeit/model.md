@@ -253,7 +253,12 @@ internally consistent, acyclic, and understating what the market would charge.
   accepted, so the tariff is cheaper) and `recov_terms_factor()` is `recov_factor_abstract_referral`
   (1,10, benefits end more often on review), both items of `param_tariff_type.csv` and a Setzung, decision
   of the owner, 2026-12-08. Where `abstract_referral` is 0 both cells stay at 1.0 and read no item, so
-  nothing changes and no error is raised.
+  nothing changes and no error is raised. The prognosis period is the second such rule: `prognosis_m()`
+  reads the column `prognosis_m` (0, 6 or 36; any other value raises `ValueError` naming the column). Where
+  it is 36 `inc_terms_factor()` multiplies by `inc_factor_prognosis_36` (0,90, three years of prognosis), and
+  where it is 0 by `inc_factor_prognosis_lasting` (0,80, a lasting disability), in both orders, the factors
+  multiplying with the abstract-referral factor. Both items are a Setzung, decision of the owner, 2026-12-08.
+  Where `prognosis_m` is 6, the neutral value, the cell keeps its value and reads neither item.
 - **`rating_factor`** (ρ) loads the ***Bruttobeitrag* alone**. Model point 11 carries 1,50: its
   premium and surplus credit scale by exactly 1,50 while every decrement, claim and claim
   expense is bit-for-bit what it would be at 1,00. A *Risikozuschlag* prices an individually

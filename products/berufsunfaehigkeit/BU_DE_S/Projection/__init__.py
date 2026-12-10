@@ -1359,18 +1359,38 @@ def abstract_referral():
     return int(model_point()["abstract_referral"])
 
 
+def prognosis_m():
+    """The prognosis period of the *Berufsunfaehigkeit* in months, 0, 6 or 36; 6 the neutral value.
+
+    From the model point's ``prognosis_m`` column, a column of the class: 36 is the three
+    years of the older terms, 0 a lasting disability, 6 the six months of today's terms.  Any
+    other value raises ``ValueError`` naming the column.  Read by :func:`inc_terms_factor`.
+    """
+    v = int(model_point()["prognosis_m"])
+    if v not in (0, 6, 36):
+        raise ValueError("invalid prognosis_m")
+    return v
+
+
 def inc_terms_factor():
     """The factor of the terms of the contract on the onset of a claim, in both orders.
 
     The place where a rule hangs in its factor from the terms of the contract: it multiplies
     its factor into this cell, which :func:`inc_contract_factor_first` returns and
     :func:`inc_contract_factor` takes after the medical factor.  Where :func:`abstract_referral`
-    is 1 the factor is ``param("inc_factor_abstract_referral")``, 0.95; elsewhere 1.0, the
-    neutral value, and the item is not read.
+    is 1 the factor is ``param("inc_factor_abstract_referral")``, 0.95; where
+    :func:`prognosis_m` is 36 it is ``param("inc_factor_prognosis_36")``, 0.90, and where it is
+    0 ``param("inc_factor_prognosis_lasting")``, 0.80; the factors multiply.  Elsewhere the
+    factor is 1.0, the neutral value, and the item is not read.
     """
     factor = 1.0
     if abstract_referral() == 1:
         factor = factor * float(param("inc_factor_abstract_referral"))  # noqa: F821
+    p = prognosis_m()
+    if p == 36:
+        factor = factor * float(param("inc_factor_prognosis_36"))  # noqa: F821
+    elif p == 0:
+        factor = factor * float(param("inc_factor_prognosis_lasting"))  # noqa: F821
     return factor
 
 

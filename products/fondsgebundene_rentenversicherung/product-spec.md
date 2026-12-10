@@ -258,6 +258,9 @@ Footnotes to **[std]** rows:
    `fonds_a`, an actively managed equity fund with 7.0 % gross return and 1.5 % running costs a
    year, and `fonds_b`, a defensive bond fund with 3.0 % gross return and 0.6 % running costs a
    year, each by policy year in `fund_table.csv`. The composite fund keeps the scenario's values.
+   The customer can place the premiums in both funds: the allocation `mix_a` puts 70 % in
+   `fonds_a` and 30 % in `fonds_b`, `mix_b` 30 % and 70 % (decision of the owner, 2026-12-08);
+   each fund keeps its own units, price and return, and the *Fondsguthaben* is their sum.
 7. **Both conventions are now confirmed at one carrier.** Units are bought at the *Rücknahmepreis*
    — § 14 Abs. 1 AVB — and the *Verbraucherinformation* says outright *"Ausgabeaufschläge und
    Depotkosten fallen nicht an"* [S2]. The *Bewertungsstichtag* convention is more elaborate than

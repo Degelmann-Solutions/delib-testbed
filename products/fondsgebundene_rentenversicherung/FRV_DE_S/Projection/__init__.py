@@ -1396,6 +1396,34 @@ def units_cancelled_pp(t):
 
 # ----------------------------------------  the funds of the account
 
+def fund_alloc_pairs(alloc):
+    """The funds and their shares of the allocation ``alloc``: for ``"single"`` the point's
+    one fund, :func:`fund_id`, with 1.0; for ``"mix_a"`` and ``"mix_b"`` the fund
+    ``fonds_a`` with the share ``a`` of the tariff item ``fund_alloc_mix_a_share_a`` or
+    ``fund_alloc_mix_b_share_a`` and ``fonds_b`` with ``1.0 - a``.  Another value raises
+    ``ValueError`` with the text of the core's hook."""
+    if alloc == "single":
+        return ((fund_id(), 1.0),)                                   # noqa: F821
+    if alloc == "mix_a":
+        a = float(param("fund_alloc_mix_a_share_a"))                 # noqa: F821
+        return (("fonds_a", a), ("fonds_b", 1.0 - a))
+    if alloc == "mix_b":
+        a = float(param("fund_alloc_mix_b_share_a"))                 # noqa: F821
+        return (("fonds_a", a), ("fonds_b", 1.0 - a))
+    raise ValueError("fund_alloc_id " + repr(alloc) + " names no funds")
+
+
+def fund_alloc_shares():
+    """The funds of the account with their shares of the new money, ``fund_alloc_pairs`` of
+    the point's ``fund_alloc_id``.
+
+    Override reason: the core's hook names no funds for any allocation but ``single``; this
+    product gives the two allocations ``mix_a`` and ``mix_b`` over ``fonds_a`` and
+    ``fonds_b``, products/fondsgebundene_rentenversicherung/technical-notes.md
+    """
+    return fund_alloc_pairs(fund_alloc_id())                         # noqa: F821
+
+
 def fund_multi():
     """Whether the *Fondsguthaben* is held in more than one fund: more than one pair in the
     core's ``fund_alloc_shares()``.  False on the neutral values, where the account is the

@@ -96,8 +96,9 @@ charge rate and not one *Rentenfaktor* was established at any carrier.
   multi-fund split is arithmetically identical to one fund at the weighted return. *Fondswechsel*
   and *Ablaufmanagement* are therefore represented as changes to the assumed return, not as
   reallocations, and the model cannot show dispersion between funds. The two funds `fonds_a` and
-  `fonds_b` of `fund_table.csv` carry their own return and TER, but no allocation over them
-  exists, so a contract holds one of them alone.
+  `fonds_b` of `fund_table.csv` carry their own return and TER; a contract holds one of them
+  alone or, under the allocations `mix_a` (70 % `fonds_a`, 30 % `fonds_b`) and `mix_b`
+  (30 % / 70 %), both.
 - **Currency and precision.** EUR throughout. Unit counts are carried at full precision and
   reported to six decimals, money to the cent **[std]**. `pols_if` to six decimals.
 - **Out of scope, and said so rather than left to be discovered.** No *Überschussbeteiligung*
@@ -1941,3 +1942,5 @@ In rough order of leverage for a German unit-linked block:
 [std]: #delib-std
 [unverified]: #delib-unverified
 <!-- END generated citation links -->
+
+**Allocation over two funds.** The cell `fund_alloc_pairs(alloc)` gives the funds and shares of an allocation: `single` the point's one fund with 1.0, `mix_a` and `mix_b` the pairs `(fonds_a, a)` and `(fonds_b, 1 - a)` with `a` the tariff item `fund_alloc_mix_a_share_a` (0.7) or `fund_alloc_mix_b_share_a` (0.3) of `param_tariff_type.csv` (**Setzung**, decision of the owner, 2026-12-08); any other key raises `ValueError` ("names no funds"). The hook `fund_alloc_shares()` is overridden to return `fund_alloc_pairs(fund_alloc_id())`, so on `single` it gives the core's pair and nothing changes. With two pairs `fund_multi()` holds, each fund keeps its own units, price and return, the units at the reference date, `fund_units_init`, split by the shares, every fund starting at `unit_price_init`; the new money of a month splits 70 to 30 under `mix_a` and 30 to 70 under `mix_b`. No other cell and no check is changed. The shipped point 22 (`mix_a`) now runs on two funds instead of stopping.

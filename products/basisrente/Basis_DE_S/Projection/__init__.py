@@ -2176,7 +2176,8 @@ def ann_pp(k):
     (``surplus_use_payout()``).  On every other use the annuity is the sum of its two parts:
     in the year of the conversion ``ann_conv_pp() + ann_sur_pp(k)`` and after it
     ``ann_guar_pp() + ann_sur_pp(k)``, so that for ``volldynamisch`` the whole annuity rises by
-    ``sur_ann_growth`` a year; ``konstant`` and ``fallend`` raise through :func:`ann_sur_pp`.
+    ``sur_ann_growth`` a year; ``konstant`` pays a constant surplus annuity and ``fallend``
+    raises through :func:`ann_sur_pp`.
 
     ``pols_if(t_conv())`` is the count at the **first payout month**, which is the count at
     the start of payout year ``T``: the conversion is struck on the cohort that reaches
@@ -2244,7 +2245,15 @@ def ann_sur_pp(k):
     *Rentenbeginn* and the whole annuity rises by ``sur_ann_growth`` a year,
     ``(ann_guar_pp() + u0) x (1 + sur_ann_growth) ** j - ann_guar_pp()`` with j the years
     since *Rentenbeginn* and ``u0`` the stated *Überschussrente* of a point in payment, else 0.
-    Any other use raises ``ValueError`` naming it: its rule is not built.
+
+    ``konstant`` (constant surplus annuity): the expected future surpluses are converted
+    into a non-guaranteed extra annuity that is raised at once and paid in the same amount
+    from *Rentenbeginn* on. For a contract before *Rentenbeginn* the value is
+    ``sur_ann_rate x ann_guar_pp()`` in every year from the start, with ``sur_ann_rate`` the
+    item of param_tariff_type.csv. For a point in payment it is the stated ``u0`` in every
+    year, so a pensioner at the valuation date keeps the surplus annuity already set. Nothing
+    in this rule grows from year to year.
+    Any other use (``fallend``) raises ``ValueError`` naming it: its rule is not built.
     """
     start = max(0, k_conv())
     if k < start or k >= proj_len_y():
@@ -2257,6 +2266,10 @@ def ann_sur_pp(k):
     j = k - start
     if use == "volldynamisch":
         return (guar + u0) * (1.0 + param("sur_ann_growth")) ** j - guar          # noqa: F821
+    if use == "konstant":
+        if is_payout_init():                                         # noqa: F821
+            return u0
+        return param("sur_ann_rate") * guar                          # noqa: F821
     raise ValueError("surplus_use_payout " + use + " is not built in the Basisrente")
 
 
@@ -2339,8 +2352,9 @@ def payout_sur_pp_mth(t):
     :func:`ann_bonus_rate`, compounding once a year on the payout anniversary, over the
     guaranteed annuity, ``(ann_pp(proj_year(t)) - ann_guar_pp()) / ann_freq``; nil in the
     first payout year ahead of the annuity, the stated *Überschussrente* rising with the
-    rest on a point in payment.  ``konstant`` and ``fallend`` raise ``ValueError`` naming the
-    use: its rule is not built.  0.0
+    rest on a point in payment.  ``konstant`` pays the constant surplus annuity of
+    :func:`ann_sur_pp`, and ``fallend`` raises ``ValueError`` naming the use: its rule is not
+    built.  0.0
     before *Rentenbeginn* and outside the frame.
 
     Override reason: the Überschussrente of the year is the rise of the annual annuity by

@@ -1841,8 +1841,23 @@ def slueb_pp():
     toward the guarantee**, which is the provider-favourable reading of a question the
     German corpus does not settle; excluding it, and the *Bewertungsreserven* share with
     it, raises the projected guarantee cost by their whole amount.
+
+    Stated entitlement: where ``term_bonus_pp_init`` is above 0 on a contract before
+    *Rentenbeginn* (``k_conv() >= 0``), the entitlement already reached at the valuation
+    date is a stock of the contract. It replaces the part the rate derives from the
+    contributions credited before the valuation date, ``guar_pp_init()``, and only the
+    contributions credited after it, ``guar_pp(k_conv() + 1) - guar_pp_init()``, earn further
+    entitlement at ``slueb_rate``. The result is ``term_bonus_pp_init + slueb_rate x
+    (guar_pp(k_conv() + 1) - guar_pp_init())``. On the neutral value 0, on a point in payment
+    at the valuation date and on a point whose start lies before it, the result is the rate
+    on the whole guarantee accumulator as before, and no error is raised.
     """
-    return param("slueb_rate") * guar_pp(k_conv() + 1)               # noqa: F821
+    base = param("slueb_rate") * guar_pp(k_conv() + 1)               # noqa: F821
+    stated = float(model_point()["term_bonus_pp_init"])
+    if stated <= 0.0 or k_conv() < 0:
+        return base
+    return stated + param("slueb_rate") * (guar_pp(k_conv() + 1)    # noqa: F821
+                                           - guar_pp_init())
 
 
 def bewres_pp():

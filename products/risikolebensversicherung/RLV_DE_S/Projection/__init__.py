@@ -1426,6 +1426,43 @@ def convert_pp(t):
     return 0.0
 
 
+def temp_uplift_share():
+    """The share of the temporary uplift of the sum insured, from the model point's column
+    ``temp_uplift_share``; 0.0 on the neutral point.
+
+    A temporary increase of the *Versicherungssumme* after an event (the birth of a child,
+    the purchase of a property, a marriage), agreed without any increase of the premium: the
+    sum insured is raised by this share for the months ``temp_uplift_m_left()``.  It enters
+    the contractual sum :func:`benefit_sum_pp`, and so the death benefit
+    :func:`benefit_paid_pp`, through :func:`temp_uplift_factor`; the tariff and the reserve
+    read :func:`benefit_paying_pp`, which does not carry it.
+    """
+    return float(model_point()["temp_uplift_share"])
+
+
+def temp_uplift_m_left():
+    """The months the temporary uplift of the sum insured still runs at the valuation date,
+    from the model point's column ``temp_uplift_m_left``; 0 for none, 0 on the neutral point.
+
+    Counted from the first projected month :func:`t_start`: month ``t`` is uplifted while
+    ``t - t_start() < temp_uplift_m_left()``.
+    """
+    return int(model_point()["temp_uplift_m_left"])
+
+
+def temp_uplift_factor(t):
+    """The factor the temporary uplift of the sum insured puts on month ``t``: ``1 + share``
+    while the uplift runs, else 1.0.
+
+    The uplift runs in month ``t`` where :func:`temp_uplift_share` is above 0 and
+    ``t - t_start()`` is below :func:`temp_uplift_m_left`. Where either is 0, as on every
+    shipped point, the factor is 1.0 in every month and no error is raised.
+    """
+    if temp_uplift_share() > 0.0 and t - t_start() < temp_uplift_m_left():
+        return 1.0 + temp_uplift_share()
+    return 1.0
+
+
 def benefit_paying_pp(t):
     """The *Versicherungssumme* of the paying contract in period t, ``S0 f(t) u(t)``: the sum
     of the plan :func:`plan_sum_pp` times the *Nachversicherungsgarantie* :func:`sum_uplift`.
@@ -1472,13 +1509,15 @@ def benefit_pp(t):
 def benefit_sum_pp(t):
     """The *Versicherungssumme* of period t before the advance benefits: in a month free of
     premium the paid-up sum on the course of the plan, ``pup_sum_pp() f(t)``, else
-    :func:`benefit_paying_pp`."""
+    :func:`benefit_paying_pp`, times the temporary uplift :func:`temp_uplift_factor` of the
+    month.  The paid-up sum takes no uplift; the uplift is the cover's, not the paid-up one's."""
     if is_pup_mth(t):
         return pup_sum_pp() * benefit_factor(t)
     end = pause_benefit_end_mth()
     if end >= 0 and duration_mth(t) >= end:                          # noqa: F821
-        return max(0.0, benefit_paying_pp(t) - pause_sum_cut_pp() * benefit_factor(t))
-    return benefit_paying_pp(t)
+        return (max(0.0, benefit_paying_pp(t) - pause_sum_cut_pp() * benefit_factor(t))
+                * temp_uplift_factor(t))
+    return benefit_paying_pp(t) * temp_uplift_factor(t)
 
 
 def adv_benefit_count_init():
@@ -1545,6 +1584,10 @@ def benefit_paid_pp(t):
     The advance benefits paid per policy, the core's ``adv_benefit_cum_pp(t)``, are set
     against what the death pays, not below 0, under either effect of the tariff: where it
     reduces the sum the sum is lessened by them, where it credits the death benefit is.
+
+    In a month with premium the plan sum is multiplied by the temporary uplift of the sum
+    insured, :func:`temp_uplift_factor`, which is 1.0 on the neutral point; a month free of
+    premium takes no uplift, as the paid-up sum does not.
     """
     if is_pup_mth(t):
         paid = benefit_sum_pp(t) * suicide_sigma(suicide_clock_base_mth(), t)
@@ -1555,7 +1598,7 @@ def benefit_paid_pp(t):
             total += base * suicide_sigma(suicide_clock_base_mth(), t)
         for clock, share in increase_tranches(t):                    # noqa: F821
             total += share * suicide_sigma(clock, t)
-        paid = plan_sum_pp(t) * total
+        paid = plan_sum_pp(t) * total * temp_uplift_factor(t)
     advanced = adv_benefit_cum_pp(t)                                 # noqa: F821
     if advanced == 0.0:
         return paid

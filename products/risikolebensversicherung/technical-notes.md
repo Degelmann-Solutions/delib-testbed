@@ -441,8 +441,9 @@ anchor cell.**
 | `age(t)` | Attained age of the first life = `issue_age + duration(t)`; steps on the **anniversary** | anniversary |
 | `age2(t)` | Attained age of the second life = `issue_age2 + duration(t)`; unused where `lives = 1` | anniversary |
 | `pols_if(t)` | In-force count at the **start** of month `t`; `pols_if(12·duration_init) = pols_if_init() = 1` | monthly recursion |
-| `benefit_pp(t)` | *Versicherungssumme* in force = `sum_assured × benefit_factor(t) × sum_uplift(t)`; flat across a policy year | schedule lookup |
-| `benefit_paid_pp(t)` | The benefit actually payable on a death in month `t`, after the § 161 switch | anniversary |
+| `benefit_pp(t)` | *Versicherungssumme* in force = `sum_assured × benefit_factor(t) × sum_uplift(t) × temp_uplift_factor(t)`; flat across a policy year, the temporary uplift aside | schedule lookup |
+| `temp_uplift_factor(t)` | `1 + temp_uplift_share` in month `t` while `t − t_start() < temp_uplift_m_left`, else 1; 1 on the neutral point | monthly |
+| `benefit_paid_pp(t)` | The benefit actually payable on a death in month `t`, after the § 161 switch and with the temporary uplift in a month with premium | anniversary |
 | `mort_rate(t)` | **Second-order (best-estimate) annual** death rate of the policy year: `mort_be_factor` × the own-sex rate of the life's smoker table, rated, first-death where `lives = 2` | lookup |
 | `mort_rate_mth(t)` | The monthly rate applied, `1 − (1 − mort_rate(t))^(1/12)` **[std]** | monthly |
 | `mort_rate_tariff(t)` | **First-order annual** tariff rate: the unisex 65/35 blend (`unisex_mix_male` = 0.65) of the first-order table of the life's smoker status for the generations from 2013 on, the life's own sex's table for the generations 1987 to 2012 (`mort_tariff_unisex` = 0, `param_keyed.csv`), `× rating_factor` and no further loading; for `lives = 2` the two lives' blends combined by the first-death rule `q_a + q_b − q_a·q_b` before the rating factor | lookup |
@@ -837,6 +838,30 @@ Both clocks are annual and every boundary therefore falls on an anniversary, whi
 monthly grid resolves the switch **exactly** rather than approximately: § 161's three years from
 conclusion are months 0 to 35, and `duration(t) < 3` is the same statement as `t < 36`. The
 comparison is written in years because that is the unit the statute and the *Bedingungen* use.
+
+### The temporary sum uplift, without a premium
+
+After an event (the birth of a child, the purchase of a property, a marriage) the sum insured may be
+raised for a limited number of months, with no increase of the premium. Two model point columns
+state it: `temp_uplift_share` (the share of the sum added) and `temp_uplift_m_left` (the months the
+uplift still runs at the valuation date). Neither is read unless both are above 0. With
+`temp_uplift_factor(t) = 1 + temp_uplift_share` while `t − t_start() < temp_uplift_m_left`, and 1 otherwise:
+
+    benefit_paid_pp(t) = S0 · f(t) · Σ_j Δu(y_j) · σ_j(t) · temp_uplift_factor(t)   in a month with premium
+    benefit_sum_pp(t)  = (benefit_paying_pp(t) − pause cut) · temp_uplift_factor(t) in a month with premium
+
+The uplift multiplies the § 161 switch of the month, so `suicide_factor(t)` keeps its ratio. It does not
+reach a month free of premium, where the paid-up sum takes no uplift. The tariff (`tariff_schedule`,
+the reserve's death sum in `res_paying_values`) and the first-order *Deckungskapital* read
+`benefit_paying_pp`, which is the sum without the uplift, so the *Bruttobeitrag* struck at issue and
+the reserve do not carry it. Two readers take `benefit_pp` and so follow the uplift in its months:
+the administration loading of the expenses (`expenses_maint`) and the risk and cost bases of the
+declared surplus (`surplus_risk_base_pp`, `surplus_cost_base_pp`). Through the declared surplus the
+billed premium of the year can therefore move in an uplift year, which is a stated consequence and
+not the intent of the uplift; a later change may move those two readers onto `benefit_paying_pp`.
+
+On the neutral point (`temp_uplift_share = 0.0` or `temp_uplift_m_left = 0`) the factor is 1.0 in every
+month, nothing changes, and no error is raised. No `check_` cell is changed.
 
 ### Decrements and the in-force recursion
 

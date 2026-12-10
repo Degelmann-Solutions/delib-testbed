@@ -242,6 +242,17 @@ Both clocks are annual and every window boundary therefore falls on an anniversa
 monthly grid resolves the switch **exactly** rather than approximately: `duration(t) < 3` is
 the same statement as `t < 36`.
 
+## A temporary sum uplift, without a premium
+
+After an event the sum insured may be raised for a limited number of months with no increase of
+the premium: the model point's `temp_uplift_share` and `temp_uplift_m_left`, read only where both are
+above 0. In month `t` the factor is `temp_uplift_factor(t) = 1 + temp_uplift_share` while
+`t − t_start() < temp_uplift_m_left`, else 1. It multiplies the death benefit of a month with premium
+(`benefit_paid_pp`) and the contractual sum (`benefit_sum_pp`). The tariff, the *Bruttobeitrag* and the
+reserve stay on `benefit_paying_pp`, which does not carry it. On the neutral point the factor is 1.0 in
+every month and no error is raised. The technical notes, "The temporary sum uplift, without a premium",
+state the readers that follow it.
+
 **What the model does not do.** It does not model the mental-illness exception, the ground
 on which German *Selbsttötung* claims are actually litigated [R23] and not something a
 best-estimate switch can carry; it does not apply the switch to a lapse or an expiry, both

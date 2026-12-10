@@ -465,6 +465,10 @@ discounted to the start of the election year, and it enters `res_pp_at` so
 off there — and what it then asserts is a real identity: that the paid-up purchase was
 made at exactly the § 169 value.
 
+The reserve before the election is that of the paying contract: the core's reserve carries the uplift as a flow of the month
+before the first paid-up month, `bfz_res_month_pp`, which `res_survival_pp` subtracts, so `res_tariff` does not rise in the years
+before an agreed *Beitragsfreistellung*.
+
 ## What a surrender pays, and what § 161 substitutes
 
 ```

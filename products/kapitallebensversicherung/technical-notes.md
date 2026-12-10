@@ -2138,6 +2138,16 @@ Zillmer reserve, the paid-up sum bought is worth more than the Zillmer reserve r
 difference is `bfz_uplift_pp`, which enters the roll-forward identity so `check_res_roll_fwd()` still
 closes in the election year.
 
+The core's reserve, the value of the hook flows, knows no jump, so the uplift is carried as a flow of the month before the
+first paid-up month, as the withdrawal, the premium adjustment and the top-up are: `bfz_res_month_pp(t)` is, in the month `t`
+with `duration_mth(t) = 12 · bfz_year()`, `bfz_uplift_pp(e) · (1 + i(e)) / (1 - q(e))` with `e = bfz_year() - 1` (the uplift of
+the election year struck on its end; 0.0 in every other month, for `bfz_year() <= 0` and for `q(e) >= 1`), and `res_survival_pp(t)`
+subtracts `bfz_res_month_pp(t + 1)`. So `res_tariff_pp` is the *Deckungskapital* `res_pp(k, "res")` of the paying contract in every
+policy year before the election and an agreed *Beitragsfreistellung* does not change the reserve before it (decision of the
+owner, 2026-12-08, the line of F-rlv-2). The flow is 0.0 on a point without an election, with a failed one (`bfz_fails()`) and
+on a point paid-up at the valuation date, whose uplift is zero; no error is raised. The simplest solution is taken for an
+election in the first month of the frame: the cell is not zero there, but no month before it reads it.
+
 ### The paid-up sum of a contract paid-up at the valuation date
 
 Decision of 2026-11-26 [std]: a contract that is *beitragsfrei* at the valuation date and holds a paid-up sum

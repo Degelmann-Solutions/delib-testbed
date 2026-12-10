@@ -37,8 +37,7 @@
   guaranteed annuity, Basis its whole account ``av`` per policy in force at the start of the
   year in the *Aufschubphase* and its guaranteed annuity without a refund, the guarantee
   continued to a permitted survivor alone, the Indexpolice its account ``av_pp`` in the
-  accumulation and its guaranteed annuity on the guaranteed capital), but in the years before an agreed *Beitragsfreistellung* that
-  succeeds, whose flows the core's reserve values as agreed; in every seventh month and the
+  accumulation and its guaranteed annuity on the guaranteed capital); in every seventh month and the
   last it is the sum of the product's flows computed here, and ``res_tariff`` that value
   times the policies in force on the first point; the *Zinszusatzreserve* is that sum with
   the *Referenzzins* less the sum without it, with lapse, where the *Referenzzins* lies
@@ -368,8 +367,7 @@ def test_the_reference_rate_and_the_years_are_items_of_the_core(product, product
 
 
 # The products whose hooks give the reserve its flows, the cell of their own reserve per
-# policy at the start of policy year k, and whether an agreed Beitragsfreistellung that
-# succeeds leaves the years before it out of the comparison.
+# policy at the start of policy year k.
 def annuity_reserve(item, t, inst_of=None, survivor_of=None, refund_of=None,
                     guarantee_share=1.0):
     """The reserve per annuitant at the start of month t of a product whose reserve is the
@@ -449,15 +447,6 @@ SUMMED = {SOFORT: 336, RV: 120, RIESTER: 120, BASIS: 120, INDEX: 120}
 SHIPS_A_ZZR = {KLV: True, RLV: False, SOFORT: True, RV: True, RIESTER: False, BASIS: True, INDEX: False}
 
 
-def agreed_paid_up_from(item):
-    """The first policy year in which the point is paid-up by its agreed election, or None;
-    None in a product whose reserve of the paid-up years is its account."""
-    if item.pup_start_mth() < 0 or "is_paid_up" not in item.cells:
-        return None
-    return next((k for k in range(item.k_start(), item.proj_len_y())
-                 if item.is_prem_paid_up(12 * k) and item.is_paid_up(k)), None)
-
-
 @pytest.mark.parametrize("product", WIRED)
 def test_the_reserve_is_the_product_s_own_deckungskapital(product, product_models):
     model = product_models(product)
@@ -465,9 +454,8 @@ def test_the_reserve_is_the_product_s_own_deckungskapital(product, product_model
     for point_id in wired_points(product, model):
         item = model.Projection[point_id]
         assert item.res_has_flows(False)
-        paid_up = agreed_paid_up_from(item)
         for t in frame_of(item):
-            if item.duration_mth(t) % 12 or (paid_up is not None and item.duration(t) < paid_up):
+            if item.duration_mth(t) % 12:
                 continue
             if product in SUMMED and (t - item.t_start()) % SUMMED[product]:
                 continue

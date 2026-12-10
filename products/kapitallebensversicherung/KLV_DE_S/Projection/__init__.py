@@ -170,6 +170,7 @@ RK(t)               surr_value_pp(t)                       Rueckkaufswert payabl
 (unit paid-up)      pu_single_prem(k, p)                   Single premium for one unit
 (none)              bfz_si_pp()                            Beitragsfreie Versicherungssumme
 (none)              bfz_uplift_pp(k)                       Section 169 uplift on election
+(none)              bfz_res_month_pp(t)                    Reserve jump of the election, a flow of the month before
 (none)              is_paid_up(k)                          Whether the contract is beitragsfrei
 (none)              bfz_fails()                            Whether the election became a surrender
 (none)              bfz_share()                            Share made paid-up by the election, 1 whole, below 1 partial
@@ -4387,7 +4388,10 @@ def res_survival_pp(t):
     in the next month (:func:`wd_pp` of ``t + 1``) and, with the opposite sign, the reserve jump of a premium
     adjustment in the next month (:func:`prem_adj_res_month_pp` of ``t + 1``; a reduction of the premium is a
     credit) and, with the opposite sign too, the reserve of a top-up in the next month
-    (:func:`topup_res_month_pp` of ``t + 1``, an addition to the reserve), for the contracts that stay in force. With an event in the valuation month there is no month
+    (:func:`topup_res_month_pp` of ``t + 1``, an addition to the reserve) and, with the opposite sign too, the
+    uplift of an agreed *Beitragsfreistellung* in the next month (:func:`bfz_res_month_pp` of ``t + 1``, the
+    reserve of the paid-up contract rises by the § 169 uplift, an addition), for the contracts that stay in
+    force. With an event in the valuation month there is no month
     before and no flow; the reserve of that month already stands after it.
 
     Override reason: the reserve pays the Erlebensfallleistung SE at maturity,
@@ -4397,7 +4401,8 @@ def res_survival_pp(t):
         return sum_insured_pp(duration(t)) * teil_remaining_share(duration(t) + 1)  # noqa: F821
     return (teil_part_at(t) * sum_insured_pp(duration(t))            # noqa: F821
             + wd_pp(t + 1) - prem_adj_res_month_pp(t + 1)            # noqa: F821
-            - topup_res_month_pp(t + 1))                             # noqa: F821
+            - topup_res_month_pp(t + 1)                              # noqa: F821
+            - bfz_res_month_pp(t + 1))                               # noqa: F821
 
 
 def res_mort_mth(t):
@@ -4502,6 +4507,10 @@ def bfz_uplift_pp(k):
     A contract that is already *beitragsfrei* in the election year, one paid-up at the valuation
     date with its paid-up sum (:func:`paid_up_at_valuation`) and an election still to come, releases
     no Zillmer reserve there: its reserve is the paid-up one already, and the uplift is zero.
+
+    The core's reserve, the value of the flows, has no jump in the uplift's year: the uplift is carried as the
+    flow :func:`bfz_res_month_pp` of the month before the first paid-up month, which
+    :func:`res_survival_pp` of that month subtracts, so that the reserve before it is that of the paying contract.
     """
     if bfz_year() <= 0 or k != bfz_year() - 1:
         return 0.0
@@ -4515,6 +4524,28 @@ def bfz_uplift_pp(k):
     purchase = max(res_guar_pp(k), vl_paid_up_floor_pp() * pu_single_prem(k + 1, "prem"))  # noqa: F821
     return (s * (purchase - res_zill_pp(k + 1, "res"))               # noqa: F821
             * (1.0 - tariff_q_year(k, "res")) / (1.0 + int_rate_yr(k, "res")))
+
+
+def bfz_res_month_pp(t):
+    """The jump of the reserve per policy in the first month after the election year of a *Beitragsfreistellung*,
+    the amount :func:`res_survival_pp` of the month before subtracts as a flow (an addition to the reserve at the
+    end of the month before the first paid-up month); zero in every other month.
+
+    With ``y = bfz_year()`` and ``e = y - 1``: 0.0 if ``y`` is not above 0, if ``duration_mth(t)`` is not
+    ``12 * y`` or if ``tariff_q_year(e, "res")`` is 1.0 or more; else the uplift of the election year,
+    :func:`bfz_uplift_pp` of ``e``, struck on the end of that year,
+    ``bfz_uplift_pp(e) * (1 + i) / (1 - q)``. It is zero on a point without a
+    *Beitragsfreistellung*, with a failed election and with a contract paid-up at the valuation date, whose
+    uplift is zero.
+    """
+    y = bfz_year()
+    e = y - 1
+    if y <= 0 or duration_mth(t) != 12 * y:                          # noqa: F821
+        return 0.0
+    if tariff_q_year(e, "res") >= 1.0:
+        return 0.0
+    return (bfz_uplift_pp(e) * (1.0 + int_rate_yr(e, "res"))
+            / (1.0 - tariff_q_year(e, "res")))
 
 
 def res_guar_pp(k):

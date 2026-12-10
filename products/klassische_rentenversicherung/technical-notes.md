@@ -226,7 +226,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `surplus_use_next` | enum {ansammlung, bonusrente, beitragsverrechnung, bar, fonds, erlebensbonus}, or `-` for empty | The use of surplus from the switch month on. Neutral value `-` on every point | none |
 | `surplus_switch_m` | int ≥ 0 | Policy month from which the use of surplus changes; 0 for never. Neutral value `0` on every point | none |
 | `bonus_si_init` | number ≥ 0 | The bonus sum already allotted at the valuation date. Neutral value `0.0` on every point | none |
-| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date, carried at the declared rate to the Rentenbeginn and added to the conversion capital (`term_bonus_ret_pp`, `capital_conv_pp`). Neutral value `0.0` on every point | `term_bonus_ret_pp()`, `capital_conv_pp()` |
+| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date, carried at the declared rate to the Rentenbeginn and added to the conversion capital (`term_bonus_ret_pp`, `capital_conv_pp`); on death or surrender before the Rentenbeginn its pro rata share is paid (`term_bonus_exit_pp`). Neutral value `0.0` on every point | `term_bonus_ret_pp()`, `capital_conv_pp()`, `term_bonus_exit_pp()`, `benefit_death_pp()`, `benefit_lapse_pp()` |
 | `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
@@ -1245,10 +1245,26 @@ valuation date at the declared rate of each policy year, `value = value * (1 + d
 `k = k_start .. n-1`, and the result is added to the conversion capital `K` beside the
 *Bewertungsreserven*. The *Bewertungsreserven* `val_reserve_pp` stay on `capital_gross_pp` without
 the entitlement, so the reserve is unchanged. The entitlement raises the guaranteed annuity `G` and
-the Kapitalabfindung alike. It is not paid on death or on surrender before the Rentenbeginn. On a
-contract in payment at the valuation date, and on any point where the column is 0, the term is 0 and
+the Kapitalabfindung alike. On a contract in payment at the valuation date, and on any point where the column is 0, the term is 0 and
 `K` is the capital above without it. No check cell changes: `check_annuity_conv_resid` reads
 `capital_conv_pp()`, which carries the term.
+
+**Pro rata terminal bonus on death and surrender before the Rentenbeginn [std].** Rule: where
+`term_bonus_pp_init` is above 0 on a contract not yet in payment, a death or a surrender in policy year
+`k < n` before the Rentenbeginn also pays the pro rata share of the entitlement, `term_bonus_exit_pp(k)`:
+
+    term_bonus_exit(k) = term_bonus_pp_init * product of (1 + decl_rate(j)) for j = k_start .. k
+                         * min(1, (k + 1) / n)                 for k < n;  0 for k >= n
+
+The accumulation runs to the end of policy year `k`, and the share is the fraction of the deferment the
+policy has run through by then. The amount is added to the death benefit, `benefit_death_pp(t) =
+db_pp(k) + term_bonus_exit_pp(k)`, and to the surrender value paid, `benefit_lapse_pp(t) = cv_pp(k) +
+term_bonus_exit_pp(k)`, both in the month of the exit and both read by `claims(t, "DEATH")` and
+`claims(t, "LAPSE")` in `net_cf`. No *Stornoabzug* is taken on it [std]. The death and surrender values
+themselves, `db_pp(k)` and `cv_pp(k)`, stay without the term, and so do the surrender-value checks and
+the reserve that `db_pp(k)` reads. Zero where the column is 0, and where the contract is in payment, so
+nothing changes there and no error is raised. The entitlement at the Rentenbeginn is unchanged from the
+rule above.
 
 **Sockelbeteiligung (minimum participation in the Bewertungsreserven) [std].** Rule: where the model
 point states `sockel_pp_init` above 0 on a contract not yet in payment, the participation in the

@@ -64,8 +64,9 @@ instalment stream is in the frame.)
 It did not change what a claim is **paid**. § 169 Abs. 3 VVG strikes the value *zum Schluss
 der laufenden Versicherungsperiode* and not at the cancellation date, so a policy leaving in
 any month of policy year ``k`` is paid ``cv_pp(k)`` or ``db_pp(k)`` — the year-end value it
-paid the year's premium in advance for. What moved is **when** the claim falls and **how many
-policies are exposed** to it.
+paid the year's premium in advance for — plus, where a terminal bonus is stated before the
+*Rentenbeginn*, its pro rata share ``term_bonus_exit_pp(k)``. What moved is **when** the claim
+falls and **how many policies are exposed** to it.
 
 Three things did change, and they are the point of the conversion.
 
@@ -206,8 +207,8 @@ Rbar(k)                     cv_tariff_pp(k)                 Tariff surrender val
 Runder(k)                   cv_floor_pp(k)                  Sec. 169(3) floor
 R(k)                        cv_pp(k)                        Surrender value paid
 K                           capital_conv_pp()               Conversion capital
-D(k)                        benefit_death_pp(t)             db_pp(duration(t))
-R(k)                        benefit_lapse_pp(t)             cv_pp(duration(t))
+D(k)                        benefit_death_pp(t)             db_pp(duration(t)) + term_bonus_exit_pp(duration(t))
+R(k)                        benefit_lapse_pp(t)             cv_pp(duration(t)) + term_bonus_exit_pp(duration(t))
 (none)                      claim_kinds()                   DEATH / LAPSE / COMMUTATION
 K x commuters               claims_other(t, kind)           COMMUTATION outgo
 f_g                         rf_guar_pp()                    Garantierter Rentenfaktor
@@ -383,8 +384,11 @@ model point, accumulated at the declared rate of each policy year up to the *Ren
 (``value x (1 + decl_rate(k))`` for ``k = k_start() .. n - 1``). It is an expectancy that falls
 due at the *Rentenbeginn* and is added to the conversion capital, so it raises the annuity and the
 *Kapitalabfindung* alike. It is zero where the column is 0 and where the contract is already in
-payment, and it is not paid on death or surrender before the *Rentenbeginn*. The *Bewertungsreserven*
-``val_reserve_pp`` stay on ``capital_gross_pp`` without it.
+payment. On death or surrender before the *Rentenbeginn* a pro rata share is paid instead,
+``term_bonus_exit_pp(k)``: the same accumulation up to the end of policy year ``k``, times
+``min(1, (k + 1) / n)``, added to ``db_pp(k)`` and to ``cv_pp(k)`` without a *Stornoabzug*, through
+``benefit_death_pp`` and ``benefit_lapse_pp``. The *Bewertungsreserven* ``val_reserve_pp`` stay on
+``capital_gross_pp`` without it.
 
 ``val_reserve_pp`` is the *Bewertungsreserven* crystallisation, which § 153 Abs. 3 VVG makes
 *hälftig* and which the transition to annuity payment is a key point for; the **rate** is a
@@ -2453,9 +2457,10 @@ def term_bonus_ret_pp():
     the stated amount is accumulated at the declared rate of each policy year from ``k_start()``
     up to the *Rentenbeginn*, ``value x (1 + decl_rate(k))`` for each ``k`` in
     ``k_start() .. aufschub_y() - 1``, and the result is the amount added to the conversion
-    capital :func:`capital_conv_pp`. Death and surrender before the *Rentenbeginn* do not pay it
-    in this rule. Zero on the neutral value of the column, so nothing changes there, and no error
-    is raised.
+    capital :func:`capital_conv_pp`. Death and surrender before the *Rentenbeginn* do not pay the
+    full entitlement; they pay the pro rata share :func:`term_bonus_exit_pp` of it, in the
+    death benefit and the surrender value. Zero on the neutral value of the column, so nothing
+    changes there, and no error is raised.
     """
     stated = float(model_point()["term_bonus_pp_init"])              # noqa: F821
     if stated <= 0.0 or is_payout_init():                            # noqa: F821
@@ -2464,6 +2469,28 @@ def term_bonus_ret_pp():
     for k in range(k_start(), aufschub_y()):                         # noqa: F821
         value = value * (1.0 + decl_rate(k))                         # noqa: F821
     return value
+
+
+def term_bonus_exit_pp(k):
+    """The pro rata terminal bonus entitlement per policy paid on an exit in policy year k before
+    the *Rentenbeginn*: 0.0 where the entitlement is not stated, the contract is in payment at the
+    valuation date, or the year k lies at or after the *Rentenbeginn*.
+
+    Where the column ``term_bonus_pp_init`` is above 0 on a contract not yet in payment, the stated
+    amount is accumulated at the declared rate up to the end of policy year k, ``value x (1 +
+    decl_rate(j))`` for each ``j`` in ``k_start() .. k``, and weighted by ``min(1, (k + 1) /
+    aufschub_y())``, the share of the deferment the policy has run through by the end of the year.
+    :func:`benefit_death_pp` adds it to the death benefit and :func:`benefit_lapse_pp` to the
+    surrender value, with no *Stornoabzug* taken on it. Zero on the neutral value of the column,
+    so nothing changes there, and no error is raised.
+    """
+    stated = float(model_point()["term_bonus_pp_init"])              # noqa: F821
+    if stated <= 0.0 or is_payout_init() or k >= aufschub_y():       # noqa: F821
+        return 0.0
+    value = stated
+    for j in range(k_start(), k + 1):                                # noqa: F821
+        value = value * (1.0 + decl_rate(j))                         # noqa: F821
+    return value * min(1.0, (k + 1) / aufschub_y())                  # noqa: F821
 
 
 def capital_conv_pp():
@@ -2866,13 +2893,17 @@ def claim_kinds():
 
 
 def benefit_death_pp(t):
-    """D(k): what a death in **month** t pays, ``db_pp(duration(t))``.
+    """D(k): what a death in **month** t pays, ``db_pp(duration(t))``, plus in the deferment the
+    pro rata terminal bonus :func:`term_bonus_exit_pp` of the policy year.
 
     The **counts are monthly and the amounts are annual**: a claim is recognised in the
     month it happens, and what it is paid is the value struck at the end of that
     *Versicherungsperiode* — § 169 Abs. 3 VVG's *zum Schluss der laufenden
     Versicherungsperiode*, the year for this tariff, and the year the *Beitrag* was paid in
-    advance for.  **Zero after the *Rentenbeginn***, where ``db_pp`` is zero.
+    advance for.  In the deferment the stated terminal bonus entitlement is paid pro rata on
+    top of ``db_pp``, with no *Stornoabzug*; where ``term_bonus_pp_init`` is 0 nothing is
+    added. **Zero after the *Rentenbeginn***, where ``db_pp`` is zero and the entitlement is
+    paid at the *Rentenbeginn* through the conversion capital.
 
     **In payment** the refund on death of the forms ``premium_refund_less_annuity`` and
     ``capital_less_annuity`` (``annuity_death_form``): the core's :func:`annuity_refund_pp`
@@ -2887,7 +2918,10 @@ def benefit_death_pp(t):
     deferment and the refund on death in payment, products/klassische_rentenversicherung/technical-notes.md:785
     """
     if in_deferment(t):                                              # noqa: F821
-        return db_pp(duration(t))
+        extra = term_bonus_exit_pp(duration(t))                      # noqa: F821
+        if extra == 0.0:
+            return db_pp(duration(t))
+        return db_pp(duration(t)) + extra
     if annuity_death_form() not in ("premium_refund_less_annuity",   # noqa: F821
                                     "capital_less_annuity"):
         return 0.0
@@ -2945,15 +2979,20 @@ def payout_annuity_cum_pp(t):
 
 
 def benefit_lapse_pp(t):
-    """R(k): what a surrender in **month** t pays, ``cv_pp(duration(t))``.
+    """R(k): what a surrender in **month** t pays, ``cv_pp(duration(t))``, plus in the deferment
+    the pro rata terminal bonus :func:`term_bonus_exit_pp` of the policy year.
 
     Paid on the survivors of the month's deaths; zero in the payout phase, where there is no
-    surrender.
+    surrender. The terminal bonus share is paid without a *Stornoabzug*; where
+    ``term_bonus_pp_init`` is 0 the result is ``cv_pp`` alone.
 
     Override reason: the surrender value is the policy year's ``R(duration(t))``,
     products/klassische_rentenversicherung/technical-notes.md:786
     """
-    return cv_pp(duration(t))
+    extra = term_bonus_exit_pp(duration(t))                          # noqa: F821
+    if extra == 0.0:
+        return cv_pp(duration(t))
+    return cv_pp(duration(t)) + extra
 
 
 def claims_other(t, kind):

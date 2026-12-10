@@ -114,6 +114,7 @@ German ones, and each now carries a document that was read.
 | `benefit_end_age` | int | *Leistungsendalter* — the *Leistungsdauer* ends here | 9 (63 against a cover end of 67) |
 | `karenz_m` | int | *Karenzzeit*, months of deferment of payment | 5 (6), 8 (3), 13 (12) |
 | `annuity_esc_rate` | float p.a. | *Leistungsdynamik*, escalation of the *BU-Rente* **in payment**, on each anniversary of onset | all at 0,02; 12 at 0,00 |
+| `benefit_index_type` | enum {`fixed`, `index`} | Whether the *Leistungsdynamik* is the rate of the column or follows an index; on `index` the cell `annuity_esc_rate()` is `param("benefit_index_rate")`, 0,02. Any other value raises `ValueError` naming the column | all `fixed` |
 | `premium_form` | enum {`level`, `dynamik`} | Level *Bruttobeitrag*, or *Beitragsdynamik* | 4 (`dynamik`) |
 | `dyn_rate` | float p.a. | Effective *Beitragsdynamik*, net of declined increases; read as 0 on the `level` form (the cell `beitragsdyn_rate`) | 4 (0,03) |
 | `prem_freq` | enum {`monthly`,`quarterly`,`half_yearly`,`annual`} | Payment frequency; keys `prem_freq_table.csv` | 1 (monthly), 4 (annual), 5 (quarterly), 6 (half-yearly) |
@@ -576,6 +577,16 @@ occupation less often. The factor is a Setzung, decision of the owner, 2026-12-0
 reactivation included, since the claim's cause is a column of the contract. It acts on the best estimate
 only: the first order, `recov_rate_first(z)`, and the premium do not carry it. With `claim_cause` `unknown`,
 the neutral value, the rate is the table's rate and no cause item is read; no error is raised.
+
+**Leistungsdynamik by index.** The escalation of the *BU-Rente* in payment is `annuity_esc_rate()`, and every
+formula of the product reads it there: `leistungsdyn_factor(z)`, `cohort_anniv_step()` and the first-order run
+alike. `benefit_index_type()` reads the column `benefit_index_type` (`fixed` or `index`; any other value raises
+`ValueError` naming the column). Where it is `index`, the annuity in payment rises each year by the change of an
+index, the consumer price index or the adjustment of the statutory pensions, and `annuity_esc_rate()` is
+`param("benefit_index_rate")`, 0,02, the annual change of the index: a Setzung, decision of the owner,
+2026-12-08. The tariff prices the same rate in the first order, since the first-order run reads the same cell.
+Where `benefit_index_type` is `fixed`, the neutral value, `annuity_esc_rate()` keeps the model point's own rate,
+reads no index item and raises no error.
 
 **Generation `1994`: Verbandstafel 1990 instead of DAV 1997 RI.** The rows of `claim_duration_table.csv`
 with `tariff_generation` `1994`, decision of the owner, 2026-11-30, replace the rows of every generation

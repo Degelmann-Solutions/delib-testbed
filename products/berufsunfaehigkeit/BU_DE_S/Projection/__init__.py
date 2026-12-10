@@ -1735,6 +1735,37 @@ def dyn_factor_first(s):
     return (1.0 + beitragsdyn_rate()) ** dyn_steps(policy_year_first(s) - 1)
 
 
+def benefit_index_type():
+    """Whether the *Leistungsdynamik* is a fixed rate or follows an index, ``fixed`` or ``index``.
+
+    From the model point's ``benefit_index_type`` column, a column of the class; ``fixed``, the
+    neutral value, leaves :func:`annuity_esc_rate` at the model point's own rate.  Any other
+    value raises ``ValueError`` naming the column.  Read by :func:`annuity_esc_rate`.
+    """
+    v = str(model_point()["benefit_index_type"])
+    if v not in ("fixed", "index"):
+        raise ValueError("invalid benefit_index_type")
+    return v
+
+
+def annuity_esc_rate():
+    """g_L: the annual escalation of the *BU-Rente* in payment; 0 = none.
+
+    Where :func:`benefit_index_type` is ``index`` it is ``param("benefit_index_rate")``, 0.02:
+    the *Leistungsdynamik* follows an index, the consumer price index or the adjustment of the
+    statutory pensions, so the annuity in payment rises each year by the change of that index
+    rather than by an agreed rate.  The rate is the same in the first order, as the tariff
+    prices the escalation.  Elsewhere it is the core's read of the model point's
+    ``annuity_esc_rate`` column, and no index item is read.
+
+    Override reason: an index-linked *Leistungsdynamik* takes the index rate of the tariff, an
+    item of its param_tariff_type.csv, products/berufsunfaehigkeit/technical-notes.md
+    """
+    if benefit_index_type() == "index":
+        return float(param("benefit_index_rate"))                    # noqa: F821
+    return float(model_point()["annuity_esc_rate"])                  # noqa: F821
+
+
 def leistungsdyn_factor(z):
     """(1 + g_L)^((z - 1) // 12): the *Leistungsdynamik* factor at claim duration z.
 

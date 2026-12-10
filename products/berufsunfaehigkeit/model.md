@@ -268,6 +268,15 @@ internally consistent, acyclic, and understating what the market would charge.
   contract, a later one after a reactivation included; the first order and the premium do not carry it. Where
   `claim_cause` is `unknown`, the neutral value, the cell keeps its value and reads no cause item, so nothing
   changes and no error is raised.
+- **Leistungsdynamik by index** (g_L). The escalation of the *BU-Rente* in payment is `annuity_esc_rate()`,
+  and every formula of the product reads it there: `leistungsdyn_factor(z)`, `cohort_anniv_step()` and the
+  first-order run alike. `benefit_index_type()` reads the column `benefit_index_type` (`fixed` or `index`; any
+  other value raises `ValueError` naming the column). Where it is `index`, the annuity in payment rises each
+  year by the change of an index, the consumer price index or the adjustment of the statutory pensions, and
+  `annuity_esc_rate()` is `param("benefit_index_rate")`, 0,02, the annual change of the index: a Setzung,
+  decision of the owner, 2026-12-08. The tariff prices the same rate in the first order, since the first-order
+  run reads the same cell. Where `benefit_index_type` is `fixed`, the neutral value, `annuity_esc_rate()` keeps
+  the model point's own rate, reads no index item and raises no error.
 - **`rating_factor`** (ρ) loads the ***Bruttobeitrag* alone**. Model point 11 carries 1,50: its
   premium and surplus credit scale by exactly 1,50 while every decrement, claim and claim
   expense is bit-for-bit what it would be at 1,00. A *Risikozuschlag* prices an individually
@@ -410,6 +419,7 @@ arriving in another, or arrives in two. The first fixes the definition, the seco
 | *Beitragsdynamik* | `dyn_rate`, gated by `premium_form`; end `dyn_end_m` | `0.00` on the `level` form; `dyn_end_m` `0` (never ending) | Escalates the insured *BU-Rente* and the annual *Bruttobeitrag* together on each policy anniversary; 3 % on model point 4. With `dyn_end_m` above 0 the increases stop after that policy month (the step of policy year `j` falls in month `12 j + 1` and is taken only if that month does not lie after `dyn_end_m`); the premium and the *BU-Rente* keep the last level. Not an event column: it neither reads `event_acts` nor the valuation date |
 | *Wiedereingliederungshilfe* | `wiedereingliederung_m` | `6`, and `0` on model point 12 | Monthly *Renten* paid on each **completed** run-off |
 | *Leistungsdynamik* | `annuity_esc_rate` | `0.02`, and `0.00` on model point 12 | In-claim escalation on each onset anniversary |
+| *Leistungsdynamik* nach Index | `benefit_index_type` | `fixed` on every point | On `index` the escalation is `param("benefit_index_rate")`, `0.02`, the annual change of the index, in both orders; `fixed` reads the column unchanged, no error |
 | *Risikozuschlag* | `rating_factor` | `1.00` | A multiplier on the *Bruttobeitrag* alone |
 | Additiver Zuschlag auf die Invalidisierung | `rating_add_permille` | `0.0` | Raises the annual inception rate by `rating_add_permille / 1000` after all factors, capped at 1, in both orders; the monthly rate follows. Shipped at 0 on every point |
 | Kosten der Risikoprüfung | `rating_kind` | `none` | On any other value, 150 € (`load_acq_pp_once`, `rating_acq_pp_once()`) once at conclusion: in the equivalence of the premium (`PV_rating`) and, on a new-business point, as the acquisition expense of the first month. The reserve reads no cost. Shipped at `none` on every point but model point 17, a new-business point with `rating_kind` `medical`, which carries the 150 € |
@@ -513,6 +523,7 @@ only the *levels* that no retrievable document supplies.
 | `prem_freq_load` | 1,00 / 1,02 / 1,03 / 1,05 | The recalled German *Ratenzahlungszuschlag* ladder `[unverified]` — the retrieved AVB name the frequencies (single, monthly, quarterly, half-yearly, annual) but no loading [S1]; it scales *Brutto* and *Beitragsverrechnung* together |
 | `beitragsverrechnung` | **0,70**, held constant | Midpoint of the recalled 0,60–0,75 common range inside a 0,50–0,80 band `[unverified]` — **no retrieved document gives a ratio**, though two now state the mechanic in their own words [S6] [S12]. **The largest single parameter uncertainty in the model**, and holding it constant its largest discretionary assumption |
 | `annuity_esc_rate` | **2 % p.a.** | Midpoint of the recalled 1–3 % menu. A BU model without in-claim escalation misses the product's dominant long-duration sensitivity |
+| `benefit_index_rate` | **2 % p.a.**, read on `benefit_index_type` `index` only | Setzung, decision of the owner, 2026-12-08: the annual change of the index (consumer prices or the statutory pensions) to which an index-linked *BU-Rente* in payment is bound. Read by `annuity_esc_rate()` alone |
 | `wiedereingliederung_m` | **6**, paid on the **completed** run-off | Recalled range 3–12 monthly *Renten*. Paying it on every recovery instead overstates it by exactly the run-off's own mortality — 399,59 € against 390,68 € on the anchor cell |
 | Run-off values not escalated | no *Leistungsdynamik* inside the three months | Three months is inside one onset anniversary in every realistic case, and it removes a second duration dimension |
 | *Karenzzeit* premium | still payable inside it | The *Beitragsbefreiung* runs with the **benefit**, so a life not yet paid still pays |

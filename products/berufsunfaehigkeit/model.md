@@ -247,8 +247,13 @@ internally consistent, acyclic, and understating what the market would charge.
   second order only, `inc_rate_first(s)`, the premium equivalence and the reserve do not carry it, and
   the premium is loaded by `rating_factor` instead. A value below 1.0 raises `ValueError`; on 1.0 (every
   shipped point but schema point 23, which carries 1.2) nothing changes. `inc_terms_factor()` (both
-  orders) and `recov_terms_factor()` (reactivation, best estimate) are 1.0 and are the cells where later
-  rules multiply in factors of the terms of the contract.
+  orders) and `recov_terms_factor()` (reactivation, best estimate) are the cells where rules multiply in
+  factors of the terms of the contract. The abstract referral is the first such rule: where
+  `abstract_referral` is 1, `inc_terms_factor()` is `inc_factor_abstract_referral` (0,95, fewer claims
+  accepted, so the tariff is cheaper) and `recov_terms_factor()` is `recov_factor_abstract_referral`
+  (1,10, benefits end more often on review), both items of `param_tariff_type.csv` and a Setzung, decision
+  of the owner, 2026-12-08. Where `abstract_referral` is 0 both cells stay at 1.0 and read no item, so
+  nothing changes and no error is raised.
 - **`rating_factor`** (ρ) loads the ***Bruttobeitrag* alone**. Model point 11 carries 1,50: its
   premium and surplus credit scale by exactly 1,50 while every decrement, claim and claim
   expense is bit-for-bit what it would be at 1,00. A *Risikozuschlag* prices an individually

@@ -1350,24 +1350,43 @@ def rating_inc_factor():
     return v
 
 
+def abstract_referral():
+    """Whether the insured may be referred to another occupation in the abstract, 1 or 0.
+
+    From the model point's ``abstract_referral`` column, a column of the class; 0, the
+    neutral value, leaves :func:`inc_terms_factor` and :func:`recov_terms_factor` unchanged.
+    """
+    return int(model_point()["abstract_referral"])
+
+
 def inc_terms_factor():
-    """The factor of the terms of the contract on the onset of a claim, in both orders; 1.0.
+    """The factor of the terms of the contract on the onset of a claim, in both orders.
 
     The place where a rule hangs in its factor from the terms of the contract: it multiplies
     its factor into this cell, which :func:`inc_contract_factor_first` returns and
-    :func:`inc_contract_factor` takes after the medical factor.  1.0 is the neutral value.
+    :func:`inc_contract_factor` takes after the medical factor.  Where :func:`abstract_referral`
+    is 1 the factor is ``param("inc_factor_abstract_referral")``, 0.95; elsewhere 1.0, the
+    neutral value, and the item is not read.
     """
-    return 1.0
+    factor = 1.0
+    if abstract_referral() == 1:
+        factor = factor * float(param("inc_factor_abstract_referral"))  # noqa: F821
+    return factor
 
 
 def recov_terms_factor():
     """The factor of the terms of the contract and of the claim on the reactivation in the
-    best estimate; 1.0.
+    best estimate.
 
     The place where a rule hangs in its factor on the end of a claim by recovery:
-    :func:`recov_contract_factor` returns it.  1.0 is the neutral value.
+    :func:`recov_contract_factor` returns it.  Where :func:`abstract_referral` is 1 the factor
+    is ``param("recov_factor_abstract_referral")``, 1.10; elsewhere 1.0, the neutral value,
+    and the item is not read.
     """
-    return 1.0
+    factor = 1.0
+    if abstract_referral() == 1:
+        factor = factor * float(param("recov_factor_abstract_referral"))  # noqa: F821
+    return factor
 
 
 def inc_contract_factor():

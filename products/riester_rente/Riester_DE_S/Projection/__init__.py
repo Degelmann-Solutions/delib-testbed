@@ -996,6 +996,41 @@ def pols_annuity_pay(t):
     return pols_payout(t) + pols_guar_runoff(t)                      # noqa: F821
 
 
+def payout_sur_pp_mth(t):
+    """The annuity from surplus a month in month t before escalation: the core's amount
+    (:func:`payout_sur_pp` changed by :func:`payout_sur_pp_changes`), and on a contract
+    before *Rentenbeginn* with ``surplus_use_payout`` ``rentenzuwachs`` the *Rentenzuwachs*.
+
+    The interest and risk surplus of the payout phase raises the annuity each year on the
+    anniversary of *Rentenbeginn*: the guaranteed annuity :func:`payout_guar_pp` times
+    ``(1 + sur_ann_growth) ** j - 1``, ``j`` the completed years of payment, so 0 in the first
+    year and a level or rising benefit after it.  The rate ``sur_ann_growth`` is a row of
+    ``param_tariff_type.csv``.  The core's amount stands on every other path: a point in
+    payment at the valuation date, any other use (``none``, ``konstant``, ``bonusrente``,
+    ``bar`` act on nothing here), a month before *Rentenbeginn*, and a contract without an
+    annuity (the guaranteed annuity is 0.0).  The reserve rates the guaranteed annuity alone.
+
+    Override reason: the core's hook pays no surplus annuity, and the Rentenzuwachs is a rule
+    of the Riester-Rente's surplus use in payment.
+    """
+    base = event_value(payout_sur_pp(), payout_sur_pp_changes(), t)  # noqa: F821
+    if is_payout_init():                                             # noqa: F821
+        return base
+    use = surplus_use_payout()                                       # noqa: F821
+    if use == "none":
+        return base
+    months = annuity_months(t)                                       # noqa: F821
+    if months < 0:
+        return base
+    guar = payout_guar_pp()                                          # noqa: F821
+    if guar == 0.0:
+        return base
+    j = months // 12
+    if use == "rentenzuwachs":
+        return base + guar * ((1.0 + param("sur_ann_growth")) ** j - 1.0)  # noqa: F821
+    return base
+
+
 def income_ref(k):
     """Y(k): the contribution-liable earnings the § 86 minimum of period k is struck on.
 

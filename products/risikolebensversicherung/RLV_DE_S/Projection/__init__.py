@@ -1024,7 +1024,8 @@ def mort_rate_tariff(t, purpose):
 def benefit_factor(t):
     """f(t): the *Versicherungssumme* schedule factor, from *benefit_schedule.csv*.
 
-    1.0 at every year on ``konstant``; ``(20 - y)/20`` on ``linear_fallend``; and the
+    1.0 at every year on ``konstant``; ``(n - y + 1)/n`` on ``linear_fallend``, with ``n``
+    the agreed term in years, :func:`benefit_schedule_factor`; and the
     outstanding balance of a thirty-year annuity loan at 3 % on
     ``annuitaet_fallend_3pct``.  The file is keyed on the contractual **1-based**
     ``policy_year``, so the lookup maps through :func:`policy_year` and the factor is
@@ -1047,11 +1048,26 @@ def benefit_schedule_factor(schedule, year):
     """The factor of the plan ``schedule`` in the 1-based policy year ``year``, the row of
     *benefit_schedule.csv* of the point's generation.
 
+    The plan ``linear_fallend`` is not read from the table.  Its factor is computed from the
+    agreed term ``n = policy_term()`` in whole years: ``(n - year + 1) / n``, so the sum falls
+    by the same amount each year and runs out with the term, 1.0 in the first year and 1/n in
+    the last.  For a term of twenty years this is the twenty rows the file holds for the plan
+    (1.0, 0.95, ..., 0.05), which stay in *benefit_schedule.csv* as the record of that shape
+    and are no longer read.  A year beyond ``n``, or a term below one year, refuses the point
+    with the same ``ValueError`` as a missing row.  Every other plan is read from its rows.
+
     The rows of a plan are its policy years.  A policy year the plan has no row for refuses
     the point with a ``ValueError`` that names the column ``benefit_schedule_id``, the plan
     and the year, where the lookup would raise a bare ``KeyError``: a policy term, or the
     rest of a term after a change of plan, that runs beyond the rows of its plan.
     """
+    if schedule == "linear_fallend":
+        n = policy_term()                                            # noqa: F821
+        if year > n or n < 1:
+            raise ValueError(
+                f"benefit_schedule_id {schedule!r} has no row for policy year {year}: "
+                "the policy term runs beyond the rows of its plan")
+        return float(n - year + 1) / float(n)
     table = data.benefit_schedule_dict_of(                           # noqa: F821
         table_generation(data.benefit_schedule_generations()))       # noqa: F821
     factors = table["benefit_factor"]

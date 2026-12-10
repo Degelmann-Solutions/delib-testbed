@@ -166,7 +166,7 @@ not References on `Projection` as in `TradLife_A`; their values and tags are the
 | `prem_term_m` | int | *Beitragszahlungsdauer* in **months**, `≤ policy_term_m`. The model counts the term in whole years, `prem_term = prem_term_m // 12`, at least 1 and at most `policy_term`; a value that is no multiple of 12 is accepted and computed as its whole years | 6 (144 < 240) |
 | `prem_form` | enum {regular, single} | Level *Bruttobeitrag* over `prem_term`, or a single *Einmalbeitrag* at issue | 7 |
 | `prem_freq` | enum {annual, half_yearly, quarterly, monthly} | *Zahlweise*; drives the *Ratenzahlungszuschlag* | 4, 5, 6, 10 |
-| `benefit_schedule_id` | str | Key into `benefit_schedule.csv`: `konstant`, `linear_fallend`, `annuitaet_fallend_3pct` | 4, 5 |
+| `benefit_schedule_id` | str | Key into `benefit_schedule.csv`: `konstant`, `linear_fallend`, `annuitaet_fallend_3pct`. `linear_fallend` is computed from the term, `(n − policy_year + 1)/n`, and its rows are not read; the other two are read from their rows | 4, 5 |
 | `nvg_schedule_id` | str | Key into `nvg_schedule.csv`: `keine`, `nvg_zwei_erhoehungen` | 9 |
 | `surplus_use` | enum {beitragsverrechnung, none, todesfallbonus} | Participating with *Beitragsverrechnung*, the § 153-excluded non-participating tariff [R5], or participating with a *Todesfallbonus* (see "The Todesfallbonus") | 12 |
 | `lives` | int {1, 2} | Single life, or *verbundene Leben* paying on the **first** death | 10 |
@@ -708,7 +708,7 @@ rather than buried.
 | `x(t)`, `x₂(t)` | attained ages, `issue_age + duration(t)` and `issue_age2 + duration(t)`; both step on the anniversary |
 | `k` | `prem_term`, the *Beitragszahlungsdauer* in years |
 | `S0` | `sum_assured` |
-| `f(t)` | `benefit_factor(t)` from `benefit_schedule.csv`, read at `policy_year(t)` |
+| `f(t)` | `benefit_factor(t)`: the rows of `benefit_schedule.csv` read at `policy_year(t)` for `konstant` and `annuitaet_fallend_3pct`; for `linear_fallend` `(n − policy_year(t) + 1)/n` with `n = policy_term` |
 | `u(y)` | `sum_uplift_y(y)` from `nvg_schedule.csv`, read at `policy_year = y + 1`; `u ≡ 1` for `nvg_schedule_id = keine`; defined on `y ≥ 0` only. `sum_uplift(t) = u(duration(t))` |
 | `B(t)` | `benefit_pp(t) = S0 · f(t) · u(t)` |
 | `q̃(x)` | `mort_rate_at_age(sex, smoker, x)` = `tables.q(mort_table_smoker(smoker), sex, x)`, the **first-order** rate of the life's smoker table |
@@ -1029,7 +1029,7 @@ run every month.
 
 1. Set `duration(t) = t // 12`, `policy_year(t) = duration(t) + 1` and
    `x(t) = issue_age + duration(t)` (and `x₂(t)` where `lives = 2`). If `t ≥ 12n`, stop.
-2. Read the schedules at `policy_year(t)`: `f(t)` from `benefit_schedule.csv`, `u(duration(t))` from
+2. Read the schedules at `policy_year(t)`: `f(t)` from `benefit_schedule.csv` (or, for `linear_fallend`, as `(n − policy_year(t) + 1)/n`), `u(duration(t))` from
    `nvg_schedule.csv`; form `B(t) = S0·f(t)·u(duration(t))`. Both are flat across the policy year.
 3. Read the table rates for each life at its own attained age; combine to a first-death rate where
    `lives = 2`, **before** any loading; form the **annual** `q₂(t)` on the policy's own sex and

@@ -88,9 +88,10 @@ the model's 0-based period index.
 
 ``benefit_schedule.csv`` carries the three German *Versicherungssumme* shapes as factors
 on the initial sum: ``konstant`` (1.0 at every year, the majority form, shipped for forty
-years), ``linear_fallend`` (``(21 - policy_year)/20``, i.e. ``f(t) = (20 - t)/20``,
-shipped for the twenty-year term model
-point 4 is written on) and ``annuitaet_fallend_3pct`` (the outstanding balance of a
+years), ``linear_fallend`` (``(21 - policy_year)/20`` for the twenty-year term model
+point 4 is written on; not read by ``Projection``, which computes ``(n - policy_year + 1)/n``
+from the term ``n``, so these rows are the record of the shape and not an input to it) and
+``annuitaet_fallend_3pct`` (the outstanding balance of a
 thirty-year annuity loan at 3,00 % nominal, shipped for model point 5's thirty-year term).
 The falling schedules are **term-specific by construction**: an amortisation shape is
 agreed at issue for a stated term, so a schedule id is written for the term it belongs to
@@ -145,7 +146,9 @@ def benefit_schedule():
     Read from *benefit_schedule.csv*.  ``konstant``, ``linear_fallend`` and
     ``annuitaet_fallend_3pct`` are the three German shapes; the two falling ones are
     written for the term of the model point that uses them, an amortisation schedule being
-    agreed at issue for a stated term.  ``policy_year`` is the contractual label and runs
+    agreed at issue for a stated term.  ``Projection`` reads the rows of ``konstant`` and
+    ``annuitaet_fallend_3pct`` only; the rows of ``linear_fallend`` are not read there, the
+    factor of that plan being computed from the term.  ``policy_year`` is the contractual label and runs
     from 1; ``Projection.benefit_factor`` reads it at ``t + 1``.
 
     The rows of every generation (``table_rows``; docs/core.md, "Values per

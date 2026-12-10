@@ -1347,7 +1347,18 @@ Under `surplus_use_payout` = `konstant` on a contract that is annuitised (`ann_o
 
 with `sur_ann_rate` = 0.12 (a row of `param_tariff_type.csv`, decision of the owner of 8 December 2026): the guaranteed monthly annuity times 0.12, the same height in every month of payment, from the first. It is not guaranteed; it stands in `claims_annuity_bonus` and the reserve rates the guaranteed annuity alone, as for the rise of `volldynamisch`. The rise of `volldynamisch` (`sur_ann_growth`) is the other form of the surplus annuity and is not changed.
 
-On `volldynamisch`, the neutral value, and on `teildynamisch`, `bonusrente` and `bar`, the rule changes nothing, and no error is raised. A contract without an annuity (`ann_option` `cash`, guaranteed annuity 0) is not changed either. No check cell is changed.
+On `volldynamisch`, the neutral value, and on `bar`, the rule changes nothing, and no error is raised. A contract without an annuity (`ann_option` `cash`, guaranteed annuity 0) is not changed either. No check cell is changed.
+
+### The mixed surplus annuity in payment (`surplus_use_payout` teildynamisch and bonusrente)
+
+Under `surplus_use_payout` = `teildynamisch` or `bonusrente` on a contract that is annuitised (`ann_option` = `annuity`), the expected future surplus is split in two. A share `θ` of it raises the annuity at once, and the rest finances a yearly rise of the annuity. From *Rentenbeginn* on, the cell `payout_sur_pp_mth(t)` carries, with `j` the completed years of payment,
+
+    payout_sur_pp_mth(t) = payout_sur_pp(t) + θ x sur_ann_rate x payout_guar_pp()
+                           + payout_guar_pp() x ((1 + θ x sur_ann_growth)^j - 1)
+
+with `θ` = `sur_ann_theta` = 0.5 (a row of `param_tariff_type.csv`, decision of the owner of 8 December 2026). The first term is a fixed extra annuity of `θ` times 12 % of the guaranteed monthly annuity, paid in every month of payment from the first; the second is the rise, at each anniversary of *Rentenbeginn*, of the guaranteed annuity by `θ` times the rate `sur_ann_growth`, compounded, so 0 in the first year of payment. With `θ` = 1 the first term is the konstant form's and the rise is the rate `sur_ann_growth`; with `θ` = 0 the rule is the guaranteed annuity alone. Both terms are not guaranteed; they stand in `claims_annuity_bonus`, and the reserve rates the guaranteed annuity alone, as for the other forms.
+
+On `volldynamisch`, `konstant` and `bar`, and on a contract without an annuity, the rule changes nothing, and no error is raised. No check cell is changed.
 
 ## Known modeling pitfalls
 

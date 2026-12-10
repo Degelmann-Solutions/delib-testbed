@@ -905,6 +905,14 @@ annuity of 12 % of the guaranteed annuity (`sur_ann_rate` = 0,12) is paid beside
 height in every month of payment. It is not guaranteed. The annual rise of `volldynamisch`, the neutral value, is
 unchanged. Model: `technical-notes.md`, "The fixed surplus annuity in payment".
 
+***Teildynamische Überschussrente und Bonusrente.*** Where the surplus of the payout phase is used as `teildynamisch`
+or `bonusrente` (`surplus_use_payout`) on an annuitised contract, the expected future surplus is split in two. A share
+of 0,5 (`sur_ann_theta` = 0,5) of it raises the annuity at once: from *Rentenbeginn* on, a fixed extra annuity of
+6 % of the guaranteed annuity (0,5 × 12 %) is paid beside the guaranteed annuity. The rest finances a yearly rise of
+the annuity at each anniversary of *Rentenbeginn*, the guaranteed annuity times `(1 + 0,5 × 1,5 %)^j − 1`, `j` the
+completed years of payment. Neither part is guaranteed. Model: `technical-notes.md`, "The mixed surplus annuity in
+payment".
+
 ***Verlängerung der Aufschubzeit.*** The contract may be agreed to lengthen the deferment from a policy month
 on (`extend_m`, counted from 1, 0 = never; `extend_term_m` the months, 0 for none). From that month the
 *Rentenbeginn* moves `extend_term_m` months later, provided the month lies before the agreed start. The

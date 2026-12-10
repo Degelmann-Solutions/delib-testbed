@@ -1503,6 +1503,40 @@ def fund_switch_scope():
     return v
 
 
+def fund_shift_acts():
+    """Whether the existing *Fondsguthaben* is reallocated at the agreed fund switch:
+    :func:`fund_switch_acts` holds and :func:`fund_switch_scope` is ``"capital"`` or
+    ``"both"``.  False on the neutral values, ``"premium"``, month 0 and ``"-"``."""
+    return fund_switch_acts() and fund_switch_scope() in ("capital", "both")  # noqa: F821
+
+
+def is_shift_mth(t):
+    """Whether the whole *Fondsguthaben* is reallocated to the target allocation at the
+    start of month t.
+
+    True where :func:`fund_shift_acts` and :func:`fund_multi` hold, t is the month of the
+    frame in which the switch takes effect, the core's ``event_t(fund_switch_m())``, and t
+    lies before :func:`payout_t`.  False in every month otherwise, and nothing changes.  The
+    shift moves no euro: it happens at the start of the month at the closing prices of the
+    month before, before the month's premium and without a fee.
+    """
+    if not fund_shift_acts():                                        # noqa: F821
+        return False
+    if not fund_multi():                                             # noqa: F821
+        return False
+    return t == event_t(fund_switch_m()) and t < payout_t()          # noqa: F821
+
+
+def fund_target_share_mth(t, fund):
+    """The share of ``fund`` the *Fondsguthaben* of month t is held to: :func:`fund_next_share`
+    where :func:`fund_shift_acts` and the switch is in effect (the core's
+    ``event_in_effect(fund_switch_m(), t)``), else :func:`fund_share_mth`.  The annual
+    rebalancing, :func:`is_rebalance_mth`, divides the account by it."""
+    if fund_shift_acts() and event_in_effect(fund_switch_m(), t):    # noqa: F821
+        return fund_next_share(fund)                                 # noqa: F821
+    return fund_share_mth(t, fund)                                   # noqa: F821
+
+
 def rebalancing():
     """The switch of the annual rebalancing: 1 where the funds are brought back to the
     allocation on every policy anniversary, 0 otherwise, from the model point's
@@ -1556,12 +1590,17 @@ def units_of_pp(t, fund):
     month before is divided over the funds by the share :func:`fund_share_mth` of the month,
     the allocation of the new money in force, and over the closing price of the fund.
     """
+    if is_shift_mth(t):                                              # noqa: F821
+        if t <= t_start():                                           # noqa: F821
+            return fund_units_init() * fund_next_share(fund)         # noqa: F821
+        return (av_pp_at(t - 1, "BEF_DECR") * fund_next_share(fund)  # noqa: F821
+                / unit_price_of(t - 1, fund))                        # noqa: F821
     if t <= t_start():                                               # noqa: F821
         return fund_units_init() * fund_share(fund)                  # noqa: F821
     if t > payout_t():
         return 0.0
     if is_rebalance_mth(t):                                          # noqa: F821
-        return (av_pp_at(t - 1, "BEF_DECR") * fund_share_mth(t, fund)  # noqa: F821
+        return (av_pp_at(t - 1, "BEF_DECR") * fund_target_share_mth(t, fund)  # noqa: F821
                 / unit_price_of(t - 1, fund))                        # noqa: F821
     return fund_value_pp_at(t - 1, fund, "BEF_DECR") / unit_price_of(t - 1, fund)
 
@@ -3700,9 +3739,13 @@ def units_roll_fwd_resid_of(t, fund):
     the rebalancing sets: the closing *Fondsguthaben* of month t over the share of month t + 1
     at the closing price of month t.  The check thereby holds the target share in the month of
     the rebalancing."""
+    if is_shift_mth(t + 1):                                          # noqa: F821
+        return (units_of_pp(t + 1, fund)                             # noqa: F821
+                - av_pp_at(t, "BEF_DECR") * fund_next_share(fund)    # noqa: F821
+                / unit_price_of(t, fund))                            # noqa: F821
     if is_rebalance_mth(t + 1):                                      # noqa: F821
         return (units_of_pp(t + 1, fund)                             # noqa: F821
-                - av_pp_at(t, "BEF_DECR") * fund_share_mth(t + 1, fund)  # noqa: F821
+                - av_pp_at(t, "BEF_DECR") * fund_target_share_mth(t + 1, fund)  # noqa: F821
                 / unit_price_of(t, fund))                            # noqa: F821
     out = (charge_admin_fund_pp(t) + charge_policy_fee_pp(t) + withdrawals_pp(t)
            + charge_risk_pp(t) - surplus_credit_pp(t))

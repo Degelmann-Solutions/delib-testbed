@@ -129,6 +129,15 @@ does not change, since no charge is taken. The rebalancing is the target the uni
 held to in the month before it, `units_roll_fwd_resid_of`. With `rebalancing` 0, or on one
 fund, nothing changes.
 
+Where the model point's `fund_switch_scope` is `capital` or `both`, the agreed fund switch also
+reallocates the existing account: in the month of the switch, `is_shift_mth(t)`, the whole
+*Fondsguthaben* of the month before is divided over the funds by the target allocation
+`fund_next_share(fund)`, at the closing prices of the month before, before the month's premium and
+without a fee; the total does not change. With `capital` the new money keeps the old allocation,
+with `both` it changes at the same date. The annual rebalancing then divides by
+`fund_target_share_mth(t, fund)`, the allocation last shifted to, instead of by the allocation of
+the new money. With `premium` nothing is shifted.
+
 ## `net_cf` is the non-unit stream
 
 Every benefit paid before *Rentenbeginn* — the death benefit up to the fund, the

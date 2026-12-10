@@ -8,8 +8,9 @@ one month after the valuation date, on points with a running premium:
   month before the switch and 70 to 30 into ``fonds_a`` and ``fonds_b`` from it; the units
   held stay in their fund (the new funds hold nothing at the switch, the first fund keeps its
   value), and every check cell is true.
-- *Scope ``capital``:* the new money flows on into the fund of the contract; the units are
-  no more reallocated than in the other scope.
+- *Scope ``capital``:* the new money flows on into the fund of the contract; the existing
+  account, unlike with the other scope, is divided 70 to 30 over the new funds in the month of
+  the switch (``tests/test_frv_fund_shift.py``).
 - *A switch from ``single`` to ``single``* changes no result.
 
 The values of the copy are settings of this test; the tests change a working copy only.
@@ -102,7 +103,14 @@ def test_the_scope_capital_keeps_the_new_money_in_the_fund_of_the_contract(switc
         assert item.fund_share_mth(t, "fonds_a") == 0.0
         assert item.fund_new_money_pp(t, first) == pytest.approx(item.prem_to_av_pp(t),
                                                                  rel=1e-12, abs=1e-12)
-        assert item.fund_value_pp(t, "fonds_a") == 0.0
+        assert item.fund_new_money_pp(t, "fonds_a") == 0.0
+    switch_t = item.event_t(SWITCH_M)
+    for t in _months(item):
+        if t < switch_t:
+            assert item.fund_value_pp(t, "fonds_a") == 0.0
+    assert item.fund_value_pp(switch_t, "fonds_a") == pytest.approx(0.7 * item.av_pp(switch_t),
+                                                                    rel=1e-9)
+    assert item.fund_value_pp(switch_t, first) == 0.0
     assert all(getattr(item, check)() for check in CHECKS)
 
 

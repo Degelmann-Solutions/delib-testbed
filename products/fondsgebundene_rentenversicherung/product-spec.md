@@ -265,6 +265,12 @@ Footnotes to **[std]** rows:
    each policy anniversary: the *Fondsguthaben* is divided again over the funds by the share of
    the allocation in force, the total does not change and no fee is charged. The rebalancing
    moves no euro between the policyholder and the insurer; it fixes the mix of the units only.
+   An agreed switch of the allocation (`fund_alloc_next_id`, from the policy month `fund_switch_m`)
+   with the scope `capital` or `both` also moves the existing *Fondsguthaben*: at the start of that
+   month the whole account is divided over the funds by the new allocation, at the closing prices of
+   the month before, before the month's premium and without a fee. With `capital` the later premiums
+   keep the old allocation, with `both` they follow the new one; with `premium` the units stay in
+   their funds. A later rebalancing holds the account to the allocation last switched to.
 7. **Both conventions are now confirmed at one carrier.** Units are bought at the *Rücknahmepreis*
    — § 14 Abs. 1 AVB — and the *Verbraucherinformation* says outright *"Ausgabeaufschläge und
    Depotkosten fallen nicht an"* [S2]. The *Bewertungsstichtag* convention is more elaborate than

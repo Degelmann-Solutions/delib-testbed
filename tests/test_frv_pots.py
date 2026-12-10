@@ -18,8 +18,9 @@ stored number:
 - *A fixture reallocation* moves exactly its amount from the fund into the guard pot in its
   month, every month before as shipped; *a fixture movement of the glide* moves only in the
   months of the phase ``glide``.
-- *Without a fixture nothing:* on every shipped point the lists are empty and the three result
-  columns are 0.
+- *Without a fixture nothing:* on every shipped point the lists are empty; the pots and the
+  ledger are 0, but for the holding in the *Wertsicherungsfonds* of the point that states
+  ``units_guard_init``, which opens ``av_guard``.
 
 The tests read working copies; no file of the repository is written.
 """
@@ -150,7 +151,9 @@ def test_without_a_fixture_nothing_moves(shipped):
     for point_id in rows:
         item = shipped[point_id]
         assert item.account_move_columns() == () and item.pot_move_columns() == ()
-        assert not item.pot_accounts_used()
+        held = float(item.model_point()["units_guard_init"]) > 0.0
+        assert item.pot_accounts_used() == held
         for t in range(item.t_start(), item.payout_t() + 1):
-            assert item.av_conv(t) == 0.0 and item.av_guard(t) == 0.0, (point_id, t)
+            assert item.av_conv(t) == 0.0, (point_id, t)
+            assert (item.av_guard(t) != 0.0) == (held and t < item.payout_t()), (point_id, t)
             assert item.guar_value(t) == 0.0, (point_id, t)

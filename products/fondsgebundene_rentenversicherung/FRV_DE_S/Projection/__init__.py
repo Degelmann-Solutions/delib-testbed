@@ -1699,7 +1699,11 @@ def pot_accounts_used():
     """Whether an entry of the core's ``account_move_columns()`` moves a pot, ``av_conv`` or
     ``av_guard``; only then do the pots enter what a death, a surrender and *Rentenbeginn*
     release (:func:`av_release_pp`) and the fund the net amount at risk is measured against
-    (:func:`av_risk_pp`).  False on the neutral values, where no term is added."""
+    (:func:`av_risk_pp`), or where the contract opens with a holding in the
+    *Wertsicherungsfonds* (:func:`pot_open_pp`).  False on the neutral values, where no term
+    is added."""
+    if pot_open_pp("av_guard") > 0.0:
+        return True
     for _name, _amount, account, _when, _column, _guar in account_move_columns():  # noqa: F821
         if account == "av_conv" or account == "av_guard":
             return True
@@ -1730,16 +1734,41 @@ def pot_growth_mth(t, account):
     raise ValueError("invalid pot " + str(account))
 
 
+def units_guard_init():
+    """The units of the *Wertsicherungsfonds* per policy at the valuation date, the model
+    point's ``units_guard_init``; 0.0 on the neutral value."""
+    return float(model_point()["units_guard_init"])                  # noqa: F821
+
+
+def unit_price_guard_init():
+    """The price of a unit of the *Wertsicherungsfonds* at the valuation date, the model
+    point's ``unit_price_guard_init``; read only where :func:`units_guard_init` is above 0."""
+    return float(model_point()["unit_price_guard_init"])             # noqa: F821
+
+
+def pot_open_pp(account):
+    """A pot per policy at the valuation date: for ``av_guard`` the holding in the
+    *Wertsicherungsfonds*, ``units_guard_init() x unit_price_guard_init()``, where
+    :func:`units_guard_init` is above 0.0 (the price is then not read when it is 0.0), else
+    0.0; 0.0 for every other account.  The value stands beside the *Fondsguthaben* of
+    ``fund_units_init`` and ``unit_price_init``."""
+    if account == "av_guard" and units_guard_init() > 0.0:
+        return units_guard_init() * unit_price_guard_init()
+    return 0.0
+
+
 def pot_pp(t, account):
     """A pot per policy at the **start** of month t, ``av_conv`` or ``av_guard``.
 
-    0.0 in the frame's first month, the pots opening empty, and from :func:`payout_t` on,
-    the pots being released at *Rentenbeginn* with the *Fondsguthaben*; else the closing
-    pot of the month before, :func:`pot_close_pp`.  0.0 over the frame on the neutral
-    values.
+    0.0 from :func:`payout_t` on, the pots being released at *Rentenbeginn* with the
+    *Fondsguthaben*; in the frame's first month the opening holding, :func:`pot_open_pp`
+    (0.0 unless the point holds units of the *Wertsicherungsfonds*); else the closing pot of
+    the month before, :func:`pot_close_pp`.  0.0 over the frame on the neutral values.
     """
-    if t <= t_start() or t >= payout_t():                            # noqa: F821
+    if t >= payout_t():                                              # noqa: F821
         return 0.0
+    if t <= t_start():                                               # noqa: F821
+        return pot_open_pp(account)
     return pot_close_pp(t - 1, account)
 
 

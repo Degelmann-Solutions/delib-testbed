@@ -106,13 +106,14 @@ def test_the_share_annuitised_buys_the_annuity_and_the_rest_is_paid_as_capital(
     if item.kapitalwahl():
         assert share == 0.0
     last = item.payout_t() - 1
-    released = item.pols_maturity(last) * item.av_pp_at(last, "BEF_DECR")
+    # the capital at Rentenbeginn is the Fondsguthaben and the holding in the Wertsicherungsfonds
+    released = item.pols_maturity(last) * item.av_release_pp(last)
     assert released > 0.0
     assert item.claims(last, "MATURITY") == pytest.approx(released * (1.0 - share), rel=1e-12)
     assert item.av_annuitised(last) == pytest.approx(released * share, rel=1e-12)
     assert item.claims(last, "MATURITY") + item.av_annuitised(last) == pytest.approx(
         item.av_releases(last) - (item.pols_death(last) + item.pols_lapse(last))
-        * item.av_pp_at(last, "BEF_DECR") - item.withdrawals(last), rel=1e-9)
+        * item.av_release_pp(last) - item.withdrawals(last), rel=1e-9)
     expected = item.pols_maturity(last) if share > 0.0 else 0.0
     assert item.pols_if(item.payout_t()) == expected
 
@@ -251,7 +252,8 @@ def test_the_annuity_is_the_capital_annuitised_times_the_factor(point_id, produc
     assert item.rf_guar() == guaranteed
     current = current_factor(model, item)
     assert item.rf_curr() == pytest.approx(current, rel=1e-9)
-    capital = item.av_pp_at(start - 1, "BEF_DECR")
+    # the capital is the Fondsguthaben and the holding in the Wertsicherungsfonds
+    capital = item.av_release_pp(start - 1)
     # a final surplus allotment (term_bonus_pp_init above 0) raises the capital converted
     allotment = max(float(item.model_point()["term_bonus_pp_init"]), 0.0)
     instalment = (capital + allotment) * share * max(guaranteed, current) / 10000.0

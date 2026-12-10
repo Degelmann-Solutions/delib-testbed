@@ -916,7 +916,7 @@ those who die is forfeited to the survivors.
          = 0                                                        otherwise
     A(t) = R + U(t)
 
-with `u₀` and `ψ` read from `surplus_scale_table.csv` at `surplus_use_payout()`. Two properties are
+with `u₀` and `ψ` read from `surplus_scale_table.csv` at `surplus_use_payout()`. **On `volldynamisch`** (`surplus_on_total()`) the increase acts on the whole annuity, not on an additional annuity: `U(t) = R · ((1 + u₀)(1 + ψ)^k − 1)` with `k` the completed years since *Rentenbeginn*, so with `u₀` of 0 there is no *Überschussrente* at *Rentenbeginn* and `A(t) = R (1 + ψ)^k`; the reserve still values the guaranteed annuity `R` alone. The forms `none`, `konstant` and `teildynamisch` compute the expression above unchanged. Two properties are
 asserted. **It steps at the policy anniversary, not monthly**: `U(t)` is constant across each block of
 twelve months (pitfall 14). And **it ratchets**: `A(t) ≥ A(t − 1)` at every `t`, which is what the
 *Bonusrente* crediting mechanic means arithmetically — an increment bought as paid-up annuity does not
@@ -1005,7 +1005,7 @@ product's own roll-forward and pricing identities.
 |---|---|
 | `check_net_cf` | `net_cf(t) == premiums(t) − 1{payment month}·pols_if_init·A(t)·payment_factor(t) − claims(t,"REFUND") − expenses(t)`. The instalment term carries the payment-month indicator, because `payment_factor(t)` is defined at every `t` and only some `t` carry an instalment on a quarterly, half-yearly or annual point. **Not a restatement of the definition**: it rebuilds the annuity outgo through the `max()` payment factor rather than through the two published legs, so it asserts that the split into `annuity_payments` and `claims_guarantee` is exhaustive and non-overlapping; to `roll_fwd_tol()` times `max(prem_gross_level_pp() × pols_if_init(), 1)` |
 | `check_lives_roll_fwd` | `lives_if(t + 1, life) == lives_if(t, life)·(1 − mort_rate_mth(t, life))`, and `Σ_t lives_death(t, life) + lives_if(n, life) == lives_if(t₀, life)` for each life in scope |
-| `check_annuity_roll_fwd` | `annuity_surp_pp(t) == annuity_surp_pp(t − 1) · (1 + ψ)^{1 if t % 12 == 0 else 0}` inside the payment phase, and `annuity_pp(t) ≥ annuity_pp(t − 1)` at every `t` — the *Bonusrente* ratchet |
+| `check_annuity_roll_fwd` | `annuity_surp_pp(t) == annuity_surp_pp(t − 1) · (1 + ψ)^{1 if t % 12 == 0 else 0}` (on `volldynamisch`: `R + U(t) == (R + U(t − 1)) · (1 + ψ)^{…}`, the step on the whole annuity) inside the payment phase, and `annuity_pp(t) ≥ annuity_pp(t − 1)` at every `t` — the *Bonusrente* ratchet |
 | `check_refund_run_off` | `refund_pp(t) == max(refund_pp(t − 1) − R·1{payment month}, 0)`, non-increasing and reaching zero at `⌈SP / R⌉` instalments; identically zero where `annuity_death_form == "none"` |
 | `check_payment_factor` | `annuity_payments(t) + claims(t,"GUARANTEE") == pols_if_init · A(t) · payment_factor(t)` at every payment month, and zero at every other |
 | `check_guarantee_certain` | `payment_factor(t) == 1.0` at every payment month with `t < guar_end_mth()`, whatever `δ` — the instalment is certain inside the *Rentengarantiezeit* [R23] |

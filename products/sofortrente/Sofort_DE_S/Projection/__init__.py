@@ -1229,6 +1229,17 @@ def annuity_guar_inst_pp(t):
     return annuity_pp_derived()
 
 
+def surplus_on_total():
+    """True for the forms of the *Ueberschussverwendung* whose increase acts on the whole annuity.
+
+    ``surplus_use_payout() in ("volldynamisch",)``: the rising (fully dynamic) form has no
+    additional annuity at *Rentenbeginn* and the whole annuity, the guaranteed one included,
+    rises by psi at each anniversary of *Rentenbeginn*.  False for ``none``, ``konstant`` and
+    ``teildynamisch``, whose increase acts on the additional annuity alone.
+    """
+    return surplus_use_payout() in ("volldynamisch",)
+
+
 def annuity_surp_pp(t):
     """U(t): the *Überschussrente* instalment in month ``t``, before the escalation.
 
@@ -1248,10 +1259,26 @@ def annuity_surp_pp(t):
     *konstante Überschussrente* included, which is exactly what the consumer literature
     warns about — and the notes' sensitivity section prices that downside rather than the
     base run reserving for it.
+
+    Where :func:`surplus_on_total` is true (``volldynamisch``) the increase acts on the whole
+    annuity, not on an additional annuity: with ``R = annuity_guar_inst_pp(t)`` the
+    instalment is ``R ((1 + u0) (1 + psi)^(annuity_months(t) // 12) - 1)``, so ``u0`` of 0
+    gives no additional annuity at *Rentenbeginn* and ``R + U(t)`` is ``R`` times
+    ``(1 + psi)^k``.  On a point in payment that states ``annuity_sur_pp_init()`` the stated
+    amount is added to ``R`` and the sum rises by psi at each anniversary after the valuation
+    date.  The reserve still values the guaranteed annuity alone.
     """
     months = annuity_months(t)                                       # noqa: F821
     if months < 0:
         return 0.0
+    if surplus_on_total():
+        r = annuity_guar_inst_pp(t)
+        if is_payout_init() and annuity_sur_pp_init() > 0.0:        # noqa: F821
+            steps = max(0, months // 12 - annuity_duration_m_init() // 12)
+            return ((r + annuity_sur_pp_init() / ann_freq())         # noqa: F821
+                    * (1.0 + surplus_growth()) ** steps - r)
+        return r * ((1.0 + surplus_init_pct())
+                    * (1.0 + surplus_growth()) ** (months // 12) - 1.0)
     if is_payout_init() and annuity_sur_pp_init() > 0.0:            # noqa: F821
         steps = max(0, months // 12 - annuity_duration_m_init() // 12)
         return (annuity_sur_pp_init() / ann_freq()                   # noqa: F821
@@ -1896,11 +1923,16 @@ def check_annuity_roll_fwd_resid(t):
     (``annuity_months(t) % 12 == 0``).  It asserts that the increase falls at the
     anniversary and nowhere else: compounding the surplus monthly, which is the obvious
     wrong reading of an annual rate on a monthly grid, leaves a residual at every month
-    that is not one.
+    that is not one.  Where :func:`surplus_on_total` is true (``volldynamisch``) the step is
+    checked on the whole annuity: with ``r = annuity_guar_inst_pp(t)`` the residual is
+    ``(r + U(t)) - (r + U(t - 1)) x step``.
     """
     if t <= max(t_start(), annuity_start_mth()):                     # noqa: F821
         return 0.0
     step = (1.0 + surplus_growth()) if annuity_months(t) % 12 == 0 else 1.0  # noqa: F821
+    if surplus_on_total():
+        r = annuity_guar_inst_pp(t)
+        return (r + annuity_surp_pp(t)) - (r + annuity_surp_pp(t - 1)) * step
     return annuity_surp_pp(t) - annuity_surp_pp(t - 1) * step
 
 

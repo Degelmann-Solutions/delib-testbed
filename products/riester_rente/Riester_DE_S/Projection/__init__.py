@@ -999,19 +999,28 @@ def pols_annuity_pay(t):
 def payout_sur_pp_mth(t):
     """The annuity from surplus a month in month t before escalation: the core's amount
     (:func:`payout_sur_pp` changed by :func:`payout_sur_pp_changes`), and on a contract
-    before *Rentenbeginn* with ``surplus_use_payout`` ``rentenzuwachs`` the *Rentenzuwachs*.
+    before *Rentenbeginn* with ``surplus_use_payout`` ``rentenzuwachs`` the *Rentenzuwachs*,
+    or with ``konstant`` the constant surplus annuity.
 
     The interest and risk surplus of the payout phase raises the annuity each year on the
     anniversary of *Rentenbeginn*: the guaranteed annuity :func:`payout_guar_pp` times
     ``(1 + sur_ann_growth) ** j - 1``, ``j`` the completed years of payment, so 0 in the first
     year and a level or rising benefit after it.  The rate ``sur_ann_growth`` is a row of
-    ``param_tariff_type.csv``.  The core's amount stands on every other path: a point in
-    payment at the valuation date, any other use (``none``, ``konstant``, ``bonusrente``,
-    ``bar`` act on nothing here), a month before *Rentenbeginn*, and a contract without an
-    annuity (the guaranteed annuity is 0.0).  The reserve rates the guaranteed annuity alone.
+    ``param_tariff_type.csv``.
 
-    Override reason: the core's hook pays no surplus annuity, and the Rentenzuwachs is a rule
-    of the Riester-Rente's surplus use in payment.
+    Under ``konstant`` the expected future surplus is converted in advance into a raised
+    annuity that is not guaranteed and is paid from *Rentenbeginn* in the same amount every
+    month, beside the guaranteed annuity: the guaranteed annuity times the rate
+    ``sur_ann_rate``, a row of ``param_tariff_type.csv``, added to the core's amount with no
+    escalation.
+
+    The core's amount stands on every other path: a point in payment at the valuation date,
+    any other use (``none``, ``bonusrente``, ``bar`` act on nothing here), a month before
+    *Rentenbeginn*, and a contract without an annuity (the guaranteed annuity is 0.0).  The
+    reserve rates the guaranteed annuity alone.
+
+    Override reason: the core's hook pays no surplus annuity, and the Rentenzuwachs and the
+    constant surplus annuity are rules of the Riester-Rente's surplus use in payment.
     """
     base = event_value(payout_sur_pp(), payout_sur_pp_changes(), t)  # noqa: F821
     if is_payout_init():                                             # noqa: F821
@@ -1028,6 +1037,8 @@ def payout_sur_pp_mth(t):
     j = months // 12
     if use == "rentenzuwachs":
         return base + guar * ((1.0 + param("sur_ann_growth")) ** j - 1.0)  # noqa: F821
+    if use == "konstant":
+        return base + param("sur_ann_rate") * guar                   # noqa: F821
     return base
 
 

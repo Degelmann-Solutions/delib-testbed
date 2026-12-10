@@ -25,3 +25,5 @@ charge_acq_sp_once,0.025,Setzung,"Acquisition charge on an agreed top-up payment
 call_min_age,62,Setzung,"Minimum age in years at which the annuity may be called in the call phase; decision of the owner, 2026-12-01"
 sur_ann_fall_rate,0.18,Setzung,"Surplus annuity of the first payout year on the fallend system as a share of the guaranteed annuity; decision of the owner, 2026-12-08"
 sur_ann_fall_decay,0.04,Setzung,"Yearly decline of the surplus annuity on the fallend system after the first payout year; decision of the owner, 2026-12-08"
+sur_ann_zd_rate,0.08,Setzung,"Additional annuity at the start of payment on the zusatzdynamik system as a share of the guaranteed annuity; decision of the owner, 2026-12-08"
+sur_ann_zd_growth,0.005,Setzung,"Yearly increase of the whole annuity (guaranteed and surplus) on the zusatzdynamik system after the first payout year; decision of the owner, 2026-12-08"

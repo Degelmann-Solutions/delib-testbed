@@ -2524,9 +2524,20 @@ def annuity_sur_mth_pp(k):
         lower by the factor ``1 - sur_ann_fall_decay``, so the surplus annuity starts highest
         and falls year by year while the guaranteed annuity stays level.
 
+    ``zusatzdynamik``
+        Additional dynamic annuity, a rule of the product: the whole annuity, guaranteed and
+        surplus together, is ``(1 + sur_ann_zd_rate) x G x (1 + sur_ann_zd_growth)^j`` with
+        ``j = k - n`` the completed payout years, so the surplus annuity is
+        ``U = (1 + sur_ann_zd_rate) x G x (1 + sur_ann_zd_growth)^j - G``. From the start of
+        payment it pays an immediately raised annuity, below the level of the ``konstant``
+        form at the given rates, and the whole annuity rises by ``sur_ann_zd_growth`` each
+        payout year. On the shipped values the start-of-payment rate of 8 % lies below the 12 %
+        of the ``konstant`` form. The two parameters are read only on that branch.
+
     The three systems and their *directions* are established; **no level, rate or split was
     established for any of them**, so all three parameters are **[std]**. The fourth system,
-    ``fallend``, is a rule of this product with its two parameters **[std]** as well.
+    ``fallend``, is a rule of this product with its two parameters **[std]** as well, and the
+    fifth, ``zusatzdynamik``, is a rule of this product with its two parameters **[std]** too.
 
     On a point in payment at the valuation date the *Überschussrente* it states,
     ``annuity_sur_pp_init() / 12``, level in every year.
@@ -2554,6 +2565,10 @@ def annuity_sur_mth_pp(k):
         fall_rate = param("sur_ann_fall_rate")                       # noqa: F821
         fall_decay = param("sur_ann_fall_decay")                     # noqa: F821
         return fall_rate * guar * (1.0 - fall_decay) ** j
+    if system == "zusatzdynamik":
+        zd_rate = param("sur_ann_zd_rate")                           # noqa: F821
+        zd_growth = param("sur_ann_zd_growth")                       # noqa: F821
+        return ((1.0 + zd_rate) * guar * (1.0 + zd_growth) ** j - guar)
     raise ValueError("invalid surplus_use_payout")
 
 

@@ -1863,14 +1863,27 @@ def slueb_pp():
 def bewres_pp():
     """The *Bewertungsreserven* share allocated at *Rentenbeginn*, per policy.
 
-    ``bwr_rate`` of the account at conversion — the individual entitlement to the
-    *hälftige* participation in unrealised gains that § 153 Abs. 3 VVG gives on
-    termination.  Like the *Schlussüberschussanteil* it is counted toward the guarantee
+    ``bwr_rate`` of the account at conversion, the individual entitlement to the
+    half participation in unrealised gains that section 153 (3) VVG gives on
+    termination. Like the Schlussueberschussanteil it is counted toward the guarantee
     here, and the level is a standardization.
+
+    Sockel (base amount): where ``sockel_pp_init`` is above 0 on a contract before
+    *Rentenbeginn* (``k_conv() >= 0``), the share is not less than that base amount,
+    ``max(bwr_rate x (D(T) + S(T) + U(T)), sockel_pp_init)``, with T = k_conv(). The base
+    amount is owed whatever the level of the reserves and is credited against the
+    participation. On the neutral value 0, on a point in payment at the valuation date
+    and on a point whose start lies before it, the share is the rate alone, as before,
+    and no error is raised. No other cell changes: account_conv_pp() reads this cell
+    as before, and the amount counts toward the guarantee as before.
     """
     T = k_conv()
-    return param("bwr_rate") * (dk_pp(T) + prem_to_av_pp(T)          # noqa: F821
-                                        + surplus_acct_pp(T))
+    share = param("bwr_rate") * (dk_pp(T) + prem_to_av_pp(T)         # noqa: F821
+                                 + surplus_acct_pp(T))               # noqa: F821
+    sockel = float(model_point()["sockel_pp_init"])
+    if sockel <= 0.0 or T < 0:
+        return share
+    return max(share, sockel)
 
 
 def account_conv_pp():

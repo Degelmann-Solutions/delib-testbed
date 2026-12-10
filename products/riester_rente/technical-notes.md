@@ -646,7 +646,7 @@ expenses (`expense_acq_pp_once`, `expense_acq_bsum_once`). A *Nettotarif* keeps 
 | Surplus system in accumulation | *Verzinsliche Ansammlung*: declared surplus accrues in a **second account** beside the *Deckungskapital* and bears the declared rate | market practice; level **[std]** (4) |
 | *Risikoüberschuss* and *Kostenüberschuss* | **Zero** in the base run | **[std]** (5) |
 | *Schlussüberschussanteil* | **2,0 %** (`slueb_rate`, a row of `param_tariff_type.csv`) of contributions credited, declared at *Rentenbeginn*, and **counted toward the guarantee**; on a contract before *Rentenbeginn* with `term_bonus_pp_init` above 0 the entitlement already reached is taken as stated and the rate applies only to the contributions after the valuation date (section "Conversion at *Rentenbeginn*") | **[std]** (6), gap 9 |
-| *Bewertungsreserven* share | **1,0 %** (`bwr_rate`, a row of `param_tariff_type.csv`) of the account at *Rentenbeginn*, the *hälftige* participation of § 153 Abs. 3 VVG | [REG-R24]; level **[std]** (6) |
+| *Bewertungsreserven* share | **1,0 %** (`bwr_rate`, a row of `param_tariff_type.csv`) of the account at *Rentenbeginn*, the *hälftige* participation of § 153 Abs. 3 VVG; on a contract before *Rentenbeginn* with `sockel_pp_init` above 0 the share is not less than that base amount, the larger of the two being allotted (section "The base amount of the participation in the reserves") | [REG-R24]; level **[std]** (6) |
 | Acquisition charge | **2,5 %** (`charge_acq_bsum_once`, a row of `param_tariff_type.csv`) of `beitragssumme` for the generations `2015`, `2017` and `2022`, and **4,0 %** (`charge_acq_bsum_once`, a row of `param_keyed.csv` per generation) for the generations `2002`, `2004`, `2005`, `2006`, `2007` and `2012`, in five equal instalments in contract years 1 to 5, **whether or not contributions are paid** | [R1] [REG-R16]; level **[std]** (7) — against **1,0 % of the *Eigenbeiträge*** at the one carrier now in hand [S4]. The 4,0 % of the older generations lies **above** the 2,5 % *Höchstzillmersatz* and is the owner's decision (2026-11-30), not a cap the model applies |
 | Administration charge | **4,0 %** of each contribution credited, Zulagen **included**, plus a fixed **12,00** per year (`charge_admin_prem_inst`, `charge_admin_pp_ann`, rows of `param_tariff_type.csv`); on the *Vertriebsweg* **direkt** that is not a *Nettotarif*, **6,5 %** (the 4,0 % plus `acq_run_prem_direkt` = 2,5 points) | Charging the Zulagen is **confirmed** [S2] [S4] [S6] [S9], gap 14 closed; the **rate** is contradicted — 2,1 % on contributions against **6,0 % on Zulagen** at [S4] — and the levels stay **[std]** (7) |
 | Frequency loading | 1.0000 / 1.0100 / 1.0200 / 1.0300 for annual / half-yearly / quarterly / monthly, treated as a **charge** and never credited to the account | **[std]** (7). One scale is now observed and has a different **mechanic**: +1,0 / +2,0 / +3,0 percentage points on the administration **rate** for half-yearly / quarterly / monthly [S4] |
@@ -1152,7 +1152,21 @@ neutral value `0.0`, on a contract in payment at the valuation date and where `T
 unchanged, so the rule raises no error on the other values of the column. The rule changes no other cell:
 `account_conv_pp()` reads `slueb_pp()` as before, the entitlement counts toward the guarantee as before, and
 no check cell changes. `term_bonus_pp_init` is a number ≥ 0 on the model point and is the only input of the rule.
-    bewres_pp()       = bwr_rate · ( D(T) + S(T) + U(T) )
+
+**The base amount of the participation in the reserves (`sockel_pp_init`).** The *Bewertungsreserven* share
+is the rate of the account at *Rentenbeginn*, but a contract before *Rentenbeginn* may carry an agreed minimum
+share that is owed whatever the level of the reserves. Where `sockel_pp_init` is above 0 and `T = k_conv() ≥ 0`,
+`bewres_pp()` takes the larger of the rate share and the base amount:
+`max( bwr_rate · ( D(T) + S(T) + U(T) ) , sockel_pp_init )`. The base amount is credited against the
+participation, so the contract receives the larger of the two amounts and no separate item is booked. On the
+neutral value `0.0`, on a contract in payment at the valuation date and where `T < 0`, the rate share applies
+unchanged, so the rule raises no error on the other values of the column. The rule changes no other cell:
+`account_conv_pp()` reads `bewres_pp()` as before, the amount counts toward the guarantee as before, and no check
+cell changes. `sockel_pp_init` is a number ≥ 0 on the model point and is the only input of the rule.
+
+    bewres_pp()       = max( bwr_rate · ( D(T) + S(T) + U(T) ) , sockel_pp_init )   where sockel_pp_init > 0, T ≥ 0
+                      = bwr_rate · ( D(T) + S(T) + U(T) )                          otherwise
+
     V                 = max( account_conv_pp() , G(T + 1) )
     Λ                 = max( 0 , G(T + 1) − account_conv_pp() )
 

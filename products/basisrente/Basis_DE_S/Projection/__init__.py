@@ -2177,7 +2177,8 @@ def ann_pp(k):
     in the year of the conversion ``ann_conv_pp() + ann_sur_pp(k)`` and after it
     ``ann_guar_pp() + ann_sur_pp(k)``, so that for ``volldynamisch`` the whole annuity rises by
     ``sur_ann_growth`` a year; ``konstant`` pays a constant surplus annuity and ``fallend``
-    raises through :func:`ann_sur_pp`.
+    raises through :func:`ann_sur_pp`; ``fallend`` lets the surplus annuity fall by
+    ``sur_ann_fall_decay`` a year from ``sur_ann_fall_rate`` of the guaranteed annuity.
 
     ``pols_if(t_conv())`` is the count at the **first payout month**, which is the count at
     the start of payout year ``T``: the conversion is struck on the cohort that reaches
@@ -2253,7 +2254,16 @@ def ann_sur_pp(k):
     item of param_tariff_type.csv. For a point in payment it is the stated ``u0`` in every
     year, so a pensioner at the valuation date keeps the surplus annuity already set. Nothing
     in this rule grows from year to year.
-    Any other use (``fallend``) raises ``ValueError`` naming it: its rule is not built.
+
+    ``fallend`` (falling surplus annuity): the surplus paid out each year on the declining
+    *Deckungskapital* starts high and falls from year to year. With ``j`` the years since
+    *Rentenbeginn* it is ``first x (1 - sur_ann_fall_decay) ** j``, where ``first`` is
+    ``sur_ann_fall_rate x ann_guar_pp()`` for a contract before *Rentenbeginn* and the stated
+    ``u0`` for a point in payment, which keeps its surplus annuity at the valuation date as
+    its starting value. The guaranteed annuity stays level, so the whole annuity can fall.
+    Both items are read from param_tariff_type.csv.
+
+    Any other use raises ``ValueError`` naming it.
     """
     start = max(0, k_conv())
     if k < start or k >= proj_len_y():
@@ -2270,6 +2280,9 @@ def ann_sur_pp(k):
         if is_payout_init():                                         # noqa: F821
             return u0
         return param("sur_ann_rate") * guar                          # noqa: F821
+    if use == "fallend":
+        first = u0 if is_payout_init() else param("sur_ann_fall_rate") * guar       # noqa: F821
+        return first * (1.0 - param("sur_ann_fall_decay")) ** j                     # noqa: F821
     raise ValueError("surplus_use_payout " + use + " is not built in the Basisrente")
 
 
@@ -2353,9 +2366,8 @@ def payout_sur_pp_mth(t):
     guaranteed annuity, ``(ann_pp(proj_year(t)) - ann_guar_pp()) / ann_freq``; nil in the
     first payout year ahead of the annuity, the stated *Überschussrente* rising with the
     rest on a point in payment.  ``konstant`` pays the constant surplus annuity of
-    :func:`ann_sur_pp`, and ``fallend`` raises ``ValueError`` naming the use: its rule is not
-    built.  0.0
-    before *Rentenbeginn* and outside the frame.
+    :func:`ann_sur_pp`, and ``fallend`` the falling surplus annuity of the same function.
+    0.0 before *Rentenbeginn* and outside the frame.
 
     Override reason: the Überschussrente of the year is the rise of the annual annuity by
     the declared bonus rate, products/basisrente/technical-notes.md:291

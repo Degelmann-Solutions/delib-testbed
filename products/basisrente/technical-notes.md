@@ -1233,6 +1233,8 @@ ann_sur_pp(k) = ann_pp(k) − ann_guar_pp()                              teildyn
               = (G + u0) × (1 + sur_ann_growth)^j − G                  volldynamisch
               = sur_ann_rate × G                                       konstant, contract before Rentenbeginn
               = u0                                                     konstant, point in payment
+              = F × (1 − sur_ann_fall_decay)^j                         fallend, F = sur_ann_fall_rate × G before Rentenbeginn
+              = u0 × (1 − sur_ann_fall_decay)^j                        fallend, point in payment
               = 0                                                      k < max(0, T) or k ≥ proj_len_y()
 ann_pp(k)     = ann_conv_pp() + ann_sur_pp(k)   if k = T ≥ 0,    G + ann_sur_pp(k)   if k > max(0, T)
 ```
@@ -1242,8 +1244,14 @@ The rule for `konstant` in words: the expected future surpluses are converted at
 non-guaranteed extra annuity, paid in the same amount every year from *Rentenbeginn* on, so the
 annuity is `G × (1 + sur_ann_rate)` from the start and nothing grows. `sur_ann_rate` is `0.12`, a
 Setzung, decision of the owner, 2026-12-08, read from `param_tariff_type.csv`. A point in payment
-keeps its stated *Überschussrente* `u0` in every year. `payout_sur_pp_mth(t)` is
-`ann_sur_pp(proj_year(t)) / ann_freq`; `fallend` still raises
+keeps its stated *Überschussrente* `u0` in every year. The rule for `fallend` in words: the surplus
+annuity is a falling one, not a level one. It starts at `sur_ann_fall_rate` (`0.18`, a Setzung, decision
+of the owner, 2026-12-08) of the guaranteed annuity before *Rentenbeginn*, or at the stated `u0` on a
+point in payment, and falls by the share `sur_ann_fall_decay` (`0.04`, same provenance) of the year
+before, so it is `F × (1 − sur_ann_fall_decay)^j` with `j` the years since *Rentenbeginn*, counted from
+the valuation date on a point in payment. The guaranteed annuity `G` stays level, so the whole annuity
+`G + ann_sur_pp(k)` can fall. `payout_sur_pp_mth(t)` is `ann_sur_pp(proj_year(t)) / ann_freq` on every
+use except `teildynamisch`. Any unknown use still raises
 `ValueError("surplus_use_payout … is not built in the Basisrente")`. `check_annuity_roll_fwd_resid(k)` checks
 the fortschreibung only on `teildynamisch`; on every other use it checks `|ann_pp(k) − G − ann_sur_pp(k)|` from
 `k = max(0, T)`, except in the year of the valuation date of a point in payment. Simplest choice taken: the

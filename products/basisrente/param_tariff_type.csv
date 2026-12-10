@@ -24,3 +24,5 @@ mort_tariff_unisex,1,Setzung,"1 = the first-order rate of a generation reads the
 call_min_age,62,Setzung,"Minimum age in years at which the annuity may be called in the call phase; decision of the owner, 2026-12-01"
 sur_ann_growth,0.015,Setzung,"the yearly growth rate of the whole annuity in payout on the use volldynamisch of the surplus; decision of the owner, 2026-12-08"
 sur_ann_rate,0.12,Setzung,"the constant surplus annuity as a share of the guaranteed annuity, paid from Rentenbeginn on the use konstant of the surplus, converting the expected future surpluses at once; decision of the owner, 2026-12-08"
+sur_ann_fall_rate,0.18,Setzung,"the surplus annuity of the first payout year on the use fallend of the surplus, as a share of the guaranteed annuity; decision of the owner, 2026-12-08"
+sur_ann_fall_decay,0.04,Setzung,"the yearly decline of the surplus annuity on the use fallend of the surplus, as a share of the surplus annuity of the year before, compounding; decision of the owner, 2026-12-08"

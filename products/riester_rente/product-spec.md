@@ -567,7 +567,7 @@ second tax pool [R12]. The rule that decides the whole subsidy stream is therefo
 **person**, not of the contract, and one the insurer does not itself observe — the ZfA does [R11].
 The reference implementation carries it as a per-period flag on an external schedule, **[std]**
 default "*unmittelbar* eligible throughout", with a dedicated model point exercising a mid-term
-lapse. The path `mittelbar` of `zulage_schedule.csv` (the spouse of an *unmittelbar* eligible saver, § 79 Satz 2 EStG) carries `eligibility` = `mittelbar` in every year 0–59 and the Grundzulage alone; in such a year the *Mindesteigenbeitrag* is the 60 € *Sockelbeitrag* alone, the minimum contribution a *mittelbar* eligible spouse pays (decision of the owner, 2026-12-08). Every other year, and every other path, is unchanged.
+lapse. The path `mittelbar` of `zulage_schedule.csv` (the spouse of an *unmittelbar* eligible saver, § 79 Satz 2 EStG) carries `eligibility` = `mittelbar` in every year 0–59 and the Grundzulage alone; in such a year the *Mindesteigenbeitrag* is the 60 € *Sockelbeitrag* alone, the minimum contribution a *mittelbar* eligible spouse pays (decision of the owner, 2026-12-08). The path `foerderende` of `zulage_schedule.csv` ends the *Förderberechtigung* after ten years: it carries the Grundzulage alone with `eligibility` `unmittelbar` for `t` 0 to 9 and `eligibility` `none` for `t` 10 to 59, so no Zulage is credited from the eleventh contribution year on. The contributions run on without a Zulage and stay in the subsidised pool, their *Mindesteigenbeitrag* struck as for an eligible year (decision of the owner, 2026-12-08). Every other year, and every other path, is unchanged.
 
 The contribution rule [R10] [REG-R42], written as the model implements it:
 

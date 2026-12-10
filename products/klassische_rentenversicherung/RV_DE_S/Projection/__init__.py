@@ -1353,19 +1353,21 @@ def av_release(k):
 
 def surplus_use():
     """The *Überschussverwendung* of the premium-paying phase: ``ansammlung``, the
-    *verzinsliche Ansammlung* of :func:`av_sur_pp`, the one use of the class's list the
-    product computes.
+    *verzinsliche Ansammlung* of :func:`av_sur_pp`, and ``erlebensbonus``, the same
+    accumulation whose balance raises only the benefit at the *Rentenbeginn* and not the
+    death benefit of the deferment (:func:`db_pp`). These are the two uses the product
+    computes.
 
     :func:`bonus_credited_pp`, the cell of the use, reads it in every period, so a point that
     states another value of the list (``bonusrente``, ``beitragsverrechnung``, ``bar``,
-    ``fonds``, ``erlebensbonus``) raises ``ValueError`` with the value's name and is not
-    computed as an *Ansammlung*.
+    ``fonds``) raises ``ValueError`` with the value's name and is not computed as an
+    *Ansammlung*.
 
-    Override reason: the product computes one use of the class's list and refuses another,
+    Override reason: the product computes two uses of the class's list and refuses the others,
     products/klassische_rentenversicherung/technical-notes.md:217
     """
     v = str(model_point()["surplus_use"])
-    if v != "ansammlung":
+    if v not in ("ansammlung", "erlebensbonus"):
         raise ValueError("surplus_use " + v + " is not computed by this product")
     return v
 
@@ -1934,7 +1936,9 @@ def db_pp(k):
 
     Three documented designs, on **end-of-year** balances: *Beitragsrückgewähr* (the premiums
     paid, including the year's), the accumulated *Deckungskapital*, or the larger of the two;
-    plus the *Ansammlungsguthaben* where ``db_incl_surplus`` is set.
+    plus the *Ansammlungsguthaben* where ``db_incl_surplus`` is set. Under the use
+    ``erlebensbonus`` the *Ansammlungsguthaben* is not added, whatever ``db_incl_surplus``
+    says: the surplus of that use raises the benefit at the *Rentenbeginn* only.
 
     **Zero after the *Rentenbeginn*.**  *Beitragsrückgewähr in der Rentenbezugsphase* was not
     established by any source in this product's corpus, so it is not asserted; what the corpus
@@ -1954,7 +1958,7 @@ def db_pp(k):
         base = max(paid, av_pp_at(k, "AFT_INT"))
     else:
         raise ValueError("invalid death_benefit_form")
-    if int(mp["db_incl_surplus"]):
+    if int(mp["db_incl_surplus"]) and surplus_use() != "erlebensbonus":
         base = base + av_sur_pp_at(k, "AFT_INT")
     return base
 
@@ -3178,9 +3182,10 @@ def res_survival_pp(t):
 
 def db_guar_pp(k):
     """The guaranteed death benefit of policy year k: :func:`db_pp` without the
-    *Ansammlungsguthaben* that ``db_incl_surplus`` adds."""
+    *Ansammlungsguthaben* that ``db_incl_surplus`` adds, where :func:`db_pp` adds it (not under
+    the use ``erlebensbonus``)."""
     base = db_pp(k)
-    if int(model_point()["db_incl_surplus"]):
+    if int(model_point()["db_incl_surplus"]) and surplus_use() != "erlebensbonus":
         base = base - av_sur_pp_at(k, "AFT_INT")
     return base
 

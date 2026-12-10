@@ -157,7 +157,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `scenario_id` | str | Key into `decl_rate_table.csv` for the declared *laufende Verzinsung* | 14 (`low`) |
 | `guar_capital_pp` | EUR | Minimum guaranteed contract value at *Rentenbeginn* [S9]; 0 = not stated | 13 (60 000) |
 | `death_benefit_form` | enum {premium_refund, reserve, max} | The three documented designs [S1] [R24]; `max` **[std]** [S19] | 2, 12 (`reserve`); 5, 13 (`max`) |
-| `db_incl_surplus` | int 0/1 | Whether the *Ansammlungsguthaben* is added to the death benefit [R24] | 4, 12 |
+| `db_incl_surplus` | int 0/1 | Whether the *Ansammlungsguthaben* is added to the death benefit [R24]; not added under `surplus_use` `erlebensbonus`, whatever this column says | 4, 12 |
 | `guarantee_period_m` | int | *Rentengarantiezeit* in **months** [R24] [S9] [S13]; 0 = none. The model counts it in whole years, `rgz_years = guarantee_period_m // 12`, and pays `12 × rgz_years` guaranteed instalments; a period that is no whole number of years is rounded down | 9 (0), 11 (60), 3/14 (180), 5/10 (240), the rest 120 |
 | `kapitalwahl_rate` | float | Fraction electing the *Kapitalwahlrecht* at *Rentenbeginn* [S12] [R6] [R21] | 9 (1.00), 2/10 (0.00), 5 (0.20) |
 | `pup_m` | int | The **first paid-up policy month** of the *Beitragsfreistellung*, counted from 1; 0 = never [R2]. The model counts the election as the **contractual policy year**, 1-based, `pup_year = (pup_m − 1) // 12 + 1`, 0 for 0: the contract is paid up from policy year `k = pup_year − 1`; a month inside a policy year is rounded down to the start of that year | 7 (109, year 10), 8 (25, year 3, trips the minimum) |
@@ -222,7 +222,7 @@ The right-hand column names the points that exercise each attribute away from it
 | `ci_share` | number, 0 to 1 | The share of the sum paid early on a critical illness. Neutral value `0.0` on every point | none |
 | `care_rider_annuity` | number ≥ 0 | The annual annuity of a long-term care rider. Neutral value `0.0` on every point | none |
 | `survivor_rider_annuity` | number ≥ 0 | The annual annuity of a survivors' rider. Neutral value `0.0` on every point | none |
-| `surplus_use` | enum {ansammlung, bonusrente, beitragsverrechnung, bar, fonds, erlebensbonus} | How the surplus is used before a benefit phase. Neutral value `ansammlung` on every point. The product computes `ansammlung` alone: `surplus_use()` refuses every other value with a `ValueError` that names it, read in every period by `bonus_credited_pp` | none |
+| `surplus_use` | enum {ansammlung, bonusrente, beitragsverrechnung, bar, fonds, erlebensbonus} | How the surplus is used before a benefit phase. Neutral value `ansammlung` on every point. The product computes `ansammlung` and `erlebensbonus`: `surplus_use()` refuses every other value with a `ValueError` that names it, read in every period by `bonus_credited_pp`. Under `erlebensbonus` the surplus is accumulated and credited exactly as under `ansammlung`, but the *Ansammlungsguthaben* is not added to the death benefit `db_pp(k)` even where `db_incl_surplus` is 1; it raises the benefit at the *Rentenbeginn* only (the conversion capital, the *Kapitalabfindung* and the annuity) | none |
 | `surplus_use_next` | enum {ansammlung, bonusrente, beitragsverrechnung, bar, fonds, erlebensbonus}, or `-` for empty | The use of surplus from the switch month on. Neutral value `-` on every point | none |
 | `surplus_switch_m` | int ≥ 0 | Policy month from which the use of surplus changes; 0 for never. Neutral value `0` on every point | none |
 | `bonus_si_init` | number ≥ 0 | The bonus sum already allotted at the valuation date. Neutral value `0.0` on every point | none |
@@ -1150,7 +1150,7 @@ own order taken a twelfth at a time. Accumulation phase, `t < 12n`:
     pols_lapse(t) = ( l(t) − pols_death(t) ) × w^m(t)
     D(k)          = ( premium_refund ? prem_cum_pp(k) + P(k)
                     : reserve ? av_pp_at(k,"AFT_INT")
-                    : max(of the two) )  + ( db_incl_surplus ? av_sur_pp_at(k,"AFT_INT") : 0 )
+                    : max(of the two) )  + ( db_incl_surplus and surplus_use != erlebensbonus ? av_sur_pp_at(k,"AFT_INT") : 0 )
     claims(t,"DEATH") = D(duration(t)) × pols_death(t)
     claims(t,"LAPSE") = R(duration(t)) × pols_lapse(t)
     l(t+1)        = l(t) − pols_death(t) − pols_lapse(t) − pols_commutation(t)

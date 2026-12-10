@@ -998,7 +998,15 @@ def beitragsverrechnung():
     largest discretionary assumption; the insurer may reduce the credit as far as the
     *Bruttobeitrag* and no further, and across the recalled range collected premium moves
     by more than 40 % either way.
+
+    The *Beitragsverrechnung* is one of several uses of the same surplus share.  Where the use
+    ``surplus_use()`` is one of ``("bar",)`` the cell returns 1.0: the customer pays the full
+    *Bruttobeitrag* and the share the column states is paid out instead, as
+    :func:`surplus_share_inst_pp` and :func:`surplus_payout` say.  On every other use,
+    ``beitragsverrechnung`` among them, the column is read unchanged.
     """
+    if surplus_use() in ("bar",):                                    # noqa: F821
+        return 1.0
     return float(model_point()["beitragsverrechnung"])
 
 
@@ -2139,6 +2147,21 @@ def prem_rebate_inst_pp(t):
     return (1.0 - beitragsverrechnung()) * prem_charged_inst_pp(t)
 
 
+def surplus_share_inst_pp(t):
+    """The surplus share of the instalment due at month t, per policy.
+
+    0.0 where the use ``surplus_use()`` is ``beitragsverrechnung``, where the share is netted
+    off the premium (:func:`prem_rebate_inst_pp`); else ``(1 - theta) x P_b(t)`` with theta the
+    column ``beitragsverrechnung`` of the point as stated, :func:`prem_charged_inst_pp`
+    the *Bruttobeitrag* instalment.  It is the share a use other than the premium offset
+    receives; :func:`surplus_payout` pays it out under the use ``bar``.  Zero in a month
+    that is not a payment month, so no share arises in a premium-free month.
+    """
+    if surplus_use() == "beitragsverrechnung":                       # noqa: F821
+        return 0.0
+    return (1.0 - float(model_point()["beitragsverrechnung"])) * prem_charged_inst_pp(t)  # noqa: F821
+
+
 # --- the deferral (Stundung) ---
 
 def deferral_stock_init_pp():
@@ -3100,12 +3123,19 @@ def net_cf(t):
     *Endalter*, which is exactly the *Deckungsrueckstellung* this model does not compute
     being run down.
 
+    Under the use ``bar`` the surplus paid out, :func:`surplus_payout`, is subtracted as well;
+    where it is 0.0 the value is unchanged.
+
     Override reason: the claim total is subtracted at once and the
     *Leistungsbearbeitungskosten* after the expenses,
     products/berufsunfaehigkeit/technical-notes.md:823
     """
-    return (premiums(t) + prem_deferred_cf(t)                        # noqa: F821
+    base = (premiums(t) + prem_deferred_cf(t)                        # noqa: F821
             - claims(t) - expenses(t) - claim_expenses(t))
+    payout = surplus_payout(t)
+    if payout == 0.0:
+        return base
+    return base - payout
 
 
 # --- the published identities ---
@@ -3121,9 +3151,9 @@ def check_net_cf_resid(t):
                     - claims(t, "BU_RENTE") - claims(t, "REINTEGRATION")
                     - claims(t, "LAPSE") - claims(t, "LUMP_SUM")
                     - claims(t, "ASSIST") - claims(t, "PREM_REFUND")
-                    - expenses(t) - claim_expenses(t)
+                    - expenses(t) - claim_expenses(t) - surplus_payout(t)
 
-    and the premium leg is deliberately rebuilt from the *Zahlbeitrag* **actually billed**
+    (the last term only where it is not 0.0, under the use ``bar``) and the premium leg is deliberately rebuilt from the *Zahlbeitrag* **actually billed**
     times the premium-paying count rather than read from the frame's ``premiums``.  It
     fails if a :func:`premiums` of this product's own came to weight the instalment by
     :func:`pols_if` instead of :func:`pols_prem` — this product's classic implementation
@@ -3133,7 +3163,9 @@ def check_net_cf_resid(t):
     Override reason: the premium leg is rebuilt from the *Zahlbeitrag* billed times the
     paying count, not from the frame, products/berufsunfaehigkeit/model.md:188
     """
+    payout = surplus_payout(t)
     return net_cf(t) - (prem_inst_pp(t) * pols_prem(t) + prem_deferred_cf(t)  # noqa: F821
+                        - (payout if payout != 0.0 else 0.0)
                         - claims(t, "BU_RENTE")
                         - claims(t, "REINTEGRATION")
                         - claims(t, "LAPSE")
@@ -4101,12 +4133,17 @@ def claims_assist(t):
 
 
 def surplus_payout(t):
-    """The surplus paid out in month t; 0.
+    """The surplus paid out in month t.
 
-    A result column of the schema of the result tables, of this product class alone, which
-    no formula computes yet: zero in every month.
+    A result column of the schema of the result tables, of this product class alone.  Where
+    the use ``surplus_use()`` is not ``bar``, 0.0; under ``bar`` the surplus share of the
+    instalment, :func:`surplus_share_inst_pp`, times the premium-paying count
+    :func:`pols_prem`, paid out at every premium due date.  An outgo of the cash flow
+    statement, read by :func:`net_cf` and :func:`check_net_cf_resid`.
     """
-    return 0.0
+    if surplus_use() != "bar":                                       # noqa: F821
+        return 0.0
+    return surplus_share_inst_pp(t) * pols_prem(t)                   # noqa: F821
 
 
 def prem_refund(t):

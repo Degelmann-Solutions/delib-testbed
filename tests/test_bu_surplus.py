@@ -11,7 +11,8 @@ number:
 
 - *a fixture rate of the interest surplus:* on a copy whose two points state the use ``bar``,
   the use receives the rate times the reserve per policy in every month read, and the points of
-  the *Beitragsverrechnung* receive nothing and keep their premium rebate;
+  the *Beitragsverrechnung* receive nothing and keep their premium rebate, while the points
+  under ``bar`` bill the full *Bruttobeitrag* and have no rebate;
 - *a fixture rate of the risk and of the cost surplus:* the use receives the rate times its
   base;
 - *the risk premium:* the first-order risk premium of an active life is the discounted sum at
@@ -72,7 +73,11 @@ def test_the_use_receives_the_rate_times_the_base(copy_folder, shipped, stream):
                     assert item.surplus_credit_pp(t) == RATE * base, (point_id, t)
                 else:
                     assert item.surplus_credit_pp(t) == 0.0, (point_id, t)
-                    assert item.prem_rebate_inst_pp(t) == shipped[point_id].prem_rebate_inst_pp(t)
+                    if point_id in BAR_POINTS:
+                        # under bar the full Bruttobeitrag is billed: no rebate, the share is paid out
+                        assert item.prem_rebate_inst_pp(t) == 0.0, (point_id, t)
+                    else:
+                        assert item.prem_rebate_inst_pp(t) == shipped[point_id].prem_rebate_inst_pp(t)
                 if stream == "int":
                     assert base == item.res_tariff(t) / item.pols_if(t), (point_id, t)
                 elif stream == "risk":

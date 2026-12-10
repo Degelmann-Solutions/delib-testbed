@@ -2342,6 +2342,28 @@ def payout_guar_pp():
     return av_maturity_pp() * rentenfaktor_applied() / param("rf_unit")  # noqa: F821
 
 
+def payout_sur_pp():
+    """The allotted bonus annuity per policy and month at *Rentenbeginn*, in euros: the stated
+    ``bonus_annuity_pp_init`` a year over 12, where the share annuitised is not 0; 0.0 where
+    nothing is annuitised, the bonus capital being paid instead, :func:`bonus_capital_ret_pp`.
+
+    The bonus annuity already allotted from surplus is guaranteed and is paid from
+    *Rentenbeginn* beside the annuity of the *Fondsguthaben*, in the same rhythm: the core's
+    :func:`payout_sur_inst_pp` takes the share :func:`annuitised_share` and the escalation, so
+    the part of the bonus annuity that is annuitised is paid, and the rest of it is paid as
+    capital. The amount is the stated one, unchanged by any rule of the annuity in payment;
+    the cell reads only the model point's ``bonus_annuity_pp_init``, which is 0.0 on every
+    point but those that carry one, so the neutral value gives 0.0 and raises no error.
+
+    Override reason: a bonus annuity allotted to a deferred contract is paid from Rentenbeginn
+    beside the annuity, products/fondsgebundene_rentenversicherung/technical-notes.md, "The
+    allotted bonus annuity at Rentenbeginn"
+    """
+    if annuitised_share() == 0.0:
+        return 0.0
+    return max(0.0, float(model_point()["bonus_annuity_pp_init"])) / 12.0  # noqa: F821
+
+
 def payout_capital_pp():
     """The capital annuitised per policy at *Rentenbeginn*, ``av_maturity_pp() x
     annuitised_share()``, the base of the refund ``capital_less_annuity``.  With a final
@@ -3203,13 +3225,44 @@ def ret_alloc_pp():
     return stated
 
 
+def bonus_capital_ret_pp():
+    """The bonus reserve per policy at *Rentenbeginn* of an allotted bonus annuity, the capital
+    that stands for it where the annuity is not annuitised: the stated ``bonus_res_pp_init``
+    where that is above 0, unaccumulated; else the value of the bonus annuity at the applied
+    *Rentenfaktor*, ``bonus_annuity_pp_init / 12 x rf_unit / rentenfaktor_applied()``. 0.0
+    where no bonus annuity is allotted, and 0.0 where the factor is not above 0.
+
+    The bonus reserve is not annuitised with the *Fondsguthaben*: the bonus annuity is paid
+    as it stands (:func:`payout_sur_pp`), and the capital here is paid to the part not
+    annuitised by :func:`ret_alloc_strain`; :func:`ret_alloc_pp` is not changed by it.
+
+    Override reason: the bonus reserve of an allotted bonus annuity is paid as capital at
+    Rentenbeginn where the annuity is not annuitised, products/fondsgebundene_rentenversicherung/technical-notes.md, "The allotted bonus annuity at Rentenbeginn"
+    """
+    bonus = float(model_point()["bonus_annuity_pp_init"]) / 12.0    # noqa: F821
+    if bonus <= 0.0:
+        return 0.0
+    res = float(model_point()["bonus_res_pp_init"])                 # noqa: F821
+    if res > 0.0:
+        return res
+    f = rentenfaktor_applied()                                       # noqa: F821
+    if f <= 0.0:
+        return 0.0
+    return bonus * param("rf_unit") / f                              # noqa: F821
+
+
 def ret_alloc_strain(t):
-    """The part of the final surplus allotment paid as capital in month t, the insurer's cost:
-    ``pols_maturity(t) x ret_alloc_pp() x (1 - annuitised_share())``; 0.0 where nothing is
-    allotted.  The annuitised part has no stream of its own: it raises the annuity the
-    insurer pays, :func:`payout_outgo`.
+    """The part of the final surplus allotment and of the allotted bonus reserve paid as capital
+    in month t, the insurer's cost: ``pols_maturity(t) x alloc x (1 - annuitised_share())`` with
+    ``alloc`` the sum of :func:`ret_alloc_pp` and :func:`bonus_capital_ret_pp`, the latter read
+    only where it is not 0.0; 0.0 where the sum is 0.0.  The annuitised part has no stream of its
+    own: it raises the annuity the insurer pays, :func:`payout_outgo`, and the bonus annuity is
+    paid by :func:`payout_sur_pp`, not by this cell.
     """
     alloc = ret_alloc_pp()
+    bonus_cap = bonus_capital_ret_pp()                               # noqa: F821
+    if bonus_cap != 0.0:
+        alloc = alloc + bonus_cap
     if alloc == 0.0:
         return 0.0
     return pols_maturity(t) * alloc * (1.0 - annuitised_share())

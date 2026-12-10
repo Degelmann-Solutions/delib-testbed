@@ -1111,7 +1111,9 @@ from the insurer's own means. It raises the capital that is annuitised or paid: 
 `av_maturity_pp()`, only where `ret_alloc_pp()` is not 0.0 (so the annuity rises in the ratio
 `(av_maturity_pp() + allotment) / av_maturity_pp()`, and a surplus annuity that is a share of
 `payout_guar_pp()` follows). The part not annuitised is paid as capital:
-`ret_alloc_strain(t) = pols_maturity(t) x ret_alloc_pp() x (1 - annuitised_share())`, added to
+`ret_alloc_strain(t) = pols_maturity(t) x ret_alloc_pp() x (1 - annuitised_share())` (with the bonus
+capital of an allotted bonus annuity added to `ret_alloc_pp()` where that is not 0, see "The allotted
+bonus annuity at Rentenbeginn" below), added to
 `claims(t, "MATURITY")`, subtracted beside `death_strain(t)` in `net_cf(t)` and
 `check_net_cf_resid(t)`, and added to `funded` in `check_benefit_funding_resid(t)` (the payment is
 already in `paid` through `claims`). The annuitised part has no stream of its own: it raises the
@@ -1120,6 +1122,38 @@ before *Rentenbeginn* the entitlement lapses in this rule. It is not carried for
 credited with interest. On `term_bonus_pp_init` 0 (the neutral value) every cell keeps its old
 expression. Simplest choice: the allotment is the stated amount as it stands, with no discounting
 and no survival or lapse weighting beyond `pols_maturity(t)`.
+
+### The allotted bonus annuity at Rentenbeginn
+
+A bonus annuity already allotted from surplus while the contract is still deferred is guaranteed
+from its allotment and is not part of the *Fondsguthaben*. The point states it as
+`bonus_annuity_pp_init`, a yearly amount in euros per policy; the neutral value is 0.0, and the
+rule acts only where that column is above 0 (the trigger). Where it is 0.0 every cell below returns
+its old value and no error is raised.
+
+- **Annuity part.** `payout_sur_pp()` is `max(0, bonus_annuity_pp_init) / 12` a month where the share
+  annuitised (`annuitised_share()`) is not 0, and 0.0 otherwise. The core's `payout_sur_inst_pp(t)`
+  takes the share, the escalation and the rhythm of the annuity, so the bonus annuity is paid in the
+  same way as the annuity from the *Fondsguthaben*, and only for the annuitised part. It stands in
+  the column `claims_annuity` through `annuity_payments(t)`, through `claims_annuity_bonus(t)`, and
+  in `payout_outgo(t)`, `net_cf(t)` and the two check cells, and not in the reserve, which rates the
+  guaranteed annuity alone.
+- **Capital part.** `bonus_capital_ret_pp()` is the bonus reserve per policy at *Rentenbeginn*,
+  unaccumulated: the stated `bonus_res_pp_init` where that is above 0; otherwise the value of the bonus
+  annuity at the applied factor, `bonus_annuity_pp_init / 12 x rf_unit / rentenfaktor_applied()`, and 0.0
+  where the factor is not above 0. The capital is paid to the part not annuitised, `1 -
+  annuitised_share()`, by the insurer: `ret_alloc_strain(t)` takes the sum of `ret_alloc_pp()` and
+  `bonus_capital_ret_pp()` where the latter is not 0.0, and `claims(t, "MATURITY")`, `net_cf(t)`,
+  `check_net_cf_resid(t)` and `check_benefit_funding_resid(t)` carry it through that cell. Where the
+  whole share is annuitised the capital part is 0 and nothing is paid as capital.
+- **Not annuitised with the fund.** `ret_alloc_pp()` and the annuity it buys (`payout_guar_pp()`,
+  `payout_capital_pp()`, `annuity_mth_pp()`) are unchanged: the bonus reserve is not converted at the
+  *Rentenfaktor* and not annuitised with the *Fondsguthaben*, because the bonus annuity is already paid.
+
+Simplest choice: the bonus annuity is paid as the stated amount, escalated and weighted by survival
+only as the core's instalments do it, with no discounting and no rise of its own; the bonus reserve is taken at
+its stated value or at the factor of the point, with no interest. The annuity and the capital
+rates are decisions of the model, not established market values.
 
 ### Reduction in yield
 

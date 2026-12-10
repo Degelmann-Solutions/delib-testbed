@@ -2172,6 +2172,12 @@ def ann_pp(k):
     though the paying and premium-free cohorts arrive with different per-policy reserves —
     and thereafter ``ann_pp(k) = ann_pp(k - 1) x (1 + ann_bonus_rate(k - 1))``.
 
+    That is the rule of ``teildynamisch``, the neutral *Überschussverwendung*
+    (``surplus_use_payout()``).  On every other use the annuity is the sum of its two parts:
+    in the year of the conversion ``ann_conv_pp() + ann_sur_pp(k)`` and after it
+    ``ann_guar_pp() + ann_sur_pp(k)``, so that for ``volldynamisch`` the whole annuity rises by
+    ``sur_ann_growth`` a year; ``konstant`` and ``fallend`` raise through :func:`ann_sur_pp`.
+
     ``pols_if(t_conv())`` is the count at the **first payout month**, which is the count at
     the start of payout year ``T``: the conversion is struck on the cohort that reaches
     *Rentenbeginn*.
@@ -2194,6 +2200,15 @@ def ann_pp(k):
     start = max(0, k_conv())
     if k < start:
         return 0.0
+    use = surplus_use_payout()                                       # noqa: F821
+    if use != "teildynamisch":
+        if k == start:
+            if k_conv() < 0:
+                return annuity_pp_init() + annuity_sur_pp_init()      # noqa: F821
+            if pols_if(max(0, t_conv())) <= 0.0:
+                return 0.0
+            return ann_conv_pp() + ann_sur_pp(k)
+        return ann_guar_pp() + ann_sur_pp(k)
     if k == start:
         if k_conv() < 0:
             return annuity_pp_init() + annuity_sur_pp_init()          # noqa: F821
@@ -2202,6 +2217,47 @@ def ann_pp(k):
         return (fund_at_conv() / pols_if(max(0, t_conv())) / param("rf_unit")       # noqa: F821
                 * rentenfaktor_applied() * param("ann_freq"))        # noqa: F821
     return ann_pp(k - 1) * (1.0 + ann_bonus_rate(k - 1))
+
+
+def ann_conv_pp():
+    """The annual annuity the conversion strikes at *Rentenbeginn*, per annuitant.
+
+    ``fund_at_conv() / pols_if(t_conv()) / rf_unit x rentenfaktor_applied() x ann_freq``,
+    the cohort-average annuity of :func:`ann_pp` in the year of the conversion.  0.0 where
+    the conversion is not inside the projection (``k_conv() < 0`` or ``k_conv() >=
+    proj_len_y()``) and where nobody is left to convert.
+    """
+    if k_conv() < 0 or k_conv() >= proj_len_y():
+        return 0.0
+    if pols_if(max(0, t_conv())) <= 0.0:
+        return 0.0
+    return (fund_at_conv() / pols_if(max(0, t_conv())) / param("rf_unit")       # noqa: F821
+            * rentenfaktor_applied() * param("ann_freq"))            # noqa: F821
+
+
+def ann_sur_pp(k):
+    """The *Überschussrente* of projection year k as an annual amount, by the
+    *Überschussverwendung* of the payout, the core's :func:`surplus_use_payout`.
+
+    0.0 before *Rentenbeginn* and outside the frame.  ``teildynamisch``:
+    ``ann_pp(k) - ann_guar_pp()``.  ``volldynamisch``: there is no extra annuity at
+    *Rentenbeginn* and the whole annuity rises by ``sur_ann_growth`` a year,
+    ``(ann_guar_pp() + u0) x (1 + sur_ann_growth) ** j - ann_guar_pp()`` with j the years
+    since *Rentenbeginn* and ``u0`` the stated *Überschussrente* of a point in payment, else 0.
+    Any other use raises ``ValueError`` naming it: its rule is not built.
+    """
+    start = max(0, k_conv())
+    if k < start or k >= proj_len_y():
+        return 0.0
+    use = surplus_use_payout()                                       # noqa: F821
+    if use == "teildynamisch":
+        return ann_pp(k) - ann_guar_pp()
+    guar = ann_guar_pp()
+    u0 = annuity_sur_pp_init() if is_payout_init() else 0.0          # noqa: F821
+    j = k - start
+    if use == "volldynamisch":
+        return (guar + u0) * (1.0 + param("sur_ann_growth")) ** j - guar          # noqa: F821
+    raise ValueError("surplus_use_payout " + use + " is not built in the Basisrente")
 
 
 def ann_mth_pp(t):
@@ -2235,7 +2291,7 @@ def ann_guar_pp():
     """G: the **guaranteed** annual annuity per annuitant, level over the payout.
 
     Ahead of the annuity the annuity the conversion strikes at *Rentenbeginn*,
-    ``ann_pp(k_conv())``, the fund times the applied *Rentenfaktor*: once struck it is
+    :func:`ann_conv_pp`, the fund times the applied *Rentenfaktor*: once struck it is
     guaranteed.  On a point in payment at the valuation date the guaranteed annuity it
     states, the core's ``annuity_pp_init()``.  The *Überschussrente* is the rest of
     :func:`ann_pp`, :func:`payout_sur_pp_mth`.
@@ -2244,7 +2300,7 @@ def ann_guar_pp():
         return annuity_pp_init()                                     # noqa: F821
     if k_conv() < 0 or k_conv() >= proj_len_y():
         return 0.0
-    return ann_pp(k_conv())
+    return ann_conv_pp()
 
 
 def payout_guar_pp():
@@ -2277,12 +2333,14 @@ def payout_sur_pp_mth(t):
     """U(t): the *Überschussrente* a month in month t, by the *Überschussverwendung* of the
     payout, the core's :func:`surplus_use_payout`.
 
+    ``volldynamisch``: :func:`ann_sur_pp` per month, ``ann_sur_pp(proj_year(t)) / ann_freq``,
+    the whole annuity rising by ``sur_ann_growth`` a year over the guaranteed one.
     ``teildynamisch``, the neutral value: the rise of the annuity by
     :func:`ann_bonus_rate`, compounding once a year on the payout anniversary, over the
     guaranteed annuity, ``(ann_pp(proj_year(t)) - ann_guar_pp()) / ann_freq``; nil in the
     first payout year ahead of the annuity, the stated *Überschussrente* rising with the
-    rest on a point in payment.  Every other use of the list (``volldynamisch``,
-    ``konstant``, ``fallend``) raises ``ValueError`` naming it: its rule is not built.  0.0
+    rest on a point in payment.  ``konstant`` and ``fallend`` raise ``ValueError`` naming the
+    use: its rule is not built.  0.0
     before *Rentenbeginn* and outside the frame.
 
     Override reason: the Überschussrente of the year is the rise of the annual annuity by
@@ -2290,10 +2348,9 @@ def payout_sur_pp_mth(t):
     """
     if t < max(0, t_conv()) or t >= proj_len():
         return 0.0
-    use = surplus_use_payout()                                       # noqa: F821
-    if use != "teildynamisch":
-        raise ValueError("surplus_use_payout " + use + " is not built in the Basisrente")
-    return (ann_pp(proj_year(t)) - ann_guar_pp()) / param("ann_freq")           # noqa: F821
+    if surplus_use_payout() == "teildynamisch":                      # noqa: F821
+        return (ann_pp(proj_year(t)) - ann_guar_pp()) / param("ann_freq")       # noqa: F821
+    return ann_sur_pp(proj_year(t)) / param("ann_freq")              # noqa: F821
 
 
 def db_pp(k):
@@ -2790,7 +2847,9 @@ def check_annuity_roll_fwd_resid(k):
 
     * inside the payout phase, ``|ann_pp(k) - ann_pp(k - 1) x (1 + ann_bonus_rate(k - 1))|``
       — the *Überschussrente* compounds and nothing else touches the annuity once it is
-      struck;
+      struck; on a use other than ``teildynamisch`` instead, from ``k >= start``,
+      ``|ann_pp(k) - ann_guar_pp() - ann_sur_pp(k)|``, except in the year ``k = start`` of a
+      point in payment at the valuation date;
     * before it, ``|ann_pp(k)|`` and the year's ``|pols_gtd(t)|`` — nothing is in payment
       before *Rentenbeginn*;
     * ``|12 x ann_mth_pp(t) - ann_pp(k)|`` over the year's months — the twelve instalments
@@ -2809,8 +2868,11 @@ def check_annuity_roll_fwd_resid(k):
     resid = 0.0
     if k < start:
         resid += abs(ann_pp(k))
-    elif k > start:
-        resid += abs(ann_pp(k) - ann_pp(k - 1) * (1.0 + ann_bonus_rate(k - 1)))
+    elif surplus_use_payout() == "teildynamisch":                    # noqa: F821
+        if k > start:
+            resid += abs(ann_pp(k) - ann_pp(k - 1) * (1.0 + ann_bonus_rate(k - 1)))
+    elif k > start or not is_payout_init():                          # noqa: F821
+        resid += abs(ann_pp(k) - ann_guar_pp() - ann_sur_pp(k))
     for t in range(12 * k, 12 * k + 12):
         if k < start or t > gtd_end_t():
             resid += abs(pols_gtd(t))

@@ -16,7 +16,8 @@ the core").
 - *The decomposition:* in every month the annuity paid is the guaranteed instalment and the
   *Überschussrente* of the core times the count in payment; the guaranteed instalment is
   level, the *Überschussrente* nil in the first payout year and the rise by the bonus rate
-  after it; a use of the surplus other than ``teildynamisch`` raises in a scratch copy.
+  after it; ``volldynamisch`` in a scratch copy raises the whole annuity by ``sur_ann_growth`` a
+  year with no extra annuity at *Rentenbeginn*; ``konstant`` raises in a scratch copy.
 - *The factor and the present value:* Basis' applied *Rentenfaktor* is the core's
   ``rf_applied`` by ``rf_form`` times its option reduction, the guaranteed factor the column
   ``rf_guar_pp``, the current factor ``rf_curr`` the insurer's table; the diagnostic
@@ -163,15 +164,57 @@ def test_the_annuity_is_the_guaranteed_part_and_the_surplus(point_id, product_mo
 
 def test_a_use_of_the_surplus_not_built_raises(tmp_path):
     folder = product_copy(tmp_path, BASIS)
-    edit_point(folder, 1, surplus_use_payout="volldynamisch")
+    edit_point(folder, 1, surplus_use_payout="konstant")
     model = mx.read_model(folder / MODELS[BASIS], name="BasisSurplusUseProbe")
     try:
         item = model.Projection[1]
         assert item.payout_sur_pp_mth(item.t_conv() - 1) == 0.0
-        with pytest.raises(Exception, match="surplus_use_payout volldynamisch is not built"):
+        with pytest.raises(Exception, match="surplus_use_payout konstant is not built"):
             item.payout_sur_pp_mth(item.t_conv())
     finally:
         model.close()
+
+
+def test_volldynamisch_raises_the_whole_annuity_by_the_item_a_year(tmp_path):
+    folder = product_copy(tmp_path, BASIS)
+    edit_point(folder, 1, surplus_use_payout="volldynamisch")
+    model = mx.read_model(folder / MODELS[BASIS], name="BasisVolldynamischProbe")
+    try:
+        item = model.Projection[1]
+        growth = float(tariff_type_value("sur_ann_growth"))
+        assert growth == 0.015
+        start = item.k_conv()
+        assert 0 <= start < item.proj_len_y() - 1
+        assert item.ann_guar_pp() == item.ann_conv_pp() > 0.0
+        assert item.payout_sur_pp_mth(item.t_conv() - 1) == 0.0
+        for t in range(12 * start, 12 * start + 12):
+            assert item.claims_annuity_bonus(t) == 0.0, t
+        for k in range(start, item.proj_len_y()):
+            j = k - start
+            assert item.ann_pp(k) == pytest.approx(item.ann_guar_pp() * 1.015 ** j,
+                                                   rel=1e-12), k
+            assert item.ann_sur_pp(k) == pytest.approx(item.ann_pp(k) - item.ann_guar_pp(),
+                                                       abs=1e-9), k
+        assert item.ann_sur_pp(start + 1) > 0.0
+        checks = [n for n in dir(item) if n.startswith("check_") and not n.endswith("_resid")
+                  and not item.cells[n].parameters]
+        assert "check_annuity_roll_fwd" in checks and "check_conversion" in checks
+        for name in checks:
+            assert getattr(item, name)() is True, name
+        assert item.payout_sur_pp_mth(item.t_conv() + 12) == pytest.approx(
+            item.ann_sur_pp(start + 1) / item.param("ann_freq"), rel=1e-12)
+    finally:
+        model.close()
+
+
+def test_teildynamisch_is_the_same_with_and_without_the_form(product_models):
+    item = product_models(BASIS).Projection[1]
+    start = item.k_conv()
+    assert item.surplus_use_payout() == "teildynamisch"
+    assert item.ann_guar_pp() == item.ann_conv_pp() == item.ann_pp(start)
+    for k in range(start + 1, item.proj_len_y()):
+        assert item.ann_pp(k) == item.ann_pp(k - 1) * (1.0 + item.ann_bonus_rate(k - 1)), k
+        assert item.ann_sur_pp(k) == item.ann_pp(k) - item.ann_guar_pp(), k
 
 
 @pytest.mark.parametrize("point_id", range(1, OLD_POINTS[BASIS] + 1))

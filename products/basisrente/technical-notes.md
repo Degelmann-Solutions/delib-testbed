@@ -1222,6 +1222,26 @@ ann_pp(k)     = annuity_pp_init                             if k = 0 and T < 0
 ann_mth_pp(t) = ann_pp(proj_year(t)) / ann_freq         for t ≥ max(0, 12T), else 0
 ```
 
+The rule above is the use `teildynamisch` of `surplus_use_payout`, the neutral value. On `volldynamisch`
+there is no extra annuity at *Rentenbeginn* and the whole annuity rises by the item `sur_ann_growth`
+(`0.015`, a Setzung, decision of the owner, 2026-12-08) a year. The guaranteed annuity is
+`ann_guar_pp() = ann_conv_pp()`, the annuity the conversion strikes (0.0 outside the frame or with nobody
+left to convert), and the *Überschussrente* of the year is `ann_sur_pp(k)`:
+
+```
+ann_sur_pp(k) = ann_pp(k) − ann_guar_pp()                              teildynamisch
+              = (G + u0) × (1 + sur_ann_growth)^j − G                  volldynamisch
+              = 0                                                      k < max(0, T) or k ≥ proj_len_y()
+ann_pp(k)     = ann_conv_pp() + ann_sur_pp(k)   if k = T ≥ 0,    G + ann_sur_pp(k)   if k > max(0, T)
+```
+
+with `G = ann_guar_pp()`, `j = k − max(0, T)` and `u0 = annuity_sur_pp_init()` on a point in payment, else 0.
+`payout_sur_pp_mth(t)` is `ann_sur_pp(proj_year(t)) / ann_freq`; `konstant` and `fallend` still raise
+`ValueError("surplus_use_payout … is not built in the Basisrente")`. `check_annuity_roll_fwd_resid(k)` checks
+the fortschreibung only on `teildynamisch`; on every other use it checks `|ann_pp(k) − G − ann_sur_pp(k)|` from
+`k = max(0, T)`, except in the year of the valuation date of a point in payment. Simplest choice taken: the
+growth rate is one item for every point and does not vary by year or scenario.
+
 The annuity is struck once and uplifted once a year, so the twelve instalments of a payout year are
 equal and the thirteenth is `(1 + b)` times the twelfth; `check_annuity_roll_fwd()` asserts both the
 compounding and `12 × ann_mth_pp(t) = ann_pp(k)` across each year's months.

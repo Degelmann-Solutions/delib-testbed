@@ -515,6 +515,21 @@ def horizon_rest_mth():
     return 0
 
 
+def benefit_pct_stated(g):
+    """The share of the annuity agreed in the contract for *Pflegegrad* ``g``, -1 for none.
+
+    ``float(model_point()["benefit_pct_pg<g>"])`` for ``g`` 1 to 5.  A value from 0 to 1 is
+    the *vereinbarte* percentage of this contract; the neutral value -1.0 leaves the grade
+    to the *Leistungsstaffel* of the tariff.  A value above 1.0 is rejected with a
+    ``ValueError`` that names the column.
+    """
+    column = "benefit_pct_pg%d" % g
+    value = float(model_point()[column])                             # noqa: F821
+    if value > 1.0:
+        raise ValueError("%s is %s: a share of the annuity is at most 1.0" % (column, value))
+    return value
+
+
 def benefit_pct(g):
     """pi_g: the *Leistungsstaffel* percentage at *Pflegegrad* ``g``.
 
@@ -537,7 +552,15 @@ def benefit_pct(g):
     2012, 2013 and 2015 read their own ``delib_std`` rows, 0 / 40 / 70 / 100 / 100 %, and
     every other generation the rows of every generation.  The read is
     ``table_generation(...)`` of the table, so no formula here branches on the generation.
+
+    **The percentage agreed in the contract goes first.**  Where the column
+    ``benefit_pct_pg<g>`` of the model point is 0 or more, :func:`benefit_pct_stated` is the
+    percentage of the grade and the table is not read; the grades agreed with -1.0 read the
+    table as before, grade by grade.
     """
+    stated = benefit_pct_stated(g)
+    if stated >= 0.0:
+        return stated
     table = data.benefit_scale_table_dict_of(                        # noqa: F821
         table_generation(data.benefit_scale_table_generations()))    # noqa: F821
     return float(table["benefit_pct"][

@@ -566,6 +566,8 @@ active and in-care mortality of the 1992 bases on their own sex. The best estima
 the top *Pflegegrad* — and a schedule of percentages of it by grade. Everything else in the benefit
 design is a modifier on that schedule.
 
+**The agreed percentages go first.** The percentage of a grade can also be agreed for the single contract (columns `benefit_pct_pg1` to `benefit_pct_pg5` of the model point, in steps, not falling with the grade, grade 1 may pay 10 or 20 %). An agreed percentage goes before the percentage of the tariff schedule, grade by grade; where none is agreed (-1.0), the schedule applies unchanged. Benefit, waiver, premium equivalence and reserve follow the agreed percentage.
+
 **What it does.** Time spent at each grade is very unequal — a person entering at grade 2 and
 deteriorating spends most of the spell at grades 2 and 3 and only the final months at grade 5
 [unverified] — so **the time-weighted average benefit percentage over a spell is far below 100 %**,

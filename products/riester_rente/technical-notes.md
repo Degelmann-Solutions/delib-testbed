@@ -309,7 +309,7 @@ value; the points are described under *Worked example*.
 | `bonus_si_init` | number ≥ 0 | The bonus sum already allotted at the valuation date. Neutral value `0.0` on every point | none |
 | `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point | the stated entitlement of the *Schlussüberschussanteil* in `slueb_pp()` (section "Conversion at *Rentenbeginn*"), and the pro-rata share paid on a death or surrender before *Rentenbeginn* in `term_bonus_exit_pp()` (section "The pro-rata terminal bonus on an exit") |
 | `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | 18 (section "The allotted bonus annuity") |
-| `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | 18 (section "The allotted bonus annuity") |
+| `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | 18 (section "The allotted bonus annuity"), and the bonus reserve paid on a death or surrender before *Rentenbeginn* in `bonus_capital_exit_pp()` (section "The bonus reserve on an exit") |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
 | `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
@@ -1325,8 +1325,8 @@ the end of projection year `k`:
     term_bonus_exit_pp(k) = s · min( 1 , elapsed(k) / total )     where s > 0, is_accum_y(k), total > 0
                           = 0                                      otherwise
 
-    benefit_death_pp(t)   = db_pp(k) + term_bonus_exit_pp(k)       in accumulation, k = proj_year(t)
-    benefit_lapse_pp(t)   = cv_pp(k) + term_bonus_exit_pp(k)       k = proj_year(t)
+    benefit_death_pp(t)   = db_pp(k) + term_bonus_exit_pp(k) + bonus_capital_exit_pp(k)    in accumulation, k = proj_year(t)
+    benefit_lapse_pp(t)   = cv_pp(k) + term_bonus_exit_pp(k) + bonus_capital_exit_pp(k)    k = proj_year(t)
 
 The share is not subject to the *Stornoabzug*. `db_pp`, `cv_pp`, `transfer_value_pp` and the account carry
 no part of it, and an *Anbieterwechsel* does not pay it. Only the stated stock `term_bonus_pp_init` is
@@ -1336,6 +1336,27 @@ neutral value `0.0`, on a contract in payment and where the start lies before th
 raises no error on the neutral values.
 `check_av_roll_fwd_resid(k)` deducts the bonus paid on the year's deaths and surrenders from the releases,
 because it is not released from the account. No other check cell changes.
+
+**The bonus reserve on an exit (`bonus_annuity_pp_init`, `bonus_res_pp_init`).** The bonus reserve of an
+allotted bonus annuity is the client's own cover, so a death or a surrender before *Rentenbeginn* also
+pays it in full, not only the pro-rata terminal bonus. With `b = bonus_annuity_pp_init`, `k` the projection
+year of the exit and `R = rentenfaktor_applied()`:
+
+    bonus_capital_exit_pp(k) = bonus_res_pp_init · Π_{j=0}^{k} (1 + decl_rate(j))     where b > 0, bonus_res_pp_init > 0, is_accum_y(k)
+                             = bonus_capital_ret_pp()                           where b > 0, bonus_res_pp_init = 0, is_accum_y(k)
+                             = 0                                                otherwise
+
+    benefit_death_pp(t)   = db_pp(k) + term_bonus_exit_pp(k) + bonus_capital_exit_pp(k)
+    benefit_lapse_pp(t)   = cv_pp(k) + term_bonus_exit_pp(k) + bonus_capital_exit_pp(k)
+
+The reserve is carried at the declared rate `decl_rate(j)` up to the end of the exit year, as the
+stated reserve is carried to *Rentenbeginn*. Where the column is 0 the exit pays the value of the bonus
+annuity at the applied factor, `bonus_capital_ret_pp()`, without any accrual to the exit year. As for the
+terminal bonus, no *Stornoabzug* is taken on it, and `db_pp`, `cv_pp`, `transfer_value_pp` and the account
+carry no part of it. An *Anbieterwechsel* does not pay it. The rule is zero where `b = 0`, on a contract in
+payment and where the start lies before the valuation date, so it raises no error on the neutral values.
+`check_av_roll_fwd_resid(k)` deducts it, together with the terminal bonus, from the year's releases,
+because it too is paid from outside the account. No other check cell changes.
 
 **Death and surrender benefits are published gross of the *Rückzahlungsbetrag***: the provider
 withholds all Zulagen and all § 10a relief and remits them to the ZfA [R14], but that is a **tax

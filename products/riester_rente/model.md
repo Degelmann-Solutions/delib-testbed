@@ -417,8 +417,8 @@ Where `transfer_out_m` (the policy month of the transfer out, counted from 1, 0 
 
 | Cells | Decrement | Benefit | Charge retained |
 |---|---|---|---|
-| `pols_death(t)` | `q_mth(t)` | `db_pp(k) = A(k + 1)`, gross, plus the pro-rata terminal bonus `term_bonus_exit_pp(k)` where `term_bonus_pp_init` is above 0 | none |
-| `pols_lapse(t)` | `w_mth(t)` on the survivors of the month's mortality | `cv_pp(k) = 0.98 · A(k + 1)`, plus the pro-rata terminal bonus `term_bonus_exit_pp(k)` where `term_bonus_pp_init` is above 0, which takes no *Stornoabzug* | the 2 % *Stornoabzug* on `cv_pp` only |
+| `pols_death(t)` | `q_mth(t)` | `db_pp(k) = A(k + 1)`, gross, plus the pro-rata terminal bonus `term_bonus_exit_pp(k)` where `term_bonus_pp_init` is above 0, plus the bonus reserve `bonus_capital_exit_pp(k)` where `bonus_annuity_pp_init` is above 0 | none |
+| `pols_lapse(t)` | `w_mth(t)` on the survivors of the month's mortality | `cv_pp(k) = 0.98 · A(k + 1)`, plus the pro-rata terminal bonus `term_bonus_exit_pp(k)` where `term_bonus_pp_init` is above 0, plus the bonus reserve `bonus_capital_exit_pp(k)` where `bonus_annuity_pp_init` is above 0, both of which take no *Stornoabzug* | the 2 % *Stornoabzug* on `cv_pp` only |
 | `pols_transfer(t)` | `θ_mth(t)` on the survivors of both | `max(0, A(k + 1) − 50,00 €)` | the flat 50,00 € |
 | the commuted cohort at `t_conv()` | — | `commutation_pp()`, the whole capital | none |
 

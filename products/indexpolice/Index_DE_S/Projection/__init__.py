@@ -371,6 +371,12 @@ def index_switch_m():
     return int(model_point()["index_switch_m"])
 
 
+def fx_factor_on():
+    """1 where a currency factor applies to the *Indexrendite* of the index, from the class
+    column ``fx_factor_on``; 0 otherwise, the neutral value. Read by :func:`fx_adjusted` alone."""
+    return int(model_point()["fx_factor_on"])
+
+
 def death_min_rate():
     """The *Mindesttodesfallschutz* floor on the death benefit, as a fraction of ``BS``.
 
@@ -1638,13 +1644,29 @@ def index_credit_rate(k):
     return sum(share * index_credit_rate_of(key, k) for key, share in parts)
 
 
+def fx_adjusted(rate):
+    """The *Indexrendite* ``rate`` of a policy year, converted into euro where the index is
+    quoted in a foreign currency: ``(1 + rate) x fx_factor_ann - 1``, floored at 0 as the
+    credit is.
+
+    ``fx_factor_ann`` is the ratio of the euro exchange rates at the end and at the start of
+    the *Indexjahr*, a Setzung of 0.98 (the foreign currency loses 2 % a year against the
+    euro), the same for every year and every index. Where :func:`fx_factor_on` is not 1 the
+    rate is returned unchanged, and the parameter is not read; no error is raised there.
+    """
+    if fx_factor_on() != 1:
+        return rate
+    return max((1.0 + rate) * param("fx_factor_ann") - 1.0, 0.0)    # noqa: F821
+
+
 def index_credit_rate_of(key, k):
     """``rho(k)`` of the index ``key``: ``max(S(k), 0)`` in the Cap design,
     ``max(q(k) Y(k), 0)`` in the *Partizipationsquote* design, each of that index; the floor
-    is on the year of each index."""
+    is on the year of each index, and the currency factor :func:`fx_adjusted` is applied
+    last."""
     if payoff_form() == "quote":
-        return max(index_quote_of(key, k) * index_return_year_of(key, k), 0.0)
-    return max(index_sum_of(key, k), 0.0)
+        return fx_adjusted(max(index_quote_of(key, k) * index_return_year_of(key, k), 0.0))
+    return fx_adjusted(max(index_sum_of(key, k), 0.0))
 
 
 def index_part_base_pp(k, i):
@@ -4012,18 +4034,19 @@ def index_credit_upper_of(key, k):
     :func:`check_index_credit_resid` holds the rate to: ``q(k) max(Y(k), 0)`` in the
     *Partizipationsquote* design, twelve Caps in the Cap design, in the *Indexjahr* begun
     the return so far and a Cap for each open month; off the policy year a Cap for each
-    month of :func:`index_months_open`."""
+    month of :func:`index_months_open`. Every value is converted by the currency factor
+    :func:`fx_adjusted`, so the bound is the converted one, the same as the rate's."""
     if payoff_form() == "quote":
-        return index_quote_of(key, k) * max(index_return_year_of(key, k), 0.0)
+        return fx_adjusted(index_quote_of(key, k) * max(index_return_year_of(key, k), 0.0))
     if index_year_offset_m() != 0:
         caps = len(index_months_open(k)) * index_cap_of(key, k)
         if index_year_begun(k):
-            return index_ytd_return_init() + caps
-        return caps
+            return fx_adjusted(index_ytd_return_init() + caps)
+        return fx_adjusted(caps)
     if index_year_begun(k):
-        return (index_ytd_return_init()
-                + len(index_months_open(k)) * index_cap_of(key, k))
-    return 12.0 * index_cap_of(key, k)
+        return fx_adjusted(index_ytd_return_init()
+                           + len(index_months_open(k)) * index_cap_of(key, k))
+    return fx_adjusted(12.0 * index_cap_of(key, k))
 
 
 def check_index_credit():

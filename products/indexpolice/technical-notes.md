@@ -379,7 +379,7 @@ from its base value, so that no column is carried without being tested.
 | `index_share2` | number, 0 to 1 | The share of the account in the index that follows the second index. Neutral value `0.0` on every point | none |
 | `index_id_next` | enum {zero_path, houseidx_vol5, eqidx_vol17}, or `-` for empty | Key of the index from the switch month on; `-` for no switch. Neutral value `-` on every point | none |
 | `index_switch_m` | int ≥ 0 | Policy month of the switch of the index; 0 for never. Neutral value `0` on every point | none |
-| `fx_factor_on` | int, 0 to 1 | 1 where a currency factor applies to the index return, 0 otherwise. Neutral value `0` on every point | none |
+| `fx_factor_on` | int, 0 to 1 | 1 where a currency factor applies to the index return, 0 otherwise. Neutral value `0` on every point Read by `fx_factor_on()`, which `fx_adjusted()` reads before it converts the rate and the bound of the index credit with `fx_factor_ann` (`param_tariff_type.csv`; "The currency factor on the index return") | none |
 | `guar_sv_table_id` | enum {none, tabelle_a, tabelle_b} | Key of the table of guaranteed surrender values; none for none. Neutral value `none` on every point | none |
 | `av_prem_ytd_pp_init` | number ≥ 0 | The premiums and top-ups paid in since the last index date at the valuation date, per policy; they do not take part in the running index year. Neutral value `0.0` on every point Read by `index_base_pp` in the *Indexjahr* begun, which leaves it out of the base (phase B, block 43). | none |
 | `av_min_pp_init` | number ≥ 0 | The shadow account of the minimum surrender value at the valuation date, per policy; 0 for the derived one. Neutral value `0.0` on every point Read by `av_min_pp`, which opens at it where it is above 0 (phase B, block 43). | none |
@@ -416,7 +416,7 @@ points, four *Rechnungszins* cohorts and four *Garantieniveaus*.
 | 20 | **Schema point: agreed future events.** Descends from point 7 and is still computed as point 7: no formula reads the columns it sets; as 7 with `policy_id` = `DE-IDX-0020`, `bfz_share` = `0.5`, `reinstate_m` = `133`, `dyn_rate` = `0.03`, `dyn_end_m` = `240`, `dyn_form` = `benefit`, `dyn_step_form` = `triennial`, `topup_m` = `61`, `topup_amount` = `5000.0`, `topup_effect` = `fund`, `nv_m` = `73`, `nv_sum` = `10000.0`, `nv_end_age` = `50`, `wd_m` = `85`, `wd_amount` = `2000.0`, `call_from_m` = `241`, `extend_term_m` = `60`, `extend_m` = `229`, `annuitize_share` = `0.5`, `change_m` = `49`, `prem_freq_next` = `quarterly`, `prem_adj_m` = `37`, `prem_adj_factor` = `0.9`, `transfer_in_m` = `25`, `transfer_in_amount` = `8000.0`, `transfer_out_m` = `145`, `transfer_allowed` = `0`, `va_m` = `97`, `va_share` = `0.5`, `va_origin` = `1`, `collective_exit_m` = `109`; `pup_m` is that of point 7, `0`, since `pup_start_mth` reads the column |
 | 21 | **Schema point: annuity and benefit phase.** Descends from point 8 and is still computed as point 8: no formula reads the columns it sets; as 8 with `policy_id` = `DE-IDX-0021`, `deferment_period_m` = `120`, `ret_month` = `7`, `ret_age_earliest` = `62`, `ret_age_latest` = `72`, `ret_shift_m` = `-12`, `rf_guar_pp` = `27.5`, `rf_guar_share` = `0.5`, `rf_form` = `guar_only`, `rf_int` = `0.0125`, `rf_clause` = `trustee`, `rf_reduced` = `1`, `annuity_guar_pp` = `1800.0`, `guarantee_period_m` = `60`, `guarantee_period_m_next` = `180`, `annuity_death_form` = `capital_less_annuity`, `annuity_term_m` = `240`, `annuity_freq` = `quarterly`, `annuity_freq_next` = `annual`, `annuity_timing` = `arrears`, `annuity_esc_rate` = `0.01`, `survivor_share` = `0.6`, `annuity_pp_init` = `2400.0`, `annuity_sur_pp_init` = `120.0`, `annuity_sur_guar_pp_init` = `60.0`, `annuity_duration_m_init` = `24`, `guarantee_m_left_init` = `36`, `annuity_paid_cum_pp_init` = `4800.0`, `capital_conv_pp_init` = `60000.0`, `payout_arrears_pp_init` = `200.0`, `overpaid_pp_init` = `100.0`, `cover_end_age` = `65`, `prem_end_age` = `60`, `karenz_m` = `6`, `karenz_m_left_init` = `3`, `claim_duration_m_init` = `18`, `claim_pending_m_init` = `4` |
 | 22 | **Schema point: funds and guarantee.** Descends from point 9 and is still computed as point 9: no formula reads the columns it sets; as 9 with `policy_id` = `DE-IDX-0022`, `fund_units_init` = `50.0`, `unit_price_init` = `105.0`, `surplus_units_init` = `5.0`, `fund_id` = `fonds_a`, `fund_alloc_id` = `mix_a`, `fund_alloc_next_id` = `mix_b`, `fund_switch_m` = `61`, `rebalancing` = `1`, `glide_rule_id` = `standard`, `units_guard_init` = `20.0`, `unit_price_guard_init` = `102.0`, `guarantee_base` = `savings`, `guarantee_scope` = `surrender`, `lockin_rule` = `annual`; it states `guar_capital_pp` = `0.0`, the value of point 9, since the guaranteed capital reads it (phase B, block 43) |
-| 23 | **Schema point: the tariff's own new columns.** Descends from point 10 and is still computed as point 10: no formula reads the columns it sets; as 10 with `policy_id` = `DE-IDX-0023`, `elect_w_init` = `0.5`, `elect_step` = `0.25`, `index_id2` = `houseidx_vol5`, `index_share2` = `0.4`, `index_id_next` = `eqidx_vol17`, `index_switch_m` = `49`, `fx_factor_on` = `1`, `guar_sv_table_id` = `tabelle_a`, `sockel_cum_pp_init` = `350.0`; it states `index_month` = `1`, `index_m_elapsed_init` = `0`, `index_ytd_return_init`, `av_prem_ytd_pp_init` and `av_min_pp_init` = `0.0`, the values of point 10, since the *Indexjahr* and the shadow account read them (phase B, block 43) |
+| 23 | **Schema point: the tariff's own new columns.** Descends from point 10 and is computed as point 10, except that `fx_factor_on` = `1` takes effect: its index return is converted by `fx_factor_ann` in every *Indexjahr* (section "The currency factor on the index return"); as 10 with `policy_id` = `DE-IDX-0023`, `elect_w_init` = `0.5`, `elect_step` = `0.25`, `index_id2` = `houseidx_vol5`, `index_share2` = `0.4`, `index_id_next` = `eqidx_vol17`, `index_switch_m` = `49`, `guar_sv_table_id` = `tabelle_a`, `sockel_cum_pp_init` = `350.0`; it states `index_month` = `1`, `index_m_elapsed_init` = `0`, `index_ytd_return_init`, `av_prem_ytd_pp_init` and `av_min_pp_init` = `0.0`, the values of point 10, since the *Indexjahr* and the shadow account read them (phase B, block 43) |
 
 **The points of the schema build.** Points 14 to 23 were added by the schema build (`docs/vorbau.md`, stage A5). Each descends from one of the points 1 to 10: it carries that point's value in every column a formula reads, a `policy_id` of its own, and values that are not neutral in the new columns of one group of the schema of the model points (`docs/core.md`, "The schema of the model points"), columns the core checks and no formula reads. Its computation is therefore still that of the point it descends from; the computation behind the columns is not built. The values are settings of the build, each chosen within its column's range alone: they need not fit one another or the tariff, and the commit that first computes a column has to set the point right.
 
@@ -751,7 +751,7 @@ points, and on every shipped point, nothing changes and no error is raised.
 | `min(r, C)` | `index_return_capped_mth(t)` | the month's capped return, on the frame |
 | `S(k)` | `index_sum(k)` | `Σ_{m=1..12} min(r(k,m), C(k))` |
 | `Y(k)` | `index_return_year(k)` | `Π_{m=1..12}(1 + r(k,m)) − 1`, the compounded raw year return |
-| `ρ(k)` | `index_credit_rate(k)` | the *Indexrendite*: `max(S(k), 0)` in the Cap form, `max(q(k)·Y(k), 0)` in the *Quote* form |
+| `ρ(k)` | `index_credit_rate(k)` | the *Indexrendite*: `max(S(k), 0)` in the Cap form, `max(q(k)·Y(k), 0)` in the *Quote* form, converted by `fx_adjusted` where `fx_factor_on` = 1 |
 | `X(k)`, `U(k)` | `index_credit_pp(k)`, `surplus_credit_pp(k)` | the *Indexgutschrift* `ρ(k)·w(k)·G(k)`; the safe-arm credit `(1−w(k))·b(k)·G(k)` |
 | `B(k)` | `opt_budget_pp(k)` | the option budget, `w(k)·b(k)·G(k)` |
 | `K(k)` | `credit_cum_pp(k)` | the *Höchststandsicherung* ledger, `Σ_{u<k} (X(u) + U(u))` |
@@ -889,6 +889,25 @@ holds by construction and is asserted in the test module. On the annual grid the
 inside a single cells and could not be read off the projection at all; here *capped above and not
 floored below* is visible month by month, which is the one feature of this product most often
 misdescribed.
+
+### The currency factor on the index return
+
+Where the index is quoted in a foreign currency the *Indexrendite* of the year is converted into euro, once
+the floor has been taken on the index's own return. The switch is the model point's `fx_factor_on` (1 where
+the factor applies, 0 otherwise), and the factor is the row `fx_factor_ann` of `param_tariff_type.csv`:
+
+    ρ(k) = fx_adjusted( max( S(k), 0 ) )              the Cap form
+    ρ(k) = fx_adjusted( max( q(k) · Y(k), 0 ) )       the Quote form
+    fx_adjusted(r) = max( (1 + r) · fx_factor_ann − 1, 0 )   where fx_factor_on = 1, else r
+
+`fx_factor_ann` = 0,98 is the ratio of the euro exchange rates at the end and at the start of the *Indexjahr*,
+a **[std]** *Setzung* of the owner (decision of 2026-12-08): the foreign currency loses 2 % a year against the
+euro, the same for every year and every index. The floor at zero holds after the conversion, and the upper
+bound that `check_index_credit_resid(k)` holds the rate to is converted with the same function, so the check
+measures the converted rate against the converted bound. The option budget `B(k)` and the safe-arm credit
+`U(k)` are not converted, so on such a point `index_budget_ratio()` sits below the value it would have without
+the factor. Where `fx_factor_on` = 0 `fx_adjusted` returns its input unchanged, reads no parameter and raises
+nothing; that is every point but the schema point 23.
 
 **The allocation identity, and it is the product's whole economics in one line:**
 
@@ -1081,7 +1100,7 @@ and `check_pols_roll_fwd()` carry `check_*_resid(t)` per month, and the four ann
 | `check_pols_roll_fwd()` | month | `pols_if(t+1) = pols_if(t) − pols_death(t) − pols_lapse(t) − pols_maturity(t)`, and the three exits plus nothing sum to `pols_if_init()` |
 | `check_surplus_alloc()` | **year** | `opt_budget_pp(k) + surplus_credit_pp(k) = surplus_rate(k) · index_base_pp(k)` |
 | `check_lock_in()` | **year** | `guar_cap_pp(k+1) ≥ guar_cap_pp(k)`, `index_credit_pp(k) ≥ 0` and `surplus_credit_pp(k) ≥ 0` |
-| `check_index_credit()` | **year** | `0 ≤ index_credit_rate(k) ≤ 12·index_cap(k)` in the Cap form and `≤ index_quote(k)·max(Y(k), 0)` in the *Quote* form |
+| `check_index_credit()` | **year** | `0 ≤ index_credit_rate(k) ≤ 12·index_cap(k)` in the Cap form and `≤ index_quote(k)·max(Y(k), 0)` in the *Quote* form; both bounds converted by `fx_adjusted` where `fx_factor_on` = 1 |
 
 A monthly residual for the account roll-forward would first have had to invent a monthly account, and
 one for the *Indexjahr* a monthly settlement; neither exists in this contract, and the two-clock split

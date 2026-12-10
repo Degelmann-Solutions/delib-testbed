@@ -195,6 +195,20 @@ Cap design credits nothing and the *Quote* design credits 3,8641 % of `G`, and a
 ranking reverses. `check_index_credit()` guards the arithmetic from the outside:
 `0 ≤ rho(t) ≤ 12 . C(t)` in the Cap form, `0 ≤ rho(t) ≤ q(t) . max(Y(t), 0)` in the *Quote* form.
 
+**The currency factor on the index return (`fx_factor_on`, `fx_factor_ann`).** Where the index is quoted in a
+foreign currency, the *Indexrendite* of the year is converted into euro after its floor:
+
+```
+rho(k) = max( (1 + rho_index(k)) . fx_factor_ann − 1, 0 )    where fx_factor_on = 1, else rho_index(k)
+```
+
+`rho_index(k)` is the rate above, before the factor. `fx_factor_ann` = 0.98, a *Setzung* of the owner
+(decision of 2026-12-08): the foreign currency loses 2 % a year against the euro, for every year and every index.
+The switch is the model point's `fx_factor_on`, 0 on every point but the schema point 23. The bound of
+`check_index_credit()` is converted by the same function, so the check holds the converted rate to the converted
+bound. The option budget and the safe-arm credit are not converted, so `index_budget_ratio()` is lower on such a
+point than it would be without the factor. With `fx_factor_on` = 0 the rate is the one above and nothing changes.
+
 ## One budget, two arms, and the *Wahlrecht* between them
 
 The declared *Überschussanteilsatz* `b(t)` **is** the option budget. For a contract in the
@@ -549,7 +563,7 @@ size of the credit — 9 168,50 € over the anchor's projection.
 | `check_pols_roll_fwd()` | `pols_if(t+1) = pols_if(t) − pols_death(t) − pols_lapse(t) − pols_maturity(t)` month by month, **and** the three exits summed equal `pols_if_init()` |
 | `check_surplus_alloc()` | `opt_budget_pp(k) + surplus_credit_pp(k) = surplus_rate(k) · index_base_pp(k)` |
 | `check_lock_in()` | `guar_cap_pp` monotone, `index_credit_pp ≥ 0`, `surplus_credit_pp ≥ 0` |
-| `check_index_credit()` | `0 ≤ index_credit_rate(k) ≤ 12 · index_cap(k)`, or `≤ index_quote(k) · max(Y(k), 0)` |
+| `check_index_credit()` | `0 ≤ index_credit_rate(k) ≤ 12 · index_cap(k)`, or `≤ index_quote(k) · max(Y(k), 0)`; both bounds converted by `fx_adjusted()` where `fx_factor_on` = 1 |
 
 Tolerance is `roll_fwd_tol()` = 1e-8, `check_tol` of the core file `param_core.csv`, relative to the balance being checked.
 

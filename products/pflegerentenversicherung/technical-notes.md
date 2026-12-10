@@ -301,7 +301,7 @@ German terms of art keep their German form in prose.
 | `guar_capital_pp` | number ≥ 0 | The guaranteed capital per policy; 0 for the capital from the guarantee level. Neutral value `0.0` on every point | none |
 | `lockin_pp_init` | number ≥ 0 | The gains locked in per policy up to the valuation date. Neutral value `0.0` on every point | none |
 | `lockin_rule` | enum {none, annual, monthly, plan} | The rule by which gains are locked in. Neutral value `none` on every point | none |
-| `trigger_def` | enum {sgb_pg, sgb_ps, adl, adl_or_sgb} | The definition of the care case: the care grades (`sgb_pg`) or the care levels (`sgb_ps`) of the social code, the activities of daily living (adl), or the activities or the code (`adl_or_sgb`). Neutral value `sgb_pg` on every point | none |
+| `trigger_def` | enum {sgb_pg, sgb_ps, adl, adl_or_sgb} | The definition of the care case: the care grades (`sgb_pg`) or the care levels (`sgb_ps`) of the social code, the activities of daily living (adl), or the activities or the code (`adl_or_sgb`). Neutral value `sgb_pg` on every point | `trigger_def()`, through `inc_trigger_factor()` |
 | `trigger_law_version` | str | The date of the version of the law the definition refers to, as year-month-day. Neutral value `2017-01-01` on every point | none |
 | `dementia_trigger` | int, 0 to 1 | 1 where dementia triggers the benefit by itself, 0 otherwise. Neutral value `0` on every point | none |
 | `dementia_rider_annuity` | number ≥ 0 | The insured annuity of the dementia rider, paid until the care annuity begins; 0 for none. Neutral value `0.0` on every point | none |
@@ -609,6 +609,18 @@ generations 2009, 2012, 2013 and 2015, on DAV 2008 P by *Pflegestufe*, carry `0.
 `param_keyed.csv` (`inc_table_factor`, decision of the owner, 2026-11-30). The factor is on the table and
 not on the margin, so in those generations the first-order rate is `inc_load_first × inc_table_factor`
 times the unisex blend, below the cap.
+
+**The care case and the incidence [std].** The model point's `trigger_def` names the definition of the
+care case. The neutral `sgb_pg`, and `sgb_ps`, the care grades and levels of the social code, give the
+trigger factor `inc_trigger_factor() = 1.0` and read no item. A care case defined by the activities of
+daily living alone (`adl`) multiplies the incidence by `inc_factor_adl` = `0.90`; one where the activities
+and the social code both apply, the higher grade counting (`adl_or_sgb`), by `inc_factor_adl_or_sgb` =
+`1.10`. Both items are in `param_tariff_type.csv` (decision of the owner, 2026-12-08). The factor is
+multiplied into `inc_table_factor()`, so it acts in the best estimate `inc_rate(t)` and in the first order
+`tar_inc_rate(x)` alike, before the margin and the cap. An ADL definition recognises other cases than the
+social code does, and the Setzung puts its claims below the social code's; the combined definition has
+more claims than either procedure alone, the Setzung puts it above 1.0. Any
+other value of `trigger_def` is rejected with a `ValueError` that names the column.
 
 **The sex of the first-order basis by generation [std].** `mort_tariff_unisex` is the tariff's choice
 of its first-order rates, an item of `param_tariff_type.csv` read through `mort_tariff_unisex()`, `1`

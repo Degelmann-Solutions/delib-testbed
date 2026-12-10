@@ -258,7 +258,7 @@ keyed form: `inc_table_factor` multiplies the table rate of every age and sex, 0
 1994, 2004 and 2007 (the bases of 1992) and 0,90 in 2009, 2012, 2013 and 2015 (DAV 2008 P by
 *Pflegestufe*), 1,0 in every other generation, in the best estimate `inc_rate(t)` and in the first
 order `tar_inc_rate(x)`, before the margin and the cap (decision of the owner, 2026-11-30; the rows
-in `param_keyed.csv`). In the first order the generations 1994, 2004, 2007, 2009 and 2012 take the
+in `param_keyed.csv`). The model point's `trigger_def` multiplies in the trigger factor `inc_trigger_factor()`, 1.0 on the neutral `sgb_pg` and `sgb_ps`, 0,90 on `adl` and 1,10 on `adl_or_sgb` (decision of the owner, 2026-12-08; `technical-notes.md`). In the first order the generations 1994, 2004, 2007, 2009 and 2012 take the
 table rate of the insured's own sex instead of the unisex blend (`mort_tariff_unisex` 0). For the *Einmalbeitrag*
 (`prem_form` = `single`) the rate is `acq_single_prem_rate` = 3,0 % of the *Einmalbeitrag* itself,
 in every generation, charged at conclusion in the premium equivalence and in the acquisition expense
@@ -450,7 +450,7 @@ Six names needed care:
 | `l_g(t)` vs `E_g(t)` | `pols_pg` / `esc_pg` | The **same population** counted two ways: a head count and an escalation-weighted value. The annuity is weighted on the second and never on the first |
 | `l(t)` vs the waived split | `pols_if` / `pols_in_term` / `pols_waived` / `pols_prem` | In force, in force inside the premium term, waived, and paying. `pols_care` is a fifth thing again and is **none** of them: it includes the *Karenz* ledger and a grade-1 life on `delib_std` |
 | `q_A(x)` vs `q_g(x)` | `mort_rate` / `mort_rate_care(t, g)` | The active-life table rate and the in-care rate of the grade's table, a multiple of the active force. Publishing one rate for both states is the error the pair exists to prevent |
-| `i(x)` vs `ι(t)` | `inc_rate` / `inc_force` | The table rate times the generation's `inc_table_factor` (1 where it has no row), which stays tariff-comparable at every age, and the force the *Wartezeit* gates to zero |
+| `i(x)` vs `ι(t)` | `inc_rate` / `inc_force` | The table rate times the generation's `inc_table_factor` (1 where it has no row) and the trigger factor `inc_trigger_factor()` of the model point's `trigger_def` (1.0 on `sgb_pg` and `sgb_ps`; `inc_factor_adl` 0.90 on `adl`, `inc_factor_adl_or_sgb` 1.10 on `adl_or_sgb`; decision of the owner, 2026-12-08), which stays tariff-comparable at every age, and the force the *Wartezeit* gates to zero |
 | `pols_entry` vs `pols_grad` | `pols_entry(t, g)` / `pols_grad(t, g)` | Onsets and graduations out of the *Karenz* ledger. Equal when `K = 0`; their gap **is** the cost of a *Karenzzeit* |
 | `σ` | `stornoabzug_rate()` | The *Stornoabzug* is a **fraction** here, so it takes the `*_rate` name the library gives every rate — the spelling `RV_DE_S`, `FRV_DE_S` and `Riester_DE_S` already use for it. Bare `stornoabzug` is `FRV_DE_S`'s euro cash flow and its `result_cf()` column, a different quantity, and the two must not share a name |
 

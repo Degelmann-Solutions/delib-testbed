@@ -761,15 +761,45 @@ def inc_rate(t):
         (sex(), age(t))])
 
 
+def trigger_def():
+    """The definition of the care case of the model point: ``str(model_point()["trigger_def"])``.
+
+    The neutral value ``sgb_pg``, the care grades of the social code, leaves the incidence
+    unchanged; :func:`inc_trigger_factor` reads it.
+    """
+    return str(model_point()["trigger_def"])                         # noqa: F821
+
+
+def inc_trigger_factor():
+    """The factor on the incidence table rate for the care case of the model point.
+
+    ``sgb_pg`` and ``sgb_ps`` (the care grades and the care levels of the social code) give
+    1.0 and read no item.  ``adl`` (the activities of daily living alone) reads
+    ``inc_factor_adl`` of *param_tariff_type.csv*, 0.90; ``adl_or_sgb`` (both, the higher
+    grade counting) reads ``inc_factor_adl_or_sgb``, 1.10.  Any other value is rejected with
+    a ``ValueError`` that names the column.
+    """
+    value = trigger_def()
+    if value in ("sgb_pg", "sgb_ps"):
+        return 1.0
+    if value == "adl":
+        return float(param("inc_factor_adl"))                        # noqa: F821
+    if value == "adl_or_sgb":
+        return float(param("inc_factor_adl_or_sgb"))                 # noqa: F821
+    raise ValueError("trigger_def is %r: the care case is sgb_pg, sgb_ps, adl or adl_or_sgb"
+                     % (value,))
+
+
 def inc_table_factor():
     """The factor on the incidence table rate of the point's tariff and generation, from
-    *param_tariff_type.csv*, keyed in *param_keyed.csv* by generation.
+    *param_tariff_type.csv*, keyed in *param_keyed.csv* by generation, times the trigger factor
+    of the point's care case, :func:`inc_trigger_factor`.
 
-    1.0 in the tariff type and in every generation without a row of its own.  Read by
-    :func:`inc_rate` for the best estimate and by :func:`tar_inc_rate` for the first order,
-    before the margin and the cap.
+    1.0 in the tariff type and in every generation without a row of its own; the trigger
+    factor is 1.0 on the neutral ``sgb_pg``.  Read by :func:`inc_rate` for the best estimate
+    and by :func:`tar_inc_rate` for the first order, before the margin and the cap.
     """
-    return param("inc_table_factor")                                 # noqa: F821
+    return param("inc_table_factor") * inc_trigger_factor()          # noqa: F821
 
 
 def inc_force(t):

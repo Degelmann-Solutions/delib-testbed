@@ -1413,15 +1413,42 @@ def fund_alloc_pairs(alloc):
     raise ValueError("fund_alloc_id " + repr(alloc) + " names no funds")
 
 
+def fund_alloc_next_id():
+    """The allocation the agreed fund switch changes to, the model point's
+    ``fund_alloc_next_id`` as text; ``"-"``, the neutral value, for none."""
+    return str(model_point()["fund_alloc_next_id"])                  # noqa: F821
+
+
+def fund_switch_m():
+    """The policy month of the agreed fund switch, the model point's ``fund_switch_m``; 0,
+    the neutral value, for never."""
+    return int(model_point()["fund_switch_m"])                       # noqa: F821
+
+
+def fund_switch_acts():
+    """Whether a fund switch acts in the projection: ``fund_alloc_next_id()`` is not ``"-"``
+    and the core's ``event_acts(fund_switch_m())`` holds, the month set and not past."""
+    return fund_alloc_next_id() != "-" and event_acts(fund_switch_m())  # noqa: F821
+
+
 def fund_alloc_shares():
     """The funds of the account with their shares of the new money, ``fund_alloc_pairs`` of
-    the point's ``fund_alloc_id``.
+    the point's ``fund_alloc_id``; where :func:`fund_switch_acts`, whatever
+    :func:`fund_switch_scope` says, those pairs in their order and behind them, for each
+    fund of ``fund_alloc_pairs(fund_alloc_next_id())`` not yet among them, the pair
+    ``(fund, 0.0)``: every fund the contract ever holds, with its share of the first
+    allocation.
 
     Override reason: the core's hook names no funds for any allocation but ``single``; this
     product gives the two allocations ``mix_a`` and ``mix_b`` over ``fonds_a`` and
-    ``fonds_b``, products/fondsgebundene_rentenversicherung/technical-notes.md
+    ``fonds_b``, and the funds of an agreed switch, products/fondsgebundene_rentenversicherung/technical-notes.md
     """
-    return fund_alloc_pairs(fund_alloc_id())                         # noqa: F821
+    pairs = fund_alloc_pairs(fund_alloc_id())                        # noqa: F821
+    if not fund_switch_acts():
+        return pairs
+    held = {name for name, _share in pairs}
+    return pairs + tuple((name, 0.0) for name, _share in fund_alloc_pairs(fund_alloc_next_id())
+                         if name not in held)
 
 
 def fund_multi():
@@ -1440,14 +1467,35 @@ def fund_share(fund):
     raise ValueError("fund " + repr(fund) + " is not in fund_alloc_shares()")
 
 
+def fund_next_share(fund):
+    """The share of ``fund`` in ``fund_alloc_pairs(fund_alloc_next_id())``, 0.0 where the
+    fund is not in it."""
+    for name, share in fund_alloc_pairs(fund_alloc_next_id()):
+        if name == fund:
+            return share
+    return 0.0
+
+
+def fund_share_mth(t, fund):
+    """The share of ``fund`` in the new money of month t: :func:`fund_next_share` where
+    :func:`fund_switch_acts`, :func:`fund_switch_scope` is ``"premium"`` or ``"both"`` and
+    the switch is in effect (the core's ``event_in_effect(fund_switch_m(), t)``), else
+    :func:`fund_share`.  The units held stay in their funds: the reallocation of the
+    existing *Fondsguthaben* (``"capital"``) is no part of it."""
+    if (fund_switch_acts() and fund_switch_scope() in ("premium", "both")
+            and event_in_effect(fund_switch_m(), t)):                # noqa: F821
+        return fund_next_share(fund)
+    return fund_share(fund)
+
+
 def fund_switch_scope():
     """What the agreed fund switch at ``fund_switch_m`` acts on, from the model point's
     ``fund_switch_scope`` column, as text: ``"premium"``, the neutral value, the allocation
     of the future premiums changes to ``fund_alloc_next_id``; ``"capital"``, the existing
     *Fondsguthaben* is reallocated to it; ``"both"``, the two at the same date.  Of meaning
     only with ``fund_switch_m`` above 0 and ``fund_alloc_next_id`` not empty.  Another value
-    raises ``ValueError`` naming the column.  No formula reads it yet: a rule of the fund
-    switch reads it beside the core's ``fund_alloc_shares()``.
+    raises ``ValueError`` naming the column.  :func:`fund_share_mth` reads it: ``"premium"`` and
+    ``"both"`` change the allocation of the new money from the switch month on.
     """
     v = str(model_point()["fund_switch_scope"])                       # noqa: F821
     if v not in ("premium", "capital", "both"):
@@ -1494,22 +1542,23 @@ def fund_value_pp(t, fund):
 
 def fund_new_money_pp(t, fund):
     """The money of month t that buys units of ``fund`` at the opening price: its
-    :func:`fund_share` of the *Anlagebeitrag* and of the movements of ``av`` at ``start``."""
+    :func:`fund_share_mth` of the *Anlagebeitrag* and of the movements of ``av`` at
+    ``start``."""
     money = prem_to_av_pp(t)
     if account_move_columns():                                       # noqa: F821
         money = money + account_move_pp(t, "av", "start")            # noqa: F821
-    return fund_share(fund) * money
+    return fund_share_mth(t, fund) * money
 
 
 def fund_weight(t, fund):
     """The share of ``fund`` in the *Fondsguthaben* of month t after the premium and the
     month's return, ``fund_value_pp_at(t, fund, "BEF_CHARGE") / av_pp_at(t, "BEF_CHARGE")``;
-    :func:`fund_share` where the account holds nothing.  The charges, the *Teilentnahme*,
+    :func:`fund_share_mth` where the account holds nothing.  The charges, the *Teilentnahme*,
     the movements at ``end``, the *Risikobeitrag* and the surplus credit fall on the funds
     by it."""
     total = av_pp_at(t, "BEF_CHARGE")
     if total == 0.0:
-        return fund_share(fund)
+        return fund_share_mth(t, fund)
     return fund_value_pp_at(t, fund, "BEF_CHARGE") / total
 
 

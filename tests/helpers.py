@@ -394,7 +394,8 @@ CARRIED_COLUMNS = {
         "prem_status", "tariff_generation", "annuitize_share", "ret_shift_m", "ret_age_earliest",
         "ret_age_latest", "rf_guar_pp", "rf_int", "rf_form", "annuity_freq", "annuity_timing",
         "guarantee_period_m", "annuity_term_m", "annuity_esc_rate", "annuity_death_form",
-        "birth_year", "smoker", "rechnungszins", "fund_id", "fund_alloc_id"),
+        "birth_year", "smoker", "rechnungszins", "fund_id", "fund_alloc_id", "fund_alloc_next_id",
+        "fund_switch_m", "fund_switch_scope"),
     "indexpolice": (
         "sex", "issue_age", "duration_m_init", "pols_if_init", "ret_age", "prem_form",
         "prem_gross_level_pp", "prem_freq", "prem_term_m", "av_pp_init", "lockin_pp_init",

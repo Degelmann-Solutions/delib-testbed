@@ -4,11 +4,11 @@ attributes").
 
 The column says what the agreed fund switch at ``fund_switch_m`` to ``fund_alloc_next_id``
 acts on: ``premium`` (the neutral value), ``capital`` or ``both``. FRV's read cell
-``fund_switch_scope()`` gives it as text; no formula reads the cell, so every point computes
-as without the column (``tests/test_schema_second_run.py``). The oracle:
+``fund_switch_scope()`` gives it as text; the fund switch reads the cell only with ``fund_switch_m`` set and a next
+allocation (``tests/test_frv_fund_switch.py``). The oracle:
 
-- *The shipped points:* the cell gives ``premium`` on every point but schema point 23, the
-  point of the tariff's own new columns, which states ``both``.
+- *The shipped points:* the cell gives ``premium`` on every point; the column is carried by the schema
+  points from the point they descend from, so none states ``both``.
 - *The schema:* each of the three values of the list is accepted, a value outside it is
   refused with the schema's range.
 - *A working copy* states ``capital`` and ``both`` on two points, and the cell gives them;
@@ -29,7 +29,6 @@ FRV = "fondsgebundene_rentenversicherung"
 COLUMN = "fund_switch_scope"
 VALUES = ("premium", "capital", "both")
 POINTS = sorted(read_points(PRODUCTS_DIR / FRV)[1])
-OWN_SCHEMA_POINT = 23
 # The points of the working copy: one per value it states, and one with a value outside the
 # shipped list that the copy's list holds.
 CAPITAL, BOTH, OUTSIDE = 1, 2, 3
@@ -52,7 +51,7 @@ def changed(tmp_path_factory):
 @pytest.mark.parametrize("point_id", POINTS)
 def test_the_cell_gives_the_column_of_every_shipped_point(product_models, point_id):
     value = product_models(FRV).Projection[point_id].fund_switch_scope()
-    assert value == ("both" if point_id == OWN_SCHEMA_POINT else "premium")
+    assert value == "premium"
     assert type(value) is str
 
 
@@ -70,7 +69,6 @@ def test_the_cell_gives_each_value_a_point_states(changed):
     assert changed.Data.model_point_refused() == {}
     assert changed.Projection[CAPITAL].fund_switch_scope() == "capital"
     assert changed.Projection[BOTH].fund_switch_scope() == "both"
-    assert changed.Projection[OWN_SCHEMA_POINT].fund_switch_scope() == "both"
 
 
 def test_the_cell_refuses_a_value_outside_its_list(changed):

@@ -890,9 +890,12 @@ says what the switch agreed for policy month `fund_switch_m` to the allocation
 `fund_alloc_next_id` acts on — `premium` (the future premiums are allocated anew; the neutral
 value), `capital` (the existing *Fondsguthaben* is reallocated) or `both` at the same date
 (decision of the owner, 2026-12-08). The model reads the column in the cell
-`fund_switch_scope()` and computes neither operation yet: no formula reads that cell. Schema
-point 23, the point of the tariff's own new columns, states `both` (`technical-notes.md`, "The
-points of the schema build").
+`fund_switch_scope()` and computes the first operation: from policy month `fund_switch_m`, with
+scope `premium` or `both`, premiums and *Zuzahlungen* buy units by the allocation
+`fund_alloc_next_id`, and the units already held stay in their funds. The *Umschichtung* of the
+existing *Fondsguthaben* (scope `capital`, and the capital half of `both`) is a separate
+operation that the model does not compute yet; the scope `capital` changes no result, and `both`
+acts as `premium`.
 
 ***Ablaufmanagement*** is automatic phased de-risking in the run-up to *Rentenbeginn*: the
 *Fondsguthaben* is moved in tranches out of equity funds into money-market or *Wertsicherungs*

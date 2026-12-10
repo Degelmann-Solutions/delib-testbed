@@ -205,6 +205,7 @@ R_g                        rf_guar()                       Guaranteed Rentenfakt
 R                          rentenfaktor_applied()          rf_applied() by rf_form
 (none)                     annuity_month_pp()              Monthly instalment per policy
 (none)                     is_kleinbetrag()                The commutation test
+(none)                     bonus_capital_ret_pp()          Bonus reserve at Rentenbeginn
 (none)                     teilkapital_pp()                Teilkapitalauszahlung
 (none)                     annuity_capital_pp()            Capital left to annuitise
 (none)                     commutation_pp()                Kleinbetragsrenten-Abfindung
@@ -2020,15 +2021,64 @@ def payout_guar_pp():
 
 def payout_sur_pp():
     """The annuity from surplus per policy and month: ``annuity_sur_pp_init() / 12`` on a point
-    in payment at the valuation date, 0.0 elsewhere, since this model declares no surplus in
-    payment.
+    in payment at the valuation date.
 
-    Override reason: a Rentner opens with its stated Ueberschussrente, docs/core.md ("The
-    Riester-Rente on the payout of the core")
+    On a contract before *Rentenbeginn* it is the allotted bonus annuity,
+    ``bonus_annuity_pp_init / 12``, paid from *Rentenbeginn* beside the guaranteed annuity in
+    every month, to the annuitised share only. Zero where the contract has no annuity to
+    stand beside: where ``k_conv() < 0`` and where the contract is commuted as a
+    *Kleinbetragsrente* (:func:`is_kleinbetrag`), whose bonus is paid as its reserve
+    (:func:`bonus_capital_ret_pp`) instead. On the neutral value 0.0 of the column it is 0.0.
+
+    Override reason: a Rentner opens with its stated Ueberschussrente, and a contract before
+    its Rentenbeginn carries the allotted bonus annuity, docs/core.md ("The Riester-Rente on
+    the payout of the core"), products/riester_rente/technical-notes.md, "The allotted bonus
+    annuity"
     """
     if is_payout_init():                                             # noqa: F821
         return annuity_sur_pp_init() / 12.0                          # noqa: F821
-    return 0.0
+    if k_conv() < 0 or is_kleinbetrag():                             # noqa: F821
+        return 0.0
+    return float(model_point()["bonus_annuity_pp_init"]) / 12.0      # noqa: F821
+
+
+def bonus_capital_ret_pp():
+    """The bonus reserve per policy at *Rentenbeginn*: the capital that stands for the allotted
+    bonus annuity where it is not paid as an annuity, zero where there is none.
+
+    Zero on a point in payment at the valuation date, on a contract whose start lies before
+    the valuation date (``k_conv() < 0``) and where ``bonus_annuity_pp_init`` is 0. Where the
+    column ``bonus_res_pp_init`` is above 0 the reserve at the valuation date is accumulated at
+    the declared rate ``decl_rate(k)`` of each projection year up to *Rentenbeginn*, that is
+    ``bonus_res_pp_init`` times ``(1 + decl_rate(k))`` for each ``k`` in ``range(0, k_conv())``.
+    Otherwise the reserve is the value of the bonus annuity at the applied *Rentenfaktor*,
+    ``bonus x rf_unit / rentenfaktor_applied()`` with ``bonus = bonus_annuity_pp_init / 12``,
+    and zero where that factor is not above 0.
+
+    The reserve is paid at *Rentenbeginn* through :func:`claims_other` in place of the
+    annuity share: the share ``1 - annuitised_share()`` beside the *Teilkapitalauszahlung*,
+    and the whole reserve beside the *Kleinbetragsrenten-Abfindung*. It is not part of
+    :func:`capital_conv_pp`, not of :func:`check_conversion_resid` and not of the reserve.
+
+    Override reason: an allotted bonus annuity stands on its own bonus reserve, which the
+    lump sum and the commutation pay out, docs/core.md ("The Riester-Rente on the payout of
+    the core"), products/riester_rente/technical-notes.md, "The allotted bonus annuity"
+    """
+    if is_payout_init() or k_conv() < 0:                             # noqa: F821
+        return 0.0
+    bonus = float(model_point()["bonus_annuity_pp_init"]) / 12.0     # noqa: F821
+    if bonus <= 0.0:
+        return 0.0
+    res = float(model_point()["bonus_res_pp_init"])                  # noqa: F821
+    if res > 0.0:
+        value = res
+        for k in range(0, k_conv()):                                 # noqa: F821
+            value = value * (1.0 + decl_rate(k))                     # noqa: F821
+        return value
+    f = rentenfaktor_applied()                                       # noqa: F821
+    if f <= 0.0:
+        return 0.0
+    return bonus * param("rf_unit") / f                              # noqa: F821
 
 
 def payout_capital_pp():
@@ -2304,12 +2354,16 @@ def claims_other(t, kind):
 
     ``"LUMPSUM"``
         the *Teilkapitalauszahlung* at *Rentenbeginn*, on ``pols_conv()``, in the
-        conversion **month** only.
+        conversion **month** only. Where the contract allots a bonus annuity
+        (:func:`bonus_capital_ret_pp` above 0) and is not commuted, the share of its bonus
+        reserve that is not annuitised, ``1 - annuitised_share()``, is paid beside it, on the
+        same count and in the same month.
 
     ``"COMMUTATION"``
         the *Kleinbetragsrenten-Abfindung* at *Rentenbeginn*, on ``pols_conv()``, in the
-        conversion month only.  A contract pays this **or** a lump sum and an annuity, never
-        both.
+        conversion month only. Where the contract allots a bonus annuity and is commuted, the
+        whole bonus reserve is paid beside it, on the same count. A contract pays this **or**
+        a lump sum and an annuity, never both.
 
     ``"ANNUITY"``
         the guaranteed instalment of the core's payout, ``claims_annuity(t) +
@@ -2328,9 +2382,20 @@ def claims_other(t, kind):
     if kind == "TRANSFER":
         return transfer_value_pp(proj_year(t)) * pols_transfer(t)
     if kind == "LUMPSUM":
-        return teilkapital_pp() * pols_conv() if t == t_conv() else 0.0
+        if t != t_conv():
+            return 0.0
+        extra = bonus_capital_ret_pp()                               # noqa: F821
+        if extra == 0.0 or is_kleinbetrag():                         # noqa: F821
+            return teilkapital_pp() * pols_conv()
+        return (teilkapital_pp() * pols_conv()
+                + extra * (1.0 - annuitised_share()) * pols_conv())  # noqa: F821
     if kind == "COMMUTATION":
-        return commutation_pp() * pols_conv() if t == t_conv() else 0.0
+        if t != t_conv():
+            return 0.0
+        extra = bonus_capital_ret_pp()                               # noqa: F821
+        if extra == 0.0 or not is_kleinbetrag():                     # noqa: F821
+            return commutation_pp() * pols_conv()
+        return commutation_pp() * pols_conv() + extra * pols_conv()
     if kind == "ANNUITY":
         return claims_annuity(t) + claims_guarantee(t)               # noqa: F821
     raise ValueError("invalid kind")

@@ -295,8 +295,10 @@ At the start of projection year ``T = k_conv()`` — equivalently at the end of 
 *Schlussüberschussanteil*, converts::
 
     fund_at_conv()  = av_at(T, "BEF_PREM") x (1 + terminal_bonus_rate)
+                      where term_bonus_pp_init is 0; with a stated entitlement above
+                      0, F + max(terminal_bonus_rate x F, term_bonus_pp_init x pols_if(t_conv()))
 
-    ann_pp(T)       = fund_at_conv() / pols_if(t_conv()) / rf_unit
+    ann_pp(T)     = fund_at_conv() / pols_if(t_conv()) / rf_unit
                       x rentenfaktor_applied() x ann_freq
 
     ann_mth_pp(t)   = ann_pp(proj_year(t)) / ann_freq
@@ -2133,13 +2135,31 @@ def fund_at_conv():
     exit — no surrender, no capital option — so there is no earlier trigger for a terminal
     bonus to attach to.  The 4,0 % level is **[std]** with nothing behind it.
 
+    Where the model point states a terminal bonus entitlement, ``term_bonus_pp_init`` above
+    0 on a contract before *Rentenbeginn*, the entitlement reached at the valuation date is a
+    stock of the contract and the terminal bonus at *Rentenbeginn* is at least that
+    entitlement, even where the rate on the fund gives less::
+
+        fund_at_conv() = F + max(sigma x F, term_bonus_pp_init x pols_if(t_conv()))
+
+    with ``F = av_at(k_conv(), "BEF_PREM")`` and ``sigma = terminal_bonus_rate``. The stated
+    entitlement is per policy and is multiplied by the in-force count at *Rentenbeginn*, the
+    same count :func:`ann_pp` divides the fund by. No line is added to the account and no
+    other cell changes; the annuity and :func:`check_conversion_resid` read this cell. On the
+    neutral value 0 the result is ``F x (1 + sigma)`` as before, and a point in payment does
+    not read the column.
+
     Zero for a model point that opens in the *Rentenphase*, where no conversion occurs
     inside the projection.
     """
     if k_conv() < 0:
         return 0.0
     sigma = param("terminal_bonus_rate")                             # noqa: F821
-    return av_at(k_conv(), "BEF_PREM") * (1.0 + sigma)
+    stated = float(model_point()["term_bonus_pp_init"])              # noqa: F821
+    if stated <= 0.0:
+        return av_at(k_conv(), "BEF_PREM") * (1.0 + sigma)
+    fund = av_at(k_conv(), "BEF_PREM")
+    return fund + max(sigma * fund, stated * pols_if(max(0, t_conv())))  # noqa: F821
 
 
 def ann_bonus_rate(k):

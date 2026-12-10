@@ -333,6 +333,10 @@ One date in the contract's life, and nothing happens at it that the policyholder
 
 ```
 fund_at_conv()         = av_at(k_conv(), "BEF_PREM") x (1 + terminal_bonus_rate)
+                         where term_bonus_pp_init is 0; with a stated entitlement above 0 (a contract
+                         before Rentenbeginn), F + max(terminal_bonus_rate x F, term_bonus_pp_init x pols_if(t_conv()))
+                         with F = av_at(k_conv(), "BEF_PREM"): the terminal bonus at Rentenbeginn is at least the
+                         entitlement the contract had at the valuation date, even where the rate gives less
 rentenfaktor_applied() = max(rf_guar_pp, rentenfaktor_curr()) x rf_option_factor()
 ann_pp(k_conv())        = fund_at_conv() / pols_if(t_conv()) / rf_unit
                          x rentenfaktor_applied() x ann_freq + bonus_annuity_pp_init

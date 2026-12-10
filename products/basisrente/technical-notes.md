@@ -255,7 +255,7 @@ basis and provenance.
 | `surplus_use_payout` | enum {teildynamisch, volldynamisch, konstant, fallend} | How the surplus is used while a benefit is paid. Neutral value `teildynamisch` on every point | none |
 | `av_sur_pp_init` | number ≥ 0 | The accumulated surplus balance per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_si_init` | number ≥ 0 | The bonus sum already allotted at the valuation date. Neutral value `0.0` on every point | none |
-| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Above 0 on a contract before *Rentenbeginn*, the terminal bonus at *Rentenbeginn* is at least this entitlement times the in-force count there, even where the rate on the fund gives less. Neutral value `0.0` on every point | `fund_at_conv()` |
 | `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity, in euro per policy. Guaranteed from the allotment on, paid from *Rentenbeginn* with the annuity and itself entitled to surplus; added in `ann_conv_pp()`, and it is not read on a point in payment. Neutral value `0.0` on every point | `ann_conv_pp()`, `check_conversion_resid()` |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
@@ -1004,7 +1004,9 @@ The conversion happens at the **start** of projection year `T` — the end of mo
 fund carried out of year `T − 1`, and it is the model's only single-date event:
 
 ```
-fund_at_conv()          = av_at(T, "BEF_PREM") × ( 1 + σ )
+fund_at_conv()          = av_at(T, "BEF_PREM") × ( 1 + σ )          where term_bonus_pp_init = 0
+fund_at_conv()          = F + max( σ × F , term_bonus_pp_init × l(12T) )
+                          with F = av_at(T, "BEF_PREM"), where term_bonus_pp_init > 0 on a contract before Rentenbeginn
 rentenfaktor_applied()  = max( rf_guar_pp , rf_curr(ret_age) ) × rf_option_factor()
 rf_option_factor()      = factor("guarantee_period", G) × factor("survivor", s)
 ann_conv_pp()           = fund_at_conv() / l(12T) / rf_unit * rentenfaktor_applied() * ann_freq
@@ -1025,6 +1027,23 @@ through the surplus annuity that is a share of `G`). It is paid from *Rentenbegi
 the annuity, and only on a contract before *Rentenbeginn*: on a point in payment the column is not read, since
 its annuity already states the bonus (`annuity_pp_init`). On the neutral value `0.0` nothing changes and no error
 is raised.
+
+The stated terminal bonus `term_bonus_pp_init` (a euro amount per policy) is the entitlement to the
+*Schlussüberschuss* that the contract has already earned at the valuation date. On a contract before
+*Rentenbeginn* with `term_bonus_pp_init > 0`, the terminal bonus at *Rentenbeginn* is at least that
+entitlement, even where the rate on the fund gives less. `fund_at_conv()` takes the larger of the rate
+term and the stated term, the stated term being multiplied by the in-force count at *Rentenbeginn*, the
+count `ann_pp` divides by:
+
+```
+F            = av_at(T, "BEF_PREM")
+fund_at_conv = F + max( σ × F , term_bonus_pp_init × l(12T) )
+```
+
+No posting is made and no other cell changes: the annuity and `check_conversion_resid` read `fund_at_conv()`,
+so the conversion identity still holds. On `term_bonus_pp_init = 0` the result is `F × (1 + σ)` as before,
+and a point in payment does not read the column.
+
 `check_conversion()` inverts the identity on the guaranteed monthly amount, which includes the bonus, so the
 bonus is first taken out of it before it is set against the fund (`bonus_mth`, zero on a point in payment):
 

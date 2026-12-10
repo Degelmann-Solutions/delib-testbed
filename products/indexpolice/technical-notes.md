@@ -37,7 +37,8 @@ shipped index path so that the mechanics are asserted against them cell by cell.
   [REG-R14] [REG-R17]; Solvency II technical provisions, risk margin and SCR [REG-R1] [REG-R2]; the RfB
   and the MindZV minimum-allocation arithmetic itself [REG-R18] (the model consumes a **declared** rate,
   it does not derive one); the *Schlussüberschussanteil* beyond the terminal bonus entitlement of
-  `term_bonus_pp_init` (section "The terminal bonus entitlement") and the *Bewertungsreserven* share [REG-R9]
+  `term_bonus_pp_init` (section "The terminal bonus entitlement"), and the *Bewertungsreserven* share beyond the
+  base amount `sockel_pp_init` (section "The base amount of the participation in the valuation reserves") [REG-R9]
   [REG-R24]; the *Rentenphase*, which is `products/sofortrente/`; *Beitragsfreistellung* as a decrement;
   *Dynamik*; and tax of any kind.
 - **The accumulation phase only.** The projection runs from inception (or from the valuation date for an
@@ -252,7 +253,7 @@ from its base value, so that no column is carried without being tested.
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
-| `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
+| `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point. Read by `bwr_ret_pp()` where above 0: the base amount is added to the account at *Rentenbeginn*, before the guarantee floor (section "The base amount of the participation in the valuation reserves") | `bwr_ret_pp()`, `mat_pp(k)` |
 | `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which `prem_due` and `prem_pp` ask through the core's `prem_flow_share_y(k)`, the share of the year's instalments due in a month in which the premium flows, and the reserve charge through `is_prem_paid_up` (`docs/core.md`, "The status and the phases"). Here `paying`, and `complete` on the point with `prem_form = single` | all, derived |
 | `claim_status` | enum {none, call_phase, annuity} | The benefit side of the contract's status, the phases included. Neutral value `none` on every point | none |
 | `res_tariff_pp_init` | number | The reserve on the tariff basis per policy at the valuation date; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
@@ -959,7 +960,8 @@ not modelled, no source establishing one.
 
     D(k) = max( av_pp_at(k, "AFT_GUAR"), death_min_rate · BS )
     V(k) = max( av_pp_at(k, "AFT_GUAR"), av_min_pp_at(k, "AFT_GUAR") ) · (1 − stornoabzug_rate · surr_charge_on)
-    M(n−1) = max( A(n) + X, Γ(n) )     X = term_bonus_pp_init if above 0, else 0 (section "The terminal bonus entitlement")
+    M(n−1) = max( A(n) + X + B, Γ(n) )     X = term_bonus_pp_init if above 0, else 0 (section "The terminal bonus entitlement")
+                                           B = bwr_ret_pp(), sockel_pp_init if above 0, else 0 (section "The base amount of the participation in the valuation reserves")
 
     claims(t, "DEATH")    = D(duration(t)) · pols_death(t)
     claims(t, "LAPSE")    = V(duration(t)) · pols_lapse(t)
@@ -1392,6 +1394,24 @@ A terminal bonus entitlement already earned from surplus at the valuation date i
 - **Not accrued.** The entitlement is fixed at the valuation date. It is not accrued further and not credited with interest, and it is not part of the account `av_pp(k)`, the *Hoechststandsicherung* ledger or the reserve of the accumulation.
 - **Exits before Rentenbeginn.** A death or a surrender before *Rentenbeginn* does not pay it: `db_pp` and `cv_pp` are not changed.
 - **The payment.** The entitlement is paid as part of `mat_pp`, and so it flows through `benefit_maturity_pp(t)` for the share not annuitised, through `capital_ret_pp()` for the share annuitised, which buys the annuity through `payout_guar_pp()`, and through `claims(12n-1, "MATURITY")`. The capital of the allotted bonus annuity, `bonus_capital_ret_pp()`, is added on top, as before.
+- **What is not changed.** `av_pp(k)`, `guar_cap_pp(k)`, the death and surrender benefits and every check cell are not changed.
+
+### The base amount of the participation in the valuation reserves (`sockel_pp_init`)
+
+The base amount (*Sockelbetrag*) is a declared minimum of the participation in the valuation reserves (*Bewertungsreserven*), in euros per policy. It is allotted at the end of the accumulation, raises the capital at *Rentenbeginn* and counts towards the guarantee as the final surplus does. The trigger is `sockel_pp_init` > 0; on the neutral value 0 the rule changes nothing, and no error is raised on any point. The cell `bwr_ret_pp()` reads the column, and only `mat_pp(k)` reads `bwr_ret_pp()`.
+
+- **The amount.** Let B = `bwr_ret_pp()`, which is `sockel_pp_init` where that is above 0 and 0.0 otherwise. With X = `term_bonus_pp_init` as above and n = `acc_len_y()`, the benefit at *Rentenbeginn* is
+
+      M(n-1) = max( A(n) + X + B, G(n) )     where B > 0
+      M(n-1) = max( A(n) + X, G(n) )         where B = 0, as before
+
+  Here G(n) is `guar_cap_pp(n)`, the guaranteed capital.
+
+  Every other policy year carries 0.0, as before.
+- **The guarantee.** The base amount counts towards the *Beitragsgarantie*: the floor `guar_cap_pp(n)` binds only where the account plus the entitlements lies below it.
+- **Not carried forward.** The base amount is fixed at the valuation date. It is not carried forward further and not credited with interest, and it is not part of the account `av_pp(k)`, the *Hoechststandsicherung* ledger or the reserve of the accumulation.
+- **Exits before Rentenbeginn.** A death or a surrender before *Rentenbeginn* does not pay it: `db_pp` and `cv_pp` are not changed.
+- **The payment.** It is paid as part of `mat_pp`, so it flows through `benefit_maturity_pp(t)`, `capital_ret_pp()` and `claims(12n-1, "MATURITY")` in the same way as the terminal bonus entitlement.
 - **What is not changed.** `av_pp(k)`, `guar_cap_pp(k)`, the death and surrender benefits and every check cell are not changed.
 
 ## Known modeling pitfalls

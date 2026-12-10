@@ -253,7 +253,7 @@ and the surrender value is a reserve. No *Beitragsfreistellung* sub-population: 
 lapse is a three-way decrement and this model carries surrender only. No *Dynamik*, no
 *Zuzahlungen* beyond the one agreed payment of ``topup_m`` (:func:`topup_year`, read as an
 account movement, ``technical-notes.md``, "The agreed Zuzahlung"), no *Rentengarantiezeit*, no
-*Schlussüberschussanteil* beyond the terminal bonus entitlement of ``term_bonus_pp_init`` (:func:`mat_pp`), and no *Bewertungsreserven* share. No dynamic surrender: on this contract the account cannot
+*Schlussüberschussanteil* beyond the terminal bonus entitlement of ``term_bonus_pp_init`` (:func:`mat_pp`), and no *Bewertungsreserven* share beyond the base amount ``sockel_pp_init`` (:func:`bwr_ret_pp`). No dynamic surrender: on this contract the account cannot
 fall from the index, so the usual driver is absent, and the driver that *is* present — a
 run of zero *Indexjahre* — has no published calibration, so inventing one would put a
 large unevidenced number at the centre of the result. No discounting, no
@@ -2883,6 +2883,27 @@ def cv_pp(k):
     return max(av_pp_at(k, "AFT_GUAR"), min_surr_pp(k)) - surr_charge_pp(k)
 
 
+def bwr_ret_pp():
+    """The participation in the valuation reserves at *Rentenbeginn* per policy: the base
+    amount ``sockel_pp_init`` where it is above 0, else 0.0.
+
+    The model point's column ``sockel_pp_init`` (per policy, at the valuation date) is the
+    *Sockelbetrag*, a declared minimum of the participation in the valuation reserves. It is
+    allotted at the end of the accumulation, raises the capital at *Rentenbeginn* and counts
+    towards the *Beitragsgarantie* like the final surplus. The amount is not carried forward
+    and not credited with interest. Read only by :func:`mat_pp`. On the neutral value 0.0
+    the cell returns 0.0, and no error is raised.
+
+    Override reason: the Indexpolice's base amount of the participation in the valuation
+    reserves is due at Rentenbeginn (products/indexpolice/technical-notes.md, "The base
+    amount of the participation in the valuation reserves")
+    """
+    sockel = float(model_point()["sockel_pp_init"])                  # noqa: F821
+    if sockel <= 0.0:
+        return 0.0
+    return sockel
+
+
 def mat_pp(k):
     """``M(n - 1)``: the benefit per policy at *Rentenbeginn*; zero in every other period.
 
@@ -2905,15 +2926,29 @@ def mat_pp(k):
     where the account plus the entitlement lies below it. Where the column is 0, the value
     is the one above, as before, and no error is raised.
 
+    Base amount of the valuation reserves: where :func:`bwr_ret_pp` is above 0, it adds to
+    the account before the floor in the same way, ``max(av_pp(n) + bwr, guar_cap_pp(n))``,
+    and beside the terminal bonus entitlement where both are set. It is not accrued and not
+    credited with interest. Where it is 0.0 the value is the one above, as before, and no
+    error is raised.
+
     Override reason: the Indexpolice's terminal bonus entitlement is due at Rentenbeginn
-    (products/indexpolice/technical-notes.md, "The terminal bonus entitlement")
+    (products/indexpolice/technical-notes.md, "The terminal bonus entitlement"), and so is
+    its base amount of the participation in the valuation reserves
+    (products/indexpolice/technical-notes.md, "The base amount of the participation in the
+    valuation reserves")
     """
     if k != acc_len_y() - 1:
         return 0.0
+    bwr = bwr_ret_pp()
     extra = float(model_point()["term_bonus_pp_init"])               # noqa: F821
     if extra <= 0.0:
-        return max(av_pp(acc_len_y()), guar_cap_pp(acc_len_y()))
-    return max(av_pp(acc_len_y()) + extra, guar_cap_pp(acc_len_y()))
+        if bwr == 0.0:
+            return max(av_pp(acc_len_y()), guar_cap_pp(acc_len_y()))
+        return max(av_pp(acc_len_y()) + bwr, guar_cap_pp(acc_len_y()))
+    if bwr == 0.0:
+        return max(av_pp(acc_len_y()) + extra, guar_cap_pp(acc_len_y()))
+    return max(av_pp(acc_len_y()) + extra + bwr, guar_cap_pp(acc_len_y()))
 
 
 def benefit_death_pp(t):

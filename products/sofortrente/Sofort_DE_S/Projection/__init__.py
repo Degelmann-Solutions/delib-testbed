@@ -485,7 +485,8 @@ def annuity_timing():
 
 
 def surplus_use_payout():
-    """The *Überschussverwendung*: ``none``, ``konstant``, ``teildynamisch`` or ``volldynamisch``.
+    """The *Überschussverwendung*: ``none``, ``konstant``, ``teildynamisch``, ``volldynamisch``
+    or ``rentenerhoehung``.
 
     Elected once, at inception.  The constant form fixes the total annuity from a
     projection of surplus over the whole remaining lifetime and holds it level **in
@@ -495,11 +496,17 @@ def surplus_use_payout():
     intermediate on both axes.  All four distribute the same expected surplus and differ
     only in *when*.
 
-    Override reason: the read cell refuses a use outside the four forms the product
+    The pure annual increase (``rentenerhoehung``) has no additional annuity at
+    *Rentenbeginn*: each declaration buys a further guaranteed annuity from then on, and
+    the whole annuity rises at each anniversary of *Rentenbeginn*, with its own, more
+    cautious growth rate.  In the cash flow it runs as the volldynamic form does
+    (:func:`surplus_on_total`).
+
+    Override reason: the read cell refuses a use outside the five forms the product
     computes, products/sofortrente/technical-notes.md:112
     """
     v = str(model_point()["surplus_use_payout"])
-    if v not in ("none", "konstant", "teildynamisch", "volldynamisch"):
+    if v not in ("none", "konstant", "teildynamisch", "volldynamisch", "rentenerhoehung"):
         raise ValueError("invalid surplus_use_payout")
     return v
 
@@ -1232,12 +1239,13 @@ def annuity_guar_inst_pp(t):
 def surplus_on_total():
     """True for the forms of the *Ueberschussverwendung* whose increase acts on the whole annuity.
 
-    ``surplus_use_payout() in ("volldynamisch",)``: the rising (fully dynamic) form has no
-    additional annuity at *Rentenbeginn* and the whole annuity, the guaranteed one included,
-    rises by psi at each anniversary of *Rentenbeginn*.  False for ``none``, ``konstant`` and
-    ``teildynamisch``, whose increase acts on the additional annuity alone.
+    ``surplus_use_payout() in ("volldynamisch", "rentenerhoehung")``: the rising (fully
+    dynamic) form and the pure annual increase have no additional annuity at *Rentenbeginn*
+    and the whole annuity, the guaranteed one included, rises by psi at each anniversary of
+    *Rentenbeginn*.  False for ``none``, ``konstant`` and ``teildynamisch``, whose increase
+    acts on the additional annuity alone.
     """
-    return surplus_use_payout() in ("volldynamisch",)
+    return surplus_use_payout() in ("volldynamisch", "rentenerhoehung")
 
 
 def annuity_surp_pp(t):
@@ -1260,8 +1268,8 @@ def annuity_surp_pp(t):
     warns about — and the notes' sensitivity section prices that downside rather than the
     base run reserving for it.
 
-    Where :func:`surplus_on_total` is true (``volldynamisch``) the increase acts on the whole
-    annuity, not on an additional annuity: with ``R = annuity_guar_inst_pp(t)`` the
+    Where :func:`surplus_on_total` is true (``volldynamisch`` or ``rentenerhoehung``) the
+    increase acts on the whole annuity, not on an additional annuity: with ``R = annuity_guar_inst_pp(t)`` the
     instalment is ``R ((1 + u0) (1 + psi)^(annuity_months(t) // 12) - 1)``, so ``u0`` of 0
     gives no additional annuity at *Rentenbeginn* and ``R + U(t)`` is ``R`` times
     ``(1 + psi)^k``.  On a point in payment that states ``annuity_sur_pp_init()`` the stated
@@ -1923,7 +1931,8 @@ def check_annuity_roll_fwd_resid(t):
     (``annuity_months(t) % 12 == 0``).  It asserts that the increase falls at the
     anniversary and nowhere else: compounding the surplus monthly, which is the obvious
     wrong reading of an annual rate on a monthly grid, leaves a residual at every month
-    that is not one.  Where :func:`surplus_on_total` is true (``volldynamisch``) the step is
+    that is not one.  Where :func:`surplus_on_total` is true (``volldynamisch`` or
+    ``rentenerhoehung``) the step is
     checked on the whole annuity: with ``r = annuity_guar_inst_pp(t)`` the residual is
     ``(r + U(t)) - (r + U(t - 1)) x step``.
     """

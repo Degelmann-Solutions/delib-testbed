@@ -37,9 +37,9 @@ shipped index path so that the mechanics are asserted against them cell by cell.
   [REG-R14] [REG-R17]; Solvency II technical provisions, risk margin and SCR [REG-R1] [REG-R2]; the RfB
   and the MindZV minimum-allocation arithmetic itself [REG-R18] (the model consumes a **declared** rate,
   it does not derive one); the *Schlussüberschussanteil* beyond the terminal bonus entitlement of
-  `term_bonus_pp_init` (section "The terminal bonus entitlement"), and the *Bewertungsreserven* share beyond the
-  base amount `sockel_pp_init` (section "The base amount of the participation in the valuation reserves") [REG-R9]
-  [REG-R24]; the *Rentenphase*, which is `products/sofortrente/`; *Beitragsfreistellung* as a decrement;
+  `term_bonus_pp_init` (section "The terminal bonus entitlement"), and the further accrual of the *Bewertungsreserven*
+  share at `bwr_rate`, which is allotted once at *Rentenbeginn* against the base amount `sockel_pp_init` (section
+  "The participation in the valuation reserves at Rentenbeginn") [REG-R9] [REG-R24]; the *Rentenphase*, which is `products/sofortrente/`; *Beitragsfreistellung* as a decrement;
   *Dynamik*; and tax of any kind.
 - **The accumulation phase only.** The projection runs from inception (or from the valuation date for an
   in-force point) to *Rentenbeginn*, where the capital falls due as a single terminal amount. Whether it
@@ -253,7 +253,7 @@ from its base value, so that no column is carried without being tested.
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
-| `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point. Read by `bwr_ret_pp()` where above 0: the base amount is added to the account at *Rentenbeginn*, before the guarantee floor (section "The base amount of the participation in the valuation reserves") | `bwr_ret_pp()`, `mat_pp(k)` |
+| `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point. Read by `bwr_ret_pp()`: where above 0 the base amount is compared with the share `bwr_rate` of the account and the larger of the two is added to the account at *Rentenbeginn*, before the guarantee floor; at 0 the share alone is added (section "The participation in the valuation reserves at Rentenbeginn") | `bwr_ret_pp()`, `mat_pp(k)` |
 | `prem_status` | enum {paying, complete, paid_up, deferred, paused, arrears, waiver} | The premium side of the contract's status, read by the core's `prem_status_mth`, the state of a month, which `prem_due` and `prem_pp` ask through the core's `prem_flow_share_y(k)`, the share of the year's instalments due in a month in which the premium flows, and the reserve charge through `is_prem_paid_up` (`docs/core.md`, "The status and the phases"). Here `paying`, and `complete` on the point with `prem_form = single` | all, derived |
 | `claim_status` | enum {none, call_phase, annuity} | The benefit side of the contract's status, the phases included. Neutral value `none` on every point | none |
 | `res_tariff_pp_init` | number | The reserve on the tariff basis per policy at the valuation date; 0 for the reserve the model computes. Neutral value `0.0` on every point | none |
@@ -961,7 +961,7 @@ not modelled, no source establishing one.
     D(k) = max( av_pp_at(k, "AFT_GUAR"), death_min_rate · BS )
     V(k) = max( av_pp_at(k, "AFT_GUAR"), av_min_pp_at(k, "AFT_GUAR") ) · (1 − stornoabzug_rate · surr_charge_on)
     M(n−1) = max( A(n) + X + B, Γ(n) )     X = term_bonus_pp_init if above 0, else 0 (section "The terminal bonus entitlement")
-                                           B = bwr_ret_pp(), sockel_pp_init if above 0, else 0 (section "The base amount of the participation in the valuation reserves")
+                                           B = bwr_ret_pp() = max( bwr_rate · A(n), sockel_pp_init ) where sockel_pp_init > 0, else bwr_rate · A(n) (section "The participation in the valuation reserves at Rentenbeginn")
 
     claims(t, "DEATH")    = D(duration(t)) · pols_death(t)
     claims(t, "LAPSE")    = V(duration(t)) · pols_lapse(t)
@@ -1396,20 +1396,19 @@ A terminal bonus entitlement already earned from surplus at the valuation date i
 - **The payment.** The entitlement is paid as part of `mat_pp`, and so it flows through `benefit_maturity_pp(t)` for the share not annuitised, through `capital_ret_pp()` for the share annuitised, which buys the annuity through `payout_guar_pp()`, and through `claims(12n-1, "MATURITY")`. The capital of the allotted bonus annuity, `bonus_capital_ret_pp()`, is added on top, as before.
 - **What is not changed.** `av_pp(k)`, `guar_cap_pp(k)`, the death and surrender benefits and every check cell are not changed.
 
-### The base amount of the participation in the valuation reserves (`sockel_pp_init`)
+### The participation in the valuation reserves at Rentenbeginn (`bwr_rate`, `sockel_pp_init`)
 
-The base amount (*Sockelbetrag*) is a declared minimum of the participation in the valuation reserves (*Bewertungsreserven*), in euros per policy. It is allotted at the end of the accumulation, raises the capital at *Rentenbeginn* and counts towards the guarantee as the final surplus does. The trigger is `sockel_pp_init` > 0; on the neutral value 0 the rule changes nothing, and no error is raised on any point. The cell `bwr_ret_pp()` reads the column, and only `mat_pp(k)` reads `bwr_ret_pp()`.
+The participation in the valuation reserves (*Bewertungsreserven*) is allotted once, at the end of the accumulation, and raises the capital at *Rentenbeginn*. Its amount per policy is the larger of two amounts. The first is the statutory half share of the valuation reserves under the Versicherungsvertragsgesetz, modelled as the share `bwr_rate` = 0.01 (1 %, a row of `param_tariff_type.csv`, decision of the owner, 8 December 2026) of the account at the end of the accumulation. The second is the base amount (*Sockelbetrag*) `sockel_pp_init`, a declared minimum in euros per policy, read from the model point's column where it is above 0. The contract receives the larger of the two; they are not added. The amount counts towards the guarantee as the final surplus does.
 
-- **The amount.** Let B = `bwr_ret_pp()`, which is `sockel_pp_init` where that is above 0 and 0.0 otherwise. With X = `term_bonus_pp_init` as above and n = `acc_len_y()`, the benefit at *Rentenbeginn* is
+The rule is a tariff rule. It has no trigger in the model point: every contract that reaches *Rentenbeginn* receives the share, including a contract whose model point columns all carry their neutral values, so its benefit at *Rentenbeginn* changes. Before *Rentenbeginn* no cash flow moves, and no error is raised on any point. The cell `bwr_ret_pp()` computes the amount, and only `mat_pp(k)` reads it.
 
-      M(n-1) = max( A(n) + X + B, G(n) )     where B > 0
-      M(n-1) = max( A(n) + X, G(n) )         where B = 0, as before
+- **The amount.** Let A(n) = `av_pp(n)` be the account at the end of the accumulation, which includes the final *Indexjahr*, and let B = `bwr_ret_pp()` = `bwr_rate` x A(n), or max( `bwr_rate` x A(n), `sockel_pp_init` ) where `sockel_pp_init` > 0. With X = `term_bonus_pp_init` as above and n = `acc_len_y()`, the benefit at *Rentenbeginn* is
 
-  Here G(n) is `guar_cap_pp(n)`, the guaranteed capital.
+      M(n-1) = max( A(n) + X + B, G(n) )
 
-  Every other policy year carries 0.0, as before.
-- **The guarantee.** The base amount counts towards the *Beitragsgarantie*: the floor `guar_cap_pp(n)` binds only where the account plus the entitlements lies below it.
-- **Not carried forward.** The base amount is fixed at the valuation date. It is not carried forward further and not credited with interest, and it is not part of the account `av_pp(k)`, the *Hoechststandsicherung* ledger or the reserve of the accumulation.
+  Here G(n) is `guar_cap_pp(n)`, the guaranteed capital. Every other policy year carries 0.0, as before.
+- **The guarantee.** The participation counts towards the *Beitragsgarantie*: the floor `guar_cap_pp(n)` binds only where the account plus the entitlements lies below it.
+- **Not carried forward.** The amount is struck once at *Rentenbeginn*. It is not carried forward further and not credited with interest, and it is not part of the account `av_pp(k)`, the *Hoechststandsicherung* ledger or the reserve of the accumulation.
 - **Exits before Rentenbeginn.** A death or a surrender before *Rentenbeginn* does not pay it: `db_pp` and `cv_pp` are not changed.
 - **The payment.** It is paid as part of `mat_pp`, so it flows through `benefit_maturity_pp(t)`, `capital_ret_pp()` and `claims(12n-1, "MATURITY")` in the same way as the terminal bonus entitlement.
 - **What is not changed.** `av_pp(k)`, `guar_cap_pp(k)`, the death and surrender benefits and every check cell are not changed.
@@ -1752,9 +1751,11 @@ against the annual grid's 0,0016794 and 0,0222218 — and their total, which is 
 release depends on, is unchanged.
 
 **5. The cash flow statement closes on the Total row.** `42 587,06 − 3 463,12 − 12 555,47 −
-31 584,64 − 2 413,96 = −7 430,13 €`, which is the `net_cf` total of −7 430,12 € to the cent of the
+31 900,46 − 2 413,96 = −7 745,95 €`, which is the `net_cf` total of −7 745,97 € to the cent of the
 rounded terms, and at full precision
-`42 587,057716 − 47 603,221632 − 2 413,961019 = −7 430,124935`. Note what is **not** in it: the
+`42 587,057716 − 47 919,067742 − 2 413,961019 = −7 745,971045`, where `47 919,067742` is the claims of
+the 3 463,12 € and 12 555,47 € exits and the maturity of 31 900,46 €, the last of them raised by the
+participation of 315,85 € at *Rentenbeginn*. Note what is **not** in it: the
 guaranteed interest of 5 587,17 € and the index credits of 3 581,33 € are movements of the
 policyholder's account, live in `result_index()` rather than in the cash flow statement, and adding
 them would move `net_cf` by 9 168,50 €. This is `check_net_cf()`, and it is asserted in every one of
@@ -1764,9 +1765,11 @@ the 324 months.
 `credit_cum_pp(27) = 4 851,4383 €` — its value at policy year `n = 27`, the sum of the per-policy index
 credits over the 27 years, the safe arm being empty — and the *Beitragsgarantie* at
 `0,90 × 64 800,00 = 58 320,00 €`, so the guaranteed capital is `guar_cap_pp(27) = 63 171,4383 €`. The
-account stands at `av_pp(27) = 73 511,3936 €`, above it, so the floor **does not bind** on the anchor
-and `mat_pp(26) = 73 511,39 €`. The maturity cash flow
-is `73 511,3936 × 0,429656 = 31 584,64 €`, the table's last row. Reported beside it, and **not a cash
+account stands at `av_pp(27) = 73 511,3936 €`, above it. The participation in the valuation reserves at
+*Rentenbeginn* adds `bwr_ret_pp() = 0,01 × 73 511,3936 = 735,1139 €` (`bwr_rate` = 0,01, and no base amount
+on the anchor), so `mat_pp(26) = 74 246,5075 €`, which is still above the guarantee, and the floor
+**does not bind** on the anchor. The maturity cash flow
+is `74 246,5075 × 0,429656 = 31 900,46 €`, the table's last row. Reported beside it, and **not a cash
 flow of this model**: `ann_monthly_pp() = 73 511,3936 / 10 000 × 25,00 = 183,78 €` a month.
 
 ### The budget diagnostic

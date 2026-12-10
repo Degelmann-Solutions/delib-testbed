@@ -119,7 +119,8 @@ table it was.
 |---|---|---|---|
 | `claims_death` / `claims_lapse` | 3 496,07 € / 12 527,43 € | **3 463,12 € / 12 555,47 €** | Deaths and surrenders compete month by month rather than once a year. The total exits at every anniversary are unchanged; the split is not |
 | `expenses` | 2 425,59 € | **2 413,96 €** | A policy leaving mid-year bears administration for the months it was there |
-| `premiums`, `claims_maturity` | 42 587,06 € / 31 584,64 € | **unchanged** | The *Beitrag* is payable in advance for the *Versicherungsperiode*, which § 12 Abs. 1 VVG makes the year; `prem_due(t)` is true in the first month of each policy year of the premium term in which some of the premium flows, and nowhere else |
+| `premiums` | 42 587,06 € | **unchanged** | The *Beitrag* is payable in advance for the *Versicherungsperiode*, which § 12 Abs. 1 VVG makes the year; `prem_due(t)` is true in the first month of each policy year of the premium term in which some of the premium flows, and nowhere else |
+| `claims_maturity` | 31 584,64 € | **31 900,46 €** | The participation in the valuation reserves at *Rentenbeginn* (`bwr_rate` = 1 % of the account, 315,85 € on the anchor, `bwr_ret_pp()`) is added to the maturity; the annual column is the figure before that rule |
 
 **Time-like inputs.** No CSV value changed. `lapse_table.csv` is keyed on the 0-based policy
 year and is read through `duration(t)`; `index_return_table.csv` keeps one row per policy
@@ -244,8 +245,13 @@ That is what *Neue Klassik* means [S6], and it is the reason the insurer can hol
 asset mix behind the guarantee and generate the surplus that becomes the option budget. In
 the model:
 
-- `guar_cap_pp(k)` enters **one** benefit, `mat_pp(n − 1) = max(av_pp(n), guar_cap_pp(n))`,
-  and no other. A death benefit and a surrender value are struck on the account.
+- `guar_cap_pp(k)` enters **one** benefit, `mat_pp(n − 1) = max(av_pp(n) + bwr_ret_pp(), guar_cap_pp(n))`
+  (with the terminal bonus entitlement added beside `bwr_ret_pp()` where it is set), and no other. A death
+  benefit and a surrender value are struck on the account.
+- The participation in the valuation reserves is a **tariff rule** at *Rentenbeginn*: `bwr_ret_pp()` is the
+  larger of `bwr_rate` (1 %, `param_tariff_type.csv`) times `av_pp(n)` and the base amount `sockel_pp_init`
+  where that is above 0. It is allotted to every contract that reaches *Rentenbeginn*, with no model point
+  trigger, and it enters the maturity only; no cash flow before *Rentenbeginn* moves.
 - `av_pp(k) < guar_cap_pp(k)` at intermediate `k` is permitted and ordinary — on the anchor
   it holds at `k = 1 … 6`, while the *Zillmer* charge is still being recovered.
 - The floor **binds nowhere on the anchor**: at `k = 27` the account stands at 73 511,39 €

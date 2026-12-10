@@ -380,7 +380,7 @@ level is **[std]**.
 | *Kapitalwahlrecht* | Lump sum instead of the annuity, applied for **at latest one month before *Rentenbeginn***; once exercised the *Rentenbeginn* may no longer be deferred | [S7] § 1 Ziffer 8; the window is that carrier's |
 | Death benefit in the *Aufschubphase* | The accumulated capital **excluding the running *Indexjahr***, floored at **50 % of the *Beitragssumme*** | [S7] § 1 Ziffer 5; floor **[std]** (23) |
 | *Selbsttötung* | No liability on a death cover within three years of conclusion or reinstatement; the *Rückkaufswert* is then owed | [R6] [REG-R26] |
-| *Schlussüberschussanteil* / *Bewertungsreserven* | Half of the *Bewertungsreserven* determined at the **end of the *Ansparphase*** — § 153 Abs. 4 VVG makes that the relevant date for a *Rentenversicherung*, not the end of the contract — subject to the *Sicherungsbedarf* restriction | [R1] [REG-R9] [REG-R24]; **not modeled** (24) |
+| *Schlussüberschussanteil* / *Bewertungsreserven* | Half of the *Bewertungsreserven* determined at the **end of the *Ansparphase*** — § 153 Abs. 4 VVG makes that the relevant date for a *Rentenversicherung*, not the end of the contract — subject to the *Sicherungsbedarf* restriction | [R1] [REG-R9] [REG-R24]; **modeled as a Setzung** (24): the *Bewertungsreserven* share is 1 % of the account at *Rentenbeginn* (`bwr_rate`), or the base amount *Sockelbetrag* where that is larger, paid with the capital; the *Schlussüberschussanteil* is not modeled |
 
 22. Taken over from the sibling *klassische Rentenversicherung* **[std]** — and now within 3 % of a
     published figure for an index tariff: Stuttgarter's *Muster-Produktinformationsblatt* for
@@ -423,7 +423,12 @@ level is **[std]**.
 24. The *Bewertungsreserven* leg is path- and balance-sheet-dependent in a way a gross liability
     cash-flow model cannot reproduce, and the *Sicherungsbedarf* test [REG-R9] [REG-R18] has for most of
     the last decade reduced the payable half to zero on high-guarantee portfolios. delib models the
-    declared *laufende* surplus explicitly and **excludes** these two components, saying so.
+    declared *laufende* surplus explicitly and **excludes** the *Schlussüberschussanteil*. The
+    *Bewertungsreserven* leg is modelled only as a tariff share at *Rentenbeginn*: the participation
+    is set at `bwr_rate` = 1 % of the account at the end of the *Ansparphase*, and the contract
+    receives the larger of that and the base amount *Sockelbetrag* (`sockel_pp_init`), a Setzung
+    of the owner, decision of 8 December 2026, not a derivation under § 153 VVG and the
+    *Sicherungsbedarf* test.
 
 ### Charges
 
@@ -956,8 +961,8 @@ model-point switches. And the **shortened *Beitragszahlungsdauer***, the determi
 ***Dynamik*** (footnote 10); *Zuzahlungen*; the ***Rentengarantiezeit*** and every other payout-phase
 feature, which belong to `products/sofortrente/`; ***Hinterbliebenenrente*** and *Beitragsrückgewähr*;
 a ***Berufsunfähigkeits-Zusatzversicherung***, a rider on this chassis in the market and a stand-alone
-product in delib (`products/berufsunfaehigkeit/`); the *Schlussüberschussanteil* and the
-*Bewertungsreserven* share (footnote 24); and a within-year *Höchststandsicherung*.
+product in delib (`products/berufsunfaehigkeit/`); the *Schlussüberschussanteil* and any further
+*Bewertungsreserven* share beyond the 1 % tariff share at *Rentenbeginn* (footnote 24); and a within-year *Höchststandsicherung*.
 
 ---
 

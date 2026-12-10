@@ -913,6 +913,14 @@ the annuity at each anniversary of *Rentenbeginn*, the guaranteed annuity times 
 completed years of payment. Neither part is guaranteed. Model: `technical-notes.md`, "The mixed surplus annuity in
 payment".
 
+***Bonusrente aus zugeteilten Überschüssen.*** A bonus annuity already allotted from surplus before the valuation date
+(`bonus_annuity_pp_init`, an annual amount in euros) is a promised amount. From *Rentenbeginn* on it is paid beside the
+annuity from the capital, in the same payment rhythm and on the share annuitised. For the share taken as a
+*Kapitalabfindung* (`ann_option` `cash` or a *Teilkapital*) the bonus is paid instead as a *Bonusdeckungskapital* at
+*Rentenbeginn*: the balance `bonus_res_pp_init` where that is stated, otherwise the value of the bonus annuity at the
+applied *Rentenfaktor*, unaccrued. The bonus capital is not part of the guarantee or the reserve. On the neutral value 0
+nothing changes. Model: `technical-notes.md`, "The allotted bonus annuity".
+
 ***Verlängerung der Aufschubzeit.*** The contract may be agreed to lengthen the deferment from a policy month
 on (`extend_m`, counted from 1, 0 = never; `extend_term_m` the months, 0 for none). From that month the
 *Rentenbeginn* moves `extend_term_m` months later, provided the month lies before the agreed start. The

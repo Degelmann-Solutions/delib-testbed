@@ -1360,6 +1360,23 @@ with `θ` = `sur_ann_theta` = 0.5 (a row of `param_tariff_type.csv`, decision of
 
 On `volldynamisch`, `konstant` and `bar`, and on a contract without an annuity, the rule changes nothing, and no error is raised. No check cell is changed.
 
+### The allotted bonus annuity (`bonus_annuity_pp_init`)
+
+A bonus annuity already allotted from surplus before the valuation date is a promised amount, in euros a year per policy, on a deferred contract. It is paid from *Rentenbeginn* on, and the trigger is `bonus_annuity_pp_init` > 0; on the neutral value 0 every cell below returns its value as before, and no error is raised on any point. The column is read only by `payout_sur_pp()` and `bonus_capital_ret_pp()` (and through them `benefit_maturity_pp(t)`).
+
+- **The annuity.** The core's hook `payout_sur_pp()` carries the monthly bonus annuity, `bonus_annuity_pp_init` / 12, where `annuitised_share()` is not 0; on `ann_option` `cash` it is 0.0. The instalment is the core's `payout_sur_inst_pp(t)`: in the rhythm of the guaranteed annuity, with the share annuitised taken once, so the bonus annuity is paid beside the guaranteed annuity in the same way. It stands in `claims_annuity_bonus`, not guaranteed, and the reserve rates the guaranteed annuity alone. The surplus forms of `payout_sur_pp_mth(t)` (`volldynamisch`, `konstant`, `teildynamisch`, `bonusrente`) stand on top of this amount, as before, and are not changed.
+- **The bonus capital.** `bonus_capital_ret_pp()` is the *Bonusdeckungskapital* per policy at *Rentenbeginn*, with `b` = `bonus_annuity_pp_init` / 12 the monthly bonus annuity:
+
+      B = 0                          if b <= 0
+      B = bonus_res_pp_init          if bonus_res_pp_init > 0   (the reserve of the bonus, unaccrued)
+      B = b x rf_unit / f            otherwise, f = rentenfaktor() the applied factor, 0 where f <= 0
+
+  The second line takes the column as it stands, without interest; the third is the value of the bonus annuity at the applied *Rentenfaktor*, the inverse of `payout_guar_pp()`.
+- **The maturity.** `benefit_maturity_pp(t)` pays the bonus capital for the share not annuitised, in the last policy year of the accumulation only (`duration(t) = acc_len_y() − 1`), so `claims(12n − 1, "MATURITY")` is `(M(n−1) + B) · (1 − s) · pols_maturity(t)`. Where `s` = 1 the value is 0, and where `B` = 0 it is the capital alone, as before. The capital is paid in the frame's last month of the accumulation, as the maturity is.
+- **What is not changed.** `mat_pp(k)`, the guarantee `guar_cap_pp(k)`, the reserve and the refund of the account are not changed: the bonus capital does not enter the account, the guarantee or the reserve. The rule is one of the payout, not of the accumulation.
+
+No check cell is changed.
+
 ## Known modeling pitfalls
 
 These are the specific ways an implementation of *this* product looks right and is wrong. **Each one is

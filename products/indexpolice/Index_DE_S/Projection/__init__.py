@@ -2951,13 +2951,29 @@ def benefit_maturity_pp(t):
     Read in every month and weighted by ``pols_maturity(t)``, which is zero but at
     ``t = 12n - 1``; the share annuitised buys the annuity of the payout.  0.0 in the payout.
 
+    The allotted bonus annuity adds its *Bonusdeckungskapital*, :func:`bonus_capital_ret_pp`,
+    to the capital paid, on the share not annuitised, in the last policy year of the
+    accumulation only, ``duration(t) == acc_len_y() - 1``. Where the bonus annuity is 0, or
+    the whole capital is annuitised, the value is the capital alone, as before. The
+    guarantee and :func:`mat_pp` do not carry it.
+
     Override reason: the maturity benefit is the capital at *Rentenbeginn*, the account or
-    the guarantee, products/indexpolice/technical-notes.md:802, less the share annuitised
-    (docs/core.md, "The Indexpolice on the payout of the core")
+    the guarantee, products/indexpolice/technical-notes.md:802, less the share annuitised,
+    plus the capital of the allotted bonus annuity not annuitised
+    (docs/core.md, "The Indexpolice on the payout of the core";
+    products/indexpolice/technical-notes.md, "The allotted bonus annuity")
     """
     if t >= payout_t():
         return 0.0
-    return mat_pp(duration(t)) * (1.0 - annuitised_share())
+    if annuitised_share() == 1.0:                                    # noqa: F821
+        return mat_pp(duration(t)) * (1.0 - annuitised_share())
+    if duration(t) != acc_len_y() - 1:                               # noqa: F821
+        return mat_pp(duration(t)) * (1.0 - annuitised_share())
+    extra = bonus_capital_ret_pp()                                   # noqa: F821
+    if extra == 0.0:
+        return mat_pp(duration(t)) * (1.0 - annuitised_share())
+    return (mat_pp(duration(t)) * (1.0 - annuitised_share())
+            + extra * (1.0 - annuitised_share()))
 
 
 def rentenfaktor():
@@ -3041,9 +3057,9 @@ def payout_guar_pp():
     of the annuity role.  The core's instalments ``payout_guar_inst_pp(t)`` take the share,
     the rhythm ``annuity_freq`` and ``annuity_timing``, the *Zeitrente* and the escalation,
     so that the monthly annuity at *Rentenbeginn* is the capital annuitised times the factor
-    over 10 000.  The annuity struck is guaranteed; the *Überschussrente* is the core's
-    hook ``payout_sur_pp()``, 0, and the rise of the volldynamisch form and the fixed extra
-    annuity of the konstant form are :func:`payout_sur_pp_mth`.
+    over 10 000.  The annuity struck is guaranteed; the *Überschussrente* is the hook
+    :func:`payout_sur_pp`, the allotted bonus annuity, and the rise of the volldynamisch form
+    and the fixed extra annuity of the konstant form are :func:`payout_sur_pp_mth`.
 
     Override reason: the Indexpolice converts its capital at Rentenbeginn into a conventional
     annuity at the applied Rentenfaktor (docs/core.md, "The Indexpolice on the payout of the
@@ -3052,6 +3068,58 @@ def payout_guar_pp():
     if annuitised_share() == 0.0:
         return 0.0
     return capital_ret_pp() * rf_applied() / param("rf_unit")        # noqa: F821
+
+
+def payout_sur_pp():
+    """The annuity from surplus per policy and month at *Rentenbeginn*, in euros: the bonus
+    annuity already allotted to the contract, ``bonus_annuity_pp_init`` divided by 12, where
+    the capital is annuitised; 0.0 where nothing is annuitised (``ann_option`` ``cash``).
+
+    The bonus annuity is allotted from surplus before *Rentenbeginn* and is promised. From
+    *Rentenbeginn* on it is paid beside the annuity from the capital, in the same payment
+    rhythm, through :func:`payout_sur_inst_pp`, which takes the share annuitised once. Its
+    capital at *Rentenbeginn*, the *Bonusdeckungskapital* of :func:`bonus_capital_ret_pp`,
+    is paid as ``claims(t, "MATURITY")`` where the share is not annuitised. The core's hook
+    is 0.0; the rises and fixed extra annuities of :func:`payout_sur_pp_mth` stand on top of
+    this amount, as before.
+
+    Override reason: the allotted bonus annuity of the Indexpolice is a promised annuity beside
+    the annuity from the capital (products/indexpolice/technical-notes.md, "The allotted bonus
+    annuity")
+    """
+    if annuitised_share() == 0.0:                                    # noqa: F821
+        return 0.0
+    return max(0.0, float(model_point()["bonus_annuity_pp_init"])) / 12.0  # noqa: F821
+
+
+def bonus_capital_ret_pp():
+    """The *Bonusdeckungskapital* per policy at *Rentenbeginn*, in euros: the capital that
+    stands for the allotted bonus annuity, on the bonus of :func:`payout_sur_pp`.
+
+    The monthly bonus ``bonus_annuity_pp_init`` / 12 is the annuity of the bonus. Where it is
+    0 the capital is 0.0. Otherwise the capital is the column ``bonus_res_pp_init`` where that
+    is above 0, the reserve of the bonus at the valuation date, unaccrued. Where the column is
+    0 the capital is the value of the bonus annuity at the applied *Rentenfaktor*,
+    ``bonus x rf_unit / rentenfaktor()``, and 0.0 where that factor is not positive.
+
+    The capital is paid at *Rentenbeginn* only for the share not annuitised; the share that
+    buys the annuity takes the bonus annuity instead. It is not part of :func:`mat_pp`, the
+    guarantee or the reserve.
+
+    Override reason: the allotted bonus annuity carries its own reserve, the *Bonusdeckungskapital*,
+    paid for the share taken as capital (products/indexpolice/technical-notes.md, "The allotted
+    bonus annuity")
+    """
+    bonus = float(model_point()["bonus_annuity_pp_init"]) / 12.0    # noqa: F821
+    if bonus <= 0.0:
+        return 0.0
+    res = float(model_point()["bonus_res_pp_init"])                 # noqa: F821
+    if res > 0.0:
+        return res
+    f = rf_applied()                                                # noqa: F821
+    if f <= 0.0:
+        return 0.0
+    return bonus * param("rf_unit") / f                             # noqa: F821
 
 
 def payout_sur_pp_mth(t):

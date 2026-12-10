@@ -253,7 +253,7 @@ and the surrender value is a reserve. No *Beitragsfreistellung* sub-population: 
 lapse is a three-way decrement and this model carries surrender only. No *Dynamik*, no
 *Zuzahlungen* beyond the one agreed payment of ``topup_m`` (:func:`topup_year`, read as an
 account movement, ``technical-notes.md``, "The agreed Zuzahlung"), no *Rentengarantiezeit*, no
-*Schlussüberschussanteil* and no *Bewertungsreserven* share. No dynamic surrender: on this contract the account cannot
+*Schlussüberschussanteil* beyond the terminal bonus entitlement of ``term_bonus_pp_init`` (:func:`mat_pp`), and no *Bewertungsreserven* share. No dynamic surrender: on this contract the account cannot
 fall from the index, so the usual driver is absent, and the driver that *is* present — a
 run of zero *Indexjahre* — has no published calibration, so inventing one would put a
 large unevidenced number at the centre of the result. No discounting, no
@@ -2895,10 +2895,25 @@ def mat_pp(k):
     On the anchor the floor does not bind; on model point 9, whose 100 % guarantee is
     written against a flat index path, it does — and a model with no floor and a model with
     a floor that never binds look identical on every other point.
+
+    Terminal bonus entitlement: where the column ``term_bonus_pp_init`` (per policy, at the
+    valuation date) is above 0, the entitlement is due at *Rentenbeginn* and adds to the
+    account before the floor: ``max(av_pp(n) + extra, guar_cap_pp(n))``, with ``extra`` the
+    column. The entitlement is not accrued further and not credited with interest; the
+    account and the reserve of the accumulation do not contain it; a death or a surrender
+    before *Rentenbeginn* does not pay it. The guarantee counts it, so the floor binds only
+    where the account plus the entitlement lies below it. Where the column is 0, the value
+    is the one above, as before, and no error is raised.
+
+    Override reason: the Indexpolice's terminal bonus entitlement is due at Rentenbeginn
+    (products/indexpolice/technical-notes.md, "The terminal bonus entitlement")
     """
     if k != acc_len_y() - 1:
         return 0.0
-    return max(av_pp(acc_len_y()), guar_cap_pp(acc_len_y()))
+    extra = float(model_point()["term_bonus_pp_init"])               # noqa: F821
+    if extra <= 0.0:
+        return max(av_pp(acc_len_y()), guar_cap_pp(acc_len_y()))
+    return max(av_pp(acc_len_y()) + extra, guar_cap_pp(acc_len_y()))
 
 
 def benefit_death_pp(t):

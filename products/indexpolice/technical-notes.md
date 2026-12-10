@@ -36,7 +36,8 @@ shipped index path so that the mechanics are asserted against them cell by cell.
 - **Out of scope, and said so.** Discounting; the *Deckungsrückstellung* and the *Zinszusatzreserve*
   [REG-R14] [REG-R17]; Solvency II technical provisions, risk margin and SCR [REG-R1] [REG-R2]; the RfB
   and the MindZV minimum-allocation arithmetic itself [REG-R18] (the model consumes a **declared** rate,
-  it does not derive one); the *Schlussüberschussanteil* and the *Bewertungsreserven* share [REG-R9]
+  it does not derive one); the *Schlussüberschussanteil* beyond the terminal bonus entitlement of
+  `term_bonus_pp_init` (section "The terminal bonus entitlement") and the *Bewertungsreserven* share [REG-R9]
   [REG-R24]; the *Rentenphase*, which is `products/sofortrente/`; *Beitragsfreistellung* as a decrement;
   *Dynamik*; and tax of any kind.
 - **The accumulation phase only.** The projection runs from inception (or from the valuation date for an
@@ -246,7 +247,7 @@ from its base value, so that no column is carried without being tested.
 | `surplus_use_payout` | enum {volldynamisch, teildynamisch, konstant, bonusrente, bar} | How the surplus is used while a benefit is paid. Neutral value `volldynamisch` on every point | none |
 | `av_sur_pp_init` | number ≥ 0 | The accumulated surplus balance per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_si_init` | number ≥ 0 | The bonus sum already allotted at the valuation date. Neutral value `0.0` on every point | none |
-| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point | none |
+| `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point. Read by `mat_pp()` where above 0: the entitlement is added to the account at *Rentenbeginn*, before the guarantee floor (section "The terminal bonus entitlement") | `mat_pp(k)` |
 | `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
@@ -409,7 +410,7 @@ points, four *Rechnungszins* cohorts and four *Garantieniveaus*.
 | 15 | **Schema point: contract and slices.** Descends from point 2 and is still computed as point 2: the maintenance expense is the one formula that reads `slice_kind`, through `stamm_factor()`, so on this point it is 0 (the slice is not the *Stammscheibe*) and the other formulas are as for point 2; as 2 with `policy_id` = `DE-IDX-0015`, `contract_id` = `DE-IDX-0002`, `slice_no` = `2`, `slice_kind` = `dynamik`, `increment_basis` = `current`, `host_policy_id` = `DE-IDX-0002`, `coinsurance_share` = `0.5` |
 | 16 | **Schema point: persons, ages and dates.** Descends from point 3 and is still computed as point 3: no formula reads the columns it sets; as 3 with `policy_id` = `DE-IDX-0016`, `birth_year` = `1986`, `birth_month` = `9`, `contract_date_offset_m` = `6`, `tax_start_year` = `2026`, `smoker` = `N`, `lives` = `2`, `issue_age2` = `40`, `birth_year2` = `1985`, `birth_month2` = `3`, `sex2` = `M`, `smoker2` = `N`, `joint_form` = `last`, `life2_alive_init` = `0`, `occupation_class` = `BG2`; it states `issue_month` and `main_due_month` = `1`, the values of point 3, since the *Indexjahr* reads the month of issue (phase B, block 43) |
 | 17 | **Schema point: benefit and premium.** Descends from point 4 and is still computed as point 4: no formula reads the columns it sets; as 4 with `policy_id` = `DE-IDX-0017`, `sum_assured` = `25000.0`, `policy_term_m` = `240`, `prem_current_pp` = `1260.0`, `prem_employer_share` = `0.5`, `premium_pattern_id` = `steigend_a`, `int_step_id` = `treppe_a`, `payout_plan_id` = `plan_a`, `benefit_schedule_id` = `linear_fallend`, `benefit_scale_id` = `delib_std`, `death_benefit_form` = `none`, `risk_rider_sum` = `10000.0`, `rating_factor` = `1.25`, `rating_add_permille` = `2.5`, `rating_age_shift` = `3`, `rating_end_m` = `60`, `rating_kind` = `medical`, `accident_rider_sum` = `20000.0`, `di_waiver` = `1`, `di_rider_annuity` = `6000.0`, `ci_share` = `0.5`, `care_rider_annuity` = `3000.0`, `survivor_rider_annuity` = `2400.0` |
-| 18 | **Schema point: surplus.** Descends from point 5 and is still computed as point 5: no formula reads the columns it sets; as 5 with `policy_id` = `DE-IDX-0018`, `surplus_use_next` = `index_wahl`, `surplus_switch_m` = `61`, `surplus_use_payout` = `teildynamisch`, `av_sur_pp_init` = `350.0`, `bonus_si_init` = `800.0`, `term_bonus_pp_init` = `120.0`, `bonus_res_pp_init` = `400.0`, `bonus_annuity_pp_init` = `60.0`, `risk_bonus_pct` = `0.25`, `bwr_key_init` = `150.0`, `sockel_pp_init` = `200.0` |
+| 18 | **Schema point: surplus.** Descends from point 5 and is computed as point 5, except that the surplus columns it sets which a formula reads take effect: `term_bonus_pp_init` = `120.0` raises the maturity by the terminal bonus entitlement (`mat_pp`, "The terminal bonus entitlement"), and `bonus_annuity_pp_init` and `bonus_res_pp_init` the allotted bonus annuity; as 5 with `policy_id` = `DE-IDX-0018`, `surplus_use_next` = `index_wahl`, `surplus_switch_m` = `61`, `surplus_use_payout` = `teildynamisch`, `av_sur_pp_init` = `350.0`, `bonus_si_init` = `800.0`, `term_bonus_pp_init` = `120.0`, `bonus_res_pp_init` = `400.0`, `bonus_annuity_pp_init` = `60.0`, `risk_bonus_pct` = `0.25`, `bwr_key_init` = `150.0`, `sockel_pp_init` = `200.0` |
 | 19 | **Schema point: status and in-force values.** Descends from point 6 and is still computed as point 6: no formula reads the columns it sets; as 6 with `policy_id` = `DE-IDX-0019`, `claim_status` = `call_phase`, `res_tariff_pp_init` = `4200.0`, `res_claim_pp_init` = `900.0`, `topup_cum_pp_init` = `1000.0`, `prem_rider_cum_pp_init` = `300.0`, `wd_cum_pp_init` = `500.0`, `paid_up_si_init` = `15000.0`, `paid_up_annuity_pp_init` = `480.0`, `paid_up_m_init` = `12`, `reinstate_count_init` = `1`, `arrears_pp_init` = `100.0`, `deferred_prem_pp_init` = `200.0`, `deferral_m_left` = `6`, `deferral_interest` = `1`, `deferral_instalments_left` = `12`, `pause_m_left` = `3`, `pause_m_used_init` = `6`, `pause_effect` = `term`, `loan_pp_init` = `2000.0`, `loan_rate` = `0.04`, `prem_deposit_pp_init` = `1500.0`, `admin_res_pp_init` = `75.0`, `res_topup_pp_init` = `950.0`, `acq_open_pp_init` = `400.0`, `acq_m_left_init` = `36`, `dyn_objections_init` = `2`, `nv_count_init` = `1`, `nv_sum_used_init` = `10000.0`, `claims_count_init` = `1`, `transfer_in_pp_init` = `8000.0`, `transfer_in_guar_pp_init` = `7000.0`, `other_annuity_pp` = `1200.0`, `manual_adj_pp_init` = `-50.0` |
 | 20 | **Schema point: agreed future events.** Descends from point 7 and is still computed as point 7: no formula reads the columns it sets; as 7 with `policy_id` = `DE-IDX-0020`, `bfz_share` = `0.5`, `reinstate_m` = `133`, `dyn_rate` = `0.03`, `dyn_end_m` = `240`, `dyn_form` = `benefit`, `dyn_step_form` = `triennial`, `topup_m` = `61`, `topup_amount` = `5000.0`, `topup_effect` = `fund`, `nv_m` = `73`, `nv_sum` = `10000.0`, `nv_end_age` = `50`, `wd_m` = `85`, `wd_amount` = `2000.0`, `call_from_m` = `241`, `extend_term_m` = `60`, `extend_m` = `229`, `annuitize_share` = `0.5`, `change_m` = `49`, `prem_freq_next` = `quarterly`, `prem_adj_m` = `37`, `prem_adj_factor` = `0.9`, `transfer_in_m` = `25`, `transfer_in_amount` = `8000.0`, `transfer_out_m` = `145`, `transfer_allowed` = `0`, `va_m` = `97`, `va_share` = `0.5`, `va_origin` = `1`, `collective_exit_m` = `109`; `pup_m` is that of point 7, `0`, since `pup_start_mth` reads the column |
 | 21 | **Schema point: annuity and benefit phase.** Descends from point 8 and is still computed as point 8: no formula reads the columns it sets; as 8 with `policy_id` = `DE-IDX-0021`, `deferment_period_m` = `120`, `ret_month` = `7`, `ret_age_earliest` = `62`, `ret_age_latest` = `72`, `ret_shift_m` = `-12`, `rf_guar_pp` = `27.5`, `rf_guar_share` = `0.5`, `rf_form` = `guar_only`, `rf_int` = `0.0125`, `rf_clause` = `trustee`, `rf_reduced` = `1`, `annuity_guar_pp` = `1800.0`, `guarantee_period_m` = `60`, `guarantee_period_m_next` = `180`, `annuity_death_form` = `capital_less_annuity`, `annuity_term_m` = `240`, `annuity_freq` = `quarterly`, `annuity_freq_next` = `annual`, `annuity_timing` = `arrears`, `annuity_esc_rate` = `0.01`, `survivor_share` = `0.6`, `annuity_pp_init` = `2400.0`, `annuity_sur_pp_init` = `120.0`, `annuity_sur_guar_pp_init` = `60.0`, `annuity_duration_m_init` = `24`, `guarantee_m_left_init` = `36`, `annuity_paid_cum_pp_init` = `4800.0`, `capital_conv_pp_init` = `60000.0`, `payout_arrears_pp_init` = `200.0`, `overpaid_pp_init` = `100.0`, `cover_end_age` = `65`, `prem_end_age` = `60`, `karenz_m` = `6`, `karenz_m_left_init` = `3`, `claim_duration_m_init` = `18`, `claim_pending_m_init` = `4` |
@@ -958,7 +959,7 @@ not modelled, no source establishing one.
 
     D(k) = max( av_pp_at(k, "AFT_GUAR"), death_min_rate · BS )
     V(k) = max( av_pp_at(k, "AFT_GUAR"), av_min_pp_at(k, "AFT_GUAR") ) · (1 − stornoabzug_rate · surr_charge_on)
-    M(n−1) = max( A(n), Γ(n) )
+    M(n−1) = max( A(n) + X, Γ(n) )     X = term_bonus_pp_init if above 0, else 0 (section "The terminal bonus entitlement")
 
     claims(t, "DEATH")    = D(duration(t)) · pols_death(t)
     claims(t, "LAPSE")    = V(duration(t)) · pols_lapse(t)
@@ -1376,6 +1377,22 @@ A bonus annuity already allotted from surplus before the valuation date is a pro
 - **What is not changed.** `mat_pp(k)`, the guarantee `guar_cap_pp(k)`, the reserve and the refund of the account are not changed: the bonus capital does not enter the account, the guarantee or the reserve. The rule is one of the payout, not of the accumulation.
 
 No check cell is changed.
+
+### The terminal bonus entitlement (`term_bonus_pp_init`)
+
+A terminal bonus entitlement already earned from surplus at the valuation date is a promised amount, in euros per policy, that falls due at *Rentenbeginn* together with the account. The trigger is `term_bonus_pp_init` > 0; on the neutral value 0 the rule changes nothing, and no error is raised on any point. The column is read only by `mat_pp(k)`.
+
+- **The amount.** Let X = `term_bonus_pp_init` and n = `acc_len_y()`. In the last policy year of the accumulation the benefit at *Rentenbeginn* is
+
+      M(n-1) = max( av_pp(n) + X, guar_cap_pp(n) )        where X > 0
+      M(n-1) = max( av_pp(n), guar_cap_pp(n) )            where X = 0, as before
+
+  Every other policy year carries 0.0, as before.
+- **The guarantee.** The entitlement counts towards the *Beitragsgarantie*: the floor `guar_cap_pp(n)` binds only where the account plus the entitlement lies below it.
+- **Not accrued.** The entitlement is fixed at the valuation date. It is not accrued further and not credited with interest, and it is not part of the account `av_pp(k)`, the *Hoechststandsicherung* ledger or the reserve of the accumulation.
+- **Exits before Rentenbeginn.** A death or a surrender before *Rentenbeginn* does not pay it: `db_pp` and `cv_pp` are not changed.
+- **The payment.** The entitlement is paid as part of `mat_pp`, and so it flows through `benefit_maturity_pp(t)` for the share not annuitised, through `capital_ret_pp()` for the share annuitised, which buys the annuity through `payout_guar_pp()`, and through `claims(12n-1, "MATURITY")`. The capital of the allotted bonus annuity, `bonus_capital_ret_pp()`, is added on top, as before.
+- **What is not changed.** `av_pp(k)`, `guar_cap_pp(k)`, the death and surrender benefits and every check cell are not changed.
 
 ## Known modeling pitfalls
 

@@ -3041,8 +3041,9 @@ def payout_guar_pp():
     of the annuity role.  The core's instalments ``payout_guar_inst_pp(t)`` take the share,
     the rhythm ``annuity_freq`` and ``annuity_timing``, the *Zeitrente* and the escalation,
     so that the monthly annuity at *Rentenbeginn* is the capital annuitised times the factor
-    over 10 000.  The whole annuity struck is guaranteed; the *Überschussrente* is the core's
-    hook ``payout_sur_pp()``, 0.
+    over 10 000.  The annuity struck is guaranteed; the *Überschussrente* is the core's
+    hook ``payout_sur_pp()``, 0, and the rise of the volldynamisch form is
+    :func:`payout_sur_pp_mth`.
 
     Override reason: the Indexpolice converts its capital at Rentenbeginn into a conventional
     annuity at the applied Rentenfaktor (docs/core.md, "The Indexpolice on the payout of the
@@ -3051,6 +3052,40 @@ def payout_guar_pp():
     if annuitised_share() == 0.0:
         return 0.0
     return capital_ret_pp() * rf_applied() / param("rf_unit")        # noqa: F821
+
+
+def payout_sur_pp_mth(t):
+    """The annuity from surplus a month in month t before escalation: the core's amount
+    (:func:`payout_sur_pp` changed by :func:`payout_sur_pp_changes`), and under
+    ``surplus_use_payout`` ``volldynamisch`` the annual rise of the annuity.
+
+    The surplus of the payout phase raises the annuity each year on the anniversary of
+    *Rentenbeginn*: the guaranteed annuity :func:`payout_guar_pp` times
+    ``(1 + sur_ann_growth) ** j - 1``, ``j`` the completed years of payment, so 0 in the first
+    year of payment.  The rate ``sur_ann_growth`` (0.015) is a row of
+    ``param_tariff_type.csv``.  The rise is not guaranteed and stands in the column
+    ``claims_annuity_bonus``; the reserve rates the guaranteed annuity alone.
+
+    The core's amount stands on every other path: a month before *Rentenbeginn*, a contract
+    without an annuity (the guaranteed annuity is 0.0, as on ``ann_option`` ``cash``) and
+    every other use (``teildynamisch``, ``konstant``, ``bonusrente`` and ``bar`` pay no
+    surplus annuity here).
+
+    Override reason: the core's hook pays no surplus annuity, and the annual rise of the
+    volldynamisch form is a rule of the Indexpolice's surplus use in payment.
+    """
+    base = event_value(payout_sur_pp(), payout_sur_pp_changes(), t)  # noqa: F821
+    months = annuity_months(t)                                       # noqa: F821
+    if months < 0:
+        return base
+    guar = payout_guar_pp()
+    if guar == 0.0:
+        return base
+    use = surplus_use_payout()                                       # noqa: F821
+    j = months // 12
+    if use == "volldynamisch":
+        return base + guar * ((1.0 + param("sur_ann_growth")) ** j - 1.0)  # noqa: F821
+    return base
 
 
 def payout_capital_pp():

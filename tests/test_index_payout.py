@@ -291,7 +291,8 @@ def test_the_annuity_is_the_capital_annuitised_times_the_factor(point_id, produc
                                                        rel=1e-12), t
         assert item.claims_guarantee(t) == 0.0 == item.claims(t, "DEATH"), t
         assert item.net_cf(t) == pytest.approx(
-            -item.expenses(t) - item.claims_annuity(t), rel=1e-12), t
+            -item.expenses(t) - item.claims_annuity(t) - item.claims_annuity_bonus(t),
+            rel=1e-12), t
 
 
 @pytest.fixture(scope="module")
@@ -377,10 +378,12 @@ def test_a_survivor_s_annuity_follows_the_death_of_the_annuitant(options_copy):
     for t in (start, start + 1, start + 120):
         alive2 = living[t]
         assert item.prob_alive2_annuity(t) == pytest.approx(alive2, rel=1e-9), t
-        expected = 0.6 * item.payout_guar_inst_pp(t) * item.pols_payout_died(t) * alive2
+        expected = (0.6 * (item.payout_guar_inst_pp(t) + item.payout_sur_inst_pp(t))
+                    * item.pols_payout_died(t) * alive2)
         assert item.claims_survivor(t) == pytest.approx(expected, rel=1e-9, abs=1e-12), t
         assert item.annuity_outgo(t) == pytest.approx(
-            item.claims_annuity(t) + item.claims_survivor(t), rel=1e-12), t
+            item.claims_annuity(t) + item.claims_annuity_bonus(t) + item.claims_survivor(t),
+            rel=1e-12), t
     assert item.claims_survivor(start + 120) > 0.0
 
 

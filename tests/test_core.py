@@ -579,7 +579,7 @@ CORE_CELLS = {
         "payout_sur_pp_changes": dict.fromkeys(MODELS, "derived"),
         "payout_guar_pp_mth": dict.fromkeys(MODELS, "derived"),
         "payout_sur_pp_mth": {**dict.fromkeys(MODELS, "derived"),
-                              "riester_rente": "override"},
+                              "riester_rente": "override", "indexpolice": "override"},
         "annuity_esc_steps": dict.fromkeys(MODELS, "derived"),
         "annuity_esc_factor": dict.fromkeys(MODELS, "derived"),
         "payout_guar_inst_pp": dict.fromkeys(MODELS, "derived"),

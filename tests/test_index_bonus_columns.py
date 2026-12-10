@@ -9,7 +9,8 @@ its frame ``result_cf()`` carries both behind ``claims_guarantee``, the core's c
 are. The oracle runs scratch copies of the core and the product (the copy of the product folder
 follows the core's symlinks), run against run, never against a stored number:
 
-- *without a fixture* both columns are 0.0 in every month of every shipped point, and a copy
+- *without a fixture* ``claims_survivor`` is 0.0 in every month of every shipped point, and
+  ``claims_annuity_bonus`` too except the annual rise of the use ``volldynamisch``, and a copy
   whose ``result_cf_columns()`` names neither pair, the frame before the columns, writes the
   file of the run as shipped without the two columns, every other column the same text;
 - *an Überschussrente*: the copy's ``Projection`` overrides the core's hook ``payout_sur_pp()``
@@ -105,14 +106,20 @@ def test_a_copy_runs_as_its_case_says(runs, case_runs, case):
         assert path.read_bytes() == without(shipped, text)
 
 
-def test_the_frame_carries_both_columns_at_zero_without_a_fixture(product_models):
+def test_the_frame_carries_both_columns_and_the_bonus_is_the_rise_of_volldynamisch(
+        product_models):
+    """Without a fixture ``claims_survivor`` is 0.0 everywhere; ``claims_annuity_bonus`` is 0.0
+    except where the use is ``volldynamisch`` and the point annuitises, where the annual rise
+    of the annuity stands in it (tests/test_index_surplus_payout.py)."""
     space = product_models(INDEX).Projection
     for point_id in read_points(ROOT / "products" / INDEX)[1]:
         item = space[point_id]
         frame = item.result_cf_dict()
         for column in COLUMNS:
             assert list(frame[column]) == list(range(item.t_start(), item.proj_len()))
-            assert set(frame[column].values()) == {0.0}, (point_id, column)
+        assert set(frame["claims_survivor"].values()) == {0.0}, point_id
+        if item.surplus_use_payout() != "volldynamisch" or item.payout_guar_pp() == 0.0:
+            assert set(frame["claims_annuity_bonus"].values()) == {0.0}, point_id
 
 
 def test_the_bonus_column_is_the_surplus_instalment_on_the_annuitants():

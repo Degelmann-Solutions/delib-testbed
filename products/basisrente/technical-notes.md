@@ -257,7 +257,7 @@ basis and provenance.
 | `bonus_si_init` | number ≥ 0 | The bonus sum already allotted at the valuation date. Neutral value `0.0` on every point | none |
 | `term_bonus_pp_init` | number ≥ 0 | The terminal bonus entitlement per policy at the valuation date. Neutral value `0.0` on every point | none |
 | `bonus_res_pp_init` | number ≥ 0 | The reserve of the bonus per policy at the valuation date. Neutral value `0.0` on every point | none |
-| `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity. Neutral value `0.0` on every point | none |
+| `bonus_annuity_pp_init` | number ≥ 0 | The annual bonus annuity already allotted to a deferred annuity, in euro per policy. Guaranteed from the allotment on, paid from *Rentenbeginn* with the annuity and itself entitled to surplus; added in `ann_conv_pp()`, and it is not read on a point in payment. Neutral value `0.0` on every point | `ann_conv_pp()`, `check_conversion_resid()` |
 | `risk_bonus_pct` | number ≥ 0 | The bonus on the risk benefit in per cent. Neutral value `0.0` on every point | none |
 | `bwr_key_init` | number ≥ 0 | The key by which valuation reserves are allotted, at the valuation date. Neutral value `0.0` on every point | none |
 | `sockel_pp_init` | number ≥ 0 | The base amount of the participation in the valuation reserves per policy at the valuation date, set against the allotment. Neutral value `0.0` on every point | none |
@@ -1007,7 +1007,9 @@ fund carried out of year `T − 1`, and it is the model's only single-date event
 fund_at_conv()          = av_at(T, "BEF_PREM") × ( 1 + σ )
 rentenfaktor_applied()  = max( rf_guar_pp , rf_curr(ret_age) ) × rf_option_factor()
 rf_option_factor()      = factor("guarantee_period", G) × factor("survivor", s)
-ann_pp(T)               = fund_at_conv() / l(12T) / rf_unit × rentenfaktor_applied() × ann_freq
+ann_conv_pp()           = fund_at_conv() / l(12T) / rf_unit * rentenfaktor_applied() * ann_freq
+                          + bonus_annuity_pp_init                        allotted bonus annuity, 0 on the neutral value
+ann_pp(T)               = ann_conv_pp()
 ann_mth_pp(t)           = ann_pp(k) / ann_freq                        the instalment actually paid
 ```
 
@@ -1015,14 +1017,24 @@ with `rf_unit = 10 000` and `ann_freq = 12`. `ann_pp(T)` is the **cohort-average
 annuitant, which is exact at fund level even though the paying and premium-free cohorts arrive with
 different per-policy reserves; it is an annual figure and nobody's payment, because the
 *Rentenfaktor* is quoted in euro a **month** and `ann_mth_pp` is what is paid.
-`check_conversion()` inverts the identity:
+The allotted bonus annuity `bonus_annuity_pp_init` (a euro amount a year per policy) is added to the conversion
+from the allotment on: it is guaranteed from then on and is itself entitled to surplus. So it sits in the
+guaranteed annuity `ann_guar_pp() = ann_conv_pp()`, and it rises with the annuity in the dynamic forms
+(`teildynamisch` through `ann_bonus_rate`, `volldynamisch` through `sur_ann_growth`, `konstant` and `fallend`
+through the surplus annuity that is a share of `G`). It is paid from *Rentenbeginn* together with the rest of
+the annuity, and only on a contract before *Rentenbeginn*: on a point in payment the column is not read, since
+its annuity already states the bonus (`annuity_pp_init`). On the neutral value `0.0` nothing changes and no error
+is raised.
+`check_conversion()` inverts the identity on the guaranteed monthly amount, which includes the bonus, so the
+bonus is first taken out of it before it is set against the fund (`bonus_mth`, zero on a point in payment):
 
 ```
-check_conversion_resid(T) = ann_pp(T) × l(12T) × rf_unit / ( rentenfaktor_applied() × ann_freq )
-                            − fund_at_conv()
+check_conversion_resid(T) = (payout_guar_pp_mth(t_conv()) - bonus_mth) * pols_payout(t_conv()) * rf_unit
+                            / rentenfaktor_applied() - fund_at_conv()
+bonus_mth = max(0, bonus_annuity_pp_init) / ann_freq              before Rentenbeginn; 0 on a point in payment
 ```
 
-and is zero at every other `k`. For a model point that opens in payment (`T < 0`) the conversion never
+The check is zero at every other `k`. For a model point that opens in payment (`T < 0`) the conversion never
 occurs inside the projection, `ann_pp(0) = annuity_pp_init`, and the check is vacuously true.
 
 **The conversion basis is not the projection basis, and that is deliberate.** `rf_guar_pp` was
@@ -1216,7 +1228,7 @@ tax conditions of the transfer are not asserted here; they remain the open point
 
 ```
 ann_pp(k)     = annuity_pp_init                             if k = 0 and T < 0
-              = fund_at_conv() / l(12T) / rf_unit × R × ann_freq    if k = T ≥ 0
+              = ann_conv_pp()                               if k = T >= 0 (incl. the allotted bonus annuity)
               = ann_pp(k − 1) × ( 1 + b(k − 1) )        if k > max(0, T)
               = 0                                       otherwise
 ann_mth_pp(t) = ann_pp(proj_year(t)) / ann_freq         for t ≥ max(0, 12T), else 0
@@ -1240,6 +1252,9 @@ ann_pp(k)     = ann_conv_pp() + ann_sur_pp(k)   if k = T ≥ 0,    G + ann_sur_p
 ```
 
 with `G = ann_guar_pp()`, `j = k − max(0, T)` and `u0 = annuity_sur_pp_init()` on a point in payment, else 0.
+The bonus annuity of the model point is in `G` from its allotment on, so `ann_sur_pp(k)` is measured against the
+guaranteed annuity including the bonus and the bonus is itself entitled to the surplus of the chosen use. On the
+neutral value of `bonus_annuity_pp_init` every line above is unchanged.
 The rule for `konstant` in words: the expected future surpluses are converted at once into a
 non-guaranteed extra annuity, paid in the same amount every year from *Rentenbeginn* on, so the
 annuity is `G × (1 + sur_ann_rate)` from the start and nothing grows. `sur_ann_rate` is `0.12`, a

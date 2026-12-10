@@ -2166,11 +2166,12 @@ def ann_pp(k):
     Zero before *Rentenbeginn*; at ``k = k_conv()`` the conversion::
 
         ann_pp(T) = fund_at_conv() / pols_if(t_conv()) / rf_unit
-                    x rentenfaktor_applied() x ann_freq
+                    x rentenfaktor_applied() x ann_freq + bonus_annuity_pp_init
 
     which is the **cohort-average** annual annuity per annuitant — exact at fund level even
     though the paying and premium-free cohorts arrive with different per-policy reserves —
-    and thereafter ``ann_pp(k) = ann_pp(k - 1) x (1 + ann_bonus_rate(k - 1))``.
+    the allotted *Bonusrente* of the model point, a euro amount a year, is added to it from
+    the allotment on (:func:`ann_conv_pp`), and thereafter ``ann_pp(k) = ann_pp(k - 1) x (1 + ann_bonus_rate(k - 1))``.
 
     That is the rule of ``teildynamisch``, the neutral *Überschussverwendung*
     (``surplus_use_payout()``).  On every other use the annuity is the sum of its two parts:
@@ -2216,8 +2217,7 @@ def ann_pp(k):
             return annuity_pp_init() + annuity_sur_pp_init()          # noqa: F821
         if pols_if(max(0, t_conv())) <= 0.0:
             return 0.0
-        return (fund_at_conv() / pols_if(max(0, t_conv())) / param("rf_unit")       # noqa: F821
-                * rentenfaktor_applied() * param("ann_freq"))        # noqa: F821
+        return ann_conv_pp()                                         # noqa: F821
     return ann_pp(k - 1) * (1.0 + ann_bonus_rate(k - 1))
 
 
@@ -2225,16 +2225,24 @@ def ann_conv_pp():
     """The annual annuity the conversion strikes at *Rentenbeginn*, per annuitant.
 
     ``fund_at_conv() / pols_if(t_conv()) / rf_unit x rentenfaktor_applied() x ann_freq``,
-    the cohort-average annuity of :func:`ann_pp` in the year of the conversion.  0.0 where
-    the conversion is not inside the projection (``k_conv() < 0`` or ``k_conv() >=
-    proj_len_y()``) and where nobody is left to convert.
+    the cohort-average annuity of :func:`ann_pp` in the year of the conversion, plus the
+    *Bonusrente* already allotted from surplus, ``bonus_annuity_pp_init`` of the model point
+    in euros a year. The allotted bonus annuity is guaranteed from its allotment on and is
+    itself entitled to surplus, so it is part of the guaranteed annuity :func:`ann_guar_pp`
+    and grows with it in the dynamic forms. 0.0 where the conversion is not inside the
+    projection (``k_conv() < 0`` or ``k_conv() >= proj_len_y()``) and where nobody is left
+    to convert. On the neutral value 0 of the bonus column the result is the conversion alone.
     """
     if k_conv() < 0 or k_conv() >= proj_len_y():
         return 0.0
     if pols_if(max(0, t_conv())) <= 0.0:
         return 0.0
-    return (fund_at_conv() / pols_if(max(0, t_conv())) / param("rf_unit")       # noqa: F821
+    bonus = float(model_point()["bonus_annuity_pp_init"])            # noqa: F821
+    conv = (fund_at_conv() / pols_if(max(0, t_conv())) / param("rf_unit")       # noqa: F821
             * rentenfaktor_applied() * param("ann_freq"))            # noqa: F821
+    if bonus <= 0.0:
+        return conv
+    return conv + bonus
 
 
 def ann_sur_pp(k):
@@ -2317,8 +2325,9 @@ def ann_guar_pp():
     """G: the **guaranteed** annual annuity per annuitant, level over the payout.
 
     Ahead of the annuity the annuity the conversion strikes at *Rentenbeginn*,
-    :func:`ann_conv_pp`, the fund times the applied *Rentenfaktor*: once struck it is
-    guaranteed.  On a point in payment at the valuation date the guaranteed annuity it
+    :func:`ann_conv_pp`, the fund times the applied *Rentenfaktor* plus the allotted
+    *Bonusrente* ``bonus_annuity_pp_init``: once struck it is guaranteed, and the bonus
+    annuity is guaranteed from its allotment on.  On a point in payment at the valuation date the guaranteed annuity it
     states, the core's ``annuity_pp_init()``.  The *Überschussrente* is the rest of
     :func:`ann_pp`, :func:`payout_sur_pp_mth`.
     """
@@ -2778,7 +2787,9 @@ def check_conversion_resid(k):
         / rentenfaktor_applied() - fund_at_conv()
 
     on the stream of the payout: the guaranteed annuity a month of the core's instalments
-    times the count in payment at *Rentenbeginn*
+    times the count in payment at *Rentenbeginn*, less the *Bonusrente* a month allotted
+    from surplus, ``bonus_mth``, which the conversion does not strike: the bonus is added
+    to the guaranteed annuity and not to the fund
 
     so it catches a factor applied per policy instead of per fund, an ``ann_freq`` of 1
     where the annuity is monthly, and a ``rf_unit`` of 1 000 instead of 10 000.  Zero at
@@ -2791,14 +2802,17 @@ def check_conversion_resid(k):
     :func:`check_annuity_roll_fwd`.
 
     Vacuously zero for a model point that opens in the *Rentenphase*, where the conversion
-    happened before the valuation date.
+    happened before the valuation date, and on the neutral bonus column the bonus term is zero.
     """
     if k_conv() < 0 or k != k_conv():
         return 0.0
     if rentenfaktor_applied() <= 0.0:
         return 0.0
     t = t_conv()
-    return (payout_guar_pp_mth(t) * pols_payout(t) * param("rf_unit")       # noqa: F821
+    bonus_mth = 0.0
+    if not is_payout_init():                                         # noqa: F821
+        bonus_mth = max(0.0, float(model_point()["bonus_annuity_pp_init"])) / param("ann_freq")  # noqa: F821
+    return ((payout_guar_pp_mth(t) - bonus_mth) * pols_payout(t) * param("rf_unit")   # noqa: F821
             / rentenfaktor_applied() - fund_at_conv())
 
 

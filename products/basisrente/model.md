@@ -335,11 +335,16 @@ One date in the contract's life, and nothing happens at it that the policyholder
 fund_at_conv()         = av_at(k_conv(), "BEF_PREM") x (1 + terminal_bonus_rate)
 rentenfaktor_applied() = max(rf_guar_pp, rentenfaktor_curr()) x rf_option_factor()
 ann_pp(k_conv())        = fund_at_conv() / pols_if(t_conv()) / rf_unit
-                         x rentenfaktor_applied() x ann_freq
+                         x rentenfaktor_applied() x ann_freq + bonus_annuity_pp_init
 ann_mth_pp(t)          = ann_pp(proj_year(t)) / ann_freq
 ```
 
-with `rf_unit = 10000` and `ann_freq = 12`. `ann_pp` is an **annual** amount and is nobody's
+with `rf_unit = 10000` and `ann_freq = 12`. The last term is the *Bonusrente* already allotted from surplus, a
+euro amount a year per policy (`bonus_annuity_pp_init`, `0.0` on every point but those that carry one). It is
+guaranteed from its allotment on and is itself entitled to surplus, so it is part of the guaranteed annuity and
+is paid from *Rentenbeginn* with the rest. The conversion of the fund does not strike it, so the check of the
+conversion takes it out before it sets the guaranteed instalment against the fund. A point in payment does not
+read the column, since its stated annuity already holds the bonus. `ann_pp` is an **annual** amount and is nobody's
 payment: the factor is quoted in euro a month, and `ann_mth_pp` — 629,96 € on the anchor against
 the 7 559,51 € a year it sums to — is the instalment actually paid, monthly in advance from
 `t = t_conv() = 264`. The annual figure stays as the cells the conversion and the

@@ -639,3 +639,5 @@ python -m pytest lifelib/libraries/delib/tests -q
 [REG-R9]: #delib-reg-r9
 [std]: #delib-std
 <!-- END generated citation links -->
+
+**The surplus of the annuity in payment.** Under `surplus_use_payout` `rentenzuwachs` the conventional annuity of a contract that annuitises is raised each year on the anniversary of *Rentenbeginn* by `sur_ann_growth` (0.015, `param_tariff_type.csv`) of the guaranteed annuity, compounded: `payout_sur_pp_mth(t) = payout_guar_pp() x ((1 + sur_ann_growth) ** j - 1)`, `j` the completed years of payment, 0 in the first year. The extra annuity is not guaranteed and stands in the column `claims_annuity` beside the guaranteed instalment; the reserve rates the guaranteed annuity alone. On `none` and on the uses `bonusrente` and `bonusrente_steigend` no surplus annuity is paid.

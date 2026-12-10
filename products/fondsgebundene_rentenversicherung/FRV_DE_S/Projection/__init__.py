@@ -2418,10 +2418,52 @@ def annuity_payments(t):
     """The annuity paid in month t, the result column ``claims_annuity``: the core's
     ``claims_annuity(t)``, the guaranteed instalment on the annuitants alive, plus its
     ``claims_guarantee(t)``, the instalment paid on after a death inside the
-    *Rentengarantiezeit*; 0.0 in the *Aufschubzeit*."""
+    *Rentengarantiezeit*, and the core's ``claims_annuity_bonus(t)``, the *Überschussrente* of
+    the annual rise under ``surplus_use_payout`` ``rentenzuwachs``, which is 0.0 on every other
+    use, so that the sum is then unchanged; 0.0 in the *Aufschubzeit*."""
     if t < payout_t():
         return 0.0
-    return claims_annuity(t) + claims_guarantee(t)                   # noqa: F821
+    bonus = claims_annuity_bonus(t)                                  # noqa: F821
+    if bonus == 0.0:
+        return claims_annuity(t) + claims_guarantee(t)               # noqa: F821
+    return claims_annuity(t) + claims_guarantee(t) + bonus           # noqa: F821
+
+
+def payout_sur_pp_mth(t):
+    """The annuity from surplus a month in month t before escalation: the core's amount
+    (:func:`payout_sur_pp` changed by :func:`payout_sur_pp_changes`), and under
+    ``surplus_use_payout`` ``rentenzuwachs`` the annual rise of the annuity.
+
+    The conventional annuity is entitled to surplus in payment. Under ``rentenzuwachs`` the
+    surplus raises the annuity each year on the anniversary of *Rentenbeginn*: the guaranteed
+    annuity :func:`payout_guar_pp` times ``(1 + sur_ann_growth) ** j - 1``, ``j`` the
+    completed years of payment, so 0 in the first year of payment. The rate ``sur_ann_growth``
+    (0.015) is a row of ``param_tariff_type.csv``. The rise is not guaranteed and stands in the
+    column ``claims_annuity`` through :func:`annuity_payments`; the reserve rates the guaranteed
+    annuity alone.
+
+    The core's amount stands on every other path: the use ``none`` (the neutral value), a month
+    before *Rentenbeginn*, a contract without an annuity (the guaranteed annuity is 0.0, as on a
+    full capital choice) and the uses ``bonusrente`` and ``bonusrente_steigend``, which pay no
+    surplus annuity here.
+
+    Override reason: the core's hook pays no surplus annuity, and the annual rise of the
+    rentenzuwachs form is a rule of the FRV's surplus use in payment.
+    """
+    base = event_value(payout_sur_pp(), payout_sur_pp_changes(), t)  # noqa: F821
+    use = surplus_use_payout()                                       # noqa: F821
+    if use == "none":
+        return base
+    months = annuity_months(t)                                       # noqa: F821
+    if months < 0:
+        return base
+    guar = payout_guar_pp()
+    if guar == 0.0:
+        return base
+    j = months // 12
+    if use == "rentenzuwachs":
+        return base + guar * ((1.0 + param("sur_ann_growth")) ** j - 1.0)  # noqa: F821
+    return base
 
 
 def payout_outgo(t):

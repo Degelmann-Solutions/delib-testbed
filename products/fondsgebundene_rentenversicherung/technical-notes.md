@@ -61,7 +61,9 @@ charge rate and not one *Rentenfaktor* was established at any carrier.
   end**; the last projected month is `t = proj_len() − 1`, the month in which *Rentenbeginn*
   falls. At the end of it the units are cancelled, the *Fondsguthaben* is converted at the
   *Rentenfaktor* and the contract leaves this model. The payout phase — the *Überschussrente*, the
-  *Rentengarantiezeit*, the *Rentenbezugskosten* — belongs to `products/sofortrente/`.
+  *Rentengarantiezeit*, the *Rentenbezugskosten* — belongs to `products/sofortrente/`, except the
+  annual rise of the annuity under `surplus_use_payout` `rentenzuwachs` ("The surplus of the annuity
+  in payment").
 - **The frame is 0-based in policy months counted from inception, and an in-force model point
   opens partway through it.** `t` is the policy month index from the contract's own inception with
   **`t = 0` the inception month**, so `t = 60` means the same thing on every model point: the
@@ -1055,6 +1057,26 @@ age of 62 years and not before `ret_age_earliest` where that is stated; no charg
 an early call is applied. Point 19 is in the phase (`claim_status` `call_phase`) at age 30, issue
 age, so its call moves from the agreed start at policy month 444 to policy month 384 (age 62), and
 its results change by design.
+
+### The surplus of the annuity in payment
+
+The conventional annuity struck at *Rentenbeginn* is entitled to surplus in payment. Under
+`surplus_use_payout` `rentenzuwachs`, on a contract that annuitises all or part of its account
+(`annuitize_share` above 0, no full capital choice), the surplus raises the annuity each year on
+the anniversary of *Rentenbeginn*: the core's `payout_sur_pp_mth(t)`, which the product overrides,
+is `payout_guar_pp() x ((1 + sur_ann_growth) ** j - 1)`, `j = annuity_months(t) // 12` the completed
+years of payment, so there is no extra annuity in the first year of payment. The rate
+`sur_ann_growth` is 0.015, a row of `param_tariff_type.csv` (decision of the owner, 2026-12-08).
+The extra annuity is not guaranteed: it is the core's `claims_annuity_bonus(t)`, and
+`annuity_payments(t)`, the result column `claims_annuity`, adds it to the guaranteed instalment and
+the guarantee's run-off, so `payout_outgo(t)`, `net_cf(t)`, `check_net_cf_resid(t)` and
+`check_benefit_funding_resid(t)` carry it. The reserve still values the guaranteed annuity alone.
+
+On `none`, the neutral value, nothing changes and nothing is raised; the uses `bonusrente` and
+`bonusrente_steigend` pay no surplus annuity. A contract with a full capital choice has a
+guaranteed annuity of 0.0 and so no rise. Where the extra annuity is 0.0 the column
+`claims_annuity` is the sum it was before. Simplest choice: the rise is on the guaranteed annuity
+struck at *Rentenbeginn* and does not follow the escalation `annuity_esc_rate`.
 
 ### Reduction in yield
 

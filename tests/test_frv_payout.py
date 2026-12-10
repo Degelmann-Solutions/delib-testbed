@@ -261,8 +261,12 @@ def test_the_annuity_is_the_capital_annuitised_times_the_factor(point_id, produc
     for t in (start, start + 1, end - 1, end, end + 1):
         died = item.pols_if(start) - item.pols_if(t)
         guarantee = died if t < end else 0.0
+        # the surplus annuity of ``rentenzuwachs`` (point 18) is the rise of the annuity on
+        # the annuitants alive, 0.0 on every other use
+        surplus = item.payout_sur_pp_mth(t) * item.pols_payout(t)
         assert item.annuity_payments(t) == pytest.approx(
-            item.payout_guar_inst_pp(t) * (item.pols_if(t) + guarantee), rel=1e-9), t
+            item.payout_guar_inst_pp(t) * (item.pols_if(t) + guarantee) + surplus,
+            rel=1e-9), t
         assert item.claims(t, "DEATH") == 0.0, t
         assert item.net_cf(t) == pytest.approx(
             item.premiums(t) - item.expenses(t) - item.annuity_payments(t), rel=1e-9), t

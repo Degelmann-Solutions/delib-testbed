@@ -183,11 +183,13 @@ wrong on a monthly grid:
   Versicherungsjahres" [S4], "am Ende des Versicherungsjahres" [S10], [S15]. Compounding an
   annual rate monthly is the obvious wrong reading; `check_annuity_roll_fwd_resid(t)` leaves a
   residual at every `t` that is not a multiple of twelve if you do.
-- **It ratchets.** An increment bought as paid-up annuity under the *Bonusrente* mechanic does
-  not come back off — "Die jeweils erreichte Rentenhöhe kann nicht mehr sinken" [S4] — so
-  `annuity_pp(t) ≥ annuity_pp(t − 1)` at every `t`. **The model's ratchet is a modelling
-  choice, not a universal**: it holds for the dynamic form, whereas the constant and
-  teildynamic forms may be reduced [S2] [S6] [R19], which the base run does not project.
+- **It ratchets on the rising forms.** An increment bought as paid-up annuity under the *Bonusrente*
+  mechanic does not come back off — "Die jeweils erreichte Rentenhöhe kann nicht mehr sinken" [S4] — so
+  `annuity_pp(t) ≥ annuity_pp(t − 1)` at every `t` where the growth `ψ` is not negative. **The model's
+  ratchet is a modelling choice, not a universal**: it holds for the dynamic form, whereas the constant and
+  teildynamic forms may be reduced [S2] [S6] [R19], which the base run does not project. On the falling
+  form `fallend` (`ψ = −3,0 %`) the ratchet is not evaluated: the surplus annuity steps down at each
+  anniversary and the total annuity falls with it, a shape no ratchet describes.
 
 The *Überschussverwendung* forms are a **profile**, not separate mechanics: the constant
 form opens highest and is flat, the volldynamic form opens at nothing and rises with each
@@ -380,7 +382,7 @@ once at inception and is thereafter a parameter rather than a decision.
 | *Kapitalrückgewähr* | `annuity_death_form` | `none` | `premium_refund_less_annuity` on points 3 and 6; `partial` with `refund_pct` as the share of the *Einmalbeitrag* refunded, on no shipped point | Adds the implicit refund leg to the pricing equation and settles `max(SP − C(t), 0)` on deaths during month `t` |
 | *Hinterbliebenenrente* | `survivor_share` | 0,00 | 0,60 on point 4, 1,00 on point 5 | Brings a second life into the projection, gates its leg by `(1 − γ(t))`, and extends `proj_len()` to that life's horizon [S9] |
 | *Aufschubzeit* | `deferment_period_m` | 0 | 60 months, 5 years, on point 6 | Moves `first_pay_mth()`, accrues interest and mortality before *Rentenbeginn*, and makes the refund the whole *Einmalbeitrag* inside the window |
-| *Überschussrente* | `surplus_use_payout` | `none` on point 14 | `teildynamisch` on the anchor; `konstant` and `volldynamisch` elsewhere | Adds `R u₀ (1 + ψ)^k` from the first payment month, stepping at the anniversary and ratcheting; on `volldynamisch` there is no addition at *Rentenbeginn* and the whole annuity rises, `R (1 + ψ)^k`, so the addition is `R ((1 + u₀)(1 + ψ)^k − 1)`; `rentenerhoehung` (trigger value, no shipped point) runs the same way with `u₀ = 0` and `ψ = 1,5 %` |
+| *Überschussrente* | `surplus_use_payout` | `none` on point 14 | `teildynamisch` on the anchor; `konstant` and `volldynamisch` elsewhere | Adds `R u₀ (1 + ψ)^k` from the first payment month, stepping at the anniversary and ratcheting; on `volldynamisch` there is no addition at *Rentenbeginn* and the whole annuity rises, `R (1 + ψ)^k`, so the addition is `R ((1 + u₀)(1 + ψ)^k − 1)`; `rentenerhoehung` (trigger value, no shipped point) runs the same way with `u₀ = 0` and `ψ = 1,5 %`; `fallend` (trigger value, no shipped point) adds `R u₀ (1 + ψ)^k` with `u₀ = 25 %` and `ψ = −3,0 %`, falling at each anniversary, the guaranteed annuity staying level and no ratchet |
 
 Two further constructions are described in the sources and are **not implemented**, each for
 a stated reason: a **commuted settlement of the *Restgarantiezeit***, whose basis was not

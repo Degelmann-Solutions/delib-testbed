@@ -150,8 +150,8 @@ the run-off of the guarantee ``pols_guar_runoff`` and the survivors ``pols_survi
 ``annuity_guar_inst_pp(t)``, ``annuity_surp_pp(t)`` and ``annuity_pp(t)`` are the *garantierte
 Rente*, the *Überschussrente* and their sum. Only the first is a promise. The second is
 declared annually out of surplus actually earned, steps at the **anniversary of
-Rentenbeginn** on the month clock and never monthly, and ratchets under the *Bonusrente* crediting mechanic — an increment,
-once bought as paid-up annuity, does not come back off. A projection of it is a central
+Rentenbeginn** on the month clock and never monthly, and on the rising forms ratchets under the *Bonusrente* crediting mechanic — an increment,
+once bought as paid-up annuity, does not come back off. On the falling form ``fallend`` it steps down instead. A projection of it is a central
 estimate of a stream the insurer may reduce, never a guaranteed cash flow.
 
 ``mort_rate(t, life)`` and ``mort_rate_tariff(t, life)`` are **different objects, not two
@@ -485,8 +485,8 @@ def annuity_timing():
 
 
 def surplus_use_payout():
-    """The *Überschussverwendung*: ``none``, ``konstant``, ``teildynamisch``, ``volldynamisch``
-    or ``rentenerhoehung``.
+    """The *Überschussverwendung*: ``none``, ``konstant``, ``teildynamisch``, ``volldynamisch``,
+    ``fallend`` or ``rentenerhoehung``.
 
     Elected once, at inception.  The constant form fixes the total annuity from a
     projection of surplus over the whole remaining lifetime and holds it level **in
@@ -502,11 +502,19 @@ def surplus_use_payout():
     cautious growth rate.  In the cash flow it runs as the volldynamic form does
     (:func:`surplus_on_total`).
 
-    Override reason: the read cell refuses a use outside the five forms the product
+    The falling form (``fallend``) opens with an additional annuity above the constant
+    form's share and a negative growth rate: the *Überschussrente* is the guaranteed annuity
+    times the opening share, falling at each anniversary of *Rentenbeginn* while the
+    guaranteed annuity stays level, so the total annuity falls too.  It is not a
+    surplus-on-total form, so the negative growth acts on the additional annuity alone
+    (:func:`annuity_surp_pp`), and the ratchet does not apply to it
+    (:func:`check_annuity_roll_fwd`).
+
+    Override reason: the read cell refuses a use outside the six forms the product
     computes, products/sofortrente/technical-notes.md:112
     """
     v = str(model_point()["surplus_use_payout"])
-    if v not in ("none", "konstant", "teildynamisch", "volldynamisch", "rentenerhoehung"):
+    if v not in ("none", "konstant", "teildynamisch", "volldynamisch", "fallend", "rentenerhoehung"):
         raise ValueError("invalid surplus_use_payout")
     return v
 
@@ -1258,9 +1266,11 @@ def annuity_surp_pp(t):
     derived from inception, ``R u0 (1 + psi)^(annuity_months(t) // 12)``, rising at each
     anniversary of *Rentenbeginn* on the month clock.  Two properties, both asserted by
     :func:`check_annuity_roll_fwd`.  It steps at the anniversary, so it is constant across
-    each block of twelve months and compounding it monthly is a listed pitfall.  And it
-    **ratchets**: an increment bought as paid-up annuity under the *Bonusrente* mechanic
-    does not come back off.
+    each block of twelve months and compounding it monthly is a listed pitfall.  And on a
+    rising form (psi not negative) it **ratchets**: an increment bought as paid-up annuity
+    under the *Bonusrente* mechanic does not come back off.  On the falling form
+    (``fallend``, psi negative) it does not ratchet: the surplus annuity falls by the factor
+    ``1 + psi`` at each anniversary, and the total annuity falls with it.
 
     It is an **insurer-discretionary current** quantity and never a guaranteed cash flow.
     A projection of it is a central estimate of a stream the insurer may reduce — the
@@ -1946,18 +1956,24 @@ def check_annuity_roll_fwd_resid(t):
 
 
 def check_annuity_roll_fwd():
-    """True when the *Überschussrente* steps only at anniversaries and the annuity ratchets.
+    """True when the *Überschussrente* steps only at anniversaries and, on a rising form, the annuity ratchets.
 
     The second half is the *Bonusrente* mechanic stated arithmetically:
     ``annuity_pp(t) >= annuity_pp(t - 1)`` at every ``t``.  An increment, once bought as
     paid-up annuity, is not taken back off — which is what makes a rising
-    *Überschussverwendung* ratchet rather than fluctuate.
+    *Überschussverwendung* ratchet rather than fluctuate.  The ratchet is evaluated only
+    where ``surplus_growth() >= 0.0``; on the falling form (``fallend``, negative growth)
+    the total annuity is meant to fall at each anniversary, so the ratchet holds trivially
+    and the check rests on the step alone.
     """
     tol = roll_fwd_tol() * max(prem_gross_level_pp() * pols_if_init(), 1.0)  # noqa: F821
     stepped = all(abs(check_annuity_roll_fwd_resid(t)) <= tol
                   for t in range(t_start(), proj_len()))
-    ratchet = all(annuity_pp(t) >= annuity_pp(t - 1) - tol
-                  for t in range(t_start() + 1, proj_len()))
+    if surplus_growth() >= 0.0:
+        ratchet = all(annuity_pp(t) >= annuity_pp(t - 1) - tol
+                      for t in range(t_start() + 1, proj_len()))
+    else:
+        ratchet = True
     return bool(stepped and ratchet)
 
 

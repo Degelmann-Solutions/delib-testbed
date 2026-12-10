@@ -4,3 +4,4 @@ konstant,0.20,0.000,"[std] konstante Ueberschussrente: highest at outset, flat i
 teildynamisch,0.10,0.010,"[std] teildynamische Ueberschussrente: part of the expected surplus taken up front, part left to finance a regular increase [R21] [R23]"
 volldynamisch,0.00,0.020,"[std] steigende (volldynamische) Ueberschussrente: nothing at outset, rising with each declaration; growth consistent with a Zinsueberschuss of one to two points over a 1,00 % Rechnungszins [R20] [R21]"
 rentenerhoehung,0.00,0.015,"[std] pure annual increase of the annuity: each declaration buys a further guaranteed annuity from then on, and the whole annuity rises at each anniversary, more cautiously than volldynamisch; decision of the owner, 2026-12-08"
+fallend,0.25,-0.030,"[std] falling surplus annuity: the surplus paid on the declining reserve starts above the constant form and falls at each anniversary, the guaranteed annuity staying level; decision of the owner, 2026-12-08"
